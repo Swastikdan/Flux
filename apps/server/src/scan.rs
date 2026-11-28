@@ -200,6 +200,7 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
             crate::search::rebuild(&conn);
         }
     }
+    crate::trickplay::enqueue_missing(false);
     logger::write("info", "scanner", "scan complete", Some(json!({ "files": p.files_seen, "updated": p.files_updated, "issues": p.issues })));
     publish(&p);
     tokio::spawn(async {

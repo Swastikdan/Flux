@@ -257,6 +257,23 @@ fn set_variant(row: &Row, index: i64, status: &str, patch: &[(&str, Value)]) {
     db::exec(&conn, &sql, rusqlite::params_from_iter(params.iter()));
 }
 
+pub fn try_pause_for_trickplay() -> bool {
+    let mut state = STATE.lock();
+    if state.current.is_some()
+        || state.pause.contains("scan")
+        || (state.pause.is_empty() && !state.urgent.is_empty())
+    {
+        return false;
+    }
+    state.pause.insert("trickplay".into());
+    true
+}
+
+pub fn trickplay_should_yield() -> bool {
+    let state = STATE.lock();
+    state.pause.contains("scan") || (state.pause.len() == 1 && !state.urgent.is_empty())
+}
+
 pub fn pause(reason: &str) {
     STATE.lock().pause.insert(reason.into());
 }

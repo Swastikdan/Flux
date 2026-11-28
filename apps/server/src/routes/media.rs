@@ -17,12 +17,14 @@ use tokio_util::io::ReaderStream;
 
 use crate::db::{self, Row, RowExt};
 use crate::http::{Ctx, api_error, ok};
-use crate::{access, config, episodes, optimize, playback, scan, sessions};
+use crate::{access, config, episodes, optimize, playback, scan, sessions, trickplay};
 
 pub fn routes() -> Router {
     Router::new()
         .route("/api/play/{file_id}", get(play))
         .route("/api/playability/{file_id}", get(playability))
+        .route("/api/trickplay/{file_id}/track.vtt", get(trickplay_track))
+        .route("/api/trickplay/{file_id}/{filename}", get(trickplay_sprite))
         .route("/api/stream/{file_id}", get(stream))
         .route("/api/stream/{file_id}/original", get(original).head(original))
         .route("/api/stream/{file_id}/remux", get(|| async { api_error("Live conversion is disabled. Wait for preparation to finish.", 409) }))
@@ -247,7 +249,7 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
         "duration": context["duration"], "nextFileId": context["nextFileId"], "next": context["next"],
         "parentItemId": context["parentItemId"], "parentPublicId": context["parentPublicId"],
         "watch": watch, "tracks": crate::subtitles::tracks(&row), "chapters": chapters(&row),
-        "trickplay": { "status": "unavailable", "url": null },
+        "trickplay": trickplay::view(&fresh),
         "optimization": optimization,
     });
     if native {
@@ -280,9 +282,30 @@ async fn playability(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<CapsQue
         path = "unsupported".into();
         reason = "This file must finish preparation before playback. Live conversion is disabled.".into();
     }
-    let conn = db::conn();
-    let watch = watch_for(&conn, row.i64("item_id"), ctx.user().map(|u| u.id).unwrap_or(0));
-    ok(json!({ "path": path, "reason": reason, "fileId": row.id(), "itemId": row.i64("item_id"), "watch": watch }))
+    let user_id = ctx.user().map(|user| user.id).unwrap_or(0);
+    let watch = watch_for(&db::conn(), row.i64("item_id"), user_id);
+    ok(json!({
+        "path": path, "reason": reason, "fileId": row.id(), "itemId": row.i64("item_id"),
+        "watch": watch, "trickplay": trickplay::view(&row),
+    }))
+}
+
+async fn trickplay_track(Path(id): Path<i64>) -> Response {
+    let row = get_file(&db::conn(), id);
+    let track = match row {
+        Some(row) => trickplay::track(&row).await,
+        None => "WEBVTT\n\n".into(),
+    };
+    ([(header::CONTENT_TYPE, "text/vtt; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], track).into_response()
+}
+
+async fn trickplay_sprite(Path((id, filename)): Path<(i64, String)>) -> Response {
+    if !trickplay::valid_filename(&filename) {
+        return api_error("Bad frame", 400);
+    }
+    let Some(row) = get_file(&db::conn(), id) else { return api_error("Not found", 404) };
+    let Some(bytes) = trickplay::sprite(&row, &filename).await else { return api_error("Not found", 404) };
+    ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], bytes).into_response()
 }
 
 /// Parse a single `bytes=` range against `size`; `Err` means 416.

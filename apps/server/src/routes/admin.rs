@@ -42,6 +42,13 @@ pub fn routes() -> Router {
             tokio::spawn(crate::hydrate::backfill());
             ok(json!({ "checked": 0, "updated": 0, "started": true }))
         }))
+        .route("/api/admin/trickplay/status", get(|| async { ok(crate::trickplay::status()) }))
+        .route("/api/admin/trickplay/run", post(|| async {
+            let requested = crate::trickplay::enqueue_missing(true);
+            let mut status = crate::trickplay::status();
+            status["requested"] = json!(requested);
+            ok(status)
+        }))
         .route("/api/optimize/status", get(|| async { ok(optimize::status(true)) }))
         .route("/api/optimize/cancel", post(|ctx: Ctx| async move {
             if !ctx.is_admin() { return admin_required(); }

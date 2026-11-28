@@ -27,6 +27,7 @@ mod sessions;
 mod subtitles;
 mod tls;
 mod trash;
+mod trickplay;
 mod tmdb;
 
 use std::net::{SocketAddr, TcpListener};
@@ -132,6 +133,8 @@ async fn main() -> anyhow::Result<()> {
 
     scan::start_periodic();
     optimize::start();
+    let worker_shutdown = tokio_util::sync::CancellationToken::new();
+    let trickplay_worker = trickplay::start(worker_shutdown.clone());
     tokio::spawn(async {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         artwork::cache_missing().await;
@@ -173,17 +176,21 @@ async fn main() -> anyhow::Result<()> {
         Ok::<_, std::io::Error>(())
     };
     tokio::pin!(servers);
-    tokio::select! {
-        result = &mut servers => result?,
+    let result = tokio::select! {
+        result = &mut servers => result,
         _ = shutdown_signal() => {
             logger::write("info", "server", "shutting down", None);
+            worker_shutdown.cancel();
             drop(advertisement.take());
             let deadline = Some(Duration::from_secs(2));
             local_handle.graceful_shutdown(deadline);
             lan_handle.graceful_shutdown(deadline);
-            servers.await?;
+            servers.await
         }
-    }
+    };
+    worker_shutdown.cancel();
+    trickplay_worker.await?;
+    result?;
     Ok(())
 }
 
