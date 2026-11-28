@@ -1,7 +1,5 @@
-//! Small viewer endpoints: playback diagnostics, subtitle track listing and
-//! skip markers (reported as off until the marker service is ported).
+//! Playback diagnostics.
 
-use axum::extract::Path;
 use axum::response::Response;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -17,7 +15,6 @@ static EVENTS: Lazy<Mutex<Vec<Value>>> = Lazy::new(Default::default);
 pub fn routes() -> Router {
     Router::new()
         .route("/api/diagnostics/playback", get(recent).post(record))
-        .route("/api/skip-segments/{file_id}", get(skip_segments))
 }
 
 async fn record(Json(body): Json<Value>) -> Response {
@@ -43,8 +40,4 @@ async fn record(Json(body): Json<Value>) -> Response {
 async fn recent() -> Response {
     let events: Vec<Value> = EVENTS.lock().iter().rev().cloned().collect();
     ok(json!({ "events": events }))
-}
-
-async fn skip_segments(Path(_file_id): Path<i64>) -> Response {
-    ok(json!({ "enabled": false, "intro": null, "recap": null, "outro": null }))
 }

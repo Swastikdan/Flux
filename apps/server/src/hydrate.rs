@@ -144,6 +144,13 @@ pub async fn item(item_id: i64, kind: &str, tmdb_id: i64) -> anyhow::Result<()> 
     }
     logger::write("debug", "tmdb", "metadata hydrated", Some(json!({ "itemId": item_id, "tmdbId": tmdb_id, "type": kind })));
     tokio::spawn(crate::artwork::prefetch_item(item_id));
+    if config::get().skip_segments_enabled {
+        if kind == "tv" {
+            tokio::spawn(crate::skip_segments::refresh_for_series(item_id));
+        } else {
+            tokio::spawn(crate::skip_segments::refresh_for_item(item_id));
+        }
+    }
     Ok(())
 }
 

@@ -206,6 +206,7 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
     tokio::spawn(async {
         tokio::time::sleep(Duration::from_secs(5)).await;
         crate::tmdb::prune_cache();
+        crate::skip_segments::refresh_missing().await;
         crate::artwork::cache_missing().await;
     });
 }

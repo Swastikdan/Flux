@@ -24,6 +24,7 @@ mod runtime;
 mod scan;
 mod search;
 mod sessions;
+mod skip_segments;
 mod subtitles;
 mod tls;
 mod trash;
@@ -139,6 +140,7 @@ async fn main() -> anyhow::Result<()> {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         artwork::cache_missing().await;
         hydrate::backfill().await;
+        skip_segments::refresh_missing().await;
     });
     let unprobed = {
         let conn = db::conn();

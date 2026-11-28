@@ -35,6 +35,7 @@ pub fn routes() -> Router {
         .route("/api/scans/{id}/events", get(scan_events))
         .route("/api/admin/sessions", get(list_sessions))
         .route("/api/admin/sessions/{id}/stop", post(stop_session))
+        .route("/api/skip-segments/refresh", post(|| async { ok(crate::skip_segments::refresh_missing().await) }))
         .route("/api/settings/tmdb/test", post(|ctx: Ctx| async move { if ctx.is_admin() { ok(crate::tmdb::test_token().await) } else { admin_required() } }))
         .route("/api/tmdb/cache/clear", post(|ctx: Ctx| async move { if ctx.is_admin() { ok(json!({ "removed": crate::tmdb::clear_cache() })) } else { admin_required() } }))
         .route("/api/metadata/certifications/backfill", post(|ctx: Ctx| async move {
@@ -150,7 +151,7 @@ async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
         return admin_required();
     }
     let Some(body) = body.as_object() else { return api_error("Invalid request.", 422) };
-    if body["bindAddress"].as_str() == Some("0.0.0.0") && accounts::dev_admin_uses_default_password() {
+    if body.get("bindAddress").and_then(Value::as_str) == Some("0.0.0.0") && accounts::dev_admin_uses_default_password() {
         return api_error("Change the development admin password before enabling LAN access.", 409);
     }
     let mut patch = serde_json::Map::new();
@@ -184,6 +185,9 @@ async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
     match config::save(&Value::Object(patch)) {
         Ok(cfg) => {
             logger::write("info", "server", "settings updated", None);
+            if body.get("skipSegmentsEnabled").and_then(Value::as_bool) == Some(true) {
+                tokio::spawn(crate::skip_segments::refresh_missing());
+            }
             ok(json!({ "settings": config::redacted(&cfg) }))
         }
         Err(_) => api_error("Invalid request.", 422),

@@ -17,12 +17,13 @@ use tokio_util::io::ReaderStream;
 
 use crate::db::{self, Row, RowExt};
 use crate::http::{Ctx, api_error, ok};
-use crate::{access, config, episodes, optimize, playback, scan, sessions, trickplay};
+use crate::{access, config, episodes, optimize, playback, scan, sessions, skip_segments, trickplay};
 
 pub fn routes() -> Router {
     Router::new()
         .route("/api/play/{file_id}", get(play))
         .route("/api/playability/{file_id}", get(playability))
+        .route("/api/skip-segments/{file_id}", get(skip_markers))
         .route("/api/trickplay/{file_id}/track.vtt", get(trickplay_track))
         .route("/api/trickplay/{file_id}/{filename}", get(trickplay_sprite))
         .route("/api/stream/{file_id}", get(stream))
@@ -288,6 +289,21 @@ async fn playability(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<CapsQue
         "path": path, "reason": reason, "fileId": row.id(), "itemId": row.i64("item_id"),
         "watch": watch, "trickplay": trickplay::view(&row),
     }))
+}
+
+async fn skip_markers(Path(id): Path<i64>) -> Response {
+    let enabled = config::get().skip_segments_enabled;
+    let mut segments = [None; 3];
+    if enabled {
+        let row = get_file(&db::conn(), id);
+        if let Some(row) = row
+            && let Some(item_id) = row.i64("item_id")
+        {
+            segments = skip_segments::get(item_id, row.f64("duration")).await;
+        }
+    }
+    let [intro, recap, outro] = segments;
+    ok(json!({ "enabled": enabled, "intro": intro, "recap": recap, "outro": outro }))
 }
 
 async fn trickplay_track(Path(id): Path<i64>) -> Response {
