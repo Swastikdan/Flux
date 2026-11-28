@@ -7,9 +7,9 @@ output="$3"
 mkdir -p "$output"
 case "$contents" in
   binary)
-    bun run --filter @flux/server compile
-    apps/server/dist/flux-server --version
-    tar -czf "$output/flux-server-$platform-binary.tar.gz" -C apps/server/dist flux-server
+    cargo build --release --locked --manifest-path apps/server/Cargo.toml
+    apps/server/target/release/flux-server --version
+    tar -czf "$output/flux-server-$platform-binary.tar.gz" -C apps/server/target/release flux-server
     ;;
   bundle)
     node scripts/install-ffmpeg.mjs

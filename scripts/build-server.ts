@@ -1,9 +1,10 @@
-import { mkdir, copyFile, chmod, rm, cp } from "node:fs/promises";
+import { copyFile, chmod, rm, cp } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { findFfmpeg } from "./find-ffmpeg";
 
-/// Standalone backend binary with migrations, FFmpeg, and an optional static UI.
+/// Standalone Rust backend binary with FFmpeg and the browser UI.
 /// Data stays outside the artifact in FLUX_DATA_DIR.
 const OUT_DIR = "dist/server";
 
@@ -18,11 +19,12 @@ async function buildServer(): Promise<void> {
   if (!existsSync(join(web, "index.html"))) throw new Error("Missing built browser UI");
   await rm(outDir, { recursive: true, force: true });
   await cp(web, join(outDir, "web"), { recursive: true });
-  await cp(join(root, "apps/server/src/migrations"), join(outDir, "migrations"), {
-    recursive: true,
-    filter: (source) => source.endsWith("/migrations") || source.endsWith(".sql"),
-  });
-  await copyFile(join(root, "apps/server/dist/flux-server"), join(outDir, "flux-server"));
+  console.log("· Building the Rust server (cargo build --release)");
+  const cargo = spawnSync("cargo", ["build", "--release", "--locked", "--manifest-path", join(root, "apps/server/Cargo.toml")], { stdio: "inherit" });
+  if (cargo.status !== 0) throw new Error("cargo build failed");
+  // Migrations are embedded in the binary.
+  await copyFile(join(root, "apps/server/target/release/flux-server"), join(outDir, "flux-server"));
+  await chmod(join(outDir, "flux-server"), 0o755);
 
   console.log("· Bundling FFmpeg");
   // Match the desktop packaging option: use the 4.8 MB minimal build when the

@@ -13,9 +13,11 @@ test("mobile-only changes release only Android", () => {
   ])
     expect(selected([file])).toEqual(["mobile"]);
 });
-test("backend and web UI changes release the Bun server", () => {
+test("backend and web UI changes release the server", () => {
   for (const file of [
-    "apps/server/src/auth.ts",
+    "apps/server/src/auth.rs",
+    "apps/server/Cargo.lock",
+    "scripts/build-server.ts",
     "apps/web/src/routes/index.tsx",
     "scripts/install-macos-ffmpeg.mjs",
     "scripts/install-ffmpeg.mjs",
@@ -39,8 +41,8 @@ test("Rust macOS app changes release only the Mac app", () => {
     expect(selected([file])).toEqual(["macos"]);
   expect(selected(["build/icon.png"])).toEqual(["macos", "mobile"]);
 });
-test("the Rust server folder is tracked for later", () => {
-  expect(selected(["apps/server-rs/src/main.rs"])).toEqual(["rustServer"]);
+test("the legacy Bun server is never released", () => {
+  expect(selected(["legacy/server/src/main.ts"])).toEqual([]);
 });
 test("manual targets, shared inputs and documentation", () => {
   expect(selected([], "backend")).toEqual(["server"]);

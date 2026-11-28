@@ -1,97 +1,139 @@
 # Flux
 
-Flux is a self-hosted personal media server for your own movie and TV collection. Point it at folders of video files and it scans, identifies, organizes, and streams them to a browser, a native Mac app, or an offline Android app, with no account, no cloud, and no subscription.
+A stripped-down, local-first media player for movies and TV shows—with an optional lightweight server when you want browser playback or LAN streaming.
+
+Watch local folders directly on macOS and Android without running a backend, or drop in the single-binary **Flux Server** to stream your library across your local network.
+
+## Why Flux
+
+A simpler alternative to Plex and Emby—no vendor accounts, cloud relays, ad-supported feeds, or heavy server stacks:
+
+* **Local first:** Native macOS (`libmpv`) and Android apps play local folders directly with no server required.
+* **Tiny optional server:** One Rust binary + SQLite + FFmpeg when you want browser or LAN playback.
+* **No live transcode spikes:** Direct plays or prepares MP4s ahead of time in a one-at-a-time background queue.
+* **Private by default:** Loopback-only setup, LAN HTTPS, revocable pairing tokens, and opt-in TMDB, OpenSubtitles, and skip-marker lookups.
+
+## How it works
+
+### 1. Local-first playback (no server required)
+
+* **macOS (`apps/macos`)**: Native Rust desktop app built with GPUI and `libmpv`. Point it at local media folders for direct playback, or connect it to a Flux Server as a client.
+* **Android (`apps/mobile`)**: Expo / Android app backed by its own on-device SQLite database over Storage Access folders (`expo-video` playback of original URIs), with offline-cached TMDB artwork/metadata and IntroDB skip markers.
+
+### 2. Optional server & browser UI (`apps/server`)
+
+* One Rust process (`axum` + `tokio` + SQLite) with FFmpeg child processes serves the HTTP API, embedded static web UI (`apps/web`), artwork, subtitles, and byte-range streams.
+* Ships as a standalone archive (macOS Apple Silicon, Linux x64), a macOS menu bar app (`Flux Server.app`), or a headless API server (`--no-ui`).
+
+### macOS (unsigned builds)
+
+macOS releases are currently unsigned. If Gatekeeper blocks the app or server on first launch (for example, showing an "unidentified developer" or "app is damaged" warning), remove the quarantine attribute before opening:
+
+```sh
+# Local macOS app
+xattr -dr com.apple.quarantine /Applications/Flux.app
+
+# Optional macOS menu bar server
+xattr -dr com.apple.quarantine "/Applications/Flux Server.app"
+
+# Standalone server folder (if extracted from the .tar.gz archive)
+xattr -dr com.apple.quarantine /path/to/flux-server
+```
+
+## Key features
+
+* **Predictable playback preparation**: Browser-compatible files direct-play via HTTP byte ranges. Incompatible files are queued automatically during scans and prepared one at a time in the background—using lossless MP4 remuxing, audio-only transcoding, or H.264/AAC fallback.
+* **Safe optional replacement**: Prepared MP4s live in cache by default (`optimized/` or `<folder>/.flux/optimized/`). Opt-in `replaceOriginal` promotes verified MP4s to library sources while sending previous originals to the OS Trash (or `.flux/trash/` on headless systems).
+* **Focused library tools**: Instant SQLite FTS5 search (titles, episodes, people, genres), Continue Watching, Next Up, watch history, watchlists, favorites, 1–5 star ratings, custom collections, TMDB franchise groups, and local genre/cast recommendations.
+* **Subtitles, scrubbing & skipping**: Embedded and sidecar WebVTT tracks, built-in OpenSubtitles search/download, trickplay scrub-preview sprites, chapters, alternate versions, and opt-in community intro/recap/credits skip markers.
+* **LAN security by default**: Loopback-only initial setup, automatic LAN TLS (`https://<address>:<port+1>`) with mDNS/Bonjour discovery, short-lived pairing codes that mint hashed revocable Bearer tokens, live session monitoring, and remote session stop.
+* **Offline source downloads**: Resumable `HEAD`/byte-range downloads (`/api/download/:fileId`) for native clients.
+
+## Adding a server (Quick start)
+
+### 1. Download and start
+
+Grab `flux-server-macos-arm64.tar.gz` or `flux-server-linux-x64.tar.gz` along with `SHA256SUMS` from the release page:
+
+```sh
+# Verify checksum (macOS: shasum -a 256 -c SHA256SUMS --ignore-missing)
+sha256sum -c SHA256SUMS --ignore-missing
+
+archive=flux-server-macos-arm64.tar.gz # Use flux-server-linux-x64.tar.gz on Linux.
+mkdir -p flux-server
+tar -xzf "$archive" -C flux-server
+cd flux-server
+./flux-server
+```
+
+Keep `flux-server`, `ffmpeg`, and `web/` together in the same folder. The server binary embeds the migrations. Runtime state (`library.sqlite`, `config.json`, caches, and automatic pre-migration backups) lives outside the archive and can be configured with:
+
+* `PORT` — HTTP loopback port (default `8765`; LAN HTTPS uses `PORT + 1` or `FLUX_LAN_PORT`)
+* `FLUX_DATA_DIR` — data directory override
+* `FLUX_LOG_DIR` — log directory override
+* `FLUX_NO_UI=1` or `--no-ui` — run headless (API only)
+
+### 2. First-run setup
+
+1. Open `http://localhost:8765/setup` on the server machine (owner creation is restricted to loopback).
+2. Create the owner account and add your movie or TV root folders—scanning and playback preparation start automatically.
+3. *(Optional)* Add a TMDB token in **Settings** for posters, backdrops, logos, and metadata.
+4. Open `http://localhost:8765` to browse and watch in the bundled web UI.
+
+### 3. Enable LAN access & pair devices
+
+1. In **Settings → Server → Network & security**, set **LAN Access (Bind Address)** to `0.0.0.0`.
+2. Restart the server and note the printed `https://<address>:<port+1>` URL (cleartext HTTP never leaves localhost).
+3. Accept the self-signed LAN certificate on your client device (on Android, download `/api/server/certificate` and install it as a user CA).
+4. Generate a one-time pairing code in **Settings → Devices** to connect the macOS app or other native clients.
+
+See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for `Flux Server.app`, backups, migrations, headless services, and troubleshooting.
 
 ## Repository layout
 
-```
-apps/
-  server/         Bun backend: HTTP API, scanner, TMDB matching, FFmpeg preparation
-  web/            Browser UI (React + Vite), served by the backend
-  server-macos/   Flux Server.app: menu bar wrapper that runs the backend on macOS
-  macos/          Flux for Mac: native Rust app (GPUI + libmpv)
-  mobile/         Flux for Android (Expo)
-packages/
-  api-client/     Shared HTTP contracts and transport
-  local-library/  Offline catalog logic shared by the Android app
-  media-text/     Title and filename parsing
-  tsconfig/       Shared TypeScript config
-scripts/          Build, packaging, and release tooling
-```
+| Path | Description |
+| --- | --- |
+| `apps/server` | Standalone Rust server (`axum`, `tokio`, SQLite) and embedded web UI |
+| `apps/web` | Static browser SPA served by `apps/server` |
+| `apps/macos` | Native macOS player and server client (Rust, GPUI + `libmpv`) |
+| `apps/server-macos` | macOS menu bar wrapper (`Flux Server.app`) |
+| `apps/mobile` | Expo / Android app with on-device SQLite library |
+| `packages/` | Shared workspaces (`api-client`, `local-library`, `media-text`) |
 
 ## Develop locally
 
-Use **Bun 1.4.4** and **Node.js 22**. Install FFmpeg on `PATH`. From the repo root:
+**Prerequisites:** Bun, a Rust toolchain, and FFmpeg (with `libx264` on `PATH` for playback smoke tests).
+
+For manual server or web runs, point `FLUX_DATA_DIR` and `FLUX_LOG_DIR` at an ignored directory inside your worktree so development state stays separate from your personal library.
 
 ```sh
-SKIP_FFMPEG=true bun install --frozen-lockfile
+# Full PR check (boundaries, typechecks, lint, unit tests, playback smoke)
+bun run check
+
+# Focused suites
+bun run test:server                  # Rust server tests (cargo test --release)
+bun run test:native                  # Mobile and local-library tests
+bun run test:native:coverage         # Native tests with coverage floor check
+bun run smoke:playback               # End-to-end scan + byte-range playback smoke test
+
+# Single-workspace typecheck
+bun run turbo run typecheck --filter=@flux/<name>
+
+# Build standalone server & macOS menu bar app
+bun run build:server
+bun run build:server:mac
 ```
 
-### Web and server
+See [docs/TESTING.md](docs/TESTING.md) for coverage floors, mobile build checks (`bun run build:check:mobile`), and legacy server tests.
 
-```sh
-FLUX_DATA_DIR="$PWD/.data/dev" FLUX_LOG_DIR="$PWD/.data/dev/logs" bun run dev
-```
+## Release
 
-Open http://localhost:5173/setup, create an owner, and add a folder with a video. The backend listens on `8765` (`PORT` changes it). `bun run dev:admin` also creates a development-only owner on a fresh database.
+Pull requests from `main` to `release` run the full validation workflow in `.github/workflows/release.yml`. Run `bun run build:check` locally before releasing to verify all workspace checks, the Android Metro export, and server bundle assembly.
 
-### Mac app
+## Documentation
 
-```sh
-brew install mpv
-cargo run --locked --release --manifest-path apps/macos/Cargo.toml
-```
-
-### Android
-
-Install JDK 17 and the Android SDK, start an emulator or connect a device, then:
-
-```sh
-bun run android:mobile
-```
-
-### Verify a change
-
-| Command | Purpose |
-| --- | --- |
-| `bun run check` | Typechecks, lint, tests, and the playback smoke test |
-| `bun run smoke:playback` | Fresh setup, library scan, and byte-range playback with a generated fixture |
-| `bun run test:server`, `bun run test:native` | Focused workspace tests |
-| `bun run build:check:mobile` | Mobile checks plus Metro export |
-
-## Running the server
-
-```sh
-./flux-server            # web UI + API
-./flux-server --no-ui    # API only
-```
-
-Keep `web/`, `migrations/`, and FFmpeg next to the executable. `PORT` (default `8765`) sets the port, `FLUX_DATA_DIR` the data folder, and `FLUX_LOG_LEVEL` the log level. See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for LAN access, pairing, backups, and upgrades.
-
-## Build
-
-| Command | Output |
-| --- | --- |
-| `bun run build:server` | Backend with embedded web UI |
-| `bun run build:server:mac` | `Flux Server.app` + DMG under `dist/server-mac` |
-| `bun run build:mac` | `Flux.app` (Rust) + DMG under `dist/player-mac` |
-| `bun run build:mobile` | Android APK under `.build/native` |
-
-## Releases
-
-Releases are published only by merging a pull request from `main` into `release`.
-
-1. Open a pull request from `main` to `release`. The [Release workflow](.github/workflows/release.yml) runs the checks and comments which apps the change touches: Android (`apps/mobile`), Mac (`apps/macos`), and backend (`apps/server`, `apps/web`, `apps/server-macos`).
-2. Merge it. The touched apps are built and published as one GitHub release with a `SHA256SUMS` file. Android also updates the `mobile-latest` update policy.
-
-Set the `TMDB_TOKEN` repository secret so release builds ship with metadata enabled.
-
-## Docs
-
-| Doc | What it covers |
-| --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System diagram, process model, auth, playback pipeline |
-| [docs/API.md](docs/API.md) | HTTP API reference |
-| [docs/PLAYBACK_PREPARATION.md](docs/PLAYBACK_PREPARATION.md) | Remux/transcode, storage modes, Trash policy |
-| [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) | Standalone server setup and operations |
-| [docs/TESTING.md](docs/TESTING.md) | Test suites and focused checks |
+* [Architecture](docs/ARCHITECTURE.md) — process model, auth, playback pipeline, mobile library, and SQLite schema
+* [Server setup & migration](docs/SERVER_SETUP.md) — installation, LAN TLS, `Flux Server.app`, backups, and upgrades
+* [Playback preparation](docs/PLAYBACK_PREPARATION.md) — background remux/transcode queue, cache layout, and original replacement
+* [Server API](docs/API.md) — pairing, playback manifest, subtitles, catalog, and admin endpoints
+* [Testing](docs/TESTING.md) — CI checks, focused suites, and coverage rules

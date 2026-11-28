@@ -1,0 +1,257 @@
+//! Artwork cache: the highest-resolution original of each TMDB image is
+//! stored once (deduplicated by hash, indexed in `local_artwork`), and
+//! display-sized derivatives are generated on demand.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use image::{GenericImageView, ImageFormat, imageops::FilterType};
+use once_cell::sync::Lazy;
+use sha2::{Digest, Sha256};
+use tokio::sync::Mutex as AsyncMutex;
+
+use crate::db::{self, RowExt};
+use crate::paths;
+
+const MAX_PIXELS: u64 = 40_000_000;
+const MAX_BYTES: usize = 35 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+pub struct Meta {
+    pub original_path: PathBuf,
+    pub width: u32,
+    pub format: String,
+}
+
+static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
+    reqwest::Client::builder().timeout(Duration::from_secs(30)).user_agent("Flux/1.0").build().expect("http client")
+});
+/// One download per URL at a time.
+static FLIGHTS: Lazy<parking_lot::Mutex<HashMap<String, Arc<AsyncMutex<()>>>>> = Lazy::new(Default::default);
+
+fn originals_dir() -> PathBuf {
+    paths::artwork_dir().join("originals")
+}
+
+fn derived_dir() -> PathBuf {
+    paths::artwork_dir().join("derived")
+}
+
+fn ensure_table() {
+    let conn = db::conn();
+    let _ = conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS local_artwork (url TEXT PRIMARY KEY, hash TEXT NOT NULL, original_path TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, format TEXT NOT NULL, size_bytes INTEGER NOT NULL);
+         CREATE INDEX IF NOT EXISTS local_artwork_hash ON local_artwork(hash);",
+    );
+}
+
+/// `(canonical original URL, URL as stored)`.
+pub fn normalize(url: &str) -> (String, String) {
+    let mut u = url.trim().to_string();
+    if !u.starts_with("http") {
+        u = format!("https://image.tmdb.org/t/p/original{}{}", if u.starts_with('/') { "" } else { "/" }, u);
+    }
+    static SIZE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"/t/p/(w\d+|h\d+|original)/").unwrap());
+    let canonical = if u.contains("image.tmdb.org/t/p/") { SIZE.replace(&u, "/t/p/original/").to_string() } else { u.clone() };
+    (canonical, u)
+}
+
+pub fn preview_url(url: &str, kind: &str) -> String {
+    static SIZE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"/t/p/(?:w\d+|h\d+|original)/").unwrap());
+    if !url.contains("image.tmdb.org/t/p/") {
+        return url.to_string();
+    }
+    let size = if kind == "backdrop" || kind == "logo" { "w300" } else { "w185" };
+    SIZE.replace(url, format!("/t/p/{size}/").as_str()).to_string()
+}
+
+pub fn cached(url: &str) -> Option<Meta> {
+    ensure_table();
+    let (canonical, original) = normalize(url);
+    let conn = db::conn();
+    let row = db::one(&conn, "SELECT * FROM local_artwork WHERE url = ? OR url = ? LIMIT 1", (&canonical, &original))?;
+    let path = PathBuf::from(row.str("original_path")?);
+    path.is_file().then(|| Meta { original_path: path, width: row.i64("width").unwrap_or(0) as u32, format: row.str("format").unwrap_or_else(|| "jpeg".into()) })
+}
+
+/// Download and keep the original; `None` when offline or rejected.
+pub async fn cache_original(url: &str) -> Option<Meta> {
+    if let Some(m) = cached(url) {
+        return Some(m);
+    }
+    let (canonical, original) = normalize(url);
+    let lock = FLIGHTS.lock().entry(canonical.clone()).or_default().clone();
+    let _guard = lock.lock().await;
+    if let Some(m) = cached(url) {
+        return Some(m);
+    }
+    let result = download(&canonical, &original).await;
+    FLIGHTS.lock().remove(&canonical);
+    result
+}
+
+async fn download(canonical: &str, original: &str) -> Option<Meta> {
+    let res = CLIENT.get(canonical).send().await.ok().filter(|r| r.status().is_success())?;
+    if res.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|c| !c.starts_with("image/")) {
+        return None;
+    }
+    let bytes = res.bytes().await.ok()?;
+    if bytes.is_empty() || bytes.len() > MAX_BYTES {
+        return None;
+    }
+    let data = bytes.to_vec();
+    let (format, width, height) = tokio::task::spawn_blocking({
+        let data = data.clone();
+        move || {
+            let fmt = image::guess_format(&data).ok()?;
+            let img = image::load_from_memory_with_format(&data, fmt).ok()?;
+            let (w, h) = img.dimensions();
+            Some((fmt, w, h))
+        }
+    })
+    .await
+    .ok()??;
+    if width as u64 * height as u64 > MAX_PIXELS {
+        return None;
+    }
+    let (ext, name) = match format {
+        ImageFormat::Png => ("png", "png"),
+        ImageFormat::WebP => ("webp", "webp"),
+        _ => ("jpg", "jpeg"),
+    };
+    let hash = hex::encode(Sha256::digest(&data))[..32].to_string();
+    let _ = tokio::fs::create_dir_all(originals_dir()).await;
+    let path = originals_dir().join(format!("{hash}.{ext}"));
+    if !path.is_file() {
+        tokio::fs::write(&path, &data).await.ok()?;
+    }
+    {
+        let conn = db::conn();
+        for u in [canonical, original] {
+            db::exec(
+                &conn,
+                "INSERT OR REPLACE INTO local_artwork (url, hash, original_path, width, height, format, size_bytes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                rusqlite::params![u, hash, path.to_string_lossy(), width, height, name, data.len() as i64],
+            );
+        }
+    }
+    Some(Meta { original_path: path, width, format: name.into() })
+}
+
+/// A resized copy at `width`, or the original when it is already smaller.
+pub async fn derivative(original: &Path, width: u32, variant: Option<&str>) -> PathBuf {
+    let base = original.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let suffix = variant.map(|v| format!("_{v}")).unwrap_or_default();
+    let stem = format!("{base}{suffix}_w{width}");
+    for ext in ["jpg", "png"] {
+        let p = derived_dir().join(format!("{stem}.{ext}"));
+        if p.is_file() {
+            return p;
+        }
+    }
+    let fallback = original.to_path_buf();
+    let original = original.to_path_buf();
+    let out = tokio::task::spawn_blocking(move || -> Option<PathBuf> {
+        let img = image::open(&original).ok()?;
+        if width >= img.width() {
+            return Some(original);
+        }
+        let height = ((img.height() as f64) * width as f64 / img.width() as f64).round().max(1.0) as u32;
+        let resized = img.resize_exact(width, height, FilterType::CatmullRom);
+        std::fs::create_dir_all(derived_dir()).ok()?;
+        let alpha = resized.color().has_alpha();
+        let path = derived_dir().join(format!("{stem}.{}", if alpha { "png" } else { "jpg" }));
+        if alpha {
+            resized.save_with_format(&path, ImageFormat::Png).ok()?;
+        } else {
+            let mut file = std::io::BufWriter::new(std::fs::File::create(&path).ok()?);
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 86).encode_image(&resized.to_rgb8()).ok()?;
+        }
+        Some(path)
+    })
+    .await;
+    match out {
+        Ok(Some(p)) => p,
+        _ => fallback,
+    }
+}
+
+pub fn mime_for(path: &Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("avif") => "image/avif",
+        _ => "image/jpeg",
+    }
+}
+
+fn target_width(kind: &str) -> u32 {
+    match kind {
+        "backdrop" => 1600,
+        "thumb" => 300,
+        _ => 500,
+    }
+}
+
+/// Pre-cache an item's (and its children's) artwork and cast photos.
+pub async fn prefetch_item(item_id: i64) {
+    let (art, cast) = {
+        let conn = db::conn();
+        (
+            db::all(&conn, "SELECT kind, url FROM artwork WHERE (item_id = ? OR item_id IN (SELECT id FROM items WHERE parent_id = ?)) AND source = 'tmdb'", (item_id, item_id)),
+            db::all(&conn, "SELECT p.profile_path FROM item_people ip JOIN people p ON p.id = ip.person_id WHERE ip.item_id = ? AND p.profile_path IS NOT NULL LIMIT 12", [item_id]),
+        )
+    };
+    for a in art {
+        if let Some(meta) = cache_original(&a.str("url").unwrap_or_default()).await {
+            derivative(&meta.original_path, target_width(&a.str("kind").unwrap_or_default()), None).await;
+        }
+    }
+    for c in cast {
+        if let Some(meta) = cache_original(&c.str("profile_path").unwrap_or_default()).await {
+            derivative(&meta.original_path, 300, None).await;
+        }
+    }
+}
+
+/// Background pass caching every TMDB image not yet on disk.
+pub async fn cache_missing() -> (usize, usize) {
+    let tasks: Vec<(String, u32)> = {
+        let conn = db::conn();
+        let mut t: Vec<(String, u32)> = db::all(&conn, "SELECT kind, url FROM artwork WHERE source = 'tmdb'", [])
+            .iter()
+            .map(|a| (a.str("url").unwrap_or_default(), target_width(&a.str("kind").unwrap_or_default())))
+            .collect();
+        t.extend(db::all(&conn, "SELECT profile_path FROM people WHERE profile_path IS NOT NULL", []).iter().filter_map(|p| p.str("profile_path")).map(|p| (p, 300)));
+        t
+    };
+    let (mut ok, mut failed) = (0, 0);
+    for chunk in tasks.chunks(4) {
+        let results = futures_util::future::join_all(chunk.iter().map(|(url, w)| async move {
+            match cache_original(url).await {
+                Some(meta) => {
+                    derivative(&meta.original_path, *w, None).await;
+                    true
+                }
+                None => false,
+            }
+        }))
+        .await;
+        for r in results {
+            if r { ok += 1 } else { failed += 1 }
+        }
+    }
+    (ok, failed)
+}
+
+pub fn storage_stats() -> serde_json::Value {
+    let scan = |dir: PathBuf| {
+        std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).fold((0u64, 0u64), |(c, b), m| (c + 1, b + m.len()))
+    };
+    let (oc, ob) = scan(originals_dir());
+    let (dc, dbytes) = scan(derived_dir());
+    serde_json::json!({ "originalsCount": oc, "originalsBytes": ob, "derivedCount": dc, "derivedBytes": dbytes, "totalBytes": ob + dbytes })
+}
