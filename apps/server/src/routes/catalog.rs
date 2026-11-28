@@ -22,7 +22,7 @@ pub fn routes() -> Router {
         .route("/api/history", get(history).delete(clear_history))
         .route("/api/history/{item_id}", delete(delete_history))
         .route("/api/items", get(items))
-        .route("/api/items/{id}", get(item_detail))
+        .route("/api/items/{id}", get(item_detail).delete(delete_item))
         .route("/api/items/{id}/similar", get(similar))
         .route("/api/people/{person_id}", get(person))
         .route("/api/items/{id}/flags", put(set_flags))
@@ -517,6 +517,69 @@ async fn person(ctx: Ctx, Path(id): Path<i64>) -> Response {
         },
         "items": attach_art(&conn, rows, user.as_ref()),
     }))
+}
+
+async fn delete_item(ctx: Ctx, Path(id): Path<String>) -> Response {
+    if let Err(denied) = crate::http::require_local_owner(&ctx) {
+        return denied;
+    }
+    const DESCENDANTS: &str = "WITH RECURSIVE descendants(id) AS (
+        SELECT ? UNION ALL SELECT i.id FROM items i JOIN descendants d ON i.parent_id=d.id
+    )";
+    let (item, files) = {
+        let conn = db::conn();
+        let Some(item) = find_item(&conn, &id) else { return api_error("Title not found", 404) };
+        let files = db::all(&conn, &format!("{DESCENDANTS}
+            SELECT f.id,f.path,f.size,f.mtime FROM media_files f JOIN descendants d ON d.id=f.item_id
+            ORDER BY f.id"), [item.id()]);
+        (item, files)
+    };
+    let mut originals = Vec::new();
+    for file in &files {
+        let Some(path) = file.str("path") else { continue };
+        let metadata = match tokio::fs::metadata(&path).await {
+            Ok(metadata) if metadata.is_file() => metadata,
+            Ok(_) => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return api_error("Could not read a source file. The title remains in the catalog.", 500),
+        };
+        if file.i64("size") != Some(metadata.len() as i64) || file.i64("mtime") != Some(crate::scan::mtime_ms(&metadata)) {
+            return api_error("A source file changed since it was indexed. Rescan the library before deleting this title.", 409);
+        }
+        originals.push(path);
+    }
+    let permanent = !crate::config::get().move_originals_to_trash;
+    for path in originals {
+        if crate::trash::remove_original(std::path::Path::new(&path), permanent).await.is_err() {
+            let message = if permanent {
+                "Could not delete a source file. The title remains in the catalog."
+            } else {
+                "Could not move a source file to the recycle bin. The title remains in the catalog."
+            };
+            return api_error(message, 500);
+        }
+    }
+    let result = (|| -> rusqlite::Result<()> {
+        let mut conn = db::conn();
+        let tx = conn.transaction()?;
+        let public_id = item.str("public_id");
+        if db::one(&tx, "SELECT public_id FROM items WHERE id=?", [item.id()])
+            .is_some_and(|row| row.str("public_id") == public_id)
+        {
+            tx.execute(&format!("{DESCENDANTS} DELETE FROM media_files WHERE item_id IN (SELECT id FROM descendants)"), [item.id()])?;
+            tx.execute(&format!("{DESCENDANTS} DELETE FROM item_search WHERE item_id IN (SELECT id FROM descendants)"), [item.id()])?;
+            tx.execute("DELETE FROM items WHERE id=?", [item.id()])?;
+        }
+        tx.commit()
+    })();
+    if let Err(error) = result {
+        crate::logger::write("error", "media", "could not remove title from catalog", Some(json!({
+            "itemId": item.id(), "message": error.to_string(),
+        })));
+        return api_error("Could not remove title from the catalog.", 500);
+    }
+    crate::logger::write("info", "media", "title removed from catalog", Some(json!({ "itemId": item.id(), "indexedFiles": files.len() })));
+    ok(json!({ "ok": true }))
 }
 
 async fn item_detail(ctx: Ctx, Path(id): Path<String>) -> Response {

@@ -51,7 +51,7 @@ fn print_cli(args: &[String]) -> bool {
     println!("Flux Server {APP_VERSION}");
     if help {
         println!(
-            "\nUsage: flux-server [options]\n\nOptions:\n  -v, --version   Print the Flux Server version and exit\n      --no-ui     Serve the API only; disable browser UI and static assets\n      --dev-admin Create the one-time development owner admin/admin\n  -h, --help      Print this help and exit\n\nEnvironment:\n  FLUX_NO_UI             1 disables browser UI (same as --no-ui)\n  FLUX_DEV_ADMIN         1 enables the --dev-admin bootstrap\n  PORT                   Listen port (default 8765)\n  FLUX_DATA_DIR          Data and database directory\n  FLUX_LOG_LEVEL         debug | info | warn | error\n  FLUX_ALLOWED_ORIGINS   Exact HTTPS client origins allowed to call the API"
+            "\nUsage: flux-server [options]\n\nOptions:\n  -v, --version   Print the Flux Server version and exit\n      --no-ui     Serve the API only; disable browser UI and static assets\n      --dev-admin Create the one-time development owner admin/admin\n  -h, --help      Print this help and exit\n\nEnvironment:\n  FLUX_NO_UI             1 disables browser UI (same as --no-ui)\n  FLUX_DEV_ADMIN         1 enables the --dev-admin bootstrap\n  PORT                   Listen port (default 8765)\n  FLUX_DATA_DIR          Data and database directory\n  FLUX_LOG_LEVEL         debug | info | warn | error\n  FLUX_LOCAL_ONLY        Disable the LAN HTTPS listener\n  FLUX_LAN_PORT          LAN HTTPS port (default PORT + 1)\n  FLUX_TLS_CERT and FLUX_TLS_KEY  Paths to a supplied certificate and key (set both)\n  FLUX_ALLOWED_ORIGINS   Exact HTTPS client origins allowed to call the API"
         );
     }
     true
@@ -128,6 +128,10 @@ async fn main() -> anyhow::Result<()> {
     } else {
         None
     };
+    for url in &lan_urls {
+        println!("▸ LAN → {url}");
+        logger::write("info", "server", "LAN playback address", Some(json!({ "url": url })));
+    }
     runtime::set(runtime::Binding {
         bind: if lan { "0.0.0.0".into() } else { "127.0.0.1".into() },
         port,

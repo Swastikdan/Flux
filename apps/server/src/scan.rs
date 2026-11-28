@@ -222,7 +222,7 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
     });
 }
 
-fn mtime_ms(meta: &std::fs::Metadata) -> i64 {
+pub fn mtime_ms(meta: &std::fs::Metadata) -> i64 {
     meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
