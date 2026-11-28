@@ -23,6 +23,8 @@ pub fn routes() -> Router {
         .route("/api/history/{item_id}", delete(delete_history))
         .route("/api/items", get(items))
         .route("/api/items/{id}", get(item_detail))
+        .route("/api/items/{id}/similar", get(similar))
+        .route("/api/people/{person_id}", get(person))
         .route("/api/items/{id}/flags", put(set_flags))
         .route("/api/search", get(search_route))
         .route("/api/progress", post(progress))
@@ -459,14 +461,68 @@ pub fn file_info(row: &Row) -> Value {
     })
 }
 
+fn find_item(conn: &Connection, id: &str) -> Option<Row> {
+    if let Ok(numeric) = id.parse::<i64>() {
+        db::one(conn, "SELECT * FROM items WHERE id = ?", [numeric])
+    } else {
+        db::one(conn, "SELECT * FROM items WHERE public_id = ?", [id])
+    }
+}
+
+async fn similar(ctx: Ctx, Path(id): Path<String>) -> Response {
+    let user = ctx.user();
+    let conn = db::conn();
+    let Some(target) = find_item(&conn, &id)
+        .filter(|row| access::can_access_item(&conn, user.as_ref(), row.id()))
+    else { return api_error("Not found", 404) };
+    let genres = db::one(&conn, "SELECT genres FROM item_metadata WHERE item_id=?", [target.id()])
+        .and_then(|row| row.str("genres"))
+        .filter(|genres| serde_json::from_str::<Vec<String>>(genres).is_ok())
+        .unwrap_or_else(|| "[]".into());
+    let rows = db::all(&conn,
+        "SELECT * FROM (
+            SELECT i.*,
+                (SELECT COUNT(*) FROM json_each(CASE WHEN json_valid(m.genres) THEN m.genres ELSE '[]' END)
+                 WHERE value IN (SELECT value FROM json_each(?2))) * 3
+                + (SELECT COUNT(DISTINCT ip2.person_id)
+                   FROM item_people ip1 JOIN item_people ip2 ON ip2.person_id=ip1.person_id
+                   WHERE ip1.item_id=?1 AND ip2.item_id=i.id) AS affinity,
+                COALESCE(m.rating, 0) AS similar_rating
+            FROM items i LEFT JOIN item_metadata m ON m.item_id=i.id
+            WHERE i.id<>?1 AND i.kind IN ('movie','series')
+              AND NOT EXISTS (SELECT 1 FROM user_item_flags f WHERE f.user_id=?3 AND f.item_id=i.id AND f.hidden=1)
+         ) WHERE affinity>0 ORDER BY affinity DESC, similar_rating DESC, added_at DESC",
+        (target.id(), genres, user.as_ref().map_or(0, |user| user.id)),
+    ).into_iter()
+        .filter(|row| access::can_access_item(&conn, user.as_ref(), row.id()))
+        .take(14).collect();
+    ok(json!({ "items": attach_art(&conn, rows, user.as_ref()) }))
+}
+
+async fn person(ctx: Ctx, Path(id): Path<i64>) -> Response {
+    let user = ctx.user();
+    let conn = db::conn();
+    let Some(person) = db::one(&conn, "SELECT id,name,profile_path FROM people WHERE id=?", [id])
+    else { return api_error("Not found", 404) };
+    let rows = db::all(&conn,
+        "SELECT DISTINCT i.* FROM items i JOIN item_people ip ON ip.item_id=i.id
+         WHERE ip.person_id=? AND ip.department='cast' AND i.kind IN ('movie','series')
+         ORDER BY (i.year IS NULL), i.year DESC, i.name", [id]);
+    ok(json!({
+        "person": {
+            "id": id,
+            "name": person.str("name"),
+            "photo": person.str("profile_path").filter(|path| !path.is_empty())
+                .map(|_| format!("/api/people/{id}/photo?w=300")),
+        },
+        "items": attach_art(&conn, rows, user.as_ref()),
+    }))
+}
+
 async fn item_detail(ctx: Ctx, Path(id): Path<String>) -> Response {
     let user = ctx.user();
     let conn = db::conn();
-    let row = if id.chars().all(|c| c.is_ascii_digit()) {
-        db::one(&conn, "SELECT * FROM items WHERE id = ?", [id.parse::<i64>().unwrap_or(0)])
-    } else {
-        db::one(&conn, "SELECT * FROM items WHERE public_id = ?", [&id])
-    };
+    let row = find_item(&conn, &id);
     let Some(row) = row else { return api_error("Not found", 404) };
     let item_id = row.id();
     let kind = row.str("kind").unwrap_or_default();

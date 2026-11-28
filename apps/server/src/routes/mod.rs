@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod auth;
 pub mod catalog;
+pub mod collections;
 pub mod extras;
 pub mod images;
 pub mod matching;
@@ -25,7 +26,7 @@ use crate::http::{Ctx, api_error, request_host};
 use crate::paths;
 
 pub fn app(ui: bool) -> Router {
-    let api = Router::new().merge(auth::routes()).merge(admin::routes()).merge(catalog::routes()).merge(media::routes()).merge(extras::routes()).merge(images::routes()).merge(matching::routes()).merge(subtitles::routes());
+    let api = Router::new().merge(auth::routes()).merge(admin::routes()).merge(catalog::routes()).merge(collections::routes()).merge(media::routes()).merge(extras::routes()).merge(images::routes()).merge(matching::routes()).merge(subtitles::routes());
     let fallback = if ui { Router::new().fallback(static_ui) } else { Router::new().fallback(|| async { api_error("Browser UI is disabled.", 404) }) };
     api.merge(fallback)
         .layer(middleware::from_fn(guards))

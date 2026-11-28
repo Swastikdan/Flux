@@ -174,7 +174,7 @@ pub fn guard(method: &str, path: &str, user: Option<&User>) -> Result<(), Denied
     let clear_history = is("DELETE") && Regex::new(r"^/api/history(?:/\d+)?$").unwrap().is_match(path);
     let flags = is("PUT") && Regex::new(r"^/api/items/\d+/flags$").unwrap().is_match(path);
     let subtitle = is("POST") && Regex::new(r"^/api/subtitles/\d+/download$").unwrap().is_match(path);
-    let collections = Regex::new(r"^/api/collections(?:/\d+)?(?:/items/\d+)?$").unwrap().is_match(path);
+    let collections = Regex::new(r"^/api/collections(?:/-?\d+)?(?:/items/\d+)?$").unwrap().is_match(path);
     if !(viewer || progress || clear_watch || clear_history || flags || subtitle || collections) {
         return Err(Denied::Admin);
     }
