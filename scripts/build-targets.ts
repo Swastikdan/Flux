@@ -1,18 +1,17 @@
 /**
  * Release targets and the files each one is built from:
  * - `macos`: the Rust macOS app (`Flux.app`) in `apps/macos`
- * - `server`: the Bun backend (`apps/server`) with the embedded web UI, as
+ * - `server`: the Rust backend (`apps/server`) with the embedded web UI, as
  *   Linux/macOS archives and the `Flux Server.app` menu bar app
  * - `mobile`: the Android app
- * - `rustServer`: the future Rust backend in `apps/server-rs`
  */
 export function buildTargets(files: string[], target = "", fullBuild = false) {
-  const flags = { macos: false, server: false, mobile: false, rustServer: false };
+  const flags = { macos: false, server: false, mobile: false };
   const all = () => {
     flags.macos = flags.server = flags.mobile = true;
   };
   if (target && target !== "all") {
-    const key = ({ backend: "server", "rust-server": "rustServer" } as Record<string, string>)[target] ?? target;
+    const key = ({ backend: "server" } as Record<string, string>)[target] ?? target;
     if (!(key in flags)) throw new Error(`Unknown build target: ${target}`);
     flags[key as keyof typeof flags] = true;
   } else if (target === "all" || fullBuild) all();
@@ -42,7 +41,6 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
         )
       )
         flags.macos = true;
-      if (file.startsWith("apps/server-rs/")) flags.rustServer = true;
       if (file === "scripts/generate-icon.ts" || file.startsWith("build/")) {
         flags.mobile = true;
         flags.macos = true;

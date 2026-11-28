@@ -6,11 +6,13 @@ Flux is a self-hosted personal media server for your own movie and TV collection
 
 ```
 apps/
-  server/         Bun backend: HTTP API, scanner, TMDB matching, FFmpeg preparation
+  server/         Rust backend (axum + SQLite): HTTP API, scanner, TMDB matching, streaming
   web/            Browser UI (React + Vite), served by the backend
   server-macos/   Flux Server.app: menu bar wrapper that runs the backend on macOS
   macos/          Flux for Mac: native Rust app (GPUI + libmpv)
   mobile/         Flux for Android (Expo)
+legacy/
+  server/         Previous Bun backend, kept until every feature is ported (not released)
 packages/
   api-client/     Shared HTTP contracts and transport
   local-library/  Offline catalog logic shared by the Android app
@@ -21,7 +23,7 @@ scripts/          Build, packaging, and release tooling
 
 ## Develop locally
 
-Use **Bun 1.4.4** and **Node.js 22**. Install FFmpeg on `PATH`. From the repo root:
+Use **Bun 1.4.4**, **Node.js 22** and a stable **Rust** toolchain. Install FFmpeg (with ffprobe) on `PATH`. From the repo root:
 
 ```sh
 SKIP_FFMPEG=true bun install --frozen-lockfile
@@ -33,7 +35,7 @@ SKIP_FFMPEG=true bun install --frozen-lockfile
 FLUX_DATA_DIR="$PWD/.data/dev" FLUX_LOG_DIR="$PWD/.data/dev/logs" bun run dev
 ```
 
-Open http://localhost:5173/setup, create an owner, and add a folder with a video. The backend listens on `8765` (`PORT` changes it). `bun run dev:admin` also creates a development-only owner on a fresh database.
+Open http://localhost:5173/setup, create an owner, and add a folder with a video. The Rust backend listens on `8765` (`PORT` changes it) and keeps development data in `/tmp/flux-dev` unless `FLUX_DATA_DIR` is set. `bun run dev:admin` also creates a development-only owner (admin/admin) on a fresh database.
 
 ### Mac app
 
@@ -56,7 +58,7 @@ bun run android:mobile
 | --- | --- |
 | `bun run check` | Typechecks, lint, tests, and the playback smoke test |
 | `bun run smoke:playback` | Fresh setup, library scan, and byte-range playback with a generated fixture |
-| `bun run test:server`, `bun run test:native` | Focused workspace tests |
+| `bun run test:server`, `bun run test:native` | Focused workspace tests (`test:server` runs `cargo test`) |
 | `bun run build:check:mobile` | Mobile checks plus Metro export |
 
 ## Running the server
@@ -66,7 +68,7 @@ bun run android:mobile
 ./flux-server --no-ui    # API only
 ```
 
-Keep `web/`, `migrations/`, and FFmpeg next to the executable. `PORT` (default `8765`) sets the port, `FLUX_DATA_DIR` the data folder, and `FLUX_LOG_LEVEL` the log level. See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for LAN access, pairing, backups, and upgrades.
+Keep `web/` and FFmpeg next to the executable; migrations are built in. `PORT` (default `8765`) sets the port, `FLUX_DATA_DIR` the data folder, and `FLUX_LOG_LEVEL` the log level. See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for LAN access, pairing, backups, and upgrades.
 
 ## Build
 

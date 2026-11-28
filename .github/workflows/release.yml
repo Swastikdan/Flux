@@ -8,7 +8,7 @@ name: Release
 #   GitHub release:
 #     Android app       apps/mobile             -> Flux-mobile-*.apk
 #     Rust macOS app    apps/macos              -> Flux-*-mac-arm64.dmg
-#     Backend           apps/server + apps/web  -> flux-server-{linux-x64,macos-arm64}.tar.gz
+#     Backend (Rust)    apps/server + apps/web  -> flux-server-{linux-x64,macos-arm64}.tar.gz
 #                       apps/server-macos       -> Flux-Server-*-mac-arm64.dmg
 #
 # Path rules live in scripts/build-targets.ts.

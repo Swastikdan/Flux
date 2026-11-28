@@ -448,7 +448,7 @@ describe("Elysia API Routes (PRD 9)", () => {
   });
 
   test("GET /api/images/:id serves a fast derivative for local sidecar artwork", async () => {
-    const source = join(import.meta.dir, "../../web/public/icons/pwa-192.png");
+    const source = join(import.meta.dir, "../../../apps/web/public/icons/pwa-192.png");
     run("INSERT OR REPLACE INTO artwork (id, item_id, kind, source, url) VALUES (982, 1, 'poster', 'local', ?)", source);
     try {
       const preview = await app.handle(new Request("http://localhost:8765/api/images/982?w=64&preview=1"));

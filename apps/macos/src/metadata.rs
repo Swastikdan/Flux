@@ -1,7 +1,7 @@
 //! Optional TMDB metadata and artwork for the local catalog, plus the
 //! community IntroDB skip markers that need a matched IMDb id.
 //!
-//! Mirrors the Flux server pipeline (`apps/server/src/tmdb.ts`,
+//! Mirrors the Flux server pipeline (`apps/server/src/tmdb.rs`,
 //! `skip-segments.ts`) and the shared local-metadata fetch
 //! (`packages/local-library/src/metadata.ts`):
 //!

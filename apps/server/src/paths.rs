@@ -12,6 +12,11 @@ fn is_test() -> bool {
     env::var("NODE_ENV").as_deref() == Ok("test")
 }
 
+/// `bun run dev` sets FLUX_DEV=1 so development never touches the real library.
+fn is_dev() -> bool {
+    env::var("FLUX_DEV").as_deref() == Ok("1")
+}
+
 /// `FLUX_DATA_DIR`, then the platform data directory.
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = env::var_os("FLUX_DATA_DIR") {
@@ -19,6 +24,9 @@ pub fn data_dir() -> PathBuf {
     }
     if is_test() {
         return PathBuf::from("/tmp/flux-test");
+    }
+    if is_dev() {
+        return PathBuf::from("/tmp/flux-dev");
     }
     let home = home();
     if cfg!(target_os = "macos") {
@@ -43,6 +51,9 @@ pub fn log_dir() -> PathBuf {
     }
     if is_test() {
         return PathBuf::from("/tmp/flux-test/logs");
+    }
+    if is_dev() {
+        return PathBuf::from("/tmp/flux-dev/logs");
     }
     let home = home();
     if cfg!(target_os = "macos") {

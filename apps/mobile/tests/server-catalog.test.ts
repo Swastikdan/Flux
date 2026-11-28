@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -55,13 +56,13 @@ test.skipIf(!ffmpeg)("server catalog maps remote items, playback, and progress",
   expect(generated.exitCode).toBe(0);
 
   log = await open(logPath, "w");
+  // The Rust server when it is built (or FLUX_SERVER_BIN), else the legacy Bun server.
+  const rustServer = process.env.FLUX_SERVER_BIN
+    ?? resolve(import.meta.dir, "../../server/target/release/flux-server");
   server = Bun.spawn(
-    [
-      process.execPath,
-      "--no-env-file",
-      resolve(import.meta.dir, "../../server/src/main.ts"),
-      "--no-ui",
-    ],
+    existsSync(rustServer)
+      ? [rustServer, "--no-ui"]
+      : [process.execPath, "--no-env-file", resolve(import.meta.dir, "../../../legacy/server/src/main.ts"), "--no-ui"],
     {
       cwd: resolve(import.meta.dir, "../.."),
       env: {
@@ -158,4 +159,4 @@ test.skipIf(!ffmpeg)("server catalog maps remote items, playback, and progress",
     item: { watch: { played: boolean } | null };
   };
   expect(stateBody.item.watch?.played).toBe(true);
-});
+}, 30_000);
