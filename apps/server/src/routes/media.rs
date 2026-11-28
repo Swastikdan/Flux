@@ -171,7 +171,12 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
         (p.to_string(), r)
     };
     let original_direct = path == "direct";
-    let prepared = if native || selected > 0 { None } else { optimize::usable_path(&row) };
+    let prepared_primary = if native { None } else { optimize::usable_path(&row) };
+    let prepared = match selected {
+        0 => prepared_primary.clone(),
+        n if !native => optimize::usable_variant(&row, n),
+        _ => None,
+    };
     if prepared.is_some() {
         path = "direct".into();
         reason = "Prepared for instant playback and seeking".into();
@@ -180,24 +185,35 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
         path = "direct".into();
         reason = "Playing the original file in the native player".into();
     } else if prepared.is_none() && selected > 0 {
+        optimize::enqueue_variant(row.id(), selected);
+        let label = audio.get(selected as usize).and_then(|t| t["language"].as_str()).filter(|l| !l.is_empty()).unwrap_or("selected").to_uppercase();
         path = "unsupported".into();
-        reason = "Preparing this audio track is not available yet on this server.".into();
+        reason = format!("Preparing the {label} audio track. This is a one-time step and takes a few seconds.");
     } else if prepared.is_none() && (path == "remux" || path == "transcode") {
+        optimize::enqueue(row.id(), true);
+        let state = {
+            let conn = db::conn();
+            get_file(&conn, row.id()).and_then(|r| r.str("optimized_status"))
+        };
         path = "unsupported".into();
-        reason = "This file must finish preparation before playback. Live conversion is disabled.".into();
+        reason = if matches!(state.as_deref(), Some("running") | Some("queued")) {
+            "Flux is preparing this file so it plays smoothly in your browser. This is a one-time step.".into()
+        } else {
+            "This file must finish preparation before playback. Live conversion is disabled.".into()
+        };
     }
     let user = ctx.user();
-    let conn = db::conn();
     let tracks_state: Vec<Value> = audio
         .iter()
         .enumerate()
         .map(|(i, t)| {
             let mut t = t.clone();
             t["index"] = json!(i);
-            t["prepared"] = json!(native || (i == 0 && (prepared.is_some() || original_direct)));
+            t["prepared"] = json!(native || if i == 0 { prepared_primary.is_some() || original_direct } else { optimize::usable_variant(&row, i as i64).is_some() });
             t
         })
         .collect();
+    let conn = db::conn();
     let item_id = row.i64("item_id");
     let watch = watch_for(&conn, item_id, user.as_ref().map(|u| u.id).unwrap_or(0));
     let context = item_context(&conn, &row);
@@ -222,6 +238,8 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
     let cfg = config::get();
     drop(conn);
     sessions::begin(&ctx, Some(row.id()), item_id, watch["position"].as_f64().unwrap_or(0.0), context["duration"].as_f64());
+    let fresh = { let conn = db::conn(); get_file(&conn, row.id()) }.unwrap_or_else(|| row.clone());
+    let optimization = if !native && selected > 0 { optimize::variant_view(&fresh, selected) } else { optimize::view(&fresh) };
     let mut out = json!({
         "path": path, "reason": reason, "fileId": row.id(), "itemId": item_id, "directPlayOnly": !native,
         "audioTracks": tracks_state, "selectedAudioIndex": selected, "versions": versions,
@@ -230,7 +248,7 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
         "parentItemId": context["parentItemId"], "parentPublicId": context["parentPublicId"],
         "watch": watch, "tracks": crate::subtitles::tracks(&row), "chapters": chapters(&row),
         "trickplay": { "status": "unavailable", "url": null },
-        "optimization": optimize::view(&row),
+        "optimization": optimization,
     });
     if native {
         out["native"] = json!({ "streamUrl": format!("/api/stream/{}/original", row.id()), "preferredAudioLanguage": cfg.preferred_audio_language });
@@ -258,6 +276,7 @@ async fn playability(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<CapsQue
         path = "direct".into();
         reason = "Prepared for playback".into();
     } else if path == "remux" || path == "transcode" {
+        optimize::enqueue(row.id(), true);
         path = "unsupported".into();
         reason = "This file must finish preparation before playback. Live conversion is disabled.".into();
     }
@@ -333,8 +352,11 @@ struct StreamQuery {
 
 async fn stream(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<StreamQuery>) -> Response {
     let Some(row) = openable(file_id) else { return api_error("File unavailable", 404) };
-    if q.audio.is_some_and(|a| a > 0) {
-        return api_error("This audio track is still being prepared.", 409);
+    if let Some(index) = q.audio.filter(|a| *a > 0) {
+        return match optimize::usable_variant(&row, index) {
+            Some(p) => range_response(&ctx.method, &ctx.headers, &p, "video/mp4", "audio-variant", false).await,
+            None => api_error("This audio track is still being prepared.", 409),
+        };
     }
     let prepared = optimize::usable_path(&row);
     if prepared.is_none() && !playback::is_streamable_container(row.str("container").as_deref()) {

@@ -101,6 +101,7 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
         error: None,
     }));
     publish(&progress.lock());
+    crate::optimize::pause("scan");
     let concurrency = config::get().probe_concurrency.clamp(1, 16) as usize;
     let semaphore = Arc::new(Semaphore::new(concurrency));
     let mut removed_total = 0usize;
@@ -187,6 +188,8 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
         }
     }
 
+    crate::optimize::resume("scan");
+    crate::optimize::enqueue_missing(false);
     let mut p = progress.lock().clone();
     p.status = "done".into();
     p.finished_at = Some(logger::now_iso());
@@ -260,7 +263,15 @@ async fn process_file(path: &Path, kind: &str, roots: &[String], library_id: i64
 
     if !probed {
         match media::probe(path, Duration::from_secs(60)).await {
-            Ok(facts) => store_probe(file_id, &facts),
+            Ok(facts) => {
+                store_probe(file_id, &facts);
+                if !facts.subtitles.is_empty() {
+                    let row = { let conn = db::conn(); db::one(&conn, "SELECT * FROM media_files WHERE id = ?", [file_id]) };
+                    if let Some(row) = row {
+                        tokio::spawn(async move { crate::subtitles::cache_embedded(&row).await });
+                    }
+                }
+            }
             Err(err) => {
                 let conn = db::conn();
                 db::exec(&conn, "UPDATE media_files SET analysis_status='analysis_failed', analysis_error=? WHERE id=?", (err.to_string(), file_id));

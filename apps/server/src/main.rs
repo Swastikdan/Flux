@@ -25,6 +25,7 @@ mod search;
 mod sessions;
 mod subtitles;
 mod tls;
+mod trash;
 mod tmdb;
 
 use std::net::SocketAddr;
@@ -92,6 +93,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     scan::start_periodic();
+    optimize::start();
     tokio::spawn(async {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         artwork::cache_missing().await;

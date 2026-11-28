@@ -47,11 +47,15 @@ Ported:
   backfills, review queue, TMDB search/preview, manual locked matches, refresh
 - Artwork: local original cache (`local_artwork`), resized derivatives,
   `/api/images`, people photos, background pre-caching, storage stats
+- Preparation: remux/transcode queue with playback preemption, progress and
+  ETA, VideoToolbox with software fallback on macOS, duration verification,
+  per-language audio copies, media-folder storage, replace-original with
+  Trash, cache cap, cancel/resume/run/clear
+- Subtitles: embedded text tracks to WebVTT via FFmpeg (cached), sidecar
+  `.srt`/`.vtt`, OpenSubtitles search and download
 
 Not yet ported (still only in `legacy/server`):
 
-- Preparation (remux/transcode) queue and audio-track variants
-- Subtitle extraction and WebVTT routes, OpenSubtitles download
 - Trickplay thumbnails, skip markers (reported as disabled)
 - Collections, similar titles, people pages, logs and crash routes,
   database reset, LAN HTTPS listener and network discovery

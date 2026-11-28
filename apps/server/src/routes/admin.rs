@@ -43,6 +43,28 @@ pub fn routes() -> Router {
             ok(json!({ "checked": 0, "updated": 0, "started": true }))
         }))
         .route("/api/optimize/status", get(|| async { ok(optimize::status(true)) }))
+        .route("/api/optimize/cancel", post(|ctx: Ctx| async move {
+            if !ctx.is_admin() { return admin_required(); }
+            optimize::cancel_all();
+            ok(optimize::status(true))
+        }))
+        .route("/api/optimize/resume", post(|ctx: Ctx| async move {
+            if !ctx.is_admin() { return admin_required(); }
+            optimize::resume("manual");
+            ok(optimize::status(true))
+        }))
+        .route("/api/optimize/run", post(|ctx: Ctx| async move {
+            if !ctx.is_admin() { return admin_required(); }
+            optimize::resume("manual");
+            let requested = optimize::enqueue_missing(true);
+            let mut v = optimize::status(true);
+            v["requested"] = json!(requested);
+            ok(v)
+        }))
+        .route("/api/optimize/clear", post(|ctx: Ctx| async move {
+            if !ctx.is_admin() { return admin_required(); }
+            ok(json!({ "removed": optimize::clear_cache() }))
+        }))
 }
 
 async fn status(ctx: Ctx) -> Response {

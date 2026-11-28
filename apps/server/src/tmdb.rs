@@ -292,6 +292,12 @@ pub fn certification(detail: &Value, kind: &str, region: &str) -> Option<String>
     rows.iter().find_map(value_for)
 }
 
+/// IMDb id used by subtitle and skip-marker services.
+pub async fn external_imdb_id(kind: &str, id: i64) -> anyhow::Result<Option<String>> {
+    let v = request(&format!("/{kind}/{id}/external_ids"), &format!("external-ids/{kind}"), DETAIL_TTL).await?;
+    Ok(v["imdb_id"].as_str().map(String::from))
+}
+
 pub fn year_of(v: &Value) -> Option<i64> {
     v["release_date"].as_str().or_else(|| v["first_air_date"].as_str()).and_then(|d| d.get(..4)).and_then(|y| y.parse().ok())
 }
