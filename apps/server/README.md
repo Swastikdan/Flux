@@ -18,6 +18,13 @@ cargo run --release --manifest-path apps/server/Cargo.toml
 the Bun server. ffprobe is found beside `FLUX_FFMPEG`, in
 `FLUX_RESOURCES_DIR/bin`, beside the executable, or on `PATH`.
 
+When Settings enables LAN access, Flux keeps HTTP on loopback and serves HTTPS
+on `FLUX_LAN_PORT` (the HTTP port plus one by default). It advertises
+`_flux._tcp.local.` over Bonjour. Set `FLUX_LOCAL_ONLY` to disable the LAN
+listener. To supply a certificate, set both `FLUX_TLS_CERT` and `FLUX_TLS_KEY`.
+Otherwise Flux generates and reuses the certificate and key in the data
+directory. See the [LAN setup guide](../../docs/SERVER_SETUP.md#lan-access-and-pairing).
+
 ## Check
 
 ```sh
@@ -27,17 +34,20 @@ bun run smoke:playback    # builds this server and runs the playback check
 
 ## Port status
 
-Ported:
+The Rust server implements all legacy API routes.
 
 - Boot, config, data/log paths, JSON-lines log with rotation, migrations with
   pre-migration snapshots, server identity
 - Auth: owner setup, password login (argon2id, compatible with existing
   hashes), pairing codes, device tokens and cookies, devices, users, access
   rules, rate limits, HTTPS-required and access guards, CORS
+- LAN access: HTTPS, generated or supplied certificates, certificate fingerprint
+  and download, Bonjour discovery
 - Libraries, scanner (walk, ffprobe, movie/series/season/episode items, local
   sidecar art, NFO ids, pruning), scan SSE progress, folder browser, settings
 - Catalog: home rows, library grid with filters, title detail, search (FTS5),
-  history, watch progress and played state, item flags
+  history, watch progress and played state, item flags, title deletion, custom and
+  TMDB collections, similar titles, and person filmography
 - Playback: play manifest, playability, byte-range streaming of prepared or
   original files, native original stream, downloads, playback sessions,
   playback diagnostics
@@ -53,9 +63,6 @@ Ported:
   Trash, cache cap, cancel/resume/run/clear
 - Subtitles: embedded text tracks to WebVTT via FFmpeg (cached), sidecar
   `.srt`/`.vtt`, OpenSubtitles search and download
-
-Not yet ported (still only in `legacy/server`):
-
-- Trickplay thumbnails, skip markers (reported as disabled)
-- Collections, similar titles, people pages, logs and crash routes,
-  database reset, LAN HTTPS listener and network discovery
+- Trickplay: background sprite generation, WebVTT cues and queue controls
+- Skip markers: opt-in IntroDB lookup and SQLite cache for intro, recap and outro
+- Maintenance: filtered logs, SSE log tail, crash reports and local database reset
