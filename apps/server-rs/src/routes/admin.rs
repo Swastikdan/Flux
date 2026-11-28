@@ -35,6 +35,13 @@ pub fn routes() -> Router {
         .route("/api/scans/{id}/events", get(scan_events))
         .route("/api/admin/sessions", get(list_sessions))
         .route("/api/admin/sessions/{id}/stop", post(stop_session))
+        .route("/api/settings/tmdb/test", post(|ctx: Ctx| async move { if ctx.is_admin() { ok(crate::tmdb::test_token().await) } else { admin_required() } }))
+        .route("/api/tmdb/cache/clear", post(|ctx: Ctx| async move { if ctx.is_admin() { ok(json!({ "removed": crate::tmdb::clear_cache() })) } else { admin_required() } }))
+        .route("/api/metadata/certifications/backfill", post(|ctx: Ctx| async move {
+            if !ctx.is_admin() { return admin_required(); }
+            tokio::spawn(crate::hydrate::backfill());
+            ok(json!({ "checked": 0, "updated": 0, "started": true }))
+        }))
         .route("/api/optimize/status", get(|| async { ok(optimize::status(true)) }))
 }
 
@@ -317,6 +324,9 @@ async fn update_library(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<LibraryB
             Err(e) => return e,
         };
         db::exec(&conn, "UPDATE libraries SET name = ?, type = ?, language = ? WHERE id = ?", (body.name.trim(), &body.kind, &language, id));
+        if lib.str("language").as_deref() != Some(language.as_str()) {
+            tokio::spawn(crate::hydrate::refresh_library(id));
+        }
         db::exec(&conn, "DELETE FROM library_paths WHERE library_id = ?", [id]);
         for root in &roots {
             db::exec(&conn, "INSERT INTO library_paths (library_id, path) VALUES (?, ?)", (id, root));

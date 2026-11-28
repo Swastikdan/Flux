@@ -3,11 +3,13 @@
 
 mod access;
 mod accounts;
+mod artwork;
 mod auth;
 mod config;
 mod db;
 mod episodes;
 mod http;
+mod hydrate;
 mod identity;
 mod logger;
 mod matcher;
@@ -23,6 +25,7 @@ mod search;
 mod sessions;
 mod subtitles;
 mod tls;
+mod tmdb;
 
 use std::net::SocketAddr;
 
@@ -89,6 +92,11 @@ async fn main() -> anyhow::Result<()> {
     }
 
     scan::start_periodic();
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        artwork::cache_missing().await;
+        hydrate::backfill().await;
+    });
     let unprobed = {
         let conn = db::conn();
         db::one(&conn, "SELECT COUNT(*) AS n FROM media_files WHERE analysis_status != 'probed' OR video_codec IS NULL", [])

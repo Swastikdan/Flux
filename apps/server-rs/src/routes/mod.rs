@@ -4,6 +4,8 @@ pub mod admin;
 pub mod auth;
 pub mod catalog;
 pub mod extras;
+pub mod images;
+pub mod matching;
 pub mod media;
 
 use std::path::PathBuf;
@@ -22,7 +24,7 @@ use crate::http::{Ctx, api_error};
 use crate::paths;
 
 pub fn app(ui: bool) -> Router {
-    let api = Router::new().merge(auth::routes()).merge(admin::routes()).merge(catalog::routes()).merge(media::routes()).merge(extras::routes());
+    let api = Router::new().merge(auth::routes()).merge(admin::routes()).merge(catalog::routes()).merge(media::routes()).merge(extras::routes()).merge(images::routes()).merge(matching::routes());
     let fallback = if ui { Router::new().fallback(static_ui) } else { Router::new().fallback(|| async { api_error("Browser UI is disabled.", 404) }) };
     api.merge(fallback)
         .layer(middleware::from_fn(guards))

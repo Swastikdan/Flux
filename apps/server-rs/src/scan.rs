@@ -177,6 +177,7 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
         for t in tasks {
             let _ = t.await;
         }
+        crate::hydrate::missing_episodes(None).await;
         if !roots.is_empty() && complete && progress.lock().issues == issues_before {
             let removed = remove_missing(library_id, &seen);
             if removed > 0 {
@@ -198,6 +199,11 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
     }
     logger::write("info", "scanner", "scan complete", Some(json!({ "files": p.files_seen, "updated": p.files_updated, "issues": p.issues })));
     publish(&p);
+    tokio::spawn(async {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        crate::tmdb::prune_cache();
+        crate::artwork::cache_missing().await;
+    });
 }
 
 fn mtime_ms(meta: &std::fs::Metadata) -> i64 {
@@ -302,7 +308,7 @@ fn read_nfo_id(dir: Option<&Path>) -> Option<i64> {
     TMDB.captures(&text).or_else(|| UNIQUE.captures(&text)).and_then(|c| c[1].parse().ok())
 }
 
-fn series_dir(path: &Path) -> PathBuf {
+pub fn series_dir(path: &Path) -> PathBuf {
     let parent = path.parent().unwrap_or(path);
     let name = parent.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if parse::SEASON_FOLDER.is_match(name.trim()) { parent.parent().unwrap_or(parent).to_path_buf() } else { parent.to_path_buf() }
@@ -340,8 +346,15 @@ async fn ensure_items(file_id: i64, path: &Path, kind: &str, library_id: i64, pa
     attach_local_artwork(season, &sdir, Some(season_number));
     if let Some(episode) = parsed.episode {
         if let Some(ep) = ensure_episode(series.0, season_number, episode, &parsed.title) {
-            let conn = db::conn();
-            db::exec(&conn, "UPDATE media_files SET item_id=? WHERE id=?", (ep, file_id));
+            let needs = {
+                let conn = db::conn();
+                db::exec(&conn, "UPDATE media_files SET item_id=? WHERE id=?", (ep, file_id));
+                db::one(&conn, "SELECT tmdb_id FROM items WHERE id=?", [ep]).and_then(|r| r.i64("tmdb_id")).is_none()
+            };
+            if needs {
+                let series_id = series.0;
+                tokio::spawn(async move { crate::hydrate::episode_item(ep, series_id, season_number, episode).await });
+            }
         }
         let end = parsed.episode_end.map(|e| e.min(episode + 9)).unwrap_or(episode);
         for n in episode + 1..=end {

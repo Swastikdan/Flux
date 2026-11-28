@@ -40,11 +40,15 @@ Ported:
 - Playback: play manifest, playability, byte-range streaming of prepared or
   original files, native original stream, downloads, playback sessions,
   playback diagnostics
+- TMDB: cached and throttled client, matcher (Jaro-Winkler, year, runtime and
+  popularity scoring with the same thresholds), metadata hydration for movies,
+  series, seasons and episodes, logos, cast, trailers, certifications,
+  backfills, review queue, TMDB search/preview, manual locked matches, refresh
+- Artwork: local original cache (`local_artwork`), resized derivatives,
+  `/api/images`, people photos, background pre-caching, storage stats
 
 Not yet ported (the Bun server still owns these):
 
-- TMDB client, matcher, metadata hydration, manual matching and review queue
-- Artwork caching and `/api/images`, people photos
 - Preparation (remux/transcode) queue and audio-track variants
 - Subtitle extraction and WebVTT routes, OpenSubtitles download
 - Trickplay thumbnails, skip markers (reported as disabled)
