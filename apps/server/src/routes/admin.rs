@@ -105,6 +105,8 @@ async fn status(ctx: Ctx) -> Response {
         "restartRequired": !live.bind.is_empty() && live.bind != cfg.bind_address,
         "port": if live.port == 0 { cfg.port } else { live.port },
         "lanUrls": live.lan_urls,
+        "fingerprint": crate::tls::fingerprint(),
+        "certificate": crate::tls::certificate_pem(),
         "hasTmdbToken": !cfg.tmdb_token.is_empty(),
         "hasLibraries": has_libraries,
         "scan": *scan::CURRENT.lock(),
@@ -141,6 +143,9 @@ async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
         return admin_required();
     }
     let Some(body) = body.as_object() else { return api_error("Invalid request.", 422) };
+    if body["bindAddress"].as_str() == Some("0.0.0.0") && accounts::dev_admin_uses_default_password() {
+        return api_error("Change the development admin password before enabling LAN access.", 409);
+    }
     let mut patch = serde_json::Map::new();
     if let Some(level) = body.get("logLevel").and_then(Value::as_str) {
         if !["debug", "info", "warn", "error"].contains(&level) {

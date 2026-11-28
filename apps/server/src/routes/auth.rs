@@ -67,7 +67,7 @@ async fn certificate(ctx: Ctx) -> Response {
     if signed_in(&ctx).is_none() {
         return api_error("Sign in first.", 401);
     }
-    ok(json!({ "fingerprint": crate::tls::fingerprint() }))
+    ok(json!({ "fingerprint": crate::tls::fingerprint(), "certificate": crate::tls::certificate_pem() }))
 }
 
 #[derive(Deserialize)]

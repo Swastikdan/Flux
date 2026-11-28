@@ -160,7 +160,7 @@ pub enum Denied {
 
 /// Viewer endpoints are listed explicitly; everything else is admin-only.
 pub fn guard(method: &str, path: &str, user: Option<&User>) -> Result<(), Denied> {
-    if !path.starts_with("/api/") || method == "OPTIONS" || path.starts_with("/api/auth/") || path.trim_end_matches('/') == "/api/server/status" {
+    if !path.starts_with("/api/") || method == "OPTIONS" || path.starts_with("/api/auth/") || matches!(path.trim_end_matches('/'), "/api/server/status" | "/api/server/certificate") {
         return Ok(());
     }
     let Some(user) = user else { return Err(Denied::SignIn) };

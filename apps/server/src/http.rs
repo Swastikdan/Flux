@@ -48,6 +48,10 @@ impl Ctx {
         self.headers.get(name).and_then(|v| v.to_str().ok())
     }
 
+    fn host(&self) -> Option<&str> {
+        request_host(&self.headers, &self.uri)
+    }
+
     pub fn remote_ip(&self) -> Option<String> {
         self.peer.map(|p| p.ip().to_string())
     }
@@ -64,7 +68,7 @@ impl Ctx {
         if !self.is_loopback() {
             return false;
         }
-        let host = self.header("host").unwrap_or("");
+        let host = self.host().unwrap_or("");
         let hostname = if host.starts_with('[') {
             host.split(']').next().map(|h| format!("{h}]")).unwrap_or_default()
         } else {
@@ -93,8 +97,13 @@ impl Ctx {
     /// The scheme+host the client used, for same-origin checks.
     pub fn origin(&self) -> String {
         let scheme = if self.https { "https" } else { "http" };
-        format!("{scheme}://{}", self.header("host").unwrap_or("localhost"))
+        format!("{scheme}://{}", self.host().unwrap_or("localhost"))
     }
+}
+
+pub fn request_host<'a>(headers: &'a HeaderMap, uri: &'a Uri) -> Option<&'a str> {
+    headers.get(axum::http::header::HOST).and_then(|host| host.to_str().ok())
+        .or_else(|| uri.authority().map(|authority| authority.as_str()))
 }
 
 /// `{ "error": message }` with a status, the shape every route returns.

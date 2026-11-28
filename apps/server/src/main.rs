@@ -7,6 +7,7 @@ mod artwork;
 mod auth;
 mod config;
 mod db;
+mod discovery;
 mod episodes;
 mod http;
 mod hydrate;
@@ -28,7 +29,11 @@ mod tls;
 mod trash;
 mod tmdb;
 
-use std::net::SocketAddr;
+use std::net::{SocketAddr, TcpListener};
+use std::time::Duration;
+
+use anyhow::Context;
+use axum::Extension;
 
 use serde_json::json;
 
@@ -66,6 +71,11 @@ async fn main() -> anyhow::Result<()> {
     logger::set_level(&std::env::var("FLUX_LOG_LEVEL").unwrap_or_else(|_| cfg.log_level.clone()));
 
     let lan = std::env::var("FLUX_LOCAL_ONLY").is_err() && cfg.bind_address == "0.0.0.0";
+    if lan && accounts::dev_admin_uses_default_password() {
+        let warning = "A development admin account exists while LAN access is enabled; change its password or disable LAN.";
+        eprintln!("⚠ {warning}");
+        logger::write("warn", "server", warning, None);
+    }
     if args.iter().any(|a| a == "--dev-admin") || truthy_env("FLUX_DEV_ADMIN") {
         if lan {
             anyhow::bail!("Refusing --dev-admin: LAN access is enabled. Disable LAN access or run without the flag.");
@@ -85,12 +95,40 @@ async fn main() -> anyhow::Result<()> {
     let ui = !args.iter().any(|a| a == "--no-ui") && !truthy_env("FLUX_NO_UI");
     let app = routes::app(ui);
     let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(cfg.port);
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    let listener = TcpListener::bind(("127.0.0.1", port))?;
+    listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
-    runtime::set(runtime::Binding { bind: if lan { "0.0.0.0".into() } else { "127.0.0.1".into() }, port, lan_urls: vec![] });
-    if lan {
-        logger::write("warn", "server", "LAN HTTPS is not available in the Rust server yet; serving loopback only", None);
-    }
+    let mut lan_urls = Vec::new();
+    let mut advertisement = None;
+    let lan_server = if lan {
+        let lan_port = match std::env::var("FLUX_LAN_PORT") {
+            Ok(value) => value.parse().context("Invalid FLUX_LAN_PORT")?,
+            Err(_) => port.checked_add(1).context("Set FLUX_LAN_PORT when PORT is 65535")?,
+        };
+        let lan_listener = TcpListener::bind(("0.0.0.0", lan_port))?;
+        lan_listener.set_nonblocking(true)?;
+        let lan_port = lan_listener.local_addr()?.port();
+        let hostname = hostname::get()?.to_string_lossy().into_owned();
+        let ips = tls::lan_ips()?;
+        let tls_config = tls::load(&hostname, &ips).await?;
+        let server = axum_server::from_tcp_rustls(lan_listener, tls_config)?;
+        lan_urls = ips.iter().map(|ip| format!("https://{ip}:{lan_port}")).collect();
+        println!("▸ LAN certificate SHA-256: {}", tls::fingerprint().unwrap_or_default());
+        if !ips.is_empty() {
+            match discovery::Advertisement::start(&hostname, &ips, lan_port) {
+                Ok(service) => advertisement = Some(service),
+                Err(err) => logger::write("warn", "server", "Local discovery unavailable", Some(json!({ "message": err.to_string() }))),
+            }
+        }
+        Some(server)
+    } else {
+        None
+    };
+    runtime::set(runtime::Binding {
+        bind: if lan { "0.0.0.0".into() } else { "127.0.0.1".into() },
+        port,
+        lan_urls,
+    });
 
     scan::start_periodic();
     optimize::start();
@@ -112,36 +150,65 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Stop when the Flux Server menu bar app (our parent) goes away.
-    if std::env::var_os("FLUX_DESKTOP").is_some() {
-        tokio::spawn(async {
-            use tokio::io::AsyncReadExt;
-            let mut stdin = tokio::io::stdin();
-            let mut buf = [0u8; 64];
-            while matches!(stdin.read(&mut buf).await, Ok(n) if n > 0) {}
-            logger::write("info", "server", "parent disconnected, shutting down", None);
-            std::process::exit(0);
-        });
-    }
-
     println!("▸ Server setup → http://localhost:{port}/setup");
     println!("▸ Client sign in → http://localhost:{port}/connect");
     logger::write("info", "server", &format!("Flux v{APP_VERSION} listening"), Some(json!({ "url": format!("http://localhost:{port}"), "runtime": "rust" })));
     println!("▸ Flux v{APP_VERSION} → http://localhost:{port}");
 
-    let shutdown = async {
-        let ctrl_c = tokio::signal::ctrl_c();
-        #[cfg(unix)]
-        {
-            let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("signal handler");
-            tokio::select! { _ = ctrl_c => {}, _ = term.recv() => {} }
-        }
-        #[cfg(not(unix))]
-        let _ = ctrl_c.await;
-        logger::write("info", "server", "shutting down", None);
+    let local_handle = axum_server::Handle::new();
+    let lan_handle = axum_server::Handle::new();
+    let servers = async {
+        let local = axum_server::from_tcp(listener)?
+            .handle(local_handle.clone())
+            .serve(app.clone().into_make_service_with_connect_info::<SocketAddr>());
+        let secure = async {
+            if let Some(server) = lan_server {
+                server.handle(lan_handle.clone())
+                    .serve(app.layer(Extension(http::Https)).into_make_service_with_connect_info::<SocketAddr>())
+                    .await?;
+            }
+            Ok(())
+        };
+        tokio::try_join!(local, secure)?;
+        Ok::<_, std::io::Error>(())
     };
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown)
-        .await?;
+    tokio::pin!(servers);
+    tokio::select! {
+        result = &mut servers => result?,
+        _ = shutdown_signal() => {
+            logger::write("info", "server", "shutting down", None);
+            drop(advertisement.take());
+            let deadline = Some(Duration::from_secs(2));
+            local_handle.graceful_shutdown(deadline);
+            lan_handle.graceful_shutdown(deadline);
+            servers.await?;
+        }
+    }
     Ok(())
+}
+
+async fn shutdown_signal() {
+    let parent = async {
+        if std::env::var_os("FLUX_DESKTOP").is_none() {
+            std::future::pending::<()>().await;
+        }
+        let (done, disconnected) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut stdin = std::io::stdin().lock();
+            let mut buf = [0u8; 64];
+            while matches!(stdin.read(&mut buf), Ok(n) if n > 0) {}
+            let _ = done.send(());
+        });
+        let _ = disconnected.await;
+        logger::write("info", "server", "parent disconnected, shutting down", None);
+    };
+    let terminate = async {
+        #[cfg(unix)]
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("signal handler").recv().await;
+        #[cfg(not(unix))]
+        std::future::pending::<()>().await;
+    };
+    tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = terminate => {}, _ = parent => {} }
 }

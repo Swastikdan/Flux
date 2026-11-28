@@ -154,3 +154,12 @@ pub fn ensure_dev_admin() -> anyhow::Result<&'static str> {
     conn.execute("UPDATE server_setup SET step=4, completed_at=COALESCE(completed_at, datetime('now')) WHERE id=1", [])?;
     Ok("created")
 }
+
+pub fn dev_admin_uses_default_password() -> bool {
+    let hash = {
+        let conn = db::conn();
+        db::one(&conn, "SELECT password_hash FROM users JOIN dev_bootstrap ON users.id = dev_bootstrap.user_id WHERE dev_bootstrap.id = 1 AND users.role = 'admin'", [])
+            .and_then(|row| row.str("password_hash"))
+    };
+    hash.is_some_and(|hash| verify("admin", &hash))
+}
