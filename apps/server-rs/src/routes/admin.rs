@@ -1,0 +1,380 @@
+//! Server status, settings, libraries, scans (with SSE progress), the
+//! server-side folder browser and playback sessions.
+
+use std::convert::Infallible;
+use std::path::{Path as FsPath, PathBuf};
+use std::time::Instant;
+
+use axum::extract::{Path, Query};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use once_cell::sync::Lazy;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::db::{self, RowExt};
+use crate::http::{Ctx, admin_required, api_error, ok};
+use crate::{APP_VERSION, access, accounts, config, logger, optimize, parse, runtime, scan, sessions};
+
+static STARTED: Lazy<Instant> = Lazy::new(Instant::now);
+static STARTED_AT: Lazy<String> = Lazy::new(logger::now_iso);
+
+pub fn routes() -> Router {
+    Lazy::force(&STARTED);
+    Lazy::force(&STARTED_AT);
+    Router::new()
+        .route("/api/server/status", get(status))
+        .route("/api/server/certificate", get(certificate))
+        .route("/api/settings", get(get_settings).put(put_settings))
+        .route("/api/local-folders", get(local_folders))
+        .route("/api/libraries", get(list_libraries).post(create_library))
+        .route("/api/libraries/{id}", axum::routing::patch(update_library).delete(delete_library))
+        .route("/api/libraries/{id}/scan", post(scan_library))
+        .route("/api/scans/{id}/events", get(scan_events))
+        .route("/api/admin/sessions", get(list_sessions))
+        .route("/api/admin/sessions/{id}/stop", post(stop_session))
+        .route("/api/optimize/status", get(|| async { ok(optimize::status(true)) }))
+}
+
+async fn status(ctx: Ctx) -> Response {
+    let authenticated = ctx.token().is_some_and(|t| crate::auth::verify(&t, ctx.remote_ip().as_deref()).is_some());
+    let setup = accounts::setup_state();
+    let base = json!({
+        "version": APP_VERSION,
+        "serverId": crate::identity::server_id(),
+        "setupComplete": setup["setupComplete"],
+        "ownerCreated": setup["ownerCreated"],
+    });
+    if !authenticated {
+        return ok(base);
+    }
+    if !ctx.is_admin() {
+        let mut v = base;
+        v["adminAvailable"] = json!(false);
+        return ok(v);
+    }
+    let cfg = config::get();
+    let live = runtime::binding();
+    let (recent, has_libraries) = {
+        let conn = db::conn();
+        let recent: Vec<Value> = db::all(&conn, "SELECT id, status, files_seen, issues, started_at, finished_at FROM scans ORDER BY id DESC LIMIT 5", [])
+            .into_iter()
+            .map(Value::Object)
+            .collect();
+        (recent, db::one(&conn, "SELECT id FROM libraries LIMIT 1", []).is_some())
+    };
+    let mut v = base;
+    let extra = json!({
+        "runtime": "rust",
+        "startedAt": *STARTED_AT,
+        "uptimeSeconds": STARTED.elapsed().as_secs(),
+        "adminAvailable": true,
+        "bind": if live.bind.is_empty() { cfg.bind_address.clone() } else { live.bind.clone() },
+        "savedBind": cfg.bind_address,
+        "restartRequired": !live.bind.is_empty() && live.bind != cfg.bind_address,
+        "port": if live.port == 0 { cfg.port } else { live.port },
+        "lanUrls": live.lan_urls,
+        "hasTmdbToken": !cfg.tmdb_token.is_empty(),
+        "hasLibraries": has_libraries,
+        "scan": *scan::CURRENT.lock(),
+        "recentScans": recent,
+        "optimizer": optimize::status(false),
+    });
+    for (k, val) in extra.as_object().unwrap() {
+        v[k] = val.clone();
+    }
+    ok(v)
+}
+
+async fn certificate() -> Response {
+    match crate::tls::certificate_pem() {
+        Some(pem) => (
+            [
+                ("content-type", "application/x-pem-file"),
+                ("content-disposition", "attachment; filename=\"flux-server.pem\""),
+                ("cache-control", "no-store"),
+            ],
+            pem,
+        )
+            .into_response(),
+        None => api_error("LAN access has not been enabled on this server yet.", 404),
+    }
+}
+
+async fn get_settings() -> Response {
+    ok(json!({ "settings": config::redacted(&config::get()), "logLevel": logger::level() }))
+}
+
+async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
+    if !ctx.is_admin() {
+        return admin_required();
+    }
+    let Some(body) = body.as_object() else { return api_error("Invalid request.", 422) };
+    let mut patch = serde_json::Map::new();
+    if let Some(level) = body.get("logLevel").and_then(Value::as_str) {
+        if !["debug", "info", "warn", "error"].contains(&level) {
+            return api_error("Invalid request.", 422);
+        }
+        logger::set_level(level);
+    }
+    const KEYS: [&str; 14] = [
+        "metadataLanguage", "preferredAudioLanguage", "metadataRegion", "autoOptimize", "skipSegmentsEnabled", "optimizeMaxCacheGb",
+        "optimizeStorage", "replaceOriginal", "moveOriginalsToTrash", "probeConcurrency", "bindAddress", "note", "prefetchMaxConcurrent", "prefetchMaxCacheMb",
+    ];
+    for key in KEYS {
+        if let Some(v) = body.get(key).filter(|v| !v.is_null() && v.as_str() != Some("")) {
+            let v = match v.as_str().and_then(|s| s.parse::<f64>().ok()) {
+                Some(n) if matches!(key, "optimizeMaxCacheGb" | "probeConcurrency") => json!(n as i64),
+                _ => v.clone(),
+            };
+            patch.insert(key.into(), v);
+        }
+    }
+    if body.get("bindAddress").and_then(Value::as_str).is_some_and(|b| b != "127.0.0.1" && b != "0.0.0.0")
+        || body.get("optimizeStorage").and_then(Value::as_str).is_some_and(|s| s != "data" && s != "media")
+    {
+        return api_error("Invalid request.", 422);
+    }
+    if let Some(token) = body.get("tmdbToken").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty() && !t.starts_with('{')) {
+        patch.insert("tmdbToken".into(), json!(token));
+    }
+    match config::save(&Value::Object(patch)) {
+        Ok(cfg) => {
+            logger::write("info", "server", "settings updated", None);
+            ok(json!({ "settings": config::redacted(&cfg) }))
+        }
+        Err(_) => api_error("Invalid request.", 422),
+    }
+}
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
+}
+
+fn expand(raw: &str) -> PathBuf {
+    if raw == "~" {
+        return home();
+    }
+    if let Some(rest) = raw.strip_prefix("~/") {
+        return home().join(rest);
+    }
+    let p = PathBuf::from(raw);
+    if p.is_absolute() { normalize(&p) } else { home() }
+}
+
+fn normalize(p: &FsPath) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+#[derive(Deserialize)]
+struct FolderQuery {
+    path: Option<String>,
+}
+
+async fn local_folders(ctx: Ctx, Query(q): Query<FolderQuery>) -> Response {
+    if !ctx.is_admin() {
+        return admin_required();
+    }
+    let target = expand(q.path.as_deref().filter(|p| !p.is_empty()).unwrap_or("~"));
+    if target.exists() && !target.is_dir() {
+        return api_error(&format!("{} is not a directory", target.display()), 400);
+    }
+    let mut entries: Vec<Value> = std::fs::read_dir(&target)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .filter(|e| e.path().is_dir())
+        .map(|e| {
+            let has_videos = std::fs::read_dir(e.path()).into_iter().flatten().flatten().any(|c| parse::is_video(&c.path()));
+            json!({ "name": e.file_name().to_string_lossy(), "path": e.path(), "isDirectory": true, "hasVideos": has_videos })
+        })
+        .collect();
+    entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    let parent = (target.as_os_str().len() > 1).then(|| target.parent().map(PathBuf::from)).flatten();
+    ok(json!({ "path": target, "parent": parent, "entries": entries }))
+}
+
+async fn list_libraries(ctx: Ctx) -> Response {
+    let user = ctx.user();
+    let admin = user.as_ref().is_some_and(|u| u.role == "admin");
+    let conn = db::conn();
+    let rows = db::all(&conn, "SELECT * FROM libraries ORDER BY id", []);
+    let libraries: Vec<Value> = rows
+        .iter()
+        .filter_map(|lib| {
+            let id = lib.id();
+            if !admin {
+                let visible: Vec<_> = db::all(&conn, "SELECT id, match_status FROM items WHERE library_id=? AND kind IN ('movie','series')", [id])
+                    .into_iter()
+                    .filter(|i| access::can_access_item(&conn, user.as_ref(), i.id()))
+                    .collect();
+                if visible.is_empty() {
+                    return None;
+                }
+                let matched = visible.iter().filter(|i| i.str("match_status").as_deref() == Some("matched")).count();
+                return Some(json!({ "id": id, "name": lib.str("name"), "type": lib.str("type"), "language": lib.str("language"), "paths": [], "counts": { "items": matched, "review": 0, "unmatched": 0 } }));
+            }
+            let count = |status: &str| {
+                db::one(&conn, "SELECT COUNT(*) AS n FROM items WHERE library_id = ? AND kind IN ('movie','series') AND match_status = ?", (id, status))
+                    .and_then(|r| r.i64("n"))
+                    .unwrap_or(0)
+            };
+            let paths: Vec<String> = db::all(&conn, "SELECT path FROM library_paths WHERE library_id = ?", [id]).iter().filter_map(|p| p.str("path")).collect();
+            Some(json!({
+                "id": id, "name": lib.str("name"), "type": lib.str("type"), "language": lib.str("language"), "paths": paths,
+                "counts": { "items": count("matched"), "review": count("review"), "unmatched": count("unmatched") },
+            }))
+        })
+        .collect();
+    ok(json!({ "libraries": libraries }))
+}
+
+#[derive(Deserialize)]
+struct LibraryBody {
+    name: String,
+    #[serde(rename = "type")]
+    kind: String,
+    language: Option<String>,
+    paths: Vec<String>,
+}
+
+fn validate_roots(raw: &[String], others: &mut Vec<String>) -> Result<Vec<String>, Response> {
+    let mut resolved = Vec::new();
+    for p in raw {
+        let current = expand(p);
+        if !current.is_dir() && std::fs::read_dir(&current).is_err() {
+            return Err(api_error(&format!("Path does not exist or is not a directory: {p}"), 400));
+        }
+        let current = current.to_string_lossy().into_owned();
+        if let Some(overlap) = others.iter().find(|e| **e == current || current.starts_with(&format!("{e}/")) || e.starts_with(&format!("{current}/"))) {
+            return Err(api_error(&format!("This path overlaps an existing library root ({overlap})"), 400));
+        }
+        others.push(current.clone());
+        resolved.push(current);
+    }
+    Ok(resolved)
+}
+
+fn bad_library(body: &LibraryBody) -> bool {
+    body.name.trim().is_empty() || !["movies", "tv"].contains(&body.kind.as_str()) || body.paths.is_empty() || body.paths.iter().any(String::is_empty)
+}
+
+async fn create_library(ctx: Ctx, Json(body): Json<LibraryBody>) -> Response {
+    if !ctx.is_admin() {
+        return admin_required();
+    }
+    if bad_library(&body) {
+        return api_error("Invalid request.", 422);
+    }
+    let id = {
+        let conn = db::conn();
+        let mut existing: Vec<String> = db::all(&conn, "SELECT path FROM library_paths", []).iter().filter_map(|r| r.str("path")).collect();
+        let roots = match validate_roots(&body.paths, &mut existing) {
+            Ok(r) => r,
+            Err(e) => return e,
+        };
+        db::exec(&conn, "INSERT INTO libraries (name, type, language) VALUES (?,?,?)", (body.name.trim(), &body.kind, body.language.as_deref().unwrap_or("en-US")));
+        let id = conn.last_insert_rowid();
+        for root in &roots {
+            db::exec(&conn, "INSERT INTO library_paths (library_id, path) VALUES (?,?)", (id, root));
+        }
+        logger::write("info", "scanner", "library added", Some(json!({ "name": body.name, "paths": roots })));
+        id
+    };
+    scan::start(vec![id]);
+    ok(json!({ "id": id }))
+}
+
+async fn update_library(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<LibraryBody>) -> Response {
+    if !ctx.is_admin() {
+        return admin_required();
+    }
+    if bad_library(&body) {
+        return api_error("Invalid request.", 422);
+    }
+    {
+        let conn = db::conn();
+        let Some(lib) = db::one(&conn, "SELECT id, language FROM libraries WHERE id = ?", [id]) else { return api_error("Library not found.", 404) };
+        let language = body.language.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(String::from).or_else(|| lib.str("language")).unwrap_or_else(|| "en-US".into());
+        let mut others: Vec<String> = db::all(&conn, "SELECT path FROM library_paths WHERE library_id != ?", [id]).iter().filter_map(|r| r.str("path")).collect();
+        let mut unique = body.paths.clone();
+        unique.dedup();
+        let roots = match validate_roots(&unique, &mut others) {
+            Ok(r) => r,
+            Err(e) => return e,
+        };
+        db::exec(&conn, "UPDATE libraries SET name = ?, type = ?, language = ? WHERE id = ?", (body.name.trim(), &body.kind, &language, id));
+        db::exec(&conn, "DELETE FROM library_paths WHERE library_id = ?", [id]);
+        for root in &roots {
+            db::exec(&conn, "INSERT INTO library_paths (library_id, path) VALUES (?, ?)", (id, root));
+        }
+    }
+    scan::start(vec![id]);
+    ok(json!({ "ok": true }))
+}
+
+async fn delete_library(ctx: Ctx, Path(id): Path<i64>) -> Response {
+    if !ctx.is_admin() {
+        return admin_required();
+    }
+    db::exec(&db::conn(), "DELETE FROM libraries WHERE id = ?", [id]);
+    crate::search::invalidate();
+    logger::write("info", "scanner", "library removed", Some(json!({ "id": id })));
+    ok(json!({ "ok": true }))
+}
+
+async fn scan_library(ctx: Ctx, Path(id): Path<i64>) -> Response {
+    if !ctx.is_admin() {
+        return admin_required();
+    }
+    ok(json!({ "scanId": scan::start(vec![id]) }))
+}
+
+async fn scan_events(Path(id): Path<i64>) -> Response {
+    use futures_util::StreamExt;
+    let current = scan::CURRENT.lock().clone().filter(|p| p.scan_id == id);
+    let rx = tokio_stream::wrappers::BroadcastStream::new(scan::EVENTS.subscribe());
+    let live = current.as_ref().is_some_and(|p| p.status == "running");
+    let updates = rx
+        .filter_map(move |msg| async move { msg.ok().filter(|p| p.scan_id == id) })
+        .take_while(|_| async { true })
+        .scan(false, |ended, p| {
+            let out = if *ended { None } else { Some(p.clone()) };
+            *ended = p.status != "running";
+            async move { out }
+        });
+    let first = futures_util::stream::iter(current);
+    let stream = if live { first.chain(updates).boxed() } else { first.boxed() };
+    let events = stream.map(|p| Ok::<_, Infallible>(Event::default().data(serde_json::to_string(&p).unwrap_or_default())));
+    Sse::new(events).keep_alive(KeepAlive::default()).into_response()
+}
+
+async fn list_sessions(ctx: Ctx) -> Response {
+    if !ctx.is_admin() {
+        return admin_required();
+    }
+    ok(sessions::list())
+}
+
+async fn stop_session(ctx: Ctx, Path(id): Path<i64>) -> Response {
+    if !ctx.is_admin() {
+        return admin_required();
+    }
+    if !sessions::stop(id) {
+        return api_error("Playback session not found.", 404);
+    }
+    ok(json!({ "ok": true }))
+}

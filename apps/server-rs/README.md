@@ -1,0 +1,52 @@
+# Flux Server (Rust)
+
+The Rust replacement for the Bun backend in `apps/server`. It keeps the same
+HTTP API, data folder, `config.json` and SQLite database (migrations in
+`migrations/` are shared and applied the same way), and serves the same
+browser UI from `dist/web`.
+
+## Run
+
+```sh
+bun run build:web
+cargo run --release --manifest-path apps/server-rs/Cargo.toml
+```
+
+`PORT`, `FLUX_DATA_DIR`, `FLUX_LOG_DIR`, `FLUX_LOG_LEVEL`, `FLUX_WEB_DIR`,
+`FLUX_FFMPEG`, `FLUX_NO_UI` / `--no-ui` and `--dev-admin` behave as they do in
+the Bun server. ffprobe is found beside `FLUX_FFMPEG`, in
+`FLUX_RESOURCES_DIR/bin`, beside the executable, or on `PATH`.
+
+## Check
+
+```sh
+cargo test --release --manifest-path apps/server-rs/Cargo.toml
+FLUX_SERVER_BIN=$PWD/apps/server-rs/target/release/flux-server bun --no-env-file scripts/smoke-playback.ts
+```
+
+## Port status
+
+Ported:
+
+- Boot, config, data/log paths, JSON-lines log with rotation, migrations with
+  pre-migration snapshots, server identity
+- Auth: owner setup, password login (argon2id, compatible with existing
+  hashes), pairing codes, device tokens and cookies, devices, users, access
+  rules, rate limits, HTTPS-required and access guards, CORS
+- Libraries, scanner (walk, ffprobe, movie/series/season/episode items, local
+  sidecar art, NFO ids, pruning), scan SSE progress, folder browser, settings
+- Catalog: home rows, library grid with filters, title detail, search (FTS5),
+  history, watch progress and played state, item flags
+- Playback: play manifest, playability, byte-range streaming of prepared or
+  original files, native original stream, downloads, playback sessions,
+  playback diagnostics
+
+Not yet ported (the Bun server still owns these):
+
+- TMDB client, matcher, metadata hydration, manual matching and review queue
+- Artwork caching and `/api/images`, people photos
+- Preparation (remux/transcode) queue and audio-track variants
+- Subtitle extraction and WebVTT routes, OpenSubtitles download
+- Trickplay thumbnails, skip markers (reported as disabled)
+- Collections, similar titles, people pages, logs and crash routes,
+  database reset, LAN HTTPS listener and network discovery

@@ -1,0 +1,175 @@
+//! Route assembly, request middleware and the embedded web UI.
+
+pub mod admin;
+pub mod auth;
+pub mod catalog;
+pub mod extras;
+pub mod media;
+
+use std::path::PathBuf;
+
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router};
+use serde_json::json;
+use tower_http::cors::{AllowOrigin, CorsLayer};
+
+use crate::access::{self, Denied};
+use crate::http::{Ctx, api_error};
+use crate::paths;
+
+pub fn app(ui: bool) -> Router {
+    let api = Router::new().merge(auth::routes()).merge(admin::routes()).merge(catalog::routes()).merge(media::routes()).merge(extras::routes());
+    let fallback = if ui { Router::new().fallback(static_ui) } else { Router::new().fallback(|| async { api_error("Browser UI is disabled.", 404) }) };
+    api.merge(fallback)
+        .layer(middleware::from_fn(guards))
+        .layer(cors())
+        .layer(middleware::from_fn(headers))
+}
+
+fn allowed_origins() -> Vec<String> {
+    std::env::var("FLUX_ALLOWED_ORIGINS")
+        .unwrap_or_default()
+        .split(',')
+        .map(|v| v.trim().trim_end_matches('/').to_string())
+        .filter(|v| v.starts_with("http://") || v.starts_with("https://"))
+        .collect()
+}
+
+fn origin_allowed(origin: &str, host: Option<&str>) -> bool {
+    let origin = origin.trim_end_matches('/');
+    if host.is_some_and(|h| origin == format!("http://{h}") || origin == format!("https://{h}")) {
+        return true;
+    }
+    if allowed_origins().iter().any(|o| o == origin) {
+        return true;
+    }
+    // Vite dev server on this machine (`bun run dev`).
+    std::env::var("FLUX_DEV").as_deref() == Ok("1") && (origin.starts_with("http://localhost:") || origin.starts_with("http://127.0.0.1:"))
+}
+
+fn cors() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(|origin, parts| {
+            let host = parts.headers.get(header::HOST).and_then(|h| h.to_str().ok());
+            origin.to_str().is_ok_and(|o| origin_allowed(o, host))
+        }))
+        .allow_credentials(true)
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, header::RANGE, header::IF_RANGE])
+        .expose_headers([header::ACCEPT_RANGES, header::CONTENT_RANGE, header::CONTENT_LENGTH, header::ETAG, header::HeaderName::from_static("x-request-id")])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE, Method::PATCH, Method::HEAD, Method::OPTIONS])
+}
+
+/// Security headers, request ids and the disallowed-origin check.
+async fn headers(req: Request, next: Next) -> Response {
+    let api = req.uri().path().starts_with("/api/");
+    let origin = req.headers().get(header::ORIGIN).and_then(|o| o.to_str().ok()).map(String::from);
+    let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).map(String::from);
+    let request_id = uuid::Uuid::new_v4().to_string();
+    let mut res = match origin {
+        Some(o) if !origin_allowed(&o, host.as_deref()) => (StatusCode::FORBIDDEN, Json(json!({ "error": "This browser origin is not allowed." }))).into_response(),
+        _ => next.run(req).await,
+    };
+    let h = res.headers_mut();
+    h.insert("x-request-id", HeaderValue::from_str(&request_id).unwrap());
+    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    if api && !h.contains_key(header::CACHE_CONTROL) {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    }
+    res
+}
+
+/// HTTPS-for-remote, authentication and the viewer/admin access guard.
+async fn guards(req: Request, next: Next) -> Response {
+    let (parts, body) = req.into_parts();
+    let ctx = Ctx::from_parts(&parts);
+    let path = parts.uri.path().to_string();
+    let method = parts.method.as_str().to_string();
+    if path.starts_with("/api/") && method != "OPTIONS" {
+        if path != "/api/server/status" && path != "/api/auth/setup" && !ctx.https && !ctx.is_direct_loopback() {
+            return (StatusCode::UPGRADE_REQUIRED, Json(json!({ "error": "Use the server’s HTTPS address to sign in or access media.", "code": "HTTPS_REQUIRED" }))).into_response();
+        }
+        let public = path.starts_with("/api/auth/") || matches!(path.as_str(), "/api/server/status" | "/api/server/status/" | "/api/server/certificate");
+        if !public {
+            let valid = ctx.token().is_some_and(|t| crate::auth::verify(&t, ctx.remote_ip().as_deref()).is_some());
+            if !valid {
+                return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Authentication required. Pair this device with your Flux server.", "code": "UNAUTHORIZED" }))).into_response();
+            }
+        }
+        let user = ctx.user();
+        let decision = tokio::task::spawn_blocking(move || access::guard(&method, &path, user.as_ref())).await;
+        match decision {
+            Ok(Err(Denied::SignIn)) => return api_error("Sign in required.", 401),
+            Ok(Err(Denied::Admin)) => return api_error("Administrator access required.", 403),
+            Ok(Err(Denied::NotFound)) => return api_error("Not found.", 404),
+            _ => {}
+        }
+    }
+    next.run(Request::from_parts(parts, body)).await
+}
+
+fn etag_for(meta: &std::fs::Metadata) -> String {
+    let mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
+    format!("W/\"{:x}-{:x}\"", meta.len(), mtime)
+}
+
+fn accepts(header_value: Option<&str>, encoding: &str) -> bool {
+    header_value.is_some_and(|h| {
+        h.split(',').any(|part| {
+            let mut it = part.trim().split(';');
+            let name = it.next().unwrap_or("").trim();
+            let q_zero = it.any(|p| p.trim() == "q=0");
+            (name == encoding || name == "*") && !q_zero
+        })
+    })
+}
+
+/// The built single-page app with an `index.html` fallback for client routes.
+async fn static_ui(req: Request) -> Response {
+    let path = req.uri().path().to_string();
+    if path.starts_with("/api/") {
+        return api_error("Not found", 404);
+    }
+    let Some(dist) = paths::web_dir() else {
+        return ([(header::CONTENT_TYPE, "text/plain")], "Flux: the web UI is not built. Run `bun run build:web`.").into_response();
+    };
+    let rel = path.trim_start_matches('/').replace("..", "");
+    let has_ext = rel.rsplit('/').next().is_some_and(|f| f.contains('.'));
+    let (file, is_index): (PathBuf, bool) = if rel.is_empty() || !has_ext { (dist.join("index.html"), true) } else { (dist.join(&rel), false) };
+    let Ok(meta) = std::fs::metadata(&file) else { return api_error("Not found", 404) };
+    if !meta.is_file() {
+        return api_error("Not found", 404);
+    }
+    let accept = req.headers().get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()).map(String::from);
+    let mut serve = file.clone();
+    let mut encoding = None;
+    for (enc, ext) in [("br", "br"), ("gzip", "gz")] {
+        let candidate = PathBuf::from(format!("{}.{ext}", file.display()));
+        if accepts(accept.as_deref(), enc) && candidate.is_file() {
+            serve = candidate;
+            encoding = Some(enc);
+            break;
+        }
+    }
+    let serve_meta = std::fs::metadata(&serve).unwrap_or(meta);
+    let etag = etag_for(&serve_meta);
+    if req.headers().get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(|t| t.trim() == etag || t.trim() == "*")) {
+        return Response::builder().status(StatusCode::NOT_MODIFIED).header(header::ETAG, etag).body(Body::empty()).unwrap();
+    }
+    let Ok(bytes) = tokio::fs::read(&serve).await else { return api_error("Not found", 404) };
+    let mime = if is_index { "text/html; charset=utf-8".to_string() } else { mime_guess::from_path(&file).first_or_octet_stream().to_string() };
+    let cache = if is_index { "no-cache" } else if path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "public, max-age=3600" };
+    let mut builder = Response::builder()
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::ETAG, etag)
+        .header(header::CACHE_CONTROL, cache)
+        .header(header::VARY, "Origin, Accept-Encoding");
+    if let Some(enc) = encoding {
+        builder = builder.header(header::CONTENT_ENCODING, enc);
+    }
+    builder.body(Body::from(bytes)).unwrap()
+}

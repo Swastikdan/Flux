@@ -35,8 +35,11 @@ try {
   // Start with no Flux settings or credentials from the caller or any .env file.
   const output = await open(logPath, "w");
   try {
+    // FLUX_SERVER_BIN runs the same check against a built server binary
+    // (the Rust backend) instead of the Bun source.
+    const serverBin = process.env.FLUX_SERVER_BIN;
     const server = Bun.spawn(
-      [process.execPath, "--no-env-file", "apps/server/src/main.ts", "--no-ui"],
+      serverBin ? [serverBin, "--no-ui"] : [process.execPath, "--no-env-file", "apps/server/src/main.ts", "--no-ui"],
       {
         cwd: root,
         env: {
