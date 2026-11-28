@@ -1,0 +1,23 @@
+{
+  "name": "@flux/api-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./caps": "./src/caps.ts",
+    "./transport": "./src/transport.ts",
+    "./types": "./src/types.ts",
+    "./contracts/*": "./src/contracts/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@flux/tsconfig": "workspace:*",
+    "typescript": "^7.0.2"
+  }
+}

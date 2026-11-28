@@ -1,0 +1,1084 @@
+/* Flux — HeroUI v3.
+ *
+ * HeroUI's built-in light and dark themes are the only source of colour,
+ * radius, shadow, and typography. There is no bespoke palette, no shell
+ * palette, and no compatibility layer: every screen uses HeroUI tokens
+ * directly.
+ *
+ * Only the brand font, the taller native field radius, and the field
+ * fill/border (for contrast on surface cards) are adjusted.
+ *
+ * Corners follow HeroUI's radii everywhere, matching the native app; there is
+ * no per-shell geometry override.
+ */
+/* HeroUI ships every component and the full theme through its root stylesheet.
+ * The viewer only renders the components imported from `@heroui/react`, so load
+ * the shared base + the component CSS they actually compose. Keep HeroUI's
+ * cascade order (`theme, base, components, utilities`) intact. */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss";
+
+@import "@heroui/styles/base" layer(base);
+@import "@heroui/styles/base/scrollbar.css" layer(base);
+
+/* Shared field primitives (label/description/error rows used by TextField,
+ * Input, Select, Switch and SearchField). */
+@import "@heroui/styles/components/label.css" layer(components);
+@import "@heroui/styles/components/description.css" layer(components);
+@import "@heroui/styles/components/error-message.css" layer(components);
+@import "@heroui/styles/components/field-error.css" layer(components);
+
+/* Button, Input, Modal, ListBox, Select, Switch, Dropdown, SearchField,
+ * TextField, ToggleButton, ToggleButtonGroup, Slider, Tooltip — plus the
+ * subcomponents each one composes (button groups, menu/list rows, popover and
+ * menu surfaces, scroll shadows, close button, surface). */
+@import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/button-group.css" layer(components);
+@import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/dropdown.css" layer(components);
+@import "@heroui/styles/components/input.css" layer(components);
+@import "@heroui/styles/components/list-box.css" layer(components);
+@import "@heroui/styles/components/list-box-item.css" layer(components);
+@import "@heroui/styles/components/list-box-section.css" layer(components);
+@import "@heroui/styles/components/menu-item.css" layer(components);
+@import "@heroui/styles/components/menu-section.css" layer(components);
+@import "@heroui/styles/components/menu.css" layer(components);
+@import "@heroui/styles/components/modal.css" layer(components);
+@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/search-field.css" layer(components);
+@import "@heroui/styles/components/select.css" layer(components);
+@import "@heroui/styles/components/slider.css" layer(components);
+@import "@heroui/styles/components/surface.css" layer(components);
+@import "@heroui/styles/components/switch.css" layer(components);
+@import "@heroui/styles/components/textfield.css" layer(components);
+@import "@heroui/styles/components/toggle-button.css" layer(components);
+@import "@heroui/styles/components/toggle-button-group.css" layer(components);
+@import "@heroui/styles/components/tooltip.css" layer(components);
+@import "@heroui/styles/components/scroll-shadow.css" layer(components);
+@import "@heroui/styles/components/skeleton.css" layer(components);
+@import "@heroui/styles/components/avatar.css" layer(components);
+@import "@heroui/styles/components/progress-bar.css" layer(components);
+
+/* Theme tokens and HeroUI's custom utilities/variants used by those components. */
+@import "@heroui/styles/themes/default" layer(theme);
+@import "@heroui/styles/utilities";
+@import "@heroui/styles/variants";
+
+/* Only the Latin cut of each family is ever needed by the English UI. Anton's
+ * package also ships `.woff` fallbacks; every target browser reads woff2. */
+@font-face {
+  font-family: "Archivo Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Anton";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("@fontsource/anton/files/anton-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Utility-class scanning for the app. HeroUI's own component CSS is shipped
+ * precompiled, so only our source needs to be scanned. */
+@source "./**/*.{ts,tsx}";
+
+@theme inline {
+  /* Tailwind's radius utilities follow HeroUI's single --radius token, so the
+   * desktop override squares off both HeroUI components and our own markup. */
+  --radius-xs: calc(var(--radius) * 0.25);
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) * 1.5);
+  --radius-xl: calc(var(--radius) * 2);
+  --radius-2xl: calc(var(--radius) * 2.5);
+  --radius-3xl: calc(var(--radius) * 3);
+  --radius-4xl: calc(var(--radius) * 4);
+
+  /* Player-frozen compatibility: `text-ink-muted` appears in a file covered by
+   * the player freeze (routes/watch) and cannot be rewritten. Everything else
+   * uses HeroUI tokens directly. */
+  --color-ink-muted: var(--muted);
+
+  --color-media-accent: var(--media-accent);
+
+  --color-media-background: var(--media-background);
+
+  --color-media-border: var(--media-border);
+
+  --color-media-controls: var(--media-controls);
+
+  --color-media-controls-foreground: var(--media-controls-foreground);
+
+  --color-media-foreground: var(--media-foreground);
+
+  --color-media-live: var(--media-live-color);
+
+  --color-media-muted: var(--media-muted);
+
+  --color-media-muted-foreground: var(--media-muted-foreground);
+
+  --color-media-popover: var(--media-popover);
+
+  --color-media-popover-foreground: var(--media-popover-foreground);
+
+  --color-media-primary: var(--media-primary);
+
+  --color-media-primary-foreground: var(--media-primary-foreground);
+
+  --color-media-ring: var(--media-ring);
+
+  --color-media-backdrop: var(--media-backdrop);
+
+  --container-media-280: 17.5rem;
+
+  --container-media-xs: 20rem;
+
+  --container-media-360: 22.5rem;
+
+  --container-media-sm: 24rem;
+
+  --container-media-md: 28rem;
+
+  --container-media-lg: 32rem;
+
+  --container-media-xl: 36rem;
+
+  --container-media-2xl: 42rem;
+
+  --container-media-dialog: var(--media-dialog-max-width);
+
+  --text-media-xs: .7em;
+
+  --text-media-sm: calc(var(--media-spacing) * 2.75);
+
+  --text-media: calc(var(--media-spacing) * 3.25);
+
+  --text-media-lg: calc(var(--media-spacing) * 3.75);
+
+  --text-media-xl: calc(var(--media-spacing) * 4.25);
+
+  --spacing-media-icon-sm: calc(var(--media-icon-size, calc(var(--media-spacing) * 4.5)) * 7 / 9);
+
+  --spacing-media-icon: var(--media-icon-size, calc(var(--media-spacing) * 4.5));
+
+  --spacing-media-icon-lg: calc(var(--media-icon-size, calc(var(--media-spacing) * 4.5)) * 1.5);
+
+  --spacing-media-icon-xl: calc(var(--media-icon-size, calc(var(--media-spacing) * 4.5)) * 2);
+
+  --spacing-media-control: var(--media-control-size);
+
+  --spacing-media-dialog-width: var(--media-dialog-width);
+
+  --radius-media-control: var(--media-control-radius);
+
+  --radius-media-controls: var(--media-controls-radius);
+
+  --radius-media-dialog: var(--media-dialog-radius);
+
+  --radius-media-menu-item: var(--media-menu-item-radius);
+
+  --radius-media-pill: 9999px;
+
+  --radius-media-player: var(--media-video-border-radius);
+
+  --radius-media-popup: var(--media-popup-radius);
+
+  --drop-shadow-media-icon: 0 1px 0 var(--media-shadow-current-color);
+
+  --shadow-media-hairline: 0 0 0 1px var(--media-border);
+
+  --shadow-media-separator: var(--media-shadow-separator);
+
+  --shadow-media-thumb: var(--media-shadow-thumb);
+
+  --shadow-media-tooltip: var(--media-shadow-tooltip);
+
+  --text-shadow-media: 0 1px 0 var(--media-shadow-current-color);
+
+  --text-shadow-media-dialog: var(--media-text-shadow-dialog);
+
+  --backdrop-filter-media-indicator: var(--media-backdrop-filter-indicator);
+
+  --backdrop-filter-media-dialog: var(--media-backdrop-filter-dialog);
+
+  --duration-media-instant: var(--media-duration-instant);
+
+  --duration-media-fast: var(--media-duration-fast);
+
+  --duration-media-base: var(--media-duration);
+
+  --duration-media-slow: var(--media-duration-slow);
+
+  --duration-media-slower: var(--media-duration-slower);
+
+  --duration-media-controls: var(--media-duration-controls);
+
+  --duration-media-controls-enter: calc(var(--media-duration-controls) / 2);
+
+  --duration-media-menu: var(--media-duration-menu);
+
+  --duration-media-dialog: var(--media-duration-dialog);
+
+  --duration-media-indicator: var(--media-duration-indicator);
+
+  --duration-media-slider: var(--media-duration-slider);
+
+  --delay-media-dialog: var(--media-delay-dialog);
+
+  --scale-media-hidden: var(--media-hidden-scale);
+
+  --scale-media-hidden-indicator: var(--media-hidden-indicator-scale);
+
+  --scale-media-hidden-playback: var(--media-hidden-playback-scale);
+
+  --scale-media-hidden-icon: var(--media-hidden-icon-scale);
+
+  --scale-media-hidden-popup: var(--media-hidden-popup-scale);
+
+  --scale-media-hidden-preview: var(--media-hidden-preview-scale);
+
+  --blur-media-hidden: var(--media-hidden-blur);
+
+  --blur-media-hidden-popup: var(--media-hidden-popup-blur);
+
+  --spacing-media-hidden-offset: var(--media-hidden-offset);
+
+  --spacing-media-hidden-indicator-offset: var(--media-hidden-indicator-offset);
+
+  --spacing-media-hidden-preview-offset: var(--media-hidden-preview-offset);
+
+  --spacing-media-hidden-seek-offset: var(--media-hidden-seek-offset);
+}
+
+:root {
+  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-display: var(--font-sans);
+  --font-body: var(--font-sans);
+
+  /* HeroUI Native keeps inputs slightly taller than buttons. */
+  --field-radius: calc(var(--radius) * 1.75);
+
+  /* Fields sit on surface cards, so a plain surface fill disappears against
+   * the card in both themes. A secondary fill and a hairline border keep every
+   * input legible while staying inside HeroUI's palette. */
+  --field-background: var(--surface-secondary);
+  --field-border: var(--border);
+  --field-border-width: 1px;
+
+  /* Shared page geometry. The header uses the same height on every route, so
+   * switching between the brand and a back button never moves the page. */
+  --app-gutter: clamp(1rem, 2.4vw, 2.75rem);
+  --app-max: 106rem;
+  --app-topbar-height: 4.5rem;
+
+  /* Motion: one strong ease-out for entrances and one for on-screen travel.
+   * HeroUI exposes the individual curves; these aliases keep our own CSS from
+   * silently falling back to `ease`. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  /* Shared page gutter for poster scrollers (3 == px-3). */
+  --row-inset: calc(var(--spacing) * 3);
+
+  /* HeroUI's built-in accent is the only brand colour. Primary buttons, focus
+   * rings, selected tabs and progress fills all inherit the theme's blue, so
+   * light and dark stay in step with the rest of the component library. */
+  --cinema-canvas: var(--eclipse);
+  --cinema-surface: color-mix(in oklab, var(--eclipse) 90%, var(--snow) 10%);
+  --cinema-raised: color-mix(in oklab, var(--eclipse) 82%, var(--snow) 18%);
+  --cinema-ink: var(--snow);
+  --cinema-muted: color-mix(in oklab, var(--snow) 64%, var(--eclipse) 36%);
+  --cinema-line: color-mix(in oklab, var(--snow) 12%, transparent);
+  --cinema-glass: color-mix(in oklab, var(--snow) 8%, transparent);
+  --cinema-glass-line: color-mix(in oklab, var(--snow) 16%, transparent);
+  --brand: var(--accent);
+  --brand-hover: var(--accent-hover);
+  --brand-ink: var(--accent-foreground);
+  --font-display: "Anton", "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+.skip-link {
+  position: fixed;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 100;
+  border-radius: calc(var(--radius) * 0.8);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  padding: 0.5rem 0.85rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  box-shadow: var(--overlay-shadow);
+  transform: translateY(-200%);
+  transition: transform 160ms var(--ease-out);
+}
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* --- App frame ---------------------------------------------------------- */
+
+/* --- Navigation --------------------------------------------------------- */
+
+/* --- Shared surfaces ---------------------------------------------------- */
+
+.media-card {
+  border: 1px solid color-mix(in oklab, var(--border) 74%, transparent);
+  background: var(--surface);
+  transition:
+    transform 240ms var(--ease-out),
+    border-color 240ms var(--ease-out),
+    box-shadow 240ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .media-card:hover {
+    border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+    box-shadow: 0 20px 40px -30px rgba(0, 0, 0, 0.75);
+    transform: translateY(-3px);
+  }
+}
+
+.media-card[data-open="true"] {
+  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
+  transform: translateY(-3px);
+}
+
+.media-card .media-art {
+  transition: transform 500ms var(--ease-out), filter 300ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .media-card:hover .media-art {
+    transform: scale(1.035);
+  }
+}
+
+.media-card[data-open="true"] .media-art {
+  transform: scale(1.035);
+}
+
+/* Overflow menus are a pointer affordance: touch devices keep the artwork
+ * clean and use the title page for the same actions. */
+.card-overflow {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .media-card .card-overflow {
+    display: flex;
+    opacity: 0;
+    transition: opacity 150ms var(--ease-out);
+  }
+  .media-card:hover .card-overflow,
+  .media-card:focus-within .card-overflow,
+  .media-card[data-open="true"] .card-overflow {
+    opacity: 1;
+  }
+}
+
+.hero-shell {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--border) 76%, transparent);
+  border-radius: calc(var(--radius) * 3);
+  background: var(--cinema-canvas);
+  color: var(--cinema-ink);
+}
+
+/* Home banner: the artwork is part of the page rather than a card floating on
+ * it. It reaches the gutters and squares off its corners, so the shelves below
+ * sit on the same surface instead of under a separate box. */
+.hero-shell--bleed {
+  margin-inline: calc(var(--app-gutter) * -1);
+  margin-top: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--background);
+}
+
+.hero-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.16) 0%, transparent 28%, rgba(4, 5, 8, 0.2) 58%, rgba(4, 5, 8, 0.92) 100%),
+    linear-gradient(90deg, rgba(4, 5, 8, 0.86) 0%, rgba(4, 5, 8, 0.64) 40%, rgba(4, 5, 8, 0.1) 76%);
+}
+
+.hero-shell[data-scrim="soft"]::after {
+  background:
+    linear-gradient(180deg, transparent 18%, rgba(4, 5, 8, 0.2) 56%, rgba(4, 5, 8, 0.9) 100%),
+    linear-gradient(90deg, rgba(4, 5, 8, 0.72) 0%, rgba(4, 5, 8, 0.24) 52%, transparent 78%);
+}
+
+/* The carousel keeps its scrim inside each slide: the sliding track creates a
+ * stacking context, so a section-level overlay would paint over the copy. */
+.hero-carousel::after {
+  content: none;
+}
+
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.16) 0%, transparent 28%, rgba(4, 5, 8, 0.2) 58%, rgba(4, 5, 8, 0.92) 100%),
+    linear-gradient(90deg, rgba(4, 5, 8, 0.86) 0%, rgba(4, 5, 8, 0.64) 40%, rgba(4, 5, 8, 0.1) 76%);
+}
+
+.hero-copy > * {
+  animation: hero-copy-in 700ms var(--ease-out) both;
+}
+.hero-copy > *:nth-child(2) { animation-delay: 60ms; }
+.hero-copy > *:nth-child(3) { animation-delay: 120ms; }
+.hero-copy > *:nth-child(4) { animation-delay: 180ms; }
+.hero-copy > *:nth-child(5) { animation-delay: 240ms; }
+
+/* A horizontal collapse lets the icon positions follow the available label
+   space. Keep the track transition local to the four tabs. */
+.topnav-tab {
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+.topnav-tab-label {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition: grid-template-columns 150ms var(--ease-out), opacity 150ms var(--ease-out);
+}
+.topnav-tab[data-selected] .topnav-tab-label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+.topnav-tabs:has(.topnav-tab:focus-visible) .topnav-tab-label {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .topnav-tab-label {
+    transition: opacity 150ms var(--ease-out);
+  }
+}
+
+/* Header action circles, matching the reference's quiet glass buttons. */
+.cinema-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  width: 2.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--cinema-glass-line);
+  background: var(--cinema-glass);
+  color: rgba(247, 248, 248, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+.cinema-action:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--cinema-ink);
+}
+.cinema-action:active { transform: scale(0.94); }
+
+.cinema-action.cinema-action--surface {
+  border-color: var(--border);
+  background: var(--surface-secondary);
+  color: var(--muted);
+}
+.cinema-action.cinema-action--surface:hover {
+  background: var(--surface-tertiary);
+  color: var(--foreground);
+}
+
+/* A selected header action keeps its tint after the pointer leaves. */
+.cinema-action[aria-current="page"] {
+  border-color: rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--cinema-ink);
+}
+
+.cinema-action.cinema-action--surface[aria-current="page"] {
+  border-color: color-mix(in oklab, var(--accent) 48%, var(--border));
+  background: color-mix(in oklab, var(--accent) 16%, var(--surface-secondary));
+  color: var(--foreground);
+}
+
+/* Buttons render on the art in both themes, so they keep their own paper/ink
+ * pair instead of the page surface tokens. */
+.hero-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  padding-inline: 1.35rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  box-shadow: 0 12px 30px -16px color-mix(in oklab, var(--brand) 70%, transparent);
+  transition: background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+.hero-primary:hover { background: var(--brand-hover); transform: translateY(-1px); }
+.hero-primary:active { transform: scale(0.975); }
+
+.hero-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--cinema-glass-line);
+  background: var(--cinema-glass);
+  color: var(--snow);
+  padding-inline: 1.3rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+.hero-secondary:hover {
+  background: color-mix(in oklab, var(--snow) 16%, transparent);
+  border-color: color-mix(in oklab, var(--snow) 36%, transparent);
+}
+.hero-secondary:active { transform: scale(0.975); }
+
+.hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.75rem;
+  width: 2.75rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--snow) 20%, transparent);
+  background: color-mix(in oklab, var(--snow) 7%, transparent);
+  color: color-mix(in oklab, var(--snow) 90%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+.hero-icon:hover {
+  background: color-mix(in oklab, var(--snow) 15%, transparent);
+  color: var(--snow);
+}
+.hero-icon:active { transform: scale(0.94); }
+.hero-icon[data-selected="true"] {
+  background: color-mix(in oklab, var(--snow) 90%, transparent);
+  color: var(--eclipse);
+}
+
+/* Filter / segmented pill row used on library and settings screens */
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: calc(var(--radius) * 1.2);
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--surface-secondary) 55%, transparent);
+  padding: 3px;
+}
+.segmented button,
+.segmented a {
+  border-radius: calc(var(--radius) * 0.9);
+  padding: 0.35rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), transform 140ms var(--ease-out);
+}
+.segmented button:hover,
+.segmented a:hover { color: var(--foreground); }
+.segmented button:active,
+.segmented a:active { transform: scale(0.97); }
+.segmented [aria-current="page"],
+.segmented [data-active="true"] {
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+@keyframes hero-copy-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Route changes commit the destination in one paint. The old fade-up made the
+ * home banner read as a flash on every navigation, so only a near-instant
+ * opacity settle remains. */
+@keyframes page-enter {
+  from { opacity: 0.94; }
+  to   { opacity: 1; }
+}
+.page-enter {
+  animation: page-enter 140ms var(--ease-out);
+}
+
+/* One orchestrated entrance: the hero copy rises on first paint. The artwork
+ * itself is already there — animating it made navigations flash. */
+
+@layer base {
+  html {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-color: var(--surface-tertiary) transparent;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--background);
+    color: var(--foreground);
+    touch-action: manipulation;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--accent) 40%, transparent);
+    color: var(--foreground);
+  }
+
+  /* Visible keyboard focus, consistent across the app and both themes */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* Tailwind v4 preflight dropped the pointer cursor on buttons; restore it */
+  button:not(:disabled),
+  a,
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+/* Mobile fullscreen playback: when a browser fullscreen plays video but the
+ * device stays portrait (rotation unavailable), rotate the fullscreen element
+ * to landscape with CSS. */
+@media (orientation: portrait) {
+  :fullscreen {
+    width: 100vh;
+    height: 100vw;
+    transform: translateX(100vw) rotate(90deg);
+    transform-origin: top left;
+  }
+}
+
+/* Reduced motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* ---break---
+ */
+@utility duration-media-* {
+    transition-duration: --value(--duration-media-*);
+}
+/* ---break---
+ */
+@utility delay-media-* {
+    transition-delay: --value(--delay-media-*);
+}
+/* ---break---
+ */
+@utility backdrop-filter-media-* {
+    backdrop-filter: --value(--backdrop-filter-media-*);
+}
+/* ---break---
+ */
+@utility font-media {
+    font-family: var(--media-font-family, var(--font-sans));
+}
+/* ---break---
+ */
+@custom-variant media-high-contrast {
+/* ---break---
+ */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-280 {
+/* ---break---
+ */
+@container media-root (width > theme(--container-media-280)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-max-280 {
+/* ---break---
+ */
+@container media-root (width <= theme(--container-media-280)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-xs {
+/* ---break---
+ */
+@container media-root (width >= theme(--container-media-xs)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-max-xs {
+/* ---break---
+ */
+@container media-root (width < theme(--container-media-xs)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-360 {
+/* ---break---
+ */
+@container media-root (width >= theme(--container-media-360)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-max-360 {
+/* ---break---
+ */
+@container media-root (width < theme(--container-media-360)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-sm {
+/* ---break---
+ */
+@container media-root (width >= theme(--container-media-sm)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-max-sm {
+/* ---break---
+ */
+@container media-root (width < theme(--container-media-sm)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-md {
+/* ---break---
+ */
+@container media-root (width >= theme(--container-media-md)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-max-md {
+/* ---break---
+ */
+@container media-root (width < theme(--container-media-md)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-lg {
+/* ---break---
+ */
+@container media-root (width >= theme(--container-media-lg)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-max-lg {
+/* ---break---
+ */
+@container media-root (width < theme(--container-media-lg)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-xl {
+/* ---break---
+ */
+@container media-root (width >= theme(--container-media-xl)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-max-xl {
+/* ---break---
+ */
+@container media-root (width < theme(--container-media-xl)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-2xl {
+/* ---break---
+ */
+@container media-root (width >= theme(--container-media-2xl)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-max-2xl {
+/* ---break---
+ */
+@container media-root (width < theme(--container-media-2xl)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-highlighted {
+  &:where(:focus-visible, [aria-expanded="true"], [data-highlighted]):where(:not([aria-disabled="true"])) {
+    @slot;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-transitioning {
+  &:is([data-starting-style], [data-ending-style]) {
+    @slot;
+  }
+}
+/* ---break---
+ */
+@custom-variant media-anchored {
+/* ---break---
+ */
+@supports (top: anchor(top)) {
+/* ---break---
+ */
+@slot ;
+  }
+}
+/* ---break---
+ */
+@utility highlight-media {
+    background-color: var(--media-accent);
+    color: var(--media-accent-foreground);
+}
+/* ---break---
+ */
+@utility surface-media {
+    box-shadow: 0 0 0 1px var(--media-surface-border, var(--media-border)), var(--media-shadow-surface);
+    backdrop-filter: var(--media-backdrop-filter-surface);
+}
+/* ---break---
+ */
+@utility surface-media-inset {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    border-radius: inherit;
+    box-shadow: var(--media-shadow-surface-inset);
+}
+/* ---break---
+ */
+@utility surface-media-none {
+    background-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+}
+/* ---break---
+ */
+@utility focus-ring-media {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+}
+/* ---break---
+ */
+@utility mask-media-volume {
+    mask-repeat: no-repeat;
+    mask-position: 100% 0;
+    transition: mask-position var(--media-duration-instant) ease-out;
+}
+/* ---break---
+ */
+@utility mask-media-volume-open {
+    mask-image: linear-gradient(to right, transparent 10%, black 25%, black 100%);
+    mask-position: 0 0;
+}
+/* ---break---
+ */
+@utility nudge-media {
+    transform: translateX(0.25px);
+    transition: transform 300ms linear(0, -24 20%, 16 40%, -8 60%, 4 80%, 1);
+}
+/* ---break---
+ */
+@utility layer-media {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+}
+/* ---break---
+ */
+@utility object-media {
+    object-fit: var(--media-object-fit, contain);
+    object-position: var(--media-object-position, center);
+}
+/* ---break---
+ */
+@utility transition-media-popup {
+    transition-property: opacity, filter, transform, scale;
+    transition-duration: var(--media-duration-fast);
+    transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+/* ---break---
+ */
+@utility transition-media-menu-resize {
+    transition-property: opacity, filter, transform, scale, width, height;
+    transition-duration: var(--media-duration-fast), var(--media-duration-fast), var(--media-duration-fast), var(--media-duration-fast), var(--media-duration-menu), var(--media-duration-menu);
+}
+/* ---break---
+ */
+@utility motion-media-* {
+    transition-property: --value([*]);
+    will-change: --value([*]);
+}
+/* ---break---
+ */
+@utility anchor-media-highlight {
+    position: absolute;
+    position-anchor: --media-menu-item-highlight-anchor;
+    inset: anchor(inside);
+    overflow-anchor: none;
+    pointer-events: none;
+    border-radius: var(--media-menu-item-radius);
+    background-color: var(--media-accent);
+    transition: inset var(--media-duration-fast) ease-in-out;
+}
+/* ---break---
+ */
+@utility clip-media-x-* {
+    left: calc(var(--media-slider-chapter-start, 0%) + var(--media-spacing) * var(--media-chapter-inset-start, 0));
+    right: max( calc(100% - var(--value([*]), 0%)), calc(100% - var(--media-slider-chapter-end, 100%) + var(--media-spacing) * var(--media-chapter-inset-end, 0)) );
+    clip-path: inset(-1px 0);
+}
+/* ---break---
+ */
+@utility clip-media-y-* {
+    bottom: calc(var(--media-slider-chapter-start, 0%) + var(--media-spacing) * var(--media-chapter-inset-start, 0));
+    top: max( calc(100% - var(--value([*]), 0%)), calc(100% - var(--media-slider-chapter-end, 100%) + var(--media-spacing) * var(--media-chapter-inset-end, 0)) );
+    clip-path: inset(0 -1px);
+}
+/* ---break---
+ */
+@utility clip-media-chapter-x {
+    clip-path: inset(0 calc(100% - var(--media-slider-chapter-end)) 0 var(--media-slider-chapter-start));
+}
+/* ---break---
+ */
+@utility clip-media-chapter-y {
+    clip-path: inset(calc(100% - var(--media-slider-chapter-end)) 0 var(--media-slider-chapter-start) 0);
+}
+/* ---break---
+ */
+@utility clip-media-chapter-track-x {
+    left: calc(var(--media-slider-chapter-start) + var(--media-spacing) * var(--media-chapter-inset-start));
+    right: calc(100% - var(--media-slider-chapter-end) + var(--media-spacing) * var(--media-chapter-inset-end));
+    clip-path: inset(-1px);
+}
+/* ---break---
+ */
+@utility clip-media-chapter-track-y {
+    top: calc(100% - var(--media-slider-chapter-end) + var(--media-spacing) * var(--media-chapter-inset-end));
+    bottom: calc(var(--media-slider-chapter-start) + var(--media-spacing) * var(--media-chapter-inset-start));
+    clip-path: inset(-1px);
+}
+
+/* HeroUI button overrides: secondary buttons use neutral foreground (no blue text on gray) */
+.button--secondary {
+  --button-fg: var(--default-foreground) !important;
+  color: var(--default-foreground) !important;
+}
+
+/*
+ * Embedded desktop playback: libmpv draws beneath the web contents view, so the
+ * player route (and only the player route) lets the window and page be
+ * transparent over the video surface.
+ */
+html.flux-native-video,
+html.flux-native-video body {
+  background: transparent !important;
+}

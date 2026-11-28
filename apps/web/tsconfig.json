@@ -1,0 +1,10 @@
+{
+  "extends": "@flux/tsconfig/react.json",
+  "compilerOptions": {
+    "allowJs": false,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src"]
+}

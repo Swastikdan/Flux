@@ -1,0 +1,341 @@
+name: Release
+
+# Releases come only from a pull request that merges `main` into `release`.
+#
+# - While the pull request is open, this workflow checks the code and lists the
+#   apps the changes touch.
+# - When it is merged, the touched apps are built and published as one
+#   GitHub release:
+#     Android app       apps/mobile             -> Flux-mobile-*.apk
+#     Rust macOS app    apps/macos              -> Flux-*-mac-arm64.dmg
+#     Backend           apps/server + apps/web  -> flux-server-{linux-x64,macos-arm64}.tar.gz
+#                       apps/server-macos       -> Flux-Server-*-mac-arm64.dmg
+#
+# Path rules live in scripts/build-targets.ts.
+
+on:
+  pull_request:
+    branches: [release]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-${{ github.event.pull_request.number }}-${{ github.event.action == 'closed' }}
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
+
+env:
+  BUN_VERSION: "1.4.4"
+  NODE_VERSION: "22"
+
+jobs:
+  plan:
+    name: Plan release
+    # Only main -> release; a closed pull request publishes only if it merged.
+    if: |
+      github.event.pull_request.head.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'closed' || github.event.pull_request.merged == true)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      macos: ${{ steps.targets.outputs.build_macos }}
+      server: ${{ steps.targets.outputs.build_server }}
+      mobile: ${{ steps.targets.outputs.build_mobile }}
+      any: ${{ steps.targets.outputs.any_build }}
+      publish: ${{ github.event.action == 'closed' && steps.targets.outputs.any_build == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Classify changed files
+        id: targets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          export BEFORE="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          bun scripts/build-targets.ts
+      - name: Post the plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          MACOS: ${{ steps.targets.outputs.build_macos }}
+          SERVER: ${{ steps.targets.outputs.build_server }}
+          MOBILE: ${{ steps.targets.outputs.build_mobile }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          mark() { [[ "$1" == true ]] && echo "✅ will release" || echo "— no changes"; }
+          body="$(mktemp)"
+          {
+            echo "<!-- flux-release-plan -->"
+            echo "### Release plan"
+            echo
+            echo "| App | Folder | Status |"
+            echo "| --- | --- | --- |"
+            echo "| Android app | \`apps/mobile\` | $(mark "$MOBILE") |"
+            echo "| Rust macOS app | \`apps/macos\` | $(mark "$MACOS") |"
+            echo "| Backend + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
+            echo
+            echo "Merging this pull request publishes the apps marked above."
+          } > "$body"
+          cat "$body" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$ACTION" == closed ]] && exit 0
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- flux-release-plan -->")) | .id' | head -1)"
+          if [[ -n "$existing" ]]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F "body=@$body" >/dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+          fi
+
+  checks:
+    name: Tests and type checks
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - name: Shared packages and target rules
+        run: |
+          bun test scripts/build-targets.test.ts scripts/native/mobile-delivery-state.test.ts
+          bun run turbo run typecheck typecheck:scripts --filter=@flux/api-client --filter=@flux/local-library --filter=//
+      - name: Backend and web UI
+        if: needs.plan.outputs.server == 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          bun run turbo run typecheck test --filter=@flux/server --filter=@flux/web
+          bun run smoke:playback
+      - name: Android app
+        if: needs.plan.outputs.mobile == 'true'
+        run: bun run turbo run typecheck typecheck:tests lint:strict test bundle --filter=@flux/mobile
+
+  version:
+    name: Reserve version
+    needs: [plan, checks]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.reserve.outputs.version }}
+      build_number: ${{ steps.reserve.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          reservation="$(bun scripts/release-refs.ts)"
+          printf 'version=%s\nbuild_number=%s\n' \
+            "$(jq -er .version <<< "$reservation")" \
+            "$(jq -er .buildNumber <<< "$reservation")" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android APK
+    needs: [plan, version]
+    if: needs.plan.outputs.mobile == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build APK
+        run: bun run build:mobile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          FLUX_ANDROID_ARCHITECTURES: arm64-v8a
+          FLUX_GRADLE_WORKERS: "4"
+          FLUX_GRADLE_JVMARGS: "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: |
+            .build/native/Flux-*.apk
+            .build/native/mobile-update.json
+          if-no-files-found: error
+
+  backend-linux:
+    name: Backend (linux-x64)
+    needs: [plan, version]
+    if: needs.plan.outputs.server == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - uses: ./.github/actions/package-server
+        with:
+          platform: linux-x64
+
+  macos:
+    name: Mac (Rust app, backend, server app)
+    needs: [plan, version]
+    if: needs.plan.outputs.macos == 'true' || needs.plan.outputs.server == 'true'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      FLUX_BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - name: Rust toolchain, Metal and libmpv
+        if: needs.plan.outputs.macos == 'true'
+        working-directory: apps/macos
+        run: |
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent metalToolchain
+          rustup toolchain install
+          brew install mpv
+          cargo test --locked --release -- --test-threads=1
+      - name: Build Flux for Mac
+        if: needs.plan.outputs.macos == 'true'
+        run: bun run build:mac
+        env:
+          FLUX_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+      - name: Build backend and Flux Server for Mac
+        if: needs.plan.outputs.server == 'true'
+        run: |
+          node scripts/install-ffmpeg.mjs
+          bun run build:server
+          bun run build:server:mac
+          bash scripts/package-backend.sh macos-arm64 bundle dist/release-mac
+      - name: Collect and verify
+        run: |
+          shopt -s nullglob
+          mkdir -p dist/release-mac
+          for image in dist/player-mac/Flux-[0-9]*-mac-arm64.dmg dist/server-mac/Flux-Server-[0-9]*-mac-arm64.dmg; do
+            hdiutil verify "$image"
+            cp "$image" dist/release-mac/
+          done
+          ls dist/release-mac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/release-mac/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [version, android, backend-linux, macos]
+    if: |
+      always() && !cancelled() &&
+      needs.version.result == 'success' &&
+      !contains(needs.*.result, 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      FLUX_BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish the Android update policy
+        run: |
+          set -euo pipefail
+          [ -f release/mobile-update.json ] || exit 0
+          version="$(jq -r .latestVersion release/mobile-update.json)"
+          apk="$(jq -r .apkName release/mobile-update.json)"
+          tag="mobile-v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "release/$apk" release/mobile-update.json --clobber
+          else
+            gh release create "$tag" "release/$apk" release/mobile-update.json --target "$RELEASE_SHA" \
+              --latest=false --title "Flux Mobile ${version}" --notes-file release/mobile-update.json
+          fi
+          gh release view mobile-latest >/dev/null 2>&1 || \
+            gh release create mobile-latest --title "Flux Mobile update policy" --notes "Stable mobile startup update policy." --latest=false
+          gh release upload mobile-latest release/mobile-update.json --clobber
+      - name: Create the release
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cd release
+          files=(*.dmg *.apk *.tar.gz)
+          [ ${#files[@]} -gt 0 ] || { echo "::warning::Nothing to publish."; exit 0; }
+          sha256sum "${files[@]}" > SHA256SUMS
+          cd ..
+          cat > release-notes.md <<EOF
+          ## Flux ${FLUX_RELEASE_VERSION} (build ${FLUX_BUILD_NUMBER})
+
+          - **Android:** install **Flux-mobile-…apk** (ARM64).
+          - **Mac (Apple Silicon):** **Flux-…dmg** plays local folders; **Flux-Server-…dmg** hosts your library from the menu bar.
+          - **Backend:** extract **flux-server-<platform>.tar.gz** and run \`./flux-server\`. Set \`FLUX_DATA_DIR\` to choose the data folder; open the server address in a browser for the web UI.
+
+          The Mac apps are ad-hoc signed and not notarized. If macOS blocks them, open
+          **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+          Built from \`${RELEASE_SHA}\`.
+          EOF
+          assets=(release/*.dmg release/*.apk release/*.tar.gz release/SHA256SUMS)
+          [ -f release/mobile-update.json ] && assets+=(release/mobile-update.json)
+          bash scripts/publish-release.sh release-notes.md "${assets[@]}"

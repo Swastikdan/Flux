@@ -1,0 +1,3 @@
+@import "@/components/videojs/styles/base.css";
+@import "./captions.css";
+@import "./theme.css";

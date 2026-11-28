@@ -1,0 +1,62 @@
+# Dependencies and build output
+node_modules/
+dist/
+**/dist/
+target/
+.turbo/
+.vite-temp/
+.tanstack/
+.build/
+apps/web/src/routeTree.gen.ts
+
+# Local data, logs and env
+.data/
+.data-*/
+*.log
+.env
+.env.*
+.DS_Store
+
+# Native app build output and signing material
+apps/mobile/.expo/
+apps/mobile/android/
+*.jks
+*.keystore
+!scripts/native/debug.keystore
+!scripts/native/preview.keystore
+
+# Icons regenerated from SVG during packaging
+/build/icon.icns
+
+# Release scratch
+/release/
+/release-notes.md
+
+# AI agent instructions, skills and tool state (kept locally, not published)
+AGENTS.md
+**/AGENTS.md
+CLAUDE.md
+**/CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+.agents/
+.agent/
+.claude/
+.codex/
+.gemini/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+.clinerules
+.cline/
+.roo/
+.kiro/
+.continue/
+.aider*
+.github/copilot-instructions.md
+.github/instructions/
+.github/prompts/
+skills/
+skills-lock.json
+HANDOFF*.md

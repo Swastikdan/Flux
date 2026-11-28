@@ -1,0 +1,60 @@
+{
+  "name": "flux",
+  "version": "1.0.8",
+  "private": true,
+  "packageManager": "bun@1.4.4",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev --filter=@flux/server --filter=@flux/web",
+    "dev:admin": "FLUX_DEV_ADMIN=1 turbo run dev --filter=@flux/server --filter=@flux/web",
+    "dev:mobile": "turbo run dev --filter=@flux/mobile",
+    "build": "bun run build:web && turbo run assemble:server && bun run build:mobile",
+    "build:web": "turbo run build --filter=@flux/web",
+    "build:server:mac": "bun --no-env-file scripts/package-server-macos.ts",
+    "ffmpeg:minimal": "bash scripts/build-minimal-ffmpeg.sh",
+    "build:server": "bun run build:web && turbo run assemble:server --filter=@flux/server",
+    "build:server:minimal": "FLUX_FFMPEG_VARIANT=custom bun run build:server",
+    "build:mobile": "turbo run apk --filter=@flux/mobile",
+    "check": "bun run arch:check && turbo run typecheck typecheck:scripts typecheck:tests lint:strict test && bun test scripts/build-targets.test.ts scripts/native/mobile-delivery-state.test.ts && bun run smoke:playback",
+    "smoke:playback": "bun --no-env-file scripts/smoke-playback.ts",
+    "build:check": "bun run check && turbo run bundle && turbo run assemble:server --filter=@flux/server",
+    "build:check:mobile": "turbo run typecheck typecheck:tests lint:strict test bundle --filter=@flux/mobile --filter=@flux/local-library",
+    "icons:pwa": "bun scripts/generate-pwa-icons.ts",
+    "start": "bun run --filter @flux/server start",
+    "test": "turbo run test",
+    "test:server": "turbo run test --filter=@flux/server",
+    "test:packages": "turbo run test --filter=@flux/local-library",
+    "test:native": "turbo run test --filter=@flux/mobile --filter=@flux/local-library",
+    "test:native:coverage": "bun scripts/test-native.ts",
+    "typecheck": "turbo run typecheck typecheck:scripts --filter=!@flux/mobile",
+    "typecheck:native": "turbo run typecheck --filter=@flux/mobile",
+    "typecheck:tests": "turbo run typecheck:tests --filter=@flux/mobile",
+    "typecheck:scripts": "tsc --noEmit -p tsconfig.json",
+    "arch:check": "bun scripts/architecture-check.ts",
+    "android:mobile": "bun run --filter @flux/mobile android",
+    "bundle:native": "turbo run bundle --filter=@flux/mobile",
+    "licenses:mobile": "bun scripts/native/generate-licenses.ts",
+    "licenses:mobile:check": "bun scripts/native/generate-licenses.ts --check",
+    "build:mac": "bun --no-env-file scripts/package-player-macos.ts --variant flux"
+  },
+  "devDependencies": {
+    "@flux/tsconfig": "workspace:*",
+    "@types/bun": "^1.4.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "node-av": "^6.1.1",
+    "typescript": "^7.0.2",
+    "turbo": "2.11.12"
+  },
+  "trustedDependencies": [
+    "node-av"
+  ],
+  "patchedDependencies": {
+    "expo-modules-core@57.0.26": "patches/expo-modules-core@57.0.26.patch",
+    "expo-video@57.0.5": "patches/expo-video@57.0.5.patch"
+  }
+}

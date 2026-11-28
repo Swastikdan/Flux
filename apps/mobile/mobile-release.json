@@ -1,0 +1,6 @@
+{
+  "updateType": "optional",
+  "message": "A newer version of Flux is ready to install.",
+  "releaseNotes": "",
+  "minimumSupportedVersion": "1.0.0"
+}

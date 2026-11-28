@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@import "uniwind";
+@import "heroui-native/styles";
+@source './src';
+
+/*
+ * Theme: the HeroUI Native default theme (light + dark variants) ships via
+ * the "heroui-native/styles" import above. Its @theme tokens are the ones
+ * from the HeroUI theming docs — background, surface, surface-secondary,
+ * surface-tertiary, overlay, muted, default, accent, border, separator,
+ * focus, link, field-*, success/warning/danger, segment — exposed as
+ * utilities: bg-background, bg-surface, text-foreground, text-muted,
+ * bg-accent, border-border, bg-overlay, text-danger, etc.
+ * Appearance follows the device until a light/dark preference is saved.
+ */
+
+/* App fonts exposed as font-family utilities. */
+@theme {
+  --font-archivo-regular: "Archivo_400Regular";
+  --font-archivo-medium: "Archivo_500Medium";
+  --font-archivo-bold: "Archivo_700Bold";
+  --font-archivo-black: "Archivo_900Black";
+}

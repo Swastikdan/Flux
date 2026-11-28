@@ -1,0 +1,57 @@
+{
+  "id": "/",
+  "name": "Flux Client",
+  "short_name": "Flux",
+  "description": "Your own film and TV library, streamed from your Flux Server.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#060607",
+  "theme_color": "#060607",
+  "categories": ["video", "entertainment"],
+  "icons": [
+    {
+      "src": "/icons/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/pwa-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/pwa-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Search",
+      "short_name": "Search",
+      "url": "/search"
+    },
+    {
+      "name": "Movies",
+      "short_name": "Movies",
+      "url": "/library/movies"
+    },
+    {
+      "name": "TV Shows",
+      "short_name": "TV",
+      "url": "/library/tv"
+    }
+  ]
+}

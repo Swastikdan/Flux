@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#060607" />
+    <meta
+      name="description"
+      content="Flux is your personal film and TV library, streamed from your own machine with local metadata, artwork, and watch progress."
+    />
+    <meta name="application-name" content="Flux Client" />
+    <meta name="apple-mobile-web-app-title" content="Flux" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Flux · Personal Media</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- Theme + shell run before first paint so there is no light/dark flash
+         and the resolved theme is stored before the app mounts. `flux.theme`
+         holds "light", "dark", or is absent for "follow the system". -->
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var stored = null;
+        try {
+          stored = localStorage.getItem("flux.theme");
+        } catch (e) {}
+        var system = window.matchMedia("(prefers-color-scheme: light)").matches
+          ? "light"
+          : "dark";
+        var theme = stored === "light" || stored === "dark" ? stored : system;
+        root.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute("content", theme === "light" ? "#f5f5f5" : "#060607");
+        }
+      })();
+    </script>
+    <!-- Boot splash: inline so it paints on the very first frame, before any
+         JS or font has loaded. It self-removes once the app mounts, so on a
+         warm cache it is never visible and on a slow load the window never
+         sits blank. Colours mirror HeroUI's canvas in both themes. -->
+    <style>
+      html[data-theme="light"] {
+        --boot-background: #f5f5f5;
+        --boot-foreground: #18181b;
+        --boot-track: rgba(0, 0, 0, 0.08);
+        --boot-ring: rgba(0, 0, 0, 0.45);
+      }
+      html[data-theme="dark"] {
+        --boot-background: #060607;
+        --boot-foreground: #fcfcfc;
+        --boot-track: rgba(255, 255, 255, 0.08);
+        --boot-ring: rgba(255, 255, 255, 0.55);
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        background: var(--boot-background, #060607);
+        color: var(--boot-foreground, #fcfcfc);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        opacity: 1;
+        transition: opacity 200ms ease;
+      }
+      #boot.done {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #boot .boot-word {
+        font-size: 28px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: lowercase;
+      }
+      #boot .boot-ring {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--boot-track, rgba(255, 255, 255, 0.08));
+        border-top-color: var(--boot-ring, rgba(255, 255, 255, 0.55));
+        animation: boot-spin 0.8s linear infinite;
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot .boot-ring {
+          animation: none;
+        }
+        #boot {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body class="antialiased">
+    <div id="boot" aria-hidden="true">
+      <div class="boot-word">flux</div>
+      <div class="boot-ring"></div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

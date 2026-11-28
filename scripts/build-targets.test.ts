@@ -1,0 +1,55 @@
+import { expect, test } from "bun:test";
+import { buildTargets } from "./build-targets";
+const selected = (files: string[], target = "") =>
+  Object.entries(buildTargets(files, target))
+    .filter(([, value]) => value)
+    .map(([key]) => key);
+test("mobile-only changes release only Android", () => {
+  for (const file of [
+    "apps/mobile/src/app/_layout.tsx",
+    "packages/local-library/src/library.ts",
+    "scripts/native/build-preview.ts",
+    "licenses/mobile-supplemental.json",
+  ])
+    expect(selected([file])).toEqual(["mobile"]);
+});
+test("backend and web UI changes release the Bun server", () => {
+  for (const file of [
+    "apps/server/src/auth.ts",
+    "apps/web/src/routes/index.tsx",
+    "scripts/install-macos-ffmpeg.mjs",
+    "scripts/install-ffmpeg.mjs",
+    "scripts/find-ffmpeg.ts",
+    ".github/actions/package-server/action.yml",
+    "scripts/publish-release.sh",
+    "apps/server-macos/Sources/main.swift",
+    "scripts/package-server-macos.ts",
+  ])
+    expect(selected([file])).toEqual(["server"]);
+  expect(selected(["packages/api-client/src/types.ts"])).toEqual(["server", "mobile"]);
+});
+test("Rust macOS app changes release only the Mac app", () => {
+  for (const file of [
+    "apps/macos/src/app.rs",
+    "apps/macos/Cargo.lock",
+    "apps/macos/include/mpv/client.h",
+    "scripts/package-player-macos.ts",
+    "scripts/bundle-libmpv.ts",
+  ])
+    expect(selected([file])).toEqual(["macos"]);
+  expect(selected(["build/icon.png"])).toEqual(["macos", "mobile"]);
+});
+test("the Rust server folder is tracked for later", () => {
+  expect(selected(["apps/server-rs/src/main.rs"])).toEqual(["rustServer"]);
+});
+test("manual targets, shared inputs and documentation", () => {
+  expect(selected([], "backend")).toEqual(["server"]);
+  expect(selected([], "mobile")).toEqual(["mobile"]);
+  expect(selected([], "macos")).toEqual(["macos"]);
+  expect(selected(["README.md", "docs/API.md"])).toEqual([]);
+  for (const file of ["bun.lock", "turbo.json", ".github/workflows/release.yml"])
+    expect(selected([file])).toEqual(["macos", "server", "mobile"]);
+  expect(selected([], "all")).toEqual(["macos", "server", "mobile"]);
+  expect(() => selected([], "desktop")).toThrow();
+  expect(() => selected([], "web")).toThrow();
+});
