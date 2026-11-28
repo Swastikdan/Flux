@@ -123,4 +123,13 @@ pub fn admin_required() -> Response {
     api_error("Administrator access required.", 403)
 }
 
-
+/// Sensitive on-host operations require an administrator on a direct local connection.
+pub fn require_local_owner(ctx: &Ctx) -> Result<(), Response> {
+    if !ctx.is_direct_loopback() {
+        return Err(api_error("This action is only available on the computer running Flux.", 403));
+    }
+    if !ctx.is_admin() {
+        return Err(admin_required());
+    }
+    Ok(())
+}

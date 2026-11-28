@@ -211,6 +211,7 @@ struct State {
     cancel: bool,
 }
 
+static QUEUE_WRITES: Mutex<()> = Mutex::new(());
 static STATE: Lazy<Mutex<State>> = Lazy::new(Default::default);
 static WAKE: Lazy<Arc<Notify>> = Lazy::new(|| Arc::new(Notify::new()));
 
@@ -261,6 +262,7 @@ pub fn try_pause_for_trickplay() -> bool {
     let mut state = STATE.lock();
     if state.current.is_some()
         || state.pause.contains("scan")
+        || state.pause.contains("reset")
         || (state.pause.is_empty() && !state.urgent.is_empty())
     {
         return false;
@@ -271,7 +273,32 @@ pub fn try_pause_for_trickplay() -> bool {
 
 pub fn trickplay_should_yield() -> bool {
     let state = STATE.lock();
-    state.pause.contains("scan") || (state.pause.len() == 1 && !state.urgent.is_empty())
+    state.pause.contains("scan") || state.pause.contains("reset") || (state.pause.len() == 1 && !state.urgent.is_empty())
+}
+
+pub struct ResetPause;
+
+pub fn try_pause_for_reset() -> Option<ResetPause> {
+    let _writes = QUEUE_WRITES.lock();
+    let mut state = STATE.lock();
+    if state.current.is_some() || !state.pause.insert("reset".into()) {
+        return None;
+    }
+    Some(ResetPause)
+}
+
+impl ResetPause {
+    pub fn discard_pending(&self) {
+        let mut state = STATE.lock();
+        state.queue.clear();
+        state.urgent.clear();
+    }
+}
+
+impl Drop for ResetPause {
+    fn drop(&mut self) {
+        resume("reset");
+    }
 }
 
 pub fn pause(reason: &str) {
@@ -309,6 +336,10 @@ fn preempt_for(job: Job, s: &mut State) {
 
 /// Queue a file; `urgent` jumps the queue and preempts the running job.
 pub fn enqueue(file_id: i64, urgent: bool) {
+    let _writes = QUEUE_WRITES.lock();
+    if STATE.lock().pause.contains("reset") {
+        return;
+    }
     let job = Job::File(file_id);
     {
         let mut s = STATE.lock();
@@ -347,6 +378,10 @@ pub fn enqueue(file_id: i64, urgent: bool) {
 
 /// Queue a copy for one audio language because a viewer selected it.
 pub fn enqueue_variant(file_id: i64, index: i64) {
+    let _writes = QUEUE_WRITES.lock();
+    if STATE.lock().pause.contains("reset") {
+        return;
+    }
     let Some(row) = file_row(file_id) else { return };
     if row.truthy("unavailable") || row.str("analysis_status").as_deref() != Some("probed") || index < 1 || index as usize >= audio_tracks(&row).len() {
         return;

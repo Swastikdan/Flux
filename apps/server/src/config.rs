@@ -142,3 +142,7 @@ pub fn redacted(cfg: &Config) -> Value {
     }
     view
 }
+
+pub fn try_redacted() -> Option<Value> {
+    CONFIG.try_read()?.as_ref().map(redacted)
+}

@@ -34,6 +34,7 @@ pub struct Progress {
     pub error: Option<String>,
 }
 
+static START: Mutex<()> = Mutex::new(());
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static QUEUED: Lazy<Mutex<HashSet<i64>>> = Lazy::new(Default::default);
 pub static CURRENT: Lazy<Mutex<Option<Progress>>> = Lazy::new(Default::default);
@@ -51,6 +52,7 @@ pub fn all_library_ids() -> Vec<i64> {
 
 /// Start scanning; queues the libraries when a scan is already running.
 pub fn start(library_ids: Vec<i64>) -> Option<i64> {
+    let _start = START.lock();
     if RUNNING.swap(true, Ordering::SeqCst) {
         QUEUED.lock().extend(library_ids);
         return CURRENT.lock().as_ref().map(|p| p.scan_id);
@@ -70,6 +72,15 @@ pub fn start(library_ids: Vec<i64>) -> Option<i64> {
         }
     });
     Some(scan_id)
+}
+
+pub fn is_running() -> bool {
+    RUNNING.load(Ordering::SeqCst)
+}
+
+pub fn try_idle() -> Option<parking_lot::MutexGuard<'static, ()>> {
+    let guard = START.try_lock()?;
+    (!is_running()).then_some(guard)
 }
 
 /// Re-scan every library every 15 minutes, starting two minutes after boot.

@@ -162,6 +162,10 @@ pub fn status() -> Value {
     })
 }
 
+pub async fn wait_for_idle() -> tokio::sync::MutexGuard<'static, ()> {
+    JOB.lock().await
+}
+
 pub fn start(shutdown: CancellationToken) -> tokio::task::JoinHandle<()> {
     db::exec(
         &db::conn(),

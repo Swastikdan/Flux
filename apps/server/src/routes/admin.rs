@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::db::{self, RowExt};
-use crate::http::{Ctx, admin_required, api_error, ok};
+use crate::http::{Ctx, admin_required, api_error, ok, require_local_owner};
 use crate::{APP_VERSION, access, accounts, config, logger, optimize, parse, runtime, scan, sessions};
 
 static STARTED: Lazy<Instant> = Lazy::new(Instant::now);
@@ -27,6 +27,7 @@ pub fn routes() -> Router {
     Router::new()
         .route("/api/server/status", get(status))
         .route("/api/server/certificate", get(certificate))
+        .route("/api/database/reset", post(reset_database))
         .route("/api/settings", get(get_settings).put(put_settings))
         .route("/api/local-folders", get(local_folders))
         .route("/api/libraries", get(list_libraries).post(create_library))
@@ -140,6 +141,79 @@ async fn certificate() -> Response {
             .into_response(),
         None => api_error("LAN access has not been enabled on this server yet.", 404),
     }
+}
+
+async fn reset_database(ctx: Ctx) -> Response {
+    if let Err(denied) = require_local_owner(&ctx) {
+        return denied;
+    }
+    let scan_conflict = || api_error("Wait for the current library scan to finish before resetting Flux data.", 409);
+    if scan::is_running() {
+        return scan_conflict();
+    }
+    let Some(pause) = optimize::try_pause_for_reset() else {
+        return api_error("Wait for media preparation or the current reset to finish before resetting Flux data.", 409);
+    };
+    let trickplay = crate::trickplay::wait_for_idle().await;
+    match tokio::task::spawn_blocking(move || {
+        let _trickplay = trickplay;
+        let Some(_scan) = scan::try_idle() else { return Ok(None) };
+        reset_catalog(&pause).map(Some)
+    }).await {
+        Ok(Ok(Some(counts))) => ok(counts),
+        Ok(Ok(None)) => scan_conflict(),
+        Ok(Err(error)) => {
+            logger::write("error", "server", "local Flux data reset failed", Some(json!({ "message": error.to_string() })));
+            api_error("Could not reset Flux data.", 500)
+        }
+        Err(_) => api_error("Could not reset Flux data.", 500),
+    }
+}
+
+fn reset_catalog(pause: &optimize::ResetPause) -> anyhow::Result<Value> {
+    use crate::{paths, search};
+
+    // Resolve and remove prepared media copies while their paths are still indexed.
+    optimize::clear_cache();
+    let counts = {
+        let mut conn = db::conn();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let count = |sql| tx.query_row(sql, [], |row| row.get::<_, i64>(0));
+        let counts = json!({
+            "ok": true,
+            "libraries": count("SELECT COUNT(*) FROM libraries")?,
+            "files": count("SELECT COUNT(*) FROM media_files")?,
+            "titles": count("SELECT COUNT(*) FROM items")?,
+        });
+        tx.execute_batch(
+            "DELETE FROM media_files;
+             DELETE FROM items;
+             DELETE FROM scans;
+             DELETE FROM people;
+             DELETE FROM tmdb_cache;
+             DELETE FROM local_artwork;
+             DELETE FROM item_search;
+             DELETE FROM sqlite_sequence WHERE name IN ('items','media_files','people','videos','scans');",
+        )?;
+        tx.commit()?;
+        search::invalidate();
+        counts
+    };
+    pause.discard_pending();
+    *scan::CURRENT.lock() = None;
+    let mut cache_error = None;
+    for dir in [paths::artwork_dir(), paths::optimized_dir(), paths::trickplay_dir()] {
+        if let Err(error) = std::fs::remove_dir_all(&dir)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            cache_error = Some(anyhow::anyhow!("Could not clear {}: {error}", dir.display()));
+        }
+    }
+    if let Some(error) = cache_error {
+        return Err(error);
+    }
+    logger::write("warn", "server", "local Flux data reset", Some(counts.clone()));
+    Ok(counts)
 }
 
 async fn get_settings() -> Response {

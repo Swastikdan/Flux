@@ -6,6 +6,7 @@ mod accounts;
 mod artwork;
 mod auth;
 mod config;
+mod crash;
 mod db;
 mod discovery;
 mod episodes;
@@ -66,6 +67,7 @@ async fn main() -> anyhow::Result<()> {
     if print_cli(&args) {
         return Ok(());
     }
+    crash::install();
     std::fs::create_dir_all(paths::log_dir())?;
     db::open()?;
     db::migrate()?;
