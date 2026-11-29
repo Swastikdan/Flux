@@ -55,7 +55,7 @@ function CollectionsRoute() {
     <Button
       type="button"
       onPress={() => setCreating((value) => !value)}
-      className={`inline-flex h-9 items-center gap-1.5 rounded-lg bg-foreground px-3.5 text-[11px] font-semibold text-background transition-opacity hover:opacity-90 [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5 ${className}`}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[11px] font-semibold text-accent-foreground transition-colors hover:bg-accent/88 [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5 ${className}`}
     >
       <Plus size={14} />
       New collection
@@ -94,7 +94,7 @@ function CollectionsRoute() {
           <Button
             type="submit"
             isDisabled={!name.trim() || busy}
-            className="h-9 rounded-lg bg-foreground px-3 text-[11px] font-semibold text-background"
+            className="h-9 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-foreground hover:bg-accent/88"
           >
             {busy ? "Creating…" : "Create"}
           </Button>

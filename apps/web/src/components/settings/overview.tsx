@@ -117,7 +117,7 @@ function ProfileBanner({
           <Link
             to="/settings"
             search={{ tab: "devices" }}
-            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-background/45 px-3 text-[11px] font-semibold text-foreground transition-[background-color,transform] duration-150 hover:bg-surface-secondary active:scale-[0.97] sm:flex-none"
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-full bg-default px-3 text-[11px] font-semibold text-foreground transition-[background-color,transform] duration-150 hover:bg-foreground/16 active:scale-[0.97] sm:flex-none"
           >
             <MonitorSmartphone size={13} />
             Pair a device
@@ -125,7 +125,7 @@ function ProfileBanner({
           {admin && (
             <Link
               to="/add-library"
-              className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-foreground px-3 text-[11px] font-semibold text-background transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] sm:flex-none"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-foreground transition-[background-color,transform] duration-150 hover:bg-accent/88 active:scale-[0.97] sm:flex-none"
             >
               <Plus size={13} />
               Add library
@@ -170,14 +170,14 @@ function ServerConnection() {
         {others > 0 && (
           <Link
             to="/connect"
-            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-background/45 px-3 text-[11px] font-semibold text-foreground transition-[background-color,transform] duration-150 hover:bg-surface-secondary active:scale-[0.97] sm:flex-none"
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-full bg-default px-3 text-[11px] font-semibold text-foreground transition-[background-color,transform] duration-150 hover:bg-foreground/16 active:scale-[0.97] sm:flex-none"
           >
             Switch server
           </Link>
         )}
         <Link
           to="/connect"
-          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-foreground px-3 text-[11px] font-semibold text-background transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] sm:flex-none"
+          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-foreground transition-[background-color,transform] duration-150 hover:bg-accent/88 active:scale-[0.97] sm:flex-none"
         >
           <Plus size={13} />
           Add a server

@@ -336,7 +336,7 @@ export function LibraryFolderForm({
                       type="button"
                       onClick={() => addFolder(browse.data?.path ?? path)}
                       disabled={!browse.data}
-                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-foreground px-3 text-[11px] font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-40"
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-foreground transition-colors hover:bg-accent/88 disabled:opacity-40"
                     >
                       <FolderPlus size={12} />
                       Add this folder
