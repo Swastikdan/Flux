@@ -206,6 +206,7 @@ impl PlayerView {
     /// A Kit `Switch` bound to a preference. `flip` writes the new value.
     fn toggle(&self, id: &'static str, on: bool, cx: &mut Context<Self>, flip: impl Fn(&mut Self) + 'static) -> impl IntoElement {
         gpui_kit::component::switch::Switch::new(id)
+            .cursor_pointer()
             .checked(on)
             .accessibility_label(id)
             .on_change(cx.listener(move |this, _: &bool, _, cx| {
@@ -573,7 +574,7 @@ impl PlayerView {
             .flex()
             .items_center()
             .gap(px(8.))
-            .when_some(status, |el, (text, tone)| el.child(badge(text, tone)))
+            .when_some(status, |el, (text, tone)| el.child(surface::status(text, tone)))
             .when_some(download, |el, url| {
                 let url = url.clone();
                 el.child(
@@ -604,8 +605,8 @@ impl PlayerView {
             .child(card_header(
                 Some(Icon::FluxLogo),
                 "Flux app updates",
-                Some(format!("Installed version {}", crate::updates::version()).into()),
-                Some(actions.into_any_element()),
+                None,
+                Some(div().flex().items_center().gap(px(8.)).child(surface::status(format!("v{}", crate::updates::version()), Tone::Neutral)).child(actions).into_any_element()),
             ))
             .when_some(notes, |el, notes| {
                 el.child(
@@ -674,7 +675,7 @@ impl PlayerView {
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(badge(status_text, status_tone))
+            .child(surface::status(status_text, status_tone))
             .child({ let b = Button::new("overview-libraries", if library_count == 0 { "Add a folder" } else { "Manage libraries" }).icon(Icon::FolderPlus); if library_count == 0 { b.primary() } else { b } }.build().on_click(cx.listener(|this, _, window, cx| {
                 this.settings_section = SettingsSection::Libraries;
                 if this.libraries.is_empty() {
@@ -687,7 +688,7 @@ impl PlayerView {
         let mut summary = card().child(card_header(
             Some(Icon::Monitor),
             "This Mac",
-            Some("Everything Flux found in the folders on this Mac.".into()),
+            None,
             Some(actions.into_any_element()),
         )).child(tiles);
         if !connected {
@@ -700,7 +701,7 @@ impl PlayerView {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .child(div().flex_1().min_w_0().child(caption("Artwork, descriptions and episode names need TMDB metadata.")))
+                    .child(div().flex_1().min_w_0().text_size(px(13.)).font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::foreground()).child("TMDB metadata is off"))
                     .child(Button::new("overview-metadata", "Set up metadata").build().on_click(cx.listener(|this, _, _, cx| {
                         this.settings_section = SettingsSection::Metadata;
                         cx.notify();
@@ -745,20 +746,22 @@ impl PlayerView {
         let enabled = self.server_enabled();
         let connected = self.server.client.is_some();
         let switch = gpui_kit::component::switch::Switch::new("server-enabled")
+            .cursor_pointer()
             .checked(enabled)
             .accessibility_label("Use a Flux Server")
             .on_change(cx.listener(|this, on: &bool, _, cx| this.set_server_enabled(*on, cx)));
-        let description: SharedString = match (enabled, connected) {
-            (_, true) => format!("Connected to {}. Its titles appear next to the ones on this Mac.", self.server.address).into(),
-            (true, false) => "On, but not connected to a server yet.".into(),
-            (false, _) => "Watch titles from a Flux Server alongside the folders on this Mac.".into(),
+        let status = match (enabled, connected) {
+            (_, true) => Some(surface::status("Connected", Tone::Success)),
+            (true, false) => Some(surface::status("Not connected", Tone::Neutral)),
+            (false, _) => None,
         };
-        let mut card = card().child(card_header(Some(Icon::Server), "Flux Server", Some(description), Some(switch.into_any_element())));
+        let trailing = div().flex().items_center().gap(px(10.)).children(status).child(switch);
+        let mut card = card().child(card_header(Some(Icon::Server), "Flux Server", None, Some(trailing.into_any_element())));
         if overview && enabled {
             let (text, label, primary) = if connected {
-                ("Change the source filter, refresh the catalog or disconnect.", "Manage server", false)
+                ("Server settings", "Manage server", false)
             } else {
-                ("Pair with a code from the server's web UI, or sign in with an account.", "Connect a server", true)
+                ("No server connected yet", "Connect a server", true)
             };
             let button = Button::new("overview-server", label).icon(if connected { Icon::Server } else { Icon::Plus });
             let button = if primary { button.primary() } else { button };
@@ -771,7 +774,7 @@ impl PlayerView {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .child(div().flex_1().min_w_0().child(caption(text)))
+                    .child(div().flex_1().min_w_0().text_size(px(13.)).font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::foreground()).child(text))
                     .child(button.build().on_click(cx.listener(|this, _, _, cx| {
                         this.settings_section = SettingsSection::Server;
                         this.shell_scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
@@ -1064,10 +1067,11 @@ impl PlayerView {
         let inputs = self.server.inputs.as_ref();
         let field = |entity: Option<&gpui_kit::Entity<gpui_kit::component::input::InputState>>| {
             match entity {
+                // Rows keep their control at its own width, so a field needs
+                // a fixed one (flex_1 inside a flex_none slot collapses to 0).
                 Some(input) => gpui_kit::component::input::Input::new(input)
                     .aria_label("Server field")
-                    .flex_1()
-                    .min_w_0()
+                    .w(px(SELECT_W + 80.))
                     .into_any_element(),
                 None => div().into_any_element(),
             }
@@ -1135,9 +1139,6 @@ impl PlayerView {
                         Self::setting_row("Library source", source.into_any_element()),
                     ],
                 ))
-                .child(div().px(px(4.)).child(caption(
-                    "Server titles appear in Library, Movies, TV Shows and Search. The source filter switches between this Mac, the server, and both.",
-                )))
                 .into_any_element();
         }
 
@@ -1192,35 +1193,19 @@ impl PlayerView {
                 Icon::Server,
                 "Connection",
                 vec![
-                    Self::setting_row(
-                        "Status",
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(badge(
-                                if self.server.busy { "Connecting" } else { "Not connected" },
-                                if self.server.busy { Tone::Warning } else { Tone::Neutral },
-                            ))
-                            .child(caption(self.server.status.clone())),
-                    ),
-                    Self::setting_row(
-                        "Server address",
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(address)
-                            .child(connect),
-                    ),
+                    Self::setting_row("Server address", address),
                     Self::setting_row("Sign in with", auth.into_any_element()),
-                    Self::setting_row("Credentials", secret),
-                    Self::setting_row("Connect", error.unwrap_or_else(|| div().into_any_element())),
+                    Self::setting_row(if self.server.auth_mode == 0 { "Pairing code" } else { "Account" }, secret),
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(12.))
+                        .child(div().flex_1().min_w_0().children(error))
+                        .child(connect)
+                        .into_any_element(),
                 ],
             ))
-            .child(div().px(px(4.)).child(caption(
-                "Start the standalone Flux Server app, finish setup in its web UI, then pair this client or sign in with an account. The local library keeps working when the server is offline.",
-            )))
             .into_any_element()
     }
 
@@ -1239,7 +1224,7 @@ impl PlayerView {
                 window.focus(&this.focus_handle(), cx);
                 cx.notify();
             })));
-        let header = card_header(Some(Icon::Library), "On this Mac", Some("Folders Flux watches for movies and TV shows.".into()), Some(actions.into_any_element()));
+        let header = card_header(Some(Icon::Library), "On this Mac", None, Some(actions.into_any_element()));
         let mut card = card().flex().flex_col().child(header);
         if self.libraries.is_empty() {
             card = card.child(div().border_t_1().border_color(theme::separator()).child(
@@ -1426,8 +1411,21 @@ impl PlayerView {
                 .ok();
             },
         );
-        let search = crate::ui::controls::search_compact(
+        let clear: Option<crate::ui::controls::ClearHandler> = (!self.fix_query.is_empty()).then(|| {
+            let view = cx.entity().downgrade();
+            Box::new(move |_: &mut Window, cx: &mut gpui_kit::App| {
+                view.update(cx, |this, cx| {
+                    this.fix_query.clear();
+                    this.filter_fix_matches();
+                    cx.notify();
+                })
+                .ok();
+            }) as crate::ui::controls::ClearHandler
+        });
+        let search = crate::ui::controls::search_compact_clearable(
             self.text_field("fix-search", Field::FixSearch, &self.fix_focus, &self.fix_query, "Search titles, files or matches…", window, cx),
+            "fix-search-clear",
+            clear,
         )
         .w(px(280.));
         let toolbar = div()
@@ -1742,16 +1740,16 @@ impl PlayerView {
             .child(card_header(
                 Some(Icon::Film),
                 "TMDB metadata",
-                Some("Matches your files to TMDB for titles, artwork, cast and age ratings.".into()),
-                Some(if connected { badge("Connected", Tone::Success) } else { badge("Not connected", Tone::Neutral) }.into_any_element()),
+                None,
+                Some(if connected { surface::status("Connected", Tone::Success) } else { surface::status("Not connected", Tone::Neutral) }.into_any_element()),
             ))
             .children(rows(vec![
                 token.into_any_element(),
-                row("Metadata language", Some("Language for titles and overviews.".into()), self.setting_select("metadata_language")).into_any_element(),
-                row("Region", Some("Used for release dates and age ratings.".into()), self.setting_select("metadata_region")).into_any_element(),
+                row("Metadata language", None, self.setting_select("metadata_language")).into_any_element(),
+                row("Region", None, self.setting_select("metadata_region")).into_any_element(),
                 row(
                     "Refresh metadata",
-                    Some("Fetch titles, artwork and ratings again for every title.".into()),
+                    None,
                     Button::new("metadata-refresh", if busy { "Working…" } else { "Refresh" }).icon(Icon::Refresh).build().loading(busy).on_click(cx.listener(|this, _, _, cx| {
                         if crate::metadata::token(&this.catalog).is_some() {
                             this.run_metadata_job(false, cx);
@@ -1764,7 +1762,7 @@ impl PlayerView {
                 .into_any_element(),
                 row(
                     "Clear TMDB cache",
-                    Some("Keeps your library and downloaded artwork.".into()),
+                    None,
                     Button::new("metadata-clear", "Clear cache").outline().build().on_click(cx.listener(|this, _, _, cx| {
                         if !this.metadata_busy {
                             this.metadata_message = match this.catalog.clear_tmdb_cache() {
@@ -1779,23 +1777,23 @@ impl PlayerView {
             ]));
 
         let markers = card()
-            .child(card_header(Some(Icon::SkipForward), "Intro, recap & credits", Some("Show a skip button when an episode has markers.".into()), None))
+            .child(card_header(Some(Icon::SkipForward), "Intro, recap & credits", None, None))
             .children(rows(vec![
                 row(
                     "Community skip markers",
-                    Some("Look up markers on IntroDB using the show’s IMDb ID.".into()),
+                    None,
                     self.toggle("set-skip", skip, cx, move |this| this.catalog.set_setting("skip_markers", if skip { "off" } else { "on" })),
                 )
                 .into_any_element(),
                 row(
                     "Video chapters",
-                    Some("Use chapters named Intro, Recap or Credits.".into()),
+                    None,
                     self.toggle("set-chapter-markers", chapters, cx, move |this| this.catalog.set_setting("chapter_markers", if chapters { "off" } else { "on" })),
                 )
                 .into_any_element(),
                 row(
                     "Refresh markers",
-                    Some("Check episodes that have no markers cached yet.".into()),
+                    None,
                     Button::new("markers-refresh", "Refresh").icon(Icon::Refresh).build().on_click(cx.listener(move |this, _, _, cx| {
                         if skip {
                             this.run_metadata_job(true, cx);
@@ -1814,7 +1812,6 @@ impl PlayerView {
             .when(!self.metadata_message.is_empty(), |el| el.child(div().px(px(4.)).child(body(self.metadata_message.clone()))))
             .child(tmdb)
             .child(markers)
-            .child(div().px(px(4.)).child(caption("Markers are cached locally and refreshed when you play an episode whose data is missing or stale. Playback works normally without them.")))
             .into_any_element()
     }
 
@@ -1824,7 +1821,7 @@ impl PlayerView {
         let reset = card().border_color(alpha(theme::danger(), 0.35)).child(card_header(
             Some(Icon::Trash),
             "Reset local data",
-            Some("Clears the catalog, watch progress, matches and cached artwork, then rescans. Libraries, video files, lists and preferences stay.".into()),
+            None,
             Some(
                 Button::new("reset-data", if self.resetting_local_data { "Resetting…" } else { "Reset…" })
                     .danger()

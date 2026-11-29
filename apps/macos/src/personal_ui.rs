@@ -755,7 +755,19 @@ impl PlayerView {
     pub fn render_search(&self, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let query = self.search_query.trim().to_string();
         let field = self.text_field("search-page", Field::Search, &self.search_focus, &self.search_query, "Search your films and shows…", window, cx);
-        let mut page = div().flex().flex_col().gap(px(28.)).child(crate::ui::controls::search(field));
+        let clear: Option<crate::ui::controls::ClearHandler> = (!self.search_query.is_empty()).then(|| {
+            let view = cx.entity().downgrade();
+            let focus = self.search_focus.clone();
+            Box::new(move |window: &mut Window, cx: &mut App| {
+                window.focus(&focus, cx);
+                view.update(cx, |this, cx| {
+                    this.search_query.clear();
+                    cx.notify();
+                })
+                .ok();
+            }) as crate::ui::controls::ClearHandler
+        });
+        let mut page = div().flex().flex_col().gap(px(28.)).child(crate::ui::controls::search_clearable(field, "search-clear", clear));
         if query.is_empty() {
             let mut resuming: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();
             resuming.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
@@ -1024,6 +1036,7 @@ impl PlayerView {
             let item = self.items.iter().find(|i| i.path == entry.path).cloned().unwrap_or_else(|| crate::catalog::Item { path: entry.path.clone(), title: entry.title.clone(), ..Default::default() });
             let remove = div()
                 .id(SharedString::from(format!("history-remove-{id}")))
+                .cursor_pointer()
                 .relative()
                 .child(crate::ui::interact::fill_layer(SharedString::from(format!("history-remove-fill-{id}")), 999., crate::ui::interact::Fill::new(gpui_kit::hsla(0., 0., 0., 0.6), theme::danger(), theme::danger_hover())))
                 .size(px(30.))

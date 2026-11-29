@@ -272,7 +272,13 @@ impl PlayerView {
             .bg(theme::surface_secondary())
             // The title sits under the art: it shows when there is no poster
             // or the image cannot be loaded, and is covered once it paints.
-            .child(crate::shell_ui::title_placeholder(title, if width < 80. { 11. } else { 14. }).rounded(px(10.)))
+            // Thumbnails are too small to set the title in; they show a film
+            // glyph on the same gradient instead of clipped letters.
+            .when(width >= 80., |el| el.child(crate::shell_ui::title_placeholder(title, 14.).rounded(px(10.))))
+            .when(width < 80., |el| el.child(
+                div().absolute().inset_0().rounded(px(10.)).bg(theme::surface_tertiary()).flex().items_center().justify_center()
+                    .child(icon(Icon::Film, (width * 0.4).round(), theme::muted())),
+            ))
             .when_some(poster, |el, path| el.child(crate::assets::artwork_cover(path, 10.)))
             .relative()
     }
@@ -471,8 +477,13 @@ impl PlayerView {
     fn render_welcome(&self, cx: &mut Context<Self>) -> impl IntoElement {
         crate::ui::empty::EmptyState::new(Icon::Film, "Welcome to Flux")
             .body("Add your movie and TV folders to build your library. Everything stays on this Mac.")
-            .action(self.add_library_button(cx))
-            .action(self.button("welcome-open", "Open a File…", false).on_click(cx.listener(|this, _, window, cx| this.prompt_open(window, cx))))
+            .action(crate::ui::button::Button::new("add-library", "Add a library").icon(Icon::FolderPlus).primary().large().build().on_click(cx.listener(|this, _, window, cx| {
+                this.add_library_open = true;
+                this.library_error = None;
+                window.focus(&this.focus_handle(), cx);
+                cx.notify();
+            })))
+            .action(crate::ui::button::Button::new("welcome-open", "Open a file").icon(Icon::Film).large().build().on_click(cx.listener(|this, _, window, cx| this.prompt_open(window, cx))))
     }
 
     fn render_movies(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {

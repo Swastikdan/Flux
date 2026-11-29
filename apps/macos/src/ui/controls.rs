@@ -41,27 +41,61 @@ pub fn tab(
 /// The app's one search field: a pill with a leading magnifier. `search` is
 /// the page-sized field; `search_compact` the same field for toolbars.
 pub fn search(field: Stateful<Div>) -> Div {
-    search_sized(field, 48., 20., 15.)
+    search_sized(field, 48., 20., 15., None)
 }
 
 pub fn search_compact(field: Stateful<Div>) -> Div {
-    search_sized(field, 36., 16., 13.)
+    search_sized(field, 36., 16., 13., None)
 }
 
-fn search_sized(field: Stateful<Div>, height: f32, glyph: f32, text: f32) -> Div {
+/// [`search`] with a clear button on the right while it holds text.
+/// `on_clear` empties the query; pass `None` when the field is empty.
+pub fn search_clearable(field: Stateful<Div>, id: &'static str, on_clear: Option<ClearHandler>) -> Div {
+    search_sized(field, 48., 20., 15., on_clear.map(|f| clear_button(id, 32., f)))
+}
+
+pub fn search_compact_clearable(field: Stateful<Div>, id: &'static str, on_clear: Option<ClearHandler>) -> Div {
+    search_sized(field, 36., 16., 13., on_clear.map(|f| clear_button(id, 26., f)))
+}
+
+pub type ClearHandler = Box<dyn Fn(&mut gpui_kit::Window, &mut gpui_kit::App) + 'static>;
+
+fn clear_button(id: &'static str, size: f32, on_clear: ClearHandler) -> AnyElement {
+    div()
+        .id(id)
+        .relative()
+        .size(px(size))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .cursor_pointer()
+        .child(fill_layer(SharedString::from(format!("{id}-fill")), 999., Fill::from_rest(clear()).with_hover(theme::default())))
+        .child(icon(Icon::Close, (size * 0.5).round(), theme::muted()))
+        .on_click(move |_, window, cx| on_clear(window, cx))
+        .into_any_element()
+}
+
+fn search_sized(field: Stateful<Div>, height: f32, glyph: f32, text: f32, trailing: Option<AnyElement>) -> Div {
     let inset = (height - glyph) / 2.;
+    // Space for the clear button is always reserved so text never reflows
+    // when it appears.
+    let right = height - 4.;
     div()
         .relative()
         .child(
             field
                 .h(px(height))
                 .pl(px(inset + glyph + 10.))
-                .pr(px(inset + 4.))
+                .pr(px(right))
                 .rounded_full()
                 .bg(theme::surface())
                 .text_size(px(text)),
         )
         .child(div().absolute().left(px(inset + 2.)).top(px(inset)).child(icon(Icon::Search, glyph, theme::muted())))
+        .when_some(trailing, |el, button| {
+            el.child(div().absolute().top_0().bottom_0().right(px(6.)).flex().items_center().child(button))
+        })
 }
 
 /// A segmented control: options in a pill track, the selected one raised.

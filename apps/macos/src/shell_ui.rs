@@ -201,6 +201,24 @@ impl PlayerView {
             .into_any_element()
     }
 
+    /// A page that is nothing but an empty state. It fills the window and
+    /// centers the state in the area below the top nav, so every empty page
+    /// puts it in the same place whatever the screen.
+    pub(crate) fn empty_page(&self, state: impl IntoElement) -> AnyElement {
+        let nav = 67.;
+        div()
+            .w_full()
+            .h(px(f32::from(self.viewport.height).max(480.)))
+            .pt(px(nav))
+            .px(px(PAGE_X))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .child(div().w_full().mt(px(-nav / 2.)).child(state))
+            .into_any_element()
+    }
+
     pub fn toggle_select(&mut self, key: &'static str) {
         self.open_select = (self.open_select != Some(key)).then_some(key);
     }
@@ -629,7 +647,9 @@ impl PlayerView {
         let compact = f32::from(self.viewport.height) < 530.;
         copy.push(match hero.logo.clone() {
             Some(logo) => div().h(px(if compact { 76. } else { 120. })).max_w(px(448.)).py(px(4.)).flex().items_end().child(crate::assets::artwork_image(logo, 448., if compact { 76. } else { 120. }).h_full().max_w(px(448.)).object_fit(ObjectFit::Contain)).into_any_element(),
-            None => div().max_w(px(640.)).line_clamp(2).text_ellipsis().text_size(px(if compact { 38. } else { 60. })).line_height(px(if compact { 40. } else { 58. })).font_weight(gpui_kit::FontWeight::BLACK).text_color(snow(1.)).child(hero.title.to_uppercase()).into_any_element(),
+            // Without a logo the title is set in type, sized to sit where a
+            // logo would (about its height), not as a shouting headline.
+            None => div().max_w(px(560.)).line_clamp(2).text_ellipsis().text_size(px(if compact { 28. } else { 40. })).line_height(px(if compact { 32. } else { 46. })).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).child(hero.title.clone()).into_any_element(),
         });
         copy.push(
             div()
@@ -971,7 +991,7 @@ impl PlayerView {
         let actions = div()
             .flex()
             .gap(px(8.))
-            .child(crate::ui::button::Button::new("empty-add-folder", "Add a folder").icon(Icon::FolderPlus).primary().build().on_click(cx.listener(|this, _, window, cx| {
+            .child(crate::ui::button::Button::new("empty-add-folder", "Add a folder").icon(Icon::FolderPlus).primary().large().build().on_click(cx.listener(|this, _, window, cx| {
                 this.screen = Screen::Settings;
                 this.settings_section = crate::settings_ui::SettingsSection::Libraries;
                 this.add_library_open = true;
@@ -979,7 +999,7 @@ impl PlayerView {
                 window.focus(&this.focus_handle(), cx);
                 cx.notify();
             })))
-            .child(crate::ui::button::Button::new("empty-rescan", "Rescan folders").icon(Icon::Refresh).build().on_click(cx.listener(|this, _, _, cx| {
+            .child(crate::ui::button::Button::new("empty-rescan", "Rescan folders").icon(Icon::Refresh).large().build().on_click(cx.listener(|this, _, _, cx| {
                 this.catalog.scan(None, false);
                 cx.notify();
             })));
@@ -999,10 +1019,10 @@ impl PlayerView {
 
     pub fn render_home_page(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.libraries.is_empty() {
-            return div().px(px(38.)).child(self.render_welcome_public(cx)).into_any_element();
+            return self.empty_page(self.render_welcome_public(cx));
         }
         if !self.has_visible_titles() {
-            return div().px(px(PAGE_X)).pt(px(84.)).child(self.no_titles_state(cx)).into_any_element();
+            return self.empty_page(self.no_titles_state(cx));
         }
         let mut resuming: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();
         resuming.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
@@ -1140,10 +1160,10 @@ impl PlayerView {
 
     pub fn render_library_page(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.libraries.is_empty() {
-            return div().px(px(38.)).child(self.render_welcome_public(cx)).into_any_element();
+            return self.empty_page(self.render_welcome_public(cx));
         }
         if !self.has_visible_titles() {
-            return div().px(px(PAGE_X)).pt(px(84.)).child(self.no_titles_state(cx)).into_any_element();
+            return self.empty_page(self.no_titles_state(cx));
         }
         let movies: Vec<_> = self.visible_movies().iter().map(TitleView::from_movie).collect();
         let shows: Vec<_> = self.visible_shows().iter().map(TitleView::from_show).collect();
@@ -1403,7 +1423,7 @@ impl PlayerView {
         let compact = f32::from(self.viewport.height) < 530.;
         copy.push(match tmdb.as_ref().and_then(|m| m.logo.clone()) {
             Some(logo) => div().h(px(if compact { 56. } else { 96. })).max_w(px(340.)).child(crate::assets::artwork_image(logo, 340., if compact { 56. } else { 96. }).h_full().max_w(px(340.)).object_fit(ObjectFit::Contain)).into_any_element(),
-            None => div().line_clamp(2).text_ellipsis().text_size(px(if compact { 32. } else { 44. })).line_height(px(if compact { 34. } else { 48. })).font_weight(gpui_kit::FontWeight::BLACK).text_color(snow(1.)).child(title.to_uppercase()).into_any_element(),
+            None => div().max_w(px(560.)).line_clamp(2).text_ellipsis().text_size(px(if compact { 26. } else { 36. })).line_height(px(if compact { 30. } else { 42. })).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).child(title.to_string()).into_any_element(),
         });
         copy.push(div().text_size(px(14.)).text_color(snow(0.85)).child(dot_join(meta)).into_any_element());
         if let Some(r) = tmdb.as_ref().and_then(|m| m.rating).filter(|r| *r > 0.0) {
@@ -1735,7 +1755,7 @@ impl PlayerView {
 
     pub fn render_show_page(&self, key: &str, cx: &mut Context<Self>) -> AnyElement {
         let Some(show) = self.shows().into_iter().find(|s| s.key == key) else {
-            return div().px(px(PAGE_X)).pt(px(84.)).child(empty_state(Icon::Tv, "Show not found", "This show is no longer in your library.", None)).into_any_element();
+            return self.empty_page(empty_state(Icon::Tv, "Show not found", "This show is no longer in your library.", None));
         };
         let title_key = TitleKey::Show(show.key.clone());
         let next = show.next_up().cloned();
@@ -1910,7 +1930,7 @@ impl PlayerView {
 
     pub fn render_movie_page(&self, path: &PathBuf, cx: &mut Context<Self>) -> AnyElement {
         let Some(movie) = self.items.iter().find(|i| &i.path == path).cloned() else {
-            return div().px(px(PAGE_X)).pt(px(84.)).child(empty_state(Icon::Film, "Movie not found", "This movie is no longer in your library.", None)).into_any_element();
+            return self.empty_page(empty_state(Icon::Film, "Movie not found", "This movie is no longer in your library.", None));
         };
         let key = TitleKey::Movie(path.clone());
         let watched = movie.watched();

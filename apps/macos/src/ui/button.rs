@@ -53,11 +53,20 @@ impl Size {
             Size::Lg => 40.,
         }
     }
-    fn pad(self) -> f32 {
+    /// Horizontal padding of labeled buttons.
+    pub fn pad(self) -> f32 {
         match self {
-            Size::Sm => 10.,
-            Size::Md => 14.,
-            Size::Lg => 18.,
+            Size::Sm => 12.,
+            Size::Md => 16.,
+            Size::Lg => 24.,
+        }
+    }
+    /// Space between the icon and the label.
+    fn gap(self) -> f32 {
+        match self {
+            Size::Sm => 6.,
+            Size::Md => 7.,
+            Size::Lg => 9.,
         }
     }
     fn text(self) -> f32 {
@@ -215,12 +224,21 @@ impl Button {
             }
         } else {
             let label = self.label.clone().unwrap_or_default();
+            // Flux's own padding and icon gap, so every labeled button
+            // breathes the same way whatever the Kit default is.
+            let gap = self.size.gap();
             button = button
+                .px(px(self.size.pad()))
                 .accessibility_label(label.clone())
-                .when_some(self.icon, |b, name| b.child(icon(name, self.size.icon(), fg)))
+                .when_some(self.icon, |b, name| b.child(div().mr(px(gap - 4.)).child(icon(name, self.size.icon(), fg))))
                 .child(div().text_size(px(self.size.text())).font_weight(FontWeight::SEMIBOLD).text_color(fg).child(label));
         }
+        // Height comes from Flux's size tokens, not the Kit's, so buttons and
+        // the status pills beside them (`surface::status`) line up.
+        let h = self.size.height();
         let button = button
+            .h(px(h))
+            .when(icon_only, |b| b.w(px(h)))
             .rounded(ButtonRounded::Size(px(radius)))
             .when(self.danger_hover, |b| b.accessibility_label("Remove"));
         FluxButton { id: self.id, kit: button, fill, border, radius, inactive: false }
@@ -250,7 +268,7 @@ impl Button {
             .when_some(border, |el, b| el.border_1().border_color(b))
             .when_some(self.icon, |el, name| el.child(icon(name, icon_size, icon_color)));
         match self.label {
-            Some(label) => base.px(px(self.size.pad())).gap(px(6.)).text_size(px(self.size.text())).font_weight(FontWeight::SEMIBOLD).child(label),
+            Some(label) => base.px(px(self.size.pad())).gap(px(self.size.gap())).text_size(px(self.size.text())).font_weight(FontWeight::SEMIBOLD).child(label),
             None => base.w(px(h)),
         }
     }
@@ -305,6 +323,8 @@ impl IntoElement for FluxButton {
             .when(self.inactive, |el| el.opacity(0.5))
             .child(layer)
             .when_some(border, |el, b| el.child(div().absolute().inset_0().rounded(px(radius)).border_1().border_color(b)))
-            .child(self.kit)
+            // The Kit gives non-link buttons the arrow cursor; every Flux
+            // button shows the pointer, and a disabled one says so.
+            .child(if self.inactive { self.kit.cursor_not_allowed() } else { self.kit.cursor_pointer() })
     }
 }
