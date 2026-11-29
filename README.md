@@ -148,7 +148,7 @@ bun run build:mac-apps               # Flux.app + server + Flux Server.app
 bun run build:mobile                 # Android APK
 ```
 
-See [docs/TESTING.md](docs/TESTING.md) for coverage floors, mobile build checks (`bun run build:check:mobile`), and legacy server tests.
+See [docs/TESTING.md](docs/TESTING.md) for coverage floors and mobile build checks (`bun run build:check:mobile`).
 
 ## Release
 

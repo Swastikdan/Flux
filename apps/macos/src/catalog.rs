@@ -690,7 +690,7 @@ impl Catalog {
             let (mut identity, has_folder) = if library.kind == LibraryKind::Shows {
                 media::identify_tv(&path, &root.path)
             } else {
-                (media::identify(&path), false)
+                (media::identify_movie(&path, &root.path), false)
             };
             let (year, season, episode, episode_title) = match identity.kind {
                 Kind::Episode { season, episode, episode_title } => (None, Some(season), Some(episode), episode_title),
@@ -1262,7 +1262,7 @@ impl Catalog {
         let mut seen: HashSet<String> = HashSet::new();
         let mut explicit_ids: HashMap<TitleKey, BTreeSet<i64>> = Default::default();
         for item in items.iter().filter(|item| !item.missing) {
-            if let Some(id) = flux_media_core::filename::explicit_tmdb_id(&item.path.to_string_lossy()) {
+            if let Some(id) = flux_media_core::identify::extract_explicit_id(&item.path.to_string_lossy()) {
                 let key = if tv.contains(&item.library_id) {
                     if item.season.is_none() {
                         continue;

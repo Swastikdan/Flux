@@ -760,36 +760,21 @@ mod tests {
 
 // MARK: Subtitle search (OpenSubtitles via the Stremio addon, like mobile)
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct SubtitleResult {
-    pub id: String,
-    pub url: String,
-    pub language: String,
-    pub name: String,
-}
+pub use flux_media_core::subtitle::SubtitleResult;
 
 const SUBTITLE_MAX_BYTES: usize = 2 * 1024 * 1024;
 
 pub fn subtitle_url_ok(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://subs") else { return false };
-    let digits = rest.chars().take_while(char::is_ascii_digit).count();
-    rest[digits..].starts_with(".strem.io/")
+    flux_media_core::subtitle::url_ok(url)
 }
 
 /// Parses the addon's `{ subtitles: [...] }`, keeping only valid, unique rows.
 pub fn parse_subtitles(value: &Value) -> std::result::Result<Vec<SubtitleResult>, String> {
-    let list = value.get("subtitles").and_then(|v| v.as_array()).ok_or("Unexpected response from OpenSubtitles.")?;
-    let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::new();
-    for entry in list {
-        let (Some(id), Some(url), Some(lang)) = (entry.get("id").and_then(|v| v.as_str()), entry.get("url").and_then(|v| v.as_str()), entry.get("lang").and_then(|v| v.as_str())) else { continue };
-        if !subtitle_url_ok(url) || !seen.insert(id.to_string()) {
-            continue;
-        }
-        let name = entry.get("subtitleFileName").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("Subtitle {id}"));
-        out.push(SubtitleResult { id: id.into(), url: url.into(), language: lang.into(), name });
-    }
-    Ok(out)
+    flux_media_core::subtitle::parse_results(
+        value,
+        None,
+        flux_media_core::subtitle::DEFAULT_LIMIT,
+    )
 }
 
 pub fn search_subtitles(imdb: &str, episode: Option<(u32, u32)>) -> std::result::Result<Vec<SubtitleResult>, String> {

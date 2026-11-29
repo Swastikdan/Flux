@@ -170,6 +170,22 @@ describe("device library", () => {
     expect(f.library.cards()).toHaveLength(0);
     expect(f.saved()!.roots).toHaveLength(0);
   });
+  test("re-identifies an existing 4K movie after a parser update", async () => {
+    const f = fixture();
+    f.files([file("Movie.Name.4K.mkv")]);
+    await f.library.addRoot(root);
+    const record = f.library.state.records[0]!;
+    const saved = f.saved()!;
+    const old = saved.records.find((entry) => entry.id === record.id)!;
+    old.card.name = "Movie Name 4K";
+    old.card.matchStatus = "unmatched";
+    delete old.parserVersion;
+
+    const restored = new LocalLibrary(f.io);
+    await restored.restore();
+    expect(restored.record(record.id).card.name).toBe("Movie Name");
+    expect(restored.record(record.id).parserVersion).toBeGreaterThan(0);
+  });
   test("parses episode numbers and explicit movie IDs", () => {
     expect(parseLocalName("Show/Season 2/Show.2x03.mkv", "tv")).toMatchObject({ title: "Show", season: 2, episode: 3 });
     expect(parseLocalName("Arrival (2016) [tmdb-329865].mkv", "movies")).toMatchObject({ title: "Arrival", year: 2016, explicitId: 329865 });

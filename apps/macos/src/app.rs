@@ -766,7 +766,7 @@ impl PlayerView {
                 Ok(results) if results.is_empty() => s.error = Some("No subtitles found for this title.".into()),
                 Ok(results) => {
                     // Keep the preferred language only when results exist for it.
-                    if s.language.as_ref().is_some_and(|l| !results.iter().any(|r| &r.language == l)) {
+                    if s.language.as_ref().is_some_and(|l| !results.iter().any(|r| mpv::same_language(&r.language, l))) {
                         s.language = None;
                     }
                     s.results = results;
@@ -2117,13 +2117,14 @@ impl PlayerView {
                     // the preferred language leading.
                     let mut counts: Vec<(String, usize)> = Vec::new();
                     for r in &s.results {
-                        match counts.iter_mut().find(|(l, _)| *l == r.language) {
+                        let key = mpv::language_key(&r.language);
+                        match counts.iter_mut().find(|(l, _)| *l == key) {
                             Some((_, n)) => *n += 1,
-                            None => counts.push((r.language.clone(), 1)),
+                            None => counts.push((key, 1)),
                         }
                     }
                     let preferred = self.catalog.setting("subtitle_lang");
-                    counts.sort_by_key(|(l, n)| (Some(l) != preferred.as_ref(), std::cmp::Reverse(*n)));
+                    counts.sort_by_key(|(l, n)| (!preferred.as_deref().is_some_and(|p| mpv::same_language(l, p)), std::cmp::Reverse(*n)));
                     let langs: Vec<String> = counts.into_iter().map(|(l, _)| l).collect();
                     let chip = |id: SharedString, label: String, active: bool, value: Option<String>| {
                         div()
@@ -2158,9 +2159,9 @@ impl PlayerView {
                             .gap(px(6.))
                             .overflow_x_scroll()
                             .child(chip("sub-lang-all".into(), "All".into(), s.language.is_none(), None))
-                            .children(langs.into_iter().map(|l| chip(SharedString::from(format!("sub-lang-{l}")), mpv::language_name(&l), s.language.as_deref() == Some(l.as_str()), Some(l)))),
+                            .children(langs.into_iter().map(|l| chip(SharedString::from(format!("sub-lang-{l}")), mpv::language_name(&l), s.language.as_deref().is_some_and(|pref| mpv::same_language(pref, &l)), Some(l)))),
                     );
-                    for result in s.results.iter().filter(|r| s.language.as_ref().is_none_or(|l| &r.language == l)).take(60).cloned() {
+                    for result in s.results.iter().filter(|r| s.language.as_ref().is_none_or(|l| mpv::same_language(&r.language, l))).take(60).cloned() {
                         let busy = s.downloading.as_deref() == Some(result.id.as_str());
                         let detail = if busy { "Downloading…".to_string() } else { mpv::language_name(&result.language) };
                         panel = panel.child(self.menu_row(SharedString::from(format!("sub-result-{}", result.id)), result.name.clone(), detail, false, cx, move |this, _, cx| {

@@ -4,6 +4,7 @@ import React, { useRef } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useClient } from "@/core/client/client-provider";
+import { hasLocalCatalog } from "@/core/client/watching-mode";
 import type { ItemCard } from "@/core/library/catalog-api";
 import { useResource } from "@/core/resources/use-resource";
 import { useOnline } from "@/shared/hooks/use-online";
@@ -380,7 +381,9 @@ export function HomeScreen({
             </View>
           )}
 
-          {preferences.source !== "online" && <LibraryAttention />}
+          {hasLocalCatalog(preferences.mode, preferences.source) && (
+            <LibraryAttention />
+          )}
 
           {/* Continue watching row with full series or movie cards */}
           {continueItems.length > 0 && (

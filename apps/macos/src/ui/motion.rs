@@ -167,6 +167,42 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+/// A damped spring for values that follow a moving target, such as a
+/// selection pill. Unlike a [`Tween`] it keeps its velocity when the target
+/// changes, so a quick second click bends the motion instead of restarting it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spring {
+    pub stiffness: f32,
+    pub damping: f32,
+}
+
+impl Spring {
+    /// Brisk with a slight overshoot: the edge leading a selection move.
+    pub const LEAD: Spring = Spring { stiffness: 520., damping: 34. };
+    /// Softer and later: the trailing edge, which catches up and settles.
+    pub const TRAIL: Spring = Spring { stiffness: 300., damping: 29. };
+
+    /// Advance `value`/`velocity` toward `target` by `dt` seconds. Returns
+    /// `true` once settled, snapping exactly onto the target.
+    pub fn step(self, value: &mut f32, velocity: &mut f32, target: f32, dt: f32) -> bool {
+        // Fixed substeps keep semi-implicit Euler stable on slow frames.
+        const STEP: f32 = 1. / 240.;
+        let mut left = dt.clamp(0., 1. / 20.);
+        while left > 0. {
+            let h = left.min(STEP);
+            *velocity += (self.stiffness * (target - *value) - self.damping * *velocity) * h;
+            *value += *velocity * h;
+            left -= h;
+        }
+        let settled = (target - *value).abs() < 0.05 && velocity.abs() < 0.5;
+        if settled {
+            *value = target;
+            *velocity = 0.;
+        }
+        settled
+    }
+}
+
 /// State for a tween, kept across frames by GPUI's element-state store.
 ///
 /// The fields are deliberately private: the element owns the transition
@@ -601,6 +637,22 @@ fn solve_bezier_x(x1: f32, x2: f32, t: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn springs_settle_on_target_and_keep_velocity_when_retargeted() {
+        let (mut x, mut v) = (0., 0.);
+        let mut frames = 0;
+        while !Spring::LEAD.step(&mut x, &mut v, 100., 1. / 60.) {
+            frames += 1;
+            assert!(frames < 120, "a spring settles within two seconds");
+        }
+        assert_eq!((x, v), (100., 0.));
+
+        Spring::TRAIL.step(&mut x, &mut v, 0., 1. / 60.);
+        let moving = v;
+        Spring::TRAIL.step(&mut x, &mut v, 200., 1. / 60.);
+        assert!(moving < 0. && x < 100., "a retarget continues from the current motion");
+    }
+
     use super::*;
 
     const EASINGS: [Easing; 6] = [

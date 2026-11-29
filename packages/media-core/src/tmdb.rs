@@ -91,14 +91,23 @@ pub fn choose_match(
     year: Option<i64>,
     candidates: impl IntoIterator<Item = Evidence>,
 ) -> Option<i64> {
-    let ranked: Vec<_> = candidates
+    let exact: Vec<Evidence> = candidates
+        .into_iter()
+        .filter(|candidate| candidate.exact && candidate.id > 0)
+        .collect();
+    // If any candidate has a known year, undated results are not eligible to
+    // win over a known disagreement. A search page with no dates at all still
+    // works for a unique exact title.
+    let has_known_year = year.is_some() && exact.iter().any(|candidate| candidate.year.is_some());
+    let ranked: Vec<_> = exact
         .into_iter()
         .filter_map(|candidate| {
-            if !candidate.exact || candidate.id <= 0 {
-                return None;
-            }
             let distance = match year {
-                Some(year) => year.abs_diff(candidate.year?),
+                Some(year) => match candidate.year {
+                    Some(candidate_year) => year.abs_diff(candidate_year),
+                    None if has_known_year => return None,
+                    None => 2,
+                },
                 None => 0,
             };
             (distance <= 2).then_some((distance, candidate))

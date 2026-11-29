@@ -1824,7 +1824,7 @@ impl PlayerView {
             "Reset local data",
             None,
             Some(
-                Button::new("reset-data", if self.resetting_local_data { "Resetting…" } else { "Reset…" })
+                Button::new("reset-data", if self.resetting_local_data { "Resetting…" } else { "Reset" })
                     .danger()
                     .build()
                     .track_focus(&self.reset_focus)
@@ -1877,24 +1877,26 @@ impl PlayerView {
         cx.notify();
     }
 
-    /// The Kit alert dialog: focus trapped, Escape cancels, focus returns
-    /// to the Reset button afterwards.
+    /// Flux's dialog frame, like every other confirmation: focus trapped,
+    /// Escape cancels, focus returns to the Reset button afterwards.
     fn confirm_reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use gpui_kit::component::{button::ButtonVariant, WindowExt as _};
+        use crate::ui::button::Button;
+        use gpui_kit::component::WindowExt as _;
         let view = cx.entity().downgrade();
-        window.open_alert_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, _| {
             let view = view.clone();
-            dialog
-                .title("Reset local data?")
-                .description("Watch progress, matches and cached artwork are removed and can’t be restored. Libraries, folders and preferences stay.")
-                .ok_text("Reset")
-                .ok_variant(ButtonVariant::Danger)
-                .cancel_text("Cancel")
-                .show_cancel(true)
-                .on_ok(move |_, _, cx| {
+            let body = crate::ui::surface::body(
+                "Watch progress, matches and cached artwork are removed and can’t be restored. Libraries, folders and preferences stay.",
+            );
+            let footer = div()
+                .flex()
+                .gap(px(8.))
+                .child(Button::new("reset-cancel", "Cancel").build().on_click(|_, window, cx| window.close_dialog(cx)))
+                .child(Button::new("reset-confirm", "Reset").danger().build().on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
                     view.update(cx, |this, cx| this.reset_local_data(cx)).ok();
-                    true
-                })
+                }));
+            crate::ui::controls::open_kit_dialog(dialog, crate::ui::controls::dialog("Reset local data?", body, footer))
         });
     }
 }
