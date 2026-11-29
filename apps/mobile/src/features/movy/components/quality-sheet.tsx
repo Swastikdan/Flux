@@ -13,11 +13,11 @@ import { useColors } from "@/shared/theme";
 import { Button } from "@/shared/ui/button";
 import { Notice } from "@/shared/ui/notice";
 import { X } from "@/shared/ui/icons";
-import { useMovy, type DownloadMeta } from "../movy-provider";
-import { heightOf, pickQuality, sortQualities } from "../lib/quality";
-import { localCopy } from "../lib/library-import";
-import type { MovyDownloadOptions } from "../lib/api";
-import type { MovyQualityOption, MovyTitleRef } from "../lib/types";
+import { useMovy, type DownloadMeta } from "@/features/movy/movy-provider";
+import { heightOf, pickQuality, sortQualities } from "@/features/movy/lib/quality";
+import { localCopy } from "@/features/movy/lib/library-import";
+import type { MovyDownloadOptions } from "@/features/movy/lib/api";
+import type { MovyQualityOption, MovyTitleRef } from "@/features/movy/lib/types";
 
 export interface DownloadTarget {
   ref: MovyTitleRef;
