@@ -106,12 +106,30 @@ See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for `Flux Server.app`, backups,
 
 For manual server or web runs, point `FLUX_DATA_DIR` and `FLUX_LOG_DIR` at an ignored directory inside your worktree so development state stays separate from your personal library.
 
+Every app runs from the repository root:
+
+```sh
+# Run
+bun run dev                          # Rust server (data in /tmp/flux-dev) + Vite web UI
+bun run dev:server                   # Rust server only
+bun run dev:web                      # Vite web UI only
+bun run dev:mac                      # Native Mac app (GPUI + libmpv)
+bun run dev:mobile                   # Metro for the Android dev client
+bun run android:mobile               # Build and install the Android dev client
+
+# Rust: compile check and tests for the server, Mac app and media-core
+bun run check:rust                   # or check:server / check:mac
+bun run test:rust                    # or test:server / test:mac
+```
+
 ```sh
 # Full PR check (boundaries, typechecks, lint, unit tests, playback smoke)
 bun run check
 
 # Focused suites
 bun run test:server                  # Rust server tests (cargo test --release)
+bun run test:mac                     # Mac app tests
+bun run test:mobile                  # Mobile tests
 bun run test:native                  # Mobile and local-library tests
 bun run test:native:coverage         # Native tests with coverage floor check
 bun run smoke:playback               # End-to-end scan + byte-range playback smoke test
@@ -122,6 +140,12 @@ bun run turbo run typecheck --filter=@flux/<name>
 # Build standalone server & macOS menu bar app
 bun run build:server
 bun run build:server:mac
+
+# Package the Mac apps and the Android APK
+bun run build:mac                    # Flux.app (stable)
+bun run build:mac:beta               # Flux Beta.app
+bun run build:mac-apps               # Flux.app + server + Flux Server.app
+bun run build:mobile                 # Android APK
 ```
 
 See [docs/TESTING.md](docs/TESTING.md) for coverage floors, mobile build checks (`bun run build:check:mobile`), and legacy server tests.

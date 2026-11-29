@@ -10,7 +10,7 @@ browser UI from `dist/web`.
 ```sh
 bun run build:web
 bun run dev            # Rust server (data in /tmp/flux-dev) + Vite web UI
-cargo run --release --manifest-path apps/server/Cargo.toml
+bun run dev:server     # Rust server only
 ```
 
 `PORT`, `FLUX_DATA_DIR`, `FLUX_LOG_DIR`, `FLUX_LOG_LEVEL`, `FLUX_WEB_DIR`,

@@ -22,7 +22,6 @@ const MAX_BYTES: usize = 35 * 1024 * 1024;
 pub struct Meta {
     pub original_path: PathBuf,
     pub width: u32,
-    pub format: String,
 }
 
 static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
@@ -73,7 +72,7 @@ pub fn cached(url: &str) -> Option<Meta> {
     let conn = db::conn();
     let row = db::one(&conn, "SELECT * FROM local_artwork WHERE url = ? OR url = ? LIMIT 1", (&canonical, &original))?;
     let path = PathBuf::from(row.str("original_path")?);
-    path.is_file().then(|| Meta { original_path: path, width: row.i64("width").unwrap_or(0) as u32, format: row.str("format").unwrap_or_else(|| "jpeg".into()) })
+    path.is_file().then(|| Meta { original_path: path, width: row.i64("width").unwrap_or(0) as u32 })
 }
 
 /// Download and keep the original; `None` when offline or rejected.
@@ -137,7 +136,7 @@ async fn download(canonical: &str, original: &str) -> Option<Meta> {
             );
         }
     }
-    Some(Meta { original_path: path, width, format: name.into() })
+    Some(Meta { original_path: path, width })
 }
 
 /// A resized copy at `width`, or the original when it is already smaller.
