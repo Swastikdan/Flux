@@ -6,8 +6,7 @@
   "type": "module",
   "workspaces": [
     "apps/*",
-    "packages/*",
-    "legacy/*"
+    "packages/*"
   ],
   "scripts": {
     "dev": "turbo run dev --filter=@flux/server --filter=@flux/web",
@@ -51,8 +50,7 @@
     "test:rust": "bun run test:server && bun run test:mac && cd packages/media-core && cargo test --release",
     "check:server": "cd apps/server && cargo check --release --all-targets",
     "check:mac": "cd apps/macos && cargo check --locked --release --all-targets",
-    "check:rust": "bun run check:server && bun run check:mac && cd packages/media-core && cargo check --release --all-targets",
-    "test:legacy-server": "turbo run test --filter=@flux/legacy-server"
+    "check:rust": "bun run check:server && bun run check:mac && cd packages/media-core && cargo check --release --all-targets"
   },
   "devDependencies": {
     "@flux/tsconfig": "workspace:*",

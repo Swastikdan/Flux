@@ -1,6 +1,6 @@
 # Flux Server (Rust)
 
-The Flux backend. It replaces the Bun server, which now lives in `legacy/server`. It keeps the same
+The Flux backend. It replaced the original Bun server and keeps the same
 HTTP API, data folder, `config.json` and SQLite database (migrations in
 `migrations/` are shared and applied the same way), and serves the same
 browser UI from `dist/web`.
@@ -34,7 +34,7 @@ bun run smoke:playback    # builds this server and runs the playback check
 
 ## Port status
 
-The Rust server implements all legacy API routes.
+The Rust server implements every route of the Bun server it replaced.
 
 - Boot, config, data/log paths, JSON-lines log with rotation, migrations with
   pre-migration snapshots, server identity

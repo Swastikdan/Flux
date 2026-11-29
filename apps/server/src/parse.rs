@@ -1,52 +1,25 @@
-//! File-name parser: turns paths into title/year/season/episode, with explicit
-//! `[tmdbid-123]` tags winning over parsed names. Port of the Bun `parse.ts`.
+//! File-name parser: the server adapter over `flux-media-core::identify`.
+//!
+//! The shared crate owns release-noise tokens, season folders, explicit
+//! `[tmdbid-123]` tags and episode detection. Folder keys stay here because
+//! they are path-identity helpers for this catalog, not name parsing.
 
 use std::path::{Path, PathBuf};
 
-use flux_media_core::filename;
-use once_cell::sync::Lazy;
-use regex::Regex;
+use flux_media_core::identify::{self, MediaKind};
 
-#[derive(Clone, Debug, Default)]
-pub struct Parsed {
-    pub title: String,
-    pub year: Option<i64>,
-    pub season: Option<i64>,
-    pub episode: Option<i64>,
-    pub episode_end: Option<i64>,
-    pub explicit_id: Option<i64>,
-    pub is_special: bool,
-}
-
-pub const VIDEO_EXTENSIONS: &[&str] = &["mkv", "mp4", "m4v", "webm", "avi", "mov", "ts"];
+pub use flux_media_core::identify::{extract_explicit_id, normalize_title, Parsed};
 
 pub fn is_video(path: &Path) -> bool {
-    filename::is_video(path, VIDEO_EXTENSIONS)
+    identify::is_video(path)
 }
 
-pub static EXTRA_FOLDER: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?i)^(sample|extras?|featurettes?|behind[ ._-]the[ ._-]scenes?|trailers?)$").unwrap());
-pub static SEASON_FOLDER: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(?:s\d{1,2}|season[\s._-]*\d+|specials)$").unwrap());
-
-/// Lowercase, strip punctuation and leading articles: the sort/search key.
-pub fn normalize_title(t: &str) -> String {
-    static NON: Lazy<Regex> = Lazy::new(|| Regex::new(r"[^a-z0-9 ]+").unwrap());
-    static ART: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(the|a|an)\s+").unwrap());
-    static WS: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").unwrap());
-    let lower = t.to_lowercase();
-    let s = NON.replace_all(&lower, " ");
-    let s = ART.replace(&s, "");
-    WS.replace_all(&s, " ").trim().to_string()
+pub fn is_extra_folder(name: &str) -> bool {
+    identify::is_extra_folder(name)
 }
 
-pub use filename::explicit_tmdb_id as extract_explicit_id;
-
-fn title_and_year(source: &str, trusted_folder: bool) -> (String, Option<i64>) {
-    let source = filename::without_tmdb_tag(source);
-    let parsed_year = filename::year(&source);
-    let title_source = parsed_year.as_ref().map_or(source.as_ref(), |(_, span)| &source[..span.start]);
-    let title = if trusted_folder { filename::clean_title(title_source) } else { filename::release_title(title_source) };
-    (title, parsed_year.map(|(year, _)| i64::from(year)))
+pub fn season_number_from_folder(name: &str) -> Option<i64> {
+    identify::season_number_from_folder(name)
 }
 
 fn stem(path: &Path) -> String {
@@ -54,10 +27,10 @@ fn stem(path: &Path) -> String {
 }
 
 fn root_for<'a>(path: &Path, roots: &'a [String]) -> PathBuf {
-    let p = path.to_string_lossy();
     roots
         .iter()
-        .find(|r| p.starts_with(r.as_str()))
+        .filter(|root| path.starts_with(root))
+        .max_by_key(|root| root.len())
         .map(PathBuf::from)
         .unwrap_or_else(|| path.parent().and_then(Path::parent).map(PathBuf::from).unwrap_or_default())
 }
@@ -72,53 +45,7 @@ fn segments(path: &Path, root: &Path) -> Vec<String> {
 }
 
 pub fn parse_path(path: &Path, library_type: &str, roots: &[String]) -> Parsed {
-    let explicit_id = extract_explicit_id(&path.to_string_lossy());
-    let file = stem(path);
-    let root = root_for(path, roots);
-    let segs = segments(path, &root);
-    if library_type != "movies" {
-        let root_name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        return parse_tv(&segs, &file, explicit_id, &root_name);
-    }
-    parse_movie(&segs, &file, explicit_id)
-}
-
-fn parse_tv(segs: &[String], file: &str, explicit_id: Option<i64>, root_name: &str) -> Parsed {
-    static SPECIAL: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(?:specials|s0{1,2}|season[\s._-]*0{1,2})$").unwrap());
-    static SEASON_SUFFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)[\s._-]+(?:S\d{1,2}|Season[\s._-]*\d{1,2})$").unwrap());
-    let season_idx = segs.iter().position(|s| SEASON_FOLDER.is_match(s.trim()));
-    let is_special = season_idx.is_some_and(|i| SPECIAL.is_match(segs[i].trim()));
-    let series_seg = match season_idx {
-        Some(i) if i > 0 => segs[i - 1].clone(),
-        None if segs.len() > 1 => segs[0].clone(),
-        _ => root_name.to_string(),
-    };
-    let base = if series_seg.is_empty() { file } else { &series_seg };
-    let (title, series_year) = title_and_year(base, !series_seg.is_empty());
-    let title = SEASON_SUFFIX.replace(&title, "").to_string();
-    let ep = filename::episode(file);
-    Parsed {
-        title: if title.is_empty() { file.to_string() } else { title },
-        year: series_year,
-        season: ep.as_ref().map(|e| i64::from(e.season)).or(is_special.then_some(0)),
-        episode: ep.as_ref().map(|e| i64::from(e.first)),
-        episode_end: ep.and_then(|e| e.last).map(i64::from),
-        explicit_id,
-        is_special,
-    }
-}
-
-fn parse_movie(segs: &[String], file: &str, explicit_id: Option<i64>) -> Parsed {
-    let folders = &segs[..segs.len().saturating_sub(1)];
-    let folder = folders.iter().rev().find(|s| !EXTRA_FOLDER.is_match(s)).cloned().unwrap_or_default();
-    let source = if folder.is_empty() { file } else { &folder };
-    let (title, year) = title_and_year(source, !folder.is_empty());
-    Parsed {
-        title: if title.is_empty() { file.to_string() } else { title },
-        year,
-        explicit_id,
-        ..Default::default()
-    }
+    identify::parse_path(path, MediaKind::parse(library_type), roots)
 }
 
 /// Groups the files of one movie folder.
@@ -126,7 +53,7 @@ pub fn movie_folder_key(path: &Path, roots: &[String]) -> String {
     let root = root_for(path, roots);
     let segs = segments(path, &root);
     let mut folder: Vec<String> = segs[..segs.len().saturating_sub(1)].to_vec();
-    if folder.last().is_some_and(|f| EXTRA_FOLDER.is_match(f)) {
+    if folder.last().is_some_and(|f| is_extra_folder(f)) {
         folder.pop();
     }
     if folder.is_empty() { stem(path) } else { folder.join("/") }
@@ -141,7 +68,7 @@ pub fn tv_series_folder_key(path: &Path, roots: &[String]) -> String {
         return root_key;
     }
     let mut dir: Vec<String> = segs[..segs.len() - 1].to_vec();
-    if dir.last().is_some_and(|d| SEASON_FOLDER.is_match(d.trim())) {
+    if dir.last().is_some_and(|d| season_number_from_folder(d).is_some()) {
         dir.pop();
         if dir.is_empty() {
             return root_key;
@@ -190,6 +117,7 @@ mod tests {
             ("Blade.Runner.2049.(2017).mkv", "Blade Runner 2049", Some(2017)),
             ("1917.mkv", "1917", None),
             ("The.French.Dispatch.2021.1080p.mkv", "The French Dispatch", Some(2021)),
+            ("Movie.Name.4K.mkv", "Movie Name", None),
         ];
         for (file, title, year) in cases {
             let path = Path::new("/m").join(file);

@@ -43,7 +43,6 @@ interface PlayerDrawerProps {
   subtitles: { position: number; setPosition: (position: number) => void };
   setPlaybackRate: (rate: number) => void;
   sleep: { choice: SleepChoice; choose: (choice: SleepChoice) => void };
-  playback: { audioOnly: boolean; setAudioOnly: (value: boolean) => void };
   extraActions?: { label: string; onPress: () => void }[];
 }
 
@@ -89,7 +88,6 @@ export function PlayerDrawer({
   subtitles,
   setPlaybackRate,
   sleep,
-  playback,
   extraActions,
 }: PlayerDrawerProps) {
   const colors = useColors();
@@ -377,14 +375,6 @@ export function PlayerDrawer({
                           updatePreferences({ backgroundPlay: value })
                         }
                         accessibilityLabel="Background play"
-                      />
-                      <View className="ml-4 h-[0.33px] bg-foreground/10" />
-                      <DrawerToggle
-                        label="Audio only"
-                        hint="Hide the video and keep listening"
-                        value={playback.audioOnly}
-                        onValueChange={playback.setAudioOnly}
-                        accessibilityLabel="Audio only"
                       />
                     </View>
                     <SheetChips

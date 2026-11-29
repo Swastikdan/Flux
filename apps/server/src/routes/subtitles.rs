@@ -8,8 +8,6 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use once_cell::sync::Lazy;
-use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
@@ -64,8 +62,8 @@ async fn track(Path((file_id, track)): Path<(i64, String)>) -> Response {
     if found.ext == "vtt" { vtt(bytes) } else { vtt(subtitles::srt_to_vtt(&String::from_utf8_lossy(&bytes)).into_bytes()) }
 }
 
-static STREMIO: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^https://subs\d*\.strem\.io/").unwrap());
-static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| reqwest::Client::builder().timeout(Duration::from_secs(10)).user_agent("Flux/1.0").build().expect("http client"));
+static CLIENT: once_cell::sync::Lazy<reqwest::Client> =
+    once_cell::sync::Lazy::new(|| reqwest::Client::builder().timeout(Duration::from_secs(10)).user_agent("Flux/1.0").build().expect("http client"));
 
 #[derive(Deserialize)]
 struct SearchQuery {
@@ -100,21 +98,14 @@ async fn search(Path(file_id): Path<i64>, Query(q): Query<SearchQuery>) -> Respo
         Ok(_) => return api_error("OpenSubtitles is unavailable.", 502),
         Err(_) => return api_error("Couldn't reach OpenSubtitles.", 502),
     };
-    let wanted = q.language.map(|l| l.to_lowercase().split(['-', '_']).next().unwrap_or("").to_string()).filter(|l| !l.is_empty());
-    let results: Vec<Value> = body["subtitles"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|e| {
-            let (id, lang, url) = (e["id"].as_str()?, e["lang"].as_str()?, e["url"].as_str()?);
-            if !STREMIO.is_match(url) || wanted.as_ref().is_some_and(|w| !lang.to_lowercase().starts_with(w.as_str())) {
-                return None;
-            }
-            let name = ["subtitleFileName", "SubFileName", "name", "title"].iter().find_map(|k| e[*k].as_str().filter(|s| !s.trim().is_empty())).map(String::from).unwrap_or_else(|| format!("Subtitle {id}"));
-            Some(json!({ "id": id, "url": url, "language": lang, "name": name }))
-        })
-        .take(40)
-        .collect();
+    let results = match flux_media_core::subtitle::parse_results(
+        &body,
+        q.language.as_deref(),
+        flux_media_core::subtitle::DEFAULT_LIMIT,
+    ) {
+        Ok(results) => results,
+        Err(error) => return api_error(&error, 502),
+    };
     ok(json!({ "results": results }))
 }
 
@@ -127,7 +118,7 @@ struct DownloadBody {
 
 async fn download(Path(file_id): Path<i64>, Json(body): Json<DownloadBody>) -> Response {
     let Some(row) = file(file_id) else { return api_error("File unavailable", 404) };
-    if !STREMIO.is_match(&body.url) || body.name.len() > 300 || body.language.as_ref().is_some_and(|l| l.len() > 20) {
+    if !flux_media_core::subtitle::url_ok(&body.url) || body.name.len() > 300 || body.language.as_ref().is_some_and(|l| l.len() > 20) {
         return api_error("Invalid subtitle URL.", 400);
     }
     let text = match CLIENT.get(&body.url).send().await {

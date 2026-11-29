@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { canFinishOnboarding, modePreferences, normalizeSource, restoredMode } from "@/core/client/watching-mode";
+import { canFinishOnboarding, hasLocalCatalog, hasOnlineCatalog, modePreferences, normalizeSource, restoredMode } from "@/core/client/watching-mode";
 import { catalogForMode } from "@/core/client/mode-catalog";
 import type { LocalCatalog } from "@/core/library/catalog-api";
 
@@ -42,6 +42,21 @@ test("online-only catalog hides existing media and preserves bound utility metho
 });
 
 
+test("Hybrid All merges online titles while Fully online hides local titles", () => {
+  expect(hasOnlineCatalog("hybrid", "all")).toBe(true);
+  expect(hasOnlineCatalog("hybrid", "online")).toBe(true);
+  expect(hasOnlineCatalog("hybrid", "device")).toBe(false);
+  expect(hasOnlineCatalog("hybrid", "server")).toBe(false);
+  expect(hasOnlineCatalog("local", "all")).toBe(false);
+  expect(hasOnlineCatalog("online", "all")).toBe(true);
+  expect(hasOnlineCatalog("online", "device")).toBe(true);
+  expect(hasLocalCatalog("hybrid", "all")).toBe(true);
+  expect(hasLocalCatalog("hybrid", "online")).toBe(false);
+  expect(hasLocalCatalog("local", "all")).toBe(true);
+  expect(hasLocalCatalog("online", "all")).toBe(false);
+  expect(hasLocalCatalog("online", "online")).toBe(false);
+});
+
 test("legacy sources migrate and mode rules stay explicit", () => {
   expect(normalizeSource("local", "hybrid")).toBe("device");
   expect(normalizeSource("remote", "hybrid")).toBe("online");
@@ -49,5 +64,7 @@ test("legacy sources migrate and mode rules stay explicit", () => {
   expect(normalizeSource("server", "local")).toBe("server");
   expect(normalizeSource("online", "local")).toBe("device");
   expect(normalizeSource(undefined, "hybrid")).toBe("all");
+  expect(normalizeSource("all", "online")).toBe("online");
+  expect(normalizeSource("device", "online")).toBe("online");
   expect(normalizeSource("nonsense", "online")).toBe("online");
 });

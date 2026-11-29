@@ -49,7 +49,6 @@ pub struct Sidecar {
 /// Subtitle files beside the video that belong to it (not to a neighbour).
 pub fn sidecars(row: &Row) -> Vec<Sidecar> {
     static FILE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(.+)\.(vtt|srt)$").unwrap());
-    static LANG: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?:^|[.\s_-])([a-z]{2,3})$").unwrap());
     static EPISODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\bs\d{1,2}e\d{1,2}\b").unwrap());
     let video = PathBuf::from(row.str("path").unwrap_or_default());
     let Some(dir) = video.parent() else { return vec![] };
@@ -67,7 +66,12 @@ pub fn sidecars(row: &Row) -> Vec<Sidecar> {
             continue;
         }
         all.push((
-            Sidecar { language: LANG.captures(&label).map(|m| m[1].to_string()), label, path: dir.join(entry.file_name()), ext: c[2].to_string() },
+            Sidecar {
+                language: flux_media_core::language::sidecar_language(&entry.file_name().to_string_lossy()),
+                label,
+                path: dir.join(entry.file_name()),
+                ext: c[2].to_string(),
+            },
             belongs,
         ));
     }

@@ -12,14 +12,16 @@
 //! toolbars and row actions, `Danger` for destructive confirmation, `Glass`
 //! for controls over artwork (hero, player).
 
-use gpui_kit::{div, prelude::*, px, Div, ElementId, FontWeight, Hsla, SharedString, Stateful};
+use std::{cell::Cell, rc::Rc};
+
+use gpui_kit::{div, prelude::*, px, AnyElement, Div, ElementId, FontWeight, Hsla, SharedString, Stateful};
 
 pub use gpui_kit::component::button::Button as KitButton;
 
 use crate::{
     theme,
     ui::icon::{icon, Icon},
-    ui::interact::{fill_layer, Fill},
+    ui::interact::{clear, press_layer, Fill, PRESS_SCALE},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -218,20 +220,40 @@ impl Button {
             Size::Lg => button.large(),
         };
         let icon_color = if icon_only && !self.selected && matches!(self.variant, Variant::Ghost | Variant::Outline) { theme::muted() } else { fg };
+        let press = Rc::new(Cell::new(0.));
         if icon_only {
             if let Some(name) = self.icon {
-                button = button.icon(gpui_kit::component::Icon::empty().path(name.path()).text_color(icon_color));
+                // The Kit's own icon sizes, drawn here so the glyph can shrink
+                // with the press.
+                let glyph = match self.size {
+                    Size::Sm => 14.,
+                    Size::Md => 16.,
+                    Size::Lg => 24.,
+                };
+                button = button.px(px(0.)).child(pressed(press.clone(), move |s| {
+                    gpui_kit::component::Icon::empty()
+                        .path(name.path())
+                        .text_color(icon_color)
+                        .with_size(gpui_kit::component::Size::Size(px(glyph * s)))
+                        .into_any_element()
+                }));
             }
         } else {
             let label = self.label.clone().unwrap_or_default();
             // Flux's own padding and icon gap, so every labeled button
             // breathes the same way whatever the Kit default is.
-            let gap = self.size.gap();
-            button = button
-                .px(px(self.size.pad()))
-                .accessibility_label(label.clone())
-                .when_some(self.icon, |b, name| b.child(div().mr(px(gap - 4.)).child(icon(name, self.size.icon(), fg))))
-                .child(div().text_size(px(self.size.text())).font_weight(FontWeight::SEMIBOLD).text_color(fg).child(label));
+            let kit_gap = if self.size == Size::Sm { 4. } else { 8. };
+            let gap = kit_gap + self.size.gap() - 4.;
+            let (text, glyph, name) = (self.size.text(), self.size.icon(), self.icon);
+            button = button.px(px(self.size.pad())).accessibility_label(label.clone()).child(pressed(press.clone(), move |s| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(gap * s))
+                    .when_some(name, |row, name| row.child(icon(name, glyph * s, fg)))
+                    .child(div().whitespace_nowrap().text_size(px(text * s)).font_weight(FontWeight::SEMIBOLD).text_color(fg).child(label.clone()))
+                    .into_any_element()
+            }));
         }
         // Height comes from Flux's size tokens, not the Kit's, so buttons and
         // the status pills beside them (`surface::status`) line up.
@@ -241,7 +263,7 @@ impl Button {
             .when(icon_only, |b| b.w(px(h)))
             .rounded(ButtonRounded::Size(px(radius)))
             .when(self.danger_hover, |b| b.accessibility_label("Remove"));
-        FluxButton { id: self.id, kit: button, fill, border, radius, inactive: false }
+        FluxButton { id: self.id, kit: button, fill, border, radius, inactive: false, press }
     }
 
     /// The hand-drawn button, for `Glass` (over artwork), which the Kit has
@@ -253,6 +275,8 @@ impl Button {
         let h = self.size.height();
         let icon_size = self.size.icon();
         let icon_color = if self.danger_hover || self.label.is_some() || self.selected || self.variant == Variant::Glass { fg } else { theme::muted() };
+        let press = Rc::new(Cell::new(0.));
+        let (gap, text, name, label) = (self.size.gap(), self.size.text(), self.icon, self.label.clone());
         let base = div()
             .id(ElementId::Name(self.id.clone()))
             .relative()
@@ -264,11 +288,22 @@ impl Button {
             .cursor_pointer()
             .text_color(fg)
             .rounded(px(radius))
-            .child(fill_layer(SharedString::from(format!("{}-fill", self.id)), radius, fill))
-            .when_some(border, |el, b| el.border_1().border_color(b))
-            .when_some(self.icon, |el, name| el.child(icon(name, icon_size, icon_color)));
+            .child(press_layer(SharedString::from(format!("{}-fill", self.id)), radius, fill, border, press.clone()))
+            // The visible border lives in the press layer; this one only keeps the layout.
+            .when(border.is_some(), |el| el.border_1().border_color(clear()))
+            .child(pressed(press, move |s| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(gap * s))
+                    .when_some(name, |row, name| row.child(icon(name, icon_size * s, icon_color)))
+                    .when_some(label.clone(), |row, label| {
+                        row.child(div().whitespace_nowrap().text_size(px(text * s)).font_weight(FontWeight::SEMIBOLD).child(label))
+                    })
+                    .into_any_element()
+            }));
         match self.label {
-            Some(label) => base.px(px(self.size.pad())).gap(px(self.size.gap())).text_size(px(self.size.text())).font_weight(FontWeight::SEMIBOLD).child(label),
+            Some(_) => base.px(px(self.size.pad())),
             None => base.w(px(h)),
         }
     }
@@ -283,6 +318,7 @@ pub struct FluxButton {
     border: Option<Hsla>,
     radius: f32,
     inactive: bool,
+    press: Rc<Cell<f32>>,
 }
 
 impl FluxButton {
@@ -313,18 +349,85 @@ impl FluxButton {
 impl IntoElement for FluxButton {
     type Element = Div;
     fn into_element(self) -> Div {
-        let layer = fill_layer(SharedString::from(format!("{}-fill", self.id)), self.radius, self.fill)
+        let layer = press_layer(SharedString::from(format!("{}-fill", self.id)), self.radius, self.fill, self.border, self.press)
             .disabled(self.inactive);
-        let border = self.border;
-        let radius = self.radius;
         div()
             .relative()
             .flex_none()
             .when(self.inactive, |el| el.opacity(0.5))
             .child(layer)
-            .when_some(border, |el, b| el.child(div().absolute().inset_0().rounded(px(radius)).border_1().border_color(b)))
             // The Kit gives non-link buttons the arrow cursor; every Flux
             // button shows the pointer, and a disabled one says so.
             .child(if self.inactive { self.kit.cursor_not_allowed() } else { self.kit.cursor_pointer() })
+    }
+}
+
+/// Button content that shrinks with the press. `build` is called with the
+/// current scale (1 at rest, [`PRESS_SCALE`] fully pressed) each frame the
+/// press layer animates. An invisible copy at full size keeps the button's
+/// layout fixed, so neighbours never shift while it is pressed; the scaled
+/// copy is centered over it.
+fn pressed(press: Rc<Cell<f32>>, build: impl Fn(f32) -> AnyElement + 'static) -> Pressed {
+    Pressed { press, build: Box::new(build) }
+}
+
+struct Pressed {
+    press: Rc<Cell<f32>>,
+    build: Box<dyn Fn(f32) -> AnyElement>,
+}
+
+impl gpui_kit::Element for Pressed {
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&gpui_kit::GlobalElementId>,
+        _inspector_id: Option<&gpui_kit::InspectorElementId>,
+        window: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::App,
+    ) -> (gpui_kit::LayoutId, AnyElement) {
+        // The press layer is an earlier sibling, so it has already sampled
+        // this frame's press amount.
+        let scale = 1. - (1. - PRESS_SCALE) * self.press.get();
+        let mut content = div()
+            .relative()
+            .child(div().opacity(0.).child((self.build)(1.)))
+            .child(div().absolute().inset_0().flex().items_center().justify_center().child((self.build)(scale)))
+            .into_any_element();
+        (content.request_layout(window, cx), content)
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&gpui_kit::GlobalElementId>,
+        _inspector_id: Option<&gpui_kit::InspectorElementId>,
+        _bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+        content: &mut AnyElement,
+        window: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::App,
+    ) {
+        content.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&gpui_kit::GlobalElementId>,
+        _inspector_id: Option<&gpui_kit::InspectorElementId>,
+        _bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+        content: &mut AnyElement,
+        _prepaint: &mut (),
+        window: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::App,
+    ) {
+        content.paint(window, cx);
     }
 }

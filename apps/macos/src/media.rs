@@ -8,12 +8,8 @@
 //! the canonical path and size. It never touches the media folder.
 
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
-use flux_media_core::filename;
-use regex::Regex;
-
-pub const VIDEO_EXTENSIONS: [&str; 12] = ["mkv", "mp4", "m4v", "mov", "avi", "webm", "ts", "m2ts", "wmv", "flv", "mpg", "mpeg"];
+use flux_media_core::identify::{self as shared_identify, MediaKind, Parsed};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
@@ -42,105 +38,42 @@ impl Identity {
     }
 }
 
-pub fn identify(path: &Path) -> Identity {
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    static BRACKETS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\]]*\]").unwrap());
-    let stem = filename::without_tmdb_tag(&stem);
-    let year = filename::year(&stem);
-    let stem_without_tags = BRACKETS.replace_all(&stem, " ");
-    if let Some(token) = filename::episode(&stem_without_tags) {
-        let stem = &stem_without_tags;
-        let mut title = filename::release_title(&stem[..token.span.start]);
-        if title.is_empty() {
-            // Numbered files with no series name use their containing show folder.
-            title = path
-                .ancestors()
-                .skip(1)
-                .filter_map(|dir| dir.file_name().map(|n| n.to_string_lossy().into_owned()))
-                .find(|name| !name.to_lowercase().starts_with("season"))
-                .map(|name| filename::release_title(&name))
-                .unwrap_or_default();
+fn identity_from_parsed(parsed: Parsed) -> Identity {
+    let kind = if let Some(episode) = parsed.episode {
+        Kind::Episode {
+            season: parsed.season.unwrap_or(1).max(0) as u32,
+            episode: episode.max(0) as u32,
+            episode_title: parsed.episode_title,
         }
-        let rest = filename::release_title(&stem[token.span.end..]);
-        let rest = rest.trim_start_matches(|c: char| c == '-' || c.is_whitespace()).to_string();
-        let episode_title = (!rest.is_empty() && !rest.chars().all(|c| c.is_ascii_digit())).then_some(rest);
-        return Identity { title: strip_year(&title), kind: Kind::Episode { season: token.season, episode: token.first, episode_title } };
-    }
+    } else if let Some(year) = parsed.year {
+        Kind::Movie { year: Some(year as u32) }
+    } else {
+        Kind::Unknown
+    };
+    Identity { title: parsed.title, kind }
+}
 
-    if let Some((year, span)) = year {
-        let title = filename::release_title(&BRACKETS.replace_all(&stem[..span.start], " "));
-        if !title.is_empty() {
-            return Identity { title, kind: Kind::Movie { year: Some(year) } };
-        }
-    }
-    let title = filename::release_title(&stem_without_tags);
-    Identity { title: if title.is_empty() { stem_without_tags.into_owned() } else { title }, kind: Kind::Unknown }
+pub fn identify(path: &Path) -> Identity {
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    identity_from_parsed(shared_identify::parse_segments(&[name], MediaKind::Movies, None))
+}
+
+/// Identify a movie library file with its containing folder in scope.
+pub fn identify_movie(path: &Path, root: &Path) -> Identity {
+    let roots = [root.to_string_lossy().into_owned()];
+    identity_from_parsed(shared_identify::parse_path(path, MediaKind::Movies, &roots))
 }
 
 /// Identify a TV library file using directory context within its scan root.
 pub fn identify_tv(path: &Path, root: &Path) -> (Identity, bool) {
-    static SEASON: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)^(?:s|season)[\s._-]*(\d{1,2})$").unwrap());
-    static NUMBER: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)^e?(\d{1,3})(?:[\s._-]+|$)").unwrap());
-
-    let mut identity = identify(path);
-    let parent = path.parent().filter(|parent| parent.starts_with(root));
-    let season_folder = parent.into_iter().flat_map(Path::ancestors)
-        .take_while(|dir| dir.starts_with(root))
-        .find_map(|dir| {
-            let name = dir.file_name()?.to_str()?.trim();
-            let season = if name.eq_ignore_ascii_case("specials") {
-                0
-            } else {
-                SEASON.captures(name)?[1].parse().ok()?
-            };
-            Some((dir, season))
-        });
-
-    if let Some((_, folder_season)) = season_folder {
-        match &mut identity.kind {
-            Kind::Episode { season, .. } => *season = folder_season,
-            _ => {
-                let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
-                if let Some(parts) = NUMBER.captures(stem) {
-                    let episode_title = filename::release_title(&stem[parts.get(0).unwrap().end()..]);
-                    if let Ok(episode) = parts[1].parse() {
-                        identity.kind = Kind::Episode {
-                            season: folder_season,
-                            episode,
-                            episode_title: (!episode_title.is_empty()).then_some(episode_title),
-                        };
-                    }
-                }
-            }
-        }
-    }
-
-    let series_folder = match season_folder {
-        Some((dir, _)) => dir.parent(),
-        None if matches!(identity.kind, Kind::Episode { .. }) => parent,
-        None => None,
-    };
-    let folder_title = series_folder.filter(|dir| dir.starts_with(root) && (*dir != root || season_folder.is_some()))
-        .and_then(Path::file_name).and_then(|name| name.to_str())
-        .map(|name| strip_year(&filename::clean_title(&filename::without_tmdb_tag(name))))
-        .filter(|title| !title.is_empty() && !matches!(title.to_lowercase().as_str(), "tv" | "tv shows" | "shows" | "series" | "media"));
-    if let Some(title) = folder_title {
-        identity.title = title;
-        (identity, true)
-    } else {
-        (identity, false)
-    }
-}
-
-fn strip_year(title: &str) -> String {
-    let Some((_, span)) = filename::year(title) else { return title.to_owned() };
-    filename::clean_title(&format!("{} {}", &title[..span.start], &title[span.end..]))
+    let roots = [root.to_string_lossy().into_owned()];
+    let parsed = shared_identify::parse_path(path, MediaKind::Tv, &roots);
+    let from_folder = parsed.title_from_folder;
+    (identity_from_parsed(parsed), from_folder)
 }
 
 pub fn is_video(path: &Path) -> bool {
-    filename::is_video(path, &VIDEO_EXTENSIONS)
+    shared_identify::is_video(path)
 }
 
 /// The next episode of the same show in the same folder (or a sibling
@@ -265,6 +198,13 @@ mod tests {
         assert!(!from_folder);
         assert_eq!(id.title, "Filename Show");
         assert_eq!(id.subtitle().as_deref(), Some("S2 E4"));
+    }
+
+    #[test]
+    fn movie_uses_folder_context() {
+        let id = identify_movie(Path::new("/m/The Matrix (1999)/movie.mkv"), Path::new("/m"));
+        assert_eq!(id.title, "The Matrix");
+        assert_eq!(id.kind, Kind::Movie { year: Some(1999) });
     }
 
     #[test]

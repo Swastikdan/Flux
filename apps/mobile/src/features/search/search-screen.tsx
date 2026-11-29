@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { useClient } from "@/core/client/client-provider";
+import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { usePlayCard } from "@/shared/hooks/use-play-card";
 import type { ItemCard } from "@/core/library/catalog-api";
 import { useResource } from "@/core/resources/use-resource";
@@ -100,7 +101,7 @@ export function SearchScreen({
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [inputFocus, setInputFocus] = useState(false);
-  const onlineMode = preferences.source === "online";
+  const onlineMode = hasOnlineCatalog(preferences.mode, preferences.source);
   const remoteNavigation = useRemoteNavigation();
   const remoteActions = useRemoteTitleActions();
   const focused = useIsFocused();

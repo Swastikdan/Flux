@@ -1,5 +1,4 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,6 +6,13 @@ import { ServerCatalog, serverFileId, serverItemId } from "@/core/server/server-
 import type { ServerSession } from "@/core/server/transport";
 
 const ffmpeg = Bun.which("ffmpeg");
+const serverDir = resolve(import.meta.dir, "../../server");
+const serverBin = process.env.FLUX_SERVER_BIN ?? join(serverDir, "target/release/flux-server");
+// Build the Rust server once, outside the per-test timeout, when the test will run.
+if (ffmpeg && !process.env.FLUX_SERVER_BIN) {
+  const built = Bun.spawnSync(["cargo", "build", "--release"], { cwd: serverDir, stdout: "inherit", stderr: "inherit" });
+  if (built.exitCode !== 0) throw new Error("cargo build failed for apps/server.");
+}
 const scratch = await mkdtemp(join(tmpdir(), "flux-server-catalog-"));
 const logPath = join(scratch, "server.log");
 let server: ReturnType<typeof Bun.spawn> | null = null;
@@ -56,13 +62,8 @@ test.skipIf(!ffmpeg)("server catalog maps remote items, playback, and progress",
   expect(generated.exitCode).toBe(0);
 
   log = await open(logPath, "w");
-  // The Rust server when it is built (or FLUX_SERVER_BIN), else the legacy Bun server.
-  const rustServer = process.env.FLUX_SERVER_BIN
-    ?? resolve(import.meta.dir, "../../server/target/release/flux-server");
   server = Bun.spawn(
-    existsSync(rustServer)
-      ? [rustServer, "--no-ui"]
-      : [process.execPath, "--no-env-file", resolve(import.meta.dir, "../../../legacy/server/src/main.ts"), "--no-ui"],
+    [serverBin, "--no-ui"],
     {
       cwd: resolve(import.meta.dir, "../.."),
       env: {

@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useClient } from "@/core/client/client-provider";
+import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { familyAllows } from "@/core/content/audience";
 import { useHiddenTitles } from "@/core/content/hidden-titles";
 import { isReleased } from "@/core/content/release";
@@ -106,7 +107,7 @@ export function LibraryScreen({
   const focused = useIsFocused();
   const remoteProgress = useRemoteProgress(focused);
   const remoteNavigation = useRemoteNavigation();
-  const online = preferences.source === "online";
+  const online = hasOnlineCatalog(preferences.mode, preferences.source);
   type LibraryTab = "all" | "movie" | "series" | "collection";
   const [activeTab, setActiveTab] = useState<LibraryTab>("all");
   const [sort, setSort] = useState("added");
@@ -119,7 +120,7 @@ export function LibraryScreen({
     name: string;
     items: ItemCard[];
   } | null>(null);
-  const [, updateCollections] = useState(0);
+  const [libraryRevision, updateCollections] = useState(0);
   useEffect(
     () => runtime.subscribe(() => updateCollections((n) => n + 1)),
     [runtime],
@@ -129,12 +130,15 @@ export function LibraryScreen({
   // One scan for tab availability instead of three paginated queries that each
   // sort the whole library.
   const counts = api.counts();
-  const localByTmdb = api.titlesByTmdb();
   // Saved online titles join the local grids; a downloaded copy wins and the
-  // online duplicate is not shown twice.
+  // online duplicate is not shown twice. Read the TMDB index inside the memo:
+  // a merged catalog can return a fresh Map each render, and using that
+  // identity as a dependency would keep resource keys changing forever.
   const savedOnline = React.useMemo(() => {
     void remoteProgress;
+    void libraryRevision;
     if (!online) return [];
+    const localByTmdb = api.titlesByTmdb();
     return saved
       .filter((entry) => {
         const publicId = remotePublicId(
@@ -162,8 +166,9 @@ export function LibraryScreen({
         ),
       );
   }, [
+    api,
     isHidden,
-    localByTmdb,
+    libraryRevision,
     online,
     preferences.familyBlockUnrated,
     preferences.familyLevel,

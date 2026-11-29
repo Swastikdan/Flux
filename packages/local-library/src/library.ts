@@ -1,4 +1,17 @@
 import type { ItemCard, SubtitleTrack, TitleDetail, Watch, SkipSegments } from "@flux/api-client/types";
+import {
+  MEDIA_RULES_VERSION,
+  isVideoFile,
+  mediaRules,
+  parseMediaName,
+  seasonFolderInfo,
+  type LibraryKind,
+  type ParsedMediaName,
+} from "@flux/media-core";
+
+/** The shared @flux/media-core parser now owns filename identification. */
+export { parseMediaName as parseLocalName };
+export type { LibraryKind, ParsedMediaName };
 
 export interface LocalFile {
   uri: string;
@@ -8,7 +21,7 @@ export interface LocalFile {
   size: number;
   modified: number;
 }
-export interface LocalRoot { uri: string; name: string; kind: "movies" | "tv" | "anime" | "auto"; singleFile?: boolean; unavailable?: boolean }
+export interface LocalRoot { uri: string; name: string; kind: LibraryKind; singleFile?: boolean; unavailable?: boolean }
 export interface LocalRecord {
   id: number;
   root: string;
@@ -22,6 +35,8 @@ export interface LocalRecord {
   collection?: { id: number; name: string } | null;
   cast: TitleDetail["cast"];
   metadataVersion?: number;
+  /** Filename-parser rules version this record was identified with. */
+  parserVersion?: number;
   metadataError?: string;
   logo?: string | null;
   tagline?: string | null;
@@ -66,104 +81,16 @@ export function localFileKey(uri: string) {
   try { return `${document[1]}/${decodeURIComponent(document[2]!)}`; } catch { return uri; }
 }
 
-const videos = /\.(mkv|mp4|m4v|webm|avi|mov|ts)$/i;
 function seriesLocation(path: string) {
   const folders = path.split("/").slice(0, -1);
   for (let index = folders.length - 1; index >= 0; index--) {
-    const folder = folders[index]!;
-    const season = folder.match(/^(?:(.*?)[ ._-]+)?(?:season|part|series|s)[ ._-]*(\d{1,2})$/i);
-    if (season || /^specials$/i.test(folder)) {
-      const directory = folders.slice(0, index).join("/") || season?.[1]?.trim() || "";
-      return { directory, season: season ? Number(season[2]) : 0 };
+    const info = seasonFolderInfo(folders[index]!);
+    if (info) {
+      const directory = folders.slice(0, index).join("/") || info.prefix || "";
+      return { directory, season: info.season };
     }
   }
   return { directory: folders.join("/"), season: null };
-}
-
-export function parseLocalName(path: string, kind: LocalRoot["kind"]) {
-  const parts = path.split("/");
-  let stem = parts.at(-1)!.replace(/\.[^.]+$/, "");
-  // Strip release groups and CRC32 checksum hashes common in anime
-  const cleanStem = stem.replace(/^[\[\(][^\]\)]+[\]\)]\s*/, "").replace(/\s*\[[0-9a-fA-F]{8}\]/, "");
-  const standardEpisode = cleanStem.match(/(?:^|[ ._-])s(\d{1,2})[ ._-]*e(\d{1,3})/i)
-    || cleanStem.match(/(?:^|[ ._-])(\d{1,2})x(\d{1,3})/i);
-  const animeEpisode = !standardEpisode ? cleanStem.match(/(?:^|[ ._-])(?:e|ep|episode|\s-\s|[-_ ])(\d{1,3})(?:v\d+)?(?:\b|[ ._(\[])/i) : null;
-  // Auto roots only accept an unambiguous episode marker: "E05", " - 05",
-  // "_05" or "[05]". A plain space before a number is a movie title, not an
-  // episode, so "The 100" stays a movie.
-  const autoEpisode = !standardEpisode && (kind === "auto" || kind === "tv")
-    ? cleanStem.match(/(?:^|[ ._-])(?:e|ep|episode)[ ._-]?(\d{1,3})(?:v\d+)?(?:\b|[ ._(\[])/i)
-      || cleanStem.match(/(?:\s-\s|_)(\d{1,3})(?:v\d+)?(?:\b|[ ._(\[])/)
-      || cleanStem.match(/[\[(](\d{1,3})[\])]/)
-    : null;
-  const location = seriesLocation(path);
-  const seasonFolderEpisode = !standardEpisode && location.season != null
-    ? cleanStem.match(/(?:^|[ ._-])(?:episode|ep|e)[ ._-]*(\d{1,3})(?:v\d+)?\b/i)
-      || cleanStem.match(/^(\d{1,3})(?=$|\s+-)/)
-    : null;
-  const autoNumberEpisode = kind === "auto" && !standardEpisode && !autoEpisode && parts.length > 1 ? cleanStem.match(/^(\d{1,3})$/) : null;
-  const episode = standardEpisode || (kind === "anime" ? animeEpisode : null) || autoEpisode || seasonFolderEpisode || autoNumberEpisode;
-  // An auto root is a series when the file or its folder structure says so;
-  // everything else is treated as a movie.
-  const autoShow = kind === "auto" && (episode != null || location.season != null);
-  const showKind = kind === "tv" || kind === "anime" || autoShow;
-
-  const seriesFolder = location.directory.split("/").at(-1);
-  const rawTarget = episode && !seasonFolderEpisode && !autoNumberEpisode
-    ? cleanStem.slice(0, episode.index ?? cleanStem.length)
-    : cleanStem;
-  const raw = (showKind ? seriesFolder : parts.at(-2)) || rawTarget;
-
-  const explicitId = Number(path.match(/[[{]tmdb(?:id)?[=: -]*(\d+)[\]}]/i)?.[1])
-    || Number(cleanStem.match(/[[{]tmdb(?:id)?[=: -]*(\d+)[\]}]/i)?.[1]) || null;
-
-  let year: number | null = null;
-  const parenYear = raw.match(/\(((?:19|20)\d{2})\)/);
-  if (parenYear) {
-    year = Number(parenYear[1]);
-  } else {
-    const allYears = Array.from(raw.matchAll(/(?:\b|\.|\_)((?:19|20)\d{2})(?:\b|\.|\_)/g));
-    if (allYears.length > 0) {
-      const last = allYears[allYears.length - 1]!;
-      if (allYears.length > 1 || last.index! > 0) {
-        year = Number(last[1]);
-      }
-    }
-  }
-
-  let title = raw.replace(/[[{]tmdb(?:id)?[=: -]*\d+[\]}]/gi, "")
-    .replace(/\b(?:2160p|1080p|720p|480p|bluray|webrip|web-dl|x264|x265|hevc|h264|h265|aac|dts|hdr|remux)\b.*$/i, "");
-  if (year) {
-    title = title.replace(new RegExp(`\\(?\\b${year}\\b\\)?`, "g"), "");
-  }
-  title = title.replace(/[._]/g, " ").replace(/\s*-\s*$/, "").replace(/^\s*-\s*/, "").replace(/\s+/g, " ").trim();
-  if (!title) title = cleanStem;
-
-  const season = standardEpisode
-    ? Number(standardEpisode[1])
-    : showKind ? location.season ?? 1 : null;
-
-  const epNumber = standardEpisode
-    ? Number(standardEpisode[2])
-    : seasonFolderEpisode
-      ? Number(seasonFolderEpisode[1])
-      : animeEpisode
-        ? Number(animeEpisode[1])
-        : autoEpisode
-          ? Number(autoEpisode[1])
-          : autoNumberEpisode
-            ? Number(autoNumberEpisode[1])
-            : (kind === "tv" || autoShow)
-              ? 1
-              : null;
-
-  return {
-    title,
-    year,
-    season,
-    episode: epNumber,
-    explicitId,
-  };
 }
 
 /** The local library owns no network listener and never alters source media. */
@@ -198,7 +125,48 @@ export class LocalLibrary {
       this.state = saved;
       this.revision += 1;
       this.snapshot = {};
+      let migrated = false;
+      for (const record of [...this.state.records, ...(this.state.missingFiles ?? [])]) {
+        if (this.migrateRecord(record)) migrated = true;
+      }
+      if (migrated) await this.persist();
     }
+  }
+  /**
+   * A parser update must reach records that were already scanned. Only
+   * un-manual, unmatched movies are re-identified here: episodes keep stable
+   * series IDs, and matched/manual identities are never overwritten.
+   */
+  private migrateRecord(record: LocalRecord): boolean {
+    if (record.manualIdentity || record.card.kind !== "movie") return false;
+    if ((record.parserVersion ?? 0) >= MEDIA_RULES_VERSION) return false;
+    if (record.card.matchStatus === "matched") {
+      record.parserVersion = MEDIA_RULES_VERSION;
+      return true;
+    }
+    const root = this.state.roots.find(entry => entry.uri === record.root);
+    if (!root) return false;
+    const parsed = parseMediaName(record.file.relativePath, root.kind, root.name);
+    record.parserVersion = MEDIA_RULES_VERSION;
+    // Never turn an existing movie card into a show title; only movies that
+    // still parse as movies are repaired in place.
+    if (parsed.episode != null) return true;
+    record.card = {
+      ...record.card,
+      name: parsed.title,
+      year: parsed.year,
+      seasonNumber: null,
+      episodeNumber: null,
+      parentId: null,
+      parentPublicId: null,
+      parentTitle: null,
+      tmdbId: record.tmdbId ?? record.card.tmdbId ?? null,
+      matchStatus: "unmatched",
+    };
+    record.metadataAt = 0;
+    record.metadataVersion = undefined;
+    record.discoveryVersion = undefined;
+    return true;
   }
   subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   /** Monotonic token for consumers that cache derived catalog views. */
@@ -399,7 +367,7 @@ export class LocalLibrary {
       throw new Error("That location is already connected.");
     const target = { ...root, ...replacement, unavailable: false };
     const operation = (async () => {
-      const files = (await this.io.walk(target)).filter(file => videos.test(file.name));
+      const files = (await this.io.walk(target)).filter(file => isVideoFile(file.name, mediaRules.mobileVideoExtensions));
       const previous = [...this.state.records, ...(this.state.missingFiles ?? [])].filter(record => record.root === uri);
       const byPath = new Map(files.map(file => [file.relativePath, file]));
       const byUri = new Map(files.map(file => [localFileKey(file.uri), file]));
@@ -450,7 +418,7 @@ export class LocalLibrary {
           this.state.records.some(entry => entry.id !== id && localFileKey(entry.file.uri) === key))
         throw new Error("That video is already connected.");
       const [file] = await this.io.walk(target);
-      if (!file || !videos.test(file.name)) throw new Error("Pick a video file.");
+      if (!file || !isVideoFile(file.name, mediaRules.mobileVideoExtensions)) throw new Error("Pick a video file.");
       this.state.roots.push(target);
       this.state.records = [...this.state.records.filter(entry => entry.id !== id), { ...record, root: uri, file }];
       this.state.missingFiles = this.state.missingFiles?.filter(entry => entry.id !== id);
@@ -516,21 +484,21 @@ export class LocalLibrary {
           siblings.push(record);
           seriesByDirectory.set(directory, siblings);
         }
-        for (const file of files.filter(f => videos.test(f.name) && !excluded.has(localFileKey(f.uri)))) {
+        for (const file of files.filter(f => isVideoFile(f.name, mediaRules.mobileVideoExtensions) && !excluded.has(localFileKey(f.uri)))) {
           this.scanProgress.found++;
           this.scanProgress.current = file.name;
           this.publish();
           const fileKey = localFileKey(file.uri);
           let record = recordsByFile.get(fileKey);
           const parsed = !record || (!record.manualIdentity && record.card.kind === "episode")
-            ? parseLocalName(file.relativePath, root.kind)
+            ? parseMediaName(file.relativePath, root.kind, root.name)
             : null;
           const location = parsed ? seriesLocation(file.relativePath) : null;
           const siblings = location ? seriesByDirectory.get(location.directory) ?? [] : [];
           const sameSeries = siblings.filter(sibling => {
             if (parsed?.explicitId) return sibling.tmdbId === parsed.explicitId;
             return file.relativePath.includes("/") ||
-              parseLocalName(sibling.file.relativePath, root.kind).title === parsed?.title;
+              parseMediaName(sibling.file.relativePath, root.kind, root.name).title === parsed?.title;
           });
           // A manual correction wins over earlier automatic matches in this folder.
           const manualMatches = sameSeries.filter(sibling => sibling.manualIdentity);
@@ -551,7 +519,7 @@ export class LocalLibrary {
             const parentId = kind === "tv"
               ? identity?.card.parentId ?? (this.state.series[seriesKey] ??= this.state.nextId++)
               : null;
-            record = { id, root: root.uri, file, metadataAt: 0, cast: [], isAnime, tmdbId: parentId ? identity?.tmdbId : undefined, card: {
+            record = { id, root: root.uri, file, metadataAt: 0, cast: [], isAnime, parserVersion: MEDIA_RULES_VERSION, tmdbId: parentId ? identity?.tmdbId : undefined, card: {
               id, publicId: `local-${id}`, kind: kind === "movies" ? "movie" : "episode",
               name: title, year: parsed.year, seasonNumber: parsed.season, episodeNumber: parsed.episode,
               fileId: id, parentId, parentPublicId: parentId ? `local-${parentId}` : null,

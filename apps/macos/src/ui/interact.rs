@@ -198,6 +198,34 @@ pub fn fill_layer_with(id: impl Into<ElementId>, radius: f32, fill: Fill, feel: 
     div().absolute().inset_0().rounded(px(radius)).interactive_with(id, feel, move |el, p| el.bg(fill.at(p)))
 }
 
+/// How far a pressed button's body contracts: 96% of its size.
+pub const PRESS_SCALE: f32 = 0.96;
+
+/// [`fill_layer`] for buttons: the body (fill and optional border) contracts
+/// to [`PRESS_SCALE`] while pressed and eases back on release, and the eased
+/// press amount is shared through `press` so the label can shrink with it.
+/// The layer itself stays full size so its hitbox never shrinks out from
+/// under the pointer; only the painted body inside it moves. Insets are
+/// fractions of the button, so the contraction is a true proportional scale.
+pub fn press_layer(id: impl Into<ElementId>, radius: f32, fill: Fill, border: Option<Hsla>, press: Rc<Cell<f32>>) -> Interactive<gpui_kit::Div> {
+    use gpui_kit::{div, prelude::*, px, relative};
+    div().absolute().inset_0().interactive(id, move |el, p| {
+        press.set(p.press);
+        let inset = relative((1. - PRESS_SCALE) / 2. * p.press);
+        el.child(
+            div()
+                .absolute()
+                .top(inset)
+                .bottom(inset)
+                .left(inset)
+                .right(inset)
+                .rounded(px(radius))
+                .bg(fill.at(p))
+                .when_some(border, |body, color| body.border_1().border_color(color)),
+        )
+    })
+}
+
 /// A border that brightens with the pointer, for cards that already draw a
 /// 1px border. Add it as the *last* child of a `.relative()` card; it sits
 /// exactly on the card's own border, so the card's corners and size don't

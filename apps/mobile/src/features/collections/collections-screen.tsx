@@ -5,6 +5,7 @@ import Animated from "react-native-reanimated";
 import { LIST_ITEM_EXIT, LIST_LAYOUT } from "@/shared/ui/list-motion";
 import { Screen } from "@/shared/ui/screen";
 import { useClient } from "@/core/client/client-provider";
+import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { useResource } from "@/core/resources/use-resource";
 import { familyAllows } from "@/core/content/audience";
 import { useHiddenTitles } from "@/core/content/hidden-titles";
@@ -43,7 +44,7 @@ export function CollectionsScreen() {
   const local = useResource((signal) => api.home(signal), [api]);
   const collection = collections.find((entry) => entry.id === selected);
   const localCards = local.value?.rows.find((row) => row.key === "titles")?.items ?? [];
-  const remoteTitles = new Map(saved.filter(({ title }) => preferences.source === "online" &&
+  const remoteTitles = new Map(saved.filter(({ title }) => hasOnlineCatalog(preferences.mode, preferences.source) &&
     !isHidden(remotePublicId(title.mediaType, title.tmdbId)) && isReleased(title.releaseDate) &&
     familyAllows(certificationFor(title, preferences.familyRegion), preferences.familyLevel, preferences.familyBlockUnrated),
   ).map(({ title }) => [remotePublicId(title.mediaType, title.tmdbId), title]));

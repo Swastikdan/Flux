@@ -2,6 +2,7 @@ import { Screen } from "@/shared/ui/screen";
 import { useRouter } from "expo-router";
 import { SectionList, Text, View } from "react-native";
 import { useClient } from "@/core/client/client-provider";
+import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { familyAllows } from "@/core/content/audience";
 import { useHiddenTitles } from "@/core/content/hidden-titles";
 import { useResource } from "@/core/resources/use-resource";
@@ -65,7 +66,8 @@ export function EpisodeCalendarScreen() {
   const from = dateKey(-7);
   const to = dateKey(90);
   const calendar = useResource(async (signal) => {
-    if (!ready || preferences.source !== "online") return { sections: [], failures: 0 };
+    if (!ready || !hasOnlineCatalog(preferences.mode, preferences.source))
+      return { sections: [], failures: 0 };
     const shows = new Map<number, Show>();
     for (const { title } of saved) {
       if (title.mediaType !== "tv" || isHidden(remotePublicId("tv", title.tmdbId))) continue;
@@ -110,7 +112,7 @@ export function EpisodeCalendarScreen() {
         data: data.sort((a, b) => a.show.name.localeCompare(b.show.name) || a.number - b.number),
       })),
     };
-  }, [api, ready, saved, isHidden, from, to, preferences.source, preferences.familyLevel, preferences.familyRegion, preferences.familyBlockUnrated]);
+  }, [api, ready, saved, isHidden, from, to, preferences.mode, preferences.source, preferences.familyLevel, preferences.familyRegion, preferences.familyBlockUnrated]);
 
   const sections = calendar.value?.sections ?? [];
   const failed = calendar.error ?? (calendar.value?.failures ? "Some air dates couldn’t be loaded." : null);
