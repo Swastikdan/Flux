@@ -126,6 +126,17 @@ export function SettingsScreen({
   const { hidden } = useHiddenTitles();
   const hasLocal = preferences.mode !== "online";
   const hasOnline = preferences.mode !== "local";
+  const sourceOptions: [string, string][] =
+    preferences.mode === "online"
+      ? [["online", "Online"]]
+      : [
+          ["all", "All"],
+          ["device", "This device"],
+          ["server", "Flux Server"],
+          ...(preferences.mode === "local"
+            ? []
+            : [["online", "Online"] as [string, string]]),
+        ];
   const {
     appInfo,
     availableUpdate,
@@ -423,16 +434,11 @@ export function SettingsScreen({
                   setPicker({
                     title: "Library source",
                     description:
-                      "Choose what Home, Library, and Search show. All combines this device with Flux Server.",
+                      preferences.mode === "online"
+                        ? "Fully online mode always browses the online catalog."
+                        : "Choose what Home, Library, and Search show. All adds online titles in Hybrid mode.",
                     value: preferences.source,
-                    options: [
-                      ["all", "All"],
-                      ["device", "This device"],
-                      ["server", "Flux Server"],
-                      ...(preferences.mode === "local"
-                        ? []
-                        : [["online", "Online"] as [string, string]]),
-                    ] as [string, string][],
+                    options: sourceOptions,
                     onSelect: (source) =>
                       updatePreferences({
                         source: source as "device" | "server" | "all" | "online",

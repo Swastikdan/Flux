@@ -11,7 +11,7 @@ use gpui_kit::{div, prelude::*, px, Context, MouseButton, PathPromptOptions, Sha
 
 use crate::app::{format_time, PlayerView};
 use crate::catalog::{self, Item, LibraryKind, Mark, Show, TitleKey};
-use crate::personal_ui::{Field, TitleView, POSTER_SUBTITLE_LINE, POSTER_TEXT_GAP, POSTER_TITLE_LINE};
+use crate::personal_ui::{Field, TitleView, POSTER_SUBTITLE_LINE, POSTER_TEXT_GAP, POSTER_TITLE_LINE, POSTER_TITLE_LINES};
 use crate::settings_ui::SettingsSection;
 use crate::theme;
 
@@ -167,7 +167,7 @@ impl PlayerView {
                         if !this.catalog_loaded {
                             this.catalog_loaded = true;
                             this.start_auto_scan();
-                            if let Some(path) = &this.media {
+                            if let Some(path) = this.media.as_ref().filter(|_| !this.standalone_file) {
                                 this.next_episode = this.catalog_next(path).or_else(|| this.next_episode.clone());
                             }
                         }
@@ -236,6 +236,8 @@ impl PlayerView {
         };
         div()
             .id(id)
+            .relative()
+            .child(crate::ui::interact::fill_layer(SharedString::from(format!("{id}-fill")), theme::RADIUS, if active { crate::ui::interact::Fill::from_rest(theme::default()) } else { crate::ui::interact::Fill::from_rest(crate::ui::interact::clear()).with_hover(theme::default_soft()) }))
             .px(px(10.))
             .py(px(7.))
             .rounded(px(theme::RADIUS))
@@ -243,8 +245,6 @@ impl PlayerView {
             .text_size(px(12.))
             .font_weight(if active { gpui_kit::FontWeight::SEMIBOLD } else { gpui_kit::FontWeight::MEDIUM })
             .text_color(if active { theme::foreground() } else { theme::muted() })
-            .when(active, |el| el.bg(theme::default()))
-            .hover(|style| style.bg(theme::default_soft()).text_color(theme::foreground()))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.screen = screen.clone();
                 cx.notify();
@@ -253,7 +253,7 @@ impl PlayerView {
     }
 
     /// Dialog and page action. See `ui::button` for the variants.
-    pub(crate) fn button(&self, id: impl Into<SharedString>, label: impl Into<SharedString>, primary: bool) -> crate::ui::button::KitButton {
+    pub(crate) fn button(&self, id: impl Into<SharedString>, label: impl Into<SharedString>, primary: bool) -> crate::ui::button::FluxButton {
         let button = crate::ui::button::Button::new(id, label);
         if primary { button.primary() } else { button }.build()
     }
@@ -272,7 +272,13 @@ impl PlayerView {
             .bg(theme::surface_secondary())
             // The title sits under the art: it shows when there is no poster
             // or the image cannot be loaded, and is covered once it paints.
-            .child(crate::shell_ui::title_placeholder(title, if width < 80. { 11. } else { 14. }))
+            // Thumbnails are too small to set the title in; they show a film
+            // glyph on the same gradient instead of clipped letters.
+            .when(width >= 80., |el| el.child(crate::shell_ui::title_placeholder(title, 14.).rounded(px(10.))))
+            .when(width < 80., |el| el.child(
+                div().absolute().inset_0().rounded(px(10.)).bg(theme::surface_tertiary()).flex().items_center().justify_center()
+                    .child(icon(Icon::Film, (width * 0.4).round(), theme::muted())),
+            ))
             .when_some(poster, |el, path| el.child(crate::assets::artwork_cover(path, 10.)))
             .relative()
     }
@@ -305,7 +311,7 @@ impl PlayerView {
                     .bg(theme::surface_secondary())
                     .border_1()
                     .border_color(theme::border())
-                    .when_some(item.poster.clone(), |el, poster| el.child(crate::assets::artwork_cover(poster, 0.)))
+                    .when_some(item.poster.clone(), |el, poster| el.child(crate::assets::artwork_cover(poster, theme::RADIUS_LG)))
                     .child(
                         div()
                             .absolute()
@@ -380,7 +386,7 @@ impl PlayerView {
                     .when(fraction > 0.0 && !watched, |el| el.child(div().absolute().left(px(7.)).right(px(7.)).bottom(px(7.)).child(progress_bar(fraction))))
                     .child(crate::ui::artwork::hover_veil(group.clone(), 10.)),
             )
-            .child(div().text_size(px(15.)).line_height(px(POSTER_TITLE_LINE)).font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::foreground()).truncate().group_hover(group.clone(), |s| s.text_color(theme::accent())).child(title))
+            .child(div().text_size(px(15.)).line_height(px(POSTER_TITLE_LINE)).line_clamp(POSTER_TITLE_LINES).text_ellipsis().font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::foreground()).group_hover(group.clone(), |s| s.text_color(theme::accent())).child(title))
             .child(div().text_size(px(12.)).line_height(px(POSTER_SUBTITLE_LINE)).text_color(theme::muted()).truncate().child(subtitle));
         #[cfg(test)]
         let card = gpui_kit::test::TestSupportExt::test_support(card);
@@ -456,30 +462,28 @@ impl PlayerView {
             page = page.child(self.row("recent", "Recently Added", cards));
         }
         if self.items.is_empty() {
-            page = page.child(div().text_color(theme::muted()).child(if self.catalog.status.lock().running { "Scanning your folders…" } else { "No videos found in your library folders yet." }));
+            let scanning = self.catalog.status.lock().running;
+            page = page.child(if scanning {
+                crate::ui::empty::EmptyState::new(Icon::Refresh, "Scanning your folders…")
+                    .body("Movies and shows appear here as soon as Flux recognizes them.")
+                    .tone(crate::ui::empty::EmptyTone::Busy)
+            } else {
+                crate::ui::empty::EmptyState::new(Icon::Film, "No videos yet").body("Flux didn't find any video files in your library folders.")
+            });
         }
         page.into_any_element()
     }
 
     fn render_welcome(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(11.))
-            .py(px(96.))
-            .child(icon(Icon::Film, 56., theme::accent()))
-            .child(div().text_size(px(21.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(theme::foreground()).child("Welcome to Flux"))
-            .child(div().text_size(px(12.)).text_color(theme::muted()).child("Add your movie and TV folders. Everything stays on this Mac."))
-            .child(
-                div()
-                    .flex()
-                    .gap(px(8.))
-                    .mt(px(6.))
-                    .child(self.add_library_button(cx))
-                    .child(self.button("welcome-open", "Open a File…", false).on_click(cx.listener(|this, _, window, cx| this.prompt_open(window, cx)))),
-            )
+        crate::ui::empty::EmptyState::new(Icon::Film, "Welcome to Flux")
+            .body("Add your movie and TV folders to build your library. Everything stays on this Mac.")
+            .action(crate::ui::button::Button::new("add-library", "Add a library").icon(Icon::FolderPlus).primary().large().build().on_click(cx.listener(|this, _, window, cx| {
+                this.add_library_open = true;
+                this.library_error = None;
+                window.focus(&this.focus_handle(), cx);
+                cx.notify();
+            })))
+            .action(crate::ui::button::Button::new("welcome-open", "Open a file").icon(Icon::Film).large().build().on_click(cx.listener(|this, _, window, cx| this.prompt_open(window, cx))))
     }
 
     fn render_movies(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
@@ -554,7 +558,6 @@ impl PlayerView {
                                 let resume = next.progress.is_some_and(|p| p.resumable());
                                 el.child(
                                     self.button("show-play", format!("{} {}", if resume { "Resume" } else { "Play" }, next.episode_label()), true)
-                                        .w_auto()
                                         .on_click(cx.listener(move |this, _, window, cx| this.play_item(path.clone(), window, cx))),
                                 )
                             }),
@@ -570,13 +573,14 @@ impl PlayerView {
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("ep-{}", episode.id)))
+                        .relative()
+                        .child(crate::ui::interact::fill_layer(SharedString::from(format!("ep-fill-{}", episode.id)), theme::RADIUS_LG, crate::ui::interact::Fill::from_rest(crate::ui::interact::clear()).with_hover(theme::surface())))
                         .flex()
                         .items_center()
                         .gap(px(13.))
                         .p(px(10.))
                         .rounded(px(theme::RADIUS_LG))
                         .cursor_pointer()
-                        .hover(|s| s.bg(theme::surface()))
                         .on_click(cx.listener(move |this, _, window, cx| this.play_item(path.clone(), window, cx)))
                         .child(div().w(px(35.)).text_size(px(12.)).text_color(theme::muted()).child(episode.episode.map(|e| e.to_string()).unwrap_or_else(|| "—".into())))
                         .child(
@@ -599,6 +603,8 @@ impl PlayerView {
                         .child(
                             div()
                                 .id(SharedString::from(format!("ep-watched-{}", episode.id)))
+                                .relative()
+                                .child(crate::ui::interact::fill_layer(SharedString::from(format!("ep-watched-fill-{}", episode.id)), 999., crate::ui::interact::Fill::from_rest(crate::ui::interact::clear()).with_hover(theme::default())))
                                 .h(px(24.))
                                 .px(px(8.))
                                 .flex()
@@ -607,7 +613,6 @@ impl PlayerView {
                                 .rounded_full()
                                 .text_size(px(10.))
                                 .text_color(if watched { theme::accent() } else { theme::muted() })
-                                .hover(|s| s.bg(theme::default()))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
@@ -720,12 +725,12 @@ impl PlayerView {
             let auto = library.auto_refresh;
             let mut card = div()
                 .id(SharedString::from(format!("library-card-{id}")))
+                .relative()
+                .child(crate::ui::interact::fill_layer(SharedString::from(format!("library-card-fill-{id}")), theme::RADIUS_XL, crate::ui::interact::Fill::new(theme::surface(), theme::surface_secondary(), theme::surface_secondary())))
                 .p(px(14.))
                 .rounded(px(theme::RADIUS_XL))
-                .bg(theme::surface())
                 .border_1()
                 .border_color(theme::border())
-                .hover(|s| s.bg(theme::surface_secondary()).border_color(theme::segment()))
                 .flex()
                 .flex_col()
                 .gap(px(10.))
@@ -761,8 +766,7 @@ impl PlayerView {
                                     cx.notify();
                                 })))
                                 .child(
-                                    self.button(format!("lib-remove-{id}"), "Remove", false)
-                                        .text_color(theme::danger())
+                                    crate::ui::button::Button::new(format!("lib-remove-{id}"), "Remove").danger_text().build()
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.catalog.remove_library(id);
                                             this.reload_catalog(cx);
@@ -906,13 +910,14 @@ impl PlayerView {
                     .child(
                         div()
                             .id("nav-open")
+                            .relative()
+                            .child(crate::ui::interact::fill_layer("nav-open-fill", theme::RADIUS, crate::ui::interact::Fill::from_rest(crate::ui::interact::clear()).with_hover(theme::default_soft())))
                             .px(px(10.))
                             .py(px(7.))
                             .rounded(px(theme::RADIUS))
                             .cursor_pointer()
                             .text_size(px(11.))
                             .text_color(theme::muted())
-                            .hover(|s| s.bg(theme::default_soft()).text_color(theme::foreground()))
                             .on_click(cx.listener(|this, _, window, cx| this.prompt_open(window, cx)))
                             .child("Open File…  ⌘O"),
                     )

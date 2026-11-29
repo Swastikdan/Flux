@@ -30,7 +30,7 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
       )
         flags.mobile = true;
       if (
-        /^(apps\/web\/|apps\/server\/|apps\/server-macos\/|\.github\/actions\/package-server\/|packages\/(api-client|media-text|server|sqlite|protocol)\/|scripts\/(build-server|package-backend|package-server-macos|publish-release|test-server|find-ffmpeg|generate-pwa-icons|build-minimal-ffmpeg|install-(macos-)?ffmpeg)\.)/.test(
+        /^(apps\/web\/|apps\/server\/|apps\/server-macos\/|\.github\/actions\/package-server\/|packages\/(api-client|media-text|server|sqlite|protocol)\/|scripts\/(build-server|package-backend|package-server-macos|publish-release|find-ffmpeg|generate-pwa-icons|build-minimal-ffmpeg|install-(macos-)?ffmpeg)\.)/.test(
           file,
         )
       )
@@ -41,6 +41,11 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
         )
       )
         flags.macos = true;
+      if (file.startsWith("packages/media-core/")) {
+        flags.macos = true;
+        flags.server = true;
+        flags.mobile = true;
+      }
       if (file === "scripts/generate-icon.ts" || file.startsWith("build/")) {
         flags.mobile = true;
         flags.macos = true;

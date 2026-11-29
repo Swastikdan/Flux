@@ -10,7 +10,7 @@ use gpui_kit::Entity;
 use crate::catalog::{Item, ItemKind, ItemSource, ServerRef};
 use crate::media::Progress;
 use crate::server_client::{
-    ServerCard, ServerClient, ServerDetail, ServerHome, ServerPlay, ServerSession, ServerWatch,
+    ServerCard, ServerClient, ServerDetail, ServerHome, ServerSession, ServerWatch,
 };
 
 pub const SERVER_MOVIE_LIBRARY: i64 = -100;
@@ -80,18 +80,6 @@ impl ServerState {
             filter: SOURCE_ALL,
             artwork: HashMap::new(),
             inputs: None,
-        }
-    }
-
-    pub fn connected(&self) -> bool {
-        self.client.is_some()
-    }
-
-    pub fn source_label(&self, filter: u8) -> &'static str {
-        match filter {
-            SOURCE_LOCAL => "This Mac",
-            SOURCE_SERVER => "Flux Server",
-            _ => "All",
         }
     }
 }
@@ -234,9 +222,7 @@ pub fn dedupe_cards(cards: Vec<ServerCard>) -> Vec<ServerCard> {
 #[derive(Clone)]
 pub struct RemotePlayback {
     pub client: ServerClient,
-    pub play: ServerPlay,
     pub item_id: i64,
-    pub file_id: i64,
 }
 
 pub fn fetch_catalog(
@@ -358,7 +344,6 @@ mod tests {
         let item = card_to_item("server-1", &card, &HashMap::new());
         assert_eq!(item.title, "Arrival");
         assert_eq!(item.library_id, SERVER_MOVIE_LIBRARY);
-        assert!(item.source.is_server());
         assert_eq!(item.source.server().and_then(|server| server.file_id), Some(11));
         assert_eq!(item.progress.map(|progress| progress.position), Some(30.0));
     }

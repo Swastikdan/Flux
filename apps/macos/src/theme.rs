@@ -111,9 +111,13 @@ pub fn apply_kit_theme(cx: &mut gpui_kit::App) {
         t.button_hover = segment();
         t.button_active = segment();
         t.button_foreground = foreground();
-        t.button_secondary = default();
-        t.button_secondary_hover = segment();
-        t.button_secondary_active = segment();
+        // Flux buttons are Kit `secondary` buttons kept transparent in every
+        // state: `ui::interact` paints their fill behind them so hover and
+        // press ease instead of snapping. See `ui::button::Button::build`.
+        let clear = gpui_kit::hsla(0., 0., 0., 0.);
+        t.button_secondary = clear;
+        t.button_secondary_hover = clear;
+        t.button_secondary_active = clear;
         t.button_secondary_foreground = foreground();
         t.danger = danger();
         t.danger_hover = danger_hover();

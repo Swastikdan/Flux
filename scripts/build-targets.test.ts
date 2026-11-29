@@ -41,8 +41,10 @@ test("Rust macOS app changes release only the Mac app", () => {
     expect(selected([file])).toEqual(["macos"]);
   expect(selected(["build/icon.png"])).toEqual(["macos", "mobile"]);
 });
-test("the legacy Bun server is never released", () => {
-  expect(selected(["legacy/server/src/main.ts"])).toEqual([]);
+test("shared media core releases every app that consumes it", () => {
+  expect(selected(["packages/media-core/src/lib.rs"])).toEqual(["macos", "server", "mobile"]);
+  expect(selected(["packages/media-core/spec/media.json"])).toEqual(["macos", "server", "mobile"]);
+  expect(selected(["packages/media-core/src/index.ts"])).toEqual(["macos", "server", "mobile"]);
 });
 test("manual targets, shared inputs and documentation", () => {
   expect(selected([], "backend")).toEqual(["server"]);

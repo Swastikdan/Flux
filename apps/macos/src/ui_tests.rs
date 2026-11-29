@@ -199,9 +199,20 @@ fn title_grid_mounts_rows_on_scroll_and_opens_the_selected_movie(cx: &mut TestAp
     }
     write.commit().unwrap();
     cx.update(|cx| view.update(cx, |view, cx| {
-        view.screen = Screen::Movies;
+        view.screen = Screen::Library;
         view.sort = crate::personal_ui::Sort::Title;
         view.reload_catalog(cx);
+        cx.notify();
+    }));
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("library-all-m:/Movie 000.mkv").visible());
+    }).unwrap();
+
+    cx.update(|cx| view.update(cx, |view, cx| {
+        view.screen = Screen::Movies;
         cx.notify();
     }));
     cx.run_until_parked();

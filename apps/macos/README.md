@@ -9,10 +9,11 @@ From the repository root, with Rust and Xcode including the Metal toolchain inst
 
 ```sh
 brew install mpv
-cargo run --locked --release --manifest-path apps/macos/Cargo.toml
+bun run dev:mac        # cd apps/macos && cargo run --locked --release
 ```
 
-Append `-- /path/to/video.mkv` to open a file at launch. `FLUX_LIBMPV` overrides
+Append `-- /path/to/video.mkv` to open a file at launch. Run cargo from
+`apps/macos` so it picks up the pinned toolchain in `rust-toolchain.toml`. `FLUX_LIBMPV` overrides
 the libmpv path. Beta uses the existing Rust player's
 data directory at `~/Library/Application Support/Flux Player`. The catalog and
 the app's saved preferences live in `library.sqlite`. Set `FLUX_PLAYER_DATA`
@@ -35,7 +36,7 @@ The server is a separate app: `Flux Server.app` runs the bundled backend and
 web UI from the menu bar. The client never starts or bundles that server.
 
 ```sh
-bun run build:flux:mac
+bun run build:mac
 bun run build:server:mac
 bun run build:mac-apps
 ```
@@ -68,7 +69,7 @@ On Apple Silicon, install native Bun and Rust, Xcode with the Metal toolchain,
 and Homebrew mpv. From the repository root:
 
 ```sh
-bun run build:player:mac
+bun run build:mac:beta
 ```
 
 This writes `Flux Beta.app` and `Flux-Beta-<version>-mac-arm64.dmg` to

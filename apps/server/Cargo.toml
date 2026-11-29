@@ -9,6 +9,7 @@ name = "flux-server"
 path = "src/main.rs"
 
 [dependencies]
+flux-media-core = { path = "../../packages/media-core" }
 anyhow = "1"
 argon2 = "0.5"
 axum = { version = "0.8", features = ["http1", "json", "query", "tokio", "macros"] }

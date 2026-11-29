@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SwipePager } from "@/shared/ui/swipe-pager";
 import type { ProgressSink } from "@/core/client/progress-queue";
 import { useClient } from "@/core/client/client-provider";
+import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { useServerDownloads } from "@/core/server/server-download-provider";
 import { familyAllows } from "@/core/content/audience";
 import { hideTitle } from "@/core/content/hidden-titles";
@@ -155,7 +156,10 @@ export function TitleScreen({
   const remoteNavigation = useRemoteNavigation();
   const insets = useSafeAreaInsets();
   const onlineEnabled =
-    !offlineOnly && preferences.mode !== "local" && (preferences.source === "online" || input.source === "remote");
+    !offlineOnly &&
+    preferences.mode !== "local" &&
+    (input.source === "remote" ||
+      hasOnlineCatalog(preferences.mode, preferences.source));
   const media = useMediaTitle(input, api, onlineEnabled);
   const detail = media.detail;
   const item = detail?.item ?? null;

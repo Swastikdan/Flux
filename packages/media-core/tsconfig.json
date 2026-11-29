@@ -1,0 +1,4 @@
+{
+  "extends": "@flux/tsconfig/bun.json",
+  "include": ["src/**/*.ts", "tests/**/*.ts"]
+}

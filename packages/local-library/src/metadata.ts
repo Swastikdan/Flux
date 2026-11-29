@@ -1,3 +1,4 @@
+import { chooseMatch, entryYear, exactTitle, matchTitle } from "@flux/media-core";
 import { parseLocalName, type LocalRecord } from "./library";
 import type { ItemCard } from "@flux/api-client/types";
 export interface MetadataIO {
@@ -5,7 +6,7 @@ export interface MetadataIO {
   request(path: string): Promise<any>;
   artwork(path: string | null | undefined, size: string): Promise<string | null>;
 }
-export const normalizedTitle = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+export const normalizedTitle = matchTitle;
 export async function fetchMetadata(record: LocalRecord, io: MetadataIO): Promise<Partial<LocalRecord>> {
   const settings = io.settings || { language: "en-US", region: "US", posterSize: "w780" };
   const request = (path: string) => io.request(`${path}${path.includes("?") ? "&" : "?"}language=${encodeURIComponent(settings.language)}&region=${encodeURIComponent(settings.region)}`);
@@ -18,9 +19,13 @@ export async function fetchMetadata(record: LocalRecord, io: MetadataIO): Promis
     const query = new URLSearchParams({ query: title, include_adult: "false" });
     if (parsed.year) query.set(tv ? "first_air_date_year" : "year", String(parsed.year));
     const result = await request(`/search/${kind}?${query}`);
-    const matches = (result.results || []).filter((r: any) => [r.title, r.name, r.original_title, r.original_name].some(t => t && normalizedTitle(t) === normalizedTitle(title)));
-    if (matches.length !== 1) return { metadataAt: Date.now(), metadataVersion: 2, discoveryVersion: 1, card: { ...record.card, matchStatus: "review" } };
-    id = matches[0].id;
+    id = chooseMatch(parsed.year, (result.results || []).map((entry: any) => ({
+      id: Number(entry.id),
+      year: entryYear(entry),
+      exact: exactTitle(title, entry),
+      runtimeAgrees: null,
+    })));
+    if (id == null) return { metadataAt: Date.now(), metadataVersion: 2, discoveryVersion: 1, card: { ...record.card, matchStatus: "review" } };
   }
   const data = await request(`/${kind}/${id}?append_to_response=credits,videos,images,${tv ? "content_ratings" : "release_dates"}&include_image_language=${settings.language.split("-")[0]},en,null`);
   let missing = false;

@@ -1,6 +1,7 @@
 import type { ErrorBoundaryProps } from "expo-router";
 import { Screen, TAB_EDGES } from "@/shared/ui/screen";
 import { useClient } from "@/core/client/client-provider";
+import { hasLocalCatalog } from "@/core/client/watching-mode";
 import { LibraryAttention } from "@/features/catalog/components/library-attention";
 import { LibraryScreen } from "@/features/library/library-screen";
 import { PageState } from "@/shared/ui/page-state";
@@ -14,7 +15,11 @@ export default function LibrariesRoute() {
     <Screen
       edges={TAB_EDGES}
       animated={false}
-      header={preferences.source !== "online" && <LibraryAttention />}
+      header={
+        hasLocalCatalog(preferences.mode, preferences.source) && (
+          <LibraryAttention />
+        )
+      }
     >
       <LibraryScreen {...navigation} />
     </Screen>

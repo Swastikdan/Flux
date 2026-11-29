@@ -1,17 +1,14 @@
 import type { Playability } from "@/core/library/catalog-api";
 import { fetchDetail } from "@/features/remote/lib/tmdb";
+import {
+  DEFAULT_SUBTITLE_LIMIT,
+  parseSubtitleResults,
+  subtitleUrlOk,
+  type SubtitleSearchResult,
+} from "@flux/media-core";
 import { parseVtt } from "./subtitles";
 
-export interface SubtitleResult {
-  id: string;
-  url: string;
-  language: string;
-  name: string;
-}
-
-function subtitleUrl(value: unknown): value is string {
-  return typeof value === "string" && /^https:\/\/subs\d*\.strem\.io\//i.test(value);
-}
+export type SubtitleResult = SubtitleSearchResult;
 
 export async function searchSubtitles(file: Playability, signal: AbortSignal): Promise<SubtitleResult[]> {
   if (!file.tmdbId || !file.mediaType) {
@@ -28,21 +25,11 @@ export async function searchSubtitles(file: Playability, signal: AbortSignal): P
   const id = series ? `${detail.imdbId}:${file.seasonNumber}:${file.episodeNumber}` : detail.imdbId;
   const response = await fetch(`https://opensubtitles-v3.strem.io/subtitles/${series ? "series" : "movie"}/${id}.json`, { signal });
   if (!response.ok) throw new Error("Couldn’t reach OpenSubtitles. Try again.");
-  const data: { subtitles?: unknown } = await response.json();
-  if (!Array.isArray(data.subtitles)) throw new Error("Unexpected response from OpenSubtitles.");
-  const results = new Map<string, SubtitleResult>();
-  for (const entry of data.subtitles) {
-    if (typeof entry?.id !== "string" || !subtitleUrl(entry.url) || typeof entry.lang !== "string") continue;
-    const name = typeof entry.subtitleFileName === "string" && entry.subtitleFileName
-      ? entry.subtitleFileName
-      : `Subtitle ${entry.id}`;
-    results.set(entry.id, { id: entry.id, url: entry.url, language: entry.lang, name });
-  }
-  return [...results.values()];
+  return parseSubtitleResults(await response.json(), { limit: DEFAULT_SUBTITLE_LIMIT });
 }
 
 export async function downloadSubtitle(result: SubtitleResult, signal: AbortSignal) {
-  if (!subtitleUrl(result.url)) throw new Error("Invalid subtitle download link.");
+  if (!subtitleUrlOk(result.url)) throw new Error("Invalid subtitle download link.");
   const response = await fetch(result.url, { signal });
   const maximum = 2 * 1024 * 1024;
   if (!response.ok || Number(response.headers.get("content-length")) > maximum) {

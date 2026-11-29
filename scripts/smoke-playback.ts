@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, open, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, open, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ItemCard, Playability, TitleDetail } from "@flux/api-client/types";
@@ -35,11 +35,9 @@ try {
   // Start with no Flux settings or credentials from the caller or any .env file.
   const output = await open(logPath, "w");
   try {
-    // The Rust server by default (built here when FLUX_SERVER_BIN is unset);
-    // FLUX_LEGACY_SERVER=1 runs the same check against the Bun server in legacy/.
-    const legacy = process.env.FLUX_LEGACY_SERVER === "1";
+    // Built here unless FLUX_SERVER_BIN points at an existing binary.
     let serverBin = process.env.FLUX_SERVER_BIN;
-    if (!legacy && !serverBin) {
+    if (!serverBin) {
       const built = Bun.spawnSync(
         ["cargo", "build", "--release", "--manifest-path", join(root, "apps/server/Cargo.toml")],
         { stdout: "inherit", stderr: "inherit" },
@@ -48,7 +46,7 @@ try {
       serverBin = join(root, "apps/server/target/release/flux-server");
     }
     const server = Bun.spawn(
-      legacy ? [process.execPath, "--no-env-file", "legacy/server/src/main.ts", "--no-ui"] : [serverBin!, "--no-ui"],
+      [serverBin, "--no-ui"],
       {
         cwd: root,
         env: {
@@ -116,6 +114,29 @@ try {
       assert.equal(stream.headers.get("Content-Type"), "video/mp4");
       const expected = await Bun.file(fixture).slice(0, 128).arrayBuffer();
       assert.deepEqual(await stream.arrayBuffer(), expected, "Streamed bytes should match the source.");
+      async function recentScans() {
+        const status = await (await request("/server/status")).json() as {
+          recentScans: Array<{ id: number; status: string }>;
+        };
+        return status.recentScans;
+      }
+
+      const firstScan = await waitFor("the initial scan to finish", async () => {
+        const [scan] = await recentScans();
+        return scan?.status === "done" ? scan : undefined;
+      });
+      await (await request("/progress", { itemId: item.id, position: 1, duration: 2 })).body?.cancel();
+      const modified = new Date(Date.now() - 60_000);
+      await utimes(fixture, modified, modified);
+      await (await request(`/libraries/${library.id}/scan`, {})).body?.cancel();
+      await waitFor("the rescan to finish", async () => {
+        const [scan] = await recentScans();
+        return scan && scan.id > firstScan.id && scan.status === "done" ? scan : undefined;
+      });
+      const rescanned = await (await request(`/items/${item.id}`)).json() as TitleDetail;
+      assert.equal(rescanned.file?.fileId, fileId, "A rescan should preserve the file ID.");
+      assert.equal(rescanned.item.watch?.position, 1, "A rescan should preserve watch progress.");
+      console.log("Rescan preserved the item, file and watch progress.");
       console.log("Playback smoke passed (owner setup, library scan, direct play, byte-range stream).");
     } catch (error) {
       console.error(await Bun.file(logPath).text());

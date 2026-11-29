@@ -1,4 +1,4 @@
-import { normalizeSource, restoredMode } from "./watching-mode";
+import { hasLocalCatalog, normalizeSource, restoredMode } from "./watching-mode";
 import { catalogForMode } from "./mode-catalog";
 import { MergedCatalog } from "@/core/server/merged-catalog";
 import { useServer } from "@/core/server/server-provider";
@@ -52,11 +52,13 @@ export function ClientProvider({ runtime, children, }: React.PropsWithChildren<{
     const [preferences, setPreferences] = useState(defaultPreferences);
     const mergedApi = useMemo(() => serverCatalog ? new MergedCatalog(runtime.api, serverCatalog) : runtime.api, [runtime.api, serverCatalog]);
     const api = useMemo(() => {
-        if (preferences.source === "online") return catalogForMode(runtime.api, "online");
+        // Fully online mode and the Online source hide local titles.
+        if (!hasLocalCatalog(preferences.mode, preferences.source))
+            return catalogForMode(runtime.api, "online");
         if (preferences.source === "server") return serverCatalog ?? catalogForMode(runtime.api, "online");
         if (preferences.source === "device") return runtime.api;
         return mergedApi;
-    }, [mergedApi, preferences.source, runtime.api, serverCatalog]);
+    }, [mergedApi, preferences.mode, preferences.source, runtime.api, serverCatalog]);
     const apiRef = useRef(api);
     useEffect(() => {
         apiRef.current = api;

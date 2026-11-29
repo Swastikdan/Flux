@@ -4,6 +4,8 @@
 ///   apps/*     -> packages/*        only
 ///   packages/* -> packages/*        only, acyclic
 ///   no app imports another app, no package imports an app.
+///   app source and tests import their own src through `@/`, never `../`.
+///   Rust modules reach ancestors through `crate::`, never `super::super`.
 ///
 /// Checks both declared workspace dependencies and source import specifiers,
 /// so a stray relative path is caught as well as a package.json edge.
@@ -74,6 +76,9 @@ function checkSource(scope: "app" | "package", name: string) {
     for (const specifier of importsOf(file)) {
       if (specifier.startsWith(".")) {
         const target = resolve(dirname(file), specifier);
+        if (scope === "app" && specifier.startsWith("../") && target.startsWith(join(dir, "src") + "/")) {
+          violations.push({ file: rel, rule: "use @/ alias", detail: `${specifier} -> @/${relative(join(dir, "src"), target)}` });
+        }
         if (scope === "package" && target.includes(`${join(root, "apps")}/`)) {
           violations.push({ file: rel, rule: "package -> app", detail: specifier });
         }
@@ -97,6 +102,44 @@ function checkSource(scope: "app" | "package", name: string) {
       } else if (target !== name) {
         violations.push({ file: rel, rule: "app -> app", detail: specifier });
       }
+    }
+  }
+}
+
+// App tests import the app's src through `@/` too.
+for (const name of apps) {
+  const dir = join(root, "apps", name);
+  for (const file of sourceFiles(join(dir, "tests"))) {
+    for (const specifier of importsOf(file)) {
+      const target = resolve(dirname(file), specifier);
+      if (specifier.startsWith("../") && target.startsWith(join(dir, "src") + "/")) {
+        violations.push({ file: relative(root, file), rule: "use @/ alias", detail: `${specifier} -> @/${relative(join(dir, "src"), target)}` });
+      }
+    }
+  }
+}
+
+// Rust has no `@/`; `crate::` is its equivalent. `super::` stays for the
+// parent module (siblings and `mod tests`), but climbing two levels does not.
+function rustFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...rustFiles(full));
+    else if (entry.name.endsWith(".rs")) out.push(full);
+  }
+  return out;
+}
+for (const scope of workspaces) {
+  for (const name of readdirSync(join(root, scope))) {
+    for (const file of rustFiles(join(root, scope, name, "src"))) {
+      const lines = readFileSync(file, "utf8").split("\n");
+      lines.forEach((line, index) => {
+        if (/\bsuper::super\b/.test(line) && !line.trimStart().startsWith("//")) {
+          violations.push({ file: `${relative(root, file)}:${index + 1}`, rule: "use crate:: path", detail: line.trim() });
+        }
+      });
     }
   }
 }
@@ -182,7 +225,7 @@ if (json) {
   }
 } else {
   console.log(
-    `Architecture ok: ${apps.length} apps, ${packages.length} packages, one-way dependencies, no app-to-app edges, no package cycles.`,
+    `Architecture ok: ${apps.length} apps, ${packages.length} packages, one-way dependencies, no app-to-app edges, no package cycles, aliased imports.`,
   );
 }
 process.exit(violations.length ? 1 : 0);

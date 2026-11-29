@@ -21,7 +21,7 @@ How Flux's processes, data, auth, and playback fit together. For the HTTP contra
                                                          └────────────────┘
 ```
 
-- The **server** (`apps/server`) is one Rust process (axum + tokio + SQLite) serving the API and the built web UI. Media probing runs `ffprobe`/`ffmpeg` as child processes so HTTP stays responsive. The previous Bun server lives in `legacy/server` until every feature is ported.
+- The **server** (`apps/server`) is one Rust process (axum + tokio + SQLite) serving the API and the built web UI. Media probing runs `ffprobe`/`ffmpeg` as child processes so HTTP stays responsive.
 - The **web UI** (`apps/web`) is a static single-file build embedded into (and served by) the server. In development, Vite serves the web UI and proxies `/api/*` to the server.
 - The **Mac app** (`apps/macos`) is a native Rust app (GPUI + libmpv) that plays local folders directly and can also connect to a Flux server as a client.
 - The **mobile app** (`apps/mobile`) is architecturally separate: its own on-device SQLite library, no network dependency on the server.
@@ -86,4 +86,4 @@ Search runs on SQLite FTS5 with a `LIKE` fallback (`src/search-index.ts`). Match
 
 ## Mobile (separate device library)
 
-`apps/mobile` never talks to the server. Storage Access folders → on-device `flux-library.db` (`packages/local-library` owns indexing/metadata/skip contracts; `src/core/library` adapts them to Expo SQLite) → expo-video playback of original URIs. TMDB artwork/metadata and IntroDB skip markers are cached enrichments that work offline after first fetch. Import paths: `@/` for mobile `src`, workspace package names for shared code — never relative paths into another workspace, never `/api/...` network strings (they're in-process dispatch keys on mobile).
+`apps/mobile` never talks to the server. Storage Access folders → on-device `flux-library.db` (`packages/local-library` owns indexing/metadata/skip contracts; `src/core/library` adapts them to Expo SQLite) → expo-video playback of original URIs. Filename parsing, subtitle result normalization and language labels come from `packages/media-core`, which the Rust server and macOS app consume through the same rules file. TMDB artwork/metadata and IntroDB skip markers are cached enrichments that work offline after first fetch. Import paths: `@/` for mobile `src`, workspace package names for shared code — never relative paths into another workspace, never `/api/...` network strings (they're in-process dispatch keys on mobile).

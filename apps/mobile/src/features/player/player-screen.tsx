@@ -4,6 +4,7 @@ import { usePlayerOrientation, markPlayerHandoff } from "./hooks/use-player-orie
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { useClient } from "@/core/client/client-provider";
+import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { useResource } from "@/core/resources/use-resource";
 import { Button } from "@/shared/ui/button";
 import { Notice } from "@/shared/ui/notice";
@@ -27,7 +28,9 @@ export function PlayerScreen({
   usePlayerOrientation(() => {});
   const router = useRouter();
   const { api, progress, preferences } = useClient();
-  const onlineMode = !offlineOnly && preferences.source === "online";
+  const onlineMode =
+    !offlineOnly &&
+    hasOnlineCatalog(preferences.mode, preferences.source);
   const resource = useResource(async () => {
     const manifest = await api.play(fileId);
     const pending = manifest.itemId

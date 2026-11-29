@@ -5,6 +5,7 @@ import { Modal } from "@heroui/react";
 import { Captions, Check, Download, X } from "lucide-react";
 import { api } from "@/client";
 import type { SubtitleSearchResult } from "@flux/api-client";
+import { mediaLanguageName } from "@flux/media-text";
 
 export function SubtitleSearchModal({
   fileId,
@@ -97,7 +98,7 @@ export function SubtitleSearchModal({
                             {result.name}
                           </span>
                           <span className="mt-0.5 block text-[10.5px] uppercase tracking-[0.08em] text-muted">
-                            {result.language || "Unknown"} · OpenSubtitles
+                            {mediaLanguageName(result.language) ?? result.language ?? "Unknown"} · OpenSubtitles
                           </span>
                         </span>
                         {downloading === result.id ? (
