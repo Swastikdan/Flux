@@ -33,6 +33,25 @@ logger.warn = (message, options) => {
   logWarn(message, options);
 };
 
+// `bun run dev` starts Vite in under a second while `cargo run --release`
+// is still compiling flux-server, so every /api call is refused for a while.
+// Say that once instead of printing a stack per request; the UI keeps
+// retrying and connects as soon as the server is up. Other errors pass through.
+const logError = logger.error.bind(logger);
+let waitingForServer = false;
+logger.error = (message, options) => {
+  if (message.includes("http proxy error") && String(options?.error?.code ?? message).includes("ECONNREFUSED")) {
+    if (!waitingForServer) {
+      waitingForServer = true;
+      logger.info(`▸ Waiting for flux-server on ${apiTarget} (still compiling?) — the page connects once it is up.`, {
+        timestamp: true,
+      });
+    }
+    return;
+  }
+  logError(message, options);
+};
+
 export default defineConfig({
   customLogger: logger,
   plugins: [
@@ -68,6 +87,13 @@ export default defineConfig({
       "^/api/": {
         target: apiTarget,
         changeOrigin: true,
+        // Re-arm the one-line "waiting for flux-server" notice after the
+        // server answers, so a later restart reports it again.
+        configure: (proxy) => {
+          proxy.on("proxyRes", () => {
+            waitingForServer = false;
+          });
+        },
       },
     },
   },

@@ -32,6 +32,18 @@ pub fn hash(value: &str) -> String {
     hex::encode(Sha256::digest(value.as_bytes()))
 }
 
+/// Per-process token for the dev login link (`--dev-admin` only). Printed to
+/// the terminal; `/api/auth/dev-login` is a 404 until this is set.
+static DEV_LOGIN_TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+pub fn enable_dev_login() -> &'static str {
+    DEV_LOGIN_TOKEN.get_or_init(new_token)
+}
+
+pub fn dev_login_token() -> Option<&'static str> {
+    DEV_LOGIN_TOKEN.get().map(String::as_str)
+}
+
 fn new_token() -> String {
     let mut bytes = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut bytes);

@@ -1082,3 +1082,13 @@ html.flux-native-video,
 html.flux-native-video body {
   background: transparent !important;
 }
+
+/* Shared by the inline boot splash (index.html) and ConnectionSplash. */
+@keyframes flux-boot-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}

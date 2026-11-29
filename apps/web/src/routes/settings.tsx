@@ -158,9 +158,9 @@ function SettingsRoute() {
         </aside>
 
         <section key={effectiveTab} className="page-enter min-w-0" aria-label={meta.title}>
-          <header className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+          <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="font-sans text-xl font-bold tracking-[-0.03em] text-foreground sm:text-2xl">
+              <h1 className="font-sans text-xl font-bold tracking-[-0.02em] text-foreground sm:text-[22px]">
                 {meta.title}
               </h1>
             </div>

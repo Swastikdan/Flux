@@ -274,18 +274,35 @@ export function ServerGate({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Same brand mark, wordmark and accent bar as the inline boot splash in
+ * index.html, so the hand-off from boot to "finding the server" is seamless.
+ */
 function ConnectionSplash() {
   return (
     <div className="flex min-h-dvh items-center justify-center px-6">
-      <div className="flex flex-col items-center gap-4 text-center">
-        <img src="/icon.svg" alt="Flux" className="h-12 w-12 animate-pulse" />
-        <div className="flex items-center gap-2 text-sm font-medium text-muted">
-          <span
-            className="h-4 w-4 animate-spin rounded-full border-2 border-separator border-t-accent"
-            aria-hidden="true"
+      <div className="relative flex flex-col items-center gap-5 text-center">
+        <div className="flex items-center gap-3">
+          <img
+            src="/icon.svg"
+            alt=""
+            className="h-[43px] w-10 drop-shadow-[0_6px_18px_rgba(4,133,247,0.35)]"
           />
-          Looking for your Flux server…
+          <span className="text-[30px] font-bold tracking-[-0.02em] text-foreground">
+            Flux
+          </span>
         </div>
+        <div
+          className="relative h-[3px] w-[120px] overflow-hidden rounded-full bg-default"
+          aria-hidden="true"
+        >
+          <span className="absolute inset-y-0 left-0 w-2/5 animate-[flux-boot-slide_1.1s_cubic-bezier(0.65,0,0.35,1)_infinite] rounded-full bg-accent motion-reduce:w-full motion-reduce:animate-none" />
+        </div>
+        {/* Positioned below the centred stack so the mark and bar do not move
+            when the boot splash hands over to this screen. */}
+        <p className="absolute top-full mt-5 whitespace-nowrap text-sm font-medium text-muted">
+          Looking for your Flux server…
+        </p>
       </div>
     </div>
   );
