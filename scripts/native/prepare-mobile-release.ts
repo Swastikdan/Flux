@@ -53,6 +53,10 @@ export async function prepareMobileRelease(options: {
     const response = await request(MOBILE_POLICY_URL, { signal: AbortSignal.timeout(15_000), headers: { "Cache-Control": "no-cache" } });
     if (response.ok) previousPolicy = parseMobileManifest(await response.json());
     else if (response.status !== 404) throw Error("Cannot read the existing mandatory update cutoff.");
+    const releaseVersion = env.FLUX_RELEASE_VERSION;
+    if (releaseVersion && (!isVersion(releaseVersion) || (previousPolicy && compareSemver(releaseVersion, previousPolicy.latestVersion) < 0))) {
+      throw Error("The reserved version would downgrade the published mobile policy.");
+    }
     let previous = packageInfo.version as string;
     if (previousPolicy && compareSemver(previousPolicy.latestVersion, previous) > 0) previous = previousPolicy.latestVersion;
     for (const release of releases) {
@@ -63,9 +67,9 @@ export async function prepareMobileRelease(options: {
       const local = (await readFile(resolve(stateDir, "mobile-version"), "utf8")).trim();
       if (isVersion(local) && compareSemver(local, previous) > 0) previous = local;
     } catch { /* No local release reservation yet. */ }
-    const sha = env.GITHUB_SHA || await releaseCommit();
-    let version = "";
-    for (let attempt = 0; attempt < 10; attempt++) {
+    let version = releaseVersion || "";
+    const sha = version ? "" : env.GITHUB_SHA || await releaseCommit();
+    for (let attempt = 0; !version && attempt < 10; attempt++) {
       for (const tag of await listTagRefs("mobile-build/", reserve)) {
         const reserved = tag.slice("mobile-build/".length);
         if (isVersion(reserved) && compareSemver(reserved, previous) > 0) previous = reserved;
@@ -78,7 +82,7 @@ export async function prepareMobileRelease(options: {
       previous = candidate;
     }
     if (!version) throw Error("Could not reserve a mobile version after 10 concurrent allocations.");
-    let minimumSupportedVersion = updateType === "necessary" ? version : config.minimumSupportedVersion || "1.0.0";
+    let minimumSupportedVersion = updateType === "necessary" ? version : config.minimumSupportedVersion || "0.0.1";
     if (previousPolicy && compareSemver(previousPolicy.minimumSupportedVersion, minimumSupportedVersion) > 0) minimumSupportedVersion = previousPolicy.minimumSupportedVersion;
     if (!isVersion(minimumSupportedVersion) || compareSemver(minimumSupportedVersion, version) > 0) throw Error("Invalid minimum supported mobile version.");
     await writeFile(resolve(stateDir, "mobile-version"), `${version}\n`);

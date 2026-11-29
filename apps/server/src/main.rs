@@ -40,7 +40,10 @@ use axum::Extension;
 
 use serde_json::json;
 
-pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const APP_VERSION: &str = match option_env!("FLUX_RELEASE_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 fn print_cli(args: &[String]) -> bool {
     let version = args.iter().any(|a| a == "--version" || a == "-v");
