@@ -26,7 +26,7 @@ import {
   Captions,
 } from "lucide-react";
 import { queries } from "@/queries";
-import { api, probeBrowserCaps, type TitleDetail } from "@/client";
+import { api, type TitleDetail } from "@/client";
 import { Button, Dropdown, Modal } from "@heroui/react";
 import { TrailerModal } from "@/components/trailer-modal";
 import { FixMatchModal } from "@/components/fix-match-modal";
@@ -42,7 +42,6 @@ import { useItemFlags } from "@/lib/use-item-flags";
 
 // Capabilities do not change during a session; probing once keeps hover
 // prefetches free of layout work.
-const BROWSER_CAPS = typeof document === "undefined" ? "" : JSON.stringify(probeBrowserCaps());
 
 /**
  * Episodes are stored as `S01E01 · Real Name` once TMDB hydration completes.
@@ -205,11 +204,6 @@ function DetailView({
   // The hero describes the title, not whichever episode happens to be next.
   const displayOverview = metadata?.overview || item.overview || activeEpisode?.overview || null;
   const rating = item.rating ?? metadata?.rating ?? null;
-
-  const prefetchPlay = (fileId: number | null | undefined) => {
-    if (!fileId || !BROWSER_CAPS) return;
-    void queryClient.prefetchQuery(queries.play(fileId, BROWSER_CAPS));
-  };
 
   const primaryFileId = (() => {
     if (item.kind === "series" && episodes && episodes.length > 0) {
@@ -383,8 +377,6 @@ function DetailView({
                 <button
                   type="button"
                   onClick={handlePrimaryPlay}
-                  onPointerEnter={() => prefetchPlay(primaryFileId)}
-                  onFocus={() => prefetchPlay(primaryFileId)}
                   disabled={!primaryFileId}
                   className="hero-primary disabled:opacity-60"
                 >
@@ -532,7 +524,7 @@ function DetailView({
         <div className="min-w-0 space-y-8">
           {item.kind === "series" && (
             <section className="rounded-xl border border-border bg-surface overflow-hidden">
-              <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 px-4 py-3.5 sm:px-5">
+              <header className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
                 <h2 className="font-sans text-lg font-bold tracking-[-0.03em] text-foreground">
                   Episodes
                 </h2>
@@ -556,7 +548,7 @@ function DetailView({
               </header>
 
               {filteredEpisodes.length > 0 ? (
-                <div className="divide-y divide-border/50 px-2 py-1 sm:px-3">
+                <div className="px-2 py-1 sm:px-3">
                   {filteredEpisodes.map((ep, idx) => {
                     const epNum = ep.episodeNumber ?? idx + 1;
                     const displayTitle = episodeDisplayTitle(ep.name, epNum);
@@ -581,8 +573,6 @@ function DetailView({
 
                         <button
                           type="button"
-                          onPointerEnter={() => prefetchPlay(targetFileId)}
-                          onFocus={() => prefetchPlay(targetFileId)}
                           onClick={() => {
                             if (!targetFileId) return;
                             navigate({
@@ -682,7 +672,7 @@ function DetailView({
 
           {extraVideos.length > 0 && (
             <section className="rounded-xl border border-border bg-surface overflow-hidden">
-              <header className="border-b border-border/70 px-4 py-3.5 sm:px-5">
+              <header className="px-4 py-3.5 sm:px-5">
                 <h2 className="font-sans text-lg font-bold tracking-[-0.03em] text-foreground">
                   More videos
                 </h2>
@@ -712,7 +702,7 @@ function DetailView({
           <aside className="h-fit space-y-5">
             {cast && cast.length > 0 && (
             <section className="rounded-xl border border-border bg-surface overflow-hidden">
-              <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3.5">
+              <header className="flex items-center justify-between gap-3 px-4 py-3.5">
                 <div className="flex items-center gap-2">
                   <Users size={13} className="text-muted" aria-hidden />
                   <h2 className="text-[12px] font-bold tracking-[-0.01em] text-foreground">Top cast</h2>
@@ -769,7 +759,7 @@ function DetailView({
                 <h2 className="text-[12px] font-bold tracking-[-0.01em] text-foreground">Details</h2>
               </div>
 
-              <dl className="mt-3 divide-y divide-border/55 text-[11.5px]">
+              <dl className="mt-3 text-[11.5px]">
                 {file.width && file.height && (
                   <DetailRow
                     label="Resolution"

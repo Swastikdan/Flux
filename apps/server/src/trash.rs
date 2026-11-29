@@ -7,10 +7,6 @@ use crate::{logger, paths};
 
 pub const MEDIA_DIR: &str = ".flux";
 
-pub fn prepared_dir_beside(source: &Path) -> PathBuf {
-    source.parent().unwrap_or(Path::new("/")).join(MEDIA_DIR).join("optimized")
-}
-
 fn is_prepared_artifact(path: &Path) -> bool {
     let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     if !name.ends_with(".mp4") && !name.ends_with(".part") {
@@ -33,12 +29,6 @@ fn unique(path: PathBuf) -> PathBuf {
     let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let dir = path.parent().map(PathBuf::from).unwrap_or_default();
     (1..10_000).map(|i| dir.join(format!("{stem} ({i}){ext}"))).find(|p| !p.exists()).unwrap_or(path)
-}
-
-/// Where the replacement MP4 goes: same name with `.mp4`, never clobbering.
-pub fn replacement_target(source: &Path) -> PathBuf {
-    let target = source.with_extension("mp4");
-    if target == source { target } else { unique(target) }
 }
 
 fn move_to_local_trash(source: &Path) -> std::io::Result<PathBuf> {

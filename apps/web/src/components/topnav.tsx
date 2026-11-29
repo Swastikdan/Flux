@@ -137,8 +137,8 @@ export function TopNav() {
         "sticky top-0 z-40 select-none px-3 sm:px-5 lg:px-6",
         "transition-[background-color,border-color] duration-300 ease-out",
         overHero
-          ? "border-b border-transparent bg-transparent"
-          : "border-b border-separator bg-background/92 backdrop-blur-xl",
+          ? "bg-transparent"
+          : "bg-background/92 backdrop-blur-xl",
       )}
     >
       <div

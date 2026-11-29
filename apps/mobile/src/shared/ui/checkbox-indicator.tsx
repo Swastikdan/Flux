@@ -1,11 +1,13 @@
 import { View } from "react-native";
 import { cn } from "@/shared/lib/cn";
+import { useColors } from "@/shared/theme";
 import { Check } from "./icons";
 
 export function CheckboxIndicator({ checked, onArtwork = false }: {
   checked: boolean;
   onArtwork?: boolean;
 }) {
+  const colors = useColors();
   return (
     <View
       accessible={false}
@@ -14,7 +16,7 @@ export function CheckboxIndicator({ checked, onArtwork = false }: {
         checked ? "border-accent bg-accent" : onArtwork ? "border-white/85 bg-black/50" : "border-muted",
       )}
     >
-      {checked ? <Check size={14} color="#fff" strokeWidth={2.7} /> : null}
+      {checked ? <Check size={14} color={colors.onBrand} strokeWidth={2.7} /> : null}
     </View>
   );
 }

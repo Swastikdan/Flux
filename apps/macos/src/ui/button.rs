@@ -115,16 +115,17 @@ pub struct Button {
     danger_hover: bool,
     danger_text: bool,
     selected: bool,
+    progress: Option<f32>,
 }
 
 impl Button {
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), label: Some(label.into()), icon: None, variant: Variant::default(), size: Size::default(), danger_hover: false, danger_text: false, selected: false }
+        Self { id: id.into(), label: Some(label.into()), icon: None, variant: Variant::default(), size: Size::default(), danger_hover: false, danger_text: false, selected: false, progress: None }
     }
 
     /// A square (or round, for `Glass`) button with only an icon.
     pub fn icon_only(id: impl Into<SharedString>, name: Icon) -> Self {
-        Self { id: id.into(), label: None, icon: Some(name), variant: Variant::Ghost, size: Size::default(), danger_hover: false, danger_text: false, selected: false }
+        Self { id: id.into(), label: None, icon: Some(name), variant: Variant::Ghost, size: Size::default(), danger_hover: false, danger_text: false, selected: false, progress: None }
     }
 
     pub fn icon(mut self, name: Icon) -> Self {
@@ -173,6 +174,13 @@ impl Button {
     /// Pressed/on state for toggle-like icon buttons.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// A short progress track between the icon and the label, for resume
+    /// actions ("33 min left"). Drawn by [`Button::build_div`] only.
+    pub fn progress(mut self, fraction: f32) -> Self {
+        self.progress = Some(fraction.clamp(0., 1.));
         self
     }
 
@@ -276,7 +284,7 @@ impl Button {
         let icon_size = self.size.icon();
         let icon_color = if self.danger_hover || self.label.is_some() || self.selected || self.variant == Variant::Glass { fg } else { theme::muted() };
         let press = Rc::new(Cell::new(0.));
-        let (gap, text, name, label) = (self.size.gap(), self.size.text(), self.icon, self.label.clone());
+        let (gap, text, name, label, progress) = (self.size.gap(), self.size.text(), self.icon, self.label.clone(), self.progress);
         let base = div()
             .id(ElementId::Name(self.id.clone()))
             .relative()
@@ -297,6 +305,17 @@ impl Button {
                     .items_center()
                     .gap(px(gap * s))
                     .when_some(name, |row, name| row.child(icon(name, icon_size * s, icon_color)))
+                    .when_some(progress, |row, fraction| {
+                        row.child(
+                            div()
+                                .w(px(40. * s))
+                                .h(px(6. * s))
+                                .rounded_full()
+                                .overflow_hidden()
+                                .bg(Hsla { a: fg.a * 0.25, ..fg })
+                                .child(div().h_full().w(px(40. * fraction * s)).rounded_full().bg(fg)),
+                        )
+                    })
                     .when_some(label.clone(), |row, label| {
                         row.child(div().whitespace_nowrap().text_size(px(text * s)).font_weight(FontWeight::SEMIBOLD).child(label))
                     })

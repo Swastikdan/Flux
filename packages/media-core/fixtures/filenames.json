@@ -1,6 +1,12 @@
 {
   "cases": [
     {
+      "name": "episode in a movies library is named after the show, not its season folder",
+      "path": "Cyberpunk- Edgerunners/S01/Cyberpunk- Edgerunners - S01E03 - Smooth Criminal.mkv",
+      "kind": "movies",
+      "expected": { "title": "Cyberpunk- Edgerunners" }
+    },
+    {
       "name": "reported 4k leak",
       "path": "Movie.Name.4K.mkv",
       "kind": "movies",

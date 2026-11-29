@@ -117,7 +117,7 @@ export function OpenSourceScreen() {
       {selected ? (
         <ScrollView
           contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 16 }}
-        >
+         showsVerticalScrollIndicator={false}>
           <View className="overflow-hidden rounded-[18px] bg-surface">
             <SettingsRow
               title="Project website"
@@ -286,6 +286,7 @@ export function OpenSourceScreen() {
               }}
             />
           )}
+          showsVerticalScrollIndicator={false}
         />
       )}
     </View>

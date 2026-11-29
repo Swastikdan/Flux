@@ -54,9 +54,9 @@ pub fn label(text: impl Into<SharedString>) -> Div {
 
 // MARK: Card
 
-/// The surface every settings group sits on.
+/// The surface every settings group sits on: a soft fill, no outline.
 pub fn card() -> Div {
-    div().rounded(px(theme::RADIUS_XL)).bg(theme::surface()).border_1().border_color(theme::border()).overflow_hidden()
+    div().rounded(px(theme::RADIUS_XL)).bg(theme::surface()).overflow_hidden()
 }
 
 /// A 32px rounded square holding an icon; leads card headers and list rows.
@@ -80,7 +80,7 @@ pub fn card_header(lead: Option<Icon>, heading: impl Into<SharedString>, descrip
         .flex()
         .items_center()
         .gap(px(12.))
-        .when_some(lead, |el, name| el.child(icon_tile(name, 32.)))
+        .when_some(lead, |el, name| el.child(icon(name, 16., theme::muted())))
         .child(div().flex_1().min_w_0().flex().flex_col().gap(px(2.)).child(title(heading)).when_some(description, |el, d| el.child(body(d))))
         // The trailing slot never shrinks: long descriptions wrap instead of
         // squeezing the action (the Reset button used to be clipped).
@@ -107,9 +107,14 @@ pub fn row(heading: impl Into<SharedString>, description: Option<SharedString>, 
         .child(div().flex_none().child(control))
 }
 
-/// Wrap rows with card padding and hairlines between them (and above the first).
+/// Wrap rows with card padding; spacing, not hairlines, separates them.
 pub fn rows(items: Vec<AnyElement>) -> Vec<AnyElement> {
-    items.into_iter().map(|item| div().px(px(PAD)).py(px(12.)).border_t_1().border_color(theme::separator()).child(item).into_any_element()).collect()
+    let last = items.len().saturating_sub(1);
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| div().px(px(PAD)).pt(px(6.)).pb(px(if index == last { 16. } else { 6. })).child(item).into_any_element())
+        .collect()
 }
 
 // MARK: Badge

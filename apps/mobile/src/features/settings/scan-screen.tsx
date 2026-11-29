@@ -27,7 +27,7 @@ export function ScanScreen() {
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setActiveFolder(null); }
   }
-  return <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 20, gap: 16 }}>
+  return <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 20, gap: 16 }} showsVerticalScrollIndicator={false}>
     <PageHeader title="Scan library" className="px-0" />
     <View className="rounded-[18px] overflow-hidden bg-surface">
       {roots.map(root => <SettingsRow key={root.uri} title={root.name} subtitle={root.kind === "tv" ? "TV shows" : root.kind === "auto" ? "Movies & shows" : "Movies"}>

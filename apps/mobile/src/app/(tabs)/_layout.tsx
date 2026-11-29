@@ -1,7 +1,7 @@
 import { OnboardingScreen } from "@/features/onboarding/onboarding-screen";
 import { Tabs } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useClient } from "@/core/client/client-provider";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
@@ -35,8 +35,8 @@ function TabIcon({ icon: Icon, focused, filled }: {
 }) {
   const colors = useColors();
   return <Icon
-    size={29}
-    color={focused ? colors.ink : colors.quiet}
+    size={24}
+    color={colors.ink}
     strokeWidth={focused ? 2.2 : 1.8}
     fill={filled ? colors.ink : "none"}
   />;
@@ -49,13 +49,13 @@ function MobileTabBar({
   attention: number;
 }) {
   const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, 10);
+  const bottomPadding = Math.max(insets.bottom, 8);
   return (
     <View
       className="flex-row bg-background items-center justify-around pt-1 px-3"
       style={{
         paddingBottom: bottomPadding,
-        height: 64 + bottomPadding,
+        height: 68 + bottomPadding,
       }}
     >
       {state.routes.map((route, index) => {
@@ -79,22 +79,33 @@ function MobileTabBar({
           <Pressable
             key={route.key}
             onPress={onPress}
-            className="flex-1 min-h-[56px] items-center justify-center active:opacity-70"
+            className="flex-1 min-h-[56px] items-center justify-center gap-1 active:opacity-70"
             accessibilityRole="tab"
             accessibilityState={{ selected: isFocused }}
             accessibilityLabel={tab.title}
             testID={`tab-${tab.name === "index" ? "home" : tab.name}`}
           >
-            <View className="w-12 h-12 items-center justify-center">
+            <View
+              className="h-8 w-16 items-center justify-center"
+              style={{ opacity: isFocused ? 1 : 0.6 }}
+            >
               <TabIcon
                 icon={tab.icon}
                 focused={isFocused}
                 filled={isFocused && tab.name === "index"}
               />
               {tab.name === "settings" && attention > 0 && (
-                <View className="absolute bottom-0 w-[5px] h-[5px] rounded-[3px] bg-warning" />
+                <View className="absolute right-4 top-0.5 h-[7px] w-[7px] rounded-full bg-warning" />
               )}
             </View>
+            <Text
+              numberOfLines={1}
+              className={isFocused
+                ? "font-archivo-medium text-[11px] text-foreground"
+                : "font-archivo-regular text-[11px] text-muted"}
+            >
+              {tab.title}
+            </Text>
           </Pressable>
         );
       })}

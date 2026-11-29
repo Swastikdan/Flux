@@ -298,7 +298,7 @@ export function LibraryFolderForm({
 
 
               <div className="overflow-hidden rounded-xl border border-border bg-surface">
-                <div className="space-y-2 border-b border-border p-2.5">
+                <div className="space-y-2 p-2.5">
                   <div className="flex items-center gap-2">
                     {browse.data?.parent && (
                       <button
@@ -590,7 +590,7 @@ function StepRail({
   onStep: (step: 1 | 2) => void;
 }) {
   return (
-    <div className="flex items-center gap-2 border-b border-border bg-surface-secondary/30 px-4 py-3 sm:px-7">
+    <div className="flex items-center gap-2 bg-surface-secondary/30 px-4 py-3 sm:px-7">
       <button
         type="button"
         onClick={() => onStep(1)}

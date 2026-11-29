@@ -39,6 +39,14 @@ fn tmdb_error(e: anyhow::Error) -> Response {
     api_error(&message, 502)
 }
 
+/// The folder that names a title: the show folder above a season folder.
+fn title_folder(key: &str) -> String {
+    key.rsplit('/')
+        .find(|segment| !segment.is_empty() && parse::season_number_from_folder(segment).is_none())
+        .map(String::from)
+        .unwrap_or_else(|| basename(key))
+}
+
 fn basename(p: &str) -> String {
     std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.to_string())
 }
@@ -117,7 +125,7 @@ async fn review(ctx: Ctx, Query(q): Query<ReviewQuery>) -> Response {
         let sample = row.str("sample_path");
         let folder = row.str("folder_key");
         let original_name = match (&folder, &sample) {
-            (Some(f), _) if !f.starts_with('/') => Some(basename(f)),
+            (Some(f), _) if !f.starts_with('/') => Some(title_folder(f)),
             (_, Some(s)) => Some(basename(s)),
             (Some(f), None) => Some(basename(f)),
             _ => None,

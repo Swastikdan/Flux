@@ -90,6 +90,7 @@ export function LibraryRecoveryScreen() {
           </View>
           <Button label="Reconnect" disabled={busy} onPress={() => void run(item.pick)} />
         </View>}
+        showsVerticalScrollIndicator={false}
       />
     </Screen>
   );

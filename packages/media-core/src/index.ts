@@ -339,7 +339,8 @@ export function parseMediaName(path: string, kind: LibraryKind, rootName?: strin
       titleFromFolder = false;
     }
   } else {
-    const folder = [...folders].reverse().find((entry) => !isExtraFolder(entry));
+    // A season folder ("S01") never names a title; look past it to the show.
+    const folder = [...folders].reverse().find((entry) => !isExtraFolder(entry) && seasonNumberFromFolder(entry) == null);
     const usableFolder = folder && !(isCategoryFolder(folder) && fileStem.length > 0) ? folder : undefined;
     // A movie library can still contain an episode-style file; keep its title
     // prefix instead of leaking "S01E01" into the card name.

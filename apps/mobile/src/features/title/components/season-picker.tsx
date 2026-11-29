@@ -63,7 +63,7 @@ export function SeasonPicker({
             <Menu.Overlay />
             <Menu.Content presentation="popover" align="start" offset={6} width={244}
               className="border border-border bg-surface-secondary">
-              <ScrollView style={{ maxHeight: 300 }}>
+              <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
                 {seasons.map((season) => {
                   const selected = season.number === active.number;
                   return (
@@ -90,7 +90,7 @@ export function SeasonPicker({
             <Menu.Trigger
               accessibilityLabel={`Sort episodes, ${sort === "oldest" ? "oldest first" : "newest first"}`}
               hitSlop={8}
-              className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface"
+              className="h-11 w-11 items-center justify-center rounded-full bg-surface-secondary"
             >
               <ArrowUpDown size={19} color={colors.ink} />
             </Menu.Trigger>
@@ -119,7 +119,7 @@ export function SeasonPicker({
             accessibilityLabel="Season actions"
             isDisabled={busy}
             hitSlop={8}
-            className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface"
+            className="h-11 w-11 items-center justify-center rounded-full bg-surface-secondary"
           >
             <MoreHorizontal size={22} color={colors.ink} />
           </Menu.Trigger>

@@ -72,7 +72,7 @@ function IconAction({
       accessibilityLabel={label}
       onPress={onPress}
       className={cn(
-        "h-9 w-9 items-center justify-center rounded-full border border-border bg-surface active:opacity-70",
+        "h-9 w-9 items-center justify-center rounded-full bg-surface-secondary active:opacity-70",
         danger && "border-danger/30 bg-danger/10",
       )}
     >

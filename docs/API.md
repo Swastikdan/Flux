@@ -99,15 +99,14 @@ not stored by the browser client.
 
 `PUT /api/settings` (loopback only) accepts the playback-preparation fields:
 
-- `optimizeStorage`: `"data"` (default) or `"media"` for `.flux/optimized`
-  beside each original.
-- `replaceOriginal`: replace the source with the verified MP4 after a
-  successful preparation (default `false`).
-- `moveOriginalsToTrash`: send removed originals to the system Trash instead of
-  deleting permanently (default `true`).
+- `optimizeMaxCacheGb`: prepared-copy cache target in GiB (default `10`).
+- `moveOriginalsToTrash`: use Trash when an administrator removes a title
+  (default `true`).
 
-See [playback preparation](PLAYBACK_PREPARATION.md) for the storage and
-recovery behavior.
+Compatibility fields `autoOptimize`, `optimizeStorage`, and `replaceOriginal`
+are read-only. The legacy `POST /api/optimize/run` reports zero queued jobs.
+
+See [playback preparation](PLAYBACK_PREPARATION.md) for the cache and conversion behavior.
 
 ## Native playback behavior
 

@@ -45,7 +45,7 @@ export function AppDialogProvider({ children }: PropsWithChildren) {
                 <X size={22} color={colors.ink} />
               </Pressable>
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingTop: 12 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingTop: 12 }} showsVerticalScrollIndicator={false}>
               <Text className="mb-2 text-[14px] leading-[21px] font-archivo-regular text-muted">{dialog?.message}</Text>
               {dialog?.actions.map((action, index) => (
                 <Pressable key={`${index}-${action.text}`} accessibilityRole="button"

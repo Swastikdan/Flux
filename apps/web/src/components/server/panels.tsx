@@ -21,7 +21,6 @@ import {
   Copy,
   Check,
   ChevronDown,
-  ChevronUp,
   Server,
   FileText,
   X,
@@ -35,6 +34,7 @@ import { api, type LibraryItem, type ReviewEntry } from "@/client";
 import { getApiBase, getConfiguredServerBase, hasServerOverride, serverCandidateKind } from "@/server-config";
 import { queries } from "@/queries";
 import { Button, Input, ListBox, Modal, ProgressBar, SearchField, Select, Switch } from "@heroui/react";
+import { PasswordInput } from "@/components/password-input";
 import { cx } from "@/lib/cx";
 import { cleanSearchTitle, extractYear } from "@/components/fix-match-modal";
 import { PageLoader } from "@/components/page-loader";
@@ -103,10 +103,10 @@ export function LibrariesPanel() {
         {isLoading && !data && <PageLoader className="min-h-[18vh]" />}
 
         {data && data.length > 0 && (
-          <ul className="divide-y divide-border/50 border-t border-border/70">
+          <ul>
             {data.map((lib) => (
               <li key={lib.id} className="group flex flex-wrap items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface-secondary/35 sm:flex-nowrap sm:px-5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-surface-secondary text-foreground">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-foreground">
                   <LibraryIcon size={15} aria-hidden />
                 </span>
 
@@ -117,7 +117,7 @@ export function LibrariesPanel() {
                       <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-muted">
                         <RotateCw size={10} className="animate-spin" /> Scanning
                       </span>
-                    )}
+            )}
                   </div>
                   <p className="mt-0.5 truncate font-mono text-[9.5px] text-muted/80" title={lib.paths.join(", ")}>
                     {lib.paths.join("  ·  ")}
@@ -148,17 +148,17 @@ export function LibrariesPanel() {
         )}
 
         {data?.length === 0 && (
-          <div className="flex flex-col items-start gap-2 border-t border-border/70 px-5 py-7">
+          <div className="flex flex-col items-start gap-2 px-5 py-7">
             <Folder size={20} className="text-muted" />
             <p className="text-[13px] font-semibold text-foreground">No libraries yet</p>
-            <Link to="/add-library" className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-secondary px-2.5 py-1.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary">
+            <Link to="/add-library" className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 py-1.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary">
               <Folder size={12} /> Add your first library
             </Link>
           </div>
         )}
 
         {remove.isError && (
-          <p role="alert" className={`border-t border-border/70 px-5 py-3 text-[11px] ${ERROR_TEXT}`}>{remove.error.message}</p>
+          <p role="alert" className={`px-5 py-3 text-[11px] ${ERROR_TEXT}`}>{remove.error.message}</p>
         )}
       </SettingsSection>
 
@@ -241,7 +241,7 @@ export function MatchesPanel() {
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-surface p-1" role="group" aria-label="Match filter">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-surface p-1" role="group" aria-label="Match filter">
           {REVIEW_FILTERS.map((f) => (
             <Button
               key={f.key}
@@ -253,7 +253,7 @@ export function MatchesPanel() {
                 filter === f.key
                   ? "bg-foreground text-background"
                   : "text-muted hover:text-foreground hover:bg-surface-tertiary/50",
-              )}
+      )}
             >
               <span>{f.label}</span>
               {counts && (
@@ -263,7 +263,7 @@ export function MatchesPanel() {
                 )}>
                   {f.key === "attention" ? counts.attention : f.key === "matched" ? counts.matched : counts.all}
                 </span>
-              )}
+      )}
             </Button>
           ))}
         </div>
@@ -293,7 +293,7 @@ export function MatchesPanel() {
         <p className={`text-sm ${ERROR_TEXT}`}>Could not load matches. Administrative tools work only on the machine running Flux.</p>
       )}
       {!isLoading && !isError && items.length === 0 && (
-        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-muted">
+        <p className="rounded-xl bg-surface px-4 py-3 text-sm text-muted">
           {debounced
             ? `No titles match “${debounced}”.`
             : filter === "attention"
@@ -304,7 +304,7 @@ export function MatchesPanel() {
 
       <div className={cx("space-y-3 transition-opacity duration-150", isFetching && "opacity-70")}>
         {items.map((entry) => (
-          <div key={entry.id} className="flex items-center gap-4 rounded-xl border border-border bg-surface px-4 py-3">
+          <div key={entry.id} className="flex items-center gap-4 rounded-xl bg-surface px-4 py-3">
             <div className="h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
               {entry.poster ? (
                 <img src={entry.poster} alt="" className="h-full w-full object-cover" loading="lazy" />
@@ -312,7 +312,7 @@ export function MatchesPanel() {
                 <div className="flex h-full w-full items-center justify-center text-muted">
                   <Film size={16} aria-hidden />
                 </div>
-              )}
+      )}
             </div>
 
             <div className="min-w-0 flex-1">
@@ -330,7 +330,7 @@ export function MatchesPanel() {
                   {entry.score != null ? ` · ${Math.round(entry.score * 100)}% confidence` : ""}
                   {entry.tmdbId ? ` · TMDB ${entry.tmdbId}` : ""}
                 </p>
-              )}
+      )}
             </div>
 
             <Button variant="secondary" onPress={() => setOpen(entry)} className="shrink-0">
@@ -346,9 +346,6 @@ export function MatchesPanel() {
             <Modal.Dialog className="w-[min(94vw,640px)]">
               <Modal.Header>
                 <Modal.Heading>Match {open?.name}</Modal.Heading>
-                <p className="mt-1 text-sm text-muted">
-                  Pick the correct title, or search for a better one. Applying a match locks it; rescans never overwrite manual matches.
-                </p>
               </Modal.Header>
               <Modal.Body>
                 {open && <FixMatch entry={open} onDone={() => setOpen(null)} />}
@@ -374,6 +371,12 @@ function MatchBadge({ status }: { status: string }) {
     </span>
   );
 }
+
+const MATCH_ROW =
+  "group flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-surface-secondary focus-visible:bg-surface-secondary focus-visible:outline-none disabled:opacity-50";
+
+/** "Show - S01E03.mkv" style names: an episode, whatever library it sits in. */
+const EPISODE_FILE = /\bS\d{1,2}[ ._-]?E\d{1,3}\b/i;
 
 function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void }) {
   const queryClient = useQueryClient();
@@ -413,7 +416,7 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
 
   return (
     <div className="mt-4 space-y-4">
-      <div className="space-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted">
+      <div className="space-y-1 rounded-xl bg-surface-secondary px-3 py-2.5 text-xs text-muted">
         {entry.originalName && entry.originalName !== entry.fileName && (
           <p className="truncate" title={entry.originalName}>
             Library entry: <span className="text-foreground">{entry.originalName}</span>
@@ -422,6 +425,11 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
         {entry.fileName && (
           <p className="truncate" title={entry.fileName}>
             File: <span className="text-foreground">{entry.fileName}</span>
+          </p>
+        )}
+        {type === "movie" && entry.fileName && EPISODE_FILE.test(entry.fileName) && (
+          <p className="text-warning-soft-foreground">
+            This looks like a TV episode. Move its folder to a TV library, then rescan.
           </p>
         )}
         {entry.matchStatus === "matched" && (
@@ -483,22 +491,29 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
       )}
 
       {search.data && (
-        <div className="space-y-1">
+        <div className="-mx-2 space-y-0.5">
           {search.data.results.map((r) => (
-            <Button
+            <button
               key={r.tmdbId}
               type="button"
-              onPress={() => apply.mutate({ tmdbId: r.tmdbId })}
-              isDisabled={apply.isPending}
-              className="flex h-auto w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-surface-tertiary md:h-auto"
+              onClick={() => apply.mutate({ tmdbId: r.tmdbId })}
+              disabled={apply.isPending}
+              className={MATCH_ROW}
             >
-              {r.poster && <img src={r.poster} alt="" className="h-14 w-10 rounded-lg object-cover" loading="lazy" />}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">{r.title}</span>
-                <span className="block text-[13px] text-muted">{r.year} · {r.overview?.slice(0, 90) ?? ""}</span>
+              <span className="h-[60px] w-10 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
+                {r.poster && <img src={r.poster} alt="" className="h-full w-full object-cover" loading="lazy" />}
               </span>
-              <span className="shrink-0 text-xs font-semibold text-muted">Use this</span>
-            </Button>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-foreground">
+                  {r.title}
+                  {r.year ? <span className="ml-1.5 font-normal text-muted">{r.year}</span> : null}
+                </span>
+                {r.overview && <span className="mt-0.5 line-clamp-2 text-xs text-muted">{r.overview}</span>}
+              </span>
+              <span className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                Use
+              </span>
+            </button>
           ))}
           {search.data.results.length === 0 && (
             <p className="text-sm text-muted">TMDB has nothing for that search.</p>
@@ -509,21 +524,24 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
       {!search.data && !search.isPending && entry.candidates.length > 0 && (
         <div>
           <p className="text-xs font-semibold text-muted">Auto candidates</p>
-          <div className="mt-2 space-y-1">
+          <div className="-mx-2 mt-2 space-y-0.5">
             {entry.candidates.map((c) => (
-              <Button
+              <button
                 key={c.tmdbId}
                 type="button"
-                onPress={() => apply.mutate({ tmdbId: c.tmdbId })}
-                isDisabled={apply.isPending}
-                className="flex h-auto w-full items-center justify-between gap-3 rounded-xl p-2 text-left transition-colors hover:bg-surface-tertiary md:h-auto"
+                onClick={() => apply.mutate({ tmdbId: c.tmdbId })}
+                disabled={apply.isPending}
+                className={MATCH_ROW}
               >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm">{c.title} {c.year ? `(${c.year})` : ""}</span>
-                  <span className="block text-[13px] text-muted" title={c.reason}>{c.reason}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-foreground">
+                    {c.title}
+                    {c.year ? <span className="ml-1.5 font-normal text-muted">{c.year}</span> : null}
+                  </span>
+                  <span className="block truncate text-xs text-muted" title={c.reason}>{c.reason}</span>
                 </span>
-                <span className="shrink-0 text-[13px] tabular-nums text-muted">{Math.round(c.score * 100)}%</span>
-              </Button>
+                <span className="shrink-0 text-xs tabular-nums text-muted">{Math.round(c.score * 100)}%</span>
+              </button>
             ))}
           </div>
         </div>
@@ -536,7 +554,10 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
 
 // --- settings ----------------------------------------------------------------
 
-export function ServerPreferencesPanel() {
+/** One page of server settings, each its own entry in the settings sidebar. */
+export type ServerSection = "general" | "metadata" | "network" | "offline" | "maintenance";
+
+export function ServerPreferencesPanel({ section }: { section: ServerSection }) {
   const { data, isError, isLoading } = useQuery(queries.settings());
   const status = useQuery({
     ...queries.serverStatus(),
@@ -630,7 +651,7 @@ export function ServerPreferencesPanel() {
 
   if (isError || !data) {
     return (
-      <div className="rounded-2xl border border-border bg-surface p-6 text-center text-sm text-muted">
+      <div className="rounded-2xl bg-surface p-6 text-center text-sm text-muted">
         Settings are only accessible when connecting from the machine running Flux.
       </div>
     );
@@ -644,21 +665,18 @@ export function ServerPreferencesPanel() {
       ? "remote"
       : "saved";
   return (
-    <div className="space-y-3">
-      <SystemUsage />
-      <ActiveSessionsPanel />
-      <TrickplayPanel />
-      <ServerUpdates version={status.data?.version} />
-      <details open name="admin-settings" className="group overflow-hidden rounded-xl border border-border/70 bg-surface">
-        <summary className="flex list-none cursor-pointer items-center justify-between gap-4 px-4 py-4 focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden sm:px-5">
-          <span>
-            <span className="block text-sm font-semibold text-foreground">Metadata & episode markers</span>
-            <span className="mt-1 block text-xs text-muted">TMDB matching, artwork, language, and skip markers</span>
-          </span>
-          <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="space-y-4 border-t border-border p-4 sm:p-5">
-      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-4">
+    <div className="space-y-12">
+      {section === "general" && (
+        <>
+          <SystemUsage />
+          <ActiveSessionsPanel />
+          <TrickplayPanel />
+          <ServerUpdates version={status.data?.version} />
+        </>
+      )}
+      {section === "metadata" && (
+        <div className="space-y-12">
+      <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
@@ -758,7 +776,7 @@ export function ServerPreferencesPanel() {
           Flux downloads the original artwork from TMDB and keeps it on this machine, then renders the exact size each screen needs. A small preview appears first while the full-resolution image loads, so posters and backdrops stay sharp on large and high-DPI displays without a blank card.
         </p>
 
-        <div className="flex flex-col gap-2 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 pt-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="max-w-xl text-xs leading-relaxed text-muted">
             Clear TMDB responses if you need fresh data. This keeps your library and downloaded artwork.
           </p>
@@ -774,7 +792,7 @@ export function ServerPreferencesPanel() {
         </div>
         {cacheMessage && <p className="text-xs font-medium text-muted">{cacheMessage}</p>}
 
-        <div className="flex flex-col gap-2 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 pt-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="max-w-xl text-xs leading-relaxed text-muted">
             Age ratings power parental controls. Backfill titles that were matched before regional
             certifications were stored.
@@ -809,12 +827,12 @@ export function ServerPreferencesPanel() {
           }}
           className="flex flex-col sm:flex-row gap-2 pt-1"
         >
-          <Input
-            type="password"
+          <PasswordInput
             value={token}
             onChange={(e) => setToken(e.target.value)}
             placeholder={s.hasTmdbToken ? "Replace TMDB token…" : "Paste TMDB Read-Access Token…"}
-            className="min-w-0 flex-1"
+            fullWidth
+            wrapperClassName="min-w-0 flex-1"
           />
           <Button
             variant="secondary"
@@ -841,7 +859,7 @@ export function ServerPreferencesPanel() {
         )}
       </div>
 
-      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-3">
+      <div className="space-y-3">
         <div>
           <h2 className="font-display text-base font-bold text-foreground">Intro, recap &amp; credits</h2>
           <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
@@ -879,19 +897,11 @@ export function ServerPreferencesPanel() {
       </div>
 
         </div>
-      </details>
+            )}
 
-      {!s.localOnly && (
-      <details name="admin-settings" className="group overflow-hidden rounded-xl border border-border/70 bg-surface">
-        <summary className="flex list-none cursor-pointer items-center justify-between gap-4 px-4 py-4 focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden sm:px-5">
-          <span>
-            <span className="block text-sm font-semibold text-foreground">Network & security</span>
-            <span className="mt-1 block text-xs text-muted">Local network access, paired devices, and server connection</span>
-          </span>
-          <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="space-y-4 border-t border-border p-4 sm:p-5">
-      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-4">
+      {!s.localOnly && section === "network" && (
+        <div className="space-y-12">
+      <div className="space-y-4">
         <div>
           <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
             <Server size={17} className="text-muted" />
@@ -903,7 +913,7 @@ export function ServerPreferencesPanel() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-xl border border-border/60 bg-surface-secondary/60 p-3.5 space-y-1.5">
+          <div className="rounded-xl bg-surface-secondary/60 p-3.5 space-y-1.5">
             <span className="text-xs font-semibold text-muted tracking-[0.01em] block">
               LAN Access (Bind Address)
             </span>
@@ -936,7 +946,7 @@ export function ServerPreferencesPanel() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-border/60 bg-surface-secondary/60 p-3.5 space-y-1.5">
+          <div className="rounded-xl bg-surface-secondary/60 p-3.5 space-y-1.5">
             <span className="text-xs font-semibold text-muted tracking-[0.01em] block">
               Logging Verbosity
             </span>
@@ -974,13 +984,13 @@ export function ServerPreferencesPanel() {
         {/* Live binding: LAN addresses plus a restart hint when settings and
             the running listener disagree. */}
         {status.data?.restartRequired ? (
-          <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs font-medium text-warning-soft-foreground">
+          <p className="rounded-xl bg-warning/10 p-3 text-xs font-medium text-warning-soft-foreground">
             Restart Flux to apply the new bind address. It is still listening on{" "}
             <span className="font-mono">{status.data.bind}:{status.data.port}</span>.
           </p>
         ) : status.data?.bind === "0.0.0.0" ? (
           status.data.lanUrls?.length ? (
-            <div className="rounded-xl border border-border/60 bg-surface-secondary/60 p-3.5 space-y-2">
+            <div className="rounded-xl bg-surface-secondary/60 p-3.5 space-y-2">
               <span className="block text-xs font-semibold text-muted tracking-[0.01em]">
                 Remote server address for this network
               </span>
@@ -998,7 +1008,7 @@ export function ServerPreferencesPanel() {
                     <Button
                       type="button"
                       onPress={() => copyLanUrl(url)}
-                      className="inline-flex h-auto shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-[background-color,color,transform] duration-150 hover:bg-surface-tertiary active:scale-95 md:h-auto [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5"
+                      className="inline-flex h-auto shrink-0 items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-[background-color,color,transform] duration-150 hover:bg-surface-tertiary active:scale-95 md:h-auto [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5"
                     >
                       {copiedUrl === url ? <Check size={13} className="text-success-soft-foreground" /> : <Copy size={13} />}
                       <span>{copiedUrl === url ? "Copied" : "Copy"}</span>
@@ -1022,7 +1032,7 @@ export function ServerPreferencesPanel() {
           </p>
         )}
 
-        <div className="rounded-xl border border-border/60 bg-surface-secondary/60 p-3.5 space-y-2">
+        <div className="rounded-xl bg-surface-secondary/60 p-3.5 space-y-2">
           <div>
             <span className="block text-xs font-semibold text-muted tracking-[0.01em]">
               Recent playback issues
@@ -1056,7 +1066,7 @@ export function ServerPreferencesPanel() {
       </div>
 
 
-      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-4">
+      <div className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
@@ -1074,7 +1084,7 @@ export function ServerPreferencesPanel() {
           </div>
           <Link
             to="/connect"
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-border bg-surface-secondary px-3 text-xs font-semibold text-foreground transition-[background-color,border-color,color,transform] duration-150 ease-out hover:bg-surface-tertiary active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-full bg-surface-secondary px-3 text-xs font-semibold text-foreground transition-[background-color,border-color,color,transform] duration-150 ease-out hover:bg-surface-tertiary active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
           >
             Change server…
           </Link>
@@ -1087,55 +1097,23 @@ export function ServerPreferencesPanel() {
       </div>
 
         </div>
-      </details>
       )}
 
-      {!s.directPlayOnly && (
-        <details name="admin-settings" className="group overflow-hidden rounded-xl border border-border/70 bg-surface">
-          <summary className="flex list-none cursor-pointer items-center justify-between gap-4 px-4 py-4 focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden sm:px-5">
-            <span>
-              <span className="block text-sm font-semibold text-foreground">Playback preparation</span>
-              <span className="mt-1 block text-xs text-muted">Prepared copies, cache limits, and encoding health</span>
-            </span>
-            <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="space-y-4 border-t border-border p-4 sm:p-5">
-            <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6">
-              <h2 className="font-display text-base font-bold text-foreground">Preparation cache</h2>
-              <p className="mb-4 mt-1 max-w-3xl text-xs leading-relaxed text-muted">
-                Files that cannot play directly are prepared in the background.
-                Prepared copies start instantly and stay in a cache unless you
-                opt into replacing the original below.
-              </p>
-              <OptimizerSettings />
-            </div>
-          </div>
-        </details>
-      )}
-
-      <details name="admin-settings" className="group overflow-hidden rounded-xl border border-border/70 bg-surface">
-        <summary className="flex list-none cursor-pointer items-center justify-between gap-4 px-4 py-4 focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden sm:px-5">
-          <span>
-            <span className="block text-sm font-semibold text-foreground">Offline library</span>
-            <span className="mt-1 block text-xs text-muted">Cache the catalog and its images on this device</span>
-          </span>
-          <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="space-y-4 border-t border-border p-4 sm:p-5">
+      {section === "offline" && (
+        <div className="space-y-12">
           <OfflineLibrarySettings />
         </div>
-      </details>
+            )}
 
-      <details name="admin-settings" className="group overflow-hidden rounded-xl border border-danger/25 bg-surface">
-        <summary className="flex list-none cursor-pointer items-center justify-between gap-4 px-4 py-4 focus-visible:outline-2 focus-visible:outline-danger-soft-foreground focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden sm:px-5">
-          <span>
-            <span className="block text-sm font-semibold text-foreground">Maintenance & diagnostics</span>
-            <span className="mt-1 block text-xs text-muted">Reset local data and review server crashes</span>
-          </span>
-          <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="space-y-4 border-t border-border p-4 sm:p-5">
-      <section className="rounded-2xl border border-danger/25 bg-surface p-5 sm:p-6">
+      {section === "maintenance" && (
+        <div className="space-y-12">
+      {!s.directPlayOnly && (
+        <section className="space-y-4">
+          <h2 className="font-display text-base font-bold text-foreground">Playback cache</h2>
+          <OptimizerSettings />
+        </section>
+      )}
+      <section>
         <h2 className="font-display text-base font-bold text-foreground">Reset local Flux data</h2>
         <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
           Clears the local catalog, watch progress, match history, scan history, TMDB cache, and downloaded artwork and playback caches. Your configured libraries and folders, video files, and Flux preferences are kept. Rescan to rebuild the catalog.
@@ -1195,7 +1173,7 @@ export function ServerPreferencesPanel() {
 
       <DiagnosticsLogs />
         </div>
-      </details>
+            )}
     </div>
   );
 }
@@ -1243,7 +1221,7 @@ function NumberSetting({
   };
 
   return (
-    <label className="block rounded-xl border border-border/60 bg-surface-secondary/60 p-3.5 space-y-1.5">
+    <label className="block rounded-xl bg-surface-secondary/60 p-3.5 space-y-1.5">
       <span className="block text-xs font-semibold text-muted">{label}</span>
       <span className="block text-xs leading-relaxed text-muted">{hint}</span>
       <span className="flex items-center gap-2 pt-1">
@@ -1332,7 +1310,7 @@ function OfflineLibrarySettings() {
   const budgetMb = measured ? Math.round(measured.budgetBytes / (1024 * 1024)) : s.prefetchMaxCacheMb;
 
   return (
-    <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-4">
+    <div className="space-y-4">
       <div>
         <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
           <Download size={17} className="text-muted" />
@@ -1367,7 +1345,7 @@ function OfflineLibrarySettings() {
 
       {save.isError && <p role="alert" className="text-xs text-danger-soft-foreground">{save.error.message}</p>}
 
-      <div className="border-t border-border/60 pt-4">
+      <div className="pt-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <h3 className="text-sm font-semibold text-foreground">This device’s copy</h3>
@@ -1424,27 +1402,17 @@ function OfflineLibrarySettings() {
 
 // --- security ----------------------------------------------------------------
 
-/**
- * Device pairing. The server stores only token hashes, so this card is the
- * owner's control surface for remote viewers: mint a one-time code, see who is
- * paired, and revoke a device.
- */
 function OptimizerSettings() {
   const { data } = useQuery(queries.optimizer());
   const { data: settingsData } = useQuery(queries.settings());
   const queryClient = useQueryClient();
-  const [cap, setCap] = useState("0");
-  const [message, setMessage] = useState<string | null>(null);
-  const [showFiles, setShowFiles] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [cap, setCap] = useState("");
+  const cacheLimit = settingsData?.settings.optimizeMaxCacheGb;
+  const moveToTrash = settingsData?.settings.moveOriginalsToTrash ?? true;
 
   useEffect(() => {
-    if (settingsData) setCap(String(settingsData.settings.optimizeMaxCacheGb ?? 0));
-  }, [settingsData]);
-
-  const storageMedia = settingsData?.settings.optimizeStorage === "media";
-  const replaceOriginal = settingsData?.settings.replaceOriginal ?? false;
-  const moveToTrash = settingsData?.settings.moveOriginalsToTrash ?? true;
+    if (cacheLimit != null) setCap(String(cacheLimit));
+  }, [cacheLimit]);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["optimizer"] });
@@ -1459,123 +1427,57 @@ function OptimizerSettings() {
     },
   });
 
-  const run = useMutation({
-    mutationFn: api.runOptimization,
-    onSuccess: (r) => {
-      setMessage(`Queued ${r.requested} file${r.requested === 1 ? "" : "s"}.`);
-      refresh();
-    },
-  });
-
-  const cancel = useMutation({
-    mutationFn: api.cancelOptimization,
-    onSuccess: () => {
-      setMessage("Optimization cancelled. The queue is paused until you resume it.");
-      refresh();
-    },
-    onError: (error) => setMessage(error.message),
-  });
-  const resume = useMutation({
-    mutationFn: api.resumeOptimization,
-    onSuccess: () => { setMessage("Optimization resumed."); refresh(); },
-    onError: (error) => setMessage(error.message),
-  });
-
-  const clear = useMutation({
-    mutationFn: api.clearOptimizationCache,
-    onSuccess: (r) => {
-      setMessage(`Removed ${r.removed} prepared cop${r.removed === 1 ? "y" : "ies"}.`);
-      refresh();
-    },
-  });
-
-  if (!data) return <p className="text-sm text-muted">Preparation status unavailable.</p>;
-
-  const replaced = data.counts.replaced ?? 0;
-  const done = (data.counts.done ?? 0) + replaced;
-  const total = Object.values(data.counts).reduce((sum, n) => sum + n, 0);
-  const cacheGb = (data.cacheBytes / 1024 ** 3).toFixed(2);
-  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-  const current = data.current;
-
+  const clear = useMutation({ mutationFn: api.clearOptimizationCache, onSuccess: refresh });
+  const resume = useMutation({ mutationFn: api.resumeOptimization, onSuccess: refresh });
+  const limit = Number(cap);
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-xl border border-border/60 bg-surface-secondary/60 p-3">
-          <span className="text-[11px] font-semibold text-muted tracking-[0.01em] block">Prepared / Replaced</span>
-          <p className="mt-1 text-lg font-bold text-foreground">{done} <span className="text-xs text-muted font-normal">/ {total}</span></p>
-        </div>
-        <div className="rounded-xl border border-border/60 bg-surface-secondary/60 p-3">
-          <span className="text-[11px] font-semibold text-muted tracking-[0.01em] block">Storage Used</span>
-          <p className="mt-1 text-lg font-bold text-foreground">{cacheGb} <span className="text-xs text-muted font-normal">GB</span></p>
-        </div>
-        <div className="rounded-xl border border-border/60 bg-surface-secondary/60 p-3">
-          <span className="text-[11px] font-semibold text-muted tracking-[0.01em] block">Status</span>
-          <p className="mt-1 text-sm font-semibold text-muted truncate">
-            {data.manuallyPaused
-              ? data.running ? "Stopping optimization…" : "Paused"
-              : data.running
-              ? current
-                ? `Preparing (${Math.round(current.progress * 100)}%)`
-                : "Preparing files…"
-              : data.queued
-                ? `${data.queued} in queue`
-                : "Idle"}
+    <div className="space-y-6">
+      <div className="space-y-3">
+        {data && (
+          <p className="text-sm text-muted">
+            {(data.cacheBytes / 1024 ** 3).toFixed(2)} GiB cached
+            {data.running && data.current ? ` · Preparing ${Math.round(data.current.progress * 100)}%` : null}
           </p>
+        )}
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="space-y-1 text-xs text-muted">
+            <span>Cache target (GiB)</span>
+            <Input
+              type="number"
+              min={1}
+              value={cap}
+              onChange={(event) => setCap(event.target.value)}
+              className="w-28"
+            />
+          </label>
+          <Button
+            variant="secondary"
+            isDisabled={!Number.isInteger(limit) || limit < 1 || limit === cacheLimit || save.isPending}
+            onPress={() => save.mutate({ optimizeMaxCacheGb: limit })}
+          >
+            Save
+          </Button>
+          {data?.manuallyPaused && (
+            <Button variant="secondary" onPress={() => resume.mutate()} isDisabled={resume.isPending}>
+              Resume preparation
+            </Button>
+          )}
+          <Button
+            variant="danger"
+            isDisabled={clear.isPending || data?.running}
+            onPress={() => {
+              if (confirm("Clear cached playback copies?")) clear.mutate();
+            }}
+          >
+            Clear Cache
+          </Button>
         </div>
+        {save.isError && <p role="alert" className="text-xs text-danger-soft-foreground">{save.error.message}</p>}
+        {clear.isError && <p role="alert" className="text-xs text-danger-soft-foreground">{clear.error.message}</p>}
+        {clear.isSuccess && <p role="status" className="text-xs text-muted">Playback cache cleared.</p>}
       </div>
-
-      {total > 0 && (
-        <ProgressBar aria-label="Overall completion" value={percent} className="w-full">
-          <div data-slot="label" className="flex w-full justify-between text-xs font-normal text-muted">
-            <span>Overall completion</span>
-            <ProgressBar.Output className="text-xs font-normal text-muted">{percent}%</ProgressBar.Output>
-          </div>
-          <ProgressBar.Track className="h-2 overflow-hidden rounded-full border border-border/40 bg-surface-secondary">
-            <ProgressBar.Fill className="rounded-full bg-accent transition-[width] duration-300 ease-out" />
-          </ProgressBar.Track>
-        </ProgressBar>
-      )}
-
-      <div className="rounded-xl border border-border/60 bg-surface-secondary/40 p-3 space-y-3">
-        <Switch
-          isSelected={storageMedia}
-          onChange={(isSelected) => save.mutate({ optimizeStorage: isSelected ? "media" : "data" })}
-          className="w-full"
-        >
-          <Switch.Content className="flex w-full items-start justify-between gap-4">
-            <span className="min-w-0">
-              <span className="block text-xs font-semibold text-foreground">Store prepared copies beside originals</span>
-              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-                Uses a hidden <code>.flux/optimized</code> folder in each media folder instead of the Flux data folder.
-                The original and prepared copy both exist, so this uses extra space until you replace or clear.
-              </span>
-            </span>
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-          </Switch.Content>
-        </Switch>
-
-        <Switch
-          isSelected={replaceOriginal}
-          onChange={(isSelected) => save.mutate({ replaceOriginal: isSelected })}
-          className="w-full"
-        >
-          <Switch.Content className="flex w-full items-start justify-between gap-4">
-            <span className="min-w-0">
-              <span className="block text-xs font-semibold text-foreground">Replace original after preparation</span>
-              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-                Makes the prepared MP4 the library file and removes the source. The MP4 keeps the first video and audio
-                track; extra audio tracks and embedded subtitles are dropped from it.
-              </span>
-            </span>
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-          </Switch.Content>
-        </Switch>
-
+      <div>
+        <h3 className="mb-2 text-sm font-semibold text-foreground">Title removal</h3>
         <Switch
           isSelected={moveToTrash}
           onChange={(isSelected) => save.mutate({ moveOriginalsToTrash: isSelected })}
@@ -1585,9 +1487,8 @@ function OptimizerSettings() {
             <span className="min-w-0">
               <span className="block text-xs font-semibold text-foreground">Move removed originals to the system Trash</span>
               <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-                Applies to replacement and title removal. If the system Trash is unavailable, a hidden{" "}
-                <code>.flux/trash</code> folder beside the media is used. The Trash still uses disk space until you
-                empty it; turn this off to delete permanently and reclaim space immediately.
+                When you remove a title, Flux uses the system Trash or a hidden{" "}
+                <code>.flux/trash</code> folder beside the media. Turning this off makes title removal permanent.
               </span>
             </span>
             <Switch.Control>
@@ -1595,150 +1496,7 @@ function OptimizerSettings() {
             </Switch.Control>
           </Switch.Content>
         </Switch>
-
-        {replaceOriginal && (
-          <p className={`rounded-lg border p-2 text-[11px] leading-relaxed ${
-            moveToTrash
-              ? "border-border/60 bg-surface text-muted"
-              : "border-danger/30 bg-danger/10 text-danger-soft-foreground"
-          }`}>
-            {moveToTrash
-              ? "The previous original goes to the system Trash after the MP4 is verified. Empty the Trash to reclaim its space."
-              : "Permanent deletion is on. The previous original is deleted immediately after the MP4 is verified and cannot be recovered."}
-          </p>
-        )}
       </div>
-
-      {data.storage === "media" ? (
-        <div className="rounded-xl border border-border/60 bg-surface-secondary/40 p-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-muted">
-            <Folder size={14} className="text-muted" />
-            <span>Storage Directory</span>
-          </div>
-          <p className="mt-1 font-mono text-xs text-foreground break-all">
-            .flux/optimized beside each original
-          </p>
-        </div>
-      ) : data.cacheDir && (
-        <div className="rounded-xl border border-border/60 bg-surface-secondary/40 p-3 space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-muted">
-              <Folder size={14} className="text-muted" />
-              <span>Storage Directory</span>
-            </div>
-            <Button
-              type="button"
-              onPress={() => {
-                void navigator.clipboard.writeText(data.cacheDir!);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              }}
-              className="inline-flex h-auto items-center gap-1.5 rounded-lg border border-border bg-surface-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-[background-color,color,transform] duration-150 hover:bg-surface-tertiary active:scale-95 md:h-auto [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5"
-            >
-              {copied ? <Check size={13} className="text-success-soft-foreground" /> : <Copy size={13} />}
-              <span>{copied ? "Copied" : "Copy"}</span>
-            </Button>
-          </div>
-          <p className="font-mono text-xs text-foreground break-all select-all bg-surface p-2 rounded-lg border border-border/50">
-            {data.cacheDir}
-          </p>
-        </div>
-      )}
-
-      {data.files && data.files.length > 0 && (
-        <div>
-          <Button
-            type="button"
-            onPress={() => setShowFiles(!showFiles)}
-            className="inline-flex h-auto items-center gap-1.5 bg-transparent text-xs font-semibold text-muted hover:underline md:h-auto [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5"
-          >
-            {showFiles ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            <span>{showFiles ? "Hide prepared files" : `Show prepared files (${data.files.length})`}</span>
-          </Button>
-          {showFiles && (
-            <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface divide-y divide-border text-xs">
-              {data.files.map((file) => (
-                <div key={file.id} className="p-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-foreground truncate">{file.title || file.path.split("/").pop()}</p>
-                    <p className="font-mono text-[11px] text-muted truncate" title={file.optimizedPath ?? file.path}>
-                      {file.optimizedPath ?? file.path}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="font-mono text-foreground text-xs">{(file.optimizedSize / 1024 ** 2).toFixed(1)} MB</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <p className="text-xs leading-relaxed text-muted">
-        Files that cannot play directly are prepared automatically when they are
-        scanned, or the first time playback identifies them. Files that already
-        play directly are never copied or re-encoded. Replacement is applied to
-        future successful preparations; already prepared files stay in the cache
-        until you clear it.
-      </p>
-
-      <div className="flex flex-col sm:flex-row sm:items-end gap-3 pt-2">
-        <div className="space-y-1">
-          <span className="text-xs text-muted font-medium">Cache limit (GB, 0 = unlimited)</span>
-          <div className="flex items-center gap-2">
-            <Input
-              type="number"
-              min={0}
-              value={cap}
-              onChange={(e) => setCap(e.target.value)}
-              className="w-28"
-            />
-            <Button
-              variant="secondary"
-              onPress={() => save.mutate({ optimizeMaxCacheGb: Math.max(0, Math.round(Number(cap) || 0)) })}
-              className="h-9 px-3 text-xs"
-            >
-              Save
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 sm:ml-auto">
-          {data.manuallyPaused ? (
-            <Button variant="secondary" onPress={() => resume.mutate()}
-              isDisabled={resume.isPending || data.running} className="h-9 px-3 text-xs">
-              Resume optimization
-            </Button>
-          ) : (
-            <Button variant="danger" onPress={() => cancel.mutate()}
-              isDisabled={cancel.isPending || (!data.running && !data.queued)} className="h-9 px-3 text-xs">
-              {cancel.isPending ? "Cancelling…" : "Cancel optimization"}
-            </Button>
-          )}
-
-          <Button
-            variant="secondary"
-            onPress={() => run.mutate()}
-            isDisabled={run.isPending}
-            className="h-9 px-3 text-xs font-semibold"
-          >
-            Prepare Now
-          </Button>
-          <Button
-            variant="danger"
-            onPress={() => {
-              if (confirm("Delete every prepared copy? Original media is untouched. Copies stored beside media in .flux/optimized are removed too.")) clear.mutate();
-            }}
-            isDisabled={clear.isPending}
-            className="h-9 px-3 text-xs"
-          >
-            Clear Cache
-          </Button>
-        </div>
-      </div>
-
-      {message && <p className="text-xs text-muted font-medium">{message}</p>}
     </div>
   );
 }
@@ -1761,7 +1519,7 @@ function DiagnosticsLogs() {
   const [open, setOpen] = useState(false);
   return (
     <details
-      className="group mt-4 overflow-hidden rounded-xl border border-border/70 bg-surface"
+      className="group mt-4 overflow-hidden rounded-xl bg-surface"
       onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
     >
       <summary className="flex list-none cursor-pointer items-center justify-between gap-4 px-4 py-4 focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden sm:px-5">
@@ -1771,7 +1529,7 @@ function DiagnosticsLogs() {
         </span>
         <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
       </summary>
-      <div className="border-t border-border p-4 sm:p-5">{open && <Logs />}</div>
+      <div className="p-4 sm:p-5">{open && <Logs />}</div>
     </details>
   );
 }
@@ -1887,7 +1645,7 @@ function Logs() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-border/70 bg-surface p-3.5 sm:p-4 space-y-3">
+      <div className="space-y-3">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <SearchField
             value={filter}
@@ -1953,7 +1711,7 @@ function Logs() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-border/40">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by level">
             {LOG_LEVELS.map((l) => (
               <Button
@@ -1966,7 +1724,7 @@ function Logs() {
                   level === l
                     ? "bg-foreground text-background"
                     : "bg-surface-secondary text-muted hover:text-foreground hover:bg-surface-tertiary",
-                )}
+        )}
               >
                 <span>{l}</span>
                 <span className={cx(
@@ -2006,8 +1764,8 @@ function Logs() {
         {isError && <span className="text-danger-soft-foreground font-medium">Failed to read live logs</span>}
       </div>
 
-      <div className="rounded-2xl border border-border bg-surface-secondary font-mono overflow-hidden">
-        <div className="hidden sm:grid grid-cols-[76px_58px_110px_1fr] gap-3 px-3.5 py-2.5 border-b border-border bg-surface-tertiary/40 text-[11px] font-semibold text-muted tracking-[0.01em]">
+      <div className="rounded-2xl bg-surface-secondary font-mono overflow-hidden">
+        <div className="hidden sm:grid grid-cols-[76px_58px_110px_1fr] gap-3 px-3.5 py-2.5 bg-surface-tertiary/40 text-[11px] font-semibold text-muted tracking-[0.01em]">
           <span>Time</span>
           <span>Level</span>
           <span>Component</span>
@@ -2016,7 +1774,7 @@ function Logs() {
 
         <div
           ref={scrollRef}
-          className="min-h-[360px] max-h-[540px] overflow-auto divide-y divide-border/40"
+          className="min-h-[360px] max-h-[540px] overflow-auto"
           role="log"
           aria-live="polite"
         >
@@ -2172,7 +1930,7 @@ function TrickplayPanel() {
         </Button>
       </div>
       {data && (
-        <div className="mt-4 rounded-xl border border-border/70 bg-surface p-4">
+        <div className="mt-4 rounded-xl bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-foreground">
               {data.ready.toLocaleString()} of {data.total.toLocaleString()} files ready
@@ -2252,7 +2010,7 @@ function ActiveSessionsPanel() {
 
       <div className="mt-4 space-y-2">
         {active.length === 0 ? (
-          <p className="rounded-xl border border-border/70 bg-surface px-4 py-3 text-sm text-muted">
+          <p className="rounded-xl bg-surface px-4 py-3 text-sm text-muted">
             No one is playing right now.
           </p>
         ) : (
@@ -2264,7 +2022,7 @@ function ActiveSessionsPanel() {
               ? Math.min(100, Math.round((session.position / session.duration) * 100))
               : 0;
             return (
-              <div key={session.id} className="rounded-xl border border-border/70 bg-surface p-3.5">
+              <div key={session.id} className="rounded-xl bg-surface p-3.5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -2279,13 +2037,13 @@ function ActiveSessionsPanel() {
                       <p className="mt-0.5 truncate text-[10.5px] text-muted/80" title={session.client}>
                         {session.client}
                       </p>
-                    )}
+            )}
                   </div>
                   <Button
                     type="button"
                     onPress={() => stop.mutate(session.id)}
                     isDisabled={stop.isPending}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-transparent px-2.5 text-[11px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 text-[11px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
                   >
                     <Square size={11} />
                     Stop
@@ -2313,11 +2071,11 @@ function ActiveSessionsPanel() {
           })
         )}
         {recent.length > 0 && (
-          <details className="rounded-xl border border-border/70 bg-surface">
+          <details className="rounded-xl bg-surface">
             <summary className="cursor-pointer list-none px-4 py-3 text-xs font-semibold text-muted [&::-webkit-details-marker]:hidden">
               Recently stopped / ended ({recent.length})
             </summary>
-            <div className="divide-y divide-border/60 border-t border-border/60">
+            <div>
               {recent.slice(0, 12).map((session) => (
                 <div key={session.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
                   <span className="min-w-0 truncate text-foreground">
@@ -2332,7 +2090,7 @@ function ActiveSessionsPanel() {
         )}
       </div>
 
-      <div className="mt-6 border-t border-border/70 pt-4">
+      <div className="mt-6 pt-4">
         <h3 className="text-xs font-semibold text-foreground">Paired devices</h3>
         <p className="mt-1 text-[11px] text-muted">
           Revoking signs the device out immediately. Remove is available after revocation.
@@ -2342,7 +2100,7 @@ function ActiveSessionsPanel() {
             <p className="text-xs text-muted">No devices have signed in yet.</p>
           ) : (
             paired.map((device) => (
-              <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-surface px-3.5 py-3">
+              <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface px-3.5 py-3">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-muted">
                     {/iphone|ipad|android|phone|mobile/i.test(device.name) ? <Smartphone size={14} /> : <Monitor size={14} />}
@@ -2364,7 +2122,7 @@ function ActiveSessionsPanel() {
                       type="button"
                       onPress={() => setConfirmRevoke(device)}
                       isDisabled={revoke.isPending}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-transparent px-2 text-[10.5px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
+                      className="inline-flex h-7 items-center gap-1 rounded-full bg-surface-secondary px-2 text-[10.5px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
                     >
                       <ShieldOff size={11} /> Revoke
                     </Button>
@@ -2373,11 +2131,11 @@ function ActiveSessionsPanel() {
                       type="button"
                       onPress={() => remove.mutate(device.id)}
                       isDisabled={remove.isPending}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-transparent px-2 text-[10.5px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
+                      className="inline-flex h-7 items-center gap-1 rounded-full bg-surface-secondary px-2 text-[10.5px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
                     >
                       <Trash2 size={11} /> Remove
                     </Button>
-                  )}
+          )}
                 </div>
               </div>
             ))
@@ -2497,6 +2255,6 @@ function getTransferredBytes() {
 }
 
 function UsageMetric({ title, value, detail }: { title: string; value: string; detail: string }) {
-  return <div className="rounded-xl border border-border/70 bg-surface px-4 py-3"><p className="text-[11px] font-semibold tracking-[0.01em] text-muted">{title}</p><p className="mt-1 truncate text-sm font-semibold" title={value}>{value}</p><p className="mt-1 text-xs text-muted">{detail}</p></div>;
+  return <div className="rounded-xl bg-surface px-4 py-3"><p className="text-[11px] font-semibold tracking-[0.01em] text-muted">{title}</p><p className="mt-1 truncate text-sm font-semibold" title={value}>{value}</p><p className="mt-1 text-xs text-muted">{detail}</p></div>;
 }
 

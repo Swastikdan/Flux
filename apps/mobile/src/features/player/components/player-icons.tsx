@@ -11,7 +11,6 @@ import GoBackward30SecIcon from "@hugeicons/core-free-icons/GoBackward30SecIcon"
 import GoBackward60SecIcon from "@hugeicons/core-free-icons/GoBackward60SecIcon";
 import { Text, View } from "react-native";
 import { Svg, Path, Rect } from "react-native-svg";
-import { useColors } from "@/shared/theme";
 import { Crop, Maximize, MoveHorizontal, ZoomIn } from "@/shared/ui/icons";
 import { SEEK_SECONDS } from "@/features/player/lib/player-interactions";
 
@@ -136,7 +135,6 @@ export function IconFitState({
   size?: number;
   color?: string;
 }) {
-  const colors = useColors();
   if (mode === "cover") {
     return <Crop size={size} color={color} strokeWidth={2.2} />;
   }
@@ -152,9 +150,9 @@ export function IconFitState({
         <ZoomIn size={size} color={color} strokeWidth={2} />
         <View
           className="absolute rounded-[4px] px-0.5 py-[0.5px] -bottom-0.5 -right-1"
-          style={{ backgroundColor: colors.brand }}
+          style={{ backgroundColor: "#fff" }}
         >
-          <Text className="text-white text-[7px] font-archivo-bold">105</Text>
+          <Text className="text-black text-[7px] font-archivo-bold">105</Text>
         </View>
       </View>
     );
@@ -168,9 +166,9 @@ export function IconFitState({
         <ZoomIn size={size} color={color} strokeWidth={2} />
         <View
           className="absolute rounded-[4px] px-0.5 py-[0.5px] -bottom-0.5 -right-1"
-          style={{ backgroundColor: colors.brand }}
+          style={{ backgroundColor: "#fff" }}
         >
-          <Text className="text-white text-[7px] font-archivo-bold">120</Text>
+          <Text className="text-black text-[7px] font-archivo-bold">120</Text>
         </View>
       </View>
     );

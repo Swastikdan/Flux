@@ -53,6 +53,7 @@ export function WatchlistScreen() {
                 onPress={() => navigation.open(item.publicId)}
               />
             )}
+            showsVerticalScrollIndicator={false}
           />
         )}
       </Reveal>

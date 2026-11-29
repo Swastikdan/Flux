@@ -339,7 +339,7 @@ export function SettingsScreen({
           flexGrow: page === "hidden" ? 1 : undefined,
           gap: 14,
         }}
-      >
+       showsVerticalScrollIndicator={false}>
         <Modal
           visible={!!picker}
           transparent
@@ -372,7 +372,7 @@ export function SettingsScreen({
                   <X size={22} color={colors.ink} />
                 </Pressable>
               </View>
-              <ScrollView className="max-h-[420px] shrink">
+              <ScrollView className="max-h-[420px] shrink" showsVerticalScrollIndicator={false}>
                 {picker?.description ? (
                   <Text className="px-4 py-3 text-[13px] leading-5 font-archivo-regular text-muted">
                     {picker.description}

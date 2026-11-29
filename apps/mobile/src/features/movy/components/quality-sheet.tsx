@@ -148,7 +148,7 @@ export function QualitySheet({
           <ScrollView
             style={{ flexGrow: 0, flexShrink: 1 }}
             contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 10, gap: 12 }}
-          >
+           showsVerticalScrollIndicator={false}>
             {error ? <Notice kind="error" message={error} /> : null}
             {alreadyLocal ? (
               <Notice message="This title is already in your library." />

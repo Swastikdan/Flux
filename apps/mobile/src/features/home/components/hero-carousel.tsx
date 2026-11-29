@@ -1,32 +1,40 @@
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
 import { usePagerGestureBoundary } from "@/shared/ui/swipe-pager";
 import { useEffect, useMemo, useState } from "react";
-import { AppState, Pressable, useWindowDimensions, View } from "react-native";
+import { AppState, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
 import type { ItemCard } from "@/core/library/catalog-api";
 import { rememberTitlePreview } from "@/core/library/title-prefetch";
-import { cn } from "@/shared/lib/cn";
 import { LONG_PRESS_MS } from "@/shared/lib/press";
-import { control } from "@/shared/theme";
+import { useColors } from "@/shared/theme";
+import { Pause, Play } from "@/shared/ui/icons";
 import { Hero } from "@/features/catalog/components/hero";
 import { HeroActions } from "@/features/catalog/components/hero-actions";
 import type { OpenTitle } from "@/features/catalog/types";
 import { useHeroTransition } from "@/features/home/hooks/use-hero-transition";
 
-const ACTION_BOTTOM = 28;
+// Room under the logo and meta line for the overlay: play pill, two lines of
+// overview and the slide dots.
+const OVERLAY_HEIGHT = 156;
 // Slides crossfade: the outgoing hero fades over the incoming one, so the
 // screen never dips to the background between titles.
 const SLIDE_IN = FadeIn.duration(420).easing(Easing.bezier(0.23, 1, 0.32, 1)).reduceMotion(ReduceMotion.System);
 const SLIDE_OUT = FadeOut.duration(420).easing(Easing.bezier(0.23, 1, 0.32, 1)).reduceMotion(ReduceMotion.System);
 const ADVANCE_MS = 5000;
 
-function CarouselDot({ selected, next, progress }: { selected: boolean; next: boolean; progress: SharedValue<number> }) {
+// The current slide is a pill that fills while it is on screen; the rest are
+// dots that shrink with distance so long carousels stay one short row.
+function CarouselDot({ selected, distance, progress }: { selected: boolean; distance: number; progress: SharedValue<number> }) {
   const fillStyle = useAnimatedStyle(() => ({ width: `${progress.get() * 100}%` }));
-  return <View className={cn("h-full w-full overflow-hidden rounded-[2px]", selected ? "bg-foreground" : "bg-foreground/28")}>
-    {next && !selected && <Animated.View className="absolute bottom-0 left-0 top-0 bg-foreground" style={fillStyle} />}
-  </View>;
+  if (selected) {
+    return <View className="h-2 w-6 overflow-hidden rounded-full bg-foreground/40">
+      <Animated.View className="absolute bottom-0 left-0 top-0 rounded-full bg-foreground" style={fillStyle} />
+    </View>;
+  }
+  const size = distance <= 1 ? 8 : distance === 2 ? 6 : 4;
+  return <View className="rounded-full bg-foreground/40" style={{ width: size, height: size }} />;
 }
 
 export function HeroCarousel({
@@ -53,6 +61,8 @@ export function HeroCarousel({
     useHeroTransition(items);
   const [pausedUntil, setPausedUntil] = useState(0);
   const [touching, setTouching] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const colors = useColors();
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const progress = useSharedValue(0);
   const itemKeys = items.map(item => item.publicId).join("|");
@@ -63,12 +73,12 @@ export function HeroCarousel({
   useEffect(() => {
     cancelAnimation(progress);
     progress.set(0);
-    if (!active || !appActive || touching || changing || reduceMotion || items.length < 2) return;
+    if (!active || !appActive || paused || touching || changing || reduceMotion || items.length < 2) return;
     const delay = Math.max(0, pausedUntil - Date.now());
     progress.set(withDelay(delay, withTiming(1, { duration: ADVANCE_MS, easing: Easing.linear })));
     const timer = setTimeout(() => select((activeIndex + 1) % items.length), delay + ADVANCE_MS);
     return () => { clearTimeout(timer); cancelAnimation(progress); };
-  }, [active, appActive, touching, changing, activeIndex, itemKeys, items.length, pausedUntil, reduceMotion, select, progress]);
+  }, [active, appActive, paused, touching, changing, activeIndex, itemKeys, items.length, pausedUntil, reduceMotion, select, progress]);
   const pauseRotation = useEventCallback(() => setPausedUntil(Date.now() + 8000));
   const swipe = useMemo(
     () =>
@@ -119,14 +129,12 @@ export function HeroCarousel({
               item={activeItem}
               logo={activeItem.logo}
               online={activeItem.publicId.startsWith("remote:")}
-              hideActions
-              contentBottom={ACTION_BOTTOM + control.height + 16}
-              onOpen={() => {}}
+              contentBottom={OVERLAY_HEIGHT + 12}
             />
           </Animated.View>
         </Pressable>
       </GestureDetector>
-      <View className="absolute left-5 right-5 bottom-[28px]">
+      <View className="absolute bottom-0 left-6 right-6 items-center gap-3 pb-3" style={{ height: OVERLAY_HEIGHT }}>
         <HeroActions
           item={activeItem}
           actionLabel={slidePlayLabel}
@@ -138,27 +146,50 @@ export function HeroCarousel({
           }}
           onHeroFocus={onHeroFocus}
         />
-      </View>
-      {items.length > 1 && (
-        <View className="absolute bottom-[10px] left-5 right-5 flex-row items-center justify-center gap-1.5">
-          {items.map((item, index) => (
-            <Pressable
-              key={item.publicId}
-              onPress={() => {
-                setPausedUntil(Date.now() + 8000);
-                select(index);
-              }}
-              className="h-[4px] max-w-[44px] flex-1 rounded-[2px]"
-              hitSlop={{ top: 12, bottom: 12, left: 3, right: 3 }}
-              accessibilityRole="button"
-              accessibilityLabel={`Show ${item.name}. Slide ${index + 1} of ${items.length}`}
-              accessibilityState={{ selected: index === activeIndex }}
+        <Animated.View key={activeItem.publicId} entering={SLIDE_IN} exiting={SLIDE_OUT} className="min-h-[40px] w-full">
+          {!!activeItem.overview && (
+            <Text
+              className="text-center font-archivo-regular text-[13px] leading-[18px] text-foreground/70"
+              numberOfLines={2}
+              selectable={false}
             >
-              <CarouselDot selected={index === activeIndex} next={index === (activeIndex + 1) % items.length} progress={progress} />
-            </Pressable>
-          ))}
-        </View>
-      )}
+              {activeItem.overview}
+            </Text>
+          )}
+        </Animated.View>
+        {items.length > 1 && (
+          <View className="h-6 flex-row items-center justify-center gap-2">
+            {!reduceMotion && (
+              <Pressable
+                onPress={() => setPaused((value) => !value)}
+                hitSlop={10}
+                className="mr-1 h-6 w-6 items-center justify-center active:opacity-60"
+                accessibilityRole="button"
+                accessibilityLabel={paused ? "Resume slideshow" : "Pause slideshow"}
+              >
+                {paused
+                  ? <Play size={14} color={colors.ink} fill={colors.ink} />
+                  : <Pause size={16} color={colors.ink} strokeWidth={2.6} />}
+              </Pressable>
+            )}
+            {items.map((item, index) => (
+              <Pressable
+                key={item.publicId}
+                onPress={() => {
+                  setPausedUntil(Date.now() + 8000);
+                  select(index);
+                }}
+                hitSlop={{ top: 12, bottom: 12, left: 3, right: 3 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Show ${item.name}. Slide ${index + 1} of ${items.length}`}
+                accessibilityState={{ selected: index === activeIndex }}
+              >
+                <CarouselDot selected={index === activeIndex} distance={Math.abs(index - activeIndex)} progress={progress} />
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </View>
     </View>
   );
 }

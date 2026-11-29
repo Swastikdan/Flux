@@ -103,7 +103,7 @@ export function IdentifyTitle({
     <ScrollView
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}
-    >
+     showsVerticalScrollIndicator={false}>
       <Text className="text-[28px] font-archivo-bold text-foreground tracking-[-0.6px]">
         Identify title
       </Text>

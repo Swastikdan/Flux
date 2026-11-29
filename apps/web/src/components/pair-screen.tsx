@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Input } from "@heroui/react";
+import { PasswordInput } from "./password-input";
 import { login, pairDevice } from "@/auth";
 import { cx } from "@/lib/cx";
 
@@ -97,15 +98,15 @@ export function PairScreen({
               </label>
               <label className="block text-xs font-medium text-muted">
                 Password
-                <Input
+                <PasswordInput
                   required
-                  type="password"
                   autoComplete="current-password"
                   maxLength={128}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   fullWidth
-                  className="mt-1.5 text-foreground"
+                  wrapperClassName="mt-1.5"
+                  className="text-foreground"
                 />
               </label>
             </>

@@ -16,6 +16,7 @@ import { Button } from "@/shared/ui/button";
 import { HardDrive, WifiOff } from "@/shared/ui/icons";
 import { Notice } from "@/shared/ui/notice";
 import { Screen } from "@/shared/ui/screen";
+import { SecretInput } from "@/shared/ui/secret-input";
 
 function Field({
   label,
@@ -36,18 +37,28 @@ function Field({
   return (
     <View className="gap-1.5">
       <Text className="font-archivo-medium text-[13px] text-muted">{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.quiet}
-        secureTextEntry={secureTextEntry}
-        keyboardType={keyboardType}
-        autoCapitalize="none"
-        autoCorrect={false}
-        className="rounded-[14px] bg-surface px-4 py-3.5 font-archivo-regular text-[16px] text-foreground"
-        accessibilityLabel={label}
-      />
+      {secureTextEntry ? (
+        <SecretInput
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.quiet}
+          className="rounded-[14px] bg-surface px-4 py-3.5 font-archivo-regular text-[16px] text-foreground"
+          accessibilityLabel={label}
+        />
+      ) : (
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.quiet}
+          keyboardType={keyboardType}
+          autoCapitalize="none"
+          autoCorrect={false}
+          className="rounded-[14px] bg-surface px-4 py-3.5 font-archivo-regular text-[16px] text-foreground"
+          accessibilityLabel={label}
+        />
+      )}
     </View>
   );
 }
@@ -97,7 +108,7 @@ export function ServerConnectScreen() {
         className="flex-1"
         contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 18 }}
         keyboardShouldPersistTaps="handled"
-      >
+       showsVerticalScrollIndicator={false}>
         {session && (
           <View className="gap-3 rounded-[18px] bg-surface p-4">
             <View className="flex-row items-center gap-3">

@@ -179,6 +179,7 @@ export function EpisodeCalendarScreen() {
               <ChevronRight size={18} color={colors.muted} strokeWidth={2} />
             </Tappable>
           )}
+          showsVerticalScrollIndicator={false}
         />
       )}
     </Screen>

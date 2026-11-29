@@ -9,9 +9,11 @@ import { ConnectScreen } from "./connect-screen";
 import { PairScreen } from "./pair-screen";
 import {
   activateServerUrl,
+  clearServerUrl,
   findReachableAlternative,
   getApiBase,
   getConfiguredServerBase,
+  hasServerOverride,
   probeServer,
   rememberServerCandidate,
   setServerUrl,
@@ -252,21 +254,42 @@ export function ServerGate({ children }: { children: ReactNode }) {
   return (
     <>
       {state.phase === "ready" && health !== "online" && (
-        <div className="sticky top-0 z-[100] flex items-center justify-center gap-3 border-b border-warning/30 bg-surface px-4 py-2 text-xs text-foreground shadow-lg">
-          {retrying ? <Loader2 size={15} className="animate-spin" /> : <WifiOff size={15} />}
-          <span>
+        <div className="sticky top-0 z-[100] flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-surface-secondary px-4 py-2 text-xs text-foreground">
+          <span className="inline-flex items-center gap-2">
+            {retrying ? <Loader2 size={14} className="animate-spin" /> : <WifiOff size={14} />}
             {health === "offline"
-              ? `Cannot reach ${getApiBase()}. Your screen will reconnect automatically.`
+              ? `Cannot reach ${getApiBase()}. Reconnecting automatically.`
               : "The server is reachable, but an API request failed. Retrying automatically."}
           </span>
-          <button
-            type="button"
-            onClick={() => void retryConnection()}
-            disabled={retrying}
-            className="inline-flex shrink-0 items-center gap-1 font-semibold text-foreground hover:text-muted disabled:opacity-50"
-          >
-            <RefreshCw size={13} /> Retry
-          </button>
+          <span className="inline-flex items-center gap-3 font-semibold">
+            <button
+              type="button"
+              onClick={() => void retryConnection()}
+              disabled={retrying}
+              className="inline-flex items-center gap-1 hover:text-muted disabled:opacity-50"
+            >
+              <RefreshCw size={13} /> Retry
+            </button>
+            {/* A stale saved address is the usual cause; dropping it falls
+                back to the server that served this page. */}
+            {health === "offline" && hasServerOverride() && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearServerUrl();
+                  window.location.reload();
+                }}
+                className="hover:text-muted"
+              >
+                Reset server
+              </button>
+            )}
+            {health === "offline" && (
+              <a href="/connect" className="hover:text-muted">
+                Change server
+              </a>
+            )}
+          </span>
         </div>
       )}
       {children}

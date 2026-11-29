@@ -101,7 +101,7 @@ export function FixMatchModal({
       <Modal.Backdrop>
         <Modal.Container>
           <Modal.Dialog className="w-[min(94vw,680px)] max-w-none overflow-hidden p-0">
-            <Modal.Header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+            <Modal.Header className="flex items-center justify-between gap-3 px-5 py-4">
               <Modal.Heading className="text-lg font-semibold">Fix Match</Modal.Heading>
               <Modal.CloseTrigger className="inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-tertiary hover:text-foreground">
                 <X size={18} />

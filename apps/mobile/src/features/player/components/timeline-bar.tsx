@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import type { Chapter } from "@flux/api-client/types";
-import { easings, useColors, timeLabel } from "@/shared/theme";
+import { easings, timeLabel } from "@/shared/theme";
 import { triggerHaptic } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
 
@@ -50,7 +50,6 @@ export function TimelineBar({
   seekStep,
   bottom,
 }: TimelineBarProps) {
-  const colors = useColors();
   const reduceMotion = useReducedMotion();
   const [emphasis] = React.useState(() => new Animated.Value(scrubbing ? 1 : 0));
   const chapterList = chapters ?? EMPTY_CHAPTERS;
@@ -198,7 +197,7 @@ export function TimelineBar({
             className="absolute left-0 top-0 bottom-0 rounded-full"
             style={{
               width: `${ratio * 100}%`,
-              backgroundColor: colors.brand,
+              backgroundColor: "#fff",
             }}
           />
           {/* Chapter boundaries */}
@@ -229,7 +228,7 @@ export function TimelineBar({
             marginTop: -9,
             marginLeft: -9,
             transform: [{ scale: thumbScale }],
-            backgroundColor: colors.brand,
+            backgroundColor: "#fff",
             shadowColor: "#000",
             shadowOpacity: 0.5,
             shadowRadius: 4,

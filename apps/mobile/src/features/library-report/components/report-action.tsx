@@ -23,7 +23,7 @@ export function ReportAction({
         "disabled:opacity-45 active:opacity-70",
       )}
     >
-      <Text className={cn("text-[13px] font-archivo-medium", subtle ? "text-foreground" : "text-white")}>
+      <Text className={cn("text-[13px] font-archivo-medium", subtle ? "text-foreground" : "text-accent-foreground")}>
         {label}
       </Text>
     </Pressable>

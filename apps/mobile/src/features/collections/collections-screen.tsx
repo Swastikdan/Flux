@@ -199,6 +199,7 @@ export function CollectionsScreen() {
               </View>
             </Animated.View>
           )}
+          showsVerticalScrollIndicator={false}
         />
       ) : editing ? null : collections.length === 0 ? (
         <PageState
@@ -236,6 +237,7 @@ export function CollectionsScreen() {
               <ChevronRight size={18} color={colors.muted} strokeWidth={2} />
             </Pressable>
           )}
+          showsVerticalScrollIndicator={false}
         />
       )}
     </Screen>

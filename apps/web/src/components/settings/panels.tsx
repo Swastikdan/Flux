@@ -27,7 +27,8 @@ import {
   Sun,
   UserRound,
 } from "lucide-react";
-import { Button, Input, ListBox, Select, Skeleton, Switch } from "@heroui/react";
+import { Button, ListBox, Select, Skeleton, Switch } from "@heroui/react";
+import { PasswordInput } from "@/components/password-input";
 import {
   accountRequest,
   createPairingCode,
@@ -85,7 +86,7 @@ const LANGUAGE_OPTIONS = [
 export function AppearancePanel() {
   const { preference, setPreference } = useTheme();
   return (
-    <div className="space-y-4">
+    <div className="space-y-10">
       <SettingsSection icon={Palette} title="Theme">
         <div className="grid gap-3 sm:grid-cols-3">
           {THEME_CHOICES.map((choice) => {
@@ -174,7 +175,7 @@ export function AccountPanel({ admin }: { admin: boolean }) {
 
   const user = me.data?.user;
   return (
-    <div className="space-y-4">
+    <div className="space-y-10">
       <SettingsSection
         icon={UserRound}
         title="Account"
@@ -183,14 +184,14 @@ export function AccountPanel({ admin }: { admin: boolean }) {
             <Link
               to="/settings"
               search={{ tab: "users" }}
-              className="inline-flex h-8 items-center rounded-lg border border-border bg-surface-secondary px-2.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary"
+              className="inline-flex h-8 items-center rounded-full bg-surface-secondary px-2.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary"
             >
               Manage users
             </Link>
           ) : undefined
         }
       >
-        <dl className="divide-y divide-border/70">
+        <dl>
           <Detail label="Username" value={user?.username ?? "…"} />
           <Detail label="Role" value={user?.role === "admin" ? "Administrator" : "User"} />
           <Detail label="This device" value={me.data?.device.name ?? "…"} />
@@ -216,9 +217,8 @@ export function AccountPanel({ admin }: { admin: boolean }) {
           }}
         >
           <Field label="Current password">
-            <Input
+            <PasswordInput
               required
-              type="password"
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -226,11 +226,10 @@ export function AccountPanel({ admin }: { admin: boolean }) {
             />
           </Field>
           <Field label="New password">
-            <Input
+            <PasswordInput
               required
               minLength={12}
               maxLength={128}
-              type="password"
               autoComplete="new-password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
@@ -313,7 +312,7 @@ export function DevicesPanel() {
   const active = (devices.data ?? []).filter((device) => !device.revoked);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-10">
       <SettingsSection
         icon={KeyRound}
         title="Pair a device"
@@ -328,7 +327,7 @@ export function DevicesPanel() {
         }
       >
         {pairing ? (
-          <div className="page-enter flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-secondary/50 p-4">
+          <div className="page-enter flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-secondary/50 p-4">
             <div className="min-w-0">
               <p className="select-all font-mono text-[1.8rem] font-semibold leading-none tracking-[0.22em] tabular-nums text-foreground">
                 {pairing.code}
@@ -341,7 +340,7 @@ export function DevicesPanel() {
               <Button
                 type="button"
                 onPress={copy}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3"
               >
                 {copied ? <Check size={12} className="text-success-soft-foreground" /> : <Copy size={12} />}
                 {copied ? "Copied" : "Copy"}
@@ -369,7 +368,7 @@ export function DevicesPanel() {
         icon={Laptop}
         title="This device"
       >
-        <dl className="divide-y divide-border/70">
+        <dl>
           <Detail label="Name" value={me.data?.device.name ?? "…"} icon={Laptop} />
           <Detail label="Last seen" value={formatPairingExpiry(me.data?.device.lastSeen)} />
           <Detail label="Address" value={me.data?.device.lastIp ?? "Not reported"} mono />
@@ -381,12 +380,12 @@ export function DevicesPanel() {
         title="Paired devices"
         flush
       >
-        <ul className="divide-y divide-border/50">
+        <ul>
           {(devices.data ?? []).map((device) => {
             const current = device.id === currentDeviceId;
             return (
               <li key={device.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-surface-secondary text-muted">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-muted">
                   {device.name.toLowerCase().includes("phone") ? <Smartphone size={14} /> : <Laptop size={14} />}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -414,7 +413,7 @@ export function DevicesPanel() {
                         queryClient.invalidateQueries({ queryKey: ["my-devices"] }),
                       )
                     }
-                    className="h-auto shrink-0 rounded-lg border border-border bg-transparent px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:bg-surface-secondary hover:text-foreground md:h-auto"
+                    className="h-auto shrink-0 rounded-full bg-surface-secondary px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:bg-surface-secondary hover:text-foreground md:h-auto"
                   >
                     Remove
                   </Button>
@@ -422,7 +421,7 @@ export function DevicesPanel() {
                   <Button
                     type="button"
                     onPress={() => setConfirmSignOut(device)}
-                    className="h-auto shrink-0 rounded-lg border border-border bg-transparent px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground md:h-auto"
+                    className="h-auto shrink-0 rounded-full bg-surface-secondary px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground md:h-auto"
                   >
                     Sign out
                   </Button>
@@ -441,7 +440,7 @@ export function DevicesPanel() {
           icon={ShieldCheck}
           title="Server certificate"
         >
-          <p className="select-all break-all rounded-lg border border-border bg-surface-secondary/50 p-3 font-mono text-[10px] text-foreground">
+          <p className="select-all break-all rounded-full bg-surface-secondary/50 p-3 font-mono text-[10px] text-foreground">
             {certificate.data.fingerprint}
           </p>
         </SettingsSection>
@@ -492,12 +491,12 @@ export function PlaybackPanel({ admin }: { admin: boolean }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-10">
       <SettingsSection
         icon={Captions}
         title="Subtitles"
       >
-        <div className="divide-y divide-border/60">
+        <div>
           <SettingsToggleRow label="Turn on subtitles">
             <Switch
               size="sm"

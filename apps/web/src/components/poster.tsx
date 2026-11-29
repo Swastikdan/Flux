@@ -6,6 +6,7 @@ import { useRef, useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  Check,
   CheckCircle2,
   Film,
   Info,
@@ -16,12 +17,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { Dropdown } from "@heroui/react";
-import { api, probeBrowserCaps, type ItemCard } from "@/client";
+import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
 import { ArtworkImage } from "./artwork-image";
-
-const BROWSER_CAPS = typeof document === "undefined" ? "" : JSON.stringify(probeBrowserCaps());
 
 const POSTER_SIZES = "(min-width: 1024px) 171px, (min-width: 768px) 155px, (min-width: 640px) 139px, 123px";
 const WIDE_SIZES = "(min-width: 1024px) 327px, (min-width: 768px) 299px, (min-width: 640px) 256px, 213px";
@@ -123,15 +122,10 @@ export function Poster({
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const startPrefetch = () => {
+    if (canPlayDirect) return;
     if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current);
     prefetchTimerRef.current = setTimeout(() => {
-      if (canPlayDirect) {
-        if (BROWSER_CAPS) {
-          void queryClient.prefetchQuery(queries.play(item.fileId!, BROWSER_CAPS));
-        }
-      } else {
-        void queryClient.prefetchQuery(queries.title(item.publicId ?? item.id));
-      }
+      void queryClient.prefetchQuery(queries.title(item.publicId ?? item.id));
     }, 100);
   };
 
@@ -245,7 +239,17 @@ export function Poster({
           </div>
         )}
 
-        {percent > 0 && !wide && (
+        {item.watch?.played && !wide && (
+          <span
+            role="img"
+            aria-label="Watched"
+            className="absolute right-1.5 top-1.5 z-10 flex size-6 items-center justify-center rounded-full bg-[var(--brand)] text-[var(--brand-ink)] shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
+          >
+            <Check size={14} strokeWidth={2.8} aria-hidden />
+          </span>
+        )}
+
+        {percent > 0 && !wide && !item.watch?.played && (
           <div className="absolute inset-x-0 bottom-0 z-10 h-[3px] bg-black/55" aria-hidden>
             <div
               className="h-full origin-left bg-[var(--brand)] transition-transform duration-500 ease-out"

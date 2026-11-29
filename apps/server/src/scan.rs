@@ -200,7 +200,6 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
     }
 
     crate::optimize::resume("scan");
-    crate::optimize::enqueue_missing(false);
     let mut p = progress.lock().clone();
     p.status = "done".into();
     p.finished_at = Some(logger::now_iso());

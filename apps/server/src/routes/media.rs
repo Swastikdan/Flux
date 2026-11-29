@@ -191,9 +191,9 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
         optimize::enqueue_variant(row.id(), selected);
         let label = audio.get(selected as usize).and_then(|t| t["language"].as_str()).filter(|l| !l.is_empty()).unwrap_or("selected").to_uppercase();
         path = "unsupported".into();
-        reason = format!("Preparing the {label} audio track. This is a one-time step and takes a few seconds.");
+        reason = format!("Preparing the {label} audio track.");
     } else if prepared.is_none() && (path == "remux" || path == "transcode") {
-        optimize::enqueue(row.id(), true);
+        optimize::enqueue(row.id());
         let state = {
             let conn = db::conn();
             get_file(&conn, row.id()).and_then(|r| r.str("optimized_status"))
@@ -202,7 +202,7 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
         reason = if matches!(state.as_deref(), Some("running") | Some("queued")) {
             "Flux is preparing this file so it plays smoothly in your browser. This is a one-time step.".into()
         } else {
-            "This file must finish preparation before playback. Live conversion is disabled.".into()
+            "This file must finish preparation before playback.".into()
         };
     }
     let user = ctx.user();
@@ -243,6 +243,12 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
     sessions::begin(&ctx, Some(row.id()), item_id, watch["position"].as_f64().unwrap_or(0.0), context["duration"].as_f64());
     let fresh = { let conn = db::conn(); get_file(&conn, row.id()) }.unwrap_or_else(|| row.clone());
     let optimization = if !native && selected > 0 { optimize::variant_view(&fresh, selected) } else { optimize::view(&fresh) };
+    if !native && path == "unsupported" && optimization["status"] == "done"
+        && (if selected > 0 { optimize::usable_variant(&fresh, selected) } else { optimize::usable_path(&fresh) }).is_some()
+    {
+        path = "direct".into();
+        reason = "Prepared for instant playback and seeking".into();
+    }
     let mut out = json!({
         "path": path, "reason": reason, "fileId": row.id(), "itemId": item_id, "directPlayOnly": !native,
         "audioTracks": tracks_state, "selectedAudioIndex": selected, "versions": versions,
@@ -279,9 +285,8 @@ async fn playability(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<CapsQue
         path = "direct".into();
         reason = "Prepared for playback".into();
     } else if path == "remux" || path == "transcode" {
-        optimize::enqueue(row.id(), true);
         path = "unsupported".into();
-        reason = "This file must finish preparation before playback. Live conversion is disabled.".into();
+        reason = "Flux will prepare this file when playback is requested.".into();
     }
     let user_id = ctx.user().map(|user| user.id).unwrap_or(0);
     let watch = watch_for(&db::conn(), row.i64("item_id"), user_id);

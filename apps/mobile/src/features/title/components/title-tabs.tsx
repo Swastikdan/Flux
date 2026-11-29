@@ -3,9 +3,8 @@ import { Pressable, Text, View } from "react-native";
 import { cn } from "@/shared/lib/cn";
 
 /**
- * The underline tab strip on a title page (Episodes / More Like This /
- * Details). The active tab is marked by an accent underline rather than a
- * filled pill, matching the reference layout.
+ * The pill tab strip on a title page (Episodes / More Like This / Details):
+ * the active tab is a filled accent pill, the rest sit on a quiet surface.
  */
 export function TitleTabs({
   tabs,
@@ -22,7 +21,7 @@ export function TitleTabs({
   return (
     <View
       accessibilityRole="tablist"
-      className={cn("flex-row gap-6 border-b border-border", className)}
+      className={cn("flex-row flex-wrap gap-2", className)}
     >
       {tabs.map((tab) => {
         const active = value === tab.key;
@@ -35,19 +34,15 @@ export function TitleTabs({
             onFocus={() => setFocus(tab.key)}
             onBlur={() => setFocus(null)}
             className={cn(
-              "min-h-11 justify-center border-b-2 pb-2.5 pt-1 active:opacity-70",
-              active
-                ? "border-b-accent"
-                : focus === tab.key
-                  ? "border-b-accent/60"
-                  : "border-b-transparent",
+              "min-h-9 justify-center rounded-full px-4 active:opacity-70",
+              active ? "bg-accent" : "bg-surface-secondary",
+              focus === tab.key && !active && "border border-foreground",
             )}
-            style={{ marginBottom: -1 }}
           >
             <Text
               className={cn(
-                "font-archivo-bold text-[15px] tracking-[-0.1px]",
-                active ? "text-foreground" : "text-muted",
+                "font-archivo-medium text-[14px]",
+                active ? "text-accent-foreground" : "text-foreground",
               )}
             >
               {tab.label}

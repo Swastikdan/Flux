@@ -21,3 +21,21 @@
   --font-archivo-bold: "Archivo_700Bold";
   --font-archivo-black: "Archivo_900Black";
 }
+
+/*
+ * Monochrome accent: primary actions, selection and progress follow the
+ * text colour (light on dark, dark on light) so artwork carries the colour.
+ */
+@layer theme {
+  :root {
+    @variant light {
+      --accent: var(--eclipse);
+      --accent-foreground: var(--snow);
+    }
+
+    @variant dark {
+      --accent: var(--snow);
+      --accent-foreground: var(--eclipse);
+    }
+  }
+}

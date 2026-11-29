@@ -236,7 +236,11 @@ pub fn parse_segments(segments: &[String], kind: MediaKind, root_name: Option<&s
             (file_stem.clone(), false)
         }
     } else {
-        let folder = folders.iter().rev().find(|folder| !is_extra_folder(folder));
+        // A season folder ("S01") never names a title; look past it to the show.
+        let folder = folders
+            .iter()
+            .rev()
+            .find(|folder| !is_extra_folder(folder) && season_number_from_folder(folder).is_none());
         let usable = folder.filter(|folder| !(is_category_folder(folder) && !file_stem.is_empty()));
         if let Some(folder) = usable {
             (folder.clone(), true)

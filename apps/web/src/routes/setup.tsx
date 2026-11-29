@@ -1,8 +1,9 @@
-/// First-run wizard: connect metadata, add an optional first library, then finish.
+/// First-run wizard: owner account, metadata, an optional first library, then
+/// finish.
 ///
-/// The whole flow sits in the middle of the window as one card, with a quiet
-/// progress rail beside it. Every step shares the same header, body inset, and
-/// footer row, so a step never looks like a different product.
+/// One focused step at a time, centered under the Flux mark with a thin
+/// segmented progress bar above it. Every step shares the same card: a large
+/// heading, the step's one task, and Back / Continue along the bottom.
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,138 +25,62 @@ import { api, type ServerStatus } from "@/client";
 import { queries } from "@/queries";
 import { LibraryFolderForm } from "@/components/library-folder-form";
 import { Button, Input } from "@heroui/react";
+import { PasswordInput } from "@/components/password-input";
 import { cx } from "@/lib/cx";
 
-const STEPS = [
-  { label: "Metadata", detail: "Connect TMDB" },
-  { label: "First library", detail: "Pick a type, then folders" },
-  { label: "Ready", detail: "Connect your devices" },
-];
+const STEPS = ["Account", "Metadata", "Library", "Ready"];
 
-function SetupFrame({
-  step,
-  children,
-  aside,
-}: {
-  step: number;
-  children: React.ReactNode;
-  aside?: React.ReactNode;
-}) {
+function SetupFrame({ step, children }: { step: number; children: React.ReactNode }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-8 sm:px-6 lg:py-12">
-      <div className="w-full max-w-6xl">
-        <div className="grid items-start gap-6 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-10">
-          <aside className="min-w-0">
-            <Link to="/" className="inline-flex items-center gap-2.5 rounded-lg px-1 py-1">
-              <img src="/icon.svg" alt="" className="h-7 w-7" />
-              <span className="font-sans text-[15px] font-extrabold tracking-[-0.03em] text-foreground">Flux</span>
-            </Link>
-            <h1 className="mt-5 font-sans text-2xl font-extrabold tracking-[-0.035em] text-foreground sm:text-3xl">
-              Set up your server
-            </h1>
-            <p className="mt-2 max-w-sm text-[12.5px] leading-relaxed text-muted">
-              Your owner account is ready. Connect metadata, choose what Flux should scan, and finish.
-              You can change everything later from Settings.
-            </p>
-
-            <StepRail step={step} />
-
-            {aside}
-          </aside>
-
-          <section className="min-w-0">{children}</section>
-        </div>
+    <main className="relative flex min-h-dvh flex-col items-center overflow-hidden px-4 pb-12 pt-10 sm:px-6 sm:pt-16">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--foreground)_7%,transparent),transparent_70%)]"
+      />
+      <Link to="/" className="relative inline-flex items-center gap-2.5 rounded-lg px-1 py-1">
+        <img src="/icon.svg" alt="" className="h-8 w-8" />
+        <span className="font-sans text-lg font-extrabold tracking-[-0.03em] text-foreground">Flux</span>
+      </Link>
+      <div className="relative mt-10 w-full max-w-2xl">
+        <StepProgress step={step} />
+        <div className="mt-5">{children}</div>
       </div>
     </main>
   );
 }
 
-function StepRail({ step }: { step: number }) {
+function StepProgress({ step }: { step: number }) {
   return (
-    <nav aria-label="Setup progress" className="mt-6">
-      {/* Mobile: one compact row. Desktop: a vertical rail with detail lines. */}
-      <ol className="grid grid-cols-3 gap-2 lg:hidden">
-        {STEPS.map((entry, index) => {
-          const active = step === index;
-          const done = step > index;
-          return (
-            <li
-              key={entry.label}
-              aria-current={active ? "step" : undefined}
-              className={cx(
-                "flex items-center gap-1.5 rounded-lg border px-2 py-1.5",
-                active ? "border-border bg-surface" : "border-transparent",
-              )}
-            >
-              <span
-                className={cx(
-                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold tabular-nums",
-                  done
-                    ? "border-foreground bg-foreground text-background"
-                    : active
-                      ? "border-foreground text-foreground"
-                      : "border-border text-muted",
-                )}
-              >
-                {done ? <Check size={11} /> : index + 1}
-              </span>
-              <span className={cx("truncate text-[10.5px] font-semibold", active || done ? "text-foreground" : "text-muted")}>
-                {entry.label}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-
-      <ol className="hidden space-y-1 lg:block">
-        {STEPS.map((entry, index) => {
-          const active = step === index;
-          const done = step > index;
-          return (
-            <li
-              key={entry.label}
-              aria-current={active ? "step" : undefined}
-              className={cx(
-                "relative rounded-lg px-3 py-2.5",
-                active && "bg-surface-secondary/70",
-              )}
-            >
-              {active && <span aria-hidden className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-accent" />}
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={cx(
-                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold tabular-nums",
-                    done
-                      ? "border-foreground bg-foreground text-background"
-                      : active
-                        ? "border-foreground text-foreground"
-                        : "border-border text-muted",
-                  )}
-                >
-                  {done ? <Check size={11} /> : index + 1}
-                </span>
-                <span className={cx("text-[12px] font-semibold", active || done ? "text-foreground" : "text-muted")}>
-                  {entry.label}
-                </span>
-              </div>
-              <p className="mt-1 pl-[1.9rem] text-[10.5px] text-muted">{entry.detail}</p>
-            </li>
-          );
-        })}
+    <nav aria-label="Setup progress">
+      <p className="text-[11.5px] font-medium text-muted">
+        Step {step + 1} of {STEPS.length}
+        <span aria-hidden className="mx-1.5">·</span>
+        <span className="text-foreground">{STEPS[step]}</span>
+      </p>
+      <ol className="mt-2.5 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }}>
+        {STEPS.map((label, index) => (
+          <li
+            key={label}
+            aria-current={index === step ? "step" : undefined}
+            aria-label={`${label}${index < step ? ", done" : ""}`}
+            className={cx(
+              "h-1 rounded-full transition-colors duration-300",
+              index <= step ? "bg-foreground" : "bg-border",
+            )}
+          />
+        ))}
       </ol>
     </nav>
   );
 }
 
 function StepPanel({
-  eyebrow,
   title,
   description,
   action,
   children,
   footer,
 }: {
-  eyebrow: string;
   title: string;
   description: string;
   action?: React.ReactNode;
@@ -163,17 +88,22 @@ function StepPanel({
   footer?: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-border bg-surface overflow-hidden">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 px-5 py-5 sm:px-7 sm:py-6">
-        <div className="min-w-0">
-          <p className="text-[0.6875rem] font-semibold tracking-[0.01em] leading-[1.25] text-muted">{eyebrow}</p>
-          <h2 className="mt-2 font-sans text-xl font-bold tracking-[-0.03em] text-foreground sm:text-[1.4rem]">{title}</h2>
-          <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-muted">{description}</p>
-        </div>
-        {action && <div className="shrink-0">{action}</div>}
-      </header>
-      <div className="px-5 py-5 sm:px-7 sm:py-6">{children}</div>
-      {footer && <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-surface-secondary/20 px-5 py-4 sm:px-7">{footer}</footer>}
+    <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_24px_60px_-32px_rgba(0,0,0,0.45)]">
+      <div className="px-6 pb-6 pt-7 sm:px-10 sm:pb-8 sm:pt-10">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-sans text-2xl font-extrabold tracking-[-0.035em] text-foreground sm:text-[1.75rem]">{title}</h1>
+            <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted">{description}</p>
+          </div>
+          {action && <div className="shrink-0">{action}</div>}
+        </header>
+        <div className="mt-7">{children}</div>
+      </div>
+      {footer && (
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-6 py-4 sm:px-10">
+          {footer}
+        </footer>
+      )}
     </section>
   );
 }
@@ -243,7 +173,7 @@ function SetupRoute() {
   }
 
   return (
-    <SetupFrame step={step}>
+    <SetupFrame step={step + 1}>
       {error && (
         <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-danger/20 bg-danger/8 px-4 py-3 text-[12px] leading-relaxed text-danger-soft-foreground">
           <AlertCircle size={15} className="mt-0.5 shrink-0" />
@@ -313,9 +243,8 @@ function TokenStep({ onContinue }: { onContinue: () => void }) {
 
   return (
     <StepPanel
-      eyebrow="Step 1 of 3"
-      title="Connect metadata"
-      description="TMDB provides posters, descriptions, release dates, and cast details."
+      title="Bring your library to life"
+      description="Flux uses TMDB for posters, descriptions, release dates and cast. Connect it once and every scan fills in the details."
       action={
         <span
           className={cx(
@@ -338,7 +267,7 @@ function TokenStep({ onContinue }: { onContinue: () => void }) {
           >
             Configure metadata later
           </button>
-          <Button onPress={onContinue} className="h-9 px-4 text-[11.5px] font-semibold">
+          <Button onPress={onContinue} className="h-10 px-5 text-[12px] font-semibold">
             Continue
             <ArrowRight size={14} />
           </Button>
@@ -376,7 +305,8 @@ function TokenStep({ onContinue }: { onContinue: () => void }) {
             save.mutate(tokenInput);
           }}
         >
-          {tmdbTest.data && !tmdbTest.data.ok && (
+          {/* Only a saved token that fails is an error; no token yet is just the starting point. */}
+          {configured && tmdbTest.data && !tmdbTest.data.ok && (
             <div className="flex gap-2 rounded-xl border border-danger/20 bg-danger/8 p-3 text-[11.5px] leading-relaxed text-danger-soft-foreground">
               <AlertCircle size={15} className="mt-0.5 shrink-0" />
               {tmdbTest.data.message || "Could not connect to TMDB with the current token."}
@@ -393,14 +323,14 @@ function TokenStep({ onContinue }: { onContinue: () => void }) {
               TMDB API v4 read-access token
             </label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
+              <PasswordInput
                 id="tmdb-token"
-                type="password"
                 value={tokenInput}
                 onChange={(event) => setTokenInput(event.target.value)}
                 placeholder="Paste the token from your TMDB account"
                 fullWidth
-                className="h-11 flex-1"
+                wrapperClassName="flex-1"
+                className="h-11"
               />
               <Button
                 type="submit"
@@ -463,9 +393,8 @@ function ReadyStep({
 
   return (
     <StepPanel
-      eyebrow="Step 3 of 3"
-      title="Your server is ready"
-      description="Flux scans your library in the background. Add, remove, and configure libraries whenever you need from Settings."
+      title="You're all set"
+      description="Flux scans your libraries in the background. Open it on your other devices with the link below; libraries, users and pairing live in Settings."
       action={
         <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[10.5px] font-semibold text-success-soft-foreground">
           <Check size={12} />
@@ -570,20 +499,18 @@ function OwnerStep() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-10 sm:px-6">
-      <section className="w-full max-w-lg">
-        <Link to="/" className="inline-flex items-center gap-2.5 px-1">
-          <img src="/icon.svg" alt="" className="h-7 w-7" />
-          <span className="font-sans text-[15px] font-extrabold tracking-[-0.03em] text-foreground">Flux</span>
-        </Link>
-        <h1 className="mt-6 font-sans text-2xl font-extrabold tracking-[-0.035em] text-foreground sm:text-3xl">
-          Create your owner account
-        </h1>
-        <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
-          This account manages the server, users, and libraries. Setup runs once for this installation.
-        </p>
+    <SetupFrame step={0}>
+      <StepPanel
+        title="Welcome to Flux"
+        description="Create the owner account first. It manages this server, its users and libraries, and you only do this once."
+        footer={
+          <a href="/connect" className="text-[11.5px] font-medium text-muted underline-offset-4 hover:text-foreground hover:underline">
+            Looking for a server? Open Flux Client
+          </a>
+        }
+      >
         <form
-          className="rounded-xl border border-border bg-surface mt-6 space-y-4 p-5 sm:p-6"
+          className="space-y-4"
           onSubmit={async (event) => {
             event.preventDefault();
             setError("");
@@ -619,11 +546,10 @@ function OwnerStep() {
           </label>
           <label className="block">
             <span className="mb-1.5 block text-[11px] font-semibold text-muted">Password</span>
-            <Input
+            <PasswordInput
               required
               minLength={12}
               maxLength={128}
-              type="password"
               autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -633,9 +559,8 @@ function OwnerStep() {
           </label>
           <label className="block">
             <span className="mb-1.5 block text-[11px] font-semibold text-muted">Confirm password</span>
-            <Input
+            <PasswordInput
               required
-              type="password"
               autoComplete="new-password"
               value={confirm}
               onChange={(event) => setConfirm(event.target.value)}
@@ -653,12 +578,10 @@ function OwnerStep() {
             className="h-11 w-full text-[12px] font-semibold"
           >
             {busy ? "Creating account…" : "Create account and continue"}
+            {!busy && <ArrowRight size={14} />}
           </Button>
         </form>
-        <a href="/connect" className="mt-4 inline-block text-[11.5px] text-muted underline-offset-4 hover:text-foreground hover:underline">
-          Looking for a server? Open Flux Client
-        </a>
-      </section>
-    </main>
+      </StepPanel>
+    </SetupFrame>
   );
 }

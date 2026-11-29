@@ -33,6 +33,8 @@ pub struct Hero {
     pub image: Option<PathBuf>,
     pub play: PathBuf,
     pub resume: bool,
+    /// Watch progress of the slide's play target, for the resume pill.
+    pub progress: Option<crate::media::Progress>,
     pub genres: Vec<String>,
     pub logo: Option<PathBuf>,
 }
@@ -282,6 +284,25 @@ impl PlayerView {
         .when(primary, |el| el.border_1().border_color(theme::accent()))
     }
 
+    /// The hero's primary action: a resumable slide shows how far in it is
+    /// and the minutes left; anything else is a plain Play.
+    fn hero_play_button(&self, hero: &Hero) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let resume = hero.progress.filter(|p| hero.resume && p.duration > 0.0);
+        let Some(progress) = resume else {
+            return self.pill_button("hero-play", Some(Icon::Play), if hero.resume { "Continue watching" } else { "Play" }, true);
+        };
+        let left = ((progress.duration - progress.position).max(0.0) / 60.0).ceil().max(1.0) as u32;
+        crate::ui::button::Button::new("hero-play", format!("{left} min left"))
+            .large()
+            .primary()
+            .icon(Icon::Play)
+            .progress(progress.fraction() as f32)
+            .build_div()
+            .h(px(HERO_ACTION))
+            .border_1()
+            .border_color(theme::accent())
+    }
+
     /// Round icon action over artwork; `active` fills it white.
     pub fn circle_button(&self, id: impl Into<SharedString>, icon_name: Icon, active: bool) -> gpui_kit::Stateful<gpui_kit::Div> {
         crate::ui::button::Button::icon_only(id, icon_name).glass().large().selected(active).build_div().size(px(HERO_ACTION))
@@ -408,8 +429,6 @@ impl PlayerView {
             .flex()
             .items_center()
             .gap(px(8.))
-            .border_b_1()
-            .border_color(theme::separator())
             .bg(black(0.92))
             .child(
                 div().flex_1().min_w_0().child(
@@ -505,6 +524,7 @@ impl PlayerView {
                 image: item.backdrop.clone().or(item.poster.clone()),
                 play: item.path.clone(),
                 resume: true,
+                progress: item.progress,
                 genres: Vec::new(),
                 logo: None,
             });
@@ -519,6 +539,7 @@ impl PlayerView {
                     image: show.backdrop.clone().or(show.poster.clone()),
                     play: next.path.clone(),
                     resume: false,
+                    progress: None,
                     genres: Vec::new(),
                     logo: None,
                 });
@@ -533,6 +554,7 @@ impl PlayerView {
                     image: movie.backdrop.clone().or(movie.poster.clone()),
                     play: movie.path.clone(),
                     resume: false,
+                    progress: None,
                     genres: Vec::new(),
                     logo: None,
                 });
@@ -681,7 +703,7 @@ impl PlayerView {
                 .flex()
                 .gap(px(10.))
                 .child(
-                    self.pill_button("hero-play", Some(Icon::Play), if hero.resume { "Continue watching" } else { "Play" }, true)
+                    self.hero_play_button(&hero)
                         .px(px(22.))
                         .on_click(cx.listener(move |this, _, window, cx| this.play_item(play.clone(), window, cx))),
                 )

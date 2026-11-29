@@ -5,11 +5,11 @@ import { useThemeColor } from "heroui-native";
 // Resolve raw color props from the same HeroUI tokens as Tailwind utilities.
 // This hook subscribes each consumer to theme changes, including native icons.
 export function useColors() {
-  const [canvas, surface, elevated, hover, ink, muted, line, brand, amber, danger, success] =
+  const [canvas, surface, elevated, hover, ink, muted, line, brand, onBrand, amber, danger, success] =
     useThemeColor(["background", "surface", "surface-secondary", "surface-hover",
-      "foreground", "muted", "border", "accent", "warning", "danger", "success"]);
+      "foreground", "muted", "border", "accent", "accent-foreground", "warning", "danger", "success"]);
   return { canvas, surface, elevated, hover, ink, muted, quiet: muted, line,
-    brand, brandLight: brand, brandDark: brand, amber, danger, success };
+    brand, onBrand, brandLight: brand, brandDark: brand, amber, danger, success };
 }
 
 // React Native resolves HeroUI colors before applying alpha for gradients.

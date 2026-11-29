@@ -16,9 +16,11 @@ export const Route = createFileRoute("/admin/")({
     const mapped =
       search.tab === "review"
         ? "matches"
-        : search.tab === "settings" || search.tab === "logs"
-          ? "server"
-          : search.tab ?? "libraries";
+        : search.tab === "settings"
+          ? "general"
+          : search.tab === "logs"
+            ? "maintenance"
+            : search.tab ?? "libraries";
     throw redirect({
       to: "/settings",
       search: { tab: mapped },

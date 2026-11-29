@@ -126,7 +126,7 @@ function CollectionsRoute() {
                 <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
                   Automatic from TMDB
                 </p>
-                <ul className="divide-y divide-border/60">
+                <ul>
                   {automatic.map((collection) => (
                     <li key={collection.id}>
                       <Link
@@ -167,7 +167,7 @@ function CollectionsRoute() {
                 <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
                   Your collections
                 </p>
-                <ul className="divide-y divide-border/60">
+                <ul>
                   {custom.map((collection) => (
                     <li key={collection.id}>
                       <Link
@@ -203,7 +203,7 @@ function CollectionsRoute() {
                 </ul>
               </div>
             )}
-            <div className="border-t border-border/60 p-3">
+            <div className="p-3">
               {newCollectionButton("w-full justify-center")}
             </div>
           </aside>

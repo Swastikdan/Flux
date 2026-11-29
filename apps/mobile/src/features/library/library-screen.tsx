@@ -587,6 +587,7 @@ export function LibraryScreen({
                   </Pressable>
                 ) : null
               }
+              showsVerticalScrollIndicator={false}
             />
           ) : (
             <LibraryTitles
@@ -642,7 +643,7 @@ export function LibraryScreen({
                 <X size={22} color={colors.ink} />
               </Pressable>
             </View>
-            <ScrollView className="max-h-[450px]" keyboardShouldPersistTaps="handled">
+            <ScrollView className="max-h-[450px]" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {sheet === "sort" ? FILTERS.map(([key, label]) => (
               <SheetRow
                 key={key}
@@ -970,6 +971,7 @@ function LibraryTitles({
         }
         onEndReached={() => void loadMore()}
         onEndReachedThreshold={0.4}
+        showsVerticalScrollIndicator={false}
       />
       )}
     </Reveal>

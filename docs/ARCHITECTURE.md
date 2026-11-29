@@ -36,7 +36,7 @@ Boot order (`apps/server/src/main.rs`): migrations (`src/db.rs`, embedded `migra
 | Media worker | `src/media-worker.ts` via `src/worker-host.ts` | `ffprobe` analysis, subtitle extraction |
 | Optimize worker | `src/optimize-worker.ts` via `src/optimize.ts` | Remux, audio/full transcode, trickplay sprites |
 
-State lives in SQLite (`FLUX_DATA_DIR`, see `src/paths.ts`). Prepared MP4s live either in the data dir (`optimizeStorage: "data"`, default) or beside media (`<folder>/.flux/optimized`, always scanner-skipped). Config is a JSON file read/written atomically (`src/config.ts`); secrets never leave that module except to the TMDB client, and browsers only ever see `redactedView()`.
+State lives in SQLite (`FLUX_DATA_DIR`, see `src/paths.ts`). Prepared MP4s live in the server data directory. Config is a JSON file read/written atomically (`src/config.ts`); secrets never leave that module except to the TMDB client, and browsers only ever see `redactedView()`.
 
 Two listeners exist when LAN is enabled (`bindAddress: "0.0.0.0"`): loopback cleartext HTTP on `PORT` (default `8765`) plus an HTTPS listener on `PORT+1` (`FLUX_LAN_PORT`) with a generated LAN certificate (`src/lan-tls.ts`), advertised over mDNS (`src/discovery.ts`, Bonjour). Cleartext never leaves the machine.
 
@@ -66,9 +66,8 @@ GET /api/play/:fileId ──► manifest: path, resume, versions, chapters,
 
 Key rules (see `API.md`, `PLAYBACK_PREPARATION.md`):
 
-- The scanner queues every file that can't stream as-is; the optimizer works the queue one job at a time in a child process. Opening a title bumps its file to the front — it never starts the system.
+- Browser playback requests queue preparation for incompatible files. The preparation worker runs one job at a time.
 - `GET /api/stream/:fileId/remux`, `/transcode`, and `/hls/:asset` return `409`. There is no live conversion, no HLS, no quality-capped `?maxHeight=` download. Playback is direct or prepared MP4 only.
-- `replaceOriginal: true` (opt-in) promotes a verified prepared MP4 to library source (first video + first audio track only) and Trash-first deletes the original per `moveOriginalsToTrash`.
 - Downloads (`GET /api/download/:fileId`) serve the existing source with `HEAD`/range support for native resume; the client owns storage and progress.
 
 ## Data model (SQLite)

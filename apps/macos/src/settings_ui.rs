@@ -440,10 +440,10 @@ impl PlayerView {
     // MARK: Sidebar
 
     fn render_settings_nav(&self, section: SettingsSection, compact: bool, cx: &mut Context<Self>) -> AnyElement {
-        let item = |id: &'static str, label: &'static str, name: Icon, target: SettingsSection, cx: &mut Context<Self>| {
+        let item = |id: &'static str, label: &'static str, target: SettingsSection, cx: &mut Context<Self>| {
             let active = section == target;
             let fill = if active {
-                crate::ui::interact::Fill::from_rest(theme::foreground()).with_hover(theme::foreground())
+                crate::ui::interact::Fill::from_rest(theme::default_soft()).with_hover(theme::default_soft())
             } else {
                 crate::ui::interact::Fill::from_rest(crate::ui::interact::clear()).with_hover(theme::default_soft())
             };
@@ -451,19 +451,15 @@ impl PlayerView {
                 .id(id)
                 .relative()
                 .child(crate::ui::interact::fill_layer(SharedString::from(format!("{id}-fill")), theme::RADIUS, fill))
-                .h(px(34.))
-                .px(px(10.))
+                .h(px(32.))
+                .px(px(12.))
                 .flex()
                 .items_center()
-                .gap(px(10.))
                 .rounded(px(theme::RADIUS))
-                .border_1()
                 .cursor_pointer()
                 .text_size(px(13.))
-                .border_color(gpui_kit::hsla(0., 0., 0., 0.))
-                .when(active, |el| el.text_color(theme::background()).font_weight(gpui_kit::FontWeight::SEMIBOLD))
-                .when(!active, |el| el.text_color(theme::muted()))
-                .child(icon(name, 16., if active { theme::background() } else { theme::muted() }))
+                .when(active, |el| el.text_color(theme::foreground()).font_weight(gpui_kit::FontWeight::SEMIBOLD))
+                .when(!active, |el| el.text_color(theme::muted()).font_weight(gpui_kit::FontWeight::MEDIUM))
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !active {
@@ -479,21 +475,23 @@ impl PlayerView {
                     if active { el } else { el.text_color(crate::ui::interact::mix(theme::muted(), theme::foreground(), p.hover)) }
                 })
         };
-        let group = |text: &'static str| surface::label(text).px(px(10.)).pt(px(14.)).pb(px(4.));
+        let group = |text: &'static str| surface::label(text).text_size(px(11.)).px(px(12.)).pt(px(18.)).pb(px(6.));
         div()
             .flex_none()
             .flex()
             .gap(px(2.))
-            .when(!compact, |el| el.w(px(196.)).flex_col())
+            .when(!compact, |el| el.w(px(184.)).flex_col())
             .when(compact, |el| el.flex_wrap())
-            .child(item("settings-overview", "Overview", Icon::Home, SettingsSection::Overview, cx))
-            .child(item("settings-playback", "Playback", Icon::Captions, SettingsSection::Playback, cx))
-            .when(!compact, |el| el.child(group("Library")))
-            .child(item("settings-libraries", "Libraries", Icon::Library, SettingsSection::Libraries, cx))
-            .child(item("settings-matches", "Fix matches", Icon::Search, SettingsSection::FixMatches, cx))
-            .child(item("settings-metadata", "Metadata & markers", Icon::Film, SettingsSection::Metadata, cx))
-            .when(crate::variant::current().supports_server() && self.server_enabled(), |el| el.child(item("settings-server", "Flux Server", Icon::Server, SettingsSection::Server, cx)))
-            .child(item("settings-maintenance", "Maintenance", Icon::Server, SettingsSection::Maintenance, cx))
+            .when(!compact, |el| el.child(group("SETTINGS").pt(px(0.))))
+            .child(item("settings-overview", "Overview", SettingsSection::Overview, cx))
+            .child(item("settings-playback", "Playback", SettingsSection::Playback, cx))
+            .when(!compact, |el| el.child(group("LIBRARY")))
+            .child(item("settings-libraries", "Libraries", SettingsSection::Libraries, cx))
+            .child(item("settings-matches", "Fix matches", SettingsSection::FixMatches, cx))
+            .child(item("settings-metadata", "Metadata & markers", SettingsSection::Metadata, cx))
+            .when(!compact, |el| el.child(group("SERVER")))
+            .when(crate::variant::current().supports_server() && self.server_enabled(), |el| el.child(item("settings-server", "Flux Server", SettingsSection::Server, cx)))
+            .child(item("settings-maintenance", "Maintenance", SettingsSection::Maintenance, cx))
             .into_any_element()
     }
 
@@ -615,8 +613,6 @@ impl PlayerView {
                         .id("update-notes")
                         .max_h(px(132.))
                         .overflow_y_scroll()
-                        .border_t_1()
-                        .border_color(theme::separator())
                         .px(px(PAD))
                         .py(px(12.))
                         .flex()
@@ -631,8 +627,8 @@ impl PlayerView {
         let scanning = self.catalog.status.lock().running;
         let library_count = self.libraries.len();
         let unavailable = self.libraries.iter().flat_map(|library| library.roots.iter()).filter(|root| !root.available).count();
-        // Four equal cells split by hairlines, each one line: icon, label,
-        // then the value right beside it.
+        // Four equal soft cells, each one line: icon, label, then the value
+        // right beside it.
         let tile = |value: String, label: &'static str, name: Icon, tone: Option<Hsla>| {
             div()
                 .flex_1()
@@ -642,7 +638,8 @@ impl PlayerView {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .bg(theme::surface())
+                .rounded(px(theme::RADIUS_LG))
+                .bg(theme::surface_secondary())
                 .child(icon(name, 15., theme::muted()))
                 .child(div().text_size(px(13.)).font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::muted()).child(label))
                 .child(div().text_size(px(15.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(tone.unwrap_or_else(theme::foreground)).child(value))
@@ -650,10 +647,9 @@ impl PlayerView {
         let tiles = div()
             .flex()
             .flex_wrap()
-            .gap(px(1.))
-            .bg(theme::separator())
-            .border_t_1()
-            .border_color(theme::separator())
+            .gap(px(8.))
+            .px(px(PAD))
+            .pb(px(PAD))
             .child(tile(self.movies().len().to_string(), "Movies", Icon::Film, None))
             .child(tile(self.shows().len().to_string(), "TV shows", Icon::Tv, None))
             .child(tile(library_count.to_string(), "Libraries", Icon::Library, None))
@@ -695,8 +691,6 @@ impl PlayerView {
         if !connected {
             summary = summary.child(
                 div()
-                    .border_t_1()
-                    .border_color(theme::separator())
                     .px(px(PAD))
                     .py(px(12.))
                     .flex()
@@ -768,8 +762,6 @@ impl PlayerView {
             let button = if primary { button.primary() } else { button };
             card = card.child(
                 div()
-                    .border_t_1()
-                    .border_color(theme::separator())
                     .px(px(PAD))
                     .py(px(12.))
                     .flex()
@@ -1066,11 +1058,12 @@ impl PlayerView {
     fn render_server_details(&self, cx: &mut Context<Self>) -> AnyElement {
         let connected = self.server.client.is_some();
         let inputs = self.server.inputs.as_ref();
-        let field = |entity: Option<&gpui_kit::Entity<gpui_kit::component::input::InputState>>| {
+        let field = |entity: Option<&gpui_kit::Entity<gpui_kit::component::input::InputState>>, secret: bool| {
             match entity {
                 // Rows keep their control at its own width, so a field needs
                 // a fixed one (flex_1 inside a flex_none slot collapses to 0).
                 Some(input) => gpui_kit::component::input::Input::new(input)
+                    .when(secret, |input| input.mask_toggle())
                     .aria_label("Server field")
                     .w(px(SELECT_W + 80.))
                     .into_any_element(),
@@ -1143,10 +1136,10 @@ impl PlayerView {
                 .into_any_element();
         }
 
-        let address = field(inputs.map(|inputs| &inputs.address));
-        let code = field(inputs.map(|inputs| &inputs.code));
-        let username = field(inputs.map(|inputs| &inputs.username));
-        let password = field(inputs.map(|inputs| &inputs.password));
+        let address = field(inputs.map(|inputs| &inputs.address), false);
+        let code = field(inputs.map(|inputs| &inputs.code), false);
+        let username = field(inputs.map(|inputs| &inputs.username), false);
+        let password = field(inputs.map(|inputs| &inputs.password), true);
         let auth = crate::ui::controls::segmented(
             "server-auth",
             [("Pairing code", None), ("Account", None)],
@@ -1228,7 +1221,7 @@ impl PlayerView {
         let header = card_header(Some(Icon::Library), "On this Mac", None, Some(actions.into_any_element()));
         let mut card = card().flex().flex_col().child(header);
         if self.libraries.is_empty() {
-            card = card.child(div().border_t_1().border_color(theme::separator()).child(
+            card = card.child(div().child(
                 crate::ui::empty::EmptyState::new(Icon::Library, "No libraries yet").body("Add a Movies or TV folder to start building your library.").section(),
             ));
         }
@@ -1261,8 +1254,6 @@ impl PlayerView {
             }));
             card = card.child(
                 div()
-                    .border_t_1()
-                    .border_color(theme::separator())
                     .px(px(PAD))
                     .py(px(12.))
                     .flex()

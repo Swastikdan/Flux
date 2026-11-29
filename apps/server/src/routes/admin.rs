@@ -64,14 +64,16 @@ pub fn routes() -> Router {
         }))
         .route("/api/optimize/run", post(|ctx: Ctx| async move {
             if !ctx.is_admin() { return admin_required(); }
-            optimize::resume("manual");
-            let requested = optimize::enqueue_missing(true);
             let mut v = optimize::status(true);
-            v["requested"] = json!(requested);
+            v["requested"] = json!(0);
             ok(v)
         }))
         .route("/api/optimize/clear", post(|ctx: Ctx| async move {
             if !ctx.is_admin() { return admin_required(); }
+            let Some(pause) = optimize::try_pause_for_reset() else {
+                return api_error("Wait for playback preparation to finish before clearing the cache.", 409);
+            };
+            pause.discard_pending();
             ok(json!({ "removed": optimize::clear_cache() }))
         }))
 }
@@ -235,9 +237,9 @@ async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
         }
         logger::set_level(level);
     }
-    const KEYS: [&str; 14] = [
-        "metadataLanguage", "preferredAudioLanguage", "metadataRegion", "autoOptimize", "skipSegmentsEnabled", "optimizeMaxCacheGb",
-        "optimizeStorage", "replaceOriginal", "moveOriginalsToTrash", "probeConcurrency", "bindAddress", "note", "prefetchMaxConcurrent", "prefetchMaxCacheMb",
+    const KEYS: [&str; 11] = [
+        "metadataLanguage", "preferredAudioLanguage", "metadataRegion", "skipSegmentsEnabled", "optimizeMaxCacheGb",
+        "moveOriginalsToTrash", "probeConcurrency", "bindAddress", "note", "prefetchMaxConcurrent", "prefetchMaxCacheMb",
     ];
     for key in KEYS {
         if let Some(v) = body.get(key).filter(|v| !v.is_null() && v.as_str() != Some("")) {
@@ -249,7 +251,6 @@ async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
         }
     }
     if body.get("bindAddress").and_then(Value::as_str).is_some_and(|b| b != "127.0.0.1" && b != "0.0.0.0")
-        || body.get("optimizeStorage").and_then(Value::as_str).is_some_and(|s| s != "data" && s != "media")
     {
         return api_error("Invalid request.", 422);
     }

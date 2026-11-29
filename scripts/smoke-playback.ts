@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, open, rm, utimes } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Database } from "bun:sqlite";
 import type { ItemCard, Playability, TitleDetail } from "@flux/api-client/types";
 
 const ffmpeg = Bun.which("ffmpeg");
@@ -20,17 +21,34 @@ async function waitFor<T>(description: string, probe: () => Promise<T | undefine
 const root = join(import.meta.dir, "..");
 const scratch = await mkdtemp(join(tmpdir(), "flux-playback-"));
 const media = join(scratch, "media");
+const data = join(scratch, "data");
 const fixture = join(media, "Flux Smoke Test (2020).mp4");
+const conversionFixture = join(media, "Flux Conversion Test (2021).mkv");
+const remuxFixture = join(media, "Flux Packet Test (2022).mkv");
 const logPath = join(scratch, "server.log");
 
 try {
   await mkdir(media);
+  await mkdir(data);
+  await writeFile(join(data, "config.json"), JSON.stringify({
+    autoOptimize: true, optimizeStorage: "media", replaceOriginal: true, optimizeMaxCacheGb: 0,
+  }));
   const generated = Bun.spawnSync([
     ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
     "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=24",
     "-t", "2", "-c:v", "libx264", "-threads", "1", "-movflags", "+faststart", fixture,
   ], { stderr: "inherit" });
   assert.equal(generated.exitCode, 0, "FFmpeg could not create the fixture. Check for libx264 support.");
+  const conversionSource = Bun.spawnSync([
+    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
+    "-i", fixture, "-c:v", "mpeg4", conversionFixture,
+  ], { stderr: "inherit" });
+  assert.equal(conversionSource.exitCode, 0, "FFmpeg could not create the conversion fixture.");
+  const remuxSource = Bun.spawnSync([
+    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
+    "-i", fixture, "-c", "copy", remuxFixture,
+  ], { stderr: "inherit" });
+  assert.equal(remuxSource.exitCode, 0, "FFmpeg could not create the remux fixture.");
 
   // Start with no Flux settings or credentials from the caller or any .env file.
   const output = await open(logPath, "w");
@@ -52,7 +70,7 @@ try {
         env: {
           PATH: process.env.PATH,
           PORT: "0",
-          FLUX_DATA_DIR: join(scratch, "data"),
+          FLUX_DATA_DIR: data,
           FLUX_LOG_DIR: join(scratch, "logs"),
           FLUX_FFMPEG: ffmpeg,
         },
@@ -125,6 +143,62 @@ try {
         const [scan] = await recentScans();
         return scan?.status === "done" ? scan : undefined;
       });
+      const catalog = await (await request(`/items?libraryId=${library.id}`)).json() as { items: ItemCard[] };
+      const conversionItem = catalog.items.find(({ name }) => name === "Flux Conversion Test");
+      assert.ok(conversionItem, "The conversion fixture should be in the scanned library.");
+      const conversionDetail = async () =>
+        await (await request(`/items/${conversionItem.id}`)).json() as TitleDetail;
+      const { file: conversionFile } = await conversionDetail();
+      assert.ok(conversionFile);
+      assert.equal(conversionFile.optimization?.status, "none", "Scanning should leave conversion idle.");
+      const conversionId = conversionFile.fileId;
+      const oldBulkCall = await (await request("/optimize/run", {})).json() as { requested: number };
+      assert.equal(oldBulkCall.requested, 0, "The old bulk endpoint should leave conversion idle.");
+      await (await request(`/playability/${conversionId}`)).body?.cancel();
+      assert.equal((await conversionDetail()).file?.optimization?.status, "none", "Checking playability should leave conversion idle.");
+
+      const originalBytes = await Bun.file(conversionFixture).arrayBuffer();
+      const prepared = await waitFor("on-demand conversion", async () => {
+        const play = await (await request(`/play/${conversionId}`)).json() as Playability;
+        assert.notEqual(play.optimization?.status, "failed", play.optimization?.error ?? "Conversion failed.");
+        return play.path === "direct" ? play : undefined;
+      });
+      assert.equal(prepared.optimization?.status, "done");
+      const converted = await request(`/stream/${conversionId}`, undefined, new Headers({ Range: "bytes=0-127" }));
+      assert.equal(converted.status, 206);
+      assert.equal(converted.headers.get("X-Flux-Source"), "optimized");
+      assert.equal(converted.headers.get("Content-Type"), "video/mp4");
+      await converted.body?.cancel();
+      assert.deepEqual(await Bun.file(conversionFixture).arrayBuffer(), originalBytes, "Legacy replacement settings must leave originals intact.");
+      assert.ok(!(await readdir(media)).includes(".flux"), "Legacy storage settings must not create a media-side cache.");
+      const copies = await readdir(join(data, "optimized"));
+      assert.equal(copies.filter((name) => name.endsWith(".mp4")).length, 1, "Only the requested conversion belongs in the server cache.");
+
+      const remuxItem = catalog.items.find(({ name }) => name === "Flux Packet Test");
+      assert.ok(remuxItem, `Missing the remux fixture. Scanned titles: ${catalog.items.map(({ name }) => name).join(", ")}.`);
+      const remuxDetail = await (await request(`/items/${remuxItem.id}`)).json() as TitleDetail;
+      assert.ok(remuxDetail.file, "The remux fixture should have a playback ID.");
+      const remuxId = remuxDetail.file.fileId;
+      // Model a full cache without writing a 10 GiB fixture.
+      const database = new Database(join(data, "library.sqlite"));
+      try {
+        database.exec("PRAGMA busy_timeout = 5000");
+        database.query("UPDATE media_files SET optimized_size = ? WHERE id = ?")
+          .run(10 * 1024 ** 3, conversionId);
+        database.query("UPDATE playback_sessions SET status = 'ended' WHERE file_id = ?")
+          .run(conversionId);
+      } finally {
+        database.close();
+      }
+      const remux = await waitFor("on-demand remux", async () => {
+        const play = await (await request(`/play/${remuxId}`)).json() as Playability;
+        return play.optimization?.status === "done" ? play : undefined;
+      });
+      assert.equal(remux.optimization?.mode, "remux");
+      await waitFor("eviction of the older cached copy", async () =>
+        (await conversionDetail()).file?.optimization?.status === "none" ? true : undefined,
+      );
+      assert.equal((await readdir(join(data, "optimized"))).filter((name) => name.endsWith(".mp4")).length, 1);
       await (await request("/progress", { itemId: item.id, position: 1, duration: 2 })).body?.cancel();
       const modified = new Date(Date.now() - 60_000);
       await utimes(fixture, modified, modified);
@@ -137,7 +211,7 @@ try {
       assert.equal(rescanned.file?.fileId, fileId, "A rescan should preserve the file ID.");
       assert.equal(rescanned.item.watch?.position, 1, "A rescan should preserve watch progress.");
       console.log("Rescan preserved the item, file and watch progress.");
-      console.log("Playback smoke passed (owner setup, library scan, direct play, byte-range stream).");
+      console.log("Playback smoke passed (owner setup, scanning, direct play, on-demand conversion, remux, cache eviction, byte-range streams).");
     } catch (error) {
       console.error(await Bun.file(logPath).text());
       throw error;
