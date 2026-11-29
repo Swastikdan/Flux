@@ -346,9 +346,17 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          bash scripts/release-notes.sh release "$BASE_SHA" "$RELEASE_SHA" > release-notes.md
+          # Measure from the last published release so a failed publish never
+          # hides changes. Fall back to the first commit for the first release.
+          previous="$(git tag --list 'v*-build.*' --sort=-creatordate | head -1)"
+          if [ -n "$previous" ]; then
+            notes_base="$(git rev-list -n1 "$previous")"
+          else
+            notes_base="$(git rev-list --max-parents=0 HEAD | head -1)"
+          fi
+          bash scripts/release-notes.sh release "$notes_base" "$RELEASE_SHA" > release-notes.md
           if [ -f release/mobile-update.json ]; then
-            bash scripts/release-notes.sh --app android "$BASE_SHA" "$RELEASE_SHA" > release/android-notes.md
+            bash scripts/release-notes.sh --app android "$notes_base" "$RELEASE_SHA" > release/android-notes.md
             jq --rawfile notes release/android-notes.md '.releaseNotes = $notes' \
               release/mobile-update.json > release/mobile-update.next.json
             mv release/mobile-update.next.json release/mobile-update.json
