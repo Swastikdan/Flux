@@ -1,19 +1,18 @@
-/// Top navigation — brand and page context on the left, the main shelves next
-/// to them, and the action cluster on the right.
+/// Top navigation, laid out like the Mac app's bar: brand or back + page title
+/// on the left, the main shelves centred, and Search + Settings on the right.
+/// Every entry is the same pill: an icon, with its label sliding open while
+/// it is the current page.
 ///
-/// The left context keeps one width on desktop so changing from the brand to a
-/// back button + page title never shifts the shelves. Search is an icon here;
-/// the search screen owns the field. On the home route the bar floats over the
-/// hero and switches to the theme surface after the first scroll.
+/// Search is a pill here; the search screen owns the field. On the home route
+/// the bar floats over the hero and switches to the solid bar after the first
+/// scroll.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Home, Library, Search, FolderHeart, Clock3 } from "lucide-react";
+import { Home, Library, Search, FolderHeart, Clock3, Settings, type LucideIcon } from "lucide-react";
 import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
-import { accountRequest, getSignedInUser, type AccountUser } from "@/auth";
 import { BackButton } from "./back-button";
-import { UserAvatar } from "./user-avatar";
 
 function resolvePageTitle(
   pathname: string,
@@ -87,14 +86,6 @@ export function TopNav() {
 
   const pageTitle = resolvePageTitle(pathname, titleData?.item?.name, libraries);
 
-  const account = useQuery({
-    queryKey: ["account"],
-    queryFn: () => accountRequest<{ user: AccountUser }>("/me"),
-    staleTime: 30_000,
-    retry: false,
-  });
-  const signedIn = account.data?.user ?? getSignedInUser();
-
   const handleBack = () => {
     if (window.history.length > 1) {
       router.history.back();
@@ -132,42 +123,35 @@ export function TopNav() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [navigate, pathname]);
 
+  const noDrag = { WebkitAppRegion: "no-drag" } as React.CSSProperties;
+
   return (
     <header
       style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       className={cx(
-        "sticky top-0 z-40 select-none px-3 sm:px-5 lg:px-8",
-        "transition-[background-color,border-color,box-shadow] duration-300 ease-out",
-        scrolled
-          ? "border-b border-border bg-background/88 shadow-[0_10px_30px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl"
-          : isHome
-            ? "border-b border-transparent bg-transparent"
-            : "border-b border-transparent bg-background/40 backdrop-blur-[2px]",
+        "sticky top-0 z-40 select-none px-3 sm:px-5 lg:px-6",
+        "transition-[background-color,border-color] duration-300 ease-out",
+        overHero
+          ? "border-b border-transparent bg-transparent"
+          : "border-b border-separator bg-background/92 backdrop-blur-xl",
       )}
     >
-      {/* Brand and page context stay left; the shelves follow, and the action
-          cluster stays right. */}
       <div
         className={cx(
-          "relative mx-auto flex h-[3.25rem] max-w-[var(--app-max)] items-center gap-2 sm:gap-3 md:h-[var(--app-topbar-height)]",
+          "relative mx-auto flex h-[3.25rem] max-w-[var(--app-max)] items-center gap-2 md:h-[var(--app-topbar-height)]",
         )}
       >
-        <div
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-          className={cx(
-            "flex min-w-0 items-center gap-2 lg:w-[10.5rem] lg:shrink-0",
-          )}
-        >
+        <div style={noDrag} className="flex min-w-0 flex-1 items-center">
           {isHome ? (
             <Link
               to="/"
               aria-label="Flux home"
               className="group flex min-w-0 items-center gap-2.5 rounded-lg p-1 transition-transform active:scale-95"
             >
-              <img src="/icon.svg" alt="" className="h-6 w-6 shrink-0" />
+              <img src="/icon.svg" alt="" className="h-7 w-[26px] shrink-0" />
               <span
                 className={cx(
-                  "font-sans text-[15px] font-extrabold tracking-[-0.03em]",
+                  "font-sans text-[17px] font-bold tracking-[-0.02em]",
                   overHero ? "text-white" : "text-foreground",
                 )}
               >
@@ -175,11 +159,15 @@ export function TopNav() {
               </span>
             </Link>
           ) : (
-            <div className="flex min-w-0 items-center gap-1.5">
-              <BackButton onClick={handleBack} label="Back to previous page" />
+            <div className="flex min-w-0 items-center gap-2.5">
+              <BackButton
+                onClick={handleBack}
+                label="Back to previous page"
+                className="rounded-full text-foreground hover:bg-foreground/12"
+              />
               <span
                 title={pageTitle}
-                className="truncate font-sans text-sm font-bold tracking-[-0.02em] text-foreground sm:text-[15px]"
+                className="truncate font-sans text-sm font-bold tracking-[-0.02em] text-foreground sm:text-[17px]"
               >
                 {pageTitle || "Flux"}
               </span>
@@ -188,8 +176,8 @@ export function TopNav() {
         </div>
 
         <nav
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-          className={cx("topnav-tabs hidden shrink-0 items-center gap-0.5 lg:flex")}
+          style={noDrag}
+          className={cx("topnav-tabs hidden shrink-0 items-center gap-[3px] lg:flex")}
           aria-label="Main navigation"
         >
           {NAV_LINKS.map((link) => {
@@ -203,65 +191,67 @@ export function TopNav() {
                 key={link.label}
                 to={link.to}
                 params={"params" in link ? link.params : undefined}
-                aria-current={active ? "page" : undefined}
-                aria-label={link.label}
-                title={link.label}
-                data-selected={active ? "" : undefined}
-                className={cx(
-                  "topnav-tab inline-flex h-8 items-center whitespace-nowrap rounded-full px-3 text-[12.5px] font-semibold",
-                  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current",
-                  overHero
-                    ? active
-                      ? "bg-white/12 text-white"
-                      : "text-white/62 hover:bg-white/10 hover:text-white"
-                    : active
-                      ? "bg-surface-secondary text-foreground"
-                      : "text-muted hover:bg-surface-secondary hover:text-foreground",
-                )}
-              >
-                <link.icon size={14} strokeWidth={1.9} className="shrink-0" aria-hidden />
-                <span className="topnav-tab-label" aria-hidden="true">
-                  <span className="overflow-hidden">
-                    <span className="block pl-1.5">{link.label}</span>
-                  </span>
-                </span>
-              </Link>
+                {...navPillProps(link.label, link.icon, active, overHero)}
+              />
             );
           })}
         </nav>
 
-        <div
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-          className="ml-auto flex shrink-0 items-center justify-end gap-0.5 sm:gap-1"
-        >
+        <div style={noDrag} className="flex min-w-0 flex-1 items-center justify-end gap-[3px]">
           <Link
             to="/search"
-            aria-label="Search"
-            title="Search (⌘K)"
             aria-keyshortcuts="Meta+K"
-            aria-current={pathname.startsWith("/search") ? "page" : undefined}
-            className={cx("cinema-action", !overHero && "cinema-action--surface")}
-          >
-            <Search size={17} strokeWidth={1.9} />
-          </Link>
-
+            {...navPillProps("Search", Search, pathname.startsWith("/search"), overHero, "Search (⌘K)")}
+          />
           <Link
             to="/settings"
-            search={{ tab: "account" }}
-            aria-label="Profile and settings"
-            aria-current={pathname.startsWith("/settings") ? "page" : undefined}
-            title="Profile and settings"
-            className="group ml-0.5 inline-flex h-9 items-center justify-center rounded-full p-0.5 transition-transform duration-150 active:scale-95 aria-[current=page]:ring-2 aria-[current=page]:ring-[var(--brand)] aria-[current=page]:ring-offset-2 aria-[current=page]:ring-offset-background"
-          >
-            <UserAvatar
-              user={signedIn}
-              size={27}
-              alt=""
-              className="transition-[border-color,background-color] duration-150 group-hover:border-foreground/25 group-hover:bg-surface-tertiary"
-            />
-          </Link>
+            search={{ tab: "overview" }}
+            {...navPillProps(
+              "Settings",
+              Settings,
+              ["/settings", "/admin", "/account"].some((p) => pathname.startsWith(p)),
+              overHero,
+            )}
+          />
         </div>
       </div>
     </header>
   );
+}
+
+/** One nav pill, shared by the shelves and the right-hand actions. */
+function navPillProps(
+  label: string,
+  Icon: LucideIcon,
+  active: boolean,
+  overHero: boolean,
+  title = label,
+) {
+  return {
+    "aria-current": active ? ("page" as const) : undefined,
+    "aria-label": label,
+    title,
+    "data-selected": active ? "" : undefined,
+    className: cx(
+      "topnav-tab inline-flex h-[34px] items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold",
+      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current",
+      overHero
+        ? active
+          ? "bg-white/12 text-white hover:bg-white/16"
+          : "text-white/82 hover:bg-white/7 hover:text-white"
+        : active
+          ? "bg-foreground/12 text-foreground hover:bg-foreground/16"
+          : "text-foreground/82 hover:bg-foreground/7 hover:text-foreground",
+    ),
+    children: (
+      <>
+        <Icon size={18} strokeWidth={1.8} className="shrink-0" aria-hidden />
+        <span className="topnav-tab-label" aria-hidden="true">
+          <span className="overflow-hidden">
+            <span className="block pl-1.5">{label}</span>
+          </span>
+        </span>
+      </>
+    ),
+  };
 }

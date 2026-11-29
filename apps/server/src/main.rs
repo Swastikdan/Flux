@@ -85,12 +85,20 @@ async fn main() -> anyhow::Result<()> {
     }
     if args.iter().any(|a| a == "--dev-admin") || truthy_env("FLUX_DEV_ADMIN") {
         if lan {
-            anyhow::bail!("Refusing --dev-admin: LAN access is enabled. Disable LAN access or run without the flag.");
-        }
-        match accounts::ensure_dev_admin()? {
-            "created" => println!("▸ Dev admin created: admin / admin (one-time, development only)"),
-            "already-applied" => println!("▸ Dev admin bootstrap already applied; account left unchanged."),
-            _ => eprintln!("▸ Dev admin skipped: a user named admin already exists; account left unchanged."),
+            // Skip rather than refuse, so a LAN-enabled dev database still starts.
+            eprintln!("▸ Dev admin skipped: LAN access is enabled. Disable LAN access to get the dev login.");
+        } else {
+            match accounts::ensure_dev_admin()? {
+                "created" => println!("▸ Dev admin created (one-time, development only)"),
+                "already-applied" => {}
+                _ => println!("▸ A user named admin already exists; the dev login link signs in as the first administrator."),
+            }
+            auth::enable_dev_login();
+            if accounts::dev_admin_uses_default_password() {
+                println!("▸ Dev admin login → username: admin  password: admin");
+            } else {
+                println!("▸ Dev admin password was changed; use the dev login link below.");
+            }
         }
     }
     {
@@ -164,7 +172,14 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    println!("▸ Server setup → http://localhost:{port}/setup");
+    if let Some(token) = auth::dev_login_token() {
+        // The Vite UI proxies /api, so the session cookie lands on the page you use.
+        let web_port = std::env::var("FLUX_WEB_PORT").unwrap_or_else(|_| "5173".into());
+        println!("▸ Dev login (Vite UI) → http://localhost:{web_port}/api/auth/dev-login?token={token}");
+        println!("▸ Dev login (server UI) → http://localhost:{port}/api/auth/dev-login?token={token}");
+    } else {
+        println!("▸ Server setup → http://localhost:{port}/setup");
+    }
     println!("▸ Client sign in → http://localhost:{port}/connect");
     logger::write("info", "server", &format!("Flux v{APP_VERSION} listening"), Some(json!({ "url": format!("http://localhost:{port}"), "runtime": "rust" })));
     println!("▸ Flux v{APP_VERSION} → http://localhost:{port}");
