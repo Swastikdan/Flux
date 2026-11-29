@@ -551,6 +551,13 @@ impl PlayerView {
             UpdateStatus::Available { download, .. } => Some(download.clone()),
             _ => None,
         };
+        let notes = match &self.update_status {
+            UpdateStatus::Available { notes, .. } => {
+                let summary = crate::updates::notes_summary(notes);
+                (!summary.is_empty()).then_some(summary)
+            }
+            _ => None,
+        };
         let actions = div()
             .flex()
             .items_center()
@@ -582,12 +589,30 @@ impl PlayerView {
                 })
                 .detach();
             })));
-        let updates = card().child(card_header(
-            Some(Icon::FluxLogo),
-            "Flux app updates",
-            Some(format!("Installed version {}", crate::updates::version()).into()),
-            Some(actions.into_any_element()),
-        ));
+        let updates = card()
+            .child(card_header(
+                Some(Icon::FluxLogo),
+                "Flux app updates",
+                Some(format!("Installed version {}", crate::updates::version()).into()),
+                Some(actions.into_any_element()),
+            ))
+            .when_some(notes, |el, notes| {
+                el.child(
+                    div()
+                        .id("update-notes")
+                        .max_h(px(132.))
+                        .overflow_y_scroll()
+                        .border_t_1()
+                        .border_color(theme::separator())
+                        .px(px(PAD))
+                        .py(px(12.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.))
+                        .child(div().text_size(px(11.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(theme::muted()).child("What's new"))
+                        .child(caption(notes)),
+                )
+            });
 
         let connected = crate::metadata::token(&self.catalog).is_some();
         let scanning = self.catalog.status.lock().running;

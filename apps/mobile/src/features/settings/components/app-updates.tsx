@@ -90,6 +90,12 @@ export function Updates() {
       {update && (
         <>
           <Label>Available: {update.tagName}</Label>
+          {!!update.releaseNotes.trim() && (
+            <View className="gap-1">
+              <Label className="font-archivo-medium">What&apos;s new</Label>
+              <Label muted numberOfLines={5}>{update.releaseNotes.trim()}</Label>
+            </View>
+          )}
           <Button
             primary
             label={progress === 100 ? "Install…" : progress !== null ? "Downloading…" : "Update now"}
