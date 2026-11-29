@@ -175,6 +175,10 @@ end timeout
   rmSync(rw, { force: true });
 }
 
+export function serverMigrations(root: string) {
+  return join(root, "apps", "server", "migrations");
+}
+
 function bundleServer(resources: string) {
   const server = join(resources, "server");
   const source = join(root, "dist", "server");
@@ -188,7 +192,7 @@ function bundleServer(resources: string) {
   copyFileSync(ffmpeg, join(server, "ffmpeg"));
   chmodSync(join(server, "flux-server"), 0o755);
   chmodSync(join(server, "ffmpeg"), 0o755);
-  cpSync(join(root, "apps", "server", "migrations"), join(server, "migrations"), {
+  cpSync(serverMigrations(root), join(server, "migrations"), {
     recursive: true,
     filter: (path) => path.endsWith("migrations") || path.endsWith(".sql"),
   });
@@ -277,4 +281,4 @@ async function main() {
   }
 }
 
-await main();
+if (import.meta.main) await main();

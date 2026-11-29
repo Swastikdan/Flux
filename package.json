@@ -20,7 +20,7 @@
     "build:server": "bun run build:web && turbo run assemble:server --filter=@flux/server",
     "build:server:minimal": "FLUX_FFMPEG_VARIANT=custom bun run build:server",
     "build:mobile": "turbo run apk --filter=@flux/mobile",
-    "check": "bun run arch:check && turbo run typecheck typecheck:scripts typecheck:tests lint:strict test && bun test scripts/build-targets.test.ts scripts/native/mobile-delivery-state.test.ts && bun run smoke:playback",
+    "check": "bun run arch:check && turbo run typecheck typecheck:scripts typecheck:tests lint:strict test && bun test scripts/build-targets.test.ts scripts/native/mobile-delivery-state.test.ts scripts/package-server-macos.test.ts && bun run smoke:playback",
     "smoke:playback": "bun --no-env-file scripts/smoke-playback.ts",
     "build:check": "bun run check && turbo run bundle && turbo run assemble:server --filter=@flux/server",
     "build:check:mobile": "turbo run typecheck typecheck:tests lint:strict test bundle --filter=@flux/mobile --filter=@flux/local-library",
