@@ -186,10 +186,8 @@ async function main() {
   const versionOverride = process.env.FLUX_APP_VERSION?.trim();
   if (versionOverride && !/^\d+\.\d+\.\d+$/.test(versionOverride))
     throw new Error("FLUX_APP_VERSION must look like 1.2.3.");
-  // The stable binary reports this same constant at runtime, so the bundle
-  // version and the update check can never drift apart.
   const stableVersion = readFileSync(join(player, "src", "variant.rs"), "utf8").match(
-    /Self::Flux => "(\d+\.\d+\.\d+)"/,
+    /unwrap_or\("(\d+\.\d+\.\d+)"\)/,
   )?.[1];
   if (!stableVersion) throw new Error("Expected the stable app version in variant.rs.");
   const config: Variant =
@@ -246,7 +244,7 @@ async function main() {
   <key>CFBundleName</key><string>${config.appName}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${config.version}</string>
-  <key>CFBundleVersion</key><string>${config.version}</string>
+  <key>CFBundleVersion</key><string>${process.env.FLUX_BUILD_NUMBER || config.version}</string>
   <key>LSMinimumSystemVersion</key><string>${minimum}</string>
   <key>LSEnvironment</key>
   <dict>

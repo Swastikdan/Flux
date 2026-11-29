@@ -1,0 +1,31 @@
+name: Deploy Flux itch.io download Worker
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/itch-downloads
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Deploy the Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ITCH_API_KEY: ${{ secrets.ITCH_API_KEY }}
+        run: |
+          set -euo pipefail
+          : "${ITCH_API_KEY:?}"
+          npx --yes wrangler@4.166.0 deploy
+          printf '%s' "$ITCH_API_KEY" | npx --yes wrangler@4.166.0 secret put ITCH_API_KEY

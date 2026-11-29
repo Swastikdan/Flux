@@ -40,6 +40,7 @@ import { cleanSearchTitle, extractYear } from "@/components/fix-match-modal";
 import { PageLoader } from "@/components/page-loader";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { SettingsSection } from "@/components/settings/section";
+import { ServerUpdates } from "./server-updates";
 import { LibraryFolderForm } from "@/components/library-folder-form";
 import { clearPrefetchCache, getPrefetchStats, type PrefetchStats } from "@/lib/asset-prefetch";
 import { clearLibraryCache, getLastSyncedAt, syncLibrary } from "@/lib/library-cache";
@@ -647,6 +648,7 @@ export function ServerPreferencesPanel() {
       <SystemUsage />
       <ActiveSessionsPanel />
       <TrickplayPanel />
+      <ServerUpdates version={status.data?.version} />
       <details open name="admin-settings" className="group overflow-hidden rounded-xl border border-border/70 bg-surface">
         <summary className="flex list-none cursor-pointer items-center justify-between gap-4 px-4 py-4 focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden sm:px-5">
           <span>
