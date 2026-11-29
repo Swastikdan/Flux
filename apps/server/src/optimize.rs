@@ -25,9 +25,7 @@ pub struct Plan {
     pub mode: &'static str,
     pub video_copy: bool,
     pub audio_copy: bool,
-    pub video_bitrate: Option<i64>,
     pub audio_bitrate: Option<i64>,
-    pub reason: String,
 }
 
 fn h264_copyable(row: &Row) -> bool {
@@ -38,18 +36,6 @@ fn h264_copyable(row: &Row) -> bool {
 
 fn audio_tracks(row: &Row) -> Vec<Value> {
     row.str("audio_json").and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_default()
-}
-
-pub fn preferred_video_bitrate(height: Option<i64>, source: Option<i64>) -> i64 {
-    let floor = match height {
-        None => 6_000_000,
-        Some(h) if h > 1600 => 20_000_000,
-        Some(h) if h > 1000 => 10_000_000,
-        Some(h) if h > 600 => 5_000_000,
-        _ => 2_500_000,
-    };
-    let from_source = source.filter(|b| *b > 0).map(|b| (b as f64 * 1.6).round() as i64).unwrap_or(0);
-    floor.max(from_source).min(60_000_000)
 }
 
 pub fn preferred_audio_bitrate(channels: Option<i64>) -> i64 {
@@ -68,7 +54,7 @@ pub fn decide(row: &Row, needs_fast_start: bool) -> Result<Plan, String> {
     }
     if path == "direct" {
         if needs_fast_start && ["mp4", "m4v", "mov", "mp4f"].contains(&container_key(row).as_str()) {
-            return Ok(Plan { mode: "remux", video_copy: true, audio_copy: true, video_bitrate: None, audio_bitrate: None, reason: "Moving the MP4 index to the front so seeking is instant".into() });
+            return Ok(Plan { mode: "remux", video_copy: true, audio_copy: true, audio_bitrate: None });
         }
         return Err(reason);
     }
@@ -78,21 +64,17 @@ pub fn decide(row: &Row, needs_fast_start: bool) -> Result<Plan, String> {
     let has_audio = !tracks.is_empty();
     let audio_copy = has_audio && matches!(first_codec.as_deref(), Some("aac") | Some("mp3"));
     let channels = tracks.first().and_then(|t| t["channels"].as_i64());
-    let label = row.str("container").unwrap_or_else(|| "this file".into()).to_uppercase();
     if video_copy && (audio_copy || !has_audio) {
-        return Ok(Plan { mode: "remux", video_copy: true, audio_copy: true, video_bitrate: None, audio_bitrate: None, reason: format!("Repacking {label} into MP4 — no re-encoding, this finishes in seconds") });
+        return Ok(Plan { mode: "remux", video_copy: true, audio_copy: true, audio_bitrate: None });
     }
     if video_copy {
-        return Ok(Plan { mode: "transcode", video_copy: true, audio_copy: false, video_bitrate: None, audio_bitrate: Some(preferred_audio_bitrate(channels)), reason: "Keeping the original video and converting just the audio track".into() });
+        return Ok(Plan { mode: "transcode", video_copy: true, audio_copy: false, audio_bitrate: Some(preferred_audio_bitrate(channels)) });
     }
-    let hevc = playback::canonical_codec(row.str("video_codec").as_deref()).as_deref() == Some("hevc");
     Ok(Plan {
         mode: "transcode",
         video_copy: false,
         audio_copy,
-        video_bitrate: Some(preferred_video_bitrate(row.i64("height"), row.i64("bitrate"))),
         audio_bitrate: (!audio_copy).then(|| preferred_audio_bitrate(channels)),
-        reason: if hevc { "Converting HEVC/H.265 video into H.264, because browsers cannot play HEVC in MP4".into() } else { reason },
     })
 }
 
@@ -839,9 +821,7 @@ fn variant_plan(row: &Row, index: i64) -> Plan {
         mode: if video_copy && audio_copy { "remux" } else { "transcode" },
         video_copy,
         audio_copy,
-        video_bitrate: (!video_copy).then(|| preferred_video_bitrate(row.i64("height"), row.i64("bitrate"))),
         audio_bitrate: (!audio_copy).then(|| preferred_audio_bitrate(track["channels"].as_i64())),
-        reason: String::new(),
     }
 }
 

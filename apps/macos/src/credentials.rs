@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 
 const SERVICE: &str = "com.flux.beta.tmdb";
+#[cfg_attr(test, allow(dead_code))]
 const ITEM_NOT_FOUND: i32 = -25300;
 
 pub struct Credentials {
@@ -34,6 +35,7 @@ impl Credentials {
         self.token.lock().clone()
     }
 
+    #[cfg_attr(test, allow(dead_code))]
     pub fn load(&self, database: &Path) -> Result<()> {
         let _work = self.work.lock();
         let db = Connection::open(database)?;

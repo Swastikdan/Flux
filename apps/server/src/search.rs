@@ -25,11 +25,6 @@ pub fn index_item(conn: &Connection, item_id: i64) {
     db::exec(conn, &format!("INSERT INTO item_search(item_id, name, sort_title, parent_title, overview, genres, people) {ROW_SQL} AND i.id = ?"), [item_id]);
 }
 
-pub fn remove(conn: &Connection, item_id: i64) {
-    db::exec(conn, "DELETE FROM item_search WHERE item_id = ?", [item_id]);
-    VERIFIED.store(false, Ordering::Relaxed);
-}
-
 pub fn invalidate() {
     VERIFIED.store(false, Ordering::Relaxed);
 }

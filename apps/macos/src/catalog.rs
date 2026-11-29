@@ -1017,6 +1017,7 @@ impl Catalog {
         self.credentials.token()
     }
 
+    #[cfg_attr(test, allow(dead_code))]
     pub fn load_tmdb_token(&self) -> Result<()> {
         self.credentials.load(&self.dir.join("library.sqlite"))
     }

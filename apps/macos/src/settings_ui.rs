@@ -522,6 +522,7 @@ impl PlayerView {
         .detach();
     }
 
+    #[cfg_attr(test, allow(dead_code))]
     pub(crate) fn start_auto_update(&mut self, cx: &mut Context<Self>) {
         self.update_status = crate::updates::UpdateStatus::Checking;
         self.update_message = None;
