@@ -4,6 +4,11 @@
 //! an external source. Credentials live in Keychain; catalog rows are fetched
 //! over the public API and converted into display items by the app shell.
 
+// The response types below mirror the server's JSON API. Keeping the full
+// shape documents the contract and lets the UI adopt fields it does not render
+// yet, so unused fields are expected in this module.
+#![allow(dead_code)]
+
 use std::fmt;
 use std::io::Read;
 use std::time::Duration;
@@ -144,19 +149,10 @@ impl ServerCard {
     pub fn is_series(&self) -> bool {
         self.kind == "series"
     }
-    pub fn is_movie(&self) -> bool {
-        self.kind == "movie"
-    }
     pub fn display_title(&self) -> String {
         self.parent_title
             .clone()
             .unwrap_or_else(|| self.name.clone())
-    }
-    pub fn label(&self) -> String {
-        match (self.season_number, self.episode_number) {
-            (Some(season), Some(episode)) => format!("S{season} E{episode}"),
-            _ => self.year.map(|year| year.to_string()).unwrap_or_default(),
-        }
     }
     pub fn progress(&self) -> Option<&ServerWatch> {
         self.watch.as_ref().or(self.play_watch.as_ref())
@@ -599,16 +595,6 @@ impl ServerClient {
                 "duration": duration,
                 "played": played
             }));
-        let _: Value = call_response(request)?;
-        Ok(())
-    }
-
-    pub fn watched(&self, item_id: i64, played: bool) -> Result<(), ServerError> {
-        let request = self
-            .agent
-            .post(&self.url(&format!("/api/watch/{item_id}/played")))
-            .set("Authorization", &format!("Bearer {}", self.session.token))
-            .send_json(serde_json::json!({ "played": played }));
         let _: Value = call_response(request)?;
         Ok(())
     }

@@ -86,9 +86,6 @@ pub enum ItemSource {
 }
 
 impl ItemSource {
-    pub fn is_server(&self) -> bool {
-        matches!(self, Self::Server(_))
-    }
     pub fn server(&self) -> Option<&ServerRef> {
         match self {
             Self::Server(reference) => Some(reference),
@@ -482,13 +479,6 @@ impl Catalog {
         }
         transaction.commit()?;
         Ok(id)
-    }
-
-    pub fn rename_library(&self, id: i64, name: &str) {
-        let _ = self.db.lock().execute(
-            "UPDATE libraries SET name = ?1 WHERE id = ?2",
-            params![name, id],
-        );
     }
 
     pub fn add_root(&self, library_id: i64, folder: &Path) -> Result<()> {
@@ -925,6 +915,8 @@ pub struct HistoryEntry {
     pub id: i64,
     pub path: PathBuf,
     pub title: String,
+    /// Episode label (`S1 E1 Pilot`); part of the stored history record.
+    #[allow(dead_code)]
     pub label: String,
     pub watched_at: i64,
 }
@@ -1307,6 +1299,7 @@ impl Catalog {
     }
 
     /// (genre, title count) across matched titles, best-attended first.
+    #[cfg(test)]
     pub fn genre_counts(&self) -> Vec<(String, usize)> {
         let db = self.db.lock();
         let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
@@ -1323,6 +1316,7 @@ impl Catalog {
     }
 
     /// Title keys whose metadata carries a genre matching the query.
+    #[cfg(test)]
     pub fn titles_with_genre(&self, genre: &str) -> Vec<String> {
         let needle = genre.to_lowercase();
         let db = self.db.lock();
@@ -1330,23 +1324,6 @@ impl Catalog {
         let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) else { return Vec::new() };
         rows.flatten()
             .filter(|(_, genres)| serde_json::from_str::<Vec<String>>(genres).unwrap_or_default().iter().any(|g| g.to_lowercase().contains(&needle)))
-            .map(|(key, _)| key)
-            .collect()
-    }
-
-    /// Title keys whose metadata credits a person matching the query.
-    pub fn titles_with_person(&self, person: &str) -> Vec<String> {
-        let needle = person.to_lowercase();
-        let db = self.db.lock();
-        let Ok(mut stmt) = db.prepare("SELECT title_key, cast_json FROM title_metadata WHERE matched = 1") else { return Vec::new() };
-        let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) else { return Vec::new() };
-        rows.flatten()
-            .filter(|(_, cast)| {
-                serde_json::from_str::<Vec<serde_json::Value>>(cast)
-                    .unwrap_or_default()
-                    .iter()
-                    .any(|c| c.get("name").and_then(|v| v.as_str()).map(|n| n.to_lowercase().contains(&needle)).unwrap_or(false))
-            })
             .map(|(key, _)| key)
             .collect()
     }
