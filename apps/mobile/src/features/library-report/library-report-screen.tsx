@@ -77,7 +77,7 @@ export function LibraryReportScreen() {
               Manage videos and title matches.
             </Text>
             <ReportAction label="Reconnect missing folders or files" onPress={() => push("/library-recovery")} />
-            <ScrollView {...filterBoundary} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" className="h-[46px] rounded-full border border-border bg-surface" contentContainerStyle={{ flexGrow: 1, padding: 3 }}>
+            <ScrollView {...filterBoundary} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" className="h-[46px] rounded-full bg-surface-secondary" contentContainerStyle={{ flexGrow: 1, padding: 3 }}>
               {filters.map((f) => (
                 <Pressable
                   key={f}
@@ -206,6 +206,7 @@ export function LibraryReportScreen() {
             </View>
           );
         }}
+        showsVerticalScrollIndicator={false}
       />} />
       <Modal
         visible={!!editing}

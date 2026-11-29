@@ -53,7 +53,7 @@ export function OverviewPanel({ admin }: { admin: boolean }) {
     <div className="space-y-4">
       <ProfileBanner me={me.data} admin={admin} />
 
-      <section className="rounded-xl border border-border bg-surface grid grid-cols-2 gap-px overflow-hidden bg-border xl:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatTile label="Movies" value={movieTitles} />
         <StatTile label="TV shows" value={showTitles} />
         <StatTile label="Libraries" value={libraryList.length} />
@@ -80,7 +80,7 @@ function ProfileBanner({
   admin: boolean;
 }) {
   return (
-    <section className="rounded-xl border border-border bg-surface relative overflow-hidden p-4 sm:p-5">
+    <section className="rounded-xl bg-surface relative overflow-hidden p-4 sm:p-5">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_oklab,var(--accent)_12%,transparent),transparent_68%)]"
@@ -117,7 +117,7 @@ function ProfileBanner({
           <Link
             to="/settings"
             search={{ tab: "devices" }}
-            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-background/45 px-3 text-[11px] font-semibold text-foreground transition-[background-color,transform] duration-150 hover:bg-surface-secondary active:scale-[0.97] sm:flex-none"
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-full bg-default px-3 text-[11px] font-semibold text-foreground transition-[background-color,transform] duration-150 hover:bg-foreground/16 active:scale-[0.97] sm:flex-none"
           >
             <MonitorSmartphone size={13} />
             Pair a device
@@ -125,7 +125,7 @@ function ProfileBanner({
           {admin && (
             <Link
               to="/add-library"
-              className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-foreground px-3 text-[11px] font-semibold text-background transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] sm:flex-none"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-foreground transition-[background-color,transform] duration-150 hover:bg-accent/88 active:scale-[0.97] sm:flex-none"
             >
               <Plus size={13} />
               Add library
@@ -154,8 +154,8 @@ function ServerConnection() {
   const label = saved.find((candidate) => candidate.url === base)?.label ?? host ?? "This computer";
   const others = saved.filter((candidate) => candidate.url !== base).length;
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-surface-secondary text-foreground">
+    <section className="flex flex-col gap-3 rounded-xl bg-surface p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-secondary text-foreground">
         <Server size={17} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
@@ -170,14 +170,14 @@ function ServerConnection() {
         {others > 0 && (
           <Link
             to="/connect"
-            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-background/45 px-3 text-[11px] font-semibold text-foreground transition-[background-color,transform] duration-150 hover:bg-surface-secondary active:scale-[0.97] sm:flex-none"
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-full bg-default px-3 text-[11px] font-semibold text-foreground transition-[background-color,transform] duration-150 hover:bg-foreground/16 active:scale-[0.97] sm:flex-none"
           >
             Switch server
           </Link>
         )}
         <Link
           to="/connect"
-          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-foreground px-3 text-[11px] font-semibold text-background transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] sm:flex-none"
+          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-foreground transition-[background-color,transform] duration-150 hover:bg-accent/88 active:scale-[0.97] sm:flex-none"
         >
           <Plus size={13} />
           Add a server
@@ -189,7 +189,7 @@ function ServerConnection() {
 
 function StatTile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="bg-surface px-4 py-4 sm:px-5">
+    <div className="rounded-xl bg-surface px-4 py-4 sm:px-5">
       <p className="text-[10.5px] font-semibold text-muted">{label}</p>
       <p className="mt-1.5 font-sans text-[1.8rem] font-extrabold leading-none tracking-[-0.05em] text-foreground tabular-nums">
         {value.toLocaleString()}
@@ -208,7 +208,7 @@ function LibrarySnapshot({
   loading: boolean;
 }) {
   return (
-    <section className="rounded-xl border border-border bg-surface overflow-hidden">
+    <section className="rounded-xl bg-surface overflow-hidden">
       <header className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
         <h2 className="text-[13px] font-bold tracking-[-0.01em] text-foreground">Your libraries</h2>
         {admin && (
@@ -224,31 +224,31 @@ function LibrarySnapshot({
       </header>
 
       {loading ? (
-        <div className="space-y-2 border-t border-border/70 p-4">
+        <div className="space-y-2 p-4">
           {[0, 1, 2].map((index) => (
             <Skeleton key={index} className="h-12 rounded-lg" />
           ))}
         </div>
       ) : libraries.length === 0 ? (
-        <div className="flex flex-col items-start gap-2 border-t border-border/70 px-5 py-7">
+        <div className="flex flex-col items-start gap-2 px-5 py-7">
           <FolderOpen size={20} className="text-muted" />
           <p className="text-[13px] font-semibold text-foreground">No libraries yet</p>
           {admin && (
             <Link
               to="/add-library"
-              className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-secondary px-2.5 py-1.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary"
+              className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 py-1.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary"
             >
               <Plus size={12} /> Add a library
             </Link>
           )}
         </div>
       ) : (
-        <ul className="divide-y divide-border/50 border-t border-border/70">
+        <ul>
           {libraries.map((library) => {
             const Icon = library.type === "movies" ? Film : Tv;
             return (
               <li key={library.id} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-secondary/40 sm:px-5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-surface-secondary text-foreground">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-foreground">
                   <Icon size={14} aria-hidden />
                 </span>
                 <p className="min-w-0 flex-1 truncate text-[12px] font-semibold text-foreground">{library.name}</p>
@@ -276,21 +276,21 @@ function QuickActions({ admin }: { admin: boolean }) {
     { to: "/settings" as const, search: { tab: "appearance" as const }, label: "Change appearance", icon: Sparkles },
   ];
   return (
-    <section className="rounded-xl border border-border bg-surface flex h-full flex-col overflow-hidden">
+    <section className="rounded-xl bg-surface flex h-full flex-col overflow-hidden">
       <header className="px-4 py-3.5 sm:px-5">
         <h2 className="text-[13px] font-bold tracking-[-0.01em] text-foreground">Quick actions</h2>
       </header>
-      <ul className="border-t border-border/70">
+      <ul>
         {actions.map((action) => {
           const Icon = action.icon;
           return (
-            <li key={action.label} className="border-b border-border/45 last:border-b-0">
+            <li key={action.label}>
               <Link
                 to={action.to}
                 search={action.search}
                 className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-secondary/45 sm:px-5"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-surface-secondary text-muted transition-colors group-hover:text-foreground">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-muted transition-colors group-hover:text-foreground">
                   <Icon size={14} aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-foreground">{action.label}</span>
@@ -316,7 +316,7 @@ function ServerHealth({ admin }: { admin: boolean }) {
   });
   const data = status.data;
   return (
-    <section className="rounded-xl border border-border bg-surface flex h-full flex-col p-4 sm:p-5">
+    <section className="rounded-xl bg-surface flex h-full flex-col p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[13px] font-bold tracking-[-0.01em] text-foreground">Server health</h2>
         <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-muted">
@@ -333,7 +333,7 @@ function ServerHealth({ admin }: { admin: boolean }) {
       {admin && (
         <Link
           to="/settings"
-          search={{ tab: "server" }}
+          search={{ tab: "general" }}
           className="group mt-4 inline-flex items-center gap-1 self-start text-[10.5px] font-semibold text-muted transition-colors hover:text-foreground"
         >
           Open server settings

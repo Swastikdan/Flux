@@ -140,7 +140,7 @@ export function AppearanceModeSelector({
                 <Text
                   className={cn(
                     "font-archivo-medium text-[12.5px]",
-                    active ? "text-white" : "text-muted",
+                    active ? "text-accent-foreground" : "text-muted",
                   )}
                 >
                   {option.label}

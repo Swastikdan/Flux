@@ -16,9 +16,10 @@ import { Button } from "@/shared/ui/button";
 import { Notice } from "@/shared/ui/notice";
 import { Check, Trash2, X } from "@/shared/ui/icons";
 import { useColors } from "@/shared/theme";
-import { useMovy } from "../movy-provider";
-import { quotaLabel, resetLabel } from "../lib/account";
-import type { MovyAccountRecord } from "../lib/types";
+import { useMovy } from "@/features/movy/movy-provider";
+import { quotaLabel, resetLabel } from "@/features/movy/lib/account";
+import type { MovyAccountRecord } from "@/features/movy/lib/types";
+import { SecretInput } from "@/shared/ui/secret-input";
 
 export function AccountSheet({
   visible,
@@ -142,7 +143,7 @@ export function AccountSheet({
           <ScrollView
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ padding: 20, gap: 14 }}
-          >
+           showsVerticalScrollIndicator={false}>
             {movy.error ? <Notice kind="error" message={movy.error} /> : null}
             {done ? <Notice message={done} /> : null}
             {saveError ? <Notice kind="error" message={saveError} /> : null}
@@ -190,10 +191,9 @@ export function AccountSheet({
                   placeholderTextColor={colors.muted}
                   className="min-h-[52px] rounded-[14px] bg-surface px-4 font-archivo-regular text-[15px] text-foreground"
                 />
-                <TextInput
+                <SecretInput
                   value={password}
                   onChangeText={setPassword}
-                  secureTextEntry
                   placeholder="Password"
                   placeholderTextColor={colors.muted}
                   className="min-h-[52px] rounded-[14px] bg-surface px-4 font-archivo-regular text-[15px] text-foreground"

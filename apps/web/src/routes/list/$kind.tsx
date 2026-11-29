@@ -13,17 +13,17 @@ type ListKind = "watchlist" | "favorites" | "hidden";
 const META: Record<ListKind, { title: string; empty: string; icon: typeof Bookmark }> = {
   watchlist: {
     title: "Watchlist",
-    empty: "Add a title from its page to keep it here.",
+    empty: "Add titles from their page to watch later.",
     icon: Bookmark,
   },
   favorites: {
     title: "Favorites",
-    empty: "Tap the heart on a title to keep it here.",
+    empty: "Titles you favorite appear here.",
     icon: Heart,
   },
   hidden: {
     title: "Hidden titles",
-    empty: "Removed titles will appear here so you can restore them.",
+    empty: "Hidden titles stay out of Home and the grids. Open one to unhide it.",
     icon: EyeOff,
   },
 };
@@ -63,7 +63,7 @@ function ListRoute() {
       ) : query.isError ? (
         <State title="Couldn't load this list" body="Is Flux running on this machine?" />
       ) : items.length === 0 ? (
-        <State icon={Icon} title="Nothing here yet" body={meta.empty} />
+        <State icon={Icon} title={`No ${meta.title.toLowerCase()} yet`} body={meta.empty} />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">
           {items.map((item) => (

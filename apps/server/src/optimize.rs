@@ -1,7 +1,6 @@
 //! Prepared playback: files a browser cannot play directly are remuxed or
-//! transcoded into fast-start MP4s in the background. Playback requests jump
-//! the queue and preempt the running job, which resumes later. Optional
-//! per-language audio copies let the player switch tracks.
+//! transcoded into cached fast-start MP4s when playback requests them.
+//! Per-language copies let browser viewers switch audio tracks.
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -25,9 +24,7 @@ pub struct Plan {
     pub mode: &'static str,
     pub video_copy: bool,
     pub audio_copy: bool,
-    pub video_bitrate: Option<i64>,
     pub audio_bitrate: Option<i64>,
-    pub reason: String,
 }
 
 fn h264_copyable(row: &Row) -> bool {
@@ -40,36 +37,14 @@ fn audio_tracks(row: &Row) -> Vec<Value> {
     row.str("audio_json").and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_default()
 }
 
-pub fn preferred_video_bitrate(height: Option<i64>, source: Option<i64>) -> i64 {
-    let floor = match height {
-        None => 6_000_000,
-        Some(h) if h > 1600 => 20_000_000,
-        Some(h) if h > 1000 => 10_000_000,
-        Some(h) if h > 600 => 5_000_000,
-        _ => 2_500_000,
-    };
-    let from_source = source.filter(|b| *b > 0).map(|b| (b as f64 * 1.6).round() as i64).unwrap_or(0);
-    floor.max(from_source).min(60_000_000)
-}
-
 pub fn preferred_audio_bitrate(channels: Option<i64>) -> i64 {
     if channels.is_some_and(|c| c > 2) { 384_000 } else { 256_000 }
 }
 
-fn container_key(row: &Row) -> String {
-    row.str("container").unwrap_or_default().to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect()
-}
-
-/// `None` = nothing to do (plays directly, or cannot be prepared).
-pub fn decide(row: &Row, needs_fast_start: bool) -> Result<Plan, String> {
+/// Plan a browser-compatible MP4 after playback has requested preparation.
+pub fn decide(row: &Row) -> Result<Plan, String> {
     let (path, reason) = playback::classify(row, None);
     if path == "unsupported" {
-        return Err(reason);
-    }
-    if path == "direct" {
-        if needs_fast_start && ["mp4", "m4v", "mov", "mp4f"].contains(&container_key(row).as_str()) {
-            return Ok(Plan { mode: "remux", video_copy: true, audio_copy: true, video_bitrate: None, audio_bitrate: None, reason: "Moving the MP4 index to the front so seeking is instant".into() });
-        }
         return Err(reason);
     }
     let tracks = audio_tracks(row);
@@ -78,95 +53,23 @@ pub fn decide(row: &Row, needs_fast_start: bool) -> Result<Plan, String> {
     let has_audio = !tracks.is_empty();
     let audio_copy = has_audio && matches!(first_codec.as_deref(), Some("aac") | Some("mp3"));
     let channels = tracks.first().and_then(|t| t["channels"].as_i64());
-    let label = row.str("container").unwrap_or_else(|| "this file".into()).to_uppercase();
     if video_copy && (audio_copy || !has_audio) {
-        return Ok(Plan { mode: "remux", video_copy: true, audio_copy: true, video_bitrate: None, audio_bitrate: None, reason: format!("Repacking {label} into MP4 — no re-encoding, this finishes in seconds") });
+        return Ok(Plan { mode: "remux", video_copy: true, audio_copy: true, audio_bitrate: None });
     }
     if video_copy {
-        return Ok(Plan { mode: "transcode", video_copy: true, audio_copy: false, video_bitrate: None, audio_bitrate: Some(preferred_audio_bitrate(channels)), reason: "Keeping the original video and converting just the audio track".into() });
+        return Ok(Plan { mode: "transcode", video_copy: true, audio_copy: false, audio_bitrate: Some(preferred_audio_bitrate(channels)) });
     }
-    let hevc = playback::canonical_codec(row.str("video_codec").as_deref()).as_deref() == Some("hevc");
     Ok(Plan {
         mode: "transcode",
         video_copy: false,
         audio_copy,
-        video_bitrate: Some(preferred_video_bitrate(row.i64("height"), row.i64("bitrate"))),
         audio_bitrate: (!audio_copy).then(|| preferred_audio_bitrate(channels)),
-        reason: if hevc { "Converting HEVC/H.265 video into H.264, because browsers cannot play HEVC in MP4".into() } else { reason },
     })
-}
-
-pub fn needs_preparation(row: &Row) -> bool {
-    matches!(playback::classify(row, None).0, "remux" | "transcode")
-}
-
-/// True when the first top-level atom is `moov` (or the file is unreadable).
-fn is_fast_start(path: &Path) -> bool {
-    use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut f) = std::fs::File::open(path) else { return true };
-    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
-    let mut offset = 0u64;
-    let mut header = [0u8; 16];
-    for _ in 0..64 {
-        if offset + 8 > size || f.seek(SeekFrom::Start(offset)).is_err() {
-            return true;
-        }
-        let n = f.read(&mut header).unwrap_or(0);
-        if n < 8 {
-            return true;
-        }
-        let mut box_size = u32::from_be_bytes(header[0..4].try_into().unwrap()) as u64;
-        let kind = &header[4..8];
-        let mut head = 8;
-        if box_size == 1 {
-            if n < 16 {
-                return true;
-            }
-            box_size = u64::from_be_bytes(header[8..16].try_into().unwrap());
-            head = 16;
-        } else if box_size == 0 {
-            box_size = size - offset;
-        }
-        if box_size < head {
-            return true;
-        }
-        if kind == b"moov" {
-            return true;
-        }
-        if kind == b"mdat" {
-            return false;
-        }
-        offset += box_size;
-    }
-    true
 }
 
 fn output_path(row: &Row, suffix: &str) -> PathBuf {
     let name = format!("{}-{}{suffix}.mp4", row.id(), row.i64("mtime").unwrap_or(0));
-    if config::get().optimize_storage == "media" {
-        if let Some(source) = row.str("path") {
-            return trash::prepared_dir_beside(Path::new(&source)).join(name);
-        }
-    }
     paths::optimized_dir().join(name)
-}
-
-/// The chosen output, or the app-data cache when the media folder is read-only.
-fn ensure_output(path: PathBuf) -> PathBuf {
-    if let Some(dir) = path.parent() {
-        if std::fs::create_dir_all(dir).is_ok() && tempfile_probe(dir) {
-            return path;
-        }
-    }
-    let _ = std::fs::create_dir_all(paths::optimized_dir());
-    paths::optimized_dir().join(path.file_name().unwrap_or_default())
-}
-
-fn tempfile_probe(dir: &Path) -> bool {
-    let probe = dir.join(format!(".flux-write-test-{}", std::process::id()));
-    let ok = std::fs::write(&probe, b"").is_ok();
-    let _ = std::fs::remove_file(probe);
-    ok
 }
 
 /// The prepared fast-start copy, when it matches the current source.
@@ -202,7 +105,6 @@ enum Job {
 #[derive(Default)]
 struct State {
     queue: VecDeque<Job>,
-    urgent: HashSet<Job>,
     current: Option<Job>,
     progress: f64,
     speed: Option<f64>,
@@ -263,7 +165,7 @@ pub fn try_pause_for_trickplay() -> bool {
     if state.current.is_some()
         || state.pause.contains("scan")
         || state.pause.contains("reset")
-        || (state.pause.is_empty() && !state.urgent.is_empty())
+        || (state.pause.is_empty() && !state.queue.is_empty())
     {
         return false;
     }
@@ -273,7 +175,7 @@ pub fn try_pause_for_trickplay() -> bool {
 
 pub fn trickplay_should_yield() -> bool {
     let state = STATE.lock();
-    state.pause.contains("scan") || state.pause.contains("reset") || (state.pause.len() == 1 && !state.urgent.is_empty())
+    state.pause.contains("scan") || state.pause.contains("reset") || (state.pause.len() == 1 && !state.queue.is_empty())
 }
 
 pub struct ResetPause;
@@ -291,7 +193,6 @@ impl ResetPause {
     pub fn discard_pending(&self) {
         let mut state = STATE.lock();
         state.queue.clear();
-        state.urgent.clear();
     }
 }
 
@@ -306,12 +207,8 @@ pub fn pause(reason: &str) {
 }
 
 pub fn resume(reason: &str) {
-    let empty = {
-        let mut s = STATE.lock();
-        s.pause.remove(reason);
-        s.pause.is_empty()
-    };
-    if empty {
+    let resumed = STATE.lock().pause.remove(reason);
+    if resumed {
         kick();
     }
 }
@@ -325,54 +222,22 @@ pub fn cancel_all() {
     }
 }
 
-fn preempt_for(job: Job, s: &mut State) {
-    if let Some(cur) = s.current {
-        if cur != job && !s.cancel {
-            s.cancel = true;
-            logger::write("info", "optimizer", "preempting preparation for a playback request", None);
-        }
-    }
-}
-
-/// Queue a file; `urgent` jumps the queue and preempts the running job.
-pub fn enqueue(file_id: i64, urgent: bool) {
+/// Queue preparation when a browser needs a compatible stream.
+pub fn enqueue(file_id: i64) {
     let _writes = QUEUE_WRITES.lock();
-    if STATE.lock().pause.contains("reset") {
-        return;
-    }
     let job = Job::File(file_id);
     {
-        let mut s = STATE.lock();
-        if s.current == Some(job) {
-            return;
-        }
-        if let Some(pos) = s.queue.iter().position(|j| *j == job) {
-            if urgent {
-                s.queue.remove(pos);
-                s.queue.push_front(job);
-                s.urgent.insert(job);
-                preempt_for(job, &mut s);
-            }
-            drop(s);
-            kick();
+        let s = STATE.lock();
+        if s.pause.contains("reset") || s.current == Some(job) || s.queue.contains(&job) {
             return;
         }
     }
     let Some(row) = file_row(file_id) else { return };
-    if row.truthy("unavailable") || row.str("analysis_status").as_deref() != Some("probed") || !needs_preparation(&row) {
+    if row.truthy("unavailable") || row.str("analysis_status").as_deref() != Some("probed") || usable_path(&row).is_some() {
         return;
     }
-    {
-        let mut s = STATE.lock();
-        if urgent {
-            s.queue.push_front(job);
-            s.urgent.insert(job);
-            preempt_for(job, &mut s);
-        } else {
-            s.queue.push_back(job);
-        }
-    }
     mark(file_id, "queued", &[("optimized_progress", json!(0)), ("optimized_error", Value::Null), ("optimized_speed", Value::Null), ("optimized_eta_seconds", Value::Null)]);
+    STATE.lock().queue.push_back(job);
     kick();
 }
 
@@ -383,7 +248,7 @@ pub fn enqueue_variant(file_id: i64, index: i64) {
         return;
     }
     let Some(row) = file_row(file_id) else { return };
-    if row.truthy("unavailable") || row.str("analysis_status").as_deref() != Some("probed") || index < 1 || index as usize >= audio_tracks(&row).len() {
+    if row.truthy("unavailable") || row.str("analysis_status").as_deref() != Some("probed") || index < 1 || index as usize >= audio_tracks(&row).len() || usable_variant(&row, index).is_some() {
         return;
     }
     let job = Job::Variant(file_id, index);
@@ -400,12 +265,7 @@ pub fn enqueue_variant(file_id: i64, index: i64) {
         return;
     }
     set_variant(&row, index, "queued", &[("progress", json!(0)), ("eta_seconds", Value::Null), ("error", Value::Null), ("path", Value::Null), ("size", Value::Null)]);
-    {
-        let mut s = STATE.lock();
-        s.queue.push_front(job);
-        s.urgent.insert(job);
-        preempt_for(job, &mut s);
-    }
+    STATE.lock().queue.push_back(job);
     kick();
 }
 
@@ -429,13 +289,14 @@ pub fn start() {
     tokio::spawn(async {
         loop {
             let next = {
+                let _writes = QUEUE_WRITES.lock();
                 let mut s = STATE.lock();
-                if !s.pause.is_empty() || s.current.is_some() {
+                let playback_during_scan = s.pause.len() == 1 && s.pause.contains("scan");
+                if (!s.pause.is_empty() && !playback_during_scan) || s.current.is_some() {
                     None
                 } else {
                     let job = s.queue.pop_front();
                     if let Some(j) = job {
-                        s.urgent.remove(&j);
                         s.current = Some(j);
                         s.cancel = false;
                         s.progress = 0.0;
@@ -456,10 +317,7 @@ pub fn start() {
             let cancelled = STATE.lock().cancel;
             match (&result, cancelled) {
                 (Err(_), true) => {
-                    let mut s = STATE.lock();
-                    let pos = s.queue.iter().take_while(|j| s.urgent.contains(j)).count();
-                    s.queue.insert(pos, job);
-                    drop(s);
+                    STATE.lock().queue.push_front(job);
                     match job {
                         Job::File(id) => mark(id, "queued", &[("optimized_progress", json!(0)), ("optimized_speed", Value::Null), ("optimized_eta_seconds", Value::Null)]),
                         Job::Variant(id, index) => {
@@ -482,49 +340,14 @@ pub fn start() {
                 }
                 _ => {}
             }
-            let drained = {
-                let mut s = STATE.lock();
-                s.current = None;
-                s.cancel = false;
-                s.queue.is_empty()
-            };
-            if drained {
-                prune_cache();
+            if result.is_ok() {
+                prune_cache(job);
             }
+            let mut s = STATE.lock();
+            s.current = None;
+            s.cancel = false;
         }
     });
-    tokio::spawn(async {
-        tokio::time::sleep(Duration::from_secs(3)).await;
-        enqueue_missing(false);
-    });
-}
-
-/// Queue every probed file that cannot play directly and has no copy yet.
-pub fn enqueue_missing(include_failed: bool) -> usize {
-    let extra = if include_failed {
-        "OR optimized_status = 'failed' OR (optimized_status = 'skipped' AND optimized_error LIKE 'Removed to keep%')"
-    } else {
-        "OR (optimized_status = 'failed' AND (optimized_at IS NULL OR optimized_at < datetime('now','-6 hours')))"
-    };
-    let rows = {
-        let conn = db::conn();
-        db::all(
-            &conn,
-            &format!(
-                "SELECT * FROM media_files WHERE unavailable = 0 AND analysis_status = 'probed' AND (
-                   optimized_status = 'none'
-                   OR (optimized_status = 'skipped' AND (optimized_mtime IS NULL OR optimized_mtime != mtime))
-                   OR (optimized_status = 'done' AND (optimized_mtime IS NULL OR optimized_mtime != mtime))
-                   {extra}) ORDER BY id"
-            ),
-            [],
-        )
-    };
-    let candidates: Vec<i64> = rows.iter().filter(|r| needs_preparation(r)).map(|r| r.id()).collect();
-    for id in &candidates {
-        enqueue(*id, false);
-    }
-    candidates.len()
 }
 
 // --- running jobs --------------------------------------------------------------------
@@ -534,7 +357,7 @@ fn encoder_threads() -> usize {
         return n.min(16);
     }
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-    cores.saturating_sub(1).clamp(2, 8)
+    cores.saturating_sub(1).clamp(1, 8)
 }
 
 struct Encode<'a> {
@@ -557,7 +380,7 @@ fn args_for(e: &Encode, part: &Path, hardware: bool) -> Vec<String> {
     } else if hardware {
         a.extend(["-c:v", "h264_videotoolbox", "-q:v", "85", "-allow_sw", "0", "-pix_fmt", "yuv420p"].map(String::from));
     } else {
-        a.extend(["-c:v".into(), "libx264".into(), "-threads".into(), threads, "-preset".into(), "fast".into(), "-pix_fmt".into(), "yuv420p".into(), "-crf".into(), "16".into()]);
+        a.extend(["-c:v".into(), "libx264".into(), "-threads:v".into(), threads, "-preset".into(), "veryfast".into(), "-pix_fmt".into(), "yuv420p".into(), "-crf".into(), "16".into()]);
     }
     if remux || e.plan.audio_copy {
         a.extend(["-c:a".into(), "copy".into()]);
@@ -672,15 +495,14 @@ async fn prepare_file(file_id: i64) -> anyhow::Result<()> {
         mark(file_id, "done", &[("optimized_path", json!(existing.to_string_lossy())), ("optimized_progress", json!(1)), ("optimized_error", Value::Null)]);
         return Ok(());
     }
-    let fast_start_needed = ["mp4", "m4v", "mov", "mp4f"].contains(&container_key(&row).as_str()) && !is_fast_start(&source);
-    let plan = match decide(&row, fast_start_needed) {
+    let plan = match decide(&row) {
         Ok(p) => p,
         Err(reason) => {
             mark(file_id, "skipped", &[("optimized_path", Value::Null), ("optimized_size", Value::Null), ("optimized_progress", Value::Null), ("optimized_mtime", json!(row.i64("mtime"))), ("optimized_at", json!(logger::now_iso())), ("optimized_error", json!(reason))]);
             return Ok(());
         }
     };
-    let output = ensure_output(output_path(&row, ""));
+    let output = output_path(&row, "");
     let needed = (meta.len() as f64 * if plan.mode == "remux" { 1.05 } else { 1.6 }) as u64 + 256 * 1024 * 1024;
     if trash::free_bytes(output.parent().unwrap_or(Path::new("/"))).is_some_and(|free| free < needed) {
         mark(file_id, "failed", &[("optimized_error", json!("Not enough free disk space to prepare this file")), ("optimized_progress", Value::Null), ("optimized_at", json!(logger::now_iso()))]);
@@ -707,20 +529,8 @@ async fn prepare_file(file_id: i64) -> anyhow::Result<()> {
     .inspect_err(|_| {
         let _ = std::fs::remove_file(&output);
     })?;
-    if let Some(prev) = previous.filter(|p| *p != output) {
+    if let Some(prev) = previous.filter(|p| *p != output && p.starts_with(paths::optimized_dir())) {
         trash::remove_prepared(&prev);
-    }
-    let cfg = config::get();
-    if cfg.replace_original {
-        let mut subs = row.str("subtitles_json").unwrap_or_else(|| "[]".into());
-        if subs != "[]" && subtitles::cache_embedded(&row).await == 0 && !has_cached_subtitles(file_id) {
-            subs = "[]".into();
-        }
-        if let Some((path, size, mtime, method)) = replace_original(&row, &output, !cfg.move_originals_to_trash).await? {
-            mark_replaced(&row, &path, size, mtime, &plan, &subs, method);
-            logger::write("info", "optimizer", "original replaced with prepared MP4", Some(json!({ "fileId": file_id, "path": path, "removedBy": method })));
-            return Ok(());
-        }
     }
     mark(
         file_id,
@@ -744,93 +554,6 @@ async fn prepare_file(file_id: i64) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn has_cached_subtitles(file_id: i64) -> bool {
-    db::one(&db::conn(), "SELECT 1 AS x FROM subtitle_cache WHERE file_id = ?", [file_id]).is_some()
-}
-
-/// Publish the prepared MP4 at the source path and retire the original.
-async fn replace_original(row: &Row, output: &Path, permanent: bool) -> anyhow::Result<Option<(PathBuf, u64, i64, &'static str)>> {
-    let source = PathBuf::from(row.str("path").unwrap_or_default());
-    let before = std::fs::symlink_metadata(&source)?;
-    if before.file_type().is_symlink() || Some(before.len() as i64) != row.i64("size") || Some(mtime_ms(&before)) != row.i64("mtime") {
-        logger::write("warn", "optimizer", "keeping the original because it is a link or changed during preparation", Some(json!({ "fileId": row.id() })));
-        return Ok(None);
-    }
-    let target = trash::replacement_target(&source);
-    let part = PathBuf::from(format!("{}.part", target.display()));
-    let _ = std::fs::remove_file(&part);
-    if std::fs::rename(output, &part).is_err() {
-        let size = std::fs::metadata(output)?.len();
-        if trash::free_bytes(target.parent().unwrap_or(Path::new("/"))).is_some_and(|f| f < size + 64 * 1024 * 1024) {
-            anyhow::bail!("Not enough free disk space beside the original for the replacement");
-        }
-        std::fs::copy(output, &part)?;
-        trash::remove_prepared(output);
-    }
-    let method = if target == source {
-        let backup = PathBuf::from(format!("{}.flux-original", source.display()));
-        let _ = std::fs::remove_file(&backup);
-        std::fs::rename(&source, &backup)?;
-        if let Err(e) = std::fs::rename(&part, &target) {
-            let _ = std::fs::rename(&backup, &source);
-            return Err(e.into());
-        }
-        trash::remove_original(&backup, permanent).await.map(|r| r.1).unwrap_or("local-trash")
-    } else {
-        std::fs::rename(&part, &target)?;
-        match trash::remove_original(&source, permanent).await {
-            Ok(r) => r.1,
-            Err(e) => {
-                let _ = std::fs::remove_file(&target);
-                return Err(e);
-            }
-        }
-    };
-    let meta = std::fs::metadata(&target)?;
-    Ok(Some((target, meta.len(), mtime_ms(&meta), method)))
-}
-
-fn mark_replaced(row: &Row, path: &Path, size: u64, mtime: i64, plan: &Plan, subtitles_json: &str, method: &str) {
-    let duration = row.f64("duration").filter(|d| *d > 0.0);
-    let bitrate = duration.map(|d| (size as f64 * 8.0 / d).round() as i64).or(row.i64("bitrate"));
-    let audio = audio_tracks(row).first().cloned().map(|mut t| {
-        if !plan.audio_copy {
-            t["codec"] = json!("aac");
-        }
-        json!([t]).to_string()
-    });
-    let conn = db::conn();
-    for v in db::all(&conn, "SELECT path FROM media_audio_variants WHERE file_id = ?", [row.id()]) {
-        if let Some(p) = v.str("path") {
-            trash::remove_prepared(Path::new(&p));
-        }
-    }
-    db::exec(&conn, "DELETE FROM media_audio_variants WHERE file_id = ?", [row.id()]);
-    let note = if method == "permanent" { "Original replaced with the prepared MP4" } else { "Original replaced with the prepared MP4; the previous file is in the recycle bin" };
-    db::exec(
-        &conn,
-        "UPDATE media_files SET path = ?, size = ?, mtime = ?, container = 'mp4', video_codec = 'h264', video_profile = NULL, video_bit_depth = 8,
-           hdr = ?, chapters_json = '[]', bitrate = ?, audio_json = ?, subtitles_json = ?, optimized_status = 'skipped', optimized_path = NULL,
-           optimized_size = 0, optimized_mtime = ?, optimized_progress = 1, optimized_mode = ?, optimized_error = ?, optimized_speed = NULL,
-           optimized_eta_seconds = NULL, optimized_started_at = NULL, optimized_at = ? WHERE id = ?",
-        rusqlite::params![
-            path.to_string_lossy(),
-            size as i64,
-            mtime,
-            if plan.video_copy { row.str("hdr") } else { None },
-            bitrate,
-            audio.unwrap_or_else(|| "[]".into()),
-            subtitles_json,
-            mtime,
-            plan.mode,
-            note,
-            logger::now_iso(),
-            row.id()
-        ],
-    );
-    db::exec(&conn, "UPDATE subtitle_cache SET source_mtime = ? WHERE file_id = ?", (mtime, row.id()));
-}
-
 fn variant_plan(row: &Row, index: i64) -> Plan {
     let video_copy = h264_copyable(row);
     let track = audio_tracks(row).get(index as usize).cloned().unwrap_or_default();
@@ -839,9 +562,7 @@ fn variant_plan(row: &Row, index: i64) -> Plan {
         mode: if video_copy && audio_copy { "remux" } else { "transcode" },
         video_copy,
         audio_copy,
-        video_bitrate: (!video_copy).then(|| preferred_video_bitrate(row.i64("height"), row.i64("bitrate"))),
         audio_bitrate: (!audio_copy).then(|| preferred_audio_bitrate(track["channels"].as_i64())),
-        reason: String::new(),
     }
 }
 
@@ -851,7 +572,7 @@ async fn prepare_variant(file_id: i64, index: i64) -> anyhow::Result<()> {
     let meta = std::fs::metadata(&source).map_err(|_| anyhow::anyhow!("Source file is missing"))?;
     anyhow::ensure!(audio_tracks(&row).get(index as usize).is_some(), "That audio track no longer exists");
     let plan = variant_plan(&row, index);
-    let output = ensure_output(output_path(&row, &format!("-a{index}")));
+    let output = output_path(&row, &format!("-a{index}"));
     let previous = db::one(&db::conn(), "SELECT path FROM media_audio_variants WHERE file_id = ? AND audio_index = ?", (file_id, index)).and_then(|r| r.str("path"));
     set_variant(&row, index, "running", &[("progress", json!(0)), ("eta_seconds", Value::Null), ("error", Value::Null), ("path", Value::Null), ("size", Value::Null)]);
     let encode = Encode { source: &source, output: &output, plan: &plan, audio_index: Some(index), duration: row.f64("duration"), source_size: meta.len() };
@@ -866,33 +587,65 @@ async fn prepare_variant(file_id: i64, index: i64) -> anyhow::Result<()> {
     .inspect_err(|_| {
         let _ = std::fs::remove_file(&output);
     })?;
-    if let Some(prev) = previous.map(PathBuf::from).filter(|p| *p != output) {
+    if let Some(prev) = previous.map(PathBuf::from).filter(|p| *p != output && p.starts_with(paths::optimized_dir())) {
         trash::remove_prepared(&prev);
     }
     set_variant(&row, index, "done", &[("progress", json!(1)), ("eta_seconds", Value::Null), ("path", json!(output.to_string_lossy())), ("size", json!(size)), ("error", Value::Null)]);
     Ok(())
 }
 
-/// Drop the oldest prepared copies above the configured cache limit.
-fn prune_cache() {
+const CACHE_ENTRIES: &str = "
+    SELECT id AS file_id, 0 AS audio_index, optimized_path AS path, optimized_size AS size, optimized_at AS updated_at
+    FROM media_files WHERE optimized_status = 'done' AND optimized_path IS NOT NULL
+    UNION ALL
+    SELECT file_id, audio_index, path, size, updated_at
+    FROM media_audio_variants WHERE status = 'done' AND path IS NOT NULL";
+
+/// Evict older central copies, keeping active titles and the just-prepared output available.
+fn prune_cache(prepared: Job) {
+    let _writes = QUEUE_WRITES.lock();
     let cap = config::get().optimize_max_cache_gb as u64 * 1024 * 1024 * 1024;
-    if cap == 0 {
+    let cache_dir = paths::optimized_dir();
+    let conn = db::conn();
+    let rows = db::all(&conn, &format!("SELECT * FROM ({CACHE_ENTRIES}) ORDER BY datetime(updated_at), file_id, audio_index"), []);
+    let entries: Vec<_> = rows.iter().filter_map(|row| {
+        let path = PathBuf::from(row.str("path")?);
+        path.starts_with(&cache_dir).then_some((row, path))
+    }).collect();
+    let mut total: u64 = entries.iter().map(|(row, _)| row.i64("size").unwrap_or(0) as u64).sum();
+    if total <= cap {
         return;
     }
-    let conn = db::conn();
-    let rows = db::all(&conn, "SELECT id, optimized_path, optimized_size FROM media_files WHERE optimized_status = 'done' AND optimized_path IS NOT NULL ORDER BY optimized_at ASC", []);
-    let mut total: u64 = rows.iter().map(|r| r.i64("optimized_size").unwrap_or(0) as u64).sum();
-    for r in rows {
+    let active: HashSet<_> = db::all(
+        &conn,
+        "SELECT DISTINCT file_id FROM playback_sessions WHERE status IN ('playing', 'paused')
+         AND updated_at > datetime('now', '-3 minutes')",
+        [],
+    ).iter().filter_map(|row| row.i64("file_id")).collect();
+    for (row, path) in entries {
         if total <= cap {
             break;
         }
-        trash::remove_prepared(Path::new(&r.str("optimized_path").unwrap_or_default()));
-        total = total.saturating_sub(r.i64("optimized_size").unwrap_or(0) as u64);
-        db::exec(
-            &conn,
-            "UPDATE media_files SET optimized_status = 'skipped', optimized_path = NULL, optimized_size = NULL, optimized_progress = NULL, optimized_speed = NULL, optimized_eta_seconds = NULL, optimized_error = 'Removed to keep the playback cache under its size limit' WHERE id = ?",
-            [r.id()],
-        );
+        let Some(file_id) = row.i64("file_id") else { continue };
+        let audio = row.i64("audio_index").unwrap_or(0);
+        let job = if audio == 0 { Job::File(file_id) } else { Job::Variant(file_id, audio) };
+        if job == prepared || active.contains(&file_id) {
+            continue;
+        }
+        if !trash::remove_prepared(&path) && path.exists() {
+            continue;
+        }
+        total = total.saturating_sub(row.i64("size").unwrap_or(0) as u64);
+        match job {
+            Job::File(id) => {
+                db::exec(&conn, "UPDATE media_files SET optimized_status = 'none', optimized_path = NULL,
+                    optimized_size = NULL, optimized_progress = NULL, optimized_speed = NULL,
+                    optimized_eta_seconds = NULL, optimized_error = NULL WHERE id = ?", [id]);
+            }
+            Job::Variant(id, index) => {
+                db::exec(&conn, "DELETE FROM media_audio_variants WHERE file_id = ? AND audio_index = ?", (id, index));
+            }
+        }
     }
 }
 
@@ -976,10 +729,10 @@ pub fn status(include_files: bool) -> Value {
     let skipped = counts.get("skipped").and_then(Value::as_i64).unwrap_or(0);
     counts.insert("replaced".into(), json!(replaced));
     counts.insert("skipped".into(), json!((skipped - replaced).max(0)));
-    let cache = db::one(&conn, "SELECT SUM(optimized_size) AS bytes FROM media_files WHERE optimized_status = 'done'", []).and_then(|r| r.i64("bytes")).unwrap_or(0);
+    let cache = db::one(&conn, &format!("SELECT SUM(size) AS bytes FROM ({CACHE_ENTRIES})"), []).and_then(|r| r.i64("bytes")).unwrap_or(0);
     let mut out = json!({
         "enabled": true, "running": running, "paused": paused, "manuallyPaused": manual, "queued": queued, "current": current,
-        "counts": counts, "cacheBytes": cache, "cacheDir": paths::optimized_dir(), "storage": config::get().optimize_storage,
+        "counts": counts, "cacheBytes": cache, "cacheDir": paths::optimized_dir(), "storage": "data",
     });
     if include_files {
         out["files"] = json!(db::all(
@@ -1011,14 +764,14 @@ mod tests {
 
     #[test]
     fn decisions() {
-        assert_eq!(decide(&row("matroska", "h264", "High", "aac"), false).unwrap().mode, "remux");
-        let ac3 = decide(&row("matroska", "h264", "High", "ac3"), false).unwrap();
+        assert_eq!(decide(&row("matroska", "h264", "High", "aac")).unwrap().mode, "remux");
+        let ac3 = decide(&row("matroska", "h264", "High", "ac3")).unwrap();
         assert!(ac3.video_copy && !ac3.audio_copy && ac3.mode == "transcode");
-        let hevc = decide(&row("matroska", "hevc", "Main 10", "aac"), false).unwrap();
+        let hevc = decide(&row("matroska", "hevc", "Main 10", "aac")).unwrap();
         assert!(!hevc.video_copy && hevc.audio_copy);
-        let ten_bit = decide(&row("matroska", "h264", "High 10", "aac"), false).unwrap();
+        let ten_bit = decide(&row("matroska", "h264", "High 10", "aac")).unwrap();
         assert!(!ten_bit.video_copy);
-        assert!(decide(&row("mov", "h264", "High", "aac"), false).is_err());
-        assert_eq!(decide(&row("mov", "h264", "High", "aac"), true).unwrap().mode, "remux");
+        // A browser without VP9 can request conversion even when the default classifier supports it.
+        assert!(!decide(&row("webm", "vp9", "Profile 0", "opus")).unwrap().video_copy);
     }
 }

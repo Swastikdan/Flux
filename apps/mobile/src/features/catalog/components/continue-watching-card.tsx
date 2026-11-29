@@ -3,8 +3,9 @@ import { useState } from "react";
 import { Text,View } from "react-native";
 import { Tappable } from "@/shared/ui/tappable";
 import { LONG_PRESS_MS } from "@/shared/lib/press";
-import { Play } from "@/shared/ui/icons";
 import { PosterImage } from "@/shared/ui/poster-image";
+
+export const CONTINUE_CARD_WIDTH = 248;
 
 export function ContinueWatchingCard({
   item,
@@ -27,10 +28,6 @@ export function ContinueWatchingCard({
   const progressRatio =
     duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
   const isSeries = item.kind === "series";
-  const epNumber = isSeries
-    ? null
-    : item.episodeNumber;
-  const epLabel = epNumber != null ? `E${epNumber}` : null;
   const rawName = String(item.name || "").trim();
   const cleanedName = rawName
     .replace(
@@ -40,15 +37,14 @@ export function ContinueWatchingCard({
     .trim();
   const [focus, setFocus] = useState(false);
   const title = item.parentTitle || cleanedName || rawName;
-  let subtitle = isSeries
-    ? ""
-    : epNumber != null
-      ? `Episode ${epNumber}${cleanedName && item.parentTitle ? ` · ${cleanedName}` : ""}`
-      : "Resume playing";
+  const episodeCode = !isSeries && item.episodeNumber != null
+    ? `${item.seasonNumber != null ? `S${item.seasonNumber} ` : ""}E${item.episodeNumber}`
+    : null;
+  let subtitle = episodeCode
+    ? [episodeCode, item.parentTitle ? cleanedName : null].filter(Boolean).join(" · ")
+    : "";
   // Never repeat the title as its own subtitle
-  if (subtitle === title) {
-    subtitle = "";
-  }
+  if (subtitle === title) subtitle = "";
   return (
     <Tappable
       feedback="scale"
@@ -60,44 +56,23 @@ export function ContinueWatchingCard({
         onFocus?.();
       }}
       onBlur={() => setFocus(false)}
-      className="w-[168px] gap-1.5"
+      accessibilityRole="button"
+      accessibilityLabel={[title, subtitle].filter(Boolean).join(", ")}
+      style={{ width: CONTINUE_CARD_WIDTH }}
+      className="gap-1.5"
     >
-      {/* 16:9 Thumbnail container */}
-      <View className="aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[8px] bg-surface">
-        <PosterImage source={api.image(item.backdrop || item.poster)} />
-        {!item.backdrop && !item.poster && (
-          <View className="h-full w-full bg-surface-secondary" />
+      <View className="aspect-[16/9] w-full overflow-hidden rounded-lg bg-surface-secondary">
+        {(item.backdrop || item.poster) && (
+          <PosterImage source={api.image(item.backdrop || item.poster)} />
         )}
-
-        {/* White focus ring when selected */}
         {focus && (
           <View
-            className="absolute inset-0 z-[5] rounded-[8px] border-[2.5px] border-white"
+            className="absolute inset-0 rounded-lg border-2 border-foreground"
             pointerEvents="none"
           />
         )}
-
-        {/* Top-left badge: Episode number */}
-        {epLabel && (
-          <View className="absolute left-[6px] top-[6px] rounded-[4px] bg-black/72 px-[5px] py-[1.5px]">
-            <Text className="font-archivo-bold text-[9.5px] text-white">{epLabel}</Text>
-          </View>
-        )}
-        <View className="absolute right-[6px] top-[6px] rounded-[4px] bg-black/72 px-[5px] py-[1.5px]">
-          <Text className="font-archivo-bold text-[9.5px] text-white">
-            {isSeries ? "TV" : "Movie"}
-          </Text>
-        </View>
-
-        {/* Center play icon overlay: solid white chip, black filled icon —
-         * no outline ring, the icon is the content. */}
-        <View className="absolute left-1/2 top-1/2 -ml-[19px] -mt-[19px] h-[38px] w-[38px] items-center justify-center rounded-[19px] bg-white">
-          <Play size={20} color="#000" fill="#000" />
-        </View>
-
-        {/* Linear progress bar at the bottom */}
         {progressRatio > 0 && (
-          <View className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-white/20">
+          <View className="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
             <View
               className="h-full bg-accent"
               style={{ width: `${Math.round(progressRatio * 100)}%` }}
@@ -105,18 +80,16 @@ export function ContinueWatchingCard({
           </View>
         )}
       </View>
-
-      {/* Info below thumbnail */}
-      <View className="gap-0.5">
+      <View>
         <Text
-          className="font-archivo-bold text-[12px] leading-[15px] text-foreground"
+          className="font-archivo-bold text-[13px] leading-[17px] text-foreground"
           numberOfLines={1}
         >
           {title}
         </Text>
         {!!subtitle && (
           <Text
-            className="font-archivo-regular text-[10.5px] text-muted"
+            className="font-archivo-regular text-[11px] leading-[15px] text-muted"
             numberOfLines={1}
           >
             {subtitle}

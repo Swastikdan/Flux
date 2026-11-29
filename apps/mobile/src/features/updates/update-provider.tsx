@@ -189,7 +189,7 @@ const Context = createContext<Coordinator | null>(null);
 
 function UpdateContent({ state, required }: { state: Coordinator; required: boolean }) {
   const title = required ? "Update required" : state.availableUpdate?.updateType === "feature" ? "New features available" : "Update available";
-  return <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 28, gap: 16 }} className="bg-background">
+  return <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 28, gap: 16 }} className="bg-background" showsVerticalScrollIndicator={false}>
     <Text accessibilityRole="header" className="font-archivo-bold text-foreground text-[28px]">{title}</Text>
     <Text className="text-muted text-[16px]">{required ? "Update Flux to continue using the app." : state.policy?.message || "A newer version of Flux is ready to install."}</Text>
     <Text className="text-foreground text-[16px]">Version {state.availableUpdate?.version || state.availableUpdate?.tagName || state.policy?.latestVersion}</Text>

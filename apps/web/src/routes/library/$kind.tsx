@@ -20,6 +20,7 @@ import {
   Landmark,
   Laugh,
   Music,
+  Plus,
   Rocket,
   Shield,
   Sparkles,
@@ -37,6 +38,7 @@ import { Row } from "@/components/row";
 import { cx } from "@/lib/cx";
 import { Page } from "@/components/page";
 import { State } from "@/components/state";
+import { getSignedInUser } from "@/auth";
 
 type GenreVisual = { icon: LucideIcon; glow: string };
 
@@ -199,11 +201,21 @@ function LibraryRoute() {
           title={kindIsAll ? "No titles yet" : `No ${kindIsTv ? "TV shows" : "movies"} in this library`}
           body={
             kindIsAll
-              ? "Scan a library or wait for a match pass to finish."
+              ? "Your folders don't contain any movies or episodes Flux recognizes. Add a folder with video files, or rescan after copying some in."
               : "The other titles in your library are still available."
           }
           action={
-            kindIsAll ? undefined : (
+            kindIsAll ? (
+              getSignedInUser()?.role === "admin" ? (
+                <Link
+                  to="/add-library"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[11.5px] font-semibold text-accent-foreground transition-colors hover:bg-accent/88"
+                >
+                  <Plus size={14} aria-hidden />
+                  Add a library
+                </Link>
+              ) : undefined
+            ) : (
               <Link
                 to="/library/$kind"
                 params={{ kind: "all" }}

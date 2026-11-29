@@ -178,45 +178,19 @@ fn codec_name(codec: &str) -> String {
 }
 
 pub fn language_name(code: &str) -> String {
-    match code.to_ascii_lowercase().as_str() {
-        "en" | "eng" => "English",
-        "ja" | "jpn" => "Japanese",
-        "es" | "spa" => "Spanish",
-        "fr" | "fre" | "fra" => "French",
-        "de" | "ger" | "deu" => "German",
-        "it" | "ita" => "Italian",
-        "pt" | "por" => "Portuguese",
-        "ko" | "kor" => "Korean",
-        "zh" | "chi" | "zho" => "Chinese",
-        "hi" | "hin" => "Hindi",
-        "ru" | "rus" => "Russian",
-        "ar" | "ara" => "Arabic",
-        "bn" | "ben" => "Bengali",
-        "cs" | "cze" | "ces" => "Czech",
-        "da" | "dan" => "Danish",
-        "nl" | "dut" | "nld" => "Dutch",
-        "fi" | "fin" => "Finnish",
-        "el" | "gre" | "ell" => "Greek",
-        "he" | "heb" => "Hebrew",
-        "hu" | "hun" => "Hungarian",
-        "id" | "ind" => "Indonesian",
-        "ml" | "mal" => "Malayalam",
-        "mr" | "mar" => "Marathi",
-        "no" | "nor" | "nob" => "Norwegian",
-        "pl" | "pol" => "Polish",
-        "ro" | "rum" | "ron" => "Romanian",
-        "sv" | "swe" => "Swedish",
-        "ta" | "tam" => "Tamil",
-        "te" | "tel" => "Telugu",
-        "th" | "tha" => "Thai",
-        "tr" | "tur" => "Turkish",
-        "uk" | "ukr" => "Ukrainian",
-        "vi" | "vie" => "Vietnamese",
-        "ca" | "cat" => "Catalan",
-        "und" => "Unknown",
-        _ => return code.to_string(),
+    if code.eq_ignore_ascii_case("und") {
+        return "Unknown".into();
     }
-    .to_string()
+    flux_media_core::language::language_name(code).unwrap_or_else(|| code.to_string())
+}
+
+/// Stable key for grouping and filtering subtitle languages (`eng` == `en`).
+pub fn language_key(code: &str) -> String {
+    flux_media_core::language::language_identity(code).unwrap_or_else(|| code.to_lowercase())
+}
+
+pub fn same_language(left: &str, right: &str) -> bool {
+    language_key(left) == language_key(right)
 }
 
 #[derive(Clone, Debug)]

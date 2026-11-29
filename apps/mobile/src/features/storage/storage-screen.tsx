@@ -119,6 +119,7 @@ export function StorageScreen() {
             <CheckboxIndicator checked={selected.has(item.id)} />
           </Pressable>
         )}
+        showsVerticalScrollIndicator={false}
       />
       {selection.length > 0 || busy ? (
         <View className="border-t border-border bg-background px-5 pb-4 pt-3">

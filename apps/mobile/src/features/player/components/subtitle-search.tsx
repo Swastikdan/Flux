@@ -63,6 +63,7 @@ export function SubtitleSearch({ file, language, close, save }: {
                 <Text className="text-muted">{mediaLanguageName(item.language) ?? item.language} · OpenSubtitles</Text>
               </Pressable>
             )}
+            showsVerticalScrollIndicator={false}
           />
         </View>
       </View>

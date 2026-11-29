@@ -1077,7 +1077,7 @@ function BrowserWatchRoute() {
                     <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/25 border-t-white" />
                     <p className="text-sm text-ink-muted">
                       {preparation?.queuePosition && preparation.queuePosition > 0
-                        ? `Position ${preparation.queuePosition} in the queue. Opened titles jump ahead.`
+                        ? `Position ${preparation.queuePosition} in the queue.`
                         : "This copy is prepared once, then it plays instantly."}
                     </p>
                   </div>

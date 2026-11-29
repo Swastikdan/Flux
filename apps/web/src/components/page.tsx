@@ -21,7 +21,7 @@ export function Page({
         width === "reading"
           ? "mx-auto w-full max-w-4xl px-4 sm:px-8"
           : "mx-auto w-full max-w-[var(--app-max)] px-[var(--app-gutter)]",
-        "min-h-dvh pb-14 pt-5 sm:pt-7",
+        "flex-1 pb-14 pt-5 sm:pt-7",
         className,
       )}
     >

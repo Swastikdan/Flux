@@ -4,6 +4,7 @@ import React, { useRef } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useClient } from "@/core/client/client-provider";
+import { hasLocalCatalog } from "@/core/client/watching-mode";
 import type { ItemCard } from "@/core/library/catalog-api";
 import { useResource } from "@/core/resources/use-resource";
 import { useOnline } from "@/shared/hooks/use-online";
@@ -11,7 +12,6 @@ import { usePlayCard } from "@/shared/hooks/use-play-card";
 import { useColors } from "@/shared/theme";
 import { AlertCircle, Film, WifiOff } from "@/shared/ui/icons";
 import { Notice } from "@/shared/ui/notice";
-import { PageHeader } from "@/shared/ui/page-header";
 import { PageState } from "@/shared/ui/page-state";
 import { HomeSkeleton } from "@/shared/ui/skeleton";
 import { Reveal } from "@/shared/ui/reveal";
@@ -267,11 +267,7 @@ export function HomeScreen({
     onAction: () => void,
   ) => (
     <Reveal phase="state">
-      <View className="flex-1 bg-background">
-        <PageHeader
-          logo
-          style={{ paddingTop: insets.top + 18 }}
-        />
+      <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
         <PageState
           icon={icon}
           title={title}
@@ -310,38 +306,12 @@ export function HomeScreen({
     <Reveal phase="ready">
       <View className="flex-1 bg-background">
         <TopFade />
-        {scrolled && (
-          <View
-            pointerEvents="none"
-            className="absolute left-0 right-0 top-0 border-b border-border"
-            style={{
-              height: insets.top + 72,
-              backgroundColor: colors.canvas,
-              zIndex: 19,
-            }}
-          />
-        )}
-        <PageHeader
-          logo
-          style={[
-            {
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              zIndex: 20,
-              backgroundColor: "transparent",
-              elevation: 20,
-            },
-            { top: insets.top },
-          ]}
-        />
         <ScrollView
           ref={scrollRef}
           contentInsetAdjustmentBehavior="never"
           contentContainerStyle={[
             { paddingBottom: 28 },
-            !heroItems.length && { paddingTop: insets.top + 90 },
+            !heroItems.length && { paddingTop: insets.top + 24 },
           ]}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={false}
@@ -380,7 +350,9 @@ export function HomeScreen({
             </View>
           )}
 
-          {preferences.source !== "online" && <LibraryAttention />}
+          {hasLocalCatalog(preferences.mode, preferences.source) && (
+            <LibraryAttention />
+          )}
 
           {/* Continue watching row with full series or movie cards */}
           {continueItems.length > 0 && (

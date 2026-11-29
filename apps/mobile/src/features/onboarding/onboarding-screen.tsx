@@ -75,7 +75,7 @@ export function OnboardingScreen({
   };
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 40, gap: 20, flexGrow: 1 }}>
+      <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 40, gap: 20, flexGrow: 1 }} showsVerticalScrollIndicator={false}>
         <View className="flex-row items-center gap-2">
           {onClose && (
             <Pressable

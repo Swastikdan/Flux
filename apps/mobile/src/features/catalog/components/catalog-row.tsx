@@ -7,7 +7,9 @@ import { useClient } from "@/core/client/client-provider";
 import type { ItemCard } from "@/core/library/catalog-api";
 import { Card } from "@/shared/ui/media-card";
 import { OpenTitle } from "@/features/catalog/types";
-import { ContinueWatchingCard } from "./continue-watching-card";
+import { CONTINUE_CARD_WIDTH, ContinueWatchingCard } from "./continue-watching-card";
+import { useColors } from "@/shared/theme";
+import { ChevronRight, Play } from "@/shared/ui/icons";
 import { useTitlePrefetch } from "@/features/catalog/hooks/use-title-prefetch";
 
 export function CatalogRow({
@@ -55,8 +57,9 @@ export function CatalogRow({
       6,
     );
   }, [items]);
-  const cardWidth = isContinueWatching ? 220 : (cardWidthOverride ?? 150);
-  const itemWidth = isContinueWatching ? 168 : cardWidth;
+  const colors = useColors();
+  const cardWidth = cardWidthOverride ?? 150;
+  const itemWidth = isContinueWatching ? CONTINUE_CARD_WIDTH : cardWidth;
   const longPress = (item: ItemCard) => {
     if (onLongPressItem) {
       onLongPressItem(item);
@@ -71,22 +74,23 @@ export function CatalogRow({
   };
   const canLongPress = Boolean(onLongPressItem) || allowTitleActions;
   return (
-    <View className="mb-5 gap-1.5">
-      {/* Section header */}
-      <View className="mb-0.5 flex-row items-center justify-between px-5">
+    <View className="mb-6 gap-1.5">
+      <Pressable
+        accessibilityRole={onSeeAll ? "button" : "header"}
+        accessibilityLabel={onSeeAll ? `See all ${title}` : title}
+        disabled={!onSeeAll}
+        hitSlop={6}
+        onPress={onSeeAll}
+        className="mb-1 flex-row items-center gap-2 self-start px-5 active:opacity-60"
+      >
+        {isContinueWatching && (
+          <View className="h-[22px] w-[22px] items-center justify-center rounded-full bg-accent">
+            <Play size={12} color={colors.onBrand} fill={colors.onBrand} />
+          </View>
+        )}
         <Text className="font-archivo-bold text-[16px] tracking-[-0.3px] text-foreground">{title}</Text>
-        {onSeeAll ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`See all ${title}`}
-            hitSlop={10}
-            onPress={onSeeAll}
-            className="active:opacity-60"
-          >
-            <Text className="font-archivo-medium text-[13px] text-muted">See all</Text>
-          </Pressable>
-        ) : null}
-      </View>
+        {onSeeAll && <ChevronRight size={16} color={colors.ink} strokeWidth={2.4} />}
+      </Pressable>
 
       <FlatList {...pagerBoundary}
         {...prefetch}
@@ -96,13 +100,13 @@ export function CatalogRow({
         windowSize={3}
         data={items}
         getItemLayout={(_, index) => ({
-          length: itemWidth + 10,
-          offset: 20 + (itemWidth + 10) * index,
+          length: itemWidth + 12,
+          offset: 20 + (itemWidth + 12) * index,
           index,
         })}
         keyExtractor={(item) => item.publicId}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}
+        contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
         renderItem={({ item }) =>
           isContinueWatching ? (
             <ContinueWatchingCard

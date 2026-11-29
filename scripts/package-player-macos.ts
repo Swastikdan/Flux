@@ -245,6 +245,26 @@ async function main() {
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${config.version}</string>
   <key>CFBundleVersion</key><string>${process.env.FLUX_BUILD_NUMBER || config.version}</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Video</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>public.movie</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Video File</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>mkv</string><string>mp4</string><string>m4v</string><string>mov</string>
+        <string>avi</string><string>webm</string><string>ts</string><string>m2ts</string>
+        <string>wmv</string><string>flv</string><string>mpg</string><string>mpeg</string>
+      </array>
+    </dict>
+  </array>
   <key>LSMinimumSystemVersion</key><string>${minimum}</string>
   <key>LSEnvironment</key>
   <dict>

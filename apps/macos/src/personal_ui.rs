@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::component::Disableable as _;
 use gpui_kit::{
     div, point, prelude::*, px, relative, size, AnyElement, App, AvailableSpace, Bounds, Context,
     Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId, KeyDownEvent, LayoutId,
@@ -87,6 +86,7 @@ impl TitleView {
 
 const POSTER_GAP: f32 = 20.;
 pub(crate) const POSTER_TITLE_LINE: f32 = 19.;
+pub(crate) const POSTER_TITLE_LINES: usize = 2;
 pub(crate) const POSTER_SUBTITLE_LINE: f32 = 16.;
 pub(crate) const POSTER_TEXT_GAP: f32 = 7.;
 
@@ -103,7 +103,7 @@ impl TitleGrid {
     }
 
     fn card_height(poster: f32) -> f32 {
-        poster * 1.5 + POSTER_TITLE_LINE + POSTER_SUBTITLE_LINE + 2. * POSTER_TEXT_GAP
+        poster * 1.5 + POSTER_TITLE_LINES as f32 * POSTER_TITLE_LINE + POSTER_SUBTITLE_LINE + 2. * POSTER_TEXT_GAP
     }
 
     fn visible_rows(rows: usize, stride: f32, top: f32, bottom: f32) -> std::ops::Range<usize> {
@@ -428,12 +428,14 @@ impl PlayerView {
         cx.notify();
     }
 
+    pub(crate) fn display_title<'a>(&'a self, key: &TitleKey, fallback: &'a str) -> &'a str {
+        self.metas.get(key).map(|meta| meta.name.as_str()).filter(|name| !name.is_empty()).unwrap_or(fallback)
+    }
+
     /// Fills poster and the `2017 · ★ 7.5` caption from TMDB when matched.
     pub fn enrich_view(&self, mut t: TitleView) -> TitleView {
         if let Some(meta) = self.metas.get(&t.key) {
-            if !meta.name.is_empty() {
-                t.title = meta.name.clone();
-            }
+            t.title = self.display_title(&t.key, &t.title).to_owned();
             if meta.poster.is_some() {
                 t.poster = meta.poster.clone();
             }
@@ -525,8 +527,15 @@ impl PlayerView {
     // MARK: Title actions
 
     fn chip(&self, id: String, label: String, active: bool) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let fill = if active {
+            crate::ui::interact::Fill::from_rest(theme::foreground()).with_hover(crate::ui::surface::alpha(theme::foreground(), 0.88))
+        } else {
+            crate::ui::interact::Fill::from_rest(theme::default()).with_hover(theme::segment())
+        };
         div()
-            .id(SharedString::from(id))
+            .id(SharedString::from(id.clone()))
+            .relative()
+            .child(crate::ui::interact::fill_layer(SharedString::from(format!("{id}-fill")), theme::RADIUS_LG, fill))
             .h(px(29.))
             .px(px(11.))
             .flex()
@@ -536,8 +545,8 @@ impl PlayerView {
             .cursor_pointer()
             .text_size(px(11.))
             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-            .when(active, |el| el.bg(theme::foreground()).text_color(theme::background()))
-            .when(!active, |el| el.bg(theme::default()).text_color(theme::foreground()).hover(|s| s.bg(theme::segment())))
+            .when(active, |el| el.text_color(theme::background()))
+            .when(!active, |el| el.text_color(theme::foreground()))
             .child(label)
     }
 
@@ -621,12 +630,13 @@ impl PlayerView {
             let key = key.clone();
             div()
                 .id(SharedString::from(format!("star-{star}-{encoded}")))
+                .relative()
+                .child(crate::ui::interact::fill_layer(SharedString::from(format!("star-fill-{star}-{encoded}")), 6., crate::ui::interact::Fill::from_rest(crate::ui::interact::clear()).with_hover(theme::default())))
                 .px(px(6.))
                 .rounded(px(6.))
                 .cursor_pointer()
                 .text_size(px(18.))
                 .text_color(if star <= rating { theme::foreground() } else { theme::muted() })
-                .hover(|s| s.bg(theme::default()).text_color(theme::foreground()))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.catalog.set_rating(&key, star);
                     this.reload_catalog(cx);
@@ -745,7 +755,19 @@ impl PlayerView {
     pub fn render_search(&self, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let query = self.search_query.trim().to_string();
         let field = self.text_field("search-page", Field::Search, &self.search_focus, &self.search_query, "Search your films and shows…", window, cx);
-        let mut page = div().flex().flex_col().gap(px(28.)).child(crate::ui::controls::search(field));
+        let clear: Option<crate::ui::controls::ClearHandler> = (!self.search_query.is_empty()).then(|| {
+            let view = cx.entity().downgrade();
+            let focus = self.search_focus.clone();
+            Box::new(move |window: &mut Window, cx: &mut App| {
+                window.focus(&focus, cx);
+                view.update(cx, |this, cx| {
+                    this.search_query.clear();
+                    cx.notify();
+                })
+                .ok();
+            }) as crate::ui::controls::ClearHandler
+        });
+        let mut page = div().flex().flex_col().gap(px(28.)).child(crate::ui::controls::search_clearable(field, "search-clear", clear));
         if query.is_empty() {
             let mut resuming: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();
             resuming.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
@@ -1014,13 +1036,14 @@ impl PlayerView {
             let item = self.items.iter().find(|i| i.path == entry.path).cloned().unwrap_or_else(|| crate::catalog::Item { path: entry.path.clone(), title: entry.title.clone(), ..Default::default() });
             let remove = div()
                 .id(SharedString::from(format!("history-remove-{id}")))
+                .cursor_pointer()
+                .relative()
+                .child(crate::ui::interact::fill_layer(SharedString::from(format!("history-remove-fill-{id}")), 999., crate::ui::interact::Fill::new(gpui_kit::hsla(0., 0., 0., 0.6), theme::danger(), theme::danger_hover())))
                 .size(px(30.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .bg(gpui_kit::hsla(0., 0., 0., 0.6))
-                .hover(|s| s.bg(theme::danger()))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.catalog.remove_history(id);

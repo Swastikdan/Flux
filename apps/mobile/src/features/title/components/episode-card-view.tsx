@@ -148,7 +148,7 @@ export function EpisodeCardView({
                 onPress={onToggleWatched}
                 hitSlop={10}
                 className={cn(
-                  "items-center justify-center rounded-full border border-border bg-surface p-1.5 active:opacity-70",
+                  "items-center justify-center rounded-full bg-surface-secondary p-1.5 active:opacity-70",
                   watched && "border-foreground/30 bg-foreground/10",
                 )}
                 accessibilityRole="button"

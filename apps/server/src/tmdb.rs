@@ -18,7 +18,6 @@ const DETAIL_TTL: i64 = 7 * DAY_MS;
 
 #[derive(Debug)]
 pub struct TmdbError {
-    pub status: u16,
     pub message: String,
 }
 
@@ -30,8 +29,8 @@ impl std::fmt::Display for TmdbError {
 
 impl std::error::Error for TmdbError {}
 
-fn err(status: u16, message: impl Into<String>) -> anyhow::Error {
-    TmdbError { status, message: message.into() }.into()
+fn err(message: impl Into<String>) -> anyhow::Error {
+    TmdbError { message: message.into() }.into()
 }
 
 static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
@@ -93,7 +92,7 @@ pub fn prune_cache() {
 }
 
 async fn request(path_and_query: &str, endpoint: &str, ttl_ms: i64) -> anyhow::Result<Value> {
-    let token = token().ok_or_else(|| err(401, "TMDB token is not configured"))?;
+    let token = token().ok_or_else(|| err("TMDB token is not configured"))?;
     let url = format!("{}{}", api_base(), path_and_query);
     let key = cache_key(&url);
     if let Some(hit) = cache_get(&key, false) {
@@ -127,7 +126,7 @@ async fn fetch(url: &str, key: &str, endpoint: &str, ttl_ms: i64, token: &str) -
                 tokio::time::sleep(Duration::from_millis(500 * 2u64.pow(attempt))).await;
                 continue;
             }
-            Err(e) => return Err(err(502, format!("TMDB is unreachable: {e}"))),
+            Err(e) => return Err(err(format!("TMDB is unreachable: {e}"))),
         };
         let status = res.status().as_u16();
         if res.status().is_success() {
@@ -140,12 +139,12 @@ async fn fetch(url: &str, key: &str, endpoint: &str, ttl_ms: i64, token: &str) -
         crate::logger::write("warn", "tmdb", &format!("{endpoint} {status}"), Some(json!({ "attempt": attempt })));
         if ![418, 429, 500, 502, 503, 504].contains(&status) || attempt == 2 {
             let message = if status == 429 { "TMDB rate limit reached".to_string() } else { format!("TMDB request failed ({status})") };
-            return Err(err(status, message));
+            return Err(err(message));
         }
         let backoff = if status == 429 { retry_after * 1000 } else { 500 * 2u64.pow(attempt) };
         tokio::time::sleep(Duration::from_millis(backoff.min(retry_after * 1000).min(15_000))).await;
     }
-    Err(err(502, "TMDB request failed after retries"))
+    Err(err("TMDB request failed after retries"))
 }
 
 // --- image configuration ---------------------------------------------------------
@@ -182,7 +181,7 @@ pub async fn image_config() -> anyhow::Result<ImageConfig> {
         img[k].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_else(|| default.iter().map(|s| s.to_string()).collect())
     };
     let cfg = ImageConfig {
-        base_url: img["secure_base_url"].as_str().or_else(|| img["base_url"].as_str()).ok_or_else(|| err(502, "TMDB returned unexpected data"))?.to_string(),
+        base_url: img["secure_base_url"].as_str().or_else(|| img["base_url"].as_str()).ok_or_else(|| err("TMDB returned unexpected data"))?.to_string(),
         poster_size: pick(&list("poster_sizes", &[]), &["w780", "w500"], false),
         backdrop_size: pick(&list("backdrop_sizes", &[]), &["w1280", "original", "w780"], true),
         still_size: pick(&list("still_sizes", &["w300", "original"]), &["w300", "original"], true),
@@ -239,7 +238,7 @@ pub async fn detail(kind: &str, id: i64, lang: Option<&str>) -> anyhow::Result<V
     let lang = language(lang);
     let v = request(&format!("/{kind}/{id}?append_to_response=videos,credits,release_dates,content_ratings&language={lang}"), &format!("detail/{kind}"), DETAIL_TTL).await?;
     if !v["id"].is_i64() {
-        return Err(err(502, "TMDB returned unexpected data"));
+        return Err(err("TMDB returned unexpected data"));
     }
     Ok(v)
 }
@@ -272,25 +271,7 @@ pub async fn logo(kind: &str, id: i64, lang: Option<&str>) -> anyhow::Result<Opt
 }
 
 /// Regional certification: configured region, then US, then the first rating.
-pub fn certification(detail: &Value, kind: &str, region: &str) -> Option<String> {
-    let rows = if kind == "tv" { &detail["content_ratings"]["results"] } else { &detail["release_dates"]["results"] };
-    let rows = rows.as_array()?;
-    let value_for = |row: &Value| -> Option<String> {
-        let v = if kind == "tv" {
-            row["rating"].as_str().map(String::from)
-        } else {
-            row["release_dates"].as_array()?.iter().find_map(|d| d["certification"].as_str().filter(|c| !c.is_empty()).map(String::from))
-        };
-        v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
-    };
-    let wanted = if region.is_empty() { "US".to_string() } else { region.to_uppercase() };
-    for code in [wanted.as_str(), "US"] {
-        if let Some(v) = rows.iter().find(|r| r["iso_3166_1"].as_str() == Some(code)).and_then(value_for) {
-            return Some(v);
-        }
-    }
-    rows.iter().find_map(value_for)
-}
+pub use flux_media_core::tmdb::certification;
 
 /// IMDb id used by subtitle and skip-marker services.
 pub async fn external_imdb_id(kind: &str, id: i64) -> anyhow::Result<Option<String>> {
@@ -298,10 +279,31 @@ pub async fn external_imdb_id(kind: &str, id: i64) -> anyhow::Result<Option<Stri
     Ok(v["imdb_id"].as_str().map(String::from))
 }
 
-pub fn year_of(v: &Value) -> Option<i64> {
-    v["release_date"].as_str().or_else(|| v["first_air_date"].as_str()).and_then(|d| d.get(..4)).and_then(|y| y.parse().ok())
-}
+pub use flux_media_core::tmdb::year as year_of;
 
 pub fn title_of(v: &Value) -> String {
     v["title"].as_str().or_else(|| v["name"].as_str()).unwrap_or("").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::certification;
+    use serde_json::json;
+
+    #[test]
+    fn certification_skips_blank_rows_and_uses_regional_fallback() {
+        let movie = json!({"release_dates": {"results": [
+            {"iso_3166_1": "GB", "release_dates": [{"certification": " "}]},
+            {"iso_3166_1": "GB", "release_dates": [{"certification": ""}, {"certification": " 15 "}]},
+            {"iso_3166_1": "US", "release_dates": [{"certification": "PG-13"}]}
+        ]}});
+        assert_eq!(certification(&movie, "movie", " gb ").as_deref(), Some("15"));
+        assert_eq!(certification(&movie, "movie", "AU").as_deref(), Some("PG-13"));
+
+        let tv = json!({"content_ratings": {"results": [
+            {"iso_3166_1": "US", "rating": " "},
+            {"iso_3166_1": "CA", "rating": "14+"}
+        ]}});
+        assert_eq!(certification(&tv, "tv", "").as_deref(), Some("14+"));
+    }
 }

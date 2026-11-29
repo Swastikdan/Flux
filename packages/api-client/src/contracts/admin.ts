@@ -71,12 +71,13 @@ export interface ServerSettings {
   metadataLanguage: string;
   preferredAudioLanguage: string;
   metadataRegion: string;
+  /** @deprecated Legacy compatibility field. New servers prepare on demand. */
   autoOptimize: boolean;
   skipSegmentsEnabled: boolean;
   optimizeMaxCacheGb: number;
-  /** `data` keeps prepared copies in the Flux data folder; `media` puts them beside each original. */
+  /** @deprecated Legacy compatibility field. New servers use `data`. */
   optimizeStorage: "data" | "media";
-  /** Replace the source file with the prepared MP4 after a successful preparation. */
+  /** @deprecated Legacy compatibility field. New servers preserve originals. */
   replaceOriginal: boolean;
   /** Send removed originals to the system Trash instead of deleting permanently. */
   moveOriginalsToTrash: boolean;

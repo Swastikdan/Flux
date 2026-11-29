@@ -118,7 +118,7 @@ function SearchRoute() {
 
   return (
     <Page className="!pt-0">
-      <div className="sticky top-[3.25rem] z-20 -mx-[var(--app-gutter)] border-b border-border/70 bg-background/92 px-[var(--app-gutter)] py-3 backdrop-blur-xl md:top-[var(--app-topbar-height)]">
+      <div className="sticky top-[3.25rem] z-20 -mx-[var(--app-gutter)] bg-background/92 px-[var(--app-gutter)] py-3 backdrop-blur-xl md:top-[var(--app-topbar-height)]">
         <div className="flex w-full items-center">
           <SearchField
             autoFocus
@@ -203,7 +203,7 @@ function SearchRoute() {
         <State
           icon={Compass}
           title="No matches"
-          body={`Nothing in your library matches ${debounced}. Try a shorter title or an actor's name.`}
+          body={`Nothing in your library matches “${debounced}”. Try a title, genre or cast name.`}
         />
       )}
 

@@ -1,4 +1,3 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { Text,View } from "react-native";
 import { useClient } from "@/core/client/client-provider";
@@ -6,10 +5,12 @@ import type { ItemCard,LocalCatalog } from "@/core/library/catalog-api";
 import { rememberTitlePreview } from "@/core/library/title-prefetch";
 import { LONG_PRESS_MS } from "@/shared/lib/press";
 import { useColors } from "@/shared/theme";
-import { Film, Tv, Globe, HardDrive } from "./icons";
+import { Check, Film, Tv, Globe, HardDrive } from "./icons";
 import { PosterImage } from "./poster-image";
-import { Label } from "./text";
 import { Tappable } from "./tappable";
+
+// Lifts light badges off bright artwork.
+const badgeShadow = { shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 4, elevation: 3 };
 
 export function Card({
   item,
@@ -50,6 +51,10 @@ export function Card({
         : null;
   const showPoster = Boolean(artwork);
   const showOnline = online && preferences.mode === "hybrid";
+  const title = item.parentTitle && !isEpisode ? `${item.parentTitle}: ${item.name}` : item.name;
+  const subtitle = isEpisode
+    ? [item.parentTitle, item.episodeNumber != null ? `E${item.episodeNumber}` : null].filter(Boolean).join(" · ")
+    : item.year ? String(item.year) : "";
   return (
     <Tappable
       feedback="scale"
@@ -68,20 +73,11 @@ export function Card({
       onLongPress={onLongPress}
       delayLongPress={LONG_PRESS_MS}
       style={{ width: cardWidth }}
-      className="gap-2"
+      className="gap-1.5"
     >
       <View
-        style={[
-          { aspectRatio },
-          focus && {
-            // RN-only shadow: kept as a style (TV focus depth).
-            shadowColor: "#000",
-            shadowOpacity: 0.5,
-            shadowRadius: 8,
-            shadowOffset: { width: 0, height: 3 },
-          },
-        ]}
-        className="bg-surface-secondary rounded-lg overflow-hidden justify-center items-center"
+        style={{ aspectRatio }}
+        className="items-center justify-center overflow-hidden rounded-lg bg-surface-secondary"
       >
         {showPoster ? (
           <>
@@ -99,95 +95,50 @@ export function Card({
               numberOfLines={3}
               className="text-center font-archivo-bold text-[15px] leading-5 text-foreground/80"
             >
-              {item.parentTitle
-                ? `${item.parentTitle}: ${item.name}`
-                : item.name}
+              {title}
             </Text>
           </View>
         )}
-        <LinearGradient
-          colors={["transparent", "rgba(0,0,0,0.85)"]}
-          style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "55%" }}
-          pointerEvents="none"
-        />
-        {showOnline && (
+        {focus && (
+          <View className="absolute inset-0 rounded-lg border-2 border-foreground" pointerEvents="none" />
+        )}
+        <View className="absolute left-1.5 top-1.5 flex-row gap-1" pointerEvents="none">
+          {showOnline && (
+            <View accessibilityLabel="Online title" className="h-6 w-6 items-center justify-center rounded-full bg-black/60">
+              <Globe size={13} color="#fff" strokeWidth={2.1} />
+            </View>
+          )}
+          {item.source === "server" && (
+            <View accessibilityLabel="Flux Server title" className="h-6 w-6 items-center justify-center rounded-full bg-black/60">
+              <HardDrive size={12} color="#fff" strokeWidth={2} />
+            </View>
+          )}
+        </View>
+        {isWatched && (
           <View
-            accessibilityLabel="Online title"
-            className="absolute left-2 top-2 z-[3] h-[22px] w-[22px] items-center justify-center rounded-full bg-accent"
+            pointerEvents="none"
+            className="absolute right-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-accent"
+            style={badgeShadow}
           >
-            <Globe size={13} color="#fff" strokeWidth={2.1} />
-          </View>
-        )}
-        {isEpisode && (
-          <View className="absolute top-2 left-2 flex-row gap-[5px] z-[2]">
-            {item.episodeNumber != null && (
-              <View className="bg-black/[0.65] px-1.5 py-0.5 rounded-md border-[0.5px] border-white/[0.15]">
-                <Text className="text-white text-[10px] font-archivo-bold">E{item.episodeNumber}</Text>
-              </View>
-            )}
-            {!!item.runtime && (
-              <View className="bg-black/[0.65] px-1.5 py-0.5 rounded-md border-[0.5px] border-white/[0.15]">
-                <Text className="text-white text-[10px] font-archivo-bold">{item.runtime}:00</Text>
-              </View>
-            )}
-          </View>
-        )}
-        {showPoster && (
-          <View className="absolute left-0 right-0 bottom-[18px] px-2.5" pointerEvents="none">
-            <Text
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              className="text-[12px] leading-4 text-white font-archivo-bold"
-              style={{
-                textShadowColor: "rgba(0,0,0,0.6)",
-                textShadowOffset: { width: 0, height: 1 },
-                textShadowRadius: 4,
-              }}
-            >
-              {item.parentTitle ? `${item.parentTitle}: ${item.name}` : item.name}
-            </Text>
+            <Check size={14} color={colors.onBrand} strokeWidth={2.8} />
           </View>
         )}
         {hasProgress && (
-          <View className="absolute left-0 right-0 bottom-0 h-[2px] bg-white/[0.15]">
-            <View
-              className="h-[2px] bg-accent"
-              style={{ width: `${item.watch!.percent}%` }}
-            />
+          <View className="absolute bottom-0 left-0 right-0 h-1 bg-black/40" pointerEvents="none">
+            <View className="h-full bg-accent" style={{ width: `${item.watch!.percent}%` }} />
           </View>
         )}
-        <View className="absolute right-[7px] top-[7px] z-[3] flex-row items-center gap-1.5">
-          {item.source === "server" && (
-            <View
-              accessibilityLabel="Flux Server title"
-              className="h-[18px] w-[18px] items-center justify-center rounded-[4px] border-[0.5px] border-white/[0.2] bg-black/[0.65]"
-            >
-              <HardDrive size={11} color="#fff" strokeWidth={2} />
-            </View>
-          )}
-          {isWatched && (
-            <View className="rounded-[4px] bg-accent px-1.5 py-0.5">
-              <Text className="font-archivo-bold text-[9px] text-white">Watched</Text>
-            </View>
-          )}
-          <View className="rounded-[4px] border-[0.5px] border-white/[0.2] bg-black/[0.65] px-1.5 py-0.5">
-            <Text className="font-archivo-bold text-[9px] tracking-[0.2px] text-white">
-              {isEpisode || item.kind === "series" ? "TV" : "Movie"}
-            </Text>
-          </View>
-        </View>
       </View>
-      {isEpisode && (
-        <View className="flex-row items-center gap-1.5">
-          <Label
-            muted
-            numberOfLines={1}
-            className="text-[11px] font-archivo-medium"
-          >
-            Episode {item.episodeNumber || 1}
-          </Label>
-        </View>
-      )}
+      <View>
+        <Text numberOfLines={1} className="font-archivo-bold text-[12px] leading-4 text-foreground">
+          {isEpisode ? item.name : title}
+        </Text>
+        {!!subtitle && (
+          <Text numberOfLines={1} className="font-archivo-regular text-[11px] leading-[15px] text-muted">
+            {subtitle}
+          </Text>
+        )}
+      </View>
     </Tappable>
   );
 }

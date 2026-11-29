@@ -18,7 +18,8 @@ fn d_lang() -> String { "en-US".into() }
 fn d_audio() -> String { "en".into() }
 fn d_region() -> String { "US".into() }
 fn d_true() -> bool { true }
-fn d_storage() -> String { "data".into() }
+const DEFAULT_PLAYBACK_CACHE_GB: u32 = 10;
+fn d_playback_cache() -> u32 { DEFAULT_PLAYBACK_CACHE_GB }
 fn d_probe() -> u32 { 4 }
 fn d_prefetch() -> u32 { 3 }
 fn d_prefetch_mb() -> u32 { 100 }
@@ -40,16 +41,10 @@ pub struct Config {
     pub preferred_audio_language: String,
     #[serde(default = "d_region")]
     pub metadata_region: String,
-    #[serde(default = "d_true")]
-    pub auto_optimize: bool,
     #[serde(default)]
     pub skip_segments_enabled: bool,
-    #[serde(default)]
+    #[serde(default = "d_playback_cache")]
     pub optimize_max_cache_gb: u32,
-    #[serde(default = "d_storage")]
-    pub optimize_storage: String,
-    #[serde(default)]
-    pub replace_original: bool,
     #[serde(default = "d_true")]
     pub move_originals_to_trash: bool,
     #[serde(default = "d_probe")]
@@ -89,6 +84,9 @@ pub fn init() -> anyhow::Result<Config> {
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
     cfg.probe_concurrency = cfg.probe_concurrency.clamp(1, 16);
+    if cfg.optimize_max_cache_gb == 0 {
+        cfg.optimize_max_cache_gb = DEFAULT_PLAYBACK_CACHE_GB;
+    }
     let needs_token = cfg.tmdb_token.is_empty() && env_token().is_some();
     if needs_token {
         cfg.tmdb_token = env_token().unwrap_or_default();
@@ -123,7 +121,10 @@ pub fn save(patch: &Value) -> anyhow::Result<Config> {
             base.insert(k.clone(), v.clone());
         }
     }
-    let cfg: Config = serde_json::from_value(merged)?;
+    let mut cfg: Config = serde_json::from_value(merged)?;
+    if cfg.optimize_max_cache_gb == 0 {
+        cfg.optimize_max_cache_gb = DEFAULT_PLAYBACK_CACHE_GB;
+    }
     write(&cfg)?;
     *CONFIG.write() = Some(cfg.clone());
     Ok(cfg)
@@ -134,6 +135,10 @@ pub fn redacted(cfg: &Config) -> Value {
     let mut view = serde_json::to_value(cfg).unwrap_or_default();
     if let Some(obj) = view.as_object_mut() {
         obj.remove("tmdbToken");
+        // Older clients still read these fields.
+        obj.insert("autoOptimize".into(), json!(false));
+        obj.insert("optimizeStorage".into(), json!("data"));
+        obj.insert("replaceOriginal".into(), json!(false));
         obj.insert("localOnly".into(), json!(std::env::var("FLUX_LOCAL_ONLY").as_deref() == Ok("1")));
         obj.insert("directPlayOnly".into(), json!(false));
         obj.insert("hasTmdbToken".into(), json!(!cfg.tmdb_token.is_empty()));

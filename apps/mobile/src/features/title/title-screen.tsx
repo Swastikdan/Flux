@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SwipePager } from "@/shared/ui/swipe-pager";
 import type { ProgressSink } from "@/core/client/progress-queue";
 import { useClient } from "@/core/client/client-provider";
+import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { useServerDownloads } from "@/core/server/server-download-provider";
 import { familyAllows } from "@/core/content/audience";
 import { hideTitle } from "@/core/content/hidden-titles";
@@ -155,7 +156,10 @@ export function TitleScreen({
   const remoteNavigation = useRemoteNavigation();
   const insets = useSafeAreaInsets();
   const onlineEnabled =
-    !offlineOnly && preferences.mode !== "local" && (preferences.source === "online" || input.source === "remote");
+    !offlineOnly &&
+    preferences.mode !== "local" &&
+    (input.source === "remote" ||
+      hasOnlineCatalog(preferences.mode, preferences.source));
   const media = useMediaTitle(input, api, onlineEnabled);
   const detail = media.detail;
   const item = detail?.item ?? null;
@@ -1510,7 +1514,7 @@ export function TitleScreen({
                   params: { id: alternateSource.publicId },
                 })
               }
-              className="self-center rounded-full border border-border bg-surface px-4 py-2 active:opacity-70"
+              className="self-center rounded-full bg-surface-secondary px-4 py-2 active:opacity-70"
             >
               <Text className="font-archivo-medium text-[12px] text-foreground">
                 {alternateSource.source === "server"
@@ -1542,12 +1546,12 @@ export function TitleScreen({
                 "h-[38px] w-[38px] items-center justify-center rounded-full border active:opacity-70",
                 watchlisted
                   ? "border-accent bg-accent"
-                  : "border-border bg-surface",
+                  : "border-transparent bg-surface-secondary",
                 watchlistBusy && "opacity-40",
               )}
             >
               {watchlisted ? (
-                <Minus size={17} color="#fff" strokeWidth={2.4} />
+                <Minus size={17} color={colors.onBrand} strokeWidth={2.4} />
               ) : (
                 <Plus size={17} color={colors.ink} strokeWidth={2.4} />
               )}
@@ -1813,8 +1817,8 @@ export function TitleScreen({
                 selectedCount === 0 && "opacity-40",
               )}
             >
-              <Eye size={18} color="#fff" strokeWidth={2.6} />
-              <Text className="font-archivo-bold text-[15px] text-white">
+              <Eye size={18} color={colors.onBrand} strokeWidth={2.6} />
+              <Text className="font-archivo-bold text-[15px] text-accent-foreground">
                 Mark as finished
               </Text>
             </Pressable>

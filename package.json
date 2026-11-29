@@ -6,12 +6,14 @@
   "type": "module",
   "workspaces": [
     "apps/*",
-    "packages/*",
-    "legacy/*"
+    "packages/*"
   ],
   "scripts": {
-    "dev": "turbo run dev --filter=@flux/server --filter=@flux/web",
-    "dev:admin": "FLUX_DEV_ADMIN=1 turbo run dev --filter=@flux/server --filter=@flux/web",
+    "dev": "bun --env-file=.env --env-file=.env.local run turbo run dev --filter=@flux/server --filter=@flux/web",
+    "dev:admin": "FLUX_DEV_ADMIN=1 bun --env-file=.env --env-file=.env.local run turbo run dev --filter=@flux/server --filter=@flux/web",
+    "dev:server": "bun run build:web && bun --env-file=.env --env-file=.env.local run turbo run dev --filter=@flux/server",
+    "dev:web": "turbo run dev --filter=@flux/web",
+    "dev:mac": "cd apps/macos && cargo run --locked --release",
     "dev:mobile": "turbo run dev --filter=@flux/mobile",
     "build": "bun run build:web && turbo run assemble:server && bun run build:mobile",
     "build:web": "turbo run build --filter=@flux/web",
@@ -41,7 +43,14 @@
     "licenses:mobile": "bun scripts/native/generate-licenses.ts",
     "licenses:mobile:check": "bun scripts/native/generate-licenses.ts --check",
     "build:mac": "bun --no-env-file scripts/package-player-macos.ts --variant flux",
-    "test:legacy-server": "turbo run test --filter=@flux/legacy-server"
+    "build:mac:beta": "bun --no-env-file scripts/package-player-macos.ts --variant beta",
+    "build:mac-apps": "bun run build:mac && bun run build:server && bun run build:server:mac",
+    "test:mac": "cd apps/macos && cargo test --locked --release -- --test-threads=1",
+    "test:mobile": "turbo run test --filter=@flux/mobile",
+    "test:rust": "bun run test:server && bun run test:mac && cd packages/media-core && cargo test --release",
+    "check:server": "cd apps/server && cargo check --release --all-targets",
+    "check:mac": "cd apps/macos && cargo check --locked --release --all-targets",
+    "check:rust": "bun run check:server && bun run check:mac && cd packages/media-core && cargo check --release --all-targets"
   },
   "devDependencies": {
     "@flux/tsconfig": "workspace:*",

@@ -167,6 +167,7 @@ function OnlineList({ listKey: key, reload }: { listKey: string; reload: () => v
                 </View>
               ) : null
             }
+            showsVerticalScrollIndicator={false}
           />
         )}
       </Reveal>

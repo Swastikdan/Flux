@@ -55,7 +55,7 @@ function CollectionsRoute() {
     <Button
       type="button"
       onPress={() => setCreating((value) => !value)}
-      className={`inline-flex h-9 items-center gap-1.5 rounded-lg bg-foreground px-3.5 text-[11px] font-semibold text-background transition-opacity hover:opacity-90 [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5 ${className}`}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[11px] font-semibold text-accent-foreground transition-colors hover:bg-accent/88 [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5 ${className}`}
     >
       <Plus size={14} />
       New collection
@@ -64,16 +64,6 @@ function CollectionsRoute() {
 
   return (
     <Page className="pt-4 sm:pt-6">
-      <header className="pb-6">
-        <h1 className="font-sans text-[1.8rem] font-extrabold tracking-[-0.04em] text-foreground">
-          Collections
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-[12px] text-muted">
-          Franchise collections from TMDB appear automatically. Create your own
-          to group titles for a mood or a movie night.
-        </p>
-      </header>
-
       {creating && (
         <form
           onSubmit={(event) => {
@@ -94,7 +84,7 @@ function CollectionsRoute() {
           <Button
             type="submit"
             isDisabled={!name.trim() || busy}
-            className="h-9 rounded-lg bg-foreground px-3 text-[11px] font-semibold text-background"
+            className="h-9 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-foreground hover:bg-accent/88"
           >
             {busy ? "Creating…" : "Create"}
           </Button>
@@ -136,7 +126,7 @@ function CollectionsRoute() {
                 <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
                   Automatic from TMDB
                 </p>
-                <ul className="divide-y divide-border/60">
+                <ul>
                   {automatic.map((collection) => (
                     <li key={collection.id}>
                       <Link
@@ -177,7 +167,7 @@ function CollectionsRoute() {
                 <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
                   Your collections
                 </p>
-                <ul className="divide-y divide-border/60">
+                <ul>
                   {custom.map((collection) => (
                     <li key={collection.id}>
                       <Link
@@ -213,7 +203,7 @@ function CollectionsRoute() {
                 </ul>
               </div>
             )}
-            <div className="border-t border-border/60 p-3">
+            <div className="p-3">
               {newCollectionButton("w-full justify-center")}
             </div>
           </aside>

@@ -12,6 +12,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@flux/media-core": "workspace:*"
+  },
   "devDependencies": {
     "@flux/tsconfig": "workspace:*",
     "typescript": "^7.0.2"

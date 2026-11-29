@@ -64,16 +64,8 @@ function HistoryRoute() {
 
   return (
     <Page className="pt-4 sm:pt-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 pb-6">
-        <div>
-          <h1 className="font-sans text-[1.8rem] font-extrabold tracking-[-0.04em] text-foreground">
-            History
-          </h1>
-          <p className="mt-1.5 text-[12px] text-muted">
-            {items.length.toLocaleString()} {items.length === 1 ? "title" : "titles"} watched
-          </p>
-        </div>
-        {items.length > 0 && (
+      {items.length > 0 && (
+        <div className="flex justify-end pb-6">
           <Button
             type="button"
             onPress={() => setConfirmClear(true)}
@@ -83,8 +75,8 @@ function HistoryRoute() {
             <Trash2 size={13} />
             {busy === "all" ? "Clearing…" : "Clear history"}
           </Button>
-        )}
-      </header>
+        </div>
+      )}
 
       {history.isLoading && !history.data ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4">
@@ -98,7 +90,7 @@ function HistoryRoute() {
         <State
           icon={Clock3}
           title="Nothing watched yet"
-          body="Movies and episodes show up here as you play them."
+          body="Finish a movie or an episode and it appears here, newest first, so you can rewatch it in a click."
         />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">

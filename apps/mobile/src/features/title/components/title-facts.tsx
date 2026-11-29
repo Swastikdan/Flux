@@ -11,10 +11,19 @@ export function qualityLabel(detail: TitleDetail | null): string | null {
   return height >= 2160 ? "4K" : height >= 720 ? "HD" : "SD";
 }
 
-/**
- * The centered fact line under the hero: an age-rating-style badge followed by
- * length and genres. Mirrors the compact Crunchyroll metadata row.
- */
+function FactChip({ children, label }: React.PropsWithChildren<{ label?: string }>) {
+  return (
+    <View
+      accessibilityLabel={label}
+      className="min-h-[28px] flex-row items-center justify-center rounded-full bg-foreground/10 px-3"
+    >
+      {children}
+    </View>
+  );
+}
+
+/** The centered row of fact pills under the hero: age rating or quality,
+ * length and genres. */
 export function TitleFactLine({
   item,
   detail,
@@ -29,49 +38,38 @@ export function TitleFactLine({
   const colors = useColors();
   const genres = (
     detail?.metadata?.genres?.length ? detail.metadata.genres : item.genres
-  ).slice(0, 3);
+  ).slice(0, 2);
   const badge =
     detail?.metadata?.certification || qualityLabel(detail) || null;
   const showOnline = online && !isOffline;
   const seasons = detail?.seasons?.length ?? 0;
   const facts = [
+    item.year ? String(item.year) : null,
+    badge,
     item.kind === "series"
       ? seasons > 0
         ? `${seasons} ${seasons === 1 ? "Season" : "Seasons"}`
         : null
       : item.runtime
-        ? `${item.runtime} min`
+        ? `${item.runtime}min`
         : null,
-    genres.length ? genres.join(", ") : null,
+    ...genres,
   ].filter((fact): fact is string => Boolean(fact));
 
-  if (!badge && !showOnline && !facts.length) return null;
+  if (!showOnline && !facts.length) return null;
   return (
-    <View className="flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1">
+    <View className="flex-row flex-wrap items-center justify-center gap-2">
       {showOnline ? (
-        <View
-          accessibilityLabel="Online title"
-          className="items-center justify-center rounded-[4px] border border-foreground/35 px-1.5 py-[2px]"
-        >
-          <Globe size={12} color={colors.brand} strokeWidth={2} />
-        </View>
+        <FactChip label="Online title">
+          <Globe size={13} color={colors.ink} strokeWidth={2} />
+        </FactChip>
       ) : null}
-      {badge ? (
-        <View className="rounded-[4px] border border-foreground/35 px-1.5 py-[2px]">
-          <Text className="font-archivo-bold text-[10px] tracking-[0.3px] text-foreground/80">
-            {badge}
-          </Text>
-        </View>
-      ) : null}
-      {facts.map((fact, index) => (
-        <React.Fragment key={fact}>
-          {(index > 0 || Boolean(badge) || showOnline) && (
-            <Text className="text-[11px] text-muted">•</Text>
-          )}
-          <Text className="font-archivo-medium text-[12px] text-foreground/75">
+      {facts.map((fact) => (
+        <FactChip key={fact}>
+          <Text className="font-archivo-medium text-[12px] text-foreground">
             {fact}
           </Text>
-        </React.Fragment>
+        </FactChip>
       ))}
     </View>
   );

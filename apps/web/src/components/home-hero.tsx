@@ -33,14 +33,19 @@ function slidePlayback(item: ItemCard) {
   const watch = item.playWatch ?? item.watch;
   const resuming = (watch?.percent ?? 0) > 0 && !watch?.played;
   const fileId = item.playFileId ?? item.fileId ?? null;
-  return { resuming, fileId, canPlay: fileId != null };
+  const duration = watch?.duration || (item.runtime ? item.runtime * 60 : 0);
+  // Remaining time only reads well when the length is known.
+  const minutesLeft = resuming && watch && duration > 0
+    ? Math.max(1, Math.ceil((duration - watch.position) / 60))
+    : null;
+  return { resuming, fileId, canPlay: fileId != null, percent: watch?.percent ?? 0, minutesLeft };
 }
 
 function HeroSlide({ item }: { item: ItemCard }) {
   const navigate = useNavigate();
   const backdrop = item.backdrop ?? item.poster;
   const logo = artworkUrl(item.logo);
-  const { resuming, fileId, canPlay } = slidePlayback(item);
+  const { resuming, fileId, canPlay, percent, minutesLeft } = slidePlayback(item);
   const { flags, toggleWatchlist } = useItemFlags(item);
   const inWatchlist = flags.watchlist;
 
@@ -162,7 +167,16 @@ function HeroSlide({ item }: { item: ItemCard }) {
               className="hero-primary"
             >
               <Play size={15} fill="currentColor" aria-hidden />
-              {playLabel}
+              {canPlay && minutesLeft != null ? (
+                <>
+                  <span aria-hidden className="hero-progress">
+                    <span style={{ width: `${Math.min(100, percent)}%` }} />
+                  </span>
+                  {minutesLeft} min left
+                </>
+              ) : (
+                playLabel
+              )}
             </button>
 
             <button

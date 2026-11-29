@@ -7,7 +7,7 @@
 //! rather than deleted. An unreachable root (an unplugged drive) leaves its
 //! entries and watch state untouched.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -86,9 +86,6 @@ pub enum ItemSource {
 }
 
 impl ItemSource {
-    pub fn is_server(&self) -> bool {
-        matches!(self, Self::Server(_))
-    }
     pub fn server(&self) -> Option<&ServerRef> {
         match self {
             Self::Server(reference) => Some(reference),
@@ -484,13 +481,6 @@ impl Catalog {
         Ok(id)
     }
 
-    pub fn rename_library(&self, id: i64, name: &str) {
-        let _ = self.db.lock().execute(
-            "UPDATE libraries SET name = ?1 WHERE id = ?2",
-            params![name, id],
-        );
-    }
-
     pub fn add_root(&self, library_id: i64, folder: &Path) -> Result<()> {
         self.db.lock().execute(
             "INSERT OR IGNORE INTO roots(library_id, path) VALUES (?1, ?2)",
@@ -602,6 +592,42 @@ impl Catalog {
         }
     }
 
+    /// Keep a prior show key when its spelling matches the series folder.
+    /// Filename-only layouts keep the existing unambiguous parser aliases.
+    fn existing_show_titles(&self, library_id: i64) -> Result<HashMap<String, Option<String>>> {
+        let rows = {
+            let db = self.db.lock();
+            let mut stmt = db.prepare(
+                "SELECT i.path, r.path, i.title FROM items i JOIN roots r ON r.id = i.root_id
+                 WHERE i.library_id = ?1 AND i.season IS NOT NULL ORDER BY i.id"
+            )?;
+            let rows = stmt.query_map([library_id], |row| Ok((
+                row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?
+            )))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let mut titles = HashMap::new();
+        for (path, root, stored_title) in rows {
+            let (identity, has_folder) = media::identify_tv(Path::new(&path), Path::new(&root));
+            if !matches!(identity.kind, Kind::Episode { .. })
+                || (has_folder && flux_media_core::tmdb::match_title(&identity.title)
+                    != flux_media_core::tmdb::match_title(&stored_title))
+            {
+                continue;
+            }
+            let key = identity.title.to_lowercase();
+            let entry = titles.entry(key.clone()).or_insert_with(|| Some(stored_title.clone()));
+            if has_folder {
+                if stored_title.to_lowercase() == key {
+                    *entry = Some(stored_title);
+                }
+            } else if entry.as_ref().is_some_and(|title| title.to_lowercase() != stored_title.to_lowercase()) {
+                *entry = None;
+            }
+        }
+        Ok(titles)
+    }
+
     fn scan_root(&self, library: &Library, root: &Root) -> Result<()> {
         if !root.path.is_dir() {
             anyhow::bail!("folder is not available; existing entries are kept");
@@ -639,6 +665,7 @@ impl Catalog {
             rows.filter_map(|r| r.ok()).collect()
         };
         let mut seen = HashSet::new();
+        let mut existing_show_titles = None;
         for path in files {
             let key = path.display().to_string();
             seen.insert(key.clone());
@@ -650,7 +677,7 @@ impl Catalog {
             let Ok(meta) = std::fs::metadata(&path) else { continue };
             let size = meta.len() as i64;
             let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0);
-            if known.get(&key) == Some(&(size, mtime)) {
+            if library.kind == LibraryKind::Movies && known.get(&key) == Some(&(size, mtime)) {
                 // Artwork can be added later without touching the video.
                 let poster = find_poster(&path).map(|p| p.display().to_string());
                 let backdrop = find_backdrop(&path).map(|p| p.display().to_string());
@@ -660,7 +687,11 @@ impl Catalog {
                 )?.execute(params![key, poster, backdrop])?;
                 continue;
             }
-            let identity = media::identify(&path);
+            let (mut identity, has_folder) = if library.kind == LibraryKind::Shows {
+                media::identify_tv(&path, &root.path)
+            } else {
+                (media::identify_movie(&path, &root.path), false)
+            };
             let (year, season, episode, episode_title) = match identity.kind {
                 Kind::Episode { season, episode, episode_title } => (None, Some(season), Some(episode), episode_title),
                 Kind::Movie { year } => (year, None, None, None),
@@ -672,13 +703,29 @@ impl Catalog {
             let poster = find_poster(&path).map(|p| p.display().to_string());
             let backdrop = find_backdrop(&path).map(|p| p.display().to_string());
             let is_new = !known.contains_key(&key);
+            if (is_new || has_folder) && season.is_some() {
+                if existing_show_titles.is_none() {
+                    existing_show_titles = Some(self.existing_show_titles(library.id)?);
+                }
+                if let Some(Some(title)) = existing_show_titles.as_ref().and_then(|titles| titles.get(&identity.title.to_lowercase())) {
+                    identity.title.clone_from(title);
+                }
+            }
+            // Keep established keys for filename-only layouts.
             self.db.lock().execute(
                 "INSERT INTO items(library_id, root_id, path, size, mtime, title, year, season, episode, episode_title, poster, added_at, missing, backdrop)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, ?13)
-                 ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, title = excluded.title, year = excluded.year,
+                 ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime,
+                   title = CASE WHEN NOT ?14 AND items.season IS NOT NULL AND excluded.season IS NOT NULL THEN items.title ELSE excluded.title END,
+                   year = excluded.year,
                    season = excluded.season, episode = excluded.episode, episode_title = excluded.episode_title,
-                   poster = excluded.poster, backdrop = excluded.backdrop, missing = 0",
-                params![library.id, root.id, key, size, mtime, identity.title, year, season, episode, episode_title, poster, now(), backdrop],
+                   poster = excluded.poster, backdrop = excluded.backdrop, missing = 0
+                 WHERE items.size != excluded.size OR items.mtime != excluded.mtime OR items.missing != 0
+                    OR items.year IS NOT excluded.year OR items.season IS NOT excluded.season
+                    OR items.episode IS NOT excluded.episode OR items.episode_title IS NOT excluded.episode_title
+                    OR items.poster IS NOT excluded.poster OR items.backdrop IS NOT excluded.backdrop
+                    OR ((?14 OR items.season IS NULL OR excluded.season IS NULL) AND items.title != excluded.title)",
+                params![library.id, root.id, key, size, mtime, identity.title, year, season, episode, episode_title, poster, now(), backdrop, has_folder],
             )?;
             if is_new {
                 self.status.lock().added += 1;
@@ -750,6 +797,7 @@ pub struct EnrichTarget {
     pub title: String,
     pub year: Option<u32>,
     pub is_show: bool,
+    pub explicit_ids: BTreeSet<i64>,
 }
 
 /// Which community marker a window describes.
@@ -867,6 +915,8 @@ pub struct HistoryEntry {
     pub id: i64,
     pub path: PathBuf,
     pub title: String,
+    /// Episode label (`S1 E1 Pilot`); part of the stored history record.
+    #[allow(dead_code)]
     pub label: String,
     pub watched_at: i64,
 }
@@ -967,6 +1017,7 @@ impl Catalog {
         self.credentials.token()
     }
 
+    #[cfg_attr(test, allow(dead_code))]
     pub fn load_tmdb_token(&self) -> Result<()> {
         self.credentials.load(&self.dir.join("library.sqlite"))
     }
@@ -1209,6 +1260,20 @@ impl Catalog {
         let items = self.items();
         let tv = self.tv_library_ids_pub();
         let mut seen: HashSet<String> = HashSet::new();
+        let mut explicit_ids: HashMap<TitleKey, BTreeSet<i64>> = Default::default();
+        for item in items.iter().filter(|item| !item.missing) {
+            if let Some(id) = flux_media_core::identify::extract_explicit_id(&item.path.to_string_lossy()) {
+                let key = if tv.contains(&item.library_id) {
+                    if item.season.is_none() {
+                        continue;
+                    }
+                    TitleKey::Show(item.show_key())
+                } else {
+                    TitleKey::Movie(item.path.clone())
+                };
+                explicit_ids.entry(key).or_default().insert(id);
+            }
+        }
         let mut targets = Vec::new();
         let mut push = |key: TitleKey, title: String, year: Option<u32>, is_show: bool, targets: &mut Vec<EnrichTarget>| {
             if seen.contains(&key.encode()) {
@@ -1221,7 +1286,8 @@ impl Catalog {
                 Some(meta) => meta.matched && (meta.poster.is_none() || meta.backdrop.is_none() || meta.logo.is_none()),
             };
             if refresh_all || (needs && self.recently_attempted(&key, 30 * 60_000)) {
-                targets.push(EnrichTarget { key, title, year, is_show });
+                let explicit_ids = explicit_ids.remove(&key).unwrap_or_default();
+                targets.push(EnrichTarget { key, title, year, is_show, explicit_ids });
             }
         };
         for item in items.iter().filter(|i| !i.missing && tv.contains(&i.library_id) && i.season.is_some()) {
@@ -1234,6 +1300,7 @@ impl Catalog {
     }
 
     /// (genre, title count) across matched titles, best-attended first.
+    #[cfg(test)]
     pub fn genre_counts(&self) -> Vec<(String, usize)> {
         let db = self.db.lock();
         let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
@@ -1250,6 +1317,7 @@ impl Catalog {
     }
 
     /// Title keys whose metadata carries a genre matching the query.
+    #[cfg(test)]
     pub fn titles_with_genre(&self, genre: &str) -> Vec<String> {
         let needle = genre.to_lowercase();
         let db = self.db.lock();
@@ -1257,23 +1325,6 @@ impl Catalog {
         let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) else { return Vec::new() };
         rows.flatten()
             .filter(|(_, genres)| serde_json::from_str::<Vec<String>>(genres).unwrap_or_default().iter().any(|g| g.to_lowercase().contains(&needle)))
-            .map(|(key, _)| key)
-            .collect()
-    }
-
-    /// Title keys whose metadata credits a person matching the query.
-    pub fn titles_with_person(&self, person: &str) -> Vec<String> {
-        let needle = person.to_lowercase();
-        let db = self.db.lock();
-        let Ok(mut stmt) = db.prepare("SELECT title_key, cast_json FROM title_metadata WHERE matched = 1") else { return Vec::new() };
-        let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) else { return Vec::new() };
-        rows.flatten()
-            .filter(|(_, cast)| {
-                serde_json::from_str::<Vec<serde_json::Value>>(cast)
-                    .unwrap_or_default()
-                    .iter()
-                    .any(|c| c.get("name").and_then(|v| v.as_str()).map(|n| n.to_lowercase().contains(&needle)).unwrap_or(false))
-            })
             .map(|(key, _)| key)
             .collect()
     }
@@ -1642,25 +1693,73 @@ mod tests {
         let shows = super::shows(&catalog.items(), &[id].into_iter().collect());
         assert_eq!(shows[0].next_up().unwrap().episode, Some(2));
 
+        // Simulate a catalog written by an older parser, then force the
+        // same-size episode to be parsed again by changing its stored mtime.
+        let show = TitleKey::Show("test-show".into());
+        let first_episode = tv.join("Test.Show.S01E01.Pilot.mkv");
+        catalog.db.lock().execute("UPDATE items SET title = 'Test-Show'", []).unwrap();
+        catalog.set_manual_match(&show, "tv", 63250);
+        catalog.db.lock().execute(
+            "UPDATE items SET mtime = 0 WHERE path = ?1",
+            [first_episode.display().to_string()],
+        ).unwrap();
+        catalog.scan(None, false);
+        while catalog.status.lock().running {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(catalog.progress(&first_episode).unwrap().watched());
+        assert_eq!(catalog.manual_match(&show), Some(("tv".into(), 63250)));
+        assert_eq!(catalog.items().iter().find(|item| item.path == first_episode).unwrap().show_key(), "test-show");
+
+        let second_season = tv.parent().unwrap().join("Season 2");
+        std::fs::create_dir_all(&second_season).unwrap();
+        let third_episode = second_season.join("Different.Show.S01E03.Third [tmdbid-63250].mkv");
+        std::fs::write(&third_episode, b"third").unwrap();
+        catalog.scan(None, false);
+        while catalog.status.lock().running {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // Simulate the old filename-first grouping without changing size or mtime.
+        let old_split = TitleKey::Show("different show".into());
+        catalog.set_manual_match(&old_split, "tv", 999);
+        catalog.record_progress(&third_episode, 40.0, 100.0);
+        catalog.db.lock().execute(
+            "UPDATE items SET title = 'Different Show', season = 1 WHERE path = ?1",
+            [third_episode.display().to_string()],
+        ).unwrap();
+        catalog.scan(None, false);
+        while catalog.status.lock().running {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let items = catalog.items();
+        let third = items.iter().find(|item| item.path == third_episode).unwrap();
+        assert_eq!(third.show_key(), "test-show");
+        assert_eq!(third.season, Some(2));
+        assert!(third.progress.is_some_and(|progress| progress.resumable()));
+        assert_eq!(super::shows(&items, &[id].into_iter().collect()).len(), 1);
+        assert_eq!(catalog.manual_match(&old_split), Some(("tv".into(), 999)));
+        let targets = catalog.metadata_targets(true);
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].explicit_ids, BTreeSet::from([63250]));
+
         // Unplug the root: a rescan keeps entries and watch state.
         std::fs::rename(base.join("TV"), base.join("TV-away")).unwrap();
         catalog.scan(None, false);
         while catalog.status.lock().running {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert_eq!(catalog.items().iter().filter(|i| !i.missing).count(), 2);
+        assert_eq!(catalog.items().iter().filter(|i| !i.missing).count(), 3);
         assert!(!catalog.status.lock().errors.is_empty());
         std::fs::rename(base.join("TV-away"), base.join("TV")).unwrap();
         catalog.scan(None, false);
         while catalog.status.lock().running {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert_eq!(catalog.items().len(), 2, "no duplicates after reconnect");
+        assert_eq!(catalog.items().len(), 3, "no duplicates after reconnect");
         assert!(catalog.items().iter().any(|i| i.watched()));
 
         // Personal state: marks toggle, ratings clear on repeat, collections,
         // and history from finishing an episode.
-        let show = TitleKey::Show("test show".into());
         catalog.toggle_mark(&show, Mark::Watchlist);
         catalog.toggle_mark(&show, Mark::Favorite);
         catalog.toggle_mark(&show, Mark::Favorite);

@@ -3,12 +3,12 @@ import {
   Modal,
   Pressable,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { isValidFamilyPin } from "@/core/content/family-pin";
 import { useColors } from "@/shared/theme";
 import { Lock } from "@/shared/ui/icons";
+import { SecretInput } from "@/shared/ui/secret-input";
 
 /**
  * A small keypad-free PIN sheet. It is used to set the Kids & Family PIN and
@@ -107,7 +107,7 @@ export function PinDialog({
             {(mode === "set" ? ["New PIN", "Confirm PIN"] : ["Family PIN"]).map((label, index) => (
               <View key={label} className="gap-1.5">
                 <Text className="pl-1 font-archivo-medium text-[13px] text-foreground">{label}</Text>
-                <TextInput
+                <SecretInput
                   value={index === 0 ? pin : confirm}
                   onChangeText={(value) => {
                     const digits = value.replace(/\D/g, "").slice(0, 4);
@@ -118,12 +118,11 @@ export function PinDialog({
                   placeholder="••••"
                   placeholderTextColor={colors.muted}
                   keyboardType="number-pad"
-                  secureTextEntry
                   maxLength={4}
                   autoFocus={index === 0}
                   editable={!busy}
                   accessibilityLabel={label}
-                  className="min-h-[48px] rounded-[14px] border border-border bg-surface px-4 text-center font-archivo-bold text-[20px] tracking-[5px] text-foreground"
+                  className="min-h-[48px] rounded-[14px] border border-border bg-surface pl-12 text-center font-archivo-bold text-[20px] tracking-[5px] text-foreground"
                 />
               </View>
             ))}
@@ -158,7 +157,7 @@ export function PinDialog({
               onPress={() => void submit()}
               className="min-h-[48px] flex-1 items-center justify-center rounded-full bg-accent active:opacity-70"
             >
-              <Text className="font-archivo-bold text-[15px] text-white">
+              <Text className="font-archivo-bold text-[15px] text-accent-foreground">
                 {busy ? "Checking…" : mode === "set" ? "Save PIN" : "Confirm"}
               </Text>
             </Pressable>

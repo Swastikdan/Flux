@@ -31,6 +31,7 @@
     "@hugeicons/react-native": "^1.0.16",
     "@flux/api-client": "workspace:*",
     "@flux/local-library": "workspace:*",
+    "@flux/media-core": "workspace:*",
     "@flux/media-text": "workspace:*",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "12.0.1",

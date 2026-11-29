@@ -115,6 +115,7 @@ export function TitleBrowser({
               }
             />
           )}
+          showsVerticalScrollIndicator={false}
         />
       </View>
     </Modal>

@@ -155,6 +155,21 @@ pub fn ensure_dev_admin() -> anyhow::Result<&'static str> {
     Ok("created")
 }
 
+/// The account the dev login link signs in as: the bootstrapped dev admin
+/// while active, else the first active administrator. Also completes setup so
+/// the link always lands in the library instead of onboarding.
+pub fn dev_login_user() -> Option<User> {
+    let conn = db::conn();
+    let row = db::one(
+        &conn,
+        "SELECT u.* FROM dev_bootstrap d JOIN users u ON u.id = d.user_id WHERE d.id = 1 AND u.disabled = 0",
+        [],
+    )
+    .or_else(|| db::one(&conn, "SELECT * FROM users WHERE role='admin' AND disabled=0 ORDER BY id LIMIT 1", []))?;
+    db::exec(&conn, "UPDATE server_setup SET step=4, completed_at=COALESCE(completed_at, datetime('now')) WHERE id=1", []);
+    Some(view(&row))
+}
+
 pub fn dev_admin_uses_default_password() -> bool {
     let hash = {
         let conn = db::conn();

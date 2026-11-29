@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { PageLoader } from "./page-loader";
+import { PasswordInput } from "./password-input";
 import { UserAvatar } from "./user-avatar";
 
 const ERROR_TEXT = "text-danger-soft-foreground";
@@ -69,7 +70,7 @@ function Users({ currentUserId }: { currentUserId: number }) {
       {users.isLoading && !users.data ? (
         <PageLoader label="Loading users" className="min-h-[24vh]" />
       ) : users.data?.users.length ? (
-        <ul className="rounded-xl border border-border bg-surface overflow-hidden">
+        <ul className="rounded-xl bg-surface overflow-hidden">
           {users.data.users.map((user) => (
             <UserRow
               key={`${user.id}:${user.disabled}:${user.role}:${user.maxAge}:${user.blockUnrated}`}
@@ -81,7 +82,7 @@ function Users({ currentUserId }: { currentUserId: number }) {
         </ul>
       ) : (
         !users.isError && (
-          <p className="rounded-xl border border-border bg-surface px-4 py-6 text-center text-[11px] text-muted">
+          <p className="rounded-xl bg-surface px-4 py-6 text-center text-[11px] text-muted">
             No accounts yet. Create the first one to let someone sign in.
           </p>
         )
@@ -124,7 +125,7 @@ function UserRow({
       ? "No maturity limit"
       : `Maturity up to ${user.maxAge}${user.blockUnrated ? " · unrated blocked" : ""}`;
   return (
-    <li className="flex flex-wrap items-center gap-3 border-b border-border/60 px-4 py-3.5 transition-colors duration-150 last:border-b-0 hover:bg-surface-secondary/40 sm:px-5">
+    <li className="flex flex-wrap items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-secondary/40 sm:px-5">
       <UserAvatar user={user} size={36} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -233,16 +234,15 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
                 </label>
                 <label className="block text-sm">
                   Initial password
-                  <Input
+                  <PasswordInput
                     required
                     minLength={12}
                     maxLength={128}
-                    type="password"
                     autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     fullWidth
-                    className="mt-2"
+                    wrapperClassName="mt-2"
                   />
                   <span className="mt-1.5 block text-xs text-muted">
                     At least 12 characters.
@@ -418,7 +418,7 @@ function EditUserDialog({
                         onChange={(isSelected) =>
                           setSettings({ ...settings, disabled: isSelected })
                         }
-                        className="w-full rounded-xl border border-border/60 bg-surface-secondary/50 px-3 py-2"
+                        className="w-full rounded-xl bg-surface-secondary/50 px-3 py-2"
                       >
                         <Switch.Content className="flex w-full items-center justify-between gap-4">
                           <span className="text-sm">Disable sign-in</span>
@@ -437,7 +437,7 @@ function EditUserDialog({
                   )}
                 </fieldset>
 
-                <fieldset className="space-y-3 border-t border-border/60 pt-5" disabled={busy}>
+                <fieldset className="space-y-3 pt-5" disabled={busy}>
                   <legend className="text-xs font-semibold tracking-[0.01em] text-muted">
                     Playback restrictions
                   </legend>
@@ -501,7 +501,7 @@ function EditUserDialog({
                   </Switch>
                 </fieldset>
 
-                <fieldset className="space-y-3 border-t border-border/60 pt-5" disabled={busy}>
+                <fieldset className="space-y-3 pt-5" disabled={busy}>
                   <legend className="text-xs font-semibold tracking-[0.01em] text-muted">
                     Library access
                   </legend>
@@ -551,7 +551,7 @@ function EditUserDialog({
                       {shown.map((rule, index) => (
                         <div
                           key={index}
-                          className="space-y-2 rounded-xl border border-border/60 bg-surface-secondary/40 p-3"
+                          className="space-y-2 rounded-xl bg-surface-secondary/40 p-3"
                         >
                           <div className="flex flex-wrap items-end gap-2">
                             <label className="min-w-0 flex-1 text-xs font-medium text-muted">

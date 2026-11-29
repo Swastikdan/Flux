@@ -41,12 +41,13 @@ token! {
     overlay = 0x18181b, 0xffffff;
     muted = 0x9f9fa9, 0x71717a;
     default = 0x27272a, 0xe6e6e9;
-    accent = 0x0485f7, 0x0485f7;
-    accent_foreground = 0xfcfcfc, 0xfcfcfc;
+    // Monochrome accent: primary actions follow the text colour.
+    accent = 0xfcfcfc, 0x18181b;
+    accent_foreground = 0x060607, 0xfcfcfc;
     success = 0x17c964, 0x12a150;
     warning = 0xf7b750, 0xd9921f;
     danger = 0xdb3b3e, 0xd92d30;
-    accent_hover = 0x0a74d6, 0x0a74d6;
+    accent_hover = 0xe4e4e7, 0x3f3f46;
     danger_hover = 0xc23336, 0xbf2629;
     segment = 0x46464c, 0xd4d4d8;
     border = 0x28282c, 0xe2e2e5;
@@ -111,9 +112,13 @@ pub fn apply_kit_theme(cx: &mut gpui_kit::App) {
         t.button_hover = segment();
         t.button_active = segment();
         t.button_foreground = foreground();
-        t.button_secondary = default();
-        t.button_secondary_hover = segment();
-        t.button_secondary_active = segment();
+        // Flux buttons are Kit `secondary` buttons kept transparent in every
+        // state: `ui::interact` paints their fill behind them so hover and
+        // press ease instead of snapping. See `ui::button::Button::build`.
+        let clear = gpui_kit::hsla(0., 0., 0., 0.);
+        t.button_secondary = clear;
+        t.button_secondary_hover = clear;
+        t.button_secondary_active = clear;
         t.button_secondary_foreground = foreground();
         t.danger = danger();
         t.danger_hover = danger_hover();

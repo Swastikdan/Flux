@@ -143,7 +143,7 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
             for entry in walkdir::WalkDir::new(root).follow_links(true).into_iter().filter_entry(|e| {
                 !(e.file_type().is_dir() && e.depth() > 0 && {
                     let n = e.file_name().to_string_lossy();
-                    parse::EXTRA_FOLDER.is_match(&n) || n == ".flux"
+                    parse::is_extra_folder(&n) || n == ".flux"
                 })
             }) {
                 let entry = match entry {
@@ -200,7 +200,6 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
     }
 
     crate::optimize::resume("scan");
-    crate::optimize::enqueue_missing(false);
     let mut p = progress.lock().clone();
     p.status = "done".into();
     p.finished_at = Some(logger::now_iso());
@@ -335,7 +334,7 @@ fn read_nfo_id(dir: Option<&Path>) -> Option<i64> {
 pub fn series_dir(path: &Path) -> PathBuf {
     let parent = path.parent().unwrap_or(path);
     let name = parent.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if parse::SEASON_FOLDER.is_match(name.trim()) { parent.parent().unwrap_or(parent).to_path_buf() } else { parent.to_path_buf() }
+    if parse::season_number_from_folder(&name).is_some() { parent.parent().unwrap_or(parent).to_path_buf() } else { parent.to_path_buf() }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -390,8 +389,22 @@ async fn ensure_items(file_id: i64, path: &Path, kind: &str, library_id: i64, pa
 /// Returns `(item id, needs matching)`.
 fn ensure_title(library_id: i64, kind: &str, folder_key: &str, parsed: &Parsed) -> Option<(i64, bool)> {
     let conn = db::conn();
-    if let Some(row) = db::one(&conn, "SELECT id, locked, match_status FROM items WHERE library_id=? AND kind=? AND folder_key=?", (library_id, kind, folder_key)) {
-        let needs = !row.truthy("locked") && row.str("match_status").as_deref() != Some("matched");
+    if let Some(row) = db::one(&conn, "SELECT id, name, year, locked, match_status FROM items WHERE library_id=? AND kind=? AND folder_key=?", (library_id, kind, folder_key)) {
+        let mut renamed = false;
+        if !row.truthy("locked")
+            && row.str("match_status").as_deref() != Some("matched")
+            && (row.str("name").as_deref() != Some(parsed.title.as_str()) || row.i64("year") != parsed.year)
+        {
+            // A parser update must reach titles that were already scanned.
+            // Matched and locked items keep their TMDB/manual identity.
+            db::exec(
+                &conn,
+                "UPDATE items SET name=?, sort_title=?, year=?, match_status='unmatched', reason=NULL, score=NULL, tmdb_id=NULL, tmdb_type=NULL, matched_by=NULL WHERE id=?",
+                (&parsed.title, parse::normalize_title(&parsed.title), parsed.year, row.id()),
+            );
+            renamed = true;
+        }
+        let needs = renamed || (!row.truthy("locked") && row.str("match_status").as_deref() != Some("matched"));
         return Some((row.id(), needs));
     }
     conn.execute(

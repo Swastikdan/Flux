@@ -1,0 +1,162 @@
+{
+  "cases": [
+    {
+      "name": "validates urls, fills name fallbacks and dedupes ids",
+      "language": null,
+      "limit": 60,
+      "payload": {
+        "subtitles": [
+          {
+            "id": "1",
+            "url": "https://subs5.strem.io/en/download/a",
+            "lang": "eng",
+            "subtitleFileName": "A.srt"
+          },
+          {
+            "id": "1",
+            "url": "https://subs5.strem.io/en/download/duplicate",
+            "lang": "eng",
+            "subtitleFileName": "Duplicate.srt"
+          },
+          {
+            "id": "2",
+            "url": "https://subs.strem.io/en/download/b",
+            "lang": "hin",
+            "SubFileName": "B.srt"
+          },
+          {
+            "id": "3",
+            "url": "https://evil.example/subs.strem.io/c",
+            "lang": "eng",
+            "name": "Bad.srt"
+          },
+          {
+            "id": "4",
+            "url": "https://subs7.strem.io/en/download/d",
+            "lang": "eng",
+            "title": "D.srt"
+          },
+          {
+            "id": "5",
+            "url": "https://subs7.strem.io/en/download/e",
+            "lang": "eng"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "1",
+          "url": "https://subs5.strem.io/en/download/a",
+          "language": "eng",
+          "name": "A.srt"
+        },
+        {
+          "id": "2",
+          "url": "https://subs.strem.io/en/download/b",
+          "language": "hin",
+          "name": "B.srt"
+        },
+        {
+          "id": "4",
+          "url": "https://subs7.strem.io/en/download/d",
+          "language": "eng",
+          "name": "D.srt"
+        },
+        {
+          "id": "5",
+          "url": "https://subs7.strem.io/en/download/e",
+          "language": "eng",
+          "name": "Subtitle 5"
+        }
+      ]
+    },
+    {
+      "name": "filters by base language tag",
+      "language": "en",
+      "limit": 60,
+      "payload": {
+        "subtitles": [
+          {
+            "id": "1",
+            "url": "https://subs5.strem.io/a",
+            "lang": "eng",
+            "subtitleFileName": "English.srt"
+          },
+          {
+            "id": "2",
+            "url": "https://subs5.strem.io/b",
+            "lang": "en-US",
+            "subtitleFileName": "English US.srt"
+          },
+          {
+            "id": "3",
+            "url": "https://subs5.strem.io/c",
+            "lang": "hin",
+            "subtitleFileName": "Hindi.srt"
+          },
+          {
+            "id": "4",
+            "url": "https://subs5.strem.io/d",
+            "lang": "fr",
+            "subtitleFileName": "French.srt"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "1",
+          "url": "https://subs5.strem.io/a",
+          "language": "eng",
+          "name": "English.srt"
+        },
+        {
+          "id": "2",
+          "url": "https://subs5.strem.io/b",
+          "language": "en-US",
+          "name": "English US.srt"
+        }
+      ]
+    },
+    {
+      "name": "applies the limit after filtering",
+      "language": null,
+      "limit": 2,
+      "payload": {
+        "subtitles": [
+          {
+            "id": "1",
+            "url": "https://subs5.strem.io/a",
+            "lang": "eng",
+            "subtitleFileName": "A.srt"
+          },
+          {
+            "id": "2",
+            "url": "https://subs5.strem.io/b",
+            "lang": "hin",
+            "subtitleFileName": "B.srt"
+          },
+          {
+            "id": "3",
+            "url": "https://subs5.strem.io/c",
+            "lang": "fra",
+            "subtitleFileName": "C.srt"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "1",
+          "url": "https://subs5.strem.io/a",
+          "language": "eng",
+          "name": "A.srt"
+        },
+        {
+          "id": "2",
+          "url": "https://subs5.strem.io/b",
+          "language": "hin",
+          "name": "B.srt"
+        }
+      ]
+    }
+  ]
+}

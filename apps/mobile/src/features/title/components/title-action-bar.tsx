@@ -2,7 +2,7 @@ import { Button as NativeButton } from "heroui-native/button";
 import React from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { control } from "@/shared/theme";
+import { control, useColors } from "@/shared/theme";
 import { Play } from "@/shared/ui/icons";
 
 /**
@@ -24,6 +24,7 @@ export function TitleActionBar({
   secondary?: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const colors = useColors();
   return (
     <View
       className="absolute bottom-0 left-0 right-0 flex-row gap-3 border-t border-t-border bg-background px-5 pt-3"
@@ -37,9 +38,9 @@ export function TitleActionBar({
         isDisabled={disabled}
         onPress={onPress}
       >
-        <Play size={22} color="#fff" fill="#fff" />
+        <Play size={22} color={colors.onBrand} fill={colors.onBrand} />
         <View style={{ alignItems: "center", flexShrink: 1 }}>
-          <NativeButton.Label className="text-white">{label}</NativeButton.Label>
+          <NativeButton.Label className="text-accent-foreground">{label}</NativeButton.Label>
         </View>
       </NativeButton>
       {secondary}

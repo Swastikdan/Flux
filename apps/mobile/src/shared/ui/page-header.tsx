@@ -9,12 +9,10 @@ import { useRouter } from "expo-router";
 import { useColors } from "@/shared/theme";
 import { cn } from "@/shared/lib/cn";
 import { ChevronLeft } from "./icons";
-import { FluxMark } from "./brand-logo";
 import { Tappable } from "./tappable";
 
 export function PageHeader({
   title,
-  logo = false,
   right,
   className,
   style,
@@ -24,7 +22,6 @@ export function PageHeader({
   title?: string;
   subtitle?: string;
   onBack?: () => void;
-  logo?: boolean;
   right?: React.ReactNode;
   className?: string;
   style?: StyleProp<ViewStyle>;
@@ -39,56 +36,36 @@ export function PageHeader({
       )}
       style={style}
     >
-      <View
-        className={
-          logo
-            ? "flex-1 flex-row items-center gap-2"
-            : "flex-1 flex-row items-start gap-2"
-        }
-      >
-        {!logo && (
-          <Tappable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={
-              onBack ??
-              (() => (canGoBack() ? back() : navigate("/")))
-            }
-            hitSlop={6}
-            className="h-9 w-11 items-center justify-center"
+      <View className="flex-1 flex-row items-start gap-2">
+        <Tappable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={
+            onBack ??
+            (() => (canGoBack() ? back() : navigate("/")))
+          }
+          hitSlop={6}
+          className="h-9 w-11 items-center justify-center"
+        >
+          <ChevronLeft size={26} color={colors.ink} />
+        </Tappable>
+        <View className="flex-1">
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            accessibilityRole="header"
+            className="font-archivo-black text-[30px] leading-[36px] tracking-[-0.9px] text-foreground"
           >
-            <ChevronLeft size={26} color={colors.ink} />
-          </Tappable>
-        )}
-        {logo ? (
-          <>
-            <FluxMark size={24} />
-            <Text
-              accessibilityRole="header"
-              className="font-archivo-black text-[30px] leading-[36px] tracking-[-0.9px] text-foreground"
-            >
-              Flux
+            {title}
+          </Text>
+          {!!subtitle && (
+            <Text className="mt-1 text-[13px] font-archivo-regular text-muted">
+              {subtitle}
             </Text>
-          </>
-        ) : (
-          <View className="flex-1">
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-              accessibilityRole="header"
-              className="font-archivo-black text-[30px] leading-[36px] tracking-[-0.9px] text-foreground"
-            >
-              {title}
-            </Text>
-            {!!subtitle && (
-              <Text className="mt-1 text-[13px] font-archivo-regular text-muted">
-                {subtitle}
-              </Text>
-            )}
-          </View>
-        )}
-      </View>
+          )}
+        </View>
+    </View>
       {right ? (
         <View className="ml-2 max-w-[45%] flex-row items-center gap-2 shrink">
           {right}

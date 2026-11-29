@@ -539,6 +539,21 @@
   transition: background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
 }
 .hero-primary:hover { background: var(--brand-hover); transform: translateY(-1px); }
+/* Resume pill: how far in, then the time that is left. */
+.hero-progress {
+  display: block;
+  width: 2.5rem;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--brand-ink) 28%, transparent);
+}
+.hero-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-ink);
+}
 .hero-primary:active { transform: scale(0.975); }
 
 .hero-secondary {
@@ -1081,4 +1096,27 @@
 html.flux-native-video,
 html.flux-native-video body {
   background: transparent !important;
+}
+
+/* Shared by the inline boot splash (index.html) and ConnectionSplash. */
+@keyframes flux-boot-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* Monochrome accent: primary actions, selection, focus and progress follow
+ * the text colour so artwork carries the colour. Unlayered on purpose: it
+ * must beat HeroUI's theme layer whatever order the layers end up in. */
+[data-theme="light"] {
+  --accent: var(--eclipse);
+  --accent-foreground: var(--snow);
+}
+.dark,
+[data-theme="dark"] {
+  --accent: var(--snow);
+  --accent-foreground: var(--eclipse);
 }

@@ -1,0 +1,196 @@
+{
+  "cases": [
+    {
+      "name": "episode in a movies library is named after the show, not its season folder",
+      "path": "Cyberpunk- Edgerunners/S01/Cyberpunk- Edgerunners - S01E03 - Smooth Criminal.mkv",
+      "kind": "movies",
+      "expected": { "title": "Cyberpunk- Edgerunners" }
+    },
+    {
+      "name": "reported 4k leak",
+      "path": "Movie.Name.4K.mkv",
+      "kind": "movies",
+      "expected": { "title": "Movie Name", "year": null, "season": null, "episode": null }
+    },
+    {
+      "name": "reported uhd leak",
+      "path": "Movie.Name.UHD.mkv",
+      "kind": "movies",
+      "expected": { "title": "Movie Name", "year": null, "season": null, "episode": null }
+    },
+    {
+      "name": "2160p already worked",
+      "path": "Movie.Name.2160p.mkv",
+      "kind": "movies",
+      "expected": { "title": "Movie Name", "year": null, "season": null, "episode": null }
+    },
+    {
+      "name": "year then 4k hdr",
+      "path": "Movie.Name.2024.4K.HDR.mkv",
+      "kind": "movies",
+      "expected": { "title": "Movie Name", "year": 2024, "season": null, "episode": null }
+    },
+    {
+      "name": "release source and group",
+      "path": "Knives.Out.2019.2160p.BluRay.x265-GROUP.mkv",
+      "kind": "movies",
+      "expected": { "title": "Knives Out", "year": 2019, "season": null, "episode": null }
+    },
+    {
+      "name": "hyphenated title survives",
+      "path": "Spider-Man (2002)/Spider-Man.mkv",
+      "kind": "movies",
+      "expected": { "title": "Spider-Man", "year": 2002, "season": null, "episode": null }
+    },
+    {
+      "name": "max in title survives",
+      "path": "Mad.Max.Fury.Road.2015.1080p.BluRay.x264.mkv",
+      "kind": "movies",
+      "expected": { "title": "Mad Max Fury Road", "year": 2015, "season": null, "episode": null }
+    },
+    {
+      "name": "web in title survives",
+      "path": "Charlotte's.Web.2006.1080p.mkv",
+      "kind": "movies",
+      "expected": { "title": "Charlotte's Web", "year": 2006, "season": null, "episode": null }
+    },
+    {
+      "name": "movie directly in root",
+      "path": "Dune.Part.Two.2024.2160p.AMZN.WEB-DL.mkv",
+      "kind": "movies",
+      "expected": { "title": "Dune Part Two", "year": 2024, "season": null, "episode": null }
+    },
+    {
+      "name": "explicit tmdb tag",
+      "path": "Arrival (2016) {tmdb-329865}.mkv",
+      "kind": "movies",
+      "expected": { "title": "Arrival", "year": 2016, "explicitId": 329865 }
+    },
+    {
+      "name": "numbered title is not a year",
+      "path": "1917.mkv",
+      "kind": "movies",
+      "expected": { "title": "1917", "year": null, "season": null, "episode": null }
+    },
+    {
+      "name": "year inside title is retained",
+      "path": "2001.A.Space.Odyssey.1968.mkv",
+      "kind": "movies",
+      "expected": { "title": "2001 A Space Odyssey", "year": 1968, "season": null, "episode": null }
+    },
+    {
+      "name": "movie folder title wins",
+      "path": "The Matrix (1999)/matrix.mkv",
+      "kind": "movies",
+      "expected": { "title": "The Matrix", "year": 1999, "season": null, "episode": null }
+    },
+    {
+      "name": "folder also drops 4k",
+      "path": "Movie.Name.4K/Movie.Name.4K.mkv",
+      "kind": "movies",
+      "expected": { "title": "Movie Name", "year": null, "season": null, "episode": null }
+    },
+    {
+      "name": "category folder is not a title",
+      "path": "Movies/Dune.Part.Two.2024.1080p.mkv",
+      "kind": "movies",
+      "expected": { "title": "Dune Part Two", "year": 2024, "season": null, "episode": null }
+    },
+    {
+      "name": "standard episode",
+      "path": "Show/Season 2/Show.S02E03.mkv",
+      "kind": "tv",
+      "expected": { "title": "Show", "season": 2, "episode": 3 }
+    },
+    {
+      "name": "x style episode",
+      "path": "Show/Season 2/Show.2x03.mkv",
+      "kind": "tv",
+      "expected": { "title": "Show", "season": 2, "episode": 3 }
+    },
+    {
+      "name": "episode range",
+      "path": "Show/Season 1/Show.S01E02-E03.mkv",
+      "kind": "tv",
+      "expected": { "title": "Show", "season": 1, "episode": 2, "episodeEnd": 3 }
+    },
+    {
+      "name": "episode title",
+      "path": "Reacher.S01E01.Welcome.to.Margrave.1080p.AMZN.WEB-DL.mkv",
+      "kind": "tv",
+      "expected": { "title": "Reacher", "season": 1, "episode": 1, "episodeTitle": "Welcome to Margrave" }
+    },
+    {
+      "name": "episode without title",
+      "path": "Lupin.S01E01.1080p.10Bit.Hindi.English.French.Msubs.MoviesMod.org.mkv",
+      "kind": "tv",
+      "expected": { "title": "Lupin", "season": 1, "episode": 1, "episodeTitle": null }
+    },
+    {
+      "name": "dash episode title",
+      "path": "The Office - 2x05 - Halloween.mp4",
+      "kind": "tv",
+      "expected": { "title": "The Office", "season": 2, "episode": 5, "episodeTitle": "Halloween" }
+    },
+    {
+      "name": "season folder leading number",
+      "path": "ER/Season 02/03.mkv",
+      "kind": "tv",
+      "expected": { "title": "ER", "season": 2, "episode": 3 }
+    },
+    {
+      "name": "series folder with bare number",
+      "path": "Show/12.mkv",
+      "kind": "tv",
+      "expected": { "title": "Show", "season": 1, "episode": 12 }
+    },
+    {
+      "name": "prefixed season folder",
+      "path": "Lupin/Lupin Season 2/Disc 1/Episode 02.mkv",
+      "kind": "tv",
+      "expected": { "title": "Lupin", "season": 2, "episode": 2 }
+    },
+    {
+      "name": "specials folder with bare number",
+      "path": "Show/Specials/01.mkv",
+      "kind": "tv",
+      "expected": { "title": "Show", "season": 0, "episode": 1 }
+    },
+    {
+      "name": "filename only show",
+      "path": "Filename.Show.S03E04.mkv",
+      "kind": "tv",
+      "expected": { "title": "Filename Show", "season": 3, "episode": 4 }
+    },
+    {
+      "name": "auto keeps numbered movie title",
+      "path": "The 100/The.100.2014.mkv",
+      "kind": "auto",
+      "expected": { "title": "The 100", "year": 2014, "season": null, "episode": null }
+    },
+    {
+      "name": "auto season folder series",
+      "path": "Breaking Bad/Season 01/Breaking.Bad.S01E03.mkv",
+      "kind": "auto",
+      "expected": { "title": "Breaking Bad", "season": 1, "episode": 3 }
+    },
+    {
+      "name": "auto absolute episode",
+      "path": "Cyberpunk Edgerunners/01.mkv",
+      "kind": "auto",
+      "expected": { "title": "Cyberpunk Edgerunners", "season": 1, "episode": 1 }
+    },
+    {
+      "name": "anime bracket episode",
+      "path": "[Group] Show Name - 05 [1080p].mkv",
+      "kind": "anime",
+      "expected": { "title": "Show Name", "season": 1, "episode": 5 }
+    },
+    {
+      "name": "specials folder",
+      "path": "Show/Specials/Show.S00E02.mkv",
+      "kind": "tv",
+      "expected": { "title": "Show", "season": 0, "episode": 2 }
+    }
+  ]
+}

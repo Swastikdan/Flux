@@ -1,7 +1,7 @@
 //! `/api/auth/*`: owner setup, password login, pairing codes, devices, users
 //! and access rules.
 
-use axum::extract::Path;
+use axum::extract::{Path, Query};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -24,6 +24,7 @@ pub fn routes() -> Router {
         .route("/api/auth/setup/complete", post(setup_complete))
         .route("/api/auth/me", get(me))
         .route("/api/auth/login", post(login))
+        .route("/api/auth/dev-login", get(dev_login))
         .route("/api/auth/local", post(|| async { api_error("Sign in with your username and password.", 403) }))
         .route("/api/auth/pair", post(pair))
         .route("/api/auth/pairing-code", post(pairing_code))
@@ -156,6 +157,40 @@ async fn login(ctx: Ctx, Json(body): Json<Credentials>) -> Response {
     let Some(user) = user else { return api_error("Incorrect username or password.", 401) };
     match auth::create_device(body.name.as_deref().unwrap_or("Signed-in device"), Some(&ip), user.id) {
         Ok(dev) => issued(&ctx, dev),
+        Err(e) => api_error(&e.to_string(), 403),
+    }
+}
+
+#[derive(Deserialize)]
+struct DevLogin {
+    token: Option<String>,
+}
+
+/// One-click sign-in printed by `--dev-admin`: signs in as the dev admin and
+/// redirects to the library. Direct loopback only, token random per run.
+async fn dev_login(ctx: Ctx, Query(q): Query<DevLogin>) -> Response {
+    let Some(expected) = auth::dev_login_token() else { return api_error("Not found", 404) };
+    let given = q.token.unwrap_or_default();
+    if given.is_empty() || auth::hash(&given) != auth::hash(expected) {
+        return api_error("This dev login link is not valid for this server run.", 403);
+    }
+    if !ctx.is_direct_loopback() {
+        return api_error("Dev login only works on this computer.", 403);
+    }
+    let Some(user) = tokio::task::spawn_blocking(accounts::dev_login_user).await.ok().flatten() else {
+        return api_error("No administrator exists yet. Restart with a fresh FLUX_DATA_DIR.", 409);
+    };
+    let ip = ctx.remote_ip();
+    match auth::create_device("Dev login", ip.as_deref(), user.id) {
+        Ok(dev) => (
+            axum::http::StatusCode::FOUND,
+            [
+                (header::LOCATION, "/".to_string()),
+                (header::SET_COOKIE, auth::session_cookie(&ctx, &dev.token)),
+                (header::CACHE_CONTROL, "no-store".to_string()),
+            ],
+        )
+            .into_response(),
         Err(e) => api_error(&e.to_string(), 403),
     }
 }

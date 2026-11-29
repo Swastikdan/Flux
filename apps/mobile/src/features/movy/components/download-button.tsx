@@ -15,7 +15,7 @@ import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
 import { cn } from "@/shared/lib/cn";
 import { useColors } from "@/shared/theme";
 import { Check, Download, Play, RotateCcw } from "@/shared/ui/icons";
-import type { MovyDownloadRecord } from "../lib/types";
+import type { MovyDownloadRecord } from "@/features/movy/lib/types";
 
 import type { DownloadButtonState } from "@/core/downloads/state";
 export type { DownloadButtonState };
