@@ -188,7 +188,7 @@ function bundleServer(resources: string) {
   copyFileSync(ffmpeg, join(server, "ffmpeg"));
   chmodSync(join(server, "flux-server"), 0o755);
   chmodSync(join(server, "ffmpeg"), 0o755);
-  cpSync(join(root, "apps", "server", "src", "migrations"), join(server, "migrations"), {
+  cpSync(join(root, "apps", "server", "migrations"), join(server, "migrations"), {
     recursive: true,
     filter: (path) => path.endsWith("migrations") || path.endsWith(".sql"),
   });
