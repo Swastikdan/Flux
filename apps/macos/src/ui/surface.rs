@@ -150,6 +150,26 @@ pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
     )
 }
 
+/// A status pill the height of a default [`crate::ui::button::Button`], for
+/// sitting beside buttons in a card header ("Ready", "No folders yet",
+/// "Connected"). Inline status inside rows keeps the smaller [`badge`].
+pub fn status(text: impl Into<SharedString>, tone: Tone) -> Div {
+    let color = tone.color();
+    let fill = if tone == Tone::Neutral { theme::default() } else { alpha(color, 0.12) };
+    div()
+        .flex_none()
+        .h(px(crate::ui::button::Size::Md.height()))
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .rounded_full()
+        .bg(fill)
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color)
+        .child(text.into())
+}
+
 /// A stat tile: big number over a caption.
 pub fn stat(value: impl Into<SharedString>, caption_text: impl Into<SharedString>) -> Div {
     div()

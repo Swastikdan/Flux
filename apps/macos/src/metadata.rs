@@ -24,11 +24,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, Result};
+use flux_media_core::tmdb::{choose_match, exact_title, Evidence};
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
 
-use crate::catalog::{CastMember, Catalog, SegmentKind, SegmentWindow, SkipSegments, TitleKey, TitleMeta};
+use crate::catalog::{CastMember, Catalog, EnrichTarget, SegmentKind, SegmentWindow, SkipSegments, TitleKey, TitleMeta};
 
 const API_BASE: &str = "https://api.themoviedb.org/3";
 const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/original";
@@ -42,12 +43,6 @@ const INTRODB_TIMEOUT_MS: u64 = 2500;
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
-}
-
-/// `packages/local-library/src/metadata.ts` normalizedTitle: letters and
-/// numbers only, lowercased.
-pub fn normalized_title(s: &str) -> String {
-    s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// TMDB token, with an environment override for dev/tests.
@@ -289,35 +284,6 @@ pub fn fetch_image(catalog: &Catalog, tmdb: &Tmdb, path: &str) -> Option<PathBuf
 
 // MARK: Enrichment
 
-/// The server matcher's exact-title shortcut: among identical normalised
-/// titles, the best year agreement plus popularity prior wins; a parsed year
-/// more than 2 off the winner means review, not a match.
-pub fn pick_exact(exact: &[&Value], year: Option<u32>) -> Option<i64> {
-    let candidate_year = |c: &Value| {
-        ["release_date", "first_air_date"].iter().find_map(|k| c.get(*k).and_then(|v| v.as_str()).and_then(|d| d.get(..4)).and_then(|y| y.parse::<u32>().ok()))
-    };
-    let score = |c: &Value| {
-        let year_score = match (year, candidate_year(c)) {
-            (Some(a), Some(b)) => match a.abs_diff(b) {
-                0 => 0.20,
-                1 => 0.10,
-                _ => 0.0,
-            },
-            _ => 0.06,
-        };
-        let popularity = c.get("popularity").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        year_score + ((1.0 + popularity).log10() / 3.0).min(1.0) * 0.10
-    };
-    let best = exact.iter().max_by(|a, b| score(a).total_cmp(&score(b)))?;
-    if let (Some(a), Some(b)) = (year, candidate_year(best)) {
-        if a.abs_diff(b) > 2 {
-            return None;
-        }
-    }
-    best.get("id").and_then(|v| v.as_i64())
-}
-
-
 pub enum EnrichOutcome {
     Matched,
     /// No exact candidate: parked for the manual-match flow.
@@ -328,48 +294,49 @@ pub enum EnrichOutcome {
     Offline,
 }
 
-/// Enrich one title: manual match first, else the single exact name match,
-/// else `Review`. Downloads artwork, stores `title_metadata`, and for shows
+/// Enrich one title using an existing match, an explicit ID, or unambiguous
+/// search evidence. Downloads artwork, stores `title_metadata`, and for shows
 /// records episode stills and names per file.
-pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, key: &TitleKey, title: &str, year: Option<u32>, is_show: bool) -> EnrichOutcome {
+pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, target: &EnrichTarget) -> EnrichOutcome {
+    let EnrichTarget { key, title, year, is_show, explicit_ids } = target;
+    let (year, is_show) = (*year, *is_show);
     if !tmdb.has_token() {
         return EnrichOutcome::NoToken;
     }
     let kind = if is_show { "tv" } else { "movie" };
 
-    let chosen = match catalog.manual_match(key) {
-        Some((kind, id)) => Some((kind, id, true)),
-        None if let Some(meta) = catalog.title_meta(key).filter(|m| m.matched) => {
-            Some((meta.kind, meta.tmdb_id, meta.manual))
-        }
-        None => {
-            let results = match tmdb.search(kind, title, year) {
-                Ok(results) => results,
-                Err(_) => return EnrichOutcome::Offline,
-            };
-            let needle = normalized_title(title);
-            let exact: Vec<&Value> = results
-                .iter()
-                .filter(|r| {
-                    [r.get("title"), r.get("name"), r.get("original_title"), r.get("original_name")]
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|v| v.as_str())
-                        .any(|t| normalized_title(t) == needle)
-                })
-                .collect();
-            match pick_exact(&exact, year) {
-                Some(id) => Some((kind.to_string(), id, false)),
-                None => {
-                    catalog.record_match_status(key, "review");
-                    return EnrichOutcome::Review;
-                }
-            }
-        }
+    let (kind, id, manual) = if let Some((kind, id)) = catalog.manual_match(key) {
+        (kind, id, true)
+    } else if let Some(meta) = catalog.title_meta(key).filter(|m| m.matched) {
+        (meta.kind, meta.tmdb_id, meta.manual)
+    } else if explicit_ids.len() > 1 {
+        catalog.record_match_status(key, "review");
+        return EnrichOutcome::Review;
+    } else if let Some(&id) = explicit_ids.first() {
+        (kind.to_owned(), id, false)
+    } else {
+        let results = match tmdb.search(kind, title, year) {
+            Ok(results) => results,
+            Err(_) => return EnrichOutcome::Offline,
+        };
+        let candidates = results.iter().filter_map(|entry| Some(Evidence {
+            id: entry["id"].as_i64()?,
+            year: flux_media_core::tmdb::year(entry),
+            exact: exact_title(title, entry),
+            runtime_agrees: None,
+        }));
+        let Some(id) = choose_match(year.map(i64::from), candidates) else {
+            catalog.record_match_status(key, "review");
+            return EnrichOutcome::Review;
+        };
+        (kind.to_owned(), id, false)
     };
-    let Some((kind, id, manual)) = chosen else { return EnrichOutcome::Review };
     let detail = match tmdb.detail(&kind, id) {
-        Ok(detail) => detail,
+        Ok(detail) if detail["id"].as_i64() == Some(id) => detail,
+        Ok(_) => {
+            catalog.record_match_status(key, "review");
+            return EnrichOutcome::Review;
+        }
         Err(_) => return EnrichOutcome::Offline,
     };
 
@@ -394,7 +361,7 @@ pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, key: &TitleKey, title: &str,
         })
         .unwrap_or_default();
     let imdb = tmdb.external_imdb_id(&kind, id).ok().flatten();
-    let certification = certification_from(&detail, &kind, &tmdb.region);
+    let certification = flux_media_core::tmdb::certification(&detail, &kind, &tmdb.region);
 
     let name = detail
         .get(if kind == "tv" { "name" } else { "title" })
@@ -435,33 +402,6 @@ pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, key: &TitleKey, title: &str,
     EnrichOutcome::Matched
 }
 
-fn certification_from(detail: &Value, kind: &str, region: &str) -> Option<String> {
-    let rows: Vec<(String, String)> = if kind == "tv" {
-        detail.pointer("/content_ratings/results").and_then(|v| v.as_array()).map(|list| {
-            list.iter()
-                .filter_map(|row| {
-                    let country = row.get("iso_3166_1")?.as_str()?.to_string();
-                    let rating = row.get("rating")?.as_str()?.trim().to_string();
-                    (!rating.is_empty()).then_some((country, rating))
-                })
-                .collect()
-        })
-    } else {
-        detail.pointer("/release_dates/results").and_then(|v| v.as_array()).map(|list| {
-            list.iter()
-                .filter_map(|row| {
-                    let country = row.get("iso_3166_1")?.as_str()?.to_string();
-                    let dates = row.get("release_dates")?.as_array()?;
-                    let rating = dates.iter().filter_map(|d| d.get("certification").and_then(|v| v.as_str())).find(|c| !c.trim().is_empty())?.to_string();
-                    (!rating.is_empty()).then_some((country, rating))
-                })
-                .collect()
-        })
-    }
-    .unwrap_or_default();
-    rows.iter().find(|(country, _)| country == region).or_else(|| rows.iter().find(|(country, _)| country == "US")).or_else(|| rows.first()).map(|(_, rating)| rating.clone())
-}
-
 /// Episode names and stills for every local season of a matched show.
 fn store_episode_details(catalog: &Catalog, tmdb: &Tmdb, key: &TitleKey, id: i64) {
     for (season, paths) in catalog.title_show_files(key) {
@@ -499,7 +439,7 @@ pub fn refresh_metadata(catalog: &Catalog, refresh_all: bool) -> (usize, usize, 
         return (0, 0, true);
     }
     for target in catalog.metadata_targets(refresh_all) {
-        match enrich_title(catalog, &tmdb, &target.key, &target.title, target.year, target.is_show) {
+        match enrich_title(catalog, &tmdb, &target) {
             EnrichOutcome::Matched => enriched += 1,
             EnrichOutcome::Review => reviewed += 1,
             EnrichOutcome::Offline | EnrichOutcome::NoToken => {
@@ -591,60 +531,19 @@ pub fn fetch_markers(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Opti
 /// shorter.
 pub fn normalize_segment(value: Option<&Value>, duration: Option<f64>, kind: SegmentKind) -> Option<SegmentWindow> {
     let value = value?;
-    let read_seconds = |key_sec: &str, key_ms: &str| -> Option<f64> {
-        if let Some(v) = value.get(key_sec).and_then(|v| v.as_f64()) {
-            Some(v)
-        } else {
-            value.get(key_ms).and_then(|v| v.as_f64()).map(|v| v / 1000.)
-        }
-    };
-    let start = read_seconds("start_sec", "start_ms")?;
-    let end = read_seconds("end_sec", "end_ms")?;
+    let (start, end) = flux_media_core::markers::times(value)?;
     let confidence = value.get("confidence").and_then(|v| v.as_f64());
     let submission_count = value.get("submission_count").and_then(|v| v.as_i64());
     clamp_window(start, end, duration, kind, confidence, submission_count)
 }
 
-/// Port of `clampWindow` + `isPlausibleWindow` from skip-segments.ts.
 pub fn clamp_window(start: f64, end: f64, duration: Option<f64>, kind: SegmentKind, confidence: Option<f64>, submission_count: Option<i64>) -> Option<SegmentWindow> {
-    if !(start.is_finite() && end.is_finite()) || start < 0. || end <= start {
-        return None;
-    }
-    let mut end = end;
-    let known_duration = duration.filter(|d| *d > 0. && d.is_finite());
-    if let Some(duration) = known_duration {
-        // A marker that starts after the file ends, or overshoots it badly,
-        // almost always belongs to a different cut.
-        if start >= duration || end > duration + 15. {
-            return None;
-        }
-        end = end.min(duration);
-    }
-    let length = end - start;
-    const MIN_SEGMENT_SECONDS: f64 = 5.;
-    const MAX_INTRO_SECONDS: f64 = 10. * 60.;
-    const MAX_RECAP_SECONDS: f64 = 10. * 60.;
-    const MAX_OUTRO_SECONDS: f64 = 30. * 60.;
-    const MAX_INTRO_START_SECONDS: f64 = 20. * 60.;
-    const MAX_RECAP_START_SECONDS: f64 = 15. * 60.;
-    const MIN_OUTRO_START_SECONDS: f64 = 10. * 60.;
-    let plausible = match kind {
-        SegmentKind::Intro => length <= MAX_INTRO_SECONDS && start <= MAX_INTRO_START_SECONDS,
-        SegmentKind::Recap => length <= MAX_RECAP_SECONDS && start <= MAX_RECAP_START_SECONDS,
-        SegmentKind::Outro => {
-            if length > MAX_OUTRO_SECONDS {
-                false
-            } else {
-                // Credits sit at the end. With a known runtime, allow anything
-                // past the midpoint; without one, fall back to the floor.
-                let earliest = known_duration.map(|d| d / 2.).map(|mid| mid.min(MIN_OUTRO_START_SECONDS)).unwrap_or(MIN_OUTRO_START_SECONDS);
-                start >= earliest
-            }
-        }
+    let kind = match kind {
+        SegmentKind::Intro => "intro",
+        SegmentKind::Recap => "recap",
+        SegmentKind::Outro => "outro",
     };
-    if !plausible || length < MIN_SEGMENT_SECONDS {
-        return None;
-    }
+    let (start, end) = flux_media_core::markers::clamp(start, end, duration, kind)?;
     Some(SegmentWindow { start, end, confidence, submission_count })
 }
 
@@ -671,13 +570,19 @@ mod tests {
     }
 
     #[test]
-    fn exact_title_prefers_year_then_popularity() {
+    fn exact_title_prefers_year_and_reviews_ambiguous_remakes() {
         let old = serde_json::json!({"id": 1, "name": "Lupin", "first_air_date": "1971-10-24", "popularity": 30.0});
         let new = serde_json::json!({"id": 2, "name": "Lupin", "first_air_date": "2021-01-08", "popularity": 60.0});
-        assert_eq!(pick_exact(&[&old, &new], None), Some(2));
-        assert_eq!(pick_exact(&[&old, &new], Some(2021)), Some(2));
-        assert_eq!(pick_exact(&[&old], Some(2021)), None);
-        assert_eq!(pick_exact(&[], None), None);
+        let candidates = || [&old, &new].into_iter().map(|entry| Evidence {
+            id: entry["id"].as_i64().unwrap(),
+            year: flux_media_core::tmdb::year(entry),
+            exact: exact_title("Lupin", entry),
+            runtime_agrees: None,
+        });
+        assert_eq!(choose_match(None, candidates()), None);
+        assert_eq!(choose_match(Some(2021), candidates()), Some(2));
+        assert_eq!(choose_match(Some(2021), candidates().take(1)), None);
+        assert_eq!(choose_match(None, candidates().take(0)), None);
     }
 
     use super::*;
@@ -695,12 +600,6 @@ mod tests {
         std::fs::create_dir_all(base.join("data")).unwrap();
         std::env::set_var("FLUX_PLAYER_DATA", base.join("data"));
         (Catalog::open().unwrap(), guard)
-    }
-
-    #[test]
-    fn normalized_title_matches_local_library() {
-        assert_eq!(normalized_title("Léon: The Professional"), "léontheprofessional");
-        assert_eq!(normalized_title("Léon  The—Professional 2017!"), "léontheprofessional2017");
     }
 
     #[test]

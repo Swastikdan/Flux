@@ -172,7 +172,7 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
 /// The fields are deliberately private: the element owns the transition
 /// lifecycle, and callers only see the sampled value through their animator.
 #[derive(Clone, Copy, Debug)]
-struct TweenState {
+pub(crate) struct TweenState {
     value: f32,
     from: f32,
     target: f32,
@@ -182,9 +182,14 @@ struct TweenState {
 }
 
 impl TweenState {
+    /// The last sampled value.
+    pub(crate) fn value(&self) -> f32 {
+        self.value
+    }
+
     /// Start a new tween at zero. A target of zero is already settled, so it
     /// does not schedule any frames.
-    fn new(target: f32, spec: MotionSpec, now: Instant) -> Self {
+    pub(crate) fn new(target: f32, spec: MotionSpec, now: Instant) -> Self {
         let mut state = Self {
             value: 0.0,
             from: 0.0,
@@ -206,7 +211,7 @@ impl TweenState {
     ///
     /// Returns `true` when the tween is settled and no more animation frames
     /// are needed.
-    fn advance(&mut self, target: f32, spec: MotionSpec, now: Instant) -> bool {
+    pub(crate) fn advance(&mut self, target: f32, spec: MotionSpec, now: Instant) -> bool {
         if self.target != target {
             // Interruption: continue from wherever the old tween is now rather
             // than snapping back to 0 or 1.

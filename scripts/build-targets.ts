@@ -41,6 +41,10 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
         )
       )
         flags.macos = true;
+      if (file.startsWith("packages/media-core/")) {
+        flags.macos = true;
+        flags.server = true;
+      }
       if (file === "scripts/generate-icon.ts" || file.startsWith("build/")) {
         flags.mobile = true;
         flags.macos = true;

@@ -36,41 +36,16 @@ pub struct Window {
 pub type Segments = [Option<Window>; 3];
 
 fn clamp(mut window: Window, duration: Option<f64>, kind: &str) -> Option<Window> {
-    if !window.start.is_finite()
-        || !window.end.is_finite()
-        || window.start < 0.0
-        || window.end <= window.start
-    {
-        return None;
-    }
-    let duration = duration.filter(|value| value.is_finite() && *value > 0.0);
-    if let Some(duration) = duration {
-        if window.start >= duration || window.end > duration + 15.0 {
-            return None;
-        }
-        window.end = window.end.min(duration);
-    }
-    let length = window.end - window.start;
-    let plausible = match kind {
-        "intro" => length <= 600.0 && window.start <= 1200.0,
-        "recap" => length <= 600.0 && window.start <= 900.0,
-        "outro" => {
-            length <= 1800.0 && window.start >= duration.map_or(600.0, |d| (d / 2.0).min(600.0))
-        }
-        _ => false,
-    };
-    (length >= 5.0 && plausible).then_some(window)
+    (window.start, window.end) = flux_media_core::markers::clamp(window.start, window.end, duration, kind)?;
+    Some(window)
 }
 
 fn normalize(value: &Value, kind: &str) -> Option<Window> {
+    let (start, end) = flux_media_core::markers::times(value)?;
     clamp(
         Window {
-            start: value["start_sec"]
-                .as_f64()
-                .or_else(|| value["start_ms"].as_f64().map(|ms| ms / 1000.0))?,
-            end: value["end_sec"]
-                .as_f64()
-                .or_else(|| value["end_ms"].as_f64().map(|ms| ms / 1000.0))?,
+            start,
+            end,
             confidence: value["confidence"].as_f64(),
             submission_count: value["submission_count"].as_f64(),
         },

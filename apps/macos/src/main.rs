@@ -25,7 +25,11 @@ mod ui;
 mod updates;
 mod variant;
 
+use std::cell::{Cell, RefCell};
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui_kit::{
     actions, prelude::*, px, size, App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions,
@@ -69,10 +73,50 @@ fn parse_args() -> Args {
     args
 }
 
+fn local_file_url(url: &str) -> Option<PathBuf> {
+    let rest = url.strip_prefix("file://")?;
+    let path = if rest.starts_with('/') { rest } else { rest.strip_prefix("localhost")? };
+    if !path.starts_with('/') {
+        return None;
+    }
+    let mut bytes = path.bytes();
+    let mut decoded = Vec::with_capacity(path.len());
+    while let Some(byte) = bytes.next() {
+        let byte = if byte == b'%' {
+            let high = char::from(bytes.next()?).to_digit(16)?;
+            let low = char::from(bytes.next()?).to_digit(16)?;
+            (high * 16 + low) as u8
+        } else {
+            byte
+        };
+        if byte == 0 {
+            return None;
+        }
+        decoded.push(byte);
+    }
+    Some(PathBuf::from(OsString::from_vec(decoded)))
+}
+
 fn main() {
     let args = parse_args();
     let app_name = variant::current().name();
-    gpui_kit::application().with_assets(assets::Assets).run(move |cx: &mut App| {
+    type OpenFile = Box<dyn Fn(PathBuf)>;
+    let pending = Rc::new(Cell::new(None));
+    let open_file: Rc<RefCell<Option<OpenFile>>> = Default::default();
+    let app = gpui_kit::application().with_assets(assets::Assets);
+    app.on_open_urls({
+        let pending = pending.clone();
+        let open_file = open_file.clone();
+        move |urls| {
+            let Some(path) = urls.iter().find_map(|url| local_file_url(url)) else { return };
+            if let Some(open) = open_file.borrow().as_ref() {
+                open(path);
+            } else {
+                pending.set(Some(path));
+            }
+        }
+    });
+    app.run(move |cx: &mut App| {
         // Kit first: theme, Root overlays, component keybindings.
         gpui_kit::init(cx);
         theme::apply_kit_theme(cx);
@@ -100,7 +144,7 @@ fn main() {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
 
         let bounds = Bounds::centered(None, size(px(1280.), px(760.)), cx);
-        let file = args.file.clone();
+        let file = pending.take().or_else(|| args.file.clone());
         let self_test = args.self_test.clone();
         let library_test = args.library_test.clone();
         let add_libraries = args.add_libraries.clone();
@@ -143,7 +187,11 @@ fn main() {
                             cx.notify();
                         }).detach();
                         if let Some(file) = &file {
-                            view.open(file, window, cx);
+                            if self_test.is_some() {
+                                view.open(file, window, cx);
+                            } else {
+                                view.open_file(file, window, cx);
+                            }
                         }
                         app::start_ticking(window, cx);
                         if let Some(dir) = &library_test {
@@ -158,6 +206,28 @@ fn main() {
             )
             .expect("open window");
 
+        *open_file.borrow_mut() = Some(Box::new({
+            let app = cx.to_async();
+            let view = view.downgrade();
+            move |path| {
+                let view = view.clone();
+                app.spawn(async move |cx| {
+                    window.update(cx, |_, window, cx| {
+                        view.update(cx, |view, cx| {
+                            window.activate_window();
+                            window.focus(view.focus_handle(), cx);
+                            view.open_file(&path, window, cx);
+                        }).ok();
+                    }).ok();
+                }).detach();
+            }
+        }));
+        if let Some(path) = pending.take() {
+            if let Some(open) = open_file.borrow().as_ref() {
+                open(path);
+            }
+        }
+
         cx.on_action(move |_: &Open, cx| {
             let view = view.clone();
             window
@@ -166,4 +236,19 @@ fn main() {
         });
         cx.activate(true);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_file_url;
+    use std::path::Path;
+
+    #[test]
+    fn finder_urls_decode_local_paths_only() {
+        assert_eq!(local_file_url("file:///tmp/A%20%23%20%C3%A9+%2520.mp4").as_deref(), Some(Path::new("/tmp/A # é+%20.mp4")));
+        assert_eq!(local_file_url("file://localhost/a.mp4").as_deref(), Some(Path::new("/a.mp4")));
+        for invalid in ["https://example.com/a.mp4", "file://server/a.mp4", "file:///a%00.mp4", "file:///a%GG.mp4"] {
+            assert!(local_file_url(invalid).is_none());
+        }
+    }
 }

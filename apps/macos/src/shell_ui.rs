@@ -103,7 +103,7 @@ fn cover_titled(image: Option<PathBuf>, title: &str, radius: f32) -> impl IntoEl
         .absolute()
         .inset_0()
         .bg(theme::surface_secondary())
-        .child(title_placeholder(title, 15.))
+        .child(title_placeholder(title, 15.).rounded(px(radius)))
         .when_some(image, |el, path| el.child(crate::assets::artwork_cover(path, radius)))
 }
 
@@ -151,32 +151,8 @@ fn text_width(window: &Window, text: &str, size: f32, weight: gpui_kit::FontWeig
 }
 
 
-/// The one empty state used across the app: icon tile, title, copy, action.
-pub fn empty_state(icon_name: Icon, title: &str, body: &str, action: Option<AnyElement>) -> impl IntoElement {
-    div()
-        .w_full()
-        .py(px(88.))
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(8.))
-        .child(
-            div()
-                .size(px(60.))
-                .mb(px(14.))
-                .rounded(px(18.))
-                .bg(theme::surface_secondary())
-                .border_1()
-                .border_color(theme::border())
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(icon(icon_name, 26., theme::muted())),
-        )
-        .child(div().text_size(px(19.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(theme::foreground()).child(title.to_string()))
-        .child(div().max_w(px(420.)).text_size(px(14.)).line_height(px(21.)).text_color(theme::muted()).text_center().child(body.to_string()))
-        .children(action.map(|a| div().pt(px(16.)).child(a)))
-}
+/// The one empty state; see `ui::empty`.
+pub use crate::ui::empty::empty_state;
 
 /// One height for every action over artwork: Play, Details, watchlist,
 /// favorite and more, on Home and on title pages.
@@ -222,6 +198,24 @@ impl PlayerView {
                     .w(px(w))
                     .h(px(h)),
             )
+            .into_any_element()
+    }
+
+    /// A page that is nothing but an empty state. It fills the window and
+    /// centers the state in the area below the top nav, so every empty page
+    /// puts it in the same place whatever the screen.
+    pub(crate) fn empty_page(&self, state: impl IntoElement) -> AnyElement {
+        let nav = 67.;
+        div()
+            .w_full()
+            .h(px(f32::from(self.viewport.height).max(480.)))
+            .pt(px(nav))
+            .px(px(PAGE_X))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .child(div().w_full().mt(px(-nav / 2.)).child(state))
             .into_any_element()
     }
 
@@ -296,6 +290,8 @@ impl PlayerView {
     fn see_all(&self, id: &'static str, screen: Screen, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id(id)
+            .relative()
+            .child(crate::ui::interact::fill_layer(SharedString::from(format!("{id}-fill")), 999., crate::ui::interact::Fill::from_rest(crate::ui::interact::clear()).with_hover(theme::default())))
             .h(px(30.))
             .px(px(13.))
             .flex()
@@ -308,7 +304,6 @@ impl PlayerView {
             .text_size(px(11.))
             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
             .text_color(theme::foreground())
-            .hover(|s| s.bg(theme::default()))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.screen = screen.clone();
                 cx.notify();
@@ -343,16 +338,21 @@ impl PlayerView {
             (a, b) => a == b,
         };
         let label_w = text_width(window, label, 13., gpui_kit::FontWeight::SEMIBOLD).ceil() + 1.;
+        let fill = crate::ui::interact::Fill::new(
+            if active { nav_ink(0.12) } else { nav_ink(0.) },
+            nav_ink(if active { 0.16 } else { 0.08 }),
+            nav_ink(if active { 0.22 } else { 0.14 }),
+        );
         div()
             .id(id)
+            .relative()
+            .child(crate::ui::interact::fill_layer(SharedString::from(format!("{id}-fill")), 999., fill))
             .h(px(34.))
             .px(px(12.))
             .flex()
             .items_center()
             .rounded_full()
             .cursor_pointer()
-            .when(active, |el| el.bg(nav_ink(0.12)))
-            .hover(move |s| s.bg(nav_ink(if active { 0.16 } else { 0.07 })))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.screen = screen.clone();
                 cx.notify();
@@ -423,6 +423,8 @@ impl PlayerView {
                             None => img("icons/flux-logo.svg").w(px(26.)).h(px(28.)).into_any_element(),
                             Some(_) => div()
                                 .id("nav-back")
+                                .relative()
+                                .child(crate::ui::interact::fill_layer("nav-back-fill", 999., crate::ui::interact::Fill::new(nav_ink(0.), nav_ink(0.12), nav_ink(0.2))))
                                 .flex_none()
                                 .size(px(26.))
                                 .flex()
@@ -430,7 +432,6 @@ impl PlayerView {
                                 .justify_center()
                                 .rounded_full()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(nav_ink(0.12)))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.go_back();
                                     cx.notify();
@@ -606,10 +607,10 @@ impl PlayerView {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .bg(ink(0.25))
+                .relative()
+                .child(crate::ui::interact::fill_layer(SharedString::from(format!("{id}-fill")), 999., crate::ui::interact::Fill::new(ink(0.25), ink(0.55), ink(0.7))))
                 .border_1()
                 .border_color(snow(0.15))
-                .hover(|s| s.bg(ink(0.55)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let count = this.heroes().len().max(1) as isize;
                     let to = ((this.hero_index as isize + step).rem_euclid(count)) as usize;
@@ -646,7 +647,9 @@ impl PlayerView {
         let compact = f32::from(self.viewport.height) < 530.;
         copy.push(match hero.logo.clone() {
             Some(logo) => div().h(px(if compact { 76. } else { 120. })).max_w(px(448.)).py(px(4.)).flex().items_end().child(crate::assets::artwork_image(logo, 448., if compact { 76. } else { 120. }).h_full().max_w(px(448.)).object_fit(ObjectFit::Contain)).into_any_element(),
-            None => div().max_w(px(640.)).line_clamp(2).text_ellipsis().text_size(px(if compact { 38. } else { 60. })).line_height(px(if compact { 40. } else { 58. })).font_weight(gpui_kit::FontWeight::BLACK).text_color(snow(1.)).child(hero.title.to_uppercase()).into_any_element(),
+            // Without a logo the title is set in type, sized to sit where a
+            // logo would (about its height), not as a shouting headline.
+            None => div().max_w(px(560.)).line_clamp(2).text_ellipsis().text_size(px(if compact { 28. } else { 40. })).line_height(px(if compact { 32. } else { 46. })).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).child(hero.title.clone()).into_any_element(),
         });
         copy.push(
             div()
@@ -710,8 +713,8 @@ impl PlayerView {
                             .cursor_pointer()
                             .border_1()
                             .border_color(snow(0.15))
-                            .bg(ink(0.3))
-                            .hover(|s| s.bg(ink(0.55)))
+                            .relative()
+                            .child(crate::ui::interact::fill_layer("hero-pause-fill", 999., crate::ui::interact::Fill::new(ink(0.3), ink(0.55), ink(0.7))))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.hero_paused = !this.hero_paused;
                                 this.hero_since = Instant::now();
@@ -791,8 +794,11 @@ impl PlayerView {
     pub fn continue_card(&self, item: &Item, cx: &mut Context<Self>) -> impl IntoElement {
         let path = item.path.clone();
         let progress = item.progress.unwrap_or_default();
-        let name = item.episode_title.clone().unwrap_or_else(|| item.title.clone());
-        let subtitle = if item.season.is_some() { item.title.clone() } else { item.year.map(|y| y.to_string()).unwrap_or_default() };
+        let key = if item.season.is_some() { TitleKey::Show(item.show_key()) } else { TitleKey::Movie(path.clone()) };
+        let title = self.display_title(&key, &item.title);
+        let name = self.episode_metas.get(&path).and_then(|meta| meta.name.as_deref())
+            .or(item.episode_title.as_deref()).unwrap_or(title).to_owned();
+        let subtitle = if item.season.is_some() { title.to_owned() } else { item.year.map(|y| y.to_string()).unwrap_or_default() };
         let w = self.wide_card_width();
         div()
             .id(SharedString::from(format!("cw-{}", item.id)))
@@ -805,9 +811,9 @@ impl PlayerView {
             .border_1()
             .border_color(snow(0.1))
             .cursor_pointer()
-            .hover(|s| s.border_color(snow(0.28)))
             .on_click(cx.listener(move |this, _, window, cx| this.play_item(path.clone(), window, cx)))
             .child(cover_r(self.card_art(item), 13.))
+            .child(crate::ui::interact::ring_layer(SharedString::from(format!("cw-ring-{}", item.id)), 14., snow(0.28)))
             .child(div().absolute().inset_0().rounded(px(13.)).bg(linear_gradient(180., linear_color_stop(ink(0.0), 0.5), linear_color_stop(ink(0.8), 1.))))
             .when_some(item.episode, |el, e| el.child(div().absolute().top(px(10.)).left(px(10.)).child(badge(format!("E{e}")))))
             .when(progress.duration > 0.0, |el| el.child(div().absolute().top(px(10.)).right(px(10.)).child(badge(format_time(progress.duration - progress.position)))))
@@ -985,7 +991,7 @@ impl PlayerView {
         let actions = div()
             .flex()
             .gap(px(8.))
-            .child(crate::ui::button::Button::new("empty-add-folder", "Add a folder").icon(Icon::FolderPlus).primary().build().on_click(cx.listener(|this, _, window, cx| {
+            .child(crate::ui::button::Button::new("empty-add-folder", "Add a folder").icon(Icon::FolderPlus).primary().large().build().on_click(cx.listener(|this, _, window, cx| {
                 this.screen = Screen::Settings;
                 this.settings_section = crate::settings_ui::SettingsSection::Libraries;
                 this.add_library_open = true;
@@ -993,7 +999,7 @@ impl PlayerView {
                 window.focus(&this.focus_handle(), cx);
                 cx.notify();
             })))
-            .child(crate::ui::button::Button::new("empty-rescan", "Rescan folders").icon(Icon::Refresh).build().on_click(cx.listener(|this, _, _, cx| {
+            .child(crate::ui::button::Button::new("empty-rescan", "Rescan folders").icon(Icon::Refresh).large().build().on_click(cx.listener(|this, _, _, cx| {
                 this.catalog.scan(None, false);
                 cx.notify();
             })));
@@ -1013,10 +1019,10 @@ impl PlayerView {
 
     pub fn render_home_page(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.libraries.is_empty() {
-            return div().px(px(38.)).child(self.render_welcome_public(cx)).into_any_element();
+            return self.empty_page(self.render_welcome_public(cx));
         }
         if !self.has_visible_titles() {
-            return div().px(px(PAGE_X)).pt(px(84.)).child(self.no_titles_state(cx)).into_any_element();
+            return self.empty_page(self.no_titles_state(cx));
         }
         let mut resuming: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();
         resuming.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
@@ -1080,7 +1086,6 @@ impl PlayerView {
             .border_color(theme::border())
             .bg(linear_gradient(135., linear_color_stop(with_alpha(tint, 0.32), 0.), linear_color_stop(theme::surface(), 0.9)))
             .cursor_pointer()
-            .hover(|s| s.border_color(white(0.25)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.screen = screen.clone();
                 cx.notify();
@@ -1107,6 +1112,7 @@ impl PlayerView {
                             .child(icon(Icon::ArrowRight, 13., theme::muted())),
                     ),
             )
+            .child(crate::ui::interact::ring_layer(SharedString::from(format!("{id}-ring")), theme::RADIUS_XL, white(0.25)))
     }
 
     fn genre_card(&self, index: usize, genre: String, _count: usize, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1140,7 +1146,6 @@ impl PlayerView {
             .border_color(white(0.08))
             .bg(linear_gradient(135., linear_color_stop(with_alpha(tint, if theme::is_light() { 0.22 } else { 0.45 }), 0.), linear_color_stop(theme::surface(), 0.85)))
             .cursor_pointer()
-            .hover(|s| s.border_color(white(0.3)).bg(linear_gradient(135., linear_color_stop(with_alpha(tint, if theme::is_light() { 0.32 } else { 0.6 }), 0.), linear_color_stop(theme::surface(), 0.85))))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.screen = Screen::Genre(query.clone());
                 cx.notify();
@@ -1150,14 +1155,15 @@ impl PlayerView {
             .justify_end()
             .child(div().absolute().right(px(-12.)).bottom(px(-18.)).child(icon(icon_name, 104., white(0.07))))
             .child(div().text_size(px(20.)).line_height(px(24.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(theme::foreground()).child(genre))
+            .child(crate::ui::interact::ring_layer(SharedString::from(format!("genre-ring-{index}")), 14., white(0.3)))
     }
 
     pub fn render_library_page(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.libraries.is_empty() {
-            return div().px(px(38.)).child(self.render_welcome_public(cx)).into_any_element();
+            return self.empty_page(self.render_welcome_public(cx));
         }
         if !self.has_visible_titles() {
-            return div().px(px(PAGE_X)).pt(px(84.)).child(self.no_titles_state(cx)).into_any_element();
+            return self.empty_page(self.no_titles_state(cx));
         }
         let movies: Vec<_> = self.visible_movies().iter().map(TitleView::from_movie).collect();
         let shows: Vec<_> = self.visible_shows().iter().map(TitleView::from_show).collect();
@@ -1266,7 +1272,7 @@ impl PlayerView {
                                         cx,
                                     ))
                                     .child(div().absolute().left_0().right_0().bottom_0().h(px(card_h * 0.5)).rounded_b(px(theme::RADIUS_LG)).bg(linear_gradient(180., linear_color_stop(ink(0.), 0.), linear_color_stop(ink(0.75), 1.))))
-                                    .child(div().absolute().left(px(14.)).right(px(14.)).bottom(px(12.)).text_size(px(15.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).truncate().child(t.title.clone()))
+                                    .child(div().absolute().left(px(14.)).right(px(14.)).bottom(px(12.)).text_size(px(15.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).truncate().child(self.display_title(&t.key, &t.title).to_owned()))
                                     .child(crate::ui::artwork::hover_veil(group.clone(), theme::RADIUS_LG)),
                             ),
                     )
@@ -1347,6 +1353,7 @@ impl PlayerView {
                             ),
                     ),
             )
+            .child(self.section("All titles", None, self.title_grid("library-all", all, cx)))
             .when(!genres.is_empty(), |el| {
                 el.child(
                     div()
@@ -1384,7 +1391,6 @@ impl PlayerView {
                 )
             })
             .when(!resuming.is_empty(), |el| el.child(self.section("Continue watching", None, div().id("lib-continue").flex().gap(px(20.)).overflow_x_scroll().children(resuming))))
-            .child(self.section("All titles", None, self.title_grid("library-all", all, cx)))
             .into_any_element()
     }
 
@@ -1417,7 +1423,7 @@ impl PlayerView {
         let compact = f32::from(self.viewport.height) < 530.;
         copy.push(match tmdb.as_ref().and_then(|m| m.logo.clone()) {
             Some(logo) => div().h(px(if compact { 56. } else { 96. })).max_w(px(340.)).child(crate::assets::artwork_image(logo, 340., if compact { 56. } else { 96. }).h_full().max_w(px(340.)).object_fit(ObjectFit::Contain)).into_any_element(),
-            None => div().line_clamp(2).text_ellipsis().text_size(px(if compact { 32. } else { 44. })).line_height(px(if compact { 34. } else { 48. })).font_weight(gpui_kit::FontWeight::BLACK).text_color(snow(1.)).child(title.to_uppercase()).into_any_element(),
+            None => div().max_w(px(560.)).line_clamp(2).text_ellipsis().text_size(px(if compact { 26. } else { 36. })).line_height(px(if compact { 30. } else { 42. })).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).child(title.to_string()).into_any_element(),
         });
         copy.push(div().text_size(px(14.)).text_color(snow(0.85)).child(dot_join(meta)).into_any_element());
         if let Some(r) = tmdb.as_ref().and_then(|m| m.rating).filter(|r| *r > 0.0) {
@@ -1749,7 +1755,7 @@ impl PlayerView {
 
     pub fn render_show_page(&self, key: &str, cx: &mut Context<Self>) -> AnyElement {
         let Some(show) = self.shows().into_iter().find(|s| s.key == key) else {
-            return div().px(px(PAGE_X)).pt(px(84.)).child(empty_state(Icon::Tv, "Show not found", "This show is no longer in your library.", None)).into_any_element();
+            return self.empty_page(empty_state(Icon::Tv, "Show not found", "This show is no longer in your library.", None));
         };
         let title_key = TitleKey::Show(show.key.clone());
         let next = show.next_up().cloned();
@@ -1924,7 +1930,7 @@ impl PlayerView {
 
     pub fn render_movie_page(&self, path: &PathBuf, cx: &mut Context<Self>) -> AnyElement {
         let Some(movie) = self.items.iter().find(|i| &i.path == path).cloned() else {
-            return div().px(px(PAGE_X)).pt(px(84.)).child(empty_state(Icon::Film, "Movie not found", "This movie is no longer in your library.", None)).into_any_element();
+            return self.empty_page(empty_state(Icon::Film, "Movie not found", "This movie is no longer in your library.", None));
         };
         let key = TitleKey::Movie(path.clone());
         let watched = movie.watched();

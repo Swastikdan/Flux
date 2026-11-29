@@ -131,6 +131,7 @@ pub struct PlayerView {
     pub pin_controls: bool,
     pub identity: Option<Identity>,
     pub next_episode: Option<PathBuf>,
+    pub(crate) standalone_file: bool,
     pub catalog: Catalog,
     pub server: crate::server_ui::ServerState,
     pub local_items: Vec<Item>,
@@ -256,6 +257,7 @@ impl PlayerView {
             pin_controls: false,
             identity: None,
             next_episode: None,
+            standalone_file: false,
             catalog: catalog.clone(),
             server: crate::server_ui::ServerState::new(),
             local_items: Vec::new(),
@@ -379,6 +381,10 @@ impl PlayerView {
         self.open_at(path, None, window, cx);
     }
 
+    pub fn open_file(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_local(path, Some(0.0), true, window, cx);
+    }
+
     /// Starts an authenticated Flux Server stream without a local file.
     fn open_remote(
         &mut self,
@@ -497,6 +503,7 @@ impl PlayerView {
                 };
                 self.identity = Some(media::Identity { title, kind });
                 let server_id = client.session.server_id.clone();
+                self.standalone_file = false;
                 self.next_episode = play
                     .next
                     .as_ref()
@@ -550,6 +557,10 @@ impl PlayerView {
             self.open_remote(remote, start, window, cx);
             return;
         }
+        self.open_local(path, start, false, window, cx);
+    }
+
+    fn open_local(&mut self, path: &Path, start: Option<f64>, standalone: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.media.is_none() {
             self.fullscreen_before_play = window.is_fullscreen();
         }
@@ -577,13 +588,12 @@ impl PlayerView {
             }
         };
         // Resume where this file was left, unless it was finished.
-        let saved = self
+        let start = start.unwrap_or_else(|| self
             .catalog
             .progress(&resolved)
             .filter(|p| p.resumable())
             .map(|p| (p.position - 3.0).max(0.0))
-            .unwrap_or(0.0);
-        let start = start.unwrap_or(saved);
+            .unwrap_or(0.0));
         // Playback preferences from Settings.
         let pref = |key: &str| self.catalog.setting(key).filter(|v| !v.is_empty());
         let _ = self.player.set("alang", &pref("audio_lang").unwrap_or_else(|| "auto".into()));
@@ -592,15 +602,32 @@ impl PlayerView {
         let _ = self.player.set("sid", if pref("subtitles_on").as_deref() == Some("no") { "no" } else { "auto" });
         match self.player.load(&resolved, start) {
             Ok(()) => {
+                let episode = self.items.iter().find(|item| {
+                    !standalone && !item.missing && (item.path == path || item.path == resolved)
+                }).and_then(|item| Some((item, item.season?, item.episode?)));
+                let identity = episode.map_or_else(
+                    || media::identify(&resolved),
+                    |(item, season, episode)| media::Identity {
+                        title: item.title.clone(),
+                        kind: media::Kind::Episode { season, episode, episode_title: item.episode_title.clone() },
+                    },
+                );
+                self.next_episode = if standalone {
+                    None
+                } else if let Some((item, ..)) = episode {
+                    self.catalog_next(&item.path)
+                } else {
+                    media::next_episode(&resolved)
+                };
                 let path = resolved;
-                let identity = media::identify(&path);
                 window.set_window_title(&identity.title);
-                self.next_episode = self.catalog_next(&path).or_else(|| media::next_episode(&path));
+                self.standalone_file = standalone;
+                self.remote_playback = None;
                 self.identity = Some(identity);
                 self.autoplay_at = None;
                 self.autoplay_cancelled = false;
                 self.autoplay_fired = false;
-                self.autoplay_enabled = self.setting_on("autoplay");
+                self.autoplay_enabled = !standalone && self.setting_on("autoplay");
                 self.sub_search = Default::default();
                 self.sub_was_busy = false;
                 self.was_paused = true;
@@ -609,11 +636,16 @@ impl PlayerView {
                 self.state = self.player.snapshot();
                 self.marker_editor = None;
                 self.chapter_markers = self.catalog.setting("chapter_markers").as_deref() != Some("off");
-                self.load_segments(&path);
+                if standalone {
+                    self.segments = Default::default();
+                    self.manual_segments = Default::default();
+                } else {
+                    self.load_segments(&path);
+                }
                 if start > 0.0 {
                     self.flash(Icon::Play, format!("Resuming from {}", format_time(start)));
                 }
-                self.previews = Some(PreviewService::new(self.libmpv.clone().expect("initialized playback"), &path));
+                self.previews = (!standalone).then(|| PreviewService::new(self.libmpv.clone().expect("initialized playback"), &path));
                 self.media = Some(path);
                 self.retire_preview();
                 self.menu = None;
@@ -674,6 +706,9 @@ impl PlayerView {
 
     /// Saved markers take precedence over named chapters.
     pub fn skip_action(&self) -> Option<(&'static str, f64)> {
+        if self.standalone_file {
+            return None;
+        }
         self.effective_segments().active(self.state.position)
             .map(|(kind, marker)| (kind.skip_label(), marker.end))
             .or_else(|| self.chapter_markers.then(|| self.chapter_skip()).flatten())
@@ -769,6 +804,10 @@ impl PlayerView {
 
     /// Records the current position for the open file.
     pub fn save_progress(&mut self) {
+        if self.standalone_file {
+            self.last_saved = Instant::now();
+            return;
+        }
         let Some(path) = self.media.as_ref() else { return };
         if path.to_string_lossy().starts_with("server://") && self.remote_playback.is_none() {
             self.last_saved = Instant::now();
@@ -802,6 +841,9 @@ impl PlayerView {
         self.save_progress();
         let _ = self.player.command(&["stop"]);
         self.media = None;
+        if std::mem::take(&mut self.standalone_file) {
+            self.screen = Screen::Home;
+        }
         self.remote_playback = None;
         self.previews = None;
         self.sub_search = Default::default();
@@ -857,7 +899,7 @@ impl PlayerView {
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = paths.await {
                 if let Some(path) = paths.into_iter().next() {
-                    this.update_in(cx, |view, window, cx| view.open(&path, window, cx)).ok();
+                    this.update_in(cx, |view, window, cx| view.open_file(&path, window, cx)).ok();
                 }
             }
         })
@@ -1329,8 +1371,12 @@ impl PlayerView {
                 let _ = self.player.seek_to((self.state.duration - 1.0).max(0.0));
             }
             "escape" => {
-                if self.menu.take().is_none() && window.is_fullscreen() {
-                    window.toggle_fullscreen();
+                if self.menu.take().is_none() {
+                    if window.is_fullscreen() {
+                        window.toggle_fullscreen();
+                    } else if self.standalone_file {
+                        self.close_media(window, cx);
+                    }
                 }
             }
             digit if digit.len() == 1 && digit.as_bytes()[0].is_ascii_digit() => {
@@ -1471,7 +1517,7 @@ impl PlayerView {
             if is_subtitle && self.media.is_some() {
                 self.add_subtitle(path, cx);
             } else if !is_subtitle {
-                self.open(path, window, cx);
+                self.open_file(path, window, cx);
                 break;
             }
         }
@@ -2761,7 +2807,14 @@ impl Render for PlayerView {
                     )
                 })
                 .children(self.render_osd())
-                .child(
+                .when(self.standalone_file, |el| {
+                    el.child(div().absolute().top(px(if window.is_fullscreen() { 16. } else { 36. })).left(px(16.)).child(
+                        self.icon_button("close", Icon::Close, 24., false, cx, Self::close_media)
+                            .w(px(90.)).gap(px(6.)).bg(black(0.65)).text_sm().text_color(white(0.95))
+                            .child("Close"),
+                    ))
+                })
+                .when(!self.standalone_file, |el| el.child(
                     // Above the video: GPUI 0.3 only calls mouse listeners on
                     // hovered elements, and the native video view blocks hover
                     // for everything painted before it (the player root).
@@ -2788,7 +2841,7 @@ impl Render for PlayerView {
                             MotionSpec::new(Duration::from_millis(if chrome_target > 0.5 { 180 } else { 220 }), Duration::ZERO, Easing::Standard),
                             |el, t| el.opacity(t),
                         ),
-                )
+                ))
                 .children(self.render_up_next(cx))
                 .children(self.render_actions(cx))
                 .when_some(self.menu.filter(|_| self.controls_wanted()), |el, menu| el.child(self.render_menu(menu, cx)))
