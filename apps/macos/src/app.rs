@@ -504,9 +504,7 @@ impl PlayerView {
                     .or_else(|| play.next_file_id.map(|id| crate::server_ui::file_path(&server_id, id)));
                 self.remote_playback = Some(crate::server_ui::RemotePlayback {
                     client: client.clone(),
-                    play: play.clone(),
                     item_id: play.item_id.unwrap_or_default(),
-                    file_id: play.file_id,
                 });
                 self.autoplay_at = None;
                 self.autoplay_cancelled = false;
