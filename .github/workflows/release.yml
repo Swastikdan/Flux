@@ -33,8 +33,11 @@ env:
 jobs:
   plan:
     name: Plan release
-    # Only main -> release; a closed pull request publishes only if it merged.
+    # Only a merged main -> release pull request from the repository owner can
+    # publish. A skipped plan also skips the required verification, so other
+    # authors can never merge a release PR.
     if: |
+      github.event.pull_request.user.login == github.repository_owner &&
       github.event.pull_request.head.ref == 'main' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'closed' || github.event.pull_request.merged == true)
@@ -338,6 +341,18 @@ jobs:
         with:
           path: release
           merge-multiple: true
+      - name: Generate release notes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          bash scripts/release-notes.sh release "$BASE_SHA" "$RELEASE_SHA" > release-notes.md
+          if [ -f release/mobile-update.json ]; then
+            bash scripts/release-notes.sh --app android "$BASE_SHA" "$RELEASE_SHA" > release/android-notes.md
+            jq --rawfile notes release/android-notes.md '.releaseNotes = $notes' \
+              release/mobile-update.json > release/mobile-update.next.json
+            mv release/mobile-update.next.json release/mobile-update.json
+          fi
       - name: Publish the Android update policy
         run: |
           set -euo pipefail
@@ -345,18 +360,22 @@ jobs:
           version="$(jq -r .latestVersion release/mobile-update.json)"
           apk="$(jq -r .apkName release/mobile-update.json)"
           tag="mobile-v${version}"
+          if [ -f release/android-notes.md ]; then
+            notes=(--notes-file release/android-notes.md)
+          else
+            notes=(--notes "Stable Android update policy.")
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "release/$apk" release/mobile-update.json --clobber
+            gh release edit "$tag" "${notes[@]}"
           else
             gh release create "$tag" "release/$apk" release/mobile-update.json --target "$RELEASE_SHA" \
-              --latest=false --title "Flux Mobile ${version}" --notes-file release/mobile-update.json
+              --latest=false --title "Flux Mobile ${version}" "${notes[@]}"
           fi
           gh release view mobile-latest >/dev/null 2>&1 || \
             gh release create mobile-latest --title "Flux Mobile update policy" --notes "Stable mobile startup update policy." --latest=false
           gh release upload mobile-latest release/mobile-update.json --clobber
       - name: Create the release
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -365,7 +384,6 @@ jobs:
           [ ${#files[@]} -gt 0 ] || { echo "::warning::Nothing to publish."; exit 0; }
           sha256sum "${files[@]}" > SHA256SUMS
           cd ..
-          bash scripts/release-notes.sh release "$BASE_SHA" "$RELEASE_SHA" > release-notes.md
           assets=(release/*.dmg release/*.apk release/*.tar.gz release/SHA256SUMS)
           [ -f release/mobile-update.json ] && assets+=(release/mobile-update.json)
           bash scripts/publish-release.sh release-notes.md "${assets[@]}"

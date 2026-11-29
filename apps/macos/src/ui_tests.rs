@@ -231,6 +231,7 @@ fn available_update_exposes_the_install_button(cx: &mut TestAppContext) {
             view.update_status = crate::updates::UpdateStatus::Available {
                 version: "9.9.9".into(),
                 download: "/tmp/Flux-9.9.9-mac-arm64.dmg".into(),
+                notes: "What's new\n\n- Faster library scans".into(),
             };
             cx.notify();
         })

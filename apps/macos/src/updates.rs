@@ -19,6 +19,7 @@ pub enum UpdateStatus {
     Available {
         version: String,
         download: String,
+        notes: String,
     },
     Installing,
     Failed,
@@ -81,6 +82,7 @@ pub fn check() -> anyhow::Result<UpdateStatus> {
                     UpdateStatus::Available {
                         version: version.into(),
                         download,
+                        notes: app_notes(release["body"].as_str().unwrap_or_default(), "### macOS player"),
                     },
                 ));
             }
@@ -118,7 +120,47 @@ fn feed_status(feed: &str, current: [u64; 3]) -> anyhow::Result<UpdateStatus> {
     Ok(UpdateStatus::Available {
         version: version.to_string(),
         download: download.to_string(),
+        notes: value["notes"]
+            .as_str()
+            .or_else(|| value["releaseNotes"].as_str())
+            .unwrap_or_default()
+            .to_string(),
     })
+}
+
+/// Pull one app's ``What's new`` block out of the shared GitHub release body.
+/// Older releases without the heading fall back to the full body.
+fn app_notes(body: &str, heading: &str) -> String {
+    let mut selected = false;
+    let mut lines = Vec::new();
+    for line in body.lines() {
+        if line.starts_with("### ") {
+            selected = line.trim() == heading;
+            continue;
+        }
+        if selected && !line.trim_start().starts_with("- `") {
+            lines.push(line.trim_end());
+        }
+    }
+    let notes = lines.join("\n").trim().to_string();
+    if notes.is_empty() { body.trim().to_string() } else { notes }
+}
+
+/// A compact, single-line summary for the settings update card.
+pub fn notes_summary(notes: &str) -> String {
+    let summary = notes
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.eq_ignore_ascii_case("what's new"))
+        .take(3)
+        .map(|line| line.trim_start_matches("- ").trim_start_matches("* "))
+        .collect::<Vec<_>>()
+        .join(" · ");
+    if summary.chars().count() > 240 {
+        format!("{}…", summary.chars().take(239).collect::<String>())
+    } else {
+        summary
+    }
 }
 
 fn version_number(version: &str) -> Option<[u64; 3]> {
@@ -306,6 +348,14 @@ mod tests {
     }
 
     #[test]
+    fn app_notes_are_scoped_and_summarized() {
+        let body = "### Android\n\nWhat's new\n\n- Android thing\n\n### macOS player\n\n- `Flux-0.0.1-mac-arm64.dmg`\n\nWhat's new\n\n- Faster scans\n- Fix playback\n";
+        assert_eq!(app_notes(body, "### macOS player"), "What's new\n\n- Faster scans\n- Fix playback");
+        assert_eq!(notes_summary(&app_notes(body, "### macOS player")), "Faster scans · Fix playback");
+        assert_eq!(app_notes("plain notes", "### macOS player"), "plain notes");
+    }
+
+    #[test]
     fn local_feed_offers_a_newer_dmg() {
         let dir = tempfile::tempdir().expect("tempdir");
         let feed = dir.path().join("feed.json");
@@ -315,7 +365,7 @@ mod tests {
         )
         .expect("feed");
         match feed_status(feed.to_str().unwrap(), [1, 1, 0]).expect("status") {
-            UpdateStatus::Available { version, download } => {
+            UpdateStatus::Available { version, download, .. } => {
                 assert_eq!(version, "1.2.0");
                 assert_eq!(download, "/tmp/Flux-1.2.0-mac-arm64.dmg");
             }

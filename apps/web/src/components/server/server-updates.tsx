@@ -9,10 +9,25 @@ const archive = /^flux-server-(macos-arm64|linux-x64)\.tar\.gz$/;
 
 type Release = {
   tag_name: string;
+  body: string | null;
   assets: { name: string; browser_download_url: string }[];
   draft: boolean;
   prerelease: boolean;
 };
+
+function serverNotes(body: string) {
+  const lines: string[] = [];
+  let selected = false;
+  for (const line of body.split("\n")) {
+    if (line.startsWith("### ")) {
+      selected = line.trim() === "### Server and web player";
+      continue;
+    }
+    const text = line.trim();
+    if (selected && text && text.toLowerCase() !== "what's new" && !text.startsWith("- `")) lines.push(text);
+  }
+  return lines.join("\n").trim() || body.trim();
+}
 
 async function latestServerRelease() {
   let endpoint: string | undefined = `https://api.github.com/repos/${repository}/releases?per_page=50`;
@@ -26,7 +41,7 @@ async function latestServerRelease() {
       const assets = release.assets.filter(({ name, browser_download_url }) =>
         (installer.test(name) || archive.test(name)) &&
         browser_download_url === `${github}/${release.tag_name}/${name}`);
-      if (assets.length) return { tag: release.tag_name, version: match[1], assets };
+      if (assets.length) return { tag: release.tag_name, version: match[1], assets, notes: serverNotes(release.body ?? "") };
     }
     endpoint = response.headers.get("Link")?.match(/<([^>]+)>; rel="next"/)?.[1];
   }
@@ -73,6 +88,12 @@ export function ServerUpdates({ version }: { version?: string }) {
       {available && (
         <div className="mt-3 space-y-2">
           <p role="status">Flux Server {available.version} is available.</p>
+          {available.notes && (
+            <div>
+              <p className="text-xs font-medium">What&apos;s new</p>
+              <p className="mt-1 max-h-28 overflow-y-auto whitespace-pre-line text-xs text-muted">{available.notes}</p>
+            </div>
+          )}
           {available.assets.map((asset) => (
             <div className="flex flex-wrap items-center gap-2" key={asset.name}>
               <Button size="sm" variant="secondary" onPress={() => void downloadArchive(available.tag, asset)}>
