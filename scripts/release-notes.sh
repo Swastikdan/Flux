@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Per-app notes keep the Android update policy and in-app update prompts
+# focused on the app the person is updating.
+if [[ "${1:-}" == "--app" ]]; then
+  app="${2:?}"
+  base="${3:?}"
+  head="${4:?}"
+  case "$app" in
+    android) paths=(apps/mobile packages/local-library packages/api-client scripts/native) ;;
+    macos) paths=(apps/macos scripts/package-player-macos.ts) ;;
+    server) paths=(apps/server apps/server-macos apps/web packages/api-client) ;;
+    *) echo "Unknown release app: $app" >&2; exit 1 ;;
+  esac
+  printf "What's new\n\n"
+  changes="$(git log --no-merges --format='- %s (%h)' --max-count=20 "$base..$head" -- "${paths[@]}")"
+  if [[ -n "$changes" ]]; then printf '%s\n' "$changes"; else printf -- '- No app-specific changes.\n'; fi
+  exit 0
+fi
+
 artifacts="$1"
 base="$2"
 head="$3"
@@ -21,7 +39,7 @@ section() {
   done
   local changes
   changes="$(git log --no-merges --format='- %s (%h)' --max-count=12 "$base..$head" -- "$@")"
-  if [[ -n "$changes" ]]; then printf '\n%s\n' "$changes"; fi
+  if [[ -n "$changes" ]]; then printf "\nWhat's new\n\n%s\n" "$changes"; fi
   printf '\n'
 }
 section 'Android' 'Flux-mobile-*.apk' apps/mobile packages/local-library packages/api-client scripts/native
