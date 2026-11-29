@@ -111,7 +111,7 @@ Every app runs from the repository root:
 ```sh
 # Run
 bun run dev                          # Rust server (data in /tmp/flux-dev) + Vite web UI
-bun run dev:server                   # Rust server only
+bun run dev:server                   # Build the web UI, then serve it from the Rust server (:8765)
 bun run dev:web                      # Vite web UI only
 bun run dev:mac                      # Native Mac app (GPUI + libmpv)
 bun run dev:mobile                   # Metro for the Android dev client

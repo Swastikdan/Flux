@@ -84,7 +84,8 @@ pub fn trickplay_dir() -> PathBuf {
 }
 
 /// Built web UI: `FLUX_RESOURCES_DIR/web`, `FLUX_WEB_DIR`, beside the
-/// executable, the macOS bundle's Resources, then the repo's `dist/web`.
+/// executable, the macOS bundle's Resources, then the repo's `dist/web`
+/// (from the working directory or this crate's checkout).
 pub fn web_dir() -> Option<PathBuf> {
     let exe_dir = env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from));
     let mut candidates: Vec<PathBuf> = Vec::new();
@@ -101,5 +102,7 @@ pub fn web_dir() -> Option<PathBuf> {
     if let Ok(cwd) = env::current_dir() {
         candidates.push(cwd.join("dist/web"));
     }
-    candidates.into_iter().find(|c| c.is_dir())
+    // `bun run dev:server` and `cargo run` start from apps/server, not the repo root.
+    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../dist/web"));
+    candidates.into_iter().find(|c| c.join("index.html").is_file())
 }

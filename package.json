@@ -12,7 +12,7 @@
   "scripts": {
     "dev": "turbo run dev --filter=@flux/server --filter=@flux/web",
     "dev:admin": "FLUX_DEV_ADMIN=1 turbo run dev --filter=@flux/server --filter=@flux/web",
-    "dev:server": "turbo run dev --filter=@flux/server",
+    "dev:server": "bun run build:web && turbo run dev --filter=@flux/server",
     "dev:web": "turbo run dev --filter=@flux/web",
     "dev:mac": "cd apps/macos && cargo run --locked --release",
     "dev:mobile": "turbo run dev --filter=@flux/mobile",

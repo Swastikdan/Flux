@@ -16,9 +16,9 @@ import { Button } from "@/shared/ui/button";
 import { Notice } from "@/shared/ui/notice";
 import { Check, Trash2, X } from "@/shared/ui/icons";
 import { useColors } from "@/shared/theme";
-import { useMovy } from "../movy-provider";
-import { quotaLabel, resetLabel } from "../lib/account";
-import type { MovyAccountRecord } from "../lib/types";
+import { useMovy } from "@/features/movy/movy-provider";
+import { quotaLabel, resetLabel } from "@/features/movy/lib/account";
+import type { MovyAccountRecord } from "@/features/movy/lib/types";
 
 export function AccountSheet({
   visible,
