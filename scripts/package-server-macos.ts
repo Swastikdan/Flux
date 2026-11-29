@@ -19,7 +19,7 @@ const output = join(root, "dist", "server-mac");
 const appName = "Flux Server";
 const executableName = "flux-server-app";
 const bundleId = "com.flux.server";
-const version = "1.0.0";
+const version = process.env.FLUX_RELEASE_VERSION || "1.0.0";
 
 function capture(command: string, args: string[], cwd?: string): string {
   const result = spawnSync(command, args, {
@@ -251,7 +251,7 @@ async function main() {
   <key>CFBundleName</key><string>${appName}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
-  <key>CFBundleVersion</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${process.env.FLUX_BUILD_NUMBER || version}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>

@@ -14,8 +14,9 @@ the web assets because the build generates the TanStack route tree.
 
 | Command | Scope |
 | --- | --- |
-| `bun run test:server` | Backend suites, each with a fresh database and log directory |
-| `bun scripts/test-server.ts routes.test.ts` | One backend suite with the same isolation |
+| `bun run test:server` | Rust server unit tests (`cargo test --release`) |
+| `bun run test:legacy-server` | Legacy Bun server suites, each with a fresh database and log directory |
+| `bun scripts/test-server.ts routes.test.ts` | One legacy suite with the same isolation |
 | `bun run test:native` | Android logic and local-library suites |
 | `bun run test:native:coverage` | Android and local-library suites with the coverage floor |
 | `bun run typecheck:tests` | Android test types |
@@ -23,7 +24,7 @@ the web assets because the build generates the TanStack route tree.
 
 ### Playback smoke
 
-`bun run smoke:playback` needs FFmpeg with libx264 on `PATH`. It generates a
+`bun run smoke:playback` needs FFmpeg with libx264 on `PATH` and a Rust toolchain; it builds and runs `apps/server`. Set `FLUX_LEGACY_SERVER=1` to run it against `legacy/server` instead. It generates a
 short MP4, starts a fresh loopback server with its own database and logs, creates
 an owner, and registers and scans the fixture folder through the public API.
 It uses the session cookie to verify the playback manifest and compare a

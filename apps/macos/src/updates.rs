@@ -53,7 +53,12 @@ pub fn check() -> anyhow::Result<UpdateStatus> {
             let Some(tag) = release["tag_name"].as_str() else {
                 continue;
             };
-            let Some(version) = tag.strip_prefix(variant.tag_prefix()) else {
+            let version = tag.strip_prefix(variant.tag_prefix()).or_else(|| {
+                if !variant.supports_server() { return None; }
+                let (version, build) = tag.strip_prefix('v')?.split_once("-build.")?;
+                build.parse::<u64>().ok().map(|_| version)
+            });
+            let Some(version) = version else {
                 continue;
             };
             let Some(number) = version_number(version) else {
@@ -183,7 +188,7 @@ pub fn install(download: &str) -> anyhow::Result<PathBuf> {
     let temp = std::env::temp_dir().join(format!("flux-update-{}", std::process::id()));
     std::fs::create_dir_all(&temp)?;
     let dmg = temp.join("update.dmg");
-    download_to(download, &dmg)?;
+    download_release(download, &dmg)?;
     let script = temp.join("install-update.sh");
     std::fs::write(&script, UPDATE_SCRIPT)?;
     Command::new("/bin/bash")
@@ -194,6 +199,67 @@ pub fn install(download: &str) -> anyhow::Result<PathBuf> {
         .arg(app_name)
         .spawn()?;
     Ok(script)
+}
+
+fn download_release(source: &str, destination: &Path) -> anyhow::Result<()> {
+    let mirror = option_env!("FLUX_ITCH_DOWNLOAD_ORIGIN")
+        .unwrap_or("")
+        .trim_end_matches('/');
+    if let Some((tag, expected)) = mirrored_release(source, mirror) {
+        let matches_checksum = |path: &Path| {
+            Command::new("/usr/bin/shasum")
+                .args(["-a", "256"])
+                .arg(path)
+                .output()
+                .is_ok_and(|output| {
+                    output.status.success()
+                        && String::from_utf8_lossy(&output.stdout).split_whitespace().next()
+                            == Some(expected.as_str())
+                })
+        };
+        if download_to(&format!("{mirror}/mac-arm64/{tag}"), destination).is_ok()
+            && matches_checksum(destination)
+        {
+            return Ok(());
+        }
+        download_to(source, destination)?;
+        anyhow::ensure!(
+            matches_checksum(destination),
+            "Update checksum did not match the GitHub release."
+        );
+        return Ok(());
+    }
+    download_to(source, destination)
+}
+
+/// Returns the itch.io mirror details for a GitHub DMG URL plus the checksum
+/// published beside it. Unknown or incomplete releases stay GitHub-only.
+fn mirrored_release<'a>(source: &'a str, mirror: &str) -> Option<(&'a str, String)> {
+    if !mirror.starts_with("https://") {
+        return None;
+    }
+    let (tag, name) = source
+        .strip_prefix(&format!("{DOWNLOADS}/"))?
+        .split_once('/')?;
+    let (version, build) = tag.strip_prefix('v')?.split_once("-build.")?;
+    if build.parse::<u64>().is_err() || version_number(version).is_none() {
+        return None;
+    }
+    if name != format!("Flux-{version}-mac-arm64.dmg") {
+        return None;
+    }
+    let response = ureq::get(&format!("{DOWNLOADS}/{tag}/SHA256SUMS"))
+        .timeout(std::time::Duration::from_secs(10))
+        .call()
+        .ok()?;
+    let sums = response.into_string().ok()?;
+    let expected = sums
+        .lines()
+        .filter_map(|line| line.split_once("  "))
+        .find_map(|(sum, asset)| {
+            (asset == name && sum.len() == 64).then(|| sum.to_string())
+        })?;
+    Some((tag, expected))
 }
 
 fn download_to(source: &str, destination: &Path) -> anyhow::Result<()> {
@@ -225,6 +291,18 @@ mod tests {
         assert_eq!(version_number("1.2"), None);
         assert_eq!(version_number("1.2.3.4"), None);
         assert!(version_number("1.2.3") > version_number("1.1.9"));
+    }
+
+    #[test]
+    fn mirror_only_accepts_trusted_release_dmg_urls() {
+        let mirror = "https://updates.example.com";
+        assert!(mirrored_release("https://evil.example/Flux-0.0.1-mac-arm64.dmg", mirror).is_none());
+        assert!(mirrored_release(&format!("{DOWNLOADS}/v0.0.1-build.1/other.dmg"), mirror).is_none());
+        assert!(mirrored_release(
+            &format!("{DOWNLOADS}/v0.0.1-build.1/Flux-0.0.1-mac-arm64.dmg"),
+            ""
+        )
+        .is_none());
     }
 
     #[test]

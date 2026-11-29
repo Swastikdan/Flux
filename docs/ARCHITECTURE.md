@@ -7,8 +7,8 @@ How Flux's processes, data, auth, and playback fit together. For the HTTP contra
 ```text
 ┌─────────────┐     ┌──────────────────────────────┐     ┌────────────────┐
 │ media       │     │        FLUX SERVER          │     │  clients       │
-│ folders     │     │  (Bun single process +       │     │                │
-│             │     │   2 FFmpeg child workers)    │     │  web UI (SPA)  │
+│ folders     │     │  (Rust/tokio process +       │     │                │
+│             │     │   FFmpeg child processes)    │     │  web UI (SPA)  │
 │ .mkv/.mp4/  │────▶│                              │────▶│  Mac app       │
 │ .avi …      │     │  scanner → SQLite catalog    │     │  (Rust + mpv)  │
 └─────────────┘     │  TMDB matcher + hydration    │     │  LAN browser   │
@@ -21,14 +21,14 @@ How Flux's processes, data, auth, and playback fit together. For the HTTP contra
                                                          └────────────────┘
 ```
 
-- The **server** (`apps/server`) is one Bun process serving the API and the built web UI. CPU-heavy work (media probing, remux/transcode, trickplay) runs in two child worker processes (`--worker=media`, `--worker=optimize`) so HTTP stays responsive.
+- The **server** (`apps/server`) is one Rust process (axum + tokio + SQLite) serving the API and the built web UI. Media probing runs `ffprobe`/`ffmpeg` as child processes so HTTP stays responsive. The previous Bun server lives in `legacy/server` until every feature is ported.
 - The **web UI** (`apps/web`) is a static single-file build embedded into (and served by) the server. In development, Vite serves the web UI and proxies `/api/*` to the server.
 - The **Mac app** (`apps/macos`) is a native Rust app (GPUI + libmpv) that plays local folders directly and can also connect to a Flux server as a client.
 - The **mobile app** (`apps/mobile`) is architecturally separate: its own on-device SQLite library, no network dependency on the server.
 
 ## Process model (server)
 
-Boot order (`apps/server/src/main.ts`): crash handlers → migrations (`src/db.ts`, `src/migrations/`) → config (`src/config.ts`, `FLUX_DATA_DIR/config.json`) → HTTP (`src/app.ts`) → background jobs (optimizer resume, unprobed-file scan, artwork/logo/certification/skip backfills).
+Boot order (`apps/server/src/main.rs`): migrations (`src/db.rs`, embedded `migrations/`) → config (`src/config.rs`, `FLUX_DATA_DIR/config.json`) → HTTP (`src/routes/`) → background jobs (unprobed-file scan, periodic rescans, artwork pre-cache, logo/certification backfills).
 
 | Process | Entry | Job |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Two listeners exist when LAN is enabled (`bindAddress: "0.0.0.0"`): loopback cle
 4. API/artwork/subtitle/stream requests carry `Authorization: Bearer <token>`.
 5. Browser `<video>` elements can't set headers, so browser playback uses an HttpOnly session cookie minted at login instead. Native tokens are never stored by the browser client.
 
-Guards: `src/access.ts` (loopback-only admin routes), `src/auth.ts` (Bearer/session verification). Cross-origin browser access additionally requires an exact origin in `FLUX_ALLOWED_ORIGINS` and a browser that accepts the server cert + cross-site cookie. Clients should pin `serverId` from `GET /api/server/status` after pairing and warn on mismatch.
+Guards: `src/access.rs` (viewer/admin access rules), `src/auth.rs` (Bearer/session verification), applied in `src/routes/mod.rs`. Cross-origin browser access additionally requires an exact origin in `FLUX_ALLOWED_ORIGINS` and a browser that accepts the server cert + cross-site cookie. Clients should pin `serverId` from `GET /api/server/status` after pairing and warn on mismatch.
 
 ## Playback pipeline
 

@@ -19,11 +19,11 @@
       "dependencies": {
         "@expo-google-fonts/archivo": "^0.4.2",
         "@expo-google-fonts/geist": "^0.4.2",
-        "@hugeicons/core-free-icons": "^4.4.0",
-        "@hugeicons/react-native": "^1.0.16",
         "@flux/api-client": "workspace:*",
         "@flux/local-library": "workspace:*",
         "@flux/media-text": "workspace:*",
+        "@hugeicons/core-free-icons": "^4.4.0",
+        "@hugeicons/react-native": "^1.0.16",
         "@react-native-async-storage/async-storage": "2.2.0",
         "@react-native-community/netinfo": "12.0.1",
         "expo": "~57.0.33",
@@ -77,31 +77,17 @@
     "apps/server": {
       "name": "@flux/server",
       "version": "1.0.0",
-      "dependencies": {
-        "@elysiajs/cors": "^1.4.2",
-        "@peculiar/x509": "^3.1.0",
-        "@flux/api-client": "workspace:*",
-        "bonjour-service": "^1.4.4",
-        "elysia": "^1.4.30",
-        "reflect-metadata": "^0.2.2",
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@flux/tsconfig": "workspace:*",
-        "@types/bun": "^1.4.3",
-        "typescript": "^7.0.2",
-      },
     },
     "apps/web": {
       "name": "@flux/web",
       "version": "1.0.0",
       "dependencies": {
+        "@flux/api-client": "workspace:*",
+        "@flux/media-text": "workspace:*",
         "@fontsource-variable/archivo": "5.3.0",
         "@fontsource/anton": "^5.3.0",
         "@heroui/react": "3.2.7",
         "@heroui/styles": "3.2.7",
-        "@flux/api-client": "workspace:*",
-        "@flux/media-text": "workspace:*",
         "@tanstack/react-query": "^5.104.5",
         "@tanstack/react-router": "^1.170.45",
         "@videojs/core": "10.2.0",
@@ -129,6 +115,24 @@
         "typescript": "^7.0.2",
         "vite": "^8.3.5",
         "vite-plugin-singlefile": "^2.3.4",
+      },
+    },
+    "legacy/server": {
+      "name": "@flux/legacy-server",
+      "version": "1.0.0",
+      "dependencies": {
+        "@elysiajs/cors": "^1.4.2",
+        "@flux/api-client": "workspace:*",
+        "@peculiar/x509": "^3.1.0",
+        "bonjour-service": "^1.4.4",
+        "elysia": "^1.4.30",
+        "reflect-metadata": "^0.2.2",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@flux/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.3",
+        "typescript": "^7.0.2",
       },
     },
     "packages/api-client": {
@@ -420,6 +424,22 @@
 
     "@fidm/x509": ["@fidm/x509@1.2.1", "", { "dependencies": { "@fidm/asn1": "^1.0.4", "tweetnacl": "^1.0.1" } }, "sha512-nwc2iesjyc9hkuzcrMCBXQRn653XuAUKorfWM8PZyJawiy1QzLj4vahwzaI25+pfpwOLvMzbJ0uKpWLDNmo16w=="],
 
+    "@flux/api-client": ["@flux/api-client@workspace:packages/api-client"],
+
+    "@flux/legacy-server": ["@flux/legacy-server@workspace:legacy/server"],
+
+    "@flux/local-library": ["@flux/local-library@workspace:packages/local-library"],
+
+    "@flux/media-text": ["@flux/media-text@workspace:packages/media-text"],
+
+    "@flux/mobile": ["@flux/mobile@workspace:apps/mobile"],
+
+    "@flux/server": ["@flux/server@workspace:apps/server"],
+
+    "@flux/tsconfig": ["@flux/tsconfig@workspace:packages/tsconfig"],
+
+    "@flux/web": ["@flux/web@workspace:apps/web"],
+
     "@fontsource-variable/archivo": ["@fontsource-variable/archivo@5.3.0", "", {}, "sha512-HogK8FJelrD1o7TlZlkIVtHgc20bO5PZRWE7mUeUTdMN055alznQV6/00J00IBeu8FQAH4s3zW9UJNvKExXf+g=="],
 
     "@fontsource/anton": ["@fontsource/anton@5.3.0", "", {}, "sha512-OR1D5n124n2XRs66SbX7IjcOSptljEJE8FcDNnlni2y1/M6KpTx7cU2PIWzTSsBj4WFkHPw24On8qw3qkQZuTw=="],
@@ -507,20 +527,6 @@
     "@peculiar/utils": ["@peculiar/utils@4.1.0", "", {}, "sha512-y2oDqAwp+VPZMUYFGFFMYlXM8xinwb7ehb69+2EhbEL+n7KsykCQX5F0u3/B+BFHxCkwTyft3T1id0ugyzNHVQ=="],
 
     "@peculiar/x509": ["@peculiar/x509@3.1.0", "", { "dependencies": { "@peculiar/asn1-cms": "^3.0.0", "@peculiar/asn1-csr": "^3.0.0", "@peculiar/asn1-ecc": "^3.0.0", "@peculiar/asn1-pkcs9": "^3.0.0", "@peculiar/asn1-rsa": "^3.0.0", "@peculiar/asn1-x509": "^3.0.0", "@peculiar/asn1-x509-post-quantum": "^3.0.0", "@peculiar/utils": "^4.1.0", "tsyringe": "^4.10.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.0.0" } }, "sha512-wjrnCx9lwiRyusHZcNuujCDQ5hplsVyH0j8KMkVGWYb+UwfbgS/0vfDnE72OpUMRJ5/Snz2Tz75LjqvZF8+tWw=="],
-
-    "@flux/api-client": ["@flux/api-client@workspace:packages/api-client"],
-
-    "@flux/local-library": ["@flux/local-library@workspace:packages/local-library"],
-
-    "@flux/media-text": ["@flux/media-text@workspace:packages/media-text"],
-
-    "@flux/mobile": ["@flux/mobile@workspace:apps/mobile"],
-
-    "@flux/server": ["@flux/server@workspace:apps/server"],
-
-    "@flux/tsconfig": ["@flux/tsconfig@workspace:packages/tsconfig"],
-
-    "@flux/web": ["@flux/web@workspace:apps/web"],
 
     "@radix-ui/primitive": ["@radix-ui/primitive@1.2.0", "", {}, "sha512-KABY+VMIRPJL+Vyzv/335FEhXXD/xDv8BMb1kl48/aXJZMH0LtHCTx5ga5RnxaEP3nZHtmTLf1P9vanmFX46bw=="],
 
@@ -2236,8 +2242,6 @@
 
     "@expo/plist/xmlbuilder": ["xmlbuilder@15.1.1", "", {}, "sha512-yMqGBqtXyeN1e3TGYvgNgDVZ3j84W4cwkOXQswghol6APgZWaff9lnbvN7MHYJOiXsvGPXtjTYJEiC9J2wv9Eg=="],
 
-    "@jest/schemas/@sinclair/typebox": ["@sinclair/typebox@0.27.12", "", {}, "sha512-hhyNJ+nbR6ZR7pToHvllEFun9TL0sbL+tk/ON75lo+Xas054uez98qRbsuNt7MBCyZKK4+8Yli/OAGZhmfBZ/g=="],
-
     "@flux/mobile/@types/react": ["@types/react@19.2.18", "", { "dependencies": { "csstype": "^3.2.2" } }, "sha512-AnzbBERsrLKtk2XSfTbYRLjQPdy116Sty4q+T+Bp3IC4l6jNBvreVPAHmpq9qhXQM7CXZPjLVmGMw9sy+hxQ3w=="],
 
     "@flux/mobile/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
@@ -2247,6 +2251,8 @@
     "@flux/web/react-dom": ["react-dom@19.3.1", "", { "dependencies": { "scheduler": "^0.28.0" }, "peerDependencies": { "react": "^19.3.1" } }, "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ=="],
 
     "@flux/web/tailwindcss": ["tailwindcss@4.3.3", "", {}, "sha512-gOhV3P7ufE62QDGg1zVaTgCR+EtPv92k2nIhVcVKcLmxT1sUBsQGhnZj175j+MqRt4zLF7ic+sCYjfhxMxj7YQ=="],
+
+    "@jest/schemas/@sinclair/typebox": ["@sinclair/typebox@0.27.12", "", {}, "sha512-hhyNJ+nbR6ZR7pToHvllEFun9TL0sbL+tk/ON75lo+Xas054uez98qRbsuNt7MBCyZKK4+8Yli/OAGZhmfBZ/g=="],
 
     "@react-native/babel-preset/@react-native/babel-plugin-codegen": ["@react-native/babel-plugin-codegen@0.88.1", "", { "dependencies": { "@babel/traverse": "^7.29.0", "@react-native/codegen": "0.88.1" } }, "sha512-2r7aeE3dXu3hawHNYHgazWQl9MJNjcnA/gxLApFK2gPMxBCLiQOHVUSaemDQz4mKPs5svulbhtDehxo6LzTzpQ=="],
 

@@ -50,7 +50,7 @@ impl AppVariant {
     pub fn version(self) -> &'static str {
         match self {
             Self::Beta => env!("CARGO_PKG_VERSION"),
-            Self::Flux => "1.1.0",
+            Self::Flux => option_env!("FLUX_APP_VERSION").unwrap_or("1.1.0"),
         }
     }
 
@@ -103,7 +103,7 @@ mod tests {
     fn stable_client_has_its_own_identity_and_data() {
         assert_eq!(AppVariant::Flux.name(), "Flux");
         assert_eq!(AppVariant::Flux.bundle_id(), "com.flux.desktop");
-        assert_eq!(AppVariant::Flux.version(), "1.1.0");
+        assert_eq!(AppVariant::Flux.version(), option_env!("FLUX_APP_VERSION").unwrap_or("1.1.0"));
         assert!(AppVariant::Flux.supports_server());
         assert_ne!(AppVariant::Flux.data_subdir(), AppVariant::Beta.data_subdir());
     }

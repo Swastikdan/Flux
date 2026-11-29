@@ -35,8 +35,20 @@ try {
   // Start with no Flux settings or credentials from the caller or any .env file.
   const output = await open(logPath, "w");
   try {
+    // The Rust server by default (built here when FLUX_SERVER_BIN is unset);
+    // FLUX_LEGACY_SERVER=1 runs the same check against the Bun server in legacy/.
+    const legacy = process.env.FLUX_LEGACY_SERVER === "1";
+    let serverBin = process.env.FLUX_SERVER_BIN;
+    if (!legacy && !serverBin) {
+      const built = Bun.spawnSync(
+        ["cargo", "build", "--release", "--manifest-path", join(root, "apps/server/Cargo.toml")],
+        { stdout: "inherit", stderr: "inherit" },
+      );
+      assert.equal(built.exitCode, 0, "cargo build failed for apps/server.");
+      serverBin = join(root, "apps/server/target/release/flux-server");
+    }
     const server = Bun.spawn(
-      [process.execPath, "--no-env-file", "apps/server/src/main.ts", "--no-ui"],
+      legacy ? [process.execPath, "--no-env-file", "legacy/server/src/main.ts", "--no-ui"] : [serverBin!, "--no-ui"],
       {
         cwd: root,
         env: {

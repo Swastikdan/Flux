@@ -6,7 +6,8 @@
   "type": "module",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "legacy/*"
   ],
   "scripts": {
     "dev": "turbo run dev --filter=@flux/server --filter=@flux/web",
@@ -39,7 +40,8 @@
     "bundle:native": "turbo run bundle --filter=@flux/mobile",
     "licenses:mobile": "bun scripts/native/generate-licenses.ts",
     "licenses:mobile:check": "bun scripts/native/generate-licenses.ts --check",
-    "build:mac": "bun --no-env-file scripts/package-player-macos.ts --variant flux"
+    "build:mac": "bun --no-env-file scripts/package-player-macos.ts --variant flux",
+    "test:legacy-server": "turbo run test --filter=@flux/legacy-server"
   },
   "devDependencies": {
     "@flux/tsconfig": "workspace:*",

@@ -4,14 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const root = join(import.meta.dir, "..");
 let failed = false;
-const testDir = join(root, "apps/server/tests");
+const testDir = join(root, "legacy/server/tests");
 const available = (await readdir(testDir))
   .filter((name) => name.endsWith(".test.ts"))
   .sort();
 const requested = process.argv.slice(2);
 for (const name of requested) {
   if (!available.includes(name)) {
-    throw new Error(`Unknown server test "${name}". Pass a filename from apps/server/tests.`);
+    throw new Error(`Unknown server test "${name}". Pass a filename from legacy/server/tests.`);
   }
 }
 for (const name of requested.length ? requested : available) {
