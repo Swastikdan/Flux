@@ -203,7 +203,7 @@ function SearchRoute() {
         <State
           icon={Compass}
           title="No matches"
-          body={`Nothing in your library matches ${debounced}. Try a shorter title or an actor's name.`}
+          body={`Nothing in your library matches “${debounced}”. Try a title, genre or cast name.`}
         />
       )}
 

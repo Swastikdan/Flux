@@ -1,10 +1,11 @@
-/// Top navigation — brand and page context on the left, the main shelves next
-/// to them, and the action cluster on the right.
+/// Top navigation — brand and page context on the left, the main shelves
+/// centered, and the action cluster on the right.
 ///
-/// The left context keeps one width on desktop so changing from the brand to a
-/// back button + page title never shifts the shelves. Search is an icon here;
+/// The left context keeps one width on desktop so a long page title truncates
+/// before it reaches the centered shelves. Search is an icon here;
 /// the search screen owns the field. On the home route the bar floats over the
-/// hero and switches to the theme surface after the first scroll.
+/// hero (when there is one) and switches to the theme surface after the first
+/// scroll.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -74,7 +75,16 @@ export function TopNav() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isHome = pathname === "/";
-  const overHero = isHome && !scrolled;
+  // Only float over Home when its hero carousel is actually rendered; an empty
+  // library has no dark artwork behind the bar.
+  const { data: hasHero = false } = useQuery({
+    ...queries.home(),
+    enabled: isHome,
+    select: (home) =>
+      home.featured != null ||
+      home.rows.some((row) => (row.key === "recent-movies" || row.key === "recent-shows") && row.items.length > 0),
+  });
+  const overHero = isHome && hasHero && !scrolled;
 
   const { data: libraries } = useQuery(queries.libraries());
 
@@ -145,8 +155,8 @@ export function TopNav() {
             : "border-b border-transparent bg-background/40 backdrop-blur-[2px]",
       )}
     >
-      {/* Brand and page context stay left; the shelves follow, and the action
-          cluster stays right. */}
+      {/* Brand and page context stay left, the shelves sit centered on the bar,
+          and the action cluster stays right. */}
       <div
         className={cx(
           "relative mx-auto flex h-[3.25rem] max-w-[var(--app-max)] items-center gap-2 sm:gap-3 md:h-[var(--app-topbar-height)]",
@@ -189,7 +199,7 @@ export function TopNav() {
 
         <nav
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-          className={cx("topnav-tabs hidden shrink-0 items-center gap-0.5 lg:flex")}
+          className="topnav-tabs absolute left-1/2 hidden -translate-x-1/2 items-center gap-0.5 lg:flex"
           aria-label="Main navigation"
         >
           {NAV_LINKS.map((link) => {

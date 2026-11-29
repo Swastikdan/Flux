@@ -3,7 +3,7 @@ import { getSignedInUser } from "@/auth";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ArrowUpDown, FolderPlus, Plus } from "lucide-react";
+import { ArrowRight, ArrowUpDown, FolderPlus } from "lucide-react";
 import { queries } from "@/queries";
 import { Row } from "@/components/row";
 import { HomeHero } from "@/components/home-hero";
@@ -117,29 +117,22 @@ function HomeRoute() {
   return (
     <Page className="!pt-0">
       {empty ? (
-        <div className="mx-auto flex min-h-[64vh] max-w-lg flex-col items-center justify-center gap-4 text-center">
-          <div className="relative mb-1 flex h-16 w-16 items-center justify-center rounded-2xl border border-border bg-surface text-muted">
-            <Plus size={26} strokeWidth={1.6} aria-hidden />
-            <span aria-hidden className="absolute -right-1.5 -top-1.5 h-3 w-3 rounded-full bg-accent" />
-          </div>
-          <div>
-            <h2 className="font-sans text-2xl font-extrabold tracking-[-0.04em] text-foreground">
-              {administrator ? "Your library is ready" : "No titles shared yet"}
-            </h2>
-            <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-muted">
-              {administrator
-                ? "Add a movie or TV folder and Flux will organize your media with posters, metadata, and watch progress."
-                : "Your administrator can share libraries, folders, or individual titles with your account."}
-            </p>
-          </div>
-          {administrator && (
-            <Link to="/add-library">
-              <Button className="mt-1 h-10 px-5 text-sm font-semibold">
-                Add a library
-              </Button>
-            </Link>
-          )}
-        </div>
+        <State
+          icon={FolderPlus}
+          title={administrator ? "Welcome to Flux" : "No titles shared yet"}
+          body={
+            administrator
+              ? "Add your movie and TV folders to build your library."
+              : "Your administrator can share libraries, folders, or individual titles with your account."
+          }
+          action={
+            administrator && (
+              <Link to="/add-library">
+                <Button>Add a library</Button>
+              </Link>
+            )
+          }
+        />
       ) : (
         <div className="space-y-3 pb-8 sm:space-y-4">
           {featuredItems.length > 0 && <HomeHero items={featuredItems} />}

@@ -98,14 +98,14 @@ export function AppearancePanel() {
                 aria-pressed={selected}
                 onPress={() => setPreference(choice.value)}
                 className={cx(
-                  "group relative flex h-auto flex-col items-start gap-3 overflow-hidden rounded-xl border p-3 text-left transition-[border-color,background-color,transform] duration-150 active:scale-[0.99] focus-visible:shadow-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 md:h-auto",
+                  "group relative flex h-auto w-full flex-col items-start gap-3 overflow-hidden rounded-xl p-3 text-left transition-[background-color,transform] duration-150 active:scale-[0.99] focus-visible:shadow-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 md:h-auto",
                   selected
-                    ? "border-accent/55 bg-surface-secondary/70"
-                    : "border-border bg-surface hover:border-foreground/20 hover:bg-surface-secondary/50",
+                    ? "bg-surface-tertiary"
+                    : "bg-surface-secondary/60 hover:bg-surface-secondary",
                 )}
               >
                 <span className="flex w-full items-center justify-between gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-background text-foreground">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-background text-foreground">
                     <Icon size={14} aria-hidden />
                   </span>
                   {selected && (
@@ -190,7 +190,7 @@ export function AccountPanel({ admin }: { admin: boolean }) {
           ) : undefined
         }
       >
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-4 lg:grid-cols-4">
+        <dl className="divide-y divide-border/70">
           <Detail label="Username" value={user?.username ?? "…"} />
           <Detail label="Role" value={user?.role === "admin" ? "Administrator" : "User"} />
           <Detail label="This device" value={me.data?.device.name ?? "…"} />
@@ -369,7 +369,7 @@ export function DevicesPanel() {
         icon={Laptop}
         title="This device"
       >
-        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3">
+        <dl className="divide-y divide-border/70">
           <Detail label="Name" value={me.data?.device.name ?? "…"} icon={Laptop} />
           <Detail label="Last seen" value={formatPairingExpiry(me.data?.device.lastSeen)} />
           <Detail label="Address" value={me.data?.device.lastIp ?? "Not reported"} mono />
@@ -622,12 +622,12 @@ function Detail({
   mono?: boolean;
 }) {
   return (
-    <div className="min-w-0">
-      <dt className="flex items-center gap-1.5 text-[10.5px] font-medium text-muted">
-        {Icon && <Icon size={11} />}
+    <div className="flex min-w-0 items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+      <dt className="flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-muted">
+        {Icon && <Icon size={12} />}
         {label}
       </dt>
-      <dd className={cx("mt-1 truncate text-[12px] font-medium text-foreground", mono && "font-mono text-[11px]")}>
+      <dd className={cx("min-w-0 truncate text-[12px] font-medium text-foreground", mono && "font-mono text-[11px]")}>
         {value}
       </dd>
     </div>

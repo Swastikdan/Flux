@@ -192,7 +192,8 @@ function NavGroup({
 }) {
   return (
     <div>
-      <p className="text-[0.6875rem] font-semibold tracking-[0.01em] leading-[1.25] text-muted px-2 pb-1.5">{title}</p>      <ul className="space-y-0.5">
+      <p className="px-2.5 pb-1 text-[0.6875rem] font-semibold leading-[1.25] tracking-[0.01em] text-muted">{title}</p>
+      <ul className="space-y-0.5">
         {items.map((entry) => {
           const Icon = entry.icon;
           const selected = active === entry.key;
@@ -204,15 +205,14 @@ function NavGroup({
                 aria-current={selected ? "page" : undefined}
                 data-active={selected || undefined}
                 className={cx(
-                  "relative flex items-center gap-[0.7rem] rounded-[calc(var(--radius)*0.8)] px-[0.65rem] py-[0.56rem] text-[0.8125rem] font-semibold tracking-[-0.01em]",
+                  "flex h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-[13px] tracking-[-0.01em]",
                   "transition-[color,background-color] duration-[160ms] ease-[var(--ease-out)]",
-                  "hover:text-foreground hover:bg-[color-mix(in_oklab,var(--surface-secondary)_72%,transparent)]",
                   selected
-                    ? "bg-surface-secondary text-foreground before:absolute before:-left-[0.65rem] before:top-1/2 before:h-[1.15rem] before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-accent before:content-[''] [&>svg]:text-accent"
-                    : "text-muted",
+                    ? "bg-foreground font-semibold text-background"
+                    : "font-medium text-muted hover:bg-surface-secondary hover:text-foreground",
                 )}
               >
-                <Icon size={15} strokeWidth={1.9} className={selected ? "" : "text-muted"} />
+                <Icon size={16} strokeWidth={1.9} />
                 {entry.label}
               </Link>
             </li>

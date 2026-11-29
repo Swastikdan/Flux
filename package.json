@@ -9,9 +9,9 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "turbo run dev --filter=@flux/server --filter=@flux/web",
-    "dev:admin": "FLUX_DEV_ADMIN=1 turbo run dev --filter=@flux/server --filter=@flux/web",
-    "dev:server": "bun run build:web && turbo run dev --filter=@flux/server",
+    "dev": "bun --env-file=.env --env-file=.env.local run turbo run dev --filter=@flux/server --filter=@flux/web",
+    "dev:admin": "FLUX_DEV_ADMIN=1 bun --env-file=.env --env-file=.env.local run turbo run dev --filter=@flux/server --filter=@flux/web",
+    "dev:server": "bun run build:web && bun --env-file=.env --env-file=.env.local run turbo run dev --filter=@flux/server",
     "dev:web": "turbo run dev --filter=@flux/web",
     "dev:mac": "cd apps/macos && cargo run --locked --release",
     "dev:mobile": "turbo run dev --filter=@flux/mobile",

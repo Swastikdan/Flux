@@ -199,7 +199,7 @@ function LibraryRoute() {
           title={kindIsAll ? "No titles yet" : `No ${kindIsTv ? "TV shows" : "movies"} in this library`}
           body={
             kindIsAll
-              ? "Scan a library or wait for a match pass to finish."
+              ? "Your folders don't contain any movies or episodes Flux recognizes. Add a folder with video files, or rescan after copying some in."
               : "The other titles in your library are still available."
           }
           action={

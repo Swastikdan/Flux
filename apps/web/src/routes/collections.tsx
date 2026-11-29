@@ -64,16 +64,6 @@ function CollectionsRoute() {
 
   return (
     <Page className="pt-4 sm:pt-6">
-      <header className="pb-6">
-        <h1 className="font-sans text-[1.8rem] font-extrabold tracking-[-0.04em] text-foreground">
-          Collections
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-[12px] text-muted">
-          Franchise collections from TMDB appear automatically. Create your own
-          to group titles for a mood or a movie night.
-        </p>
-      </header>
-
       {creating && (
         <form
           onSubmit={(event) => {

@@ -658,7 +658,7 @@ export function ServerPreferencesPanel() {
           <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
         </summary>
         <div className="space-y-4 border-t border-border p-4 sm:p-5">
-      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 shadow-sm space-y-4">
+      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
@@ -841,7 +841,7 @@ export function ServerPreferencesPanel() {
         )}
       </div>
 
-      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 shadow-sm space-y-3">
+      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-3">
         <div>
           <h2 className="font-display text-base font-bold text-foreground">Intro, recap &amp; credits</h2>
           <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
@@ -891,7 +891,7 @@ export function ServerPreferencesPanel() {
           <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
         </summary>
         <div className="space-y-4 border-t border-border p-4 sm:p-5">
-      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 shadow-sm space-y-4">
+      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
             <Server size={17} className="text-muted" />
@@ -1056,7 +1056,7 @@ export function ServerPreferencesPanel() {
       </div>
 
 
-      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 shadow-sm space-y-4">
+      <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
@@ -1100,7 +1100,7 @@ export function ServerPreferencesPanel() {
             <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
           </summary>
           <div className="space-y-4 border-t border-border p-4 sm:p-5">
-            <div className="rounded-2xl border border-border/70 bg-surface p-5 shadow-sm sm:p-6">
+            <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6">
               <h2 className="font-display text-base font-bold text-foreground">Preparation cache</h2>
               <p className="mb-4 mt-1 max-w-3xl text-xs leading-relaxed text-muted">
                 Files that cannot play directly are prepared in the background.
@@ -1135,7 +1135,7 @@ export function ServerPreferencesPanel() {
           <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
         </summary>
         <div className="space-y-4 border-t border-border p-4 sm:p-5">
-      <section className="rounded-2xl border border-danger/25 bg-surface p-5 sm:p-6 shadow-sm">
+      <section className="rounded-2xl border border-danger/25 bg-surface p-5 sm:p-6">
         <h2 className="font-display text-base font-bold text-foreground">Reset local Flux data</h2>
         <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
           Clears the local catalog, watch progress, match history, scan history, TMDB cache, and downloaded artwork and playback caches. Your configured libraries and folders, video files, and Flux preferences are kept. Rescan to rebuild the catalog.
@@ -1332,7 +1332,7 @@ function OfflineLibrarySettings() {
   const budgetMb = measured ? Math.round(measured.budgetBytes / (1024 * 1024)) : s.prefetchMaxCacheMb;
 
   return (
-    <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 shadow-sm space-y-4">
+    <div className="rounded-2xl border border-border/70 bg-surface p-5 sm:p-6 space-y-4">
       <div>
         <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
           <Download size={17} className="text-muted" />
@@ -1887,7 +1887,7 @@ function Logs() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-border/70 bg-surface p-3.5 sm:p-4 space-y-3 shadow-sm">
+      <div className="rounded-2xl border border-border/70 bg-surface p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <SearchField
             value={filter}
@@ -2006,7 +2006,7 @@ function Logs() {
         {isError && <span className="text-danger-soft-foreground font-medium">Failed to read live logs</span>}
       </div>
 
-      <div className="rounded-2xl border border-border bg-surface-secondary shadow-inner font-mono overflow-hidden">
+      <div className="rounded-2xl border border-border bg-surface-secondary font-mono overflow-hidden">
         <div className="hidden sm:grid grid-cols-[76px_58px_110px_1fr] gap-3 px-3.5 py-2.5 border-b border-border bg-surface-tertiary/40 text-[11px] font-semibold text-muted tracking-[0.01em]">
           <span>Time</span>
           <span>Level</span>
