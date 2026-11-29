@@ -109,6 +109,11 @@ pub fn select_trigger(
     div()
         .id(gpui_kit::ElementId::Name(id.into()))
         .relative()
+        .child(crate::ui::interact::fill_layer(
+            "select-trigger-fill",
+            theme::RADIUS_LG,
+            crate::ui::interact::Fill::from_rest(theme::surface_secondary()).with_hover(theme::default()),
+        ))
         .h(px(40.))
         .px(px(14.))
         .flex()
@@ -117,10 +122,8 @@ pub fn select_trigger(
         .gap(px(10.))
         .rounded(px(theme::RADIUS_LG))
         .cursor_pointer()
-        .bg(theme::surface_secondary())
         .border_1()
         .border_color(if open { theme::foreground() } else { theme::border() })
-        .hover(|style| style.bg(theme::default()))
         .text_size(px(14.))
         .text_color(theme::foreground())
         .child(div().min_w_0().truncate().child(label.into()))
@@ -355,11 +358,18 @@ impl IntoElement for MenuRow {
             tone.text()
         };
 
+        let rest = if self.selected { tone.selected() } else { crate::ui::interact::clear() };
         let mut row = div()
             .id(gpui_kit::ElementId::Name(self.id.clone()))
+            .relative()
+            .child(crate::ui::interact::fill_layer_with(
+                SharedString::from(format!("{}-fill", self.id)),
+                ROW_RADIUS,
+                crate::ui::interact::Fill::from_rest(rest).with_hover(hover),
+                crate::ui::interact::Feel::quick(),
+            ))
             .h(px(height))
             .flex_none()
-            .when(self.selected, |row| row.bg(tone.selected()))
             .px(px(ROW_PADDING_X))
             .flex()
             .items_center()
@@ -368,8 +378,7 @@ impl IntoElement for MenuRow {
             .cursor_pointer()
             .text_size(px(13.))
             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-            .text_color(label_color)
-            .hover(move |s| s.bg(hover));
+            .text_color(label_color);
 
         match self.kind {
             RowKind::Action => {

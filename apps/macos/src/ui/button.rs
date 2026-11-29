@@ -19,6 +19,7 @@ pub use gpui_kit::component::button::Button as KitButton;
 use crate::{
     theme,
     ui::icon::{icon, Icon},
+    ui::interact::{fill_layer, Fill},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -101,17 +102,18 @@ pub struct Button {
     variant: Variant,
     size: Size,
     danger_hover: bool,
+    danger_text: bool,
     selected: bool,
 }
 
 impl Button {
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), label: Some(label.into()), icon: None, variant: Variant::default(), size: Size::default(), danger_hover: false, selected: false }
+        Self { id: id.into(), label: Some(label.into()), icon: None, variant: Variant::default(), size: Size::default(), danger_hover: false, danger_text: false, selected: false }
     }
 
     /// A square (or round, for `Glass`) button with only an icon.
     pub fn icon_only(id: impl Into<SharedString>, name: Icon) -> Self {
-        Self { id: id.into(), label: None, icon: Some(name), variant: Variant::Ghost, size: Size::default(), danger_hover: false, selected: false }
+        Self { id: id.into(), label: None, icon: Some(name), variant: Variant::Ghost, size: Size::default(), danger_hover: false, danger_text: false, selected: false }
     }
 
     pub fn icon(mut self, name: Icon) -> Self {
@@ -152,82 +154,157 @@ impl Button {
         self.danger_hover = true;
         self
     }
+    /// Destructive secondary action ("Remove"): red label, neutral fill.
+    pub fn danger_text(mut self) -> Self {
+        self.danger_text = true;
+        self
+    }
     /// Pressed/on state for toggle-like icon buttons.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
         self
     }
 
-    /// The GPUI Kit button for this preset: Kit focus ring, keyboard
-    /// activation (Space/Enter) and theme colors, Flux's pill shape and
-    /// sizes. Chain `.on_click(...)` as on any Kit button.
-    ///
-    /// `Glass` has no Kit variant; it falls back to [`Self::build_div`].
-    pub fn build(self) -> KitButton {
-        use gpui_kit::component::{button::{ButtonRounded, ButtonVariants as _}, Sizable as _};
-        let icon_only = self.label.is_none();
-        let mut button = KitButton::new(ElementId::Name(self.id.clone()));
-        button = match self.variant {
-            Variant::Primary => button.primary(),
-            Variant::Danger => button.danger(),
-            Variant::Outline => button.outline(),
-            Variant::Ghost => button.ghost(),
-            Variant::Secondary | Variant::Glass => button,
+    /// Fills for this button: (fill, text, border). Selected inverts.
+    fn colors(&self) -> (Fill, Hsla, Option<Hsla>) {
+        let (rest, hover, fg, border) = paint(self.variant);
+        let media = self.variant == Variant::Glass;
+        let (rest, fg) = match (self.selected, media) {
+            (true, true) => (gpui_kit::hsla(0., 0., 1., 0.96), gpui_kit::hsla(0., 0., 0.02, 1.)),
+            (true, false) => (theme::foreground(), theme::background()),
+            _ => (rest, fg),
         };
+        let fill = if media && !self.selected {
+            Fill::on_media(rest)
+        } else if self.selected {
+            Fill::from_rest(rest).with_hover(Hsla { a: 0.85, ..rest })
+        } else {
+            Fill::from_rest(rest).with_hover(hover)
+        };
+        let fill = if self.danger_hover { fill.with_hover(Hsla { a: 0.15, ..theme::danger() }) } else { fill };
+        let fg = if self.danger_text { theme::danger() } else { fg };
+        (fill, fg, border)
+    }
+
+    fn radius(&self) -> f32 {
+        if self.label.is_some() || self.variant == Variant::Glass { 999. } else { theme::RADIUS }
+    }
+
+    /// The GPUI Kit button for this preset: Kit focus ring, keyboard
+    /// activation (Space/Enter) and sizing, with Flux's fill painted behind it
+    /// by `ui::interact` so hover and press ease like the rest of the app.
+    /// Chain `.on_click(...)`, `.disabled(..)`, `.loading(..)` as on a Kit
+    /// button.
+    pub fn build(self) -> FluxButton {
+        use gpui_kit::component::{button::{ButtonRounded, ButtonVariants as _}, Sizable as _};
+        let (fill, fg, border) = self.colors();
+        let radius = self.radius();
+        let icon_only = self.label.is_none();
+        // The Kit button stays transparent in every state (see
+        // `theme::apply_kit_theme`); the fill layer owns all color.
+        let mut button = KitButton::new(ElementId::Name(self.id.clone())).secondary();
         button = match self.size {
             Size::Sm => button.small(),
             Size::Md => button,
             Size::Lg => button.large(),
         };
-        if let Some(name) = self.icon {
-            button = button.icon(gpui_kit::component::Icon::empty().path(name.path()));
+        let icon_color = if icon_only && !self.selected && matches!(self.variant, Variant::Ghost | Variant::Outline) { theme::muted() } else { fg };
+        if icon_only {
+            if let Some(name) = self.icon {
+                button = button.icon(gpui_kit::component::Icon::empty().path(name.path()).text_color(icon_color));
+            }
+        } else {
+            let label = self.label.clone().unwrap_or_default();
+            button = button
+                .accessibility_label(label.clone())
+                .when_some(self.icon, |b, name| b.child(icon(name, self.size.icon(), fg)))
+                .child(div().text_size(px(self.size.text())).font_weight(FontWeight::SEMIBOLD).text_color(fg).child(label));
         }
-        if let Some(label) = self.label {
-            button = button.label(label);
-        }
-        button
-            .rounded(if icon_only { ButtonRounded::Size(px(theme::RADIUS)) } else { ButtonRounded::Size(px(999.)) })
-            .toggled(self.selected)
-            .when(self.danger_hover, |b| b.accessibility_label("Remove"))
+        let button = button
+            .rounded(ButtonRounded::Size(px(radius)))
+            .when(self.danger_hover, |b| b.accessibility_label("Remove"));
+        FluxButton { id: self.id, kit: button, fill, border, radius, inactive: false }
     }
 
-    /// The hand-drawn button: needed for `Glass` (over artwork), which the
-    /// Kit has no variant for. Returns `Stateful<Div>` to chain `.on_click`.
+    /// The hand-drawn button, for `Glass` (over artwork), which the Kit has
+    /// no variant for. Returns `Stateful<Div>` to chain `.on_click`; its fill
+    /// is an animated layer, so don't set `.bg()` on the result.
     pub fn build_div(self) -> Stateful<Div> {
-        let (bg, hover, fg, border) = paint(self.variant);
-        // Selected inverts: white-on-dark over artwork, foreground-filled elsewhere.
-        let (bg, fg, hover) = match (self.selected, self.variant) {
-            (true, Variant::Glass) => (gpui_kit::hsla(0., 0., 1., 0.96), gpui_kit::hsla(0., 0., 0.02, 1.), gpui_kit::hsla(0., 0., 1., 0.82)),
-            (true, _) => (theme::foreground(), theme::background(), Hsla { a: 0.85, ..theme::foreground() }),
-            _ => (bg, fg, hover),
-        };
-        let hover = if self.danger_hover { Hsla { a: 0.15, ..theme::danger() } } else { hover };
+        let (fill, fg, border) = self.colors();
+        let radius = self.radius();
         let h = self.size.height();
         let icon_size = self.size.icon();
-        let icon_color = if self.danger_hover || self.label.is_some() || self.selected { fg } else { theme::muted() };
-        let icon_color = if self.variant == Variant::Glass { fg } else { icon_color };
+        let icon_color = if self.danger_hover || self.label.is_some() || self.selected || self.variant == Variant::Glass { fg } else { theme::muted() };
         let base = div()
-            .id(ElementId::Name(self.id))
+            .id(ElementId::Name(self.id.clone()))
+            .relative()
             .flex_none()
             .h(px(h))
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .bg(bg)
             .text_color(fg)
+            .rounded(px(radius))
+            .child(fill_layer(SharedString::from(format!("{}-fill", self.id)), radius, fill))
             .when_some(border, |el, b| el.border_1().border_color(b))
-            .hover(move |s| s.bg(hover))
             .when_some(self.icon, |el, name| el.child(icon(name, icon_size, icon_color)));
         match self.label {
-            Some(label) => base
-                .px(px(self.size.pad()))
-                .gap(px(6.))
-                .rounded_full()
-                .text_size(px(self.size.text()))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(label),
-            None => base.w(px(h)).when(self.variant == Variant::Glass, |el| el.rounded_full()).when(self.variant != Variant::Glass, |el| el.rounded(px(theme::RADIUS))),
+            Some(label) => base.px(px(self.size.pad())).gap(px(6.)).text_size(px(self.size.text())).font_weight(FontWeight::SEMIBOLD).child(label),
+            None => base.w(px(h)),
         }
+    }
+}
+
+/// A built [`Button`]: the Kit button plus Flux's animated fill behind it.
+#[must_use]
+pub struct FluxButton {
+    id: SharedString,
+    kit: KitButton,
+    fill: Fill,
+    border: Option<Hsla>,
+    radius: f32,
+    inactive: bool,
+}
+
+impl FluxButton {
+    pub fn on_click(mut self, handler: impl Fn(&gpui_kit::ClickEvent, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static) -> Self {
+        self.kit = self.kit.on_click(handler);
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        use gpui_kit::component::Disableable as _;
+        self.kit = self.kit.disabled(disabled);
+        self.inactive = self.inactive || disabled;
+        self
+    }
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.kit = self.kit.loading(loading);
+        self
+    }
+    pub fn track_focus(mut self, focus: &gpui_kit::FocusHandle) -> Self {
+        self.kit = self.kit.track_focus(focus);
+        self
+    }
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.kit = self.kit.tooltip(tooltip);
+        self
+    }
+}
+
+impl IntoElement for FluxButton {
+    type Element = Div;
+    fn into_element(self) -> Div {
+        let layer = fill_layer(SharedString::from(format!("{}-fill", self.id)), self.radius, self.fill)
+            .disabled(self.inactive);
+        let border = self.border;
+        let radius = self.radius;
+        div()
+            .relative()
+            .flex_none()
+            .when(self.inactive, |el| el.opacity(0.5))
+            .child(layer)
+            .when_some(border, |el, b| el.child(div().absolute().inset_0().rounded(px(radius)).border_1().border_color(b)))
+            .child(self.kit)
     }
 }

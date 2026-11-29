@@ -458,6 +458,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-media-core"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "time",
+]
+
+[[package]]
 name = "flux-server"
 version = "1.0.0"
 dependencies = [
@@ -466,6 +475,7 @@ dependencies = [
  "axum",
  "axum-server",
  "base64 0.22.1",
+ "flux-media-core",
  "futures-util",
  "hex",
  "hostname",

@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use flux_media_core::filename;
 use once_cell::sync::Lazy;
 use regex::Regex;
 
@@ -20,18 +21,12 @@ pub struct Parsed {
 pub const VIDEO_EXTENSIONS: &[&str] = &["mkv", "mp4", "m4v", "webm", "avi", "mov", "ts"];
 
 pub fn is_video(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| VIDEO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+    filename::is_video(path, VIDEO_EXTENSIONS)
 }
 
 pub static EXTRA_FOLDER: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?i)^(sample|extras?|featurettes?|behind[ ._-]the[ ._-]scenes?|trailers?)$").unwrap());
 pub static SEASON_FOLDER: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(?:s\d{1,2}|season[\s._-]*\d+|specials)$").unwrap());
-
-static NOISE: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?i)\b(2160p|1080p|1080i|720p|480p|4k|uhd|bluray|blu-?ray|bdrip|brrip|web-?dl|webrip|web|hdtv|dvdrip|dvd|x264|x265|h\.?264|h\.?265|hevc|av1|aac|ac3|eac3|dts(?:-hd)?(?:-?ma)?|truehd|atmos|ddp?\d(?:\.\d)?|5\s?1|7\s?1|2\s?0|hdr(?:10)?(?:\+)?|dolby|vision|remux|proper|repack|extended|unrated|remastered|improved|internal|amzn|nf|atvp|hmax|dsnp|max|pcm|flac|true|dual(\s?audio)?|multi(\s?subs)?[^ ]*|hq|10bit|8bit)\b").unwrap()
-});
 
 /// Lowercase, strip punctuation and leading articles: the sort/search key.
 pub fn normalize_title(t: &str) -> String {
@@ -44,51 +39,14 @@ pub fn normalize_title(t: &str) -> String {
     WS.replace_all(&s, " ").trim().to_string()
 }
 
-/// Strip separators, release noise, resolution tags and trailing groups.
-pub fn clean_name(raw: &str) -> String {
-    static SEP: Lazy<Regex> = Lazy::new(|| Regex::new(r"[._]+").unwrap());
-    static TAG: Lazy<Regex> = Lazy::new(|| Regex::new(r"\[(?:\w+\s*[=:\-]\s*\w+)\]").unwrap());
-    static PAREN: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\((?:[^)]*(?:1080p|720p|2160p|x26[45]|hevc|web|bluray)[^)]*)\)").unwrap());
-    static GROUP: Lazy<Regex> = Lazy::new(|| Regex::new(r"-{1,2}\s*[^-()]*$").unwrap());
-    static WS: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").unwrap());
-    let s = SEP.replace_all(raw, " ");
-    let s = NOISE.replace_all(&s, " ");
-    let s = TAG.replace_all(&s, " ");
-    let s = PAREN.replace_all(&s, " ");
-    let s = GROUP.replace_all(&s, " ");
-    WS.replace_all(&s, " ").trim().to_string()
-}
+pub use filename::explicit_tmdb_id as extract_explicit_id;
 
-pub fn extract_explicit_id(text: &str) -> Option<i64> {
-    static ID: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)[\[{]tmdb(?:id)?\s*[=:\-]\s*(\d+)[\]}]").unwrap());
-    ID.captures(text).and_then(|c| c[1].parse().ok())
-}
-
-fn current_year() -> i64 {
-    time::OffsetDateTime::now_utc().year() as i64
-}
-
-fn extract_year(text: &str) -> Option<i64> {
-    // `(?=\s|$)` has no lookahead in the regex crate; check the next char.
-    static YEAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"\(?((?:19|20)\d{2})\)?").unwrap());
-    for c in YEAR.captures_iter(text) {
-        let whole = c.get(0).unwrap();
-        let next = text[whole.end()..].chars().next();
-        if next.is_none() || next.is_some_and(char::is_whitespace) {
-            let y: i64 = c[1].parse().ok()?;
-            return (1900..=current_year() + 1).contains(&y).then_some(y);
-        }
-    }
-    None
-}
-
-fn extract_episode(text: &str) -> Option<(i64, i64, Option<i64>)> {
-    static SXE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\bS(\d{1,2})\s*[._\s]*E(\d{1,3})(?:\s*[-–E]+\s*E?(\d{1,3}))?").unwrap());
-    static NXN: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\b(\d{1,2})x(\d{1,3})\b").unwrap());
-    if let Some(c) = SXE.captures(text) {
-        return Some((c[1].parse().ok()?, c[2].parse().ok()?, c.get(3).and_then(|m| m.as_str().parse().ok())));
-    }
-    NXN.captures(text).and_then(|c| Some((c[1].parse().ok()?, c[2].parse().ok()?, None)))
+fn title_and_year(source: &str, trusted_folder: bool) -> (String, Option<i64>) {
+    let source = filename::without_tmdb_tag(source);
+    let parsed_year = filename::year(&source);
+    let title_source = parsed_year.as_ref().map_or(source.as_ref(), |(_, span)| &source[..span.start]);
+    let title = if trusted_folder { filename::clean_title(title_source) } else { filename::release_title(title_source) };
+    (title, parsed_year.map(|(year, _)| i64::from(year)))
 }
 
 fn stem(path: &Path) -> String {
@@ -113,8 +71,6 @@ fn segments(path: &Path, root: &Path) -> Vec<String> {
         .collect()
 }
 
-static PAREN_YEAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"\(\d{4}\)").unwrap());
-
 pub fn parse_path(path: &Path, library_type: &str, roots: &[String]) -> Parsed {
     let explicit_id = extract_explicit_id(&path.to_string_lossy());
     let file = stem(path);
@@ -128,38 +84,35 @@ pub fn parse_path(path: &Path, library_type: &str, roots: &[String]) -> Parsed {
 }
 
 fn parse_tv(segs: &[String], file: &str, explicit_id: Option<i64>, root_name: &str) -> Parsed {
-    static SPECIAL: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)specials|^season[\s._-]*0{1,2}$").unwrap());
+    static SPECIAL: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(?:specials|s0{1,2}|season[\s._-]*0{1,2})$").unwrap());
     static SEASON_SUFFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)[\s._-]+(?:S\d{1,2}|Season[\s._-]*\d{1,2})$").unwrap());
     let season_idx = segs.iter().position(|s| SEASON_FOLDER.is_match(s.trim()));
-    let is_special = season_idx.is_some_and(|i| SPECIAL.is_match(&segs[i]));
+    let is_special = season_idx.is_some_and(|i| SPECIAL.is_match(segs[i].trim()));
     let series_seg = match season_idx {
         Some(i) if i > 0 => segs[i - 1].clone(),
-        _ if segs.len() > 1 => segs[0].clone(),
+        None if segs.len() > 1 => segs[0].clone(),
         _ => root_name.to_string(),
     };
-    let series_year = extract_year(&series_seg);
-    let base = if series_seg.is_empty() { file.to_string() } else { series_seg.clone() };
-    let title = clean_name(&PAREN_YEAR.replace_all(&base, ""));
+    let base = if series_seg.is_empty() { file } else { &series_seg };
+    let (title, series_year) = title_and_year(base, !series_seg.is_empty());
     let title = SEASON_SUFFIX.replace(&title, "").to_string();
-    let ep = extract_episode(file).or_else(|| season_idx.and_then(|i| extract_episode(&segs[i])));
+    let ep = filename::episode(file);
     Parsed {
         title: if title.is_empty() { file.to_string() } else { title },
         year: series_year,
-        season: ep.map(|e| e.0).or(is_special.then_some(0)),
-        episode: ep.map(|e| e.1),
-        episode_end: ep.and_then(|e| e.2),
+        season: ep.as_ref().map(|e| i64::from(e.season)).or(is_special.then_some(0)),
+        episode: ep.as_ref().map(|e| i64::from(e.first)),
+        episode_end: ep.and_then(|e| e.last).map(i64::from),
         explicit_id,
         is_special,
     }
 }
 
 fn parse_movie(segs: &[String], file: &str, explicit_id: Option<i64>) -> Parsed {
-    static EXT: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\.[a-z]{2,4}$").unwrap());
     let folders = &segs[..segs.len().saturating_sub(1)];
     let folder = folders.iter().rev().find(|s| !EXTRA_FOLDER.is_match(s)).cloned().unwrap_or_default();
-    let source = if folder.is_empty() { EXT.replace(file, "").to_string() } else { folder };
-    let year = extract_year(&source);
-    let title = clean_name(&PAREN_YEAR.replace_all(&source, ""));
+    let source = if folder.is_empty() { file } else { &folder };
+    let (title, year) = title_and_year(source, !folder.is_empty());
     Parsed {
         title: if title.is_empty() { file.to_string() } else { title },
         year,
@@ -226,6 +179,24 @@ mod tests {
         assert_eq!(p.title, "Show Name");
         assert_eq!((p.season, p.episode, p.episode_end), (Some(1), Some(2), Some(3)));
         assert_eq!(tv_series_folder_key(path, &roots), "Show Name (2010)");
+    }
+
+    #[test]
+    fn release_title_and_folder_identity_are_independent() {
+        let roots = vec!["/m".to_string()];
+        let cases = [
+            ("Knives.Out.2019.2160p.mkv", "Knives Out", Some(2019)),
+            ("Spider-Man.Homecoming.2017.mkv", "Spider-Man Homecoming", Some(2017)),
+            ("Blade.Runner.2049.(2017).mkv", "Blade Runner 2049", Some(2017)),
+            ("1917.mkv", "1917", None),
+            ("The.French.Dispatch.2021.1080p.mkv", "The French Dispatch", Some(2021)),
+        ];
+        for (file, title, year) in cases {
+            let path = Path::new("/m").join(file);
+            let parsed = parse_path(&path, "movies", &roots);
+            assert_eq!((parsed.title.as_str(), parsed.year), (title, year));
+            assert_eq!(movie_folder_key(&path, &roots), path.file_stem().unwrap().to_str().unwrap());
+        }
     }
 
     #[test]

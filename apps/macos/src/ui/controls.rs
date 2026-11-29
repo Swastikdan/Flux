@@ -3,6 +3,7 @@ use gpui_kit::{AnyElement, Div, SharedString, Stateful, TestSupportExt as _, div
 use crate::{
     theme,
     ui::icon::{Icon, icon},
+    ui::interact::{clear, fill_layer, Fill},
 };
 
 pub fn tabs(items: impl IntoIterator<Item = AnyElement>) -> Div {
@@ -14,8 +15,12 @@ pub fn tab(
     label: impl Into<SharedString>,
     active: bool,
 ) -> Stateful<Div> {
+    let id: SharedString = id.into();
+    let fill = if active { Fill::from_rest(theme::default()) } else { Fill::from_rest(clear()).with_hover(theme::default_soft()) };
     div()
-        .id(gpui_kit::ElementId::Name(id.into()))
+        .id(gpui_kit::ElementId::Name(id.clone()))
+        .relative()
+        .child(fill_layer(SharedString::from(format!("{id}-fill")), theme::RADIUS_LG, fill))
         .h(px(38.))
         .px(px(12.))
         .flex()
@@ -29,11 +34,7 @@ pub fn tab(
         } else {
             theme::muted()
         })
-        .when(active, |el| {
-            el.bg(theme::default())
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-        })
-        .when(!active, |el| el.hover(|s| s.bg(theme::default_soft())))
+        .when(active, |el| el.font_weight(gpui_kit::FontWeight::SEMIBOLD))
         .child(label.into())
 }
 
@@ -82,8 +83,11 @@ pub fn segmented(
         .children(options.into_iter().enumerate().map(|(index, (label, count))| {
             let active = index == selected;
             let on_select = on_select.clone();
+            let fill = if active { Fill::from_rest(theme::default()) } else { Fill::from_rest(clear()).with_hover(theme::default_soft()) };
             div()
                 .id(gpui_kit::ElementId::NamedInteger(id.into(), index as u64))
+                .relative()
+                .child(fill_layer(gpui_kit::ElementId::NamedInteger(format!("{id}-fill").into(), index as u64), 999., fill))
                 .h(px(30.))
                 .px(px(14.))
                 .flex()
@@ -94,8 +98,6 @@ pub fn segmented(
                 .text_size(px(13.))
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                 .text_color(if active { theme::foreground() } else { theme::muted() })
-                .when(active, |el| el.bg(theme::default()))
-                .when(!active, |el| el.hover(|s| s.text_color(theme::foreground())))
                 .child(label)
                 .when_some(count, |el, n| {
                     el.child(div().text_size(px(11.)).text_color(theme::muted()).child(n.to_string()))

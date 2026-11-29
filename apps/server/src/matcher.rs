@@ -1,8 +1,9 @@
 //! Matching engine: explicit id → TMDB search → score → decide.
-//! ≥ 0.85 auto-match, 0.60–0.85 review, below that unmatched.
+//! Exact title matches use shared year and runtime checks; fuzzy scores rank suggestions.
 
 use std::path::Path;
 
+use flux_media_core::tmdb::{choose_match, exact_title, Evidence};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -24,7 +25,9 @@ pub struct Candidate {
     pub score: f64,
     pub reason: String,
     #[serde(skip)]
-    pub exact_title: bool,
+    exact_title: bool,
+    #[serde(skip)]
+    runtime_agrees: Option<bool>,
 }
 
 pub struct MatchResult {
@@ -117,29 +120,33 @@ fn score(title: &str, year: Option<i64>, kind: &str, c: &Value) -> Candidate {
         poster_path: c["poster_path"].as_str().map(String::from),
         score: ((score * 10000.0).round() / 10000.0).min(1.0),
         reason: reasons.join(", ") + if pop > 0.3 { ", popular" } else { "" },
-        exact_title: sim == 1.0,
+        exact_title: exact_title(title, c),
+        runtime_agrees: None,
     }
 }
 
 /// Add the runtime component when the file is within 5% of the candidate.
 async fn refine_with_runtime(mut candidates: Vec<Candidate>, minutes: f64, lang: Option<&str>) -> Vec<Candidate> {
-    for c in candidates.iter_mut() {
+    for c in candidates.iter_mut().take(5) {
         let Ok(full) = tmdb::detail(&c.tmdb_type, c.tmdb_id, lang).await else { continue };
         let Some(runtime) = full["runtime"].as_f64().filter(|r| *r > 0.0) else { continue };
-        if (runtime - minutes).abs() / runtime <= 0.05 {
+        let agrees = (runtime - minutes).abs() / runtime <= 0.05;
+        c.runtime_agrees = Some(agrees);
+        if agrees {
             c.score = (c.score + 0.15).min(1.0);
             c.reason = format!("{}, runtime {runtime}m ≈ file {}m", c.reason, minutes.round());
         } else {
             c.reason = format!("{}, runtime {runtime}m vs file {}m", c.reason, minutes.round());
         }
     }
-    candidates.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
     candidates
 }
 
 pub async fn run(title: &str, year: Option<i64>, kind: &str, runtime_minutes: Option<f64>, lang: Option<&str>, explicit_id: Option<i64>) -> anyhow::Result<MatchResult> {
     if let Some(id) = explicit_id {
-        if let Ok(full) = tmdb::detail(kind, id, lang).await {
+        if let Ok(full) = tmdb::detail(kind, id, lang).await
+            && full["id"].as_i64() == Some(id)
+        {
             let best = Candidate {
                 tmdb_id: full["id"].as_i64().unwrap_or(id),
                 tmdb_type: kind.into(),
@@ -149,37 +156,39 @@ pub async fn run(title: &str, year: Option<i64>, kind: &str, runtime_minutes: Op
                 score: 1.0,
                 reason: "explicit tmdb tag".into(),
                 exact_title: true,
+                runtime_agrees: None,
             };
             return Ok(MatchResult { status: "matched", matched_by: "id-tag", best: Some(best), candidates: vec![] });
         }
     }
     let results = tmdb::search(kind, title, year, lang).await?;
     let mut candidates: Vec<Candidate> = results.iter().map(|c| score(title, year, kind, c)).collect();
-    candidates.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
-    candidates.truncate(5);
+    candidates.retain(|candidate| candidate.tmdb_id > 0);
+    candidates.sort_by(|a, b| b.exact_title.cmp(&a.exact_title).then_with(|| b.score.total_cmp(&a.score)));
     if kind == "movie" {
         if let Some(m) = runtime_minutes.filter(|m| *m > 0.0) {
             candidates = refine_with_runtime(candidates, m, lang).await;
         }
     }
-    candidates.truncate(3);
-    let best = candidates.first().cloned();
-    match best {
-        Some(b) if b.score >= AUTO => Ok(MatchResult { status: "matched", matched_by: "search", best: Some(b), candidates: vec![] }),
-        Some(b) if b.exact_title => {
-            let agrees = year.is_none() || b.year.is_some_and(|y| (year.unwrap() - y).abs() <= 2);
-            if agrees {
-                let mut b = b;
-                b.score = b.score.max(AUTO);
-                b.reason = format!("{}, exact title", b.reason);
-                Ok(MatchResult { status: "matched", matched_by: "search", best: Some(b), candidates: vec![] })
-            } else {
-                Ok(MatchResult { status: "review", matched_by: "search", best: None, candidates })
-            }
-        }
-        Some(b) if b.score >= REVIEW => Ok(MatchResult { status: "review", matched_by: "search", best: None, candidates }),
-        _ => Ok(MatchResult { status: "unmatched", matched_by: "search", best: None, candidates }),
+    let selected = choose_match(year, candidates.iter().map(|candidate| Evidence {
+        id: candidate.tmdb_id,
+        year: candidate.year,
+        exact: candidate.exact_title,
+        runtime_agrees: candidate.runtime_agrees,
+    }));
+    if let Some(mut best) = candidates.iter().find(|candidate| Some(candidate.tmdb_id) == selected).cloned() {
+        best.score = best.score.max(AUTO);
+        best.reason = format!("{}, exact title", best.reason);
+        return Ok(MatchResult { status: "matched", matched_by: "search", best: Some(best), candidates: vec![] });
     }
+    candidates.sort_by(|a, b| b.exact_title.cmp(&a.exact_title).then_with(|| b.score.total_cmp(&a.score)));
+    candidates.truncate(3);
+    let status = if candidates.iter().any(|candidate| candidate.exact_title || candidate.score >= REVIEW) {
+        "review"
+    } else {
+        "unmatched"
+    };
+    Ok(MatchResult { status, matched_by: "search", best: None, candidates })
 }
 
 fn store_candidates(item_id: i64, candidates: &[Candidate]) {
@@ -277,6 +286,22 @@ async fn match_once(item_id: i64, kind: &str, parsed: &Parsed, path: &Path, nfo_
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_original_titles_and_runtime_resolve_matching_evidence() {
+        let entry = json!({"id": 1, "title": "The Professional", "original_title": "Léon", "release_date": "1994-09-14"});
+        assert!(score("LÉON", Some(1994), "movie", &entry).exact_title);
+        assert!(!score("!!!", None, "movie", &entry).exact_title);
+
+        let evidence = |first_runtime, second_runtime| [
+            Evidence { id: 1, year: Some(1994), exact: true, runtime_agrees: first_runtime },
+            Evidence { id: 2, year: Some(1994), exact: true, runtime_agrees: second_runtime },
+            Evidence { id: 3, year: None, exact: true, runtime_agrees: None },
+        ];
+        assert_eq!(choose_match(Some(1994), evidence(Some(true), Some(false))), Some(1));
+        assert_eq!(choose_match(Some(1994), evidence(Some(true), None)), None);
+        assert_eq!(choose_match(Some(2000), evidence(Some(true), Some(false))), None);
+    }
 
     #[test]
     fn jaro_winkler_basics() {

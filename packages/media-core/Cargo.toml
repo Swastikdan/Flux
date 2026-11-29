@@ -1,0 +1,10 @@
+[package]
+name = "flux-media-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+regex = "1"
+serde_json = "1"
+time = "0.3"

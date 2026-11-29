@@ -41,6 +41,9 @@ test("Rust macOS app changes release only the Mac app", () => {
     expect(selected([file])).toEqual(["macos"]);
   expect(selected(["build/icon.png"])).toEqual(["macos", "mobile"]);
 });
+test("shared Rust media code releases both Rust apps", () => {
+  expect(selected(["packages/media-core/src/lib.rs"])).toEqual(["macos", "server"]);
+});
 test("the legacy Bun server is never released", () => {
   expect(selected(["legacy/server/src/main.ts"])).toEqual([]);
 });

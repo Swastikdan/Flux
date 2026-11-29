@@ -3,13 +3,14 @@
 use gpui_kit::{div, prelude::*, px, AnimationExt, AnyElement, Context, Hsla, SharedString, Window};
 
 use crate::app::PlayerView;
-use crate::catalog::TitleKey;
+use crate::catalog::{EnrichTarget, TitleKey};
 use crate::library_ui::Screen;
 use crate::personal_ui::Field;
 use crate::shell_ui::PAGE_X;
 use crate::server_client::{self, ServerClient, ServerSession};
 use crate::server_ui::{self, ServerInputs};
 use crate::ui::motion::MotionSpec;
+use crate::ui::interact::InteractExt as _;
 use crate::theme;
 use crate::ui::icon::{icon, Icon};
 
@@ -440,8 +441,15 @@ impl PlayerView {
     fn render_settings_nav(&self, section: SettingsSection, compact: bool, cx: &mut Context<Self>) -> AnyElement {
         let item = |id: &'static str, label: &'static str, name: Icon, target: SettingsSection, cx: &mut Context<Self>| {
             let active = section == target;
+            let fill = if active {
+                crate::ui::interact::Fill::from_rest(theme::foreground()).with_hover(theme::foreground())
+            } else {
+                crate::ui::interact::Fill::from_rest(crate::ui::interact::clear()).with_hover(theme::default_soft())
+            };
             div()
                 .id(id)
+                .relative()
+                .child(crate::ui::interact::fill_layer(SharedString::from(format!("{id}-fill")), theme::RADIUS, fill))
                 .h(px(34.))
                 .px(px(10.))
                 .flex()
@@ -452,8 +460,8 @@ impl PlayerView {
                 .cursor_pointer()
                 .text_size(px(13.))
                 .border_color(gpui_kit::hsla(0., 0., 0., 0.))
-                .when(active, |el| el.bg(theme::foreground()).text_color(theme::background()).font_weight(gpui_kit::FontWeight::SEMIBOLD))
-                .when(!active, |el| el.text_color(theme::muted()).hover(|s| s.bg(theme::default_soft()).text_color(theme::foreground())))
+                .when(active, |el| el.text_color(theme::background()).font_weight(gpui_kit::FontWeight::SEMIBOLD))
+                .when(!active, |el| el.text_color(theme::muted()))
                 .child(icon(name, 16., if active { theme::background() } else { theme::muted() }))
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -466,6 +474,9 @@ impl PlayerView {
                     this.remap = None;
                     cx.notify();
                 }))
+                .interactive(SharedString::from(format!("{id}-feel")), move |el, p| {
+                    if active { el } else { el.text_color(crate::ui::interact::mix(theme::muted(), theme::foreground(), p.hover)) }
+                })
         };
         let group = |text: &'static str| surface::label(text).px(px(10.)).pt(px(14.)).pb(px(4.));
         div()
@@ -480,7 +491,7 @@ impl PlayerView {
             .child(item("settings-libraries", "Libraries", Icon::Library, SettingsSection::Libraries, cx))
             .child(item("settings-matches", "Fix matches", Icon::Search, SettingsSection::FixMatches, cx))
             .child(item("settings-metadata", "Metadata & markers", Icon::Film, SettingsSection::Metadata, cx))
-            .when(crate::variant::current().supports_server(), |el| el.child(item("settings-server", "Flux Server", Icon::Server, SettingsSection::Server, cx)))
+            .when(crate::variant::current().supports_server() && self.server_enabled(), |el| el.child(item("settings-server", "Flux Server", Icon::Server, SettingsSection::Server, cx)))
             .child(item("settings-maintenance", "Maintenance", Icon::Server, SettingsSection::Maintenance, cx))
             .into_any_element()
     }
@@ -618,27 +629,21 @@ impl PlayerView {
         let scanning = self.catalog.status.lock().running;
         let library_count = self.libraries.len();
         let unavailable = self.libraries.iter().flat_map(|library| library.roots.iter()).filter(|root| !root.available).count();
-        // Four equal tiles split by hairlines, like the web overview: the
-        // number leads, the label explains, and an icon anchors each tile.
+        // Four equal cells split by hairlines, each one line: icon, label,
+        // then the value right beside it.
         let tile = |value: String, label: &'static str, name: Icon, tone: Option<Hsla>| {
             div()
                 .flex_1()
-                .min_w(px(130.))
+                .min_w(px(150.))
+                .h(px(52.))
                 .px(px(PAD))
-                .py(px(16.))
                 .flex()
-                .flex_col()
-                .gap(px(10.))
+                .items_center()
+                .gap(px(8.))
                 .bg(theme::surface())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .child(icon(name, 13., theme::muted()))
-                        .child(div().text_size(px(12.)).font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::muted()).child(label)),
-                )
-                .child(div().text_size(px(26.)).line_height(px(28.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(tone.unwrap_or_else(theme::foreground)).child(value))
+                .child(icon(name, 15., theme::muted()))
+                .child(div().text_size(px(13.)).font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::muted()).child(label))
+                .child(div().text_size(px(15.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(tone.unwrap_or_else(theme::foreground)).child(value))
         };
         let tiles = div()
             .flex()
@@ -702,7 +707,79 @@ impl PlayerView {
                     }))),
             );
         }
-        div().flex().flex_col().gap(px(STACK)).child(updates).child(summary).into_any_element()
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(STACK))
+            .child(updates)
+            .child(summary)
+            .when(crate::variant::current().supports_server(), |el| el.child(self.render_server_switch(true, cx)))
+            .into_any_element()
+    }
+
+    // MARK: Flux Server switch
+
+    /// Whether Flux Server is turned on: the switch is on, or a server is
+    /// already connected (a saved session from before the switch existed).
+    pub(crate) fn server_enabled(&self) -> bool {
+        self.server.client.is_some() || self.catalog.setting("server_enabled").as_deref() == Some("on")
+    }
+
+    fn set_server_enabled(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.catalog.set_setting("server_enabled", if on { "on" } else { "off" });
+        if !on {
+            if self.server.client.is_some() {
+                self.server_disconnect(cx);
+            }
+            if self.settings_section == SettingsSection::Server {
+                self.settings_section = SettingsSection::Overview;
+            }
+        }
+        cx.notify();
+    }
+
+    /// The Flux Server card: a switch that adds the server to Settings. On
+    /// the overview, a server that is switched on but not connected asks to
+    /// be connected.
+    fn render_server_switch(&self, overview: bool, cx: &mut Context<Self>) -> AnyElement {
+        let enabled = self.server_enabled();
+        let connected = self.server.client.is_some();
+        let switch = gpui_kit::component::switch::Switch::new("server-enabled")
+            .checked(enabled)
+            .accessibility_label("Use a Flux Server")
+            .on_change(cx.listener(|this, on: &bool, _, cx| this.set_server_enabled(*on, cx)));
+        let description: SharedString = match (enabled, connected) {
+            (_, true) => format!("Connected to {}. Its titles appear next to the ones on this Mac.", self.server.address).into(),
+            (true, false) => "On, but not connected to a server yet.".into(),
+            (false, _) => "Watch titles from a Flux Server alongside the folders on this Mac.".into(),
+        };
+        let mut card = card().child(card_header(Some(Icon::Server), "Flux Server", Some(description), Some(switch.into_any_element())));
+        if overview && enabled {
+            let (text, label, primary) = if connected {
+                ("Change the source filter, refresh the catalog or disconnect.", "Manage server", false)
+            } else {
+                ("Pair with a code from the server's web UI, or sign in with an account.", "Connect a server", true)
+            };
+            let button = Button::new("overview-server", label).icon(if connected { Icon::Server } else { Icon::Plus });
+            let button = if primary { button.primary() } else { button };
+            card = card.child(
+                div()
+                    .border_t_1()
+                    .border_color(theme::separator())
+                    .px(px(PAD))
+                    .py(px(12.))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(div().flex_1().min_w_0().child(caption(text)))
+                    .child(button.build().on_click(cx.listener(|this, _, _, cx| {
+                        this.settings_section = SettingsSection::Server;
+                        this.shell_scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
+                        cx.notify();
+                    }))),
+            );
+        }
+        card.into_any_element()
     }
 
     // MARK: Libraries
@@ -968,6 +1045,21 @@ impl PlayerView {
     }
 
     fn render_server_settings(&self, cx: &mut Context<Self>) -> AnyElement {
+        if !self.server_enabled() {
+            return card()
+                .child(
+                    crate::ui::empty::EmptyState::new(Icon::Server, "Flux Server is off")
+                        .body("Turn it on to connect this Mac to a Flux Server and watch its titles here.")
+                        .action(Button::new("server-turn-on", "Turn on Flux Server").primary().build().on_click(cx.listener(|this, _, _, cx| this.set_server_enabled(true, cx))))
+                        .section(),
+                )
+                .into_any_element();
+        }
+        let page = self.render_server_details(cx);
+        div().flex().flex_col().gap(px(STACK)).child(self.render_server_switch(false, cx)).child(page).into_any_element()
+    }
+
+    fn render_server_details(&self, cx: &mut Context<Self>) -> AnyElement {
         let connected = self.server.client.is_some();
         let inputs = self.server.inputs.as_ref();
         let field = |entity: Option<&gpui_kit::Entity<gpui_kit::component::input::InputState>>| {
@@ -1026,7 +1118,7 @@ impl PlayerView {
                 .gap(px(STACK))
                 .child(self.settings_card(
                     Icon::Server,
-                    "Flux Server",
+                    "Connection",
                     vec![
                         Self::setting_row(
                             "Status",
@@ -1098,7 +1190,7 @@ impl PlayerView {
             .gap(px(STACK))
             .child(self.settings_card(
                 Icon::Server,
-                "Flux Server",
+                "Connection",
                 vec![
                     Self::setting_row(
                         "Status",
@@ -1150,7 +1242,9 @@ impl PlayerView {
         let header = card_header(Some(Icon::Library), "On this Mac", Some("Folders Flux watches for movies and TV shows.".into()), Some(actions.into_any_element()));
         let mut card = card().flex().flex_col().child(header);
         if self.libraries.is_empty() {
-            card = card.child(div().border_t_1().border_color(theme::separator()).px(px(PAD)).py(px(20.)).child(body("No libraries yet. Add a Movies or TV folder to start building your library.")));
+            card = card.child(div().border_t_1().border_color(theme::separator()).child(
+                crate::ui::empty::EmptyState::new(Icon::Library, "No libraries yet").body("Add a Movies or TV folder to start building your library.").section(),
+            ));
         }
         for library in &self.libraries {
             let id = library.id;
@@ -1346,11 +1440,11 @@ impl PlayerView {
             .child(search);
 
         let list = if matches.visible.is_empty() {
-            card().px(px(PAD)).py(px(20.)).child(body(if total == 0 {
-                "Add a library to see its titles here."
+            card().child(if total == 0 {
+                crate::ui::empty::EmptyState::new(Icon::Library, "Nothing to match yet").body("Add a library to see its titles here.").section()
             } else {
-                "No titles match this filter."
-            })).into_any_element()
+                crate::ui::empty::EmptyState::new(Icon::Search, "Nothing matches").body("No titles match this filter. Try another tab or search.").section()
+            }).into_any_element()
         } else {
             gpui_kit::uniform_list(
                 "fix-matches-list",
@@ -1504,7 +1598,15 @@ impl PlayerView {
         let work = cx.background_spawn(async move {
             let _worker = catalog.metadata_work.lock();
             let tmdb = crate::metadata::Tmdb::new(&catalog);
-            crate::metadata::enrich_title(&catalog, &tmdb, &remap.key, &remap.title, remap.year, remap.is_show);
+            let target = catalog.metadata_targets(true).into_iter().find(|target| target.key == remap.key)
+                .unwrap_or_else(|| EnrichTarget {
+                    key: remap.key,
+                    title: remap.title,
+                    year: remap.year,
+                    is_show: remap.is_show,
+                    explicit_ids: Default::default(),
+                });
+            crate::metadata::enrich_title(&catalog, &tmdb, &target);
             catalog.bump_metadata_epoch();
         });
         cx.spawn(async move |this, cx| {
