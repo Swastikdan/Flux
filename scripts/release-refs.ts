@@ -77,7 +77,7 @@ export function releaseVersion(source: string, tags: string[], bump?: string) {
 }
 
 if (import.meta.main) {
-  const source = "0.0.1";
+  const source = (await Bun.file(new URL("../package.json", import.meta.url)).json()).version;
   const version = releaseVersion(source, await listTagRefs("v"), process.env.FLUX_VERSION_BUMP || "patch");
   const buildNumber = await reserveBuildNumber(await releaseCommit());
   console.log(JSON.stringify({ version, buildNumber }));
