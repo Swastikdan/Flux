@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { cn } from "@/shared/lib/cn";
+import { Tappable } from "@/shared/ui/tappable";
 
 /**
  * The pill tab strip on a title page (Episodes / More Like This / Details):
@@ -26,15 +27,17 @@ export function TitleTabs({
       {tabs.map((tab) => {
         const active = value === tab.key;
         return (
-          <Pressable
+          <Tappable
             key={tab.key}
+            feedback="button"
+            haptic={active ? undefined : "selection"}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => onChange(tab.key)}
             onFocus={() => setFocus(tab.key)}
             onBlur={() => setFocus(null)}
             className={cn(
-              "min-h-9 justify-center rounded-full px-4 active:opacity-70",
+              "min-h-11 justify-center rounded-full px-4",
               active ? "bg-accent" : "bg-surface-secondary",
               focus === tab.key && !active && "border border-foreground",
             )}
@@ -47,7 +50,7 @@ export function TitleTabs({
             >
               {tab.label}
             </Text>
-          </Pressable>
+          </Tappable>
         );
       })}
     </View>

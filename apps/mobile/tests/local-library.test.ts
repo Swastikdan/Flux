@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { SkipSegments } from "@flux/api-client/types";
 import {
   LocalLibrary,
   localFileKey,
@@ -197,6 +198,8 @@ describe("device library", () => {
 });
 
 test("cached skip markers keep seconds and reject implausible windows for this cut", () => {
+  expect(localSegments(null)).toEqual({ intro: null, recap: null, outro: null });
+  expect(localSegments({ intro: { start: "1", end: 20 } }).intro).toBeNull();
   expect(localSegments({ intro: { start_ms: 1000, end_ms: 20000 } }, 600).intro).toEqual({ start: 1, end: 20 });
   expect(localSegments({ intro: { start: 1, end: 20 } }, 600).intro).toEqual({ start: 1, end: 20 });
   expect(localSegments({ outro: { start: 100, end: 300 } }, 1200).outro).toBeNull();
@@ -347,7 +350,7 @@ test("empty marker responses cache; temporary failures keep previous timings and
 test("playback marker requests share one lookup and discard results for a changed identity", async () => {
   const f = fixture(); await f.library.addRoot(root);
   const r = f.library.state.records[0]!; r.tmdbId = 1;
-  let resolve!: (value:any) => void; let calls = 0;
+  let resolve!: (value: SkipSegments) => void; let calls = 0;
   f.io.markers = () => {calls++; return new Promise(done => {resolve = done;});};
   const a = f.library.getMarkers(r.id), b = f.library.getMarkers(r.id);
   expect(calls).toBe(1);

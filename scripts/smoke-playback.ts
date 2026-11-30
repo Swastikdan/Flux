@@ -31,7 +31,7 @@ try {
   await mkdir(media);
   await mkdir(data);
   await writeFile(join(data, "config.json"), JSON.stringify({
-    autoOptimize: true, optimizeStorage: "media", replaceOriginal: true, optimizeMaxCacheGb: 0,
+    autoOptimize: true, optimizeStorage: "media", replaceOriginal: true, optimizeMaxCacheGb: 0, probeConcurrency: 2,
   }));
   const generated = Bun.spawnSync([
     ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
@@ -67,7 +67,7 @@ try {
       serverBin = join(root, "apps/server/target/release/flux-server");
     }
     const server = Bun.spawn(
-      [serverBin, "--no-ui"],
+      [serverBin, "--no-ui", "--dev-admin"],
       {
         cwd: root,
         env: {
@@ -76,6 +76,8 @@ try {
           FLUX_DATA_DIR: data,
           FLUX_LOG_DIR: join(scratch, "logs"),
           FLUX_FFMPEG: ffmpeg,
+          FLUX_DEV: "1",
+          FLUX_DEV_ADMIN: "1",
         },
         stdout: output.fd,
         stderr: output.fd,
@@ -106,6 +108,9 @@ try {
 
       const initial = await (await request("/auth/setup")).json() as { ownerCreated: boolean };
       assert.equal(initial.ownerCreated, false, "The smoke server should start without an owner.");
+      const devLogin = await fetch(`${origin}/api/auth/dev-login`, { signal: AbortSignal.timeout(5_000) });
+      assert.equal(devLogin.status, 404, "The production build must omit the development login route.");
+      await devLogin.body?.cancel();
       const owner = await request("/auth/setup/owner", {
         username: "smoke-owner", password: crypto.randomUUID(),
       });

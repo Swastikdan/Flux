@@ -161,11 +161,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] finished in
             DispatchQueue.main.async {
-                guard let self else { return }
-                if self.serverProcess === finished {
-                    self.serverProcess = nil
-                    self.serverInput = nil
-                }
+                guard let self, self.serverProcess === finished else { return }
+                self.healthTimer?.invalidate()
+                self.healthTimer = nil
+                self.serverProcess = nil
+                self.serverInput = nil
                 self.running = false
                 self.starting = false
                 self.usingExisting = false
@@ -215,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startHealthTimer() {
         healthTimer?.invalidate()
+        var probing = false
         healthTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             guard let self else {
                 timer.invalidate()
@@ -230,8 +231,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.stopServer()
                 return
             }
-            self.probe(port: self.port) { [weak self] ready in
-                guard let self, ready else { return }
+            guard !probing else { return }
+            probing = true
+            self.probe(port: self.port) { [weak self, weak timer] ready in
+                probing = false
+                guard let self, let timer, self.healthTimer === timer, self.starting, ready else { return }
                 self.running = true
                 self.starting = false
                 self.healthTimer?.invalidate()

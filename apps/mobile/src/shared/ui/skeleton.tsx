@@ -1,4 +1,3 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { Skeleton } from "heroui-native/skeleton";
 import React from "react";
 import {
@@ -11,7 +10,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "@/shared/lib/cn";
-import { control, useColors, withAlpha } from "@/shared/theme";
+import { control } from "@/shared/theme";
+import { CanvasFade } from "./canvas-fade";
 
 /** A single shimmer block sized like the content it replaces. */
 export function SkeletonBlock({
@@ -103,7 +103,6 @@ export function CastRowSkeleton({ count = 4 }: { count?: number }) {
  * third, and the art fades into the page canvas.
  */
 export function TitleHeroSkeleton() {
-  const colors = useColors();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const artworkHeight = Math.round(
@@ -117,17 +116,7 @@ export function TitleHeroSkeleton() {
       <SkeletonBlock
         style={[StyleSheet.absoluteFill, { borderRadius: 0 }]}
       />
-      <LinearGradient
-        pointerEvents="none"
-        colors={[
-          withAlpha(colors.canvas, 0),
-          withAlpha(colors.canvas, 0),
-          withAlpha(colors.canvas, 0.35),
-          colors.canvas,
-        ]}
-        locations={[0, 0.68, 0.9, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <CanvasFade start={0.52} end={1} />
       <View className="absolute inset-x-5 bottom-7 items-center">
         <SkeletonBlock className="w-[58%] h-[52px]" />
       </View>
@@ -268,7 +257,14 @@ function TitlePosterGridSkeleton() {
  * never use this: their detail reads from the device, so the screen renders
  * the canvas and then the page itself.
  */
-export function TitleDetailSkeleton({ series = true }: { series?: boolean }) {
+export function TitleDetailSkeleton({
+  series = true,
+  hero,
+}: {
+  series?: boolean;
+  /** Real artwork from the tapped card, painted instead of the placeholder. */
+  hero?: React.ReactNode;
+}) {
   const insets = useSafeAreaInsets();
   // Same labels as the real strip: Episodes / More Like This / Details for a
   // series, More Like This / Details for a movie.
@@ -280,7 +276,7 @@ export function TitleDetailSkeleton({ series = true }: { series?: boolean }) {
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingBottom: insets.bottom + 116 }}
       >
-        <TitleHeroSkeleton />
+        {hero ?? <TitleHeroSkeleton />}
         <View className="gap-[18px] px-5 pt-5">
           {/* Centered fact line. */}
           <View className="flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1">

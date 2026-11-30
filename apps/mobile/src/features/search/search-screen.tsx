@@ -48,7 +48,7 @@ import { useRemoteHome } from "@/features/remote/lib/use-remote-home";
 import { useRemoteNavigation } from "@/features/remote/lib/use-remote-navigation";
 import { useRemoteSearch } from "@/features/remote/lib/use-remote-search";
 import { prefetchDetails, prefetchImages } from "@/features/remote/lib/prefetch";
-import { prefetchTitleCards } from "@/features/catalog/hooks/use-title-prefetch";
+import { prefetchTitleCards, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 import {
   remoteWatch,
   useRemoteProgress,
@@ -167,6 +167,7 @@ export function SearchScreen({
   const colors = useColors();
   const connected = useOnline();
   const { api, preferences } = useClient();
+  const titleIntent = useTitleIntent();
   const { navigate } = useRouter();
   const titleActions = useTitleActions();
   const { width } = useWindowDimensions();
@@ -314,6 +315,7 @@ export function SearchScreen({
         key={item.publicId}
         width={gridCardWidth}
         item={item}
+        onPressIn={() => titleIntent(item)}
         api={api}
         online={remote}
         onPress={() => {

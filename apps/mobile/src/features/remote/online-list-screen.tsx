@@ -12,7 +12,7 @@ import { PageState } from "@/shared/ui/page-state";
 import { Reveal } from "@/shared/ui/reveal";
 import { Screen } from "@/shared/ui/screen";
 import { LibraryGridSkeleton } from "@/shared/ui/skeleton";
-import { prefetchTitleCards } from "@/features/catalog/hooks/use-title-prefetch";
+import { prefetchTitleCards, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 import { prefetchImages } from "./lib/prefetch";
 import { remoteWatch } from "./lib/remote-progress";
 import {
@@ -46,6 +46,7 @@ function OnlineList({ listKey: key, reload }: { listKey: string; reload: () => v
   const { width } = useWindowDimensions();
   const colors = useColors();
   const { api, preferences } = useClient();
+  const titleIntent = useTitleIntent();
   const { isHidden } = useHiddenTitles();
   const navigation = useRemoteNavigation();
   const options = useMemo<RemoteCatalogOptions>(
@@ -152,6 +153,7 @@ function OnlineList({ listKey: key, reload }: { listKey: string; reload: () => v
             renderItem={({ item }) => (
               <Card
                 item={item.card}
+                onPressIn={() => titleIntent(item.card)}
                 api={api}
                 width={cardWidth}
                 online

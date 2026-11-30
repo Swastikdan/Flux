@@ -110,4 +110,5 @@ jobs:
         with:
           name: maestro-failure-screenshots
           path: ~/.maestro/tests
+          retention-days: 7
           if-no-files-found: warn

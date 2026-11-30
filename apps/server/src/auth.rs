@@ -34,14 +34,34 @@ pub fn hash(value: &str) -> String {
 
 /// Per-process token for the dev login link (`--dev-admin` only). Printed to
 /// the terminal; `/api/auth/dev-login` is a 404 until this is set.
-static DEV_LOGIN_TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+#[cfg(feature = "dev-admin")]
+static DEV_LOGIN: std::sync::OnceLock<DevLogin> = std::sync::OnceLock::new();
 
-pub fn enable_dev_login() -> &'static str {
-    DEV_LOGIN_TOKEN.get_or_init(new_token)
+#[cfg(feature = "dev-admin")]
+struct DevLogin {
+    link: String,
+    session_secret: String,
+}
+
+#[cfg(feature = "dev-admin")]
+pub fn enable_dev_login() {
+    DEV_LOGIN.get_or_init(|| DevLogin { link: new_token(), session_secret: new_token() });
 }
 
 pub fn dev_login_token() -> Option<&'static str> {
-    DEV_LOGIN_TOKEN.get().map(String::as_str)
+    #[cfg(feature = "dev-admin")]
+    return DEV_LOGIN.get().map(|dev| dev.link.as_str());
+    #[cfg(not(feature = "dev-admin"))]
+    None
+}
+
+// The same opaque token format is used for all devices. A dev session's stored
+// hash also includes an unpersisted process secret, so it expires on restart.
+fn dev_session_hash(_token: &str) -> Option<String> {
+    #[cfg(feature = "dev-admin")]
+    return DEV_LOGIN.get().map(|dev| hash(&format!("{}.{_token}", dev.session_secret)));
+    #[cfg(not(feature = "dev-admin"))]
+    None
 }
 
 fn new_token() -> String {
@@ -62,33 +82,30 @@ fn device(row: &Row) -> Device {
     }
 }
 
-const ACTIVE: &str = "SELECT id, user_id, device_id, name, created_at, last_seen, last_ip FROM auth_devices WHERE token_hash = ? AND revoked = 0 AND user_id IS NOT NULL AND expires_at > datetime('now') AND EXISTS(SELECT 1 FROM users WHERE users.id=auth_devices.user_id AND disabled=0)";
-
-/// Current device for a token without touching `last_seen`.
-pub fn peek(token: &str) -> Option<Device> {
+fn active_device(conn: &rusqlite::Connection, token: &str) -> Option<Row> {
     let raw = token.trim();
     if raw.is_empty() {
         return None;
     }
-    let conn = db::conn();
-    db::one(&conn, ACTIVE, [hash(raw)]).map(|r| device(&r))
+    db::one(conn,
+        "SELECT id, user_id, device_id, name, created_at, last_seen, last_ip,
+                (last_seen IS NULL OR last_seen <= datetime('now', '-1 minute')) AS touch_due
+         FROM auth_devices WHERE token_hash IN (?, ?) AND revoked = 0 AND user_id IS NOT NULL
+           AND expires_at > datetime('now') AND EXISTS(SELECT 1 FROM users WHERE users.id=auth_devices.user_id AND disabled=0)",
+        (hash(raw), dev_session_hash(raw)))
 }
 
-static LAST_SEEN: Lazy<Mutex<HashMap<i64, Instant>>> = Lazy::new(Default::default);
+/// Current device for a token without touching `last_seen`.
+pub fn peek(token: &str) -> Option<Device> {
+    active_device(&db::conn(), token).as_ref().map(device)
+}
 
 /// Resolve a token and record activity at most once a minute.
 pub fn verify(token: &str, remote_ip: Option<&str>) -> Option<Device> {
-    let device = peek(token)?;
-    let due = {
-        let mut seen = LAST_SEEN.lock();
-        let due = seen.get(&device.id).is_none_or(|t| t.elapsed() >= Duration::from_secs(60));
-        if due {
-            seen.insert(device.id, Instant::now());
-        }
-        due
-    };
     let conn = db::conn();
-    if due {
+    let row = active_device(&conn, token)?;
+    let device = device(&row);
+    if row.truthy("touch_due") {
         db::exec(
             &conn,
             "UPDATE auth_devices SET last_seen = datetime('now'), last_ip = COALESCE(?, last_ip), expires_at = datetime('now', '+30 days') WHERE id = ?",
@@ -107,19 +124,33 @@ pub struct Issued {
 
 /// Mint a device token for an active user.
 pub fn create_device(name: &str, last_ip: Option<&str>, user_id: i64) -> anyhow::Result<Issued> {
+    issue_device(name, last_ip, user_id, false)
+}
+
+#[cfg(feature = "dev-admin")]
+pub fn create_dev_device(last_ip: Option<&str>, user_id: i64) -> anyhow::Result<Issued> {
+    issue_device("Dev login", last_ip, user_id, true)
+}
+
+fn issue_device(name: &str, last_ip: Option<&str>, user_id: i64, dev: bool) -> anyhow::Result<Issued> {
     match accounts::get(user_id) {
         Some(u) if !u.disabled => {}
         _ => anyhow::bail!("An active user is required."),
     }
     let token = new_token();
+    let token_hash = if dev {
+        dev_session_hash(&token).ok_or_else(|| anyhow::anyhow!("Development login is disabled."))?
+    } else {
+        hash(&token)
+    };
     let label: String = name.trim().chars().take(80).collect();
     let label = if label.is_empty() { "Device".to_string() } else { label };
     let conn = db::conn();
     conn.execute(
         "INSERT INTO auth_devices (device_id, name, token_hash, last_ip, user_id, expires_at) VALUES (NULL, ?, ?, ?, ?, datetime('now', '+30 days'))",
-        (&label, hash(&token), last_ip, user_id),
+        (&label, &token_hash, last_ip, user_id),
     )?;
-    let row = db::one(&conn, "SELECT id, user_id, device_id, name, created_at, last_seen, last_ip FROM auth_devices WHERE token_hash = ?", [hash(&token)])
+    let row = db::one(&conn, "SELECT id, user_id, device_id, name, created_at, last_seen, last_ip FROM auth_devices WHERE token_hash = ?", [token_hash])
         .ok_or_else(|| anyhow::anyhow!("device vanished"))?;
     Ok(Issued { token, device: device(&row) })
 }
@@ -128,7 +159,6 @@ pub fn revoke(conn: &rusqlite::Connection, id: i64) -> bool {
     let found = db::one(conn, "SELECT id FROM auth_devices WHERE id = ? AND revoked = 0", [id]).is_some();
     if found {
         db::exec(conn, "UPDATE auth_devices SET revoked = 1 WHERE id = ?", [id]);
-        LAST_SEEN.lock().remove(&id);
     }
     found
 }

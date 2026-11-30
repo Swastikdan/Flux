@@ -13,16 +13,12 @@ import {
   Pencil,
   CheckCircle2,
   RotateCw,
-  Search,
   ExternalLink,
   Film,
   Download,
-  Folder,
   Copy,
   Check,
   ChevronDown,
-  Server,
-  FileText,
   X,
   Library as LibraryIcon,
   Monitor,
@@ -33,13 +29,25 @@ import {
 import { api, type LibraryItem, type ReviewEntry } from "@/client";
 import { getApiBase, getConfiguredServerBase, hasServerOverride, serverCandidateKind } from "@/server-config";
 import { queries } from "@/queries";
-import { Button, Input, ListBox, Modal, ProgressBar, SearchField, Select, Switch } from "@heroui/react";
+import { Button, Input, ListBox, Modal, ProgressBar, SearchField, Select, Switch, buttonVariants } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";
 import { cx } from "@/lib/cx";
 import { cleanSearchTitle, extractYear } from "@/components/fix-match-modal";
 import { PageLoader } from "@/components/page-loader";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { SettingsSection } from "@/components/settings/section";
+import {
+  SettingsCard,
+  SettingsEmpty,
+  SettingsGlyph,
+  SettingsItem,
+  SettingsNote,
+  SettingsPage,
+  SettingsPair,
+  SettingsRow,
+  SettingsSection,
+  SettingsSwitch,
+  SettingsTag,
+} from "@/components/settings/section";
 import { ServerUpdates } from "./server-updates";
 import { LibraryFolderForm } from "@/components/library-folder-form";
 import { clearPrefetchCache, getPrefetchStats, type PrefetchStats } from "@/lib/asset-prefetch";
@@ -87,80 +95,46 @@ export function LibrariesPanel() {
 
   return (
     <div className="space-y-4">
-      <SettingsSection
-        icon={LibraryIcon}
-        title="On this server"
-        flush
-        action={
-          <Link to="/add-library">
-            <Button className="h-8 px-3 text-[10.5px] font-semibold">
-              <Folder size={13} />
-              Add library
-            </Button>
-          </Link>
-        }
-      >
-        {isLoading && !data && <PageLoader className="min-h-[18vh]" />}
+      {isLoading && !data && <PageLoader className="min-h-[18vh]" />}
 
-        {data && data.length > 0 && (
-          <ul>
-            {data.map((lib) => (
-              <li key={lib.id} className="group flex flex-wrap items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface-secondary/35 sm:flex-nowrap sm:px-5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-foreground">
-                  <LibraryIcon size={15} aria-hidden />
-                </span>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-[12px] font-semibold text-foreground">{lib.name}</p>
-                    {scanning === lib.id && (
-                      <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-muted">
-                        <RotateCw size={10} className="animate-spin" /> Scanning
-                      </span>
-            )}
-                  </div>
-                  <p className="mt-0.5 truncate font-mono text-[9.5px] text-muted/80" title={lib.paths.join(", ")}>
-                    {lib.paths.join("  ·  ")}
-                  </p>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-5 text-right">
-                  <p className="text-[12px] font-semibold tabular-nums text-foreground">{lib.counts.items.toLocaleString()}</p>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-0.5">
+      {data && (
+        <SettingsCard>
+          {data.map((lib) => (
+            <SettingsItem
+              key={lib.id}
+              leading={<SettingsGlyph><LibraryIcon /></SettingsGlyph>}
+              title={lib.name}
+              tags={
+                scanning === lib.id ? (
+                  <SettingsTag>
+                    <RotateCw size={11} className="animate-spin" /> Scanning
+                  </SettingsTag>
+                ) : undefined
+              }
+              meta={<span title={lib.paths.join(", ")}>{lib.paths.join(", ")}</span>}
+              actions={
+                <>
+                  <span className="mr-3 text-[13px] font-semibold tabular-nums text-foreground">
+                    {lib.counts.items.toLocaleString()}
+                  </span>
                   <IconButton label={`Edit ${lib.name}`} onClick={() => setEditing(lib)}>
-                    <Pencil size={14} />
+                    <Pencil />
                   </IconButton>
                   <IconButton label={`Rescan ${lib.name}`} onClick={() => void rescan(lib.id)} disabled={scanning != null || scanRunning}>
-                    <ScanLine size={14} className={scanning === lib.id ? "animate-pulse" : ""} />
+                    <ScanLine className={scanning === lib.id ? "animate-pulse" : ""} />
                   </IconButton>
-                  <IconButton
-                    label={`Remove ${lib.name}`}
-                    onClick={() => setConfirmRemove(lib)}
-                  >
-                    <Trash2 size={14} />
+                  <IconButton label={`Remove ${lib.name}`} onClick={() => setConfirmRemove(lib)}>
+                    <Trash2 />
                   </IconButton>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+                </>
+              }
+            />
+          ))}
+          {data.length === 0 && <SettingsEmpty>No libraries yet. Add a folder of movies or shows to start.</SettingsEmpty>}
+        </SettingsCard>
+      )}
 
-        {data?.length === 0 && (
-          <div className="flex flex-col items-start gap-2 px-5 py-7">
-            <Folder size={20} className="text-muted" />
-            <p className="text-[13px] font-semibold text-foreground">No libraries yet</p>
-            <Link to="/add-library" className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 py-1.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary">
-              <Folder size={12} /> Add your first library
-            </Link>
-          </div>
-        )}
-
-        {remove.isError && (
-          <p role="alert" className={`px-5 py-3 text-[11px] ${ERROR_TEXT}`}>{remove.error.message}</p>
-        )}
-      </SettingsSection>
+      {remove.isError && <SettingsNote tone="danger">{remove.error.message}</SettingsNote>}
 
       <Modal isOpen={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
         <Modal.Backdrop>
@@ -205,11 +179,13 @@ function IconButton({ label, onClick, disabled, children }: { label: string; onC
   return (
     <Button
       type="button"
+      size="sm"
+      variant="ghost"
       isIconOnly
       aria-label={label}
       onPress={onClick}
       isDisabled={disabled}
-      className="h-8 w-8 rounded-lg bg-transparent text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40 [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5"
+      className="text-muted hover:text-foreground [&_svg]:size-4"
     >
       {children}
     </Button>
@@ -240,39 +216,36 @@ export function MatchesPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-surface p-1" role="group" aria-label="Match filter">
-          {REVIEW_FILTERS.map((f) => (
-            <Button
-              key={f.key}
-              type="button"
-              onPress={() => setFilter(f.key)}
-              aria-pressed={filter === f.key}
-              className={cx(
-                "inline-flex h-8 items-center gap-2 rounded-lg bg-transparent px-3 text-xs font-semibold transition-[background-color,color,transform] duration-150 active:scale-95",
-                filter === f.key
-                  ? "bg-foreground text-background"
-                  : "text-muted hover:text-foreground hover:bg-surface-tertiary/50",
-      )}
-            >
-              <span>{f.label}</span>
-              {counts && (
-                <span className={cx(
-                  "rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums",
-                  filter === f.key ? "bg-black/10 text-background" : "bg-surface-secondary text-muted",
-                )}>
-                  {f.key === "attention" ? counts.attention : f.key === "matched" ? counts.matched : counts.all}
-                </span>
-      )}
-            </Button>
-          ))}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="inline-flex w-fit items-center gap-1 rounded-full bg-surface p-1" role="group" aria-label="Match filter">
+          {REVIEW_FILTERS.map((f) => {
+            const selected = filter === f.key;
+            const count = counts ? (f.key === "attention" ? counts.attention : f.key === "matched" ? counts.matched : counts.all) : null;
+            return (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setFilter(f.key)}
+                aria-pressed={selected}
+                className={cx(
+                  "inline-flex h-8 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold outline-offset-2 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-focus",
+                  selected ? "bg-foreground text-background" : "text-muted hover:text-foreground",
+                )}
+              >
+                {f.label}
+                {count != null && (
+                  <span className={cx("text-[12px] tabular-nums", selected ? "text-background/70" : "text-muted")}>{count}</span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <SearchField
           value={query}
           onChange={setQuery}
           aria-label="Search titles and file names"
-          className="w-full lg:w-80"
+          className="w-full md:w-80"
         >
           <SearchField.Group>
             <SearchField.SearchIcon />
@@ -283,62 +256,61 @@ export function MatchesPanel() {
       </div>
 
       {counts && filter === "all" && !debounced && counts.all > items.length && (
-        <p className="text-xs text-muted">
-          Showing the first {items.length} of {counts.all} titles. Use search to narrow the list.
-        </p>
+        <SettingsNote>Showing the first {items.length} of {counts.all}. Search to narrow the list.</SettingsNote>
       )}
 
       {isLoading && !data && <PageLoader />}
-      {isError && (
-        <p className={`text-sm ${ERROR_TEXT}`}>Could not load matches. Administrative tools work only on the machine running Flux.</p>
-      )}
-      {!isLoading && !isError && items.length === 0 && (
-        <p className="rounded-xl bg-surface px-4 py-3 text-sm text-muted">
-          {debounced
-            ? `No titles match “${debounced}”.`
-            : filter === "attention"
-              ? "Nothing needs attention. Every title is matched or clearly unmatched."
-              : "No titles in this filter."}
-        </p>
-      )}
-
-      <div className={cx("space-y-3 transition-opacity duration-150", isFetching && "opacity-70")}>
-        {items.map((entry) => (
-          <div key={entry.id} className="flex items-center gap-4 rounded-xl bg-surface px-4 py-3">
-            <div className="h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
-              {entry.poster ? (
-                <img src={entry.poster} alt="" className="h-full w-full object-cover" loading="lazy" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-muted">
-                  <Film size={16} aria-hidden />
-                </div>
-      )}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <p className="truncate font-display font-semibold">{entry.name}</p>
-                {entry.year && <span className="text-xs text-muted">{entry.year}</span>}
-                <MatchBadge status={entry.matchStatus} />
+      {isError && <SettingsNote tone="danger">Could not load matches. Administrative tools work only on the machine running Flux.</SettingsNote>}
+      {!isLoading && !isError && (
+        <SettingsCard className={cx("transition-opacity duration-150", isFetching && "opacity-70")}>
+          {items.map((entry) => (
+            <div key={entry.id} className="flex items-center gap-4 px-5 py-3">
+              <div className="h-[60px] w-10 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
+                {entry.poster ? (
+                  <img src={entry.poster} alt="" className="h-full w-full object-cover" loading="lazy" />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-muted">
+                    <Film size={16} aria-hidden />
+                  </div>
+                )}
               </div>
-              <p className="mt-0.5 truncate text-[13px] text-muted" title={entry.fileName ?? entry.reason ?? undefined}>
-                {entry.fileName ?? entry.reason ?? `${entry.matchStatus} match`}
-              </p>
-              {entry.matchStatus === "matched" && (
-                <p className="mt-1 text-[11px] text-muted">
-                  Currently matched{entry.matchedBy ? ` by ${entry.matchedBy}` : ""}
-                  {entry.score != null ? ` · ${Math.round(entry.score * 100)}% confidence` : ""}
-                  {entry.tmdbId ? ` · TMDB ${entry.tmdbId}` : ""}
-                </p>
-      )}
-            </div>
 
-            <Button variant="secondary" onPress={() => setOpen(entry)} className="shrink-0">
-              {entry.matchStatus === "matched" ? "Remap" : "Fix"}
-            </Button>
-          </div>
-        ))}
-      </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <p className="truncate text-[13px] font-semibold text-foreground">{entry.name}</p>
+                  {entry.year && <span className="text-[12px] text-muted">{entry.year}</span>}
+                  <MatchBadge status={entry.matchStatus} />
+                </div>
+                <p className="mt-0.5 truncate text-[12px] text-muted" title={entry.fileName ?? entry.reason ?? undefined}>
+                  {entry.fileName ?? entry.reason ?? `${entry.matchStatus} match`}
+                </p>
+                {entry.matchStatus === "matched" && (entry.matchedBy || entry.score != null || entry.tmdbId) && (
+                  <p className="mt-0.5 truncate text-[12px] text-muted">
+                    {[
+                      entry.matchedBy ? `Matched by ${entry.matchedBy}` : null,
+                      entry.score != null ? `${Math.round(entry.score * 100)}% confidence` : null,
+                      entry.tmdbId ? `TMDB ${entry.tmdbId}` : null,
+                    ].filter(Boolean).join(", ")}
+                  </p>
+                )}
+              </div>
+
+              <Button size="sm" variant="secondary" onPress={() => setOpen(entry)} className="shrink-0">
+                {entry.matchStatus === "matched" ? "Remap" : "Fix match"}
+              </Button>
+            </div>
+          ))}
+          {items.length === 0 && (
+            <SettingsEmpty>
+              {debounced
+                ? `No titles match “${debounced}”.`
+                : filter === "attention"
+                  ? "Nothing needs attention."
+                  : "No titles here yet."}
+            </SettingsEmpty>
+          )}
+        </SettingsCard>
+      )}
 
       <Modal isOpen={!!open} onOpenChange={(isOpen) => !isOpen && setOpen(null)}>
         <Modal.Backdrop>
@@ -366,7 +338,7 @@ function MatchBadge({ status }: { status: string }) {
       : "text-muted";
   const label = status === "matched" ? "Matched" : status === "review" ? "Needs review" : "Unmatched";
   return (
-    <span className={cx("text-[9.5px] font-semibold tracking-[0.01em]", style)}>
+    <span className={cx("text-[11px] font-medium", style)}>
       {label}
     </span>
   );
@@ -664,8 +636,39 @@ export function ServerPreferencesPanel({ section }: { section: ServerSection }) 
     : connectedKind === "remote"
       ? "remote"
       : "saved";
+  const metadataSelects = [
+    {
+      label: "Metadata language",
+      value: s.metadataLanguage,
+      options: [
+        { value: "en-US", label: "English (US)" },
+        { value: "en-GB", label: "English (UK)" },
+        { value: "hi-IN", label: "Hindi (India)" },
+        { value: "ja-JP", label: "Japanese" },
+        { value: "ko-KR", label: "Korean" },
+        { value: "fr-FR", label: "French" },
+        { value: "es-ES", label: "Spanish" },
+      ],
+      update: (value: string) => save.mutate({ metadataLanguage: value }),
+    },
+    {
+      label: "Region",
+      value: s.metadataRegion,
+      options: [
+        { value: "US", label: "United States" },
+        { value: "IN", label: "India" },
+        { value: "GB", label: "United Kingdom" },
+        { value: "CA", label: "Canada" },
+        { value: "AU", label: "Australia" },
+        { value: "JP", label: "Japan" },
+      ],
+      update: (value: string) => save.mutate({ metadataRegion: value }),
+    },
+  ];
+  const playbackIssues = playbackDiagnostics.data?.events.filter((event) => event.kind !== "startup") ?? [];
+
   return (
-    <div className="space-y-12">
+    <SettingsPage>
       {section === "general" && (
         <>
           <SystemUsage />
@@ -674,79 +677,160 @@ export function ServerPreferencesPanel({ section }: { section: ServerSection }) 
           <ServerUpdates version={status.data?.version} />
         </>
       )}
-      {section === "metadata" && (
-        <div className="space-y-12">
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-          <div>
-            <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
-              <Film size={17} className="text-muted" />
-              TMDB Metadata
-            </h2>
-            <p className="mt-1 text-xs text-muted">
-              Matches files to TMDB. Titles, metadata, and watch progress stay in Flux’s local database; images are cached locally after their first download.
-            </p>
-          </div>
-          <div className="shrink-0 self-start sm:self-auto">
-            {s.hasTmdbToken ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 border border-success/25 px-2.5 py-1 text-xs font-semibold text-success-soft-foreground">
-                <Check size={13} />
-                Connected ({s.tokenSource})
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/10 border border-warning/25 px-2.5 py-1 text-xs font-semibold text-warning-soft-foreground">
-                Token Required
-              </span>
-            )}
-          </div>
-        </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          {([
-            {
-              label: "Metadata language",
-              value: s.metadataLanguage,
-              options: [
-                { value: "en-US", label: "English (US)" },
-                { value: "en-GB", label: "English (UK)" },
-                { value: "hi-IN", label: "Hindi (India)" },
-                { value: "ja-JP", label: "Japanese" },
-                { value: "ko-KR", label: "Korean" },
-                { value: "fr-FR", label: "French" },
-                { value: "es-ES", label: "Spanish" },
-              ],
-              update: (value: string) => save.mutate({ metadataLanguage: value }),
-            },
-            {
-              label: "Region",
-              value: s.metadataRegion,
-              options: [
-                { value: "US", label: "United States" },
-                { value: "IN", label: "India" },
-                { value: "GB", label: "United Kingdom" },
-                { value: "CA", label: "Canada" },
-                { value: "AU", label: "Australia" },
-                { value: "JP", label: "Japan" },
-              ],
-              update: (value: string) => save.mutate({ metadataRegion: value }),
-            },
-          ] as const).map((setting) => {
-            const options = setting.options.some((option) => option.value === setting.value)
-              ? setting.options
-              : [{ value: setting.value, label: setting.value }, ...setting.options];
-            return (
-              <div key={setting.label} className="min-w-0 space-y-1.5">
-                <span className="block text-xs font-semibold text-muted">{setting.label}</span>
-                <Select
-                  aria-label={setting.label}
-                  selectedKey={setting.value}
-                  isOpen={openMetadataSelect === setting.label}
-                  onOpenChange={(open) => setOpenMetadataSelect(open ? setting.label : null)}
-                  onSelectionChange={(key) => {
-                    setOpenMetadataSelect(null);
-                    setting.update(String(key));
+      {section === "metadata" && (
+        <>
+          <SettingsPair>
+            <SettingsSection
+              title="TMDB"
+              description="Matches your files to titles, artwork, and cast."
+              action={
+                s.hasTmdbToken ? (
+                  <SettingsTag tone="success">
+                    <Check size={13} /> Connected ({s.tokenSource})
+                  </SettingsTag>
+                ) : (
+                  <SettingsTag tone="warning">Token required</SettingsTag>
+                )
+              }
+            >
+              <SettingsCard>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setTesting(true);
+                    try {
+                      if (token.trim()) {
+                        await api.updateSettings({ tmdbToken: token.trim() });
+                        setToken("");
+                        void queryClient.invalidateQueries({ queryKey: ["settings"] });
+                      }
+                      const r = await api.testTmdb();
+                      setTest(r);
+                    } finally {
+                      setTesting(false);
+                    }
                   }}
-                  className="w-full min-w-0"
+                  className="px-5 py-4"
+                >
+                  <p className="text-[13px] font-medium text-foreground">Read access token</p>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <PasswordInput
+                      value={token}
+                      onChange={(e) => setToken(e.target.value)}
+                      placeholder={s.hasTmdbToken ? "Replace TMDB token…" : "Paste TMDB read access token…"}
+                      aria-label="TMDB read access token"
+                      fullWidth
+                      wrapperClassName="min-w-0 flex-1"
+                    />
+                    <Button type="submit" size="sm" variant="secondary" isDisabled={testing} className="sm:self-center">
+                      {testing && <RotateCw size={14} className="animate-spin" />}
+                      {testing ? "Testing…" : token.trim() ? "Save and test" : "Test connection"}
+                    </Button>
+                  </div>
+                  {test && (
+                    <SettingsNote tone={test.ok ? "success" : "danger"} className="mt-2">
+                      {test.message}
+                    </SettingsNote>
+                  )}
+                </form>
+                {metadataSelects.map((setting) => {
+                  const options = setting.options.some((option) => option.value === setting.value)
+                    ? setting.options
+                    : [{ value: setting.value, label: setting.value }, ...setting.options];
+                  return (
+                    <SettingsRow key={setting.label} label={setting.label} wide>
+                      <Select
+                        aria-label={setting.label}
+                        selectedKey={setting.value}
+                        isOpen={openMetadataSelect === setting.label}
+                        onOpenChange={(open) => setOpenMetadataSelect(open ? setting.label : null)}
+                        onSelectionChange={(key) => {
+                          setOpenMetadataSelect(null);
+                          setting.update(String(key));
+                        }}
+                        className="w-full"
+                      >
+                        <Select.Trigger>
+                          <Select.Value />
+                          <Select.Indicator />
+                        </Select.Trigger>
+                        <Select.Popover>
+                          <ListBox>
+                            {options.map((option) => (
+                              <ListBox.Item key={option.value} id={option.value} textValue={option.label}>
+                                {option.label}
+                                <ListBox.ItemIndicator />
+                              </ListBox.Item>
+                            ))}
+                          </ListBox>
+                        </Select.Popover>
+                      </Select>
+                    </SettingsRow>
+                  );
+                })}
+              </SettingsCard>
+            </SettingsSection>
+
+            <SettingsSection title="Upkeep">
+              <SettingsCard>
+                <SettingsRow
+                  label="Clear TMDB cache"
+                  description={cacheMessage ?? "Fetches fresh data next time. Your library and artwork stay."}
+                >
+                  <Button size="sm" variant="secondary" onPress={() => clearCache.mutate()} isDisabled={clearCache.isPending}>
+                    {clearCache.isPending && <RotateCw size={14} className="animate-spin" />}
+                    {clearCache.isPending ? "Clearing…" : "Clear cache"}
+                  </Button>
+                </SettingsRow>
+                <SettingsRow
+                  label="Backfill age ratings"
+                  description={certMessage ?? "Parental controls need ratings for titles matched before they were stored."}
+                >
+                  <Button size="sm" variant="secondary" onPress={() => backfillCerts.mutate()} isDisabled={backfillCerts.isPending}>
+                    {backfillCerts.isPending && <RotateCw size={14} className="animate-spin" />}
+                    {backfillCerts.isPending ? "Checking…" : "Backfill"}
+                  </Button>
+                </SettingsRow>
+              </SettingsCard>
+            </SettingsSection>
+          </SettingsPair>
+
+          <SettingsSection title="Skip intros and credits" description="Markers come from IntroDB, matched by IMDb ID and episode number.">
+            <SettingsCard>
+              <SettingsRow label="Use community skip markers">
+                <SettingsSwitch
+                  label="Use community skip markers"
+                  isSelected={s.skipSegmentsEnabled}
+                  onChange={(isSelected) => save.mutate({ skipSegmentsEnabled: isSelected })}
+                />
+              </SettingsRow>
+              <SettingsRow label="Refresh markers" description={skipMessage ?? "Markers also refresh when an episode plays."}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  isDisabled={!s.skipSegmentsEnabled || refreshSkipMarkers.isPending}
+                  onPress={() => refreshSkipMarkers.mutate()}
+                >
+                  {refreshSkipMarkers.isPending && <RotateCw size={14} className="animate-spin" />}
+                  {refreshSkipMarkers.isPending ? "Refreshing…" : "Refresh now"}
+                </Button>
+              </SettingsRow>
+            </SettingsCard>
+          </SettingsSection>
+        </>
+      )}
+
+      {!s.localOnly && section === "network" && (
+        <>
+          <SettingsSection title="Local network" description={`Flux serves on port ${status.data?.port ?? s.port}.`}>
+            <SettingsCard>
+              <SettingsRow label="Who can connect" description="Restart Flux after changing this." wide>
+                <Select
+                  aria-label="Who can connect"
+                  selectedKey={s.bindAddress}
+                  onSelectionChange={(key) => save.mutate({ bindAddress: String(key) })}
+                  className="w-full"
                 >
                   <Select.Trigger>
                     <Select.Value />
@@ -754,427 +838,183 @@ export function ServerPreferencesPanel({ section }: { section: ServerSection }) 
                   </Select.Trigger>
                   <Select.Popover>
                     <ListBox>
-                      {options.map((option) => (
-                        <ListBox.Item
-                          key={option.value}
-                          id={option.value}
-                          textValue={option.label}
-                        >
-                          {option.label}
+                      {[
+                        { value: "127.0.0.1", label: "This computer only" },
+                        { value: "0.0.0.0", label: "Devices on my network" },
+                      ].map((opt) => (
+                        <ListBox.Item key={opt.value} id={opt.value} textValue={opt.label}>
+                          {opt.label}
                           <ListBox.ItemIndicator />
                         </ListBox.Item>
                       ))}
                     </ListBox>
                   </Select.Popover>
                 </Select>
-              </div>
-            );
-          })}
-        </div>
+              </SettingsRow>
+              {status.data?.restartRequired ? (
+                <SettingsRow
+                  label={<span className="text-warning-soft-foreground">Restart required</span>}
+                  description={
+                    <>
+                      Still listening on <span className="font-mono">{status.data.bind}:{status.data.port}</span>.
+                    </>
+                  }
+                />
+              ) : status.data?.bind === "0.0.0.0" ? (
+                status.data.lanUrls?.length ? (
+                  status.data.lanUrls.map((url) => (
+                    <SettingsRow key={url} label={<span className="font-mono">{url}</span>} description="Enter this address on another device.">
+                      <Button size="sm" variant="secondary" onPress={() => copyLanUrl(url)}>
+                        {copiedUrl === url ? <Check size={14} /> : <Copy size={14} />}
+                        {copiedUrl === url ? "Copied" : "Copy"}
+                      </Button>
+                    </SettingsRow>
+                  ))
+                ) : (
+                  <SettingsRow label="No network address found" description="Connect this computer to Wi-Fi or Ethernet, then refresh." />
+                )
+              ) : null}
+              <SettingsRow label="Log level" wide>
+                <Select
+                  aria-label="Log level"
+                  selectedKey={data.logLevel}
+                  onSelectionChange={(key) => save.mutate({ logLevel: String(key) })}
+                  className="w-full"
+                >
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {[
+                        { value: "debug", label: "Debug" },
+                        { value: "info", label: "Info" },
+                        { value: "warn", label: "Warnings" },
+                        { value: "error", label: "Errors only" },
+                      ].map((opt) => (
+                        <ListBox.Item key={opt.value} id={opt.value} textValue={opt.label}>
+                          {opt.label}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              </SettingsRow>
+            </SettingsCard>
+          </SettingsSection>
 
-        <p className="text-xs leading-relaxed text-muted">
-          Flux downloads the original artwork from TMDB and keeps it on this machine, then renders the exact size each screen needs. A small preview appears first while the full-resolution image loads, so posters and backdrops stay sharp on large and high-DPI displays without a blank card.
-        </p>
-
-        <div className="flex flex-col gap-2 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-xl text-xs leading-relaxed text-muted">
-            Clear TMDB responses if you need fresh data. This keeps your library and downloaded artwork.
-          </p>
-          <Button
-            variant="secondary"
-            onPress={() => clearCache.mutate()}
-            isDisabled={clearCache.isPending}
-            className="h-9 shrink-0 px-3 text-xs font-semibold"
-          >
-            {clearCache.isPending && <RotateCw size={13} className="animate-spin" />}
-            {clearCache.isPending ? "Clearing…" : "Clear TMDB cache"}
-          </Button>
-        </div>
-        {cacheMessage && <p className="text-xs font-medium text-muted">{cacheMessage}</p>}
-
-        <div className="flex flex-col gap-2 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-xl text-xs leading-relaxed text-muted">
-            Age ratings power parental controls. Backfill titles that were matched before regional
-            certifications were stored.
-          </p>
-          <Button
-            variant="secondary"
-            onPress={() => backfillCerts.mutate()}
-            isDisabled={backfillCerts.isPending}
-            className="h-9 shrink-0 px-3 text-xs font-semibold"
-          >
-            {backfillCerts.isPending && <RotateCw size={13} className="animate-spin" />}
-            {backfillCerts.isPending ? "Checking…" : "Backfill age ratings"}
-          </Button>
-        </div>
-        {certMessage && <p className="text-xs font-medium text-muted">{certMessage}</p>}
-
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setTesting(true);
-            try {
-              if (token.trim()) {
-                await api.updateSettings({ tmdbToken: token.trim() });
-                setToken("");
-                void queryClient.invalidateQueries({ queryKey: ["settings"] });
-              }
-              const r = await api.testTmdb();
-              setTest(r);
-            } finally {
-              setTesting(false);
-            }
-          }}
-          className="flex flex-col sm:flex-row gap-2 pt-1"
-        >
-          <PasswordInput
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder={s.hasTmdbToken ? "Replace TMDB token…" : "Paste TMDB Read-Access Token…"}
-            fullWidth
-            wrapperClassName="min-w-0 flex-1"
-          />
-          <Button
-            variant="secondary"
-            isDisabled={testing}
-            className="h-10 px-4 text-xs font-semibold shrink-0"
-          >
-            {testing ? <RotateCw size={14} className="animate-spin" /> : null}
-            {testing ? "Testing…" : "Save & Test"}
-          </Button>
-        </form>
-
-        {test && (
-          <div
-            className={cx(
-              "flex items-center gap-2 rounded-xl border p-3 text-xs font-medium",
-              test.ok
-                ? "border-success/30 bg-success/10 text-success-soft-foreground"
-                : "border-danger/30 bg-danger/10 text-danger-soft-foreground",
-            )}
-          >
-            {test.ok ? <CheckCircle2 size={15} className="shrink-0 text-success-soft-foreground" /> : null}
-            <span>{test.message}</span>
-          </div>
-        )}
-      </div>
-
-      <div className="space-y-3">
-        <div>
-          <h2 className="font-display text-base font-bold text-foreground">Intro, recap &amp; credits</h2>
-          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
-            Look up episode markers from IntroDB while playing. Flux uses the show’s IMDb ID and episode numbers; when a marker is available, the player offers a skip button. Lookup is off until enabled.
-          </p>
-        </div>
-        <Switch
-          isSelected={s.skipSegmentsEnabled}
-          onChange={(isSelected) => save.mutate({ skipSegmentsEnabled: isSelected })}
-          className="w-full"
-        >
-          <Switch.Content className="flex w-full items-center justify-between gap-4">
-            <span>Enable community skip markers (IntroDB)</span>
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-          </Switch.Content>
-        </Switch>
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          {skipMessage && <p className="text-xs font-medium text-muted">{skipMessage}</p>}
-          <Button
-            variant="secondary"
-            isDisabled={!s.skipSegmentsEnabled || refreshSkipMarkers.isPending}
-            onPress={() => refreshSkipMarkers.mutate()}
-          >
-            {refreshSkipMarkers.isPending && <RotateCw size={13} className="animate-spin" />}
-            {refreshSkipMarkers.isPending ? "Refreshing…" : "Refresh markers now"}
-          </Button>
-        </div>
-        <p className="text-[11px] text-muted">
-          Markers are cached in the library database during scans and refreshed when you play an
-          episode whose data is missing or stale. Playback continues normally if the title has no
-          marker, TMDB cannot resolve its IMDb ID, or the service is unavailable.
-        </p>
-      </div>
-
-        </div>
-            )}
-
-      {!s.localOnly && section === "network" && (
-        <div className="space-y-12">
-      <div className="space-y-4">
-        <div>
-          <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
-            <Server size={17} className="text-muted" />
-            Network & Access
-          </h2>
-          <p className="mt-1 text-xs text-muted">
-            Configure how Flux is accessed on your local network.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-xl bg-surface-secondary/60 p-3.5 space-y-1.5">
-            <span className="text-xs font-semibold text-muted tracking-[0.01em] block">
-              LAN Access (Bind Address)
-            </span>
-            <p className="text-xs text-muted">Control whether phones, tablets and TVs on Wi-Fi can connect.</p>
-            <div className="pt-1">
-              <Select
-                aria-label="LAN access bind address"
-                selectedKey={s.bindAddress}
-                onSelectionChange={(key) => save.mutate({ bindAddress: String(key) })}
-                className="w-full"
+          <SettingsSection title="This client">
+            <SettingsCard>
+              <SettingsRow
+                label={connectedServer}
+                description={`Connected via ${connectionLabel}. ${hasServerOverride() ? "Saved on this device." : "Follows the address this page was opened from."}`}
               >
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {[
-                      { value: "127.0.0.1", label: "127.0.0.1 (Local loopback only)" },
-                      { value: "0.0.0.0", label: "0.0.0.0 (Allow LAN devices on Wi-Fi)" },
-                    ].map((opt) => (
-                      <ListBox.Item key={opt.value} id={opt.value} textValue={opt.label}>
-                        {opt.label}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-            </div>
-          </div>
+                <Link to="/connect" className={buttonVariants({ size: "sm", variant: "secondary" })}>
+                  Change server
+                </Link>
+              </SettingsRow>
+            </SettingsCard>
+          </SettingsSection>
 
-          <div className="rounded-xl bg-surface-secondary/60 p-3.5 space-y-1.5">
-            <span className="text-xs font-semibold text-muted tracking-[0.01em] block">
-              Logging Verbosity
-            </span>
-            <p className="text-xs text-muted">Server port is {status.data?.port ?? s.port}. Adjust detail level for server logs.</p>
-            <div className="pt-1">
-              <Select
-                aria-label="Logging verbosity"
-                selectedKey={data.logLevel}
-                onSelectionChange={(key) => save.mutate({ logLevel: String(key) })}
-                className="w-full"
-              >
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {["debug", "info", "warn", "error"].map((l) => (
-                      <ListBox.Item
-                        key={l}
-                        id={l}
-                        textValue={`Level: ${l.toUpperCase()}`}
-                      >
-                        {`Level: ${l.toUpperCase()}`}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-            </div>
-          </div>
-        </div>
-
-        {/* Live binding: LAN addresses plus a restart hint when settings and
-            the running listener disagree. */}
-        {status.data?.restartRequired ? (
-          <p className="rounded-xl bg-warning/10 p-3 text-xs font-medium text-warning-soft-foreground">
-            Restart Flux to apply the new bind address. It is still listening on{" "}
-            <span className="font-mono">{status.data.bind}:{status.data.port}</span>.
-          </p>
-        ) : status.data?.bind === "0.0.0.0" ? (
-          status.data.lanUrls?.length ? (
-            <div className="rounded-xl bg-surface-secondary/60 p-3.5 space-y-2">
-              <span className="block text-xs font-semibold text-muted tracking-[0.01em]">
-                Remote server address for this network
-              </span>
-              <ul className="space-y-1.5">
-                {status.data.lanUrls.map((url) => (
-                  <li key={url} className="flex items-center justify-between gap-2">
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-mono text-xs text-muted hover:underline break-all"
-                    >
-                      {url}
-                    </a>
-                    <Button
-                      type="button"
-                      onPress={() => copyLanUrl(url)}
-                      className="inline-flex h-auto shrink-0 items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-[background-color,color,transform] duration-150 hover:bg-surface-tertiary active:scale-95 md:h-auto [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3.5"
-                    >
-                      {copiedUrl === url ? <Check size={13} className="text-success-soft-foreground" /> : <Copy size={13} />}
-                      <span>{copiedUrl === url ? "Copied" : "Copy"}</span>
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-xs text-muted">
-                Enter one of these URLs as the server address on another device connected to the same network. Admin actions stay limited to this Mac.
-              </p>
-            </div>
-          ) : (
-            <p className="text-xs text-muted">
-              No Wi-Fi or Ethernet address detected. Connect this Mac to your network, then refresh.
-            </p>
-          )
-        ) : (
-          <p className="text-xs text-muted">
-            Bound to this Mac only. Choose <span className="font-mono">0.0.0.0</span> above and restart
-            Flux to let phones and TVs connect.
-          </p>
-        )}
-
-        <div className="rounded-xl bg-surface-secondary/60 p-3.5 space-y-2">
-          <div>
-            <span className="block text-xs font-semibold text-muted tracking-[0.01em]">
-              Recent playback issues
-            </span>
-            <p className="mt-1 text-xs text-muted">
-              Server v{status.data?.version ?? "—"} · client {window.location.origin} · API {getApiBase()}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              Each device opts in from its Playback settings. The server keeps the latest 100 events in memory.
-            </p>
-          </div>
-          {playbackDiagnostics.data?.events.filter((event) => event.kind !== "startup").length ? (
-            <ul className="space-y-1.5">
-              {playbackDiagnostics.data.events
-                .filter((event) => event.kind !== "startup")
-                .slice(0, 5)
-                .map((event, index) => (
-                  <li key={`${event.at}-${index}`} className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+          <SettingsSection
+            title="Playback issues"
+            description="Devices that share diagnostics report here. The latest 100 stay in memory."
+          >
+            <SettingsCard>
+              {playbackIssues.slice(0, 5).map((event, index) => (
+                <SettingsItem
+                  key={`${event.at}-${index}`}
+                  title={
                     <span className={event.kind === "error" ? "text-danger-soft-foreground" : "text-warning-soft-foreground"}>
                       {event.kind === "error" ? `Playback error ${event.mediaErrorCode ?? ""}` : `Rebuffer ${event.durationMs ?? 0} ms`}
                     </span>
-                    <span>{event.path ?? "unknown path"}</span>
-                    <time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time>
-                  </li>
-                ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-muted">No recent playback errors or rebuffer events recorded.</p>
-          )}
-        </div>
-      </div>
-
-
-      <div className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
-              <Server size={17} className="text-muted" />
-              Server connection
-            </h2>
-            <p className="mt-1 text-xs text-muted">
-              This client is connected to{" "}
-              <span className="font-medium text-foreground">{connectedServer}</span>{" "}
-              via {connectionLabel}.
-              {hasServerOverride()
-                ? " The address is saved on this device."
-                : " It follows the address this page was opened from."}
-            </p>
-          </div>
-          <Link
-            to="/connect"
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-full bg-surface-secondary px-3 text-xs font-semibold text-foreground transition-[background-color,border-color,color,transform] duration-150 ease-out hover:bg-surface-tertiary active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
-          >
-            Change server…
-          </Link>
-        </div>
-        <p className="text-xs leading-relaxed text-muted">
-          Use this when Flux is hosted on the web and should connect to a
-          different Mac or home server. Playback, images and metadata all follow
-          the selected address.
-        </p>
-      </div>
-
-        </div>
+                  }
+                  meta={event.path ?? "Unknown path"}
+                  actions={
+                    <time dateTime={event.at} className="text-[12px] text-muted">
+                      {new Date(event.at).toLocaleString()}
+                    </time>
+                  }
+                />
+              ))}
+              {playbackIssues.length === 0 && <SettingsEmpty>No playback errors or stalls recorded.</SettingsEmpty>}
+              <p className="px-5 py-3 text-[12px] text-muted">
+                Server v{status.data?.version ?? "—"}, client {window.location.origin}, API {getApiBase()}
+              </p>
+            </SettingsCard>
+          </SettingsSection>
+        </>
       )}
 
-      {section === "offline" && (
-        <div className="space-y-12">
-          <OfflineLibrarySettings />
-        </div>
-            )}
+      {section === "offline" && <OfflineLibrarySettings />}
 
       {section === "maintenance" && (
-        <div className="space-y-12">
-      {!s.directPlayOnly && (
-        <section className="space-y-4">
-          <h2 className="font-display text-base font-bold text-foreground">Playback cache</h2>
-          <OptimizerSettings />
-        </section>
+        <>
+          {!s.directPlayOnly && <OptimizerSettings />}
+          <TitleRemovalSettings />
+          <SettingsSection title="Reset">
+            <SettingsCard>
+              <SettingsRow
+                label="Reset local data"
+                description="Clears the catalog, watch progress, history, and caches. Libraries, folders, media files, and preferences stay."
+              >
+                <Button size="sm" variant="danger-soft" onPress={() => { setResetPhrase(""); setResetOpen(true); }}>
+                  <Trash2 size={14} /> Reset…
+                </Button>
+              </SettingsRow>
+            </SettingsCard>
+            {resetMessage && <SettingsNote>{resetMessage}</SettingsNote>}
+            {resetLocalData.isError && <SettingsNote tone="danger">{resetLocalData.error.message}</SettingsNote>}
+            <Modal
+              isOpen={resetOpen}
+              onOpenChange={(isOpen) => {
+                setResetOpen(isOpen);
+                if (!isOpen) setResetPhrase("");
+              }}
+            >
+              <Modal.Backdrop>
+                <Modal.Container>
+                  <Modal.Dialog>
+                    <Modal.Header>
+                      <Modal.Heading>Reset local Flux data?</Modal.Heading>
+                    </Modal.Header>
+                    <Modal.Body>
+                      <p className="text-sm leading-relaxed text-muted">
+                        This permanently removes your catalog and watch progress, scan history, and cached images and playback files. Your configured libraries and folder paths, original media files, and Flux preferences will remain untouched. Rescan your libraries to rebuild the catalog.
+                      </p>
+                      <label className="mt-5 block space-y-1.5">
+                        <span className="text-xs font-semibold text-muted">Type RESET to continue</span>
+                        <Input
+                          autoFocus
+                          value={resetPhrase}
+                          onChange={(event) => setResetPhrase(event.target.value)}
+                          fullWidth
+                        />
+                      </label>
+                    </Modal.Body>
+                    <Modal.Footer className="flex justify-end gap-2">
+                      <Button variant="secondary" onPress={() => setResetOpen(false)}>Cancel</Button>
+                      <Button
+                        variant="danger"
+                        isDisabled={resetPhrase !== "RESET" || resetLocalData.isPending}
+                        onPress={() => resetLocalData.mutate()}
+                      >
+                        {resetLocalData.isPending ? <RotateCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                        {resetLocalData.isPending ? "Resetting…" : "Reset data"}
+                      </Button>
+                    </Modal.Footer>
+                  </Modal.Dialog>
+                </Modal.Container>
+              </Modal.Backdrop>
+            </Modal>
+          </SettingsSection>
+          <Crashes />
+          <DiagnosticsLogs />
+        </>
       )}
-      <section>
-        <h2 className="font-display text-base font-bold text-foreground">Reset local Flux data</h2>
-        <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
-          Clears the local catalog, watch progress, match history, scan history, TMDB cache, and downloaded artwork and playback caches. Your configured libraries and folders, video files, and Flux preferences are kept. Rescan to rebuild the catalog.
-        </p>
-        <div className="mt-4 flex flex-col items-start gap-2">
-          <Button variant="danger" onPress={() => { setResetPhrase(""); setResetOpen(true); }}>
-            <Trash2 size={14} /> Reset local data…
-          </Button>
-          {resetMessage && <p className="text-xs font-medium text-muted">{resetMessage}</p>}
-          {resetLocalData.isError && <p role="alert" className="text-xs text-danger-soft-foreground">{resetLocalData.error.message}</p>}
-        </div>
-        <Modal
-          isOpen={resetOpen}
-          onOpenChange={(isOpen) => {
-            setResetOpen(isOpen);
-            if (!isOpen) setResetPhrase("");
-          }}
-        >
-          <Modal.Backdrop>
-            <Modal.Container>
-              <Modal.Dialog>
-                <Modal.Header>
-                  <Modal.Heading>Reset local Flux data?</Modal.Heading>
-                </Modal.Header>
-                <Modal.Body>
-                  <p className="text-sm leading-relaxed text-muted">
-                    This permanently removes your catalog and watch progress, scan history, and cached images and playback files. Your configured libraries and folder paths, original media files, and Flux preferences will remain untouched. Rescan your libraries to rebuild the catalog.
-                  </p>
-                  <label className="mt-5 block space-y-1.5">
-                    <span className="text-xs font-semibold text-muted">Type RESET to continue</span>
-                    <Input
-                      autoFocus
-                      value={resetPhrase}
-                      onChange={(event) => setResetPhrase(event.target.value)}
-                      fullWidth
-                    />
-                  </label>
-                </Modal.Body>
-                <Modal.Footer className="flex justify-end gap-2">
-                  <Button variant="secondary" onPress={() => setResetOpen(false)}>Cancel</Button>
-                  <Button
-                    variant="danger"
-                    isDisabled={resetPhrase !== "RESET" || resetLocalData.isPending}
-                    onPress={() => resetLocalData.mutate()}
-                  >
-                    {resetLocalData.isPending ? <RotateCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                    {resetLocalData.isPending ? "Resetting…" : "Reset data"}
-                  </Button>
-                </Modal.Footer>
-              </Modal.Dialog>
-            </Modal.Container>
-          </Modal.Backdrop>
-        </Modal>
-      </section>
-
-      <Crashes />
-
-      <DiagnosticsLogs />
-        </div>
-            )}
-    </div>
+    </SettingsPage>
   );
 }
 
@@ -1221,27 +1061,24 @@ function NumberSetting({
   };
 
   return (
-    <label className="block rounded-xl bg-surface-secondary/60 p-3.5 space-y-1.5">
-      <span className="block text-xs font-semibold text-muted">{label}</span>
-      <span className="block text-xs leading-relaxed text-muted">{hint}</span>
-      <span className="flex items-center gap-2 pt-1">
-        <Input
-          type="number"
-          min={min}
-          max={max}
-          step={1}
-          inputMode="numeric"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
-          className="w-24"
-        />
-        {suffix && <span className="text-xs text-muted">{suffix}</span>}
-      </span>
-    </label>
+    <SettingsRow label={label} description={hint}>
+      <Input
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        inputMode="numeric"
+        aria-label={label}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
+        className="w-24"
+      />
+      {suffix && <span className="text-[12px] text-muted">{suffix}</span>}
+    </SettingsRow>
   );
 }
 
@@ -1310,93 +1147,82 @@ function OfflineLibrarySettings() {
   const budgetMb = measured ? Math.round(measured.budgetBytes / (1024 * 1024)) : s.prefetchMaxCacheMb;
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
-          <Download size={17} className="text-muted" />
-          Offline library
-        </h2>
-        <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
-          Saves the catalog, title pages, cast pages, and the images they use on this device. With the
-          internet down but your Flux server reachable, every screen still renders and local files still
-          play. The sync is a normal client read: it never prepares, converts, or scans anything.
-        </p>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <NumberSetting
-          label="Concurrent image downloads"
-          hint="Maximum cache requests in flight (1–10)."
-          value={s.prefetchMaxConcurrent}
-          min={1}
-          max={10}
-          onCommit={(value) => save.mutate({ prefetchMaxConcurrent: value })}
-        />
-        <NumberSetting
-          label="Image cache budget"
-          hint="Estimated ceiling for this device’s offline images (10–500 MB)."
-          value={s.prefetchMaxCacheMb}
-          min={10}
-          max={500}
-          suffix="MB"
-          onCommit={(value) => save.mutate({ prefetchMaxCacheMb: value })}
-        />
-      </div>
-
-      {save.isError && <p role="alert" className="text-xs text-danger-soft-foreground">{save.error.message}</p>}
-
-      <div className="pt-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-foreground">This device’s copy</h3>
-            <p className="text-xs text-muted">
-              {measured && !measured.supported
-                ? "This browser cannot use managed offline storage, so the library stays online-only here."
-                : measured
-                  ? `${measured.count} image${measured.count === 1 ? "" : "s"} · ~${formatMegabytes(measured.bytes)} MB of ${budgetMb} MB estimate`
-                  : "Reading cache usage…"}
-            </p>
-            <p className="text-xs text-muted">
-              {lastSyncedAt
-                ? `Last synced ${new Date(lastSyncedAt).toLocaleString()}.`
-                : "Not synced yet. It runs automatically on first load and after each scan."}
-            </p>
-            <p className="text-[11px] leading-relaxed text-muted">
-              Browser storage can evict entries at any time, so this is an estimate, not disk usage.
-              Clearing removes only this device’s copies; server artwork and library files stay.
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
+    <>
+      <SettingsSection
+        title="This device"
+        description="Keeps the catalog and its images on this device, so Flux still works when the internet is down but your server is reachable."
+      >
+        <SettingsCard>
+          <SettingsRow
+            label="Offline copy"
+            description={
+              <>
+                {measured && !measured.supported
+                  ? "This browser cannot store an offline copy."
+                  : measured
+                    ? `${measured.count} image${measured.count === 1 ? "" : "s"}, about ${formatMegabytes(measured.bytes)} of ${budgetMb} MB`
+                    : "Reading cache usage…"}
+                <br />
+                {lastSyncedAt
+                  ? `Last synced ${new Date(lastSyncedAt).toLocaleString()}`
+                  : "Not synced yet. It syncs on first load and after each scan."}
+              </>
+            }
+          >
             <Button
+              size="sm"
+              variant="primary"
               onPress={() => {
                 setMessage(null);
                 sync.mutate();
               }}
               isDisabled={sync.isPending}
-              className="h-9 px-3 text-xs font-semibold"
             >
-              {sync.isPending && <RotateCw size={13} className="animate-spin" />}
-              {sync.isPending ? "Syncing…" : "Refresh offline library"}
+              {sync.isPending && <RotateCw size={14} className="animate-spin" />}
+              {sync.isPending ? "Syncing…" : "Sync now"}
             </Button>
             <Button
+              size="sm"
               variant="secondary"
               onPress={() => {
                 setMessage(null);
                 clear.mutate();
               }}
               isDisabled={clear.isPending}
-              className="h-9 px-3 text-xs font-semibold"
             >
-              {clear.isPending && <RotateCw size={13} className="animate-spin" />}
-              {clear.isPending ? "Clearing…" : "Clear cache"}
+              {clear.isPending && <RotateCw size={14} className="animate-spin" />}
+              {clear.isPending ? "Clearing…" : "Clear"}
             </Button>
-          </div>
-        </div>
-        {message && <p className="mt-2 text-xs font-medium text-muted">{message}</p>}
-        {sync.isError && <p role="alert" className="mt-2 text-xs text-danger-soft-foreground">{sync.error.message}</p>}
-        {clear.isError && <p role="alert" className="mt-2 text-xs text-danger-soft-foreground">{clear.error.message}</p>}
-      </div>
-    </div>
+          </SettingsRow>
+        </SettingsCard>
+        {message && <SettingsNote>{message}</SettingsNote>}
+        {sync.isError && <SettingsNote tone="danger">{sync.error.message}</SettingsNote>}
+        {clear.isError && <SettingsNote tone="danger">{clear.error.message}</SettingsNote>}
+      </SettingsSection>
+
+      <SettingsSection title="Limits" description="Browser storage is an estimate; the browser may evict images at any time.">
+        <SettingsCard>
+          <NumberSetting
+            label="Image cache budget"
+            hint="10 to 500 MB per device"
+            value={s.prefetchMaxCacheMb}
+            min={10}
+            max={500}
+            suffix="MB"
+            onCommit={(value) => save.mutate({ prefetchMaxCacheMb: value })}
+          />
+          <NumberSetting
+            label="Parallel image downloads"
+            hint="1 to 10"
+            value={s.prefetchMaxConcurrent}
+            min={1}
+            max={10}
+            onCommit={(value) => save.mutate({ prefetchMaxConcurrent: value })}
+          />
+        </SettingsCard>
+        {save.isError && <SettingsNote tone="danger">{save.error.message}</SettingsNote>}
+      </SettingsSection>
+    </>
   );
 }
 
@@ -1408,7 +1234,6 @@ function OptimizerSettings() {
   const queryClient = useQueryClient();
   const [cap, setCap] = useState("");
   const cacheLimit = settingsData?.settings.optimizeMaxCacheGb;
-  const moveToTrash = settingsData?.settings.moveOriginalsToTrash ?? true;
 
   useEffect(() => {
     if (cacheLimit != null) setCap(String(cacheLimit));
@@ -1434,101 +1259,95 @@ function OptimizerSettings() {
   const resume = useMutation({ mutationFn: api.resumeOptimization, onSuccess: refresh });
   const limit = Number(cap);
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <Switch
-          aria-label="Prepare before playing"
-          isSelected={settingsData?.settings.prepareBeforePlaying ?? false}
-          isDisabled={!settingsData || save.isPending}
-          onChange={(prepareBeforePlaying) => save.mutate({ prepareBeforePlaying })}
-          className="w-full"
+    <SettingsSection title="Playback cache" description="Prepared copies of files that cannot play directly.">
+      <SettingsCard>
+        <SettingsRow label="Prepare before playing" description="Wait for a cached copy when browser playback requires conversion.">
+          <SettingsSwitch
+            label="Prepare before playing"
+            isSelected={settingsData?.settings.prepareBeforePlaying ?? false}
+            isDisabled={!settingsData || save.isPending}
+            onChange={(prepareBeforePlaying) => save.mutate({ prepareBeforePlaying })}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label="Cached copies"
+          description={
+            data
+              ? `${(data.cacheBytes / 1024 ** 3).toFixed(2)} GiB${data.running && data.current ? `, preparing ${Math.round(data.current.progress * 100)}%` : ""}`
+              : "…"
+          }
         >
-          <Switch.Content className="flex w-full items-start justify-between gap-4">
-            <span className="min-w-0">
-              <span className="block text-xs font-semibold text-foreground">Prepare before playing</span>
-              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-                Wait for a cached copy when browser playback requires conversion.
-              </span>
-            </span>
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-          </Switch.Content>
-        </Switch>
-        {data && (
-          <p className="text-sm text-muted">
-            {(data.cacheBytes / 1024 ** 3).toFixed(2)} GiB cached
-            {data.running && data.current ? ` · Preparing ${Math.round(data.current.progress * 100)}%` : null}
-          </p>
-        )}
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="space-y-1 text-xs text-muted">
-            <span>Cache target (GiB)</span>
-            <Input
-              type="number"
-              min={1}
-              value={cap}
-              onChange={(event) => setCap(event.target.value)}
-              className="w-28"
-            />
-          </label>
+          {data?.manuallyPaused && (
+            <Button size="sm" variant="secondary" onPress={() => resume.mutate()} isDisabled={resume.isPending}>
+              Resume preparation
+            </Button>
+          )}
           <Button
+            size="sm"
+            variant="danger-soft"
+            isDisabled={clear.isPending || data?.running}
+            onPress={() => {
+              if (confirm("Clear cached playback copies?")) clear.mutate();
+            }}
+          >
+            Clear cache
+          </Button>
+        </SettingsRow>
+        <SettingsRow label="Cache size limit">
+          <Input
+            type="number"
+            min={1}
+            aria-label="Cache size limit in GiB"
+            value={cap}
+            onChange={(event) => setCap(event.target.value)}
+            className="w-24"
+          />
+          <span className="text-[12px] text-muted">GiB</span>
+          <Button
+            size="sm"
             variant="secondary"
             isDisabled={!Number.isInteger(limit) || limit < 1 || limit === cacheLimit || save.isPending}
             onPress={() => save.mutate({ optimizeMaxCacheGb: limit })}
           >
             Save
           </Button>
-          {data?.manuallyPaused && (
-            <Button variant="secondary" onPress={() => resume.mutate()} isDisabled={resume.isPending}>
-              Resume preparation
-            </Button>
-          )}
-          <Button
-            variant="danger"
-            isDisabled={clear.isPending || data?.running}
-            onPress={() => {
-              if (confirm("Clear cached playback copies?")) clear.mutate();
-            }}
-          >
-            Clear Cache
-          </Button>
-        </div>
-        {save.isError && <p role="alert" className="text-xs text-danger-soft-foreground">{save.error.message}</p>}
-        {clear.isError && <p role="alert" className="text-xs text-danger-soft-foreground">{clear.error.message}</p>}
-        {clear.isSuccess && <p role="status" className="text-xs text-muted">Playback cache cleared.</p>}
-      </div>
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-foreground">Title removal</h3>
-        <Switch
-          isSelected={moveToTrash}
-          onChange={(isSelected) => save.mutate({ moveOriginalsToTrash: isSelected })}
-          className="w-full"
-        >
-          <Switch.Content className="flex w-full items-start justify-between gap-4">
-            <span className="min-w-0">
-              <span className="block text-xs font-semibold text-foreground">Move removed originals to the system Trash</span>
-              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-                When you remove a title, Flux uses the system Trash or a hidden{" "}
-                <code>.flux/trash</code> folder beside the media. Turning this off makes title removal permanent.
-              </span>
-            </span>
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-          </Switch.Content>
-        </Switch>
-      </div>
-    </div>
+        </SettingsRow>
+      </SettingsCard>
+      {save.isError && <SettingsNote tone="danger">{save.error.message}</SettingsNote>}
+      {clear.isError && <SettingsNote tone="danger">{clear.error.message}</SettingsNote>}
+      {clear.isSuccess && <SettingsNote>Playback cache cleared.</SettingsNote>}
+    </SettingsSection>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function TitleRemovalSettings() {
+  const { data } = useQuery(queries.settings());
+  const queryClient = useQueryClient();
+  const moveToTrash = data?.settings.moveOriginalsToTrash ?? true;
+  const save = useMutation({
+    mutationFn: api.updateSettings,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["settings"] }),
+  });
   return (
-    <section>
-      <h2 className="font-display text-sm font-semibold tracking-[-0.01em] text-muted">{title}</h2>
-      <div className="mt-3">{children}</div>
-    </section>
+    <SettingsSection title="Removing titles">
+      <SettingsCard>
+        <SettingsRow
+          label="Move removed files to the Trash"
+          description={
+            <>
+              Uses the system Trash or a hidden <code className="font-mono">.flux/trash</code> folder. Off deletes permanently.
+            </>
+          }
+        >
+          <SettingsSwitch
+            label="Move removed files to the Trash"
+            isSelected={moveToTrash}
+            onChange={(isSelected) => save.mutate({ moveOriginalsToTrash: isSelected })}
+          />
+        </SettingsRow>
+      </SettingsCard>
+      {save.isError && <SettingsNote tone="danger">{save.error.message}</SettingsNote>}
+    </SettingsSection>
   );
 }
 
@@ -1540,19 +1359,18 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function DiagnosticsLogs() {
   const [open, setOpen] = useState(false);
   return (
-    <details
-      className="group mt-4 overflow-hidden rounded-xl bg-surface"
-      onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
-    >
-      <summary className="flex list-none cursor-pointer items-center justify-between gap-4 px-4 py-4 focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden sm:px-5">
-        <span>
-          <span className="block text-sm font-semibold text-foreground">Diagnostics</span>
-          <span className="mt-1 block text-xs text-muted">Live server log tail and filters</span>
-        </span>
-        <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
-      </summary>
-      <div className="p-4 sm:p-5">{open && <Logs />}</div>
-    </details>
+    <SettingsSection title="Server log">
+      <details
+        className="group overflow-hidden rounded-2xl bg-surface"
+        onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+          <span className="text-[13px] font-medium text-foreground">Show live log</span>
+          <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="border-t border-border/50 p-5">{open && <Logs />}</div>
+      </details>
+    </SettingsSection>
   );
 }
 
@@ -1603,7 +1421,6 @@ function logTime(entry: LogEntry): string {
   if (!ts) return "";
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return ts;
-  const p = (n: number): string => String(n).padStart(2, "0");
   return (
     d.toLocaleDateString([], { year: "numeric", month: "2-digit", day: "2-digit" }) +
     " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
@@ -1905,21 +1722,17 @@ function Crashes() {
   const { data } = useQuery(queries.crashes());
   if (!data?.length) return null;
   return (
-    <Section title="Crash reports">
-      <ul className="space-y-1 text-sm">
+    <SettingsSection title="Crash reports">
+      <SettingsCard>
         {data.slice(0, 8).map((c) => (
-          <li key={c.id}>
-            <a
-              href={`/api/crashes/${c.id}`}
-              download
-              className="text-muted transition-colors hover:text-muted"
-            >
-              {c.ts.replace("T", " ").replace("Z", "")}
+          <SettingsRow key={c.id} label={c.ts.replace("T", " ").replace("Z", "")}>
+            <a href={`/api/crashes/${c.id}`} download className={buttonVariants({ size: "sm", variant: "ghost" })}>
+              <Download size={14} /> Download
             </a>
-          </li>
+          </SettingsRow>
         ))}
-      </ul>
-    </Section>
+      </SettingsCard>
+    </SettingsSection>
   );
 }
 
@@ -1935,54 +1748,48 @@ function TrickplayPanel() {
   const data = status.data;
   const percent = data && data.total > 0 ? Math.round((data.ready / data.total) * 100) : 0;
   return (
-    <Section title="Scrub thumbnails">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-xs text-muted">
-          Generate the thumbnail strips used while scrubbing. Normally they build
-          on first play; this pre-generates them for the whole library.
-        </p>
-        <Button
-          variant="secondary"
-          className="h-8 px-3 text-xs"
-          onPress={() => run.mutate()}
-          isDisabled={run.isPending || !data?.ffmpegAvailable}
+    <SettingsSection title="Scrub thumbnails" description="Previews while scrubbing. They build on first play; generate them ahead of time here.">
+      <SettingsCard>
+        <SettingsRow
+          label={data ? `${data.ready.toLocaleString()} of ${data.total.toLocaleString()} files ready` : "…"}
+          description={
+            !data
+              ? undefined
+              : !data.ffmpegAvailable
+                ? "FFmpeg was not found on this machine."
+                : data.running || data.queued > 0
+                  ? `${data.queued} queued${data.activeFileId ? `, working on file ${data.activeFileId}` : ""}`
+                  : data.failed > 0
+                    ? `${data.failed} failed`
+                    : "Up to date"
+          }
         >
-          <RotateCw size={13} className={run.isPending || data?.running ? "animate-spin" : ""} />
-          {run.isPending ? "Queuing…" : "Generate missing"}
-        </Button>
-      </div>
-      {data && (
-        <div className="mt-4 rounded-xl bg-surface p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-foreground">
-              {data.ready.toLocaleString()} of {data.total.toLocaleString()} files ready
-            </span>
-            <span className="text-muted">
-              {data.running || data.queued > 0
-                ? `${data.queued} queued${data.activeFileId ? ` · working on file ${data.activeFileId}` : ""}`
-                : data.failed > 0
-                  ? `${data.failed} failed`
-                  : "Up to date"}
-            </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => run.mutate()}
+            isDisabled={run.isPending || !data?.ffmpegAvailable}
+          >
+            <RotateCw size={14} className={run.isPending || data?.running ? "animate-spin" : ""} />
+            {run.isPending ? "Queuing…" : "Generate missing"}
+          </Button>
+        </SettingsRow>
+        {data && (
+          <div className="px-5 py-4">
+            <ProgressBar aria-label="Scrub thumbnail coverage" value={percent} className="w-full">
+              <ProgressBar.Track className="h-1.5 overflow-hidden rounded-full bg-border">
+                <ProgressBar.Fill className="rounded-full bg-foreground/70 transition-[width] duration-300" />
+              </ProgressBar.Track>
+            </ProgressBar>
           </div>
-          <ProgressBar aria-label="Scrub thumbnail coverage" value={percent} className="mt-3 w-full">
-            <ProgressBar.Track className="h-2 overflow-hidden rounded-full bg-border">
-              <ProgressBar.Fill className="rounded-full bg-foreground/70 transition-[width] duration-300" />
-            </ProgressBar.Track>
-          </ProgressBar>
-          <p className="mt-2 text-[10.5px] text-muted">
-            {data.ffmpegAvailable
-              ? "Uses FFmpeg one file at a time so playback keeps priority."
-              : "FFmpeg was not found on this machine. Install it or use the bundled build to generate thumbnails."}
-          </p>
-        </div>
-      )}
+        )}
+      </SettingsCard>
       {run.data?.requested != null && (
-        <p className="mt-2 text-[11px] text-success-soft-foreground">
+        <SettingsNote tone="success">
           Queued {run.data.requested} file{run.data.requested === 1 ? "" : "s"}.
-        </p>
+        </SettingsNote>
       )}
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -2013,157 +1820,116 @@ function ActiveSessionsPanel() {
   const [confirmRevoke, setConfirmRevoke] = useState<{ id: number; name: string } | null>(null);
 
   return (
-    <Section title={`Active sessions${active.length ? ` · ${active.length}` : ""}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-xs text-muted">
-          Live playback from every paired device. Stop ends the session on the
-          player's next progress report; revoke removes its sign-in.
-        </p>
-        <Button
-          variant="secondary"
-          className="h-8 px-3 text-xs"
-          onPress={() => void refresh()}
-          isDisabled={sessions.isFetching || devices.isFetching}
-        >
-          <RotateCw size={13} className={sessions.isFetching ? "animate-spin" : ""} />
-          Refresh
-        </Button>
-      </div>
-
-      <div className="mt-4 space-y-2">
-        {active.length === 0 ? (
-          <p className="rounded-xl bg-surface px-4 py-3 text-sm text-muted">
-            No one is playing right now.
-          </p>
-        ) : (
-          active.map((session) => {
+    <>
+      <SettingsSection
+        title="Now playing"
+        description="Stop ends a stream at the player’s next progress report."
+        action={
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => void refresh()}
+            isDisabled={sessions.isFetching || devices.isFetching}
+          >
+            <RotateCw size={14} className={sessions.isFetching ? "animate-spin" : ""} />
+            Refresh
+          </Button>
+        }
+      >
+        <SettingsCard>
+          {active.length === 0 && <SettingsEmpty>No one is playing right now.</SettingsEmpty>}
+          {active.map((session) => {
             const title = session.parentTitle && session.seasonNumber != null
-              ? `${session.parentTitle} · S${String(session.seasonNumber).padStart(2, "0")}E${String(session.episodeNumber ?? 0).padStart(2, "0")}`
+              ? `${session.parentTitle} S${String(session.seasonNumber).padStart(2, "0")}E${String(session.episodeNumber ?? 0).padStart(2, "0")}`
               : session.itemTitle ?? "Unknown title";
             const percent = session.duration && session.duration > 0
               ? Math.min(100, Math.round((session.position / session.duration) * 100))
               : 0;
             return (
-              <div key={session.id} className="rounded-xl bg-surface p-3.5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <div key={session.id} className="px-5 py-4">
+                <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${session.paused ? "bg-warning" : "bg-success"}`} />
-                      <p className="truncate text-sm font-semibold text-foreground">{title}</p>
-                    </div>
-                    <p className="mt-1 text-xs text-muted">
-                      {session.username} · {session.deviceName ?? "Unknown device"}
-                      {session.ip ? ` · ${session.ip}` : ""}
+                    <p className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
+                      <span aria-hidden className={cx("h-2 w-2 shrink-0 rounded-full", session.paused ? "bg-warning" : "bg-success")} />
+                      <span className="truncate">{title}</span>
                     </p>
-                    {session.client && (
-                      <p className="mt-0.5 truncate text-[10.5px] text-muted/80" title={session.client}>
-                        {session.client}
-                      </p>
-            )}
+                    <p className="mt-0.5 truncate text-[12px] text-muted" title={session.client ?? undefined}>
+                      {session.username} on {session.deviceName ?? "an unknown device"}
+                      {session.ip ? `, ${session.ip}` : ""}
+                      {` · ${session.status === "paused" ? "Paused" : "Playing"}, updated ${relativeSessionTime(session.updatedAt)}`}
+                    </p>
                   </div>
-                  <Button
-                    type="button"
-                    onPress={() => stop.mutate(session.id)}
-                    isDisabled={stop.isPending}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 text-[11px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
-                  >
-                    <Square size={11} />
+                  <Button size="sm" variant="danger-soft" onPress={() => stop.mutate(session.id)} isDisabled={stop.isPending}>
+                    <Square size={12} />
                     Stop
                   </Button>
                 </div>
-                <div className="mt-3 flex items-center gap-2">
-                  <ProgressBar
-                    aria-label="Session progress"
-                    value={percent}
-                    className="min-w-0 flex-1"
-                  >
+                <div className="mt-3 flex items-center gap-3">
+                  <ProgressBar aria-label="Session progress" value={percent} className="min-w-0 flex-1">
                     <ProgressBar.Track className="h-1.5 overflow-hidden rounded-full bg-border/70">
                       <ProgressBar.Fill className="rounded-full bg-foreground/70" />
                     </ProgressBar.Track>
                   </ProgressBar>
-                  <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
+                  <span className="shrink-0 text-[12px] tabular-nums text-muted">
                     {formatSessionTime(session.position)} / {session.duration ? formatSessionTime(session.duration) : "—"}
                   </span>
                 </div>
-                <p className="mt-2 text-[10.5px] text-muted">
-                  {session.status === "paused" ? "Paused" : "Playing"} · last update {relativeSessionTime(session.updatedAt)}
-                </p>
               </div>
             );
-          })
-        )}
-        {recent.length > 0 && (
-          <details className="rounded-xl bg-surface">
-            <summary className="cursor-pointer list-none px-4 py-3 text-xs font-semibold text-muted [&::-webkit-details-marker]:hidden">
-              Recently stopped / ended ({recent.length})
-            </summary>
-            <div>
+          })}
+          {recent.length > 0 && (
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-[12px] font-medium text-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
+                Recently ended ({recent.length})
+                <ChevronDown size={14} className="transition-transform group-open:rotate-180" />
+              </summary>
               {recent.slice(0, 12).map((session) => (
-                <div key={session.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
-                  <span className="min-w-0 truncate text-foreground">
-                    {session.parentTitle ?? session.itemTitle ?? "Unknown title"}
-                    <span className="text-muted"> · {session.username} · {session.deviceName ?? "Unknown device"}</span>
-                  </span>
-                  <span className="shrink-0 text-muted">{relativeSessionTime(session.updatedAt)}</span>
-                </div>
+                <SettingsItem
+                  key={session.id}
+                  title={session.parentTitle ?? session.itemTitle ?? "Unknown title"}
+                  meta={`${session.username} on ${session.deviceName ?? "an unknown device"}`}
+                  actions={<span className="text-[12px] text-muted">{relativeSessionTime(session.updatedAt)}</span>}
+                />
               ))}
-            </div>
-          </details>
-        )}
-      </div>
+            </details>
+          )}
+        </SettingsCard>
+      </SettingsSection>
 
-      <div className="mt-6 pt-4">
-        <h3 className="text-xs font-semibold text-foreground">Paired devices</h3>
-        <p className="mt-1 text-[11px] text-muted">
-          Revoking signs the device out immediately. Remove is available after revocation.
-        </p>
-        <div className="mt-3 space-y-2">
-          {paired.length === 0 ? (
-            <p className="text-xs text-muted">No devices have signed in yet.</p>
-          ) : (
-            paired.map((device) => (
-              <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface px-3.5 py-3">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-muted">
-                    {/iphone|ipad|android|phone|mobile/i.test(device.name) ? <Smartphone size={14} /> : <Monitor size={14} />}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-foreground">
-                      {device.name}
-                      {device.revoked && <span className="ml-2 text-[10px] font-medium text-muted">revoked</span>}
-                    </p>
-                    <p className="truncate text-[10.5px] text-muted">
-                      {device.username ?? "Unknown user"} · {device.lastSeen ? `seen ${relativeSessionTime(device.lastSeen)}` : "never seen"}
-                      {device.lastIp ? ` · ${device.lastIp}` : ""}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  {!device.revoked ? (
-                    <Button
-                      type="button"
-                      onPress={() => setConfirmRevoke(device)}
-                      isDisabled={revoke.isPending}
-                      className="inline-flex h-7 items-center gap-1 rounded-full bg-surface-secondary px-2 text-[10.5px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
-                    >
-                      <ShieldOff size={11} /> Revoke
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      onPress={() => remove.mutate(device.id)}
-                      isDisabled={remove.isPending}
-                      className="inline-flex h-7 items-center gap-1 rounded-full bg-surface-secondary px-2 text-[10.5px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
-                    >
-                      <Trash2 size={11} /> Remove
-                    </Button>
-          )}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+      <SettingsSection title="Signed-in devices" description="Every user’s devices. Revoking signs one out immediately.">
+        <SettingsCard>
+          {paired.length === 0 && <SettingsEmpty>No devices have signed in yet.</SettingsEmpty>}
+          {paired.map((device) => (
+            <SettingsItem
+              key={device.id}
+              leading={
+                <SettingsGlyph>
+                  {/iphone|ipad|android|phone|mobile/i.test(device.name) ? <Smartphone /> : <Monitor />}
+                </SettingsGlyph>
+              }
+              title={device.name}
+              tags={device.revoked ? <SettingsTag tone="danger">Revoked</SettingsTag> : undefined}
+              meta={
+                <>
+                  {device.username ?? "Unknown user"}, {device.lastSeen ? `seen ${relativeSessionTime(device.lastSeen)}` : "never seen"}
+                  {device.lastIp ? `, ${device.lastIp}` : ""}
+                </>
+              }
+              actions={
+                device.revoked ? (
+                  <Button size="sm" variant="ghost" onPress={() => remove.mutate(device.id)} isDisabled={remove.isPending}>
+                    Remove
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="danger-soft" onPress={() => setConfirmRevoke(device)} isDisabled={revoke.isPending}>
+                    <ShieldOff size={14} /> Revoke
+                  </Button>
+                )
+              }
+            />
+          ))}
+        </SettingsCard>
+      </SettingsSection>
 
       <ConfirmDialog
         isOpen={confirmRevoke !== null}
@@ -2179,7 +1945,7 @@ function ActiveSessionsPanel() {
           if (device) revoke.mutate(device.id);
         }}
       />
-    </Section>
+    </>
   );
 }
 
@@ -2248,26 +2014,29 @@ function SystemUsage() {
     };
   }, [live, refresh]);
   const memory = perf.memory;
-  const gpu = "Unavailable";
   const fmtBytes = (bytes: number) => bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return (
-    <Section title="System usage">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted">Browser-visible estimates · {refreshing ? "refreshing…" : `updated ${new Date(now).toLocaleTimeString()}`}</p>
-        <div className="flex gap-2">
-          <Button variant="secondary" className="h-8 px-3 text-xs" onPress={() => void refresh()} isDisabled={refreshing}>Refresh</Button>
-          <Button variant={live ? "primary" : "secondary"} className="h-8 px-3 text-xs" onPress={() => setLive((value) => !value)}>{live ? "Live · 1s / 5s" : "Live updates off"}</Button>
-        </div>
-      </div>
-      {!live && <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <UsageMetric title="Flux CPU" value={`${navigator.hardwareConcurrency || "—"} logical cores`} detail="Live CPU load is unavailable in browser mode" />
-        <UsageMetric title="Memory" value={memory ? `${fmtBytes(memory.usedJSHeapSize)} page heap` : "Unavailable"} detail={nav.deviceMemory ? `Device memory: ~${nav.deviceMemory} GB` : "Device memory estimate unavailable"} />
-        <UsageMetric title="GPU" value={gpu} detail="Renderer reported by this browser" />
-        <UsageMetric title="Network" value={nav.connection?.effectiveType ?? "Connection estimate unavailable"} detail={nav.connection?.downlink ? `Estimated ${nav.connection.downlink} Mbps · ${nav.connection.rtt ?? "—"} ms RTT` : "Live throughput is not exposed by this browser"} />
-        <UsageMetric title="Page data" value={fmtBytes(transferred)} detail="Transfer size across resources loaded in this tab" />
-      </div>}
-      <p className="mt-4 text-[11px] text-muted">{live ? "The graph shows the last five minutes. CPU and memory samples refresh every five seconds; the status line refreshes every second." : "CPU and memory describe Flux’s desktop processes plus system memory availability. Page data is a cumulative browser transfer estimate; network throughput and GPU utilization are not exposed."}</p>
-    </Section>
+    <SettingsSection
+      title="This browser"
+      description={`What this browser can see. ${refreshing ? "Refreshing…" : `Updated ${new Date(now).toLocaleTimeString()}`}`}
+      action={
+        <>
+          <Button size="sm" variant="secondary" onPress={() => void refresh()} isDisabled={refreshing}>
+            Refresh
+          </Button>
+          <Button size="sm" variant={live ? "primary" : "secondary"} aria-pressed={live} onPress={() => setLive((value) => !value)}>
+            {live ? "Live" : "Go live"}
+          </Button>
+        </>
+      }
+    >
+      <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-[1.25rem] bg-border/45 sm:grid-cols-2 lg:grid-cols-4">
+        <UsageMetric title="CPU" value={`${navigator.hardwareConcurrency || "—"} cores`} detail="Live load is not exposed" />
+        <UsageMetric title="Memory" value={memory ? `${fmtBytes(memory.usedJSHeapSize)} heap` : nav.deviceMemory ? `~${nav.deviceMemory} GB` : "Unavailable"} detail={memory && nav.deviceMemory ? `Device ~${nav.deviceMemory} GB` : "Device estimate"} />
+        <UsageMetric title="Network" value={nav.connection?.effectiveType ?? "Unavailable"} detail={nav.connection?.downlink ? `~${nav.connection.downlink} Mbps, ${nav.connection.rtt ?? "—"} ms` : "Throughput is not exposed"} />
+        <UsageMetric title="Page data" value={fmtBytes(transferred)} detail="Transferred in this tab" />
+      </dl>
+    </SettingsSection>
   );
 }
 
@@ -2277,6 +2046,11 @@ function getTransferredBytes() {
 }
 
 function UsageMetric({ title, value, detail }: { title: string; value: string; detail: string }) {
-  return <div className="rounded-xl bg-surface px-4 py-3"><p className="text-[11px] font-semibold tracking-[0.01em] text-muted">{title}</p><p className="mt-1 truncate text-sm font-semibold" title={value}>{value}</p><p className="mt-1 text-xs text-muted">{detail}</p></div>;
+  return (
+    <div className="bg-surface px-5 py-4">
+      <dt className="text-[12px] font-medium text-muted">{title}</dt>
+      <dd className="mt-1.5 truncate text-[20px] font-bold tracking-[-0.03em] text-foreground" title={value}>{value}</dd>
+      <dd className="mt-0.5 text-[12px] text-muted">{detail}</dd>
+    </div>
+  );
 }
-

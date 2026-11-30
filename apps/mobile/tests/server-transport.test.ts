@@ -131,6 +131,20 @@ test("signs in with a pairing code and trims the code", async () => {
   });
 });
 
+test("accepts the server's numeric device id", async () => {
+  handler = (request) => {
+    const url = new URL(request.url);
+    if (url.pathname === "/api/server/status") return json(statusBody);
+    return json({
+      token: "pair-token",
+      user: { id: 7, username: "owner", role: "owner" },
+      device: { id: 12, name: "Pixel" },
+    });
+  };
+  const session = await authenticateServer(address, { kind: "pairing", code: "123456" });
+  expect(session.device).toEqual({ id: "12", name: "Pixel" });
+});
+
 test("signs in with a password and keeps a returned server id", async () => {
   handler = (request) => {
     const url = new URL(request.url);
@@ -248,6 +262,35 @@ test("returns non-401 responses and parses successful JSON", async () => {
   expect(await serverJson<{ items: number[] }>(session, "/api/items")).toEqual({
     items: [1, 2],
   });
+});
+
+test("caller cancellation interrupts a response body", async () => {
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  handler = () => new Response(new ReadableStream({
+    async start(stream) {
+      stream.enqueue(new TextEncoder().encode('{"ok":'));
+      started.resolve();
+      await finish.promise;
+      try {
+        stream.enqueue(new TextEncoder().encode("true}"));
+        stream.close();
+      } catch {
+        // The client may have closed the stream on abort.
+      }
+    },
+  }));
+  const controller = new AbortController();
+  const result = serverJson(session, "/api/items", { signal: controller.signal });
+  try {
+    await started.promise;
+    // Let the response headers reach fetch while the body is still pending.
+    await Bun.sleep(20);
+    controller.abort();
+    await expect(Promise.race([result, Bun.sleep(500)])).rejects.toMatchObject({ name: "AbortError" });
+  } finally {
+    finish.resolve();
+  }
 });
 
 test("reads error bodies for JSON requests", async () => {

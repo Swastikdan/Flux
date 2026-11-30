@@ -116,12 +116,17 @@ pub fn create(username: &str, password: &str, role: &str, first: bool) -> anyhow
 pub fn login(username: &str, password: &str) -> Option<User> {
     let row = {
         let conn = db::conn();
-        db::one(&conn, "SELECT * FROM users WHERE username=?", [username])
+        db::one(&conn, "SELECT users.*, EXISTS(SELECT 1 FROM dev_bootstrap WHERE user_id = users.id) AS dev_account FROM users WHERE username=?", [username])
     };
     let hash = row.as_ref().and_then(|r| r.str("password_hash"));
     let valid = verify(password, hash.as_deref().unwrap_or(&DUMMY));
     match row {
-        Some(r) if valid && !r.truthy("disabled") => Some(view(&r)),
+        Some(r) if valid && !r.truthy("disabled") => {
+            if password == "admin" && r.truthy("dev_account") && crate::auth::dev_login_token().is_none() {
+                return None;
+            }
+            Some(view(&r))
+        }
         _ => None,
     }
 }
@@ -132,37 +137,39 @@ pub fn revoke_sessions(conn: &rusqlite::Connection, id: i64) {
 }
 
 /// One-shot development owner (`--dev-admin`), never on LAN.
-pub fn ensure_dev_admin() -> anyhow::Result<&'static str> {
+#[cfg(feature = "dev-admin")]
+pub fn ensure_dev_admin() -> anyhow::Result<()> {
     {
         let conn = db::conn();
-        if db::one(&conn, "SELECT id FROM dev_bootstrap WHERE id=1", []).is_some() {
-            return Ok("already-applied");
-        }
-        if db::one(&conn, "SELECT id FROM users WHERE username='admin' LIMIT 1", []).is_some() {
-            return Ok("username-taken");
+        if db::one(&conn, "SELECT 1 FROM dev_bootstrap UNION ALL SELECT 1 FROM users WHERE username='admin' LIMIT 1", []).is_some() {
+            return Ok(());
         }
     }
-    let first = !has_owner();
-    let hash = hash_password("admin");
-    let conn = db::conn();
-    conn.execute("INSERT INTO users(username,password_hash,role) VALUES('admin',?,'admin')", [&hash])?;
-    let id = conn.last_insert_rowid();
-    if first {
-        conn.execute("UPDATE server_setup SET step=1 WHERE id=1", [])?;
+    let hash = hash_password(&uuid::Uuid::new_v4().to_string());
+    let mut conn = db::conn();
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    if tx.execute(
+        "INSERT INTO users(username,password_hash,role) SELECT 'admin',?,'admin'
+         WHERE NOT EXISTS (SELECT 1 FROM dev_bootstrap) AND NOT EXISTS (SELECT 1 FROM users WHERE username='admin')",
+        [&hash],
+    )? == 0 {
+        return Ok(());
     }
-    conn.execute("INSERT INTO dev_bootstrap(id, user_id) VALUES(1, ?)", [id])?;
-    conn.execute("UPDATE server_setup SET step=4, completed_at=COALESCE(completed_at, datetime('now')) WHERE id=1", [])?;
-    Ok("created")
+    tx.execute("INSERT INTO dev_bootstrap(id, user_id) VALUES(1, ?)", [tx.last_insert_rowid()])?;
+    tx.execute("UPDATE server_setup SET step=4, completed_at=COALESCE(completed_at, datetime('now')) WHERE id=1", [])?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// The account the dev login link signs in as: the bootstrapped dev admin
 /// while active, else the first active administrator. Also completes setup so
 /// the link always lands in the library instead of onboarding.
+#[cfg(feature = "dev-admin")]
 pub fn dev_login_user() -> Option<User> {
     let conn = db::conn();
     let row = db::one(
         &conn,
-        "SELECT u.* FROM dev_bootstrap d JOIN users u ON u.id = d.user_id WHERE d.id = 1 AND u.disabled = 0",
+        "SELECT u.* FROM dev_bootstrap d JOIN users u ON u.id = d.user_id WHERE d.id = 1 AND u.disabled = 0 AND u.role = 'admin'",
         [],
     )
     .or_else(|| db::one(&conn, "SELECT * FROM users WHERE role='admin' AND disabled=0 ORDER BY id LIMIT 1", []))?;
@@ -171,10 +178,30 @@ pub fn dev_login_user() -> Option<User> {
 }
 
 pub fn dev_admin_uses_default_password() -> bool {
-    let hash = {
+    legacy_dev_admin().is_some()
+}
+
+fn legacy_dev_admin() -> Option<(i64, String)> {
+    let row = {
         let conn = db::conn();
-        db::one(&conn, "SELECT password_hash FROM users JOIN dev_bootstrap ON users.id = dev_bootstrap.user_id WHERE dev_bootstrap.id = 1 AND users.role = 'admin'", [])
-            .and_then(|row| row.str("password_hash"))
-    };
-    hash.is_some_and(|hash| verify("admin", &hash))
+        db::one(&conn, "SELECT users.id, password_hash FROM users JOIN dev_bootstrap ON users.id = dev_bootstrap.user_id WHERE dev_bootstrap.id = 1", [])
+    }?;
+    let hash = row.str("password_hash")?;
+    verify("admin", &hash).then(|| (row.id(), hash))
+}
+
+pub fn revoke_legacy_dev_access() -> anyhow::Result<()> {
+    let weak = legacy_dev_admin();
+    let mut conn = db::conn();
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute("UPDATE auth_devices SET revoked=1 WHERE name='Dev login' AND revoked=0", [])?;
+    if let Some((id, hash)) = weak {
+        let still_weak = tx.query_row("SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND password_hash=?)", (id, hash), |r| r.get::<_, bool>(0))?;
+        if still_weak {
+            tx.execute("UPDATE auth_devices SET revoked=1 WHERE user_id=? AND revoked=0", [id])?;
+            tx.execute("UPDATE auth_pairing SET used=1 WHERE user_id=? AND used=0", [id])?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
 }

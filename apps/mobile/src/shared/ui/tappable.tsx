@@ -1,33 +1,50 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   Pressable,
   type PressableProps,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import Animated, { cubicBezier, useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { triggerHaptic } from "@/shared/lib/haptics";
 import { cn } from "@/shared/lib/cn";
-import { motion } from "@/shared/theme";
+import { easings, motion } from "@/shared/theme";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-const EASE_OUT = cubicBezier(...motion.easeOut);
 
 /**
  * How a surface answers a touch. Pick by what the surface is, not by taste:
- * - scale: artwork cards and tiles — a 0.97 press-in that springs back.
+ * - scale: artwork cards and tiles — a slight press-in that springs back.
+ * - button: pills and icon buttons — a deeper press-in that springs back.
  * - highlight: full-width list rows — the row background tints.
- * - opacity: icons, text links and small controls.
+ * - opacity: text links and controls that must not move.
  * - none: the child draws its own pressed state.
  */
-export type PressFeedback = "scale" | "highlight" | "opacity" | "none";
+export type PressFeedback = "scale" | "button" | "highlight" | "opacity" | "none";
 
 const FEEDBACK_CLASS: Record<PressFeedback, string> = {
   scale: "active:opacity-90",
+  button: "active:opacity-85",
   highlight: "active:bg-surface-hover",
   opacity: "active:opacity-70",
   none: "",
 };
+
+const PRESSED_SCALE: Partial<Record<PressFeedback, number>> = {
+  scale: 0.97,
+  button: 0.92,
+};
+
+// Press-in lands quickly so the touch registers on the next frame; release
+// overshoots slightly so the surface feels like it springs back.
+const PRESS_IN = { duration: motion.duration.exit, easing: easings.out };
+const RELEASE = { duration: 380, dampingRatio: 0.55 };
 
 export type TappableProps = Omit<PressableProps, "style" | "children"> & {
   feedback?: PressFeedback;
@@ -52,32 +69,28 @@ export function Tappable({
   ...props
 }: TappableProps) {
   const reducedMotion = useReducedMotion();
-  const [pressed, setPressed] = useState(false);
-  const scales = feedback === "scale" && !reducedMotion;
+  const pressedScale = reducedMotion ? undefined : PRESSED_SCALE[feedback];
+  // The scale runs on the UI thread: no React render between touch and motion.
+  const scale = useSharedValue(1);
+  const scaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
   return (
     <AnimatedPressable
       disabled={disabled}
       onPressIn={(event) => {
-        if (scales) setPressed(true);
+        if (pressedScale) scale.set(withTiming(pressedScale, PRESS_IN));
         onPressIn?.(event);
       }}
       onPressOut={(event) => {
-        if (scales) setPressed(false);
+        if (pressedScale) scale.set(withSpring(1, RELEASE));
         onPressOut?.(event);
       }}
       onPress={(event) => {
         if (haptic && !disabled) triggerHaptic(haptic);
         onPress?.(event);
       }}
-      style={[
-        scales && {
-          transform: [{ scale: pressed ? 0.97 : 1 }],
-          transitionProperty: "transform",
-          transitionDuration: motion.duration.fast,
-          transitionTimingFunction: EASE_OUT,
-        },
-        style,
-      ]}
+      style={[pressedScale ? scaleStyle : null, style]}
       className={cn(FEEDBACK_CLASS[feedback], className)}
       {...props}
     >

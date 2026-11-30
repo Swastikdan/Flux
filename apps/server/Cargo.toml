@@ -8,6 +8,9 @@ publish = false
 name = "flux-server"
 path = "src/main.rs"
 
+[features]
+dev-admin = []
+
 [dependencies]
 flux-media-core = { path = "../../packages/media-core" }
 anyhow = "1"
@@ -25,7 +28,7 @@ regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 sha1 = "0.10"
 urlencoding = "2"
-rusqlite = { version = "0.37", features = ["bundled", "serde_json"] }
+rusqlite = { version = "0.41", features = ["bundled", "serde_json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

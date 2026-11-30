@@ -16,6 +16,7 @@ export function Card({
   item,
   api,
   onPress,
+  onPressIn,
   onLongPress,
   preferred,
   onFocus,
@@ -25,6 +26,8 @@ export function Card({
   item: ItemCard;
   api: LocalCatalog;
   onPress: () => void;
+  /** Touch-down, before the press completes: start loading the title. */
+  onPressIn?: () => void;
   onLongPress?: () => void;
   preferred?: boolean;
   onFocus?: () => void;
@@ -66,6 +69,7 @@ export function Card({
       }}
       onBlur={() => setFocus(false)}
       pressRetentionOffset={16}
+      onPressIn={onPressIn}
       onPress={() => {
         rememberTitlePreview(item);
         onPress();

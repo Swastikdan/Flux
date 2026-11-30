@@ -1,33 +1,11 @@
 /// Personal settings panels: appearance, account security, paired devices, and
 /// playback defaults. These follow the viewer across every screen and never
 /// assume administrator access.
-///
-/// Every panel is one column of the same `SettingsSection` building block, with
-/// one header rhythm and one control row. Wide screens get breathing room, not
-/// a different layout per page.
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Accessibility,
-  Activity,
-  AlertCircle,
-  Captions,
-  Check,
-  Copy,
-  KeyRound,
-  Laptop,
-  LogOut,
-  Monitor,
-  Moon,
-  Palette,
-  RefreshCcw,
-  ShieldCheck,
-  Smartphone,
-  Sun,
-  UserRound,
-} from "lucide-react";
-import { Button, ListBox, Select, Skeleton, Switch } from "@heroui/react";
+import { Check, Copy, Laptop, LogOut, Monitor, Moon, Smartphone, Sun } from "lucide-react";
+import { Button, ListBox, Select, buttonVariants } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";
 import {
   accountRequest,
@@ -52,7 +30,19 @@ import {
 import { cx } from "@/lib/cx";
 import { ProfilePhotoEditor } from "@/components/profile-photo";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { SettingsSection, SettingsToggleRow } from "./section";
+import {
+  SettingsCard,
+  SettingsEmpty,
+  SettingsGlyph,
+  SettingsItem,
+  SettingsNote,
+  SettingsPage,
+  SettingsPair,
+  SettingsRow,
+  SettingsSection,
+  SettingsSwitch,
+  SettingsTag,
+} from "./section";
 import type { ThemePreference } from "@/theme";
 
 interface MeResponse {
@@ -67,7 +57,7 @@ const THEME_CHOICES: Array<{
 }> = [
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "System", icon: Monitor },
+  { value: "system", label: "Match system", icon: Monitor },
 ];
 
 const LANGUAGE_OPTIONS = [
@@ -86,64 +76,69 @@ const LANGUAGE_OPTIONS = [
 export function AppearancePanel() {
   const { preference, setPreference } = useTheme();
   return (
-    <div className="space-y-10">
-      <SettingsSection icon={Palette} title="Theme">
-        <div className="grid gap-3 sm:grid-cols-3">
+    <SettingsPage>
+      <SettingsSection title="Theme" description="Reduced motion follows your system setting.">
+        <div className="grid gap-3 sm:grid-cols-3" role="group" aria-label="Theme">
           {THEME_CHOICES.map((choice) => {
             const Icon = choice.icon;
             const selected = preference === choice.value;
             return (
-              <Button
+              <button
                 key={choice.value}
                 type="button"
                 aria-pressed={selected}
-                onPress={() => setPreference(choice.value)}
+                onClick={() => setPreference(choice.value)}
                 className={cx(
-                  "group relative flex h-auto w-full flex-col items-start gap-3 overflow-hidden rounded-xl p-3 text-left transition-[background-color,transform] duration-150 active:scale-[0.99] focus-visible:shadow-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 md:h-auto",
-                  selected
-                    ? "bg-surface-tertiary"
-                    : "bg-surface-secondary/60 hover:bg-surface-secondary",
+                  "group flex flex-col gap-3 rounded-2xl bg-surface p-3 text-left outline-offset-2 transition-[box-shadow,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-focus",
+                  selected ? "ring-2 ring-foreground" : "hover:bg-surface-secondary",
                 )}
               >
-                <span className="flex w-full items-center justify-between gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-background text-foreground">
-                    <Icon size={14} aria-hidden />
+                <ThemeSwatch mode={choice.value} />
+                <span className="flex items-center justify-between gap-2 px-1 pb-0.5">
+                  <span className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
+                    <Icon size={14} aria-hidden className="text-muted" />
+                    {choice.label}
                   </span>
                   {selected && (
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-background">
                       <Check size={11} strokeWidth={3} aria-hidden />
                     </span>
                   )}
                 </span>
-                <span className="text-[12px] font-semibold text-foreground">{choice.label}</span>
-                <ThemeSwatch mode={choice.value} />
-              </Button>
+              </button>
             );
           })}
         </div>
       </SettingsSection>
-
-      <p className="flex items-center gap-2 px-1 text-[11px] leading-relaxed text-muted">
-        <Accessibility size={13} aria-hidden />
-        Flux follows your operating system's reduced-motion setting.
-      </p>
-    </div>
+    </SettingsPage>
   );
 }
 
+/** A miniature of the app shell in each theme: top bar, poster row, accent. */
 function ThemeSwatch({ mode }: { mode: ThemePreference }) {
+  const pane = (dark: boolean) => (
+    <span className={cx("flex flex-1 flex-col gap-1.5 p-2.5", dark ? "bg-[#060607]" : "bg-[#f5f5f5]")}>
+      <span className={cx("h-1.5 w-1/3 rounded-full", dark ? "bg-[#2a2a2d]" : "bg-[#dcdcde]")} />
+      <span className="mt-auto flex gap-1.5">
+        {[0, 1, 2, 3].map((index) => (
+          <span
+            key={index}
+            className={cx("h-9 w-6 rounded-[3px]", index === 0 ? "bg-accent" : dark ? "bg-[#1c1c1f]" : "bg-[#e1e1e3]")}
+          />
+        ))}
+      </span>
+    </span>
+  );
   return (
-    <span
-      aria-hidden
-      className={cx(
-        "mt-auto flex h-12 w-full items-end gap-1 overflow-hidden rounded-md border border-border/70 p-2",
-        mode === "dark" ? "bg-[#060607]" : mode === "light" ? "bg-[#f5f5f5]" : "bg-[linear-gradient(90deg,#f5f5f5_50%,#060607_50%)]",
+    <span aria-hidden className="flex h-24 w-full overflow-hidden rounded-xl border border-border/70">
+      {mode === "system" ? (
+        <>
+          {pane(false)}
+          {pane(true)}
+        </>
+      ) : (
+        pane(mode === "dark")
       )}
-    >
-      <span className={cx("h-full w-2 rounded-sm", mode === "light" ? "bg-[#eaeaeb]" : "bg-[#232325]")} />
-      <span className={cx("h-3 w-2 rounded-sm", mode === "light" ? "bg-[#efeff0]" : "bg-[#262728]")} />
-      <span className={cx("h-5 w-2 rounded-sm", mode === "light" ? "bg-[#eaeaeb]" : "bg-[#18181b]")} />
-      <span className="ml-auto h-6 w-6 rounded-full bg-accent" />
     </span>
   );
 }
@@ -175,98 +170,92 @@ export function AccountPanel({ admin }: { admin: boolean }) {
 
   const user = me.data?.user;
   return (
-    <div className="space-y-10">
-      <SettingsSection
-        icon={UserRound}
-        title="Account"
-        action={
-          admin ? (
-            <Link
-              to="/settings"
-              search={{ tab: "users" }}
-              className="inline-flex h-8 items-center rounded-full bg-surface-secondary px-2.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary"
-            >
-              Manage users
-            </Link>
-          ) : undefined
-        }
-      >
-        <dl>
-          <Detail label="Username" value={user?.username ?? "…"} />
-          <Detail label="Role" value={user?.role === "admin" ? "Administrator" : "User"} />
-          <Detail label="This device" value={me.data?.device.name ?? "…"} />
-          <Detail
-            label="Maturity limit"
-            value={
-              user?.maxAge == null
-                ? "No limit"
-                : `Up to ${user.maxAge}${user.blockUnrated ? ", unrated hidden" : ""}`
-            }
-          />
-        </dl>
-      </SettingsSection>
-
-      <ProfilePhotoEditor user={user} />
-
-      <SettingsSection icon={KeyRound} title="Password">
-        <form
-          className="space-y-3.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void changePassword();
-          }}
+    <SettingsPage>
+      <SettingsPair>
+        <SettingsSection
+          title="Profile"
+          action={
+            admin ? (
+              <Link to="/settings" search={{ tab: "users" }} className={buttonVariants({ size: "sm", variant: "secondary" })}>
+                Manage users
+              </Link>
+            ) : undefined
+          }
         >
-          <Field label="Current password">
-            <PasswordInput
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              fullWidth
-            />
-          </Field>
-          <Field label="New password">
-            <PasswordInput
-              required
-              minLength={12}
-              maxLength={128}
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              fullWidth
-            />
-          </Field>
-          {error && (
-            <p role="alert" className="flex items-start gap-2 text-[11px] leading-relaxed text-danger-soft-foreground">
-              <AlertCircle size={14} className="mt-0.5 shrink-0" />
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end pt-1">
-            <Button type="submit" isDisabled={busy} className="h-9 px-4 text-[11px] font-semibold">
-              {busy ? "Changing…" : "Change password"}
-            </Button>
-          </div>
-        </form>
-      </SettingsSection>
+          <SettingsCard>
+            <ProfilePhotoEditor user={user} />
+            <SettingsRow label="Role">
+              <span className="text-[13px] text-foreground">{user?.role === "admin" ? "Administrator" : "User"}</span>
+            </SettingsRow>
+            <SettingsRow label="Maturity limit">
+              <span className="text-[13px] text-foreground">
+                {user?.maxAge == null
+                  ? "No limit"
+                  : `Up to ${user.maxAge}${user.blockUnrated ? ", unrated hidden" : ""}`}
+              </span>
+            </SettingsRow>
+          </SettingsCard>
+        </SettingsSection>
 
-      <SettingsSection
-        icon={LogOut}
-        title="Sign out"
-        action={
-          <Button
-            variant="secondary"
-            onPress={() => {
-              void logout().then(() => window.location.assign("/"));
+        <SettingsSection title="Password" description="At least 12 characters.">
+          <form
+            className="flex flex-1 flex-col overflow-hidden rounded-[1.25rem] bg-surface"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void changePassword();
             }}
-            className="h-9 shrink-0 px-3 text-[11px] font-semibold"
           >
-            <LogOut size={13} />
-            Sign out
-          </Button>
-        }
-      />
-    </div>
+            <div className="grid gap-4 p-5">
+              <label className="block space-y-1.5">
+                <span className="block text-[12px] font-medium text-muted">Current password</span>
+                <PasswordInput
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  fullWidth
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="block text-[12px] font-medium text-muted">New password</span>
+                <PasswordInput
+                  required
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  fullWidth
+                />
+              </label>
+            </div>
+            <div className="mt-auto flex flex-wrap items-center justify-end gap-3 border-t border-border/50 px-5 py-3">
+              {error && <SettingsNote tone="danger" className="mr-auto">{error}</SettingsNote>}
+              <Button type="submit" size="sm" isDisabled={busy || !password || newPassword.length < 12}>
+                {busy ? "Changing…" : "Change password"}
+              </Button>
+            </div>
+          </form>
+        </SettingsSection>
+      </SettingsPair>
+
+      <SettingsSection title="Session">
+        <SettingsCard>
+          <SettingsRow label="Sign out of this device" description={me.data?.device.name}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onPress={() => {
+                void logout().then(() => window.location.assign("/"));
+              }}
+            >
+              <LogOut size={14} />
+              Sign out
+            </Button>
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
+    </SettingsPage>
   );
 }
 
@@ -309,142 +298,108 @@ export function DevicesPanel() {
   };
 
   const currentDeviceId = me.data?.device.id;
-  const active = (devices.data ?? []).filter((device) => !device.revoked);
+  const list = devices.data ?? [];
 
   return (
-    <div className="space-y-10">
-      <SettingsSection
-        icon={KeyRound}
-        title="Pair a device"
-        action={
-          <Button
-            isDisabled={busy}
-            onPress={() => void mint()}
-            className="h-8 px-3 text-[10.5px] font-semibold"
-          >
-            {busy ? "Creating…" : pairing ? "New code" : "Create pairing code"}
-          </Button>
-        }
-      >
-        {pairing ? (
-          <div className="page-enter flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-secondary/50 p-4">
-            <div className="min-w-0">
-              <p className="select-all font-mono text-[1.8rem] font-semibold leading-none tracking-[0.22em] tabular-nums text-foreground">
-                {pairing.code}
-              </p>
-              <p className="mt-2 text-[10.5px] text-muted">
-                Expires {formatPairingExpiry(pairing.expiresAt)}. Generating another code cancels this one.
-              </p>
+    <SettingsPage>
+      <SettingsSection title="Pair a device" description="Enter the code on a phone or TV to sign it in as you.">
+        <SettingsCard>
+          {pairing ? (
+            <div className="page-enter flex flex-wrap items-center justify-between gap-4 px-5 py-5">
+              <div className="min-w-0">
+                <p className="select-all font-mono text-[2rem] font-semibold leading-none tracking-[0.22em] tabular-nums text-foreground">
+                  {pairing.code}
+                </p>
+                <p className="mt-2 text-[12px] text-muted">Expires {formatTimestamp(pairing.expiresAt)}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="secondary" onPress={copy}>
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+                <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => void mint()}>
+                  New code
+                </Button>
+                <Button size="sm" variant="ghost" onPress={() => setPairing(null)}>
+                  Hide
+                </Button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                onPress={copy}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 text-[10.5px] font-semibold text-foreground transition-colors hover:bg-surface-tertiary [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3"
-              >
-                {copied ? <Check size={12} className="text-success-soft-foreground" /> : <Copy size={12} />}
-                {copied ? "Copied" : "Copy"}
+          ) : (
+            <SettingsRow label="Pairing code">
+              <Button size="sm" isDisabled={busy} onPress={() => void mint()}>
+                {busy ? "Creating…" : "Create code"}
               </Button>
-              <Button
-                type="button"
-                onPress={() => setPairing(null)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-transparent px-2 text-[10.5px] font-semibold text-muted transition-colors hover:text-foreground [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3"
-              >
-                <RefreshCcw size={12} />
-                Hide
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
-        {error ? (
-          <p role="alert" className={cx("text-[10.5px] text-danger-soft-foreground", pairing && "mt-3")}>
-            {error}
-          </p>
-        ) : null}
-      </SettingsSection>
-
-      <SettingsSection
-        icon={Laptop}
-        title="This device"
-      >
-        <dl>
-          <Detail label="Name" value={me.data?.device.name ?? "…"} icon={Laptop} />
-          <Detail label="Last seen" value={formatPairingExpiry(me.data?.device.lastSeen)} />
-          <Detail label="Address" value={me.data?.device.lastIp ?? "Not reported"} mono />
-        </dl>
-      </SettingsSection>
-
-      <SettingsSection
-        icon={Smartphone}
-        title="Paired devices"
-        flush
-      >
-        <ul>
-          {(devices.data ?? []).map((device) => {
-            const current = device.id === currentDeviceId;
-            return (
-              <li key={device.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-muted">
-                  {device.name.toLowerCase().includes("phone") ? <Smartphone size={14} /> : <Laptop size={14} />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-foreground">
-                    <span className="truncate">{device.name}</span>
-                    {current && <span className="text-[9.5px] font-medium text-muted">This device</span>}
-                    {device.revoked && (
-                      <span className="text-[9px] font-semibold text-danger-soft-foreground">Revoked</span>
-                    )}
-                  </p>
-                  <p className="mt-0.5 truncate text-[10.5px] text-muted">
-                    {device.revoked
-                      ? "No longer signed in"
-                      : device.lastSeen
-                        ? `Last seen ${formatPairingExpiry(device.lastSeen)}`
-                        : "Not used yet"}
-                    {device.lastIp ? ` from ${device.lastIp}` : ""}
-                  </p>
-                </div>
-                {device.revoked ? (
-                  <Button
-                    type="button"
-                    onPress={() =>
-                      void removeRevokedDevice(device.id).then(() =>
-                        queryClient.invalidateQueries({ queryKey: ["my-devices"] }),
-                      )
-                    }
-                    className="h-auto shrink-0 rounded-full bg-surface-secondary px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:bg-surface-secondary hover:text-foreground md:h-auto"
-                  >
-                    Remove
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    onPress={() => setConfirmSignOut(device)}
-                    className="h-auto shrink-0 rounded-full bg-surface-secondary px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:border-danger/30 hover:bg-danger/10 hover:text-danger-soft-foreground md:h-auto"
-                  >
-                    Sign out
-                  </Button>
-                )}
-              </li>
-            );
-          })}
-          {!devices.isLoading && active.length === 0 && (
-            <li className="px-4 py-6 text-[11px] text-muted sm:px-5">No paired devices yet.</li>
+            </SettingsRow>
           )}
-        </ul>
+        </SettingsCard>
+        {error && <SettingsNote tone="danger">{error}</SettingsNote>}
       </SettingsSection>
 
       {certificate.data?.fingerprint && (
-        <SettingsSection
-          icon={ShieldCheck}
-          title="Server certificate"
-        >
-          <p className="select-all break-all rounded-full bg-surface-secondary/50 p-3 font-mono text-[10px] text-foreground">
-            {certificate.data.fingerprint}
-          </p>
+        <SettingsSection title="Server certificate">
+          <SettingsCard>
+            <p className="select-all break-all px-5 py-4 font-mono text-[12px] leading-relaxed text-foreground">
+              {certificate.data.fingerprint}
+            </p>
+          </SettingsCard>
         </SettingsSection>
       )}
+
+      <SettingsSection title="Signed-in devices">
+        <SettingsCard>
+          {list.map((device) => {
+            const current = device.id === currentDeviceId;
+            return (
+              <SettingsItem
+                key={device.id}
+                leading={
+                  <SettingsGlyph>
+                    {/iphone|ipad|android|phone|mobile/i.test(device.name) ? <Smartphone /> : <Laptop />}
+                  </SettingsGlyph>
+                }
+                title={device.name}
+                tags={
+                  <>
+                    {current && <SettingsTag>This device</SettingsTag>}
+                    {device.revoked && <SettingsTag tone="danger">Signed out</SettingsTag>}
+                  </>
+                }
+                meta={
+                  <>
+                    {device.revoked
+                      ? "No longer signed in"
+                      : device.lastSeen
+                        ? `Last seen ${formatTimestamp(device.lastSeen)}`
+                        : "Not used yet"}
+                    {device.lastIp ? ` from ${device.lastIp}` : ""}
+                  </>
+                }
+                actions={
+                  device.revoked ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onPress={() =>
+                        void removeRevokedDevice(device.id).then(() =>
+                          queryClient.invalidateQueries({ queryKey: ["my-devices"] }),
+                        )
+                      }
+                    >
+                      Remove
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="danger-soft" onPress={() => setConfirmSignOut(device)}>
+                      Sign out
+                    </Button>
+                  )
+                }
+              />
+            );
+          })}
+          {!devices.isLoading && list.length === 0 && <SettingsEmpty>No devices are signed in yet.</SettingsEmpty>}
+        </SettingsCard>
+      </SettingsSection>
 
       <ConfirmDialog
         isOpen={confirmSignOut !== null}
@@ -465,7 +420,7 @@ export function DevicesPanel() {
             .catch((caught) => setError(caught instanceof Error ? caught.message : "Could not revoke the device."));
         }}
       />
-    </div>
+    </SettingsPage>
   );
 }
 
@@ -491,168 +446,97 @@ export function PlaybackPanel({ admin }: { admin: boolean }) {
   };
 
   return (
-    <div className="space-y-10">
-      <SettingsSection
-        icon={Captions}
-        title="Subtitles"
-      >
-        <div>
-          <SettingsToggleRow label="Turn on subtitles">
-            <Switch
-              size="sm"
-              aria-label="Turn on subtitles"
-              className="w-fit"
+    <SettingsPage>
+      <SettingsSection title="Language" description="Used when a title offers more than one track.">
+        <SettingsCard>
+          <SettingsRow label="Subtitles on by default">
+            <SettingsSwitch
+              label="Subtitles on by default"
               isSelected={prefs.autoSubtitles}
               onChange={(selected) => update({ autoSubtitles: selected })}
-            >
-              <Switch.Content>
-                <span className="sr-only">Turn on subtitles</span>
-                <Switch.Control>
-                  <Switch.Thumb />
-                </Switch.Control>
-              </Switch.Content>
-            </Switch>
-          </SettingsToggleRow>
-
-          <div className="grid gap-3 pt-3.5 sm:grid-cols-[minmax(0,1fr)_15rem] sm:items-center">
-            <p className="min-w-0 text-[11.5px] font-semibold text-foreground">Preferred subtitle language</p>
-            <Select
-              aria-label="Preferred subtitle language"
-              selectedKey={prefs.subtitleLanguage}
-              onSelectionChange={(key) => update({ subtitleLanguage: String(key) })}
-              className="w-full"
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {LANGUAGE_OPTIONS.map((option) => (
-                    <ListBox.Item key={option.value} id={option.value} textValue={option.label}>
-                      {option.label}
-                      <ListBox.ItemIndicator />
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </div>
-        </div>
-      </SettingsSection>
-
-      {admin && (
-        <SettingsSection
-          icon={Captions}
-          title="Audio language"
-        >
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_15rem] sm:items-center">
-            <p className="min-w-0 text-[11.5px] font-semibold text-foreground">Preferred audio language</p>
-            <div className="w-full">
-              <Select
-                aria-label="Preferred audio language"
-                selectedKey={settings.data?.settings.preferredAudioLanguage ?? "en"}
+            />
+          </SettingsRow>
+          <SettingsRow label="Subtitle language" wide>
+            <LanguageSelect
+              label="Subtitle language"
+              value={prefs.subtitleLanguage}
+              onChange={(value) => update({ subtitleLanguage: value })}
+            />
+          </SettingsRow>
+          {admin && (
+            <SettingsRow label="Audio language" description="Applies to everyone on this server." wide>
+              <LanguageSelect
+                label="Audio language"
+                value={settings.data?.settings.preferredAudioLanguage ?? "en"}
                 isDisabled={!settings.data}
-                onSelectionChange={(key) => save({ preferredAudioLanguage: String(key) })}
-                className="w-full"
-              >
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {LANGUAGE_OPTIONS.map((option) => (
-                      <ListBox.Item key={option.value} id={option.value} textValue={option.label}>
-                        {option.label}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-              {saveError && (
-                <p role="alert" className="mt-2 text-[10.5px] text-danger-soft-foreground">
-                  {saveError}
-                </p>
-              )}
-            </div>
-          </div>
-        </SettingsSection>
-      )}
-
-      <SettingsSection
-        icon={Activity}
-        title="Playback diagnostics"
-      >
-        <SettingsToggleRow label="Share playback diagnostics">
-          <Switch
-            size="sm"
-            aria-label="Share playback diagnostics"
-            className="w-fit"
-            isSelected={diagnostics}
-            onChange={(enabled) => {
-              setDiagnostics(enabled);
-              setPlaybackDiagnosticsEnabled(enabled);
-            }}
-          >
-            <Switch.Content>
-              <span className="sr-only">Share playback diagnostics</span>
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
-            </Switch.Content>
-          </Switch>
-        </SettingsToggleRow>
+                onChange={(value) => save({ preferredAudioLanguage: value })}
+              />
+            </SettingsRow>
+          )}
+        </SettingsCard>
+        {saveError && <SettingsNote tone="danger">{saveError}</SettingsNote>}
       </SettingsSection>
-    </div>
+
+      <SettingsSection title="Diagnostics">
+        <SettingsCard>
+          <SettingsRow
+            label="Share playback diagnostics"
+            description="Sends playback errors and stalls from this device to your server."
+          >
+            <SettingsSwitch
+              label="Share playback diagnostics"
+              isSelected={diagnostics}
+              onChange={(enabled) => {
+                setDiagnostics(enabled);
+                setPlaybackDiagnosticsEnabled(enabled);
+              }}
+            />
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
+    </SettingsPage>
   );
 }
 
-function Detail({
+function LanguageSelect({
   label,
   value,
-  icon: Icon,
-  mono,
+  isDisabled,
+  onChange,
 }: {
   label: string;
   value: string;
-  icon?: typeof Laptop;
-  mono?: boolean;
+  isDisabled?: boolean;
+  onChange: (value: string) => void;
 }) {
   return (
-    <div className="flex min-w-0 items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
-      <dt className="flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-muted">
-        {Icon && <Icon size={12} />}
-        {label}
-      </dt>
-      <dd className={cx("min-w-0 truncate text-[12px] font-medium text-foreground", mono && "font-mono text-[11px]")}>
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="block space-y-1.5">
-      <span className="block text-[11px] font-medium text-muted">{label}</span>
-      {children}
-      {hint && <span className="block text-[10.5px] text-muted">{hint}</span>}
-    </label>
+    <Select
+      aria-label={label}
+      selectedKey={value}
+      isDisabled={isDisabled}
+      onSelectionChange={(key) => onChange(String(key))}
+      className="w-full"
+    >
+      <Select.Trigger>
+        <Select.Value />
+        <Select.Indicator />
+      </Select.Trigger>
+      <Select.Popover>
+        <ListBox>
+          {LANGUAGE_OPTIONS.map((option) => (
+            <ListBox.Item key={option.value} id={option.value} textValue={option.label}>
+              {option.label}
+              <ListBox.ItemIndicator />
+            </ListBox.Item>
+          ))}
+        </ListBox>
+      </Select.Popover>
+    </Select>
   );
 }
 
 /** SQLite timestamps are UTC without a timezone suffix. */
-function formatPairingExpiry(value: string | null | undefined): string {
+function formatTimestamp(value: string | null | undefined): string {
   if (!value) return "Not yet";
   try {
     const date = new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);

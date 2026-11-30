@@ -18,7 +18,7 @@ import {
   serverAuthHeaders,
   serverJson,
   serverMediaUrl,
-  serverResponse,
+  serverText,
   ServerUnauthorizedError,
   type ServerSession,
 } from "./transport";
@@ -348,13 +348,11 @@ export class ServerCatalog extends LocalCatalog {
     signal?: AbortSignal,
   ): Promise<string> {
     try {
-      const response = await serverResponse(
+      return await serverText(
         this.session,
         `/api/subtitles/${localId(fileId)}/${encodeURIComponent(uri)}`,
         { signal },
       );
-      if (!response.ok) throw new Error("Subtitle track could not be loaded.");
-      return await response.text();
     } catch (error) {
       if (error instanceof ServerUnauthorizedError) this.onUnauthorized();
       throw error;

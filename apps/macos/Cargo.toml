@@ -11,6 +11,8 @@ gpui-kit = "=0.11.0"
 anyhow = "1"
 parking_lot = "0.12"
 image = { version = "0.25", default-features = false }
+# Same crate and version the server uses to advertise itself.
+mdns-sd = "0.20"
 raw-window-handle = "0.6"
 regex = "1"
 rusqlite = { version = "0.41", features = ["bundled"] }
@@ -19,6 +21,11 @@ serde_json = "1"
 security-framework = "3.7"
 tempfile = "3"
 ureq = { version = "2", default-features = false, features = ["tls", "gzip", "json"] }
+# ureq's own TLS stack, used directly to trust a confirmed Flux Server certificate.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+webpki-roots = "0.26"
+ring = "0.17"
+base64 = "0.22"
 
 [dev-dependencies]
 # Same source and version as the normal dependency, plus headless UI testing.

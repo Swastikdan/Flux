@@ -7,7 +7,7 @@ group = 'expo.modules.fluxmedia'
 version = '1.0.0'
 
 android {
-  namespace 'expo.modules.fluxmedia'
+  namespace = 'expo.modules.fluxmedia'
   defaultConfig {
     versionCode 1
     versionName '1.0.0'

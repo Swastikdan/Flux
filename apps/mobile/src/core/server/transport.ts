@@ -41,12 +41,18 @@ export class ServerRequestError extends Error {
 
 export { normalizeServerAddress, serverLabel } from "./address";
 
-function timeoutSignal(ms = REQUEST_TIMEOUT_MS) {
+function timeoutSignal(ms = REQUEST_TIMEOUT_MS, parent?: AbortSignal | null) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
+  const abort = () => controller.abort();
+  if (parent?.aborted) abort();
+  else parent?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, ms);
   return {
     signal: controller.signal,
-    clear: () => clearTimeout(timer),
+    clear: () => {
+      clearTimeout(timer);
+      parent?.removeEventListener("abort", abort);
+    },
   };
 }
 
@@ -64,37 +70,40 @@ async function readError(response: Response): Promise<string> {
 export async function probeServer(address: string): Promise<ServerStatus> {
   const normalized = normalizeServerAddress(address);
   const { signal, clear } = timeoutSignal(8_000);
-  let response: Response;
   try {
-    response = await fetch(`${normalized}/api/server/status`, {
-      headers: { Accept: "application/json" },
-      signal,
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${normalized}/api/server/status`, {
+        headers: { Accept: "application/json" },
+        signal,
+      });
+    } catch {
+      throw new Error(
+        "Could not reach the server. Check the address, the Wi-Fi network, and the server certificate.",
+      );
+    }
+    if (!response.ok)
+      throw new ServerRequestError(await readError(response), response.status);
+    let body: Partial<ServerStatus>;
+    try {
+      body = (await response.json()) as Partial<ServerStatus>;
+    } catch {
+      throw new Error("That address does not look like a Flux Server.");
+    }
+    if (typeof body?.serverId !== "string" || typeof body.version !== "string")
+      throw new Error("That address does not look like a Flux Server.");
+    return {
+      version: body.version,
+      serverId: body.serverId,
+      setupComplete: Boolean(body.setupComplete),
+      ownerCreated: Boolean(body.ownerCreated),
+    };
   } catch (error) {
-    if ((error as Error)?.name === "AbortError")
-      throw new Error("The server did not respond in time.");
-    throw new Error(
-      "Could not reach the server. Check the address, the Wi-Fi network, and the server certificate.",
-    );
+    if (signal.aborted) throw new Error("The server did not respond in time.");
+    throw error;
   } finally {
     clear();
   }
-  if (!response.ok)
-    throw new ServerRequestError(await readError(response), response.status);
-  let body: Partial<ServerStatus>;
-  try {
-    body = (await response.json()) as Partial<ServerStatus>;
-  } catch {
-    throw new Error("That address does not look like a Flux Server.");
-  }
-  if (typeof body.serverId !== "string" || typeof body.version !== "string")
-    throw new Error("That address does not look like a Flux Server.");
-  return {
-    version: body.version,
-    serverId: body.serverId,
-    setupComplete: Boolean(body.setupComplete),
-    ownerCreated: Boolean(body.ownerCreated),
-  };
 }
 
 export async function authenticateServer(
@@ -140,7 +149,8 @@ export async function authenticateServer(
       typeof value.user.username !== "string" ||
       typeof value.user.role !== "string" ||
       !value.device ||
-      typeof value.device.id !== "string" ||
+      // The server sends its numeric device row id; older builds sent a string.
+      (typeof value.device.id !== "string" && typeof value.device.id !== "number") ||
       typeof value.device.name !== "string"
     )
       throw new Error("The server returned an incomplete sign-in response.");
@@ -154,7 +164,7 @@ export async function authenticateServer(
         username: value.user.username,
         role: value.user.role,
       },
-      device: { id: value.device.id, name: value.device.name },
+      device: { id: String(value.device.id), name: value.device.name },
       connectedAt: Date.now(),
     };
   } finally {
@@ -167,7 +177,16 @@ export async function serverResponse(
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {
-  const { signal, clear } = timeoutSignal();
+  return readServerResponse(session, path, init, (response) => response);
+}
+
+async function readServerResponse<T>(
+  session: ServerSession,
+  path: string,
+  init: RequestInit,
+  read: (response: Response) => T | Promise<T>,
+): Promise<T> {
+  const { signal, clear } = timeoutSignal(REQUEST_TIMEOUT_MS, init.signal);
   try {
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/json");
@@ -177,7 +196,7 @@ export async function serverResponse(
       { ...init, headers, signal },
     );
     if (response.status === 401) throw new ServerUnauthorizedError();
-    return response;
+    return await read(response);
   } finally {
     clear();
   }
@@ -188,10 +207,18 @@ export async function serverJson<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const response = await serverResponse(session, path, init);
-  if (!response.ok)
-    throw new ServerRequestError(await readError(response), response.status);
-  return (await response.json()) as T;
+  return readServerResponse(session, path, init, async (response) => {
+    if (!response.ok)
+      throw new ServerRequestError(await readError(response), response.status);
+    return (await response.json()) as T;
+  });
+}
+
+export function serverText(session: ServerSession, path: string, init: RequestInit): Promise<string> {
+  return readServerResponse(session, path, init, (response) => {
+    if (!response.ok) throw new Error("Subtitle track could not be loaded.");
+    return response.text();
+  });
 }
 
 export function serverAuthHeaders(session: ServerSession) {

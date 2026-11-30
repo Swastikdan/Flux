@@ -9,10 +9,12 @@ import { PageState } from "@/shared/ui/page-state";
 import { Reveal } from "@/shared/ui/reveal";
 import { LibraryGridSkeleton } from "@/shared/ui/skeleton";
 import { ListVideo } from "@/shared/ui/icons";
+import { useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 
 export function WatchlistScreen() {
   const { width } = useWindowDimensions();
   const { api } = useClient();
+  const titleIntent = useTitleIntent();
   const navigation = useMediaNavigation();
   const watchlist = useResource((signal) => api.watchlist(signal), [api]);
   const items = watchlist.value ?? [];
@@ -48,6 +50,7 @@ export function WatchlistScreen() {
             renderItem={({ item }) => (
               <Card
                 item={item}
+                onPressIn={() => titleIntent(item)}
                 api={api}
                 width={cardWidth}
                 onPress={() => navigation.open(item.publicId)}

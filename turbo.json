@@ -32,6 +32,12 @@
         "build"
       ]
     },
+    "@flux/server#typecheck": {
+      "dependsOn": [
+        "transit"
+      ],
+      "cache": false
+    },
     "lint": {},
     "lint:strict": {},
     "test": {

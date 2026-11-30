@@ -7,17 +7,19 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
 import type { ItemCard } from "@/core/library/catalog-api";
 import { rememberTitlePreview } from "@/core/library/title-prefetch";
+import { triggerHaptic } from "@/shared/lib/haptics";
 import { LONG_PRESS_MS } from "@/shared/lib/press";
 import { useColors } from "@/shared/theme";
 import { Pause, Play } from "@/shared/ui/icons";
 import { Hero } from "@/features/catalog/components/hero";
 import { HeroActions } from "@/features/catalog/components/hero-actions";
 import type { OpenTitle } from "@/features/catalog/types";
+import { useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 import { useHeroTransition } from "@/features/home/hooks/use-hero-transition";
 
 // Room under the logo and meta line for the overlay: play pill, two lines of
-// overview and the slide dots.
-const OVERLAY_HEIGHT = 156;
+// overview and the slide dots (a 36dp row, so each dot is a real tap target).
+const OVERLAY_HEIGHT = 164;
 // Slides crossfade: the outgoing hero fades over the incoming one, so the
 // screen never dips to the background between titles.
 const SLIDE_IN = FadeIn.duration(420).easing(Easing.bezier(0.23, 1, 0.32, 1)).reduceMotion(ReduceMotion.System);
@@ -63,6 +65,7 @@ export function HeroCarousel({
   const [touching, setTouching] = useState(false);
   const [paused, setPaused] = useState(false);
   const colors = useColors();
+  const titleIntent = useTitleIntent();
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const progress = useSharedValue(0);
   const itemKeys = items.map(item => item.publicId).join("|");
@@ -117,7 +120,7 @@ export function HeroCarousel({
       onTouchCancel={() => { pagerBoundary.onTouchCancel(); setTouching(false); setPausedUntil(Date.now() + 8000); }}
       className="relative w-full">
       <GestureDetector gesture={swipe}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Open ${activeItem.name}`} onPress={() => { rememberTitlePreview(activeItem); open(activeItem.publicId); }} onLongPress={onLongPress ? () => onLongPress(activeItem) : undefined} delayLongPress={LONG_PRESS_MS} className="overflow-hidden">
+        <Pressable accessibilityRole="button" accessibilityLabel={`Open ${activeItem.name}`} onPressIn={() => titleIntent(activeItem)} onPress={() => { triggerHaptic("light"); rememberTitlePreview(activeItem); open(activeItem.publicId); }} onLongPress={onLongPress ? () => onLongPress(activeItem) : undefined} delayLongPress={LONG_PRESS_MS} className="overflow-hidden">
           <Animated.View
             key={activeItem.publicId}
             entering={SLIDE_IN}
@@ -134,13 +137,14 @@ export function HeroCarousel({
           </Animated.View>
         </Pressable>
       </GestureDetector>
-      <View className="absolute bottom-0 left-6 right-6 items-center gap-3 pb-3" style={{ height: OVERLAY_HEIGHT }}>
+      <View className="absolute bottom-0 left-6 right-6 items-center gap-3 pb-1.5" style={{ height: OVERLAY_HEIGHT }}>
         <HeroActions
           item={activeItem}
           actionLabel={slidePlayLabel}
           busy={changing}
           onOpen={() => onPlay(activeItem)}
           onDetails={() => {
+            titleIntent(activeItem);
             rememberTitlePreview(activeItem);
             open(activeItem.publicId);
           }}
@@ -158,12 +162,15 @@ export function HeroCarousel({
           )}
         </Animated.View>
         {items.length > 1 && (
-          <View className="h-6 flex-row items-center justify-center gap-2">
+          <View className="h-9 flex-row items-center justify-center">
             {!reduceMotion && (
               <Pressable
-                onPress={() => setPaused((value) => !value)}
-                hitSlop={10}
-                className="mr-1 h-6 w-6 items-center justify-center active:opacity-60"
+                onPress={() => {
+                  triggerHaptic("selection");
+                  setPaused((value) => !value);
+                }}
+                hitSlop={4}
+                className="mr-1 h-9 w-9 items-center justify-center active:opacity-60"
                 accessibilityRole="button"
                 accessibilityLabel={paused ? "Resume slideshow" : "Pause slideshow"}
               >
@@ -176,10 +183,12 @@ export function HeroCarousel({
               <Pressable
                 key={item.publicId}
                 onPress={() => {
+                  if (index !== activeIndex) triggerHaptic("selection");
                   setPausedUntil(Date.now() + 8000);
                   select(index);
                 }}
-                hitSlop={{ top: 12, bottom: 12, left: 3, right: 3 }}
+                hitSlop={{ top: 4, bottom: 4 }}
+                className="h-9 justify-center px-1"
                 accessibilityRole="button"
                 accessibilityLabel={`Show ${item.name}. Slide ${index + 1} of ${items.length}`}
                 accessibilityState={{ selected: index === activeIndex }}

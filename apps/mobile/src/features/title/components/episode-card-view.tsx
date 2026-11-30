@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Tappable } from "@/shared/ui/tappable";
 import { cn } from "@/shared/lib/cn";
 import { LONG_PRESS_MS } from "@/shared/lib/press";
@@ -144,11 +144,13 @@ export function EpisodeCardView({
               />
             ) : null}
             {onToggleWatched && !selecting && (
-              <Pressable
+              <Tappable
+                feedback="button"
+                haptic="light"
                 onPress={onToggleWatched}
                 hitSlop={10}
                 className={cn(
-                  "items-center justify-center rounded-full bg-surface-secondary p-1.5 active:opacity-70",
+                  "items-center justify-center rounded-full bg-surface-secondary p-1.5",
                   watched && "border-foreground/30 bg-foreground/10",
                 )}
                 accessibilityRole="button"
@@ -164,7 +166,7 @@ export function EpisodeCardView({
                   color={watched ? colors.ink : colors.muted}
                   strokeWidth={watched ? 2.6 : 2}
                 />
-              </Pressable>
+              </Tappable>
             )}
           </View>
         </View>

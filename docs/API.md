@@ -21,6 +21,17 @@ also includes runtime and administrator details. A client should remember the
 server ID after pairing and warn if a saved address later identifies a
 different server.
 
+### Finding a server on the local network
+
+With LAN access on, the server advertises its HTTPS listener over Bonjour as
+`_flux._tcp` with TXT records `id` (the stable `serverId`), `tls=1` and
+`version=1`. The Android TV, mobile and Mac clients list these on their connect
+screens; browsers cannot browse mDNS, so the web client still needs an address.
+
+The LAN listener's certificate is self-signed. Native clients show its SHA-256
+fingerprint (compare it with the one in the server's settings) and, once the
+user trusts it, accept exactly that certificate in addition to the system roots.
+
 ## Playback endpoints
 
 - `GET /api/play/:fileId` returns the playback path, metadata, resume position,

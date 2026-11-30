@@ -1,11 +1,11 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useClient } from "@/core/client/client-provider";
 import type { ItemCard } from "@/core/library/catalog-api";
-import { useColors, withAlpha } from "@/shared/theme";
+import { useColors } from "@/shared/theme";
+import { CanvasFade } from "@/shared/ui/canvas-fade";
 import { Globe } from "@/shared/ui/icons";
 import { PosterImage } from "@/shared/ui/poster-image";
 
@@ -52,11 +52,7 @@ export function Hero({
           resizeMode="cover"
         />
       ) : null}
-      <LinearGradient
-        colors={[withAlpha(colors.canvas, 0), withAlpha(colors.canvas, 0.55), withAlpha(colors.canvas, 0.92), colors.canvas]}
-        locations={[0.3, 0.55, 0.78, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <CanvasFade start={0.34} end={0.8} />
       <View
         className="items-center gap-3 px-6"
         style={{ paddingBottom: contentBottom }}

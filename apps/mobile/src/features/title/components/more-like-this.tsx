@@ -1,7 +1,7 @@
 import React from "react";
 import { Text, useWindowDimensions, View } from "react-native";
 import type { ItemCard, LocalCatalog } from "@/core/library/catalog-api";
-import { prefetchTitleCards } from "@/features/catalog/hooks/use-title-prefetch";
+import { prefetchTitleCards, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 import { Card } from "@/shared/ui/media-card";
 import { Notice } from "@/shared/ui/notice";
 import { SkeletonBlock } from "@/shared/ui/skeleton";
@@ -31,6 +31,7 @@ export function MoreLikeThis({
   onSelect: (item: ItemCard) => void;
   onLongPress?: (item: ItemCard) => void;
 }) {
+  const titleIntent = useTitleIntent();
   const { width } = useWindowDimensions();
   const cardWidth = Math.max(
     92,
@@ -80,6 +81,7 @@ export function MoreLikeThis({
             key={item.publicId}
             width={cardWidth}
             item={item}
+            onPressIn={() => titleIntent(item)}
             api={api}
             online={remote}
             onPress={() => onSelect(item)}

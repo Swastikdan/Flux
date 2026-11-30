@@ -116,18 +116,24 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-      - uses: actions/cache@v5
+      - name: Restore release Bun packages
+        uses: actions/cache/restore@v5
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
       - run: bun install --frozen-lockfile
         env:
           SKIP_FFMPEG: "true"
-      - name: Run tests and verification
+      - name: Install the bundled FFmpeg runtime
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
-          bun run check
+          node scripts/install-ffmpeg.mjs
+          echo "$PWD/node_modules/node-av/binary" >> "$GITHUB_PATH"
+      - name: Run tests and verification
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+        run: bun run check
 
   mac-checks:
     name: macOS tests
@@ -139,11 +145,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - name: Install build prerequisites
+      - name: Install the player Rust and Metal toolchains
+        working-directory: apps/macos
         run: |
           xcrun -sdk macosx metal --version || xcodebuild -downloadComponent metalToolchain
-          rustup toolchain install
-          brew install mpv
+          rustup toolchain install --profile minimal --no-self-update
       - name: Test the macOS player
         working-directory: apps/macos
         run: cargo test --locked --release -- --test-threads=1
@@ -236,6 +242,7 @@ jobs:
           path: |
             .build/native/Flux-*.apk
             .build/native/mobile-update.json
+          retention-days: 3
           if-no-files-found: error
 
   backend-linux:
@@ -313,6 +320,7 @@ jobs:
         with:
           name: macos
           path: dist/release-mac/*
+          retention-days: 3
           if-no-files-found: error
 
   publish:

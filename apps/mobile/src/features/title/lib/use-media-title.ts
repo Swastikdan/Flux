@@ -9,6 +9,7 @@ import type {
 import {
   peekLocalDetail,
   peekTitlePreview,
+  pendingLocalDetail,
   rememberLocalDetail,
 } from "@/core/library/title-prefetch";
 import { useResource } from "@/core/resources/use-resource";
@@ -140,7 +141,7 @@ export function useMediaTitle(
   const local = useResource(
     (signal) =>
       resolvedLocalId != null
-        ? api.detail(resolvedLocalId, signal).then((detail) => {
+        ? (pendingLocalDetail(resolvedLocalId) ?? api.detail(resolvedLocalId, signal)).then((detail) => {
             rememberLocalDetail(resolvedLocalId, detail);
             return detail;
           })

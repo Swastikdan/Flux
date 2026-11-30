@@ -42,6 +42,14 @@ pub struct ServerState {
     pub filter: u8,
     pub artwork: HashMap<String, PathBuf>,
     pub inputs: Option<ServerInputs>,
+    /// Servers seen on the local network by the last scan.
+    pub discovered: Vec<crate::discovery::FoundServer>,
+    pub scanning: bool,
+    pub scanned: bool,
+    /// A certificate the server presented that the user has not trusted yet.
+    pub pending_certificate: Option<crate::server_trust::PeerCertificate>,
+    /// The certificate trusted for the connection being made.
+    pub trusted_certificate: Option<crate::server_trust::PeerCertificate>,
 }
 
 impl Default for ServerState {
@@ -80,6 +88,11 @@ impl ServerState {
             filter: SOURCE_ALL,
             artwork: HashMap::new(),
             inputs: None,
+            discovered: Vec::new(),
+            scanning: false,
+            scanned: false,
+            pending_certificate: None,
+            trusted_certificate: None,
         }
     }
 }

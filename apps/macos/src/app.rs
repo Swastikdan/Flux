@@ -475,6 +475,10 @@ impl PlayerView {
     ) {
         let url = client.stream_url(play.file_id);
         let headers = client.stream_headers();
+        let ca_file = client
+            .session
+            .trusted_certificate()
+            .and_then(|certificate| crate::server_trust::ca_file(&certificate).ok());
         let pref = |key: &str| self.catalog.setting(key).filter(|value| !value.is_empty());
         let _ = self.player.set("alang", &pref("audio_lang").unwrap_or_else(|| "auto".into()));
         let _ = self.player.set("slang", &pref("subtitle_lang").unwrap_or_else(|| "auto".into()));
@@ -488,7 +492,7 @@ impl PlayerView {
                     .map(|watch| (watch.position - 3.0).max(0.0))
             })
             .unwrap_or(0.0);
-        match self.player.load_url(&url, &headers, resume) {
+        match self.player.load_url(&url, &headers, ca_file.as_deref(), resume) {
             Ok(()) => {
                 let title = play.title.clone().unwrap_or_else(|| "Flux".into());
                 window.set_window_title(&title);

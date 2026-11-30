@@ -260,6 +260,13 @@ impl PlayerView {
             self.select_subscriptions.push(subscription);
             self.server.inputs = Some(ServerInputs { address, code, username, password });
         }
+        if self.settings_section == SettingsSection::Server
+            && self.server_enabled()
+            && self.server.client.is_none()
+            && !self.server.scanned
+        {
+            self.server_scan(cx);
+        }
         if self.token_clear {
             self.token_clear = false;
             if let Some(input) = &self.token_input {
@@ -778,6 +785,52 @@ impl PlayerView {
         card.into_any_element()
     }
 
+    /// Looks for Flux Servers advertising on the local network (Bonjour).
+    fn server_scan(&mut self, cx: &mut Context<Self>) {
+        if self.server.scanning {
+            return;
+        }
+        self.server.scanning = true;
+        self.server.scanned = true;
+        cx.notify();
+        let work = cx.background_spawn(async move { crate::discovery::scan(std::time::Duration::from_secs(3)) });
+        cx.spawn(async move |view, cx| {
+            let found = work.await;
+            view.update(cx, |this, cx| {
+                this.server.scanning = false;
+                this.server.discovered = found;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The servers found on this network, as buttons that fill in the address.
+    fn render_discovered(&self, cx: &mut Context<Self>) -> AnyElement {
+        let refresh = Button::icon_only("server-scan", Icon::Refresh)
+            .build()
+            .on_click(cx.listener(|this, _, _, cx| this.server_scan(cx)));
+        let mut row = div().flex().flex_wrap().items_center().justify_end().gap(px(8.));
+        if self.server.discovered.is_empty() {
+            row = row.child(caption(if self.server.scanning { "Searching…" } else { "None found" }));
+        }
+        for (index, server) in self.server.discovered.iter().enumerate() {
+            let address = server.address.clone();
+            let selected = self.server.address.trim() == address;
+            let button = Button::new(format!("server-found-{index}"), server.name.clone()).icon(Icon::Server);
+            let button = if selected { button.primary() } else { button };
+            row = row.child(button.build().on_click(cx.listener(move |this, _, window, cx| {
+                this.server.address = address.clone();
+                if let Some(inputs) = &this.server.inputs {
+                    inputs.address.update(cx, |input, cx| input.set_value(&address, window, cx));
+                }
+                cx.notify();
+            })));
+        }
+        row.child(refresh).into_any_element()
+    }
+
     // MARK: Libraries
 
     fn server_connect(&mut self, cx: &mut Context<Self>) {
@@ -806,14 +859,17 @@ impl PlayerView {
         }
         self.server.busy = true;
         self.server.error = None;
+        self.server.pending_certificate = None;
         self.server.status = "Connecting…".into();
         cx.notify();
+        let trusted = self.server.trusted_certificate.clone();
         let work = cx.background_spawn(async move {
-            let session = if mode == 0 {
+            let mut session = if mode == 0 {
                 server_client::pair(&address, &code)
             } else {
                 server_client::login(&address, &username, &password)
             }?;
+            session.certificate = trusted.map(|certificate| certificate.pem());
             let client = ServerClient::new(session.clone());
             let (home, cards) = server_ui::fetch_catalog(&client)?;
             let mut artwork = std::collections::HashMap::new();
@@ -841,6 +897,7 @@ impl PlayerView {
                     }
                     Err(error) => {
                         this.server.status = "Not connected".into();
+                        this.server.pending_certificate = error.certificate;
                         this.server.error = Some(error.message);
                     }
                 }
@@ -1187,9 +1244,14 @@ impl PlayerView {
                 Icon::Server,
                 "Connection",
                 vec![
+                    Self::setting_row("On this network", self.render_discovered(cx)),
                     Self::setting_row("Server address", address),
                     Self::setting_row("Sign in with", auth.into_any_element()),
                     Self::setting_row(if self.server.auth_mode == 0 { "Pairing code" } else { "Account" }, secret),
+                ]
+                .into_iter()
+                .chain(self.render_certificate_row(cx))
+                .chain([
                     div()
                         .flex()
                         .items_center()
@@ -1198,9 +1260,40 @@ impl PlayerView {
                         .child(div().flex_1().min_w_0().children(error))
                         .child(connect)
                         .into_any_element(),
-                ],
+                ])
+                .collect(),
             ))
             .into_any_element()
+    }
+
+    /// Shown when the server presented its own LAN certificate: the user
+    /// compares the fingerprint with the one in Flux Server, then trusts it.
+    fn render_certificate_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let certificate = self.server.pending_certificate.clone()?;
+        let fingerprint = certificate.fingerprint.clone();
+        let (first, second) = fingerprint.split_at(fingerprint.len().min(48));
+        let trust = Button::new("server-trust", "Trust and connect")
+            .icon(Icon::Server)
+            .primary()
+            .build()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                crate::server_trust::trust(certificate.clone());
+                this.server.trusted_certificate = Some(certificate.clone());
+                this.server.pending_certificate = None;
+                this.server_connect(cx);
+            }));
+        Some(Self::setting_row(
+            "Certificate",
+            div()
+                .flex()
+                .flex_col()
+                .items_end()
+                .gap(px(8.))
+                .child(caption(first.to_string()).font_family("Menlo"))
+                .child(caption(second.trim_start_matches(':').to_string()).font_family("Menlo"))
+                .child(trust)
+                .into_any_element(),
+        ))
     }
 
     fn render_libraries_settings(&self, cx: &mut Context<Self>) -> AnyElement {

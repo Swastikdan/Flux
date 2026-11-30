@@ -14,9 +14,16 @@ bun run dev:server     # builds the web UI and serves it on :8765
 ```
 
 `PORT`, `FLUX_DATA_DIR`, `FLUX_LOG_DIR`, `FLUX_LOG_LEVEL`, `FLUX_WEB_DIR`,
-`FLUX_FFMPEG`, `FLUX_NO_UI` / `--no-ui` and `--dev-admin` behave as they do in
-the Bun server. ffprobe is found beside `FLUX_FFMPEG`, in
+`FLUX_FFMPEG` and `FLUX_NO_UI` / `--no-ui` configure the server and its UI.
+ffprobe is found beside `FLUX_FFMPEG`, in
 `FLUX_RESOURCES_DIR/bin`, beside the executable, or on `PATH`.
+
+`bun run dev:admin` prints a local sign-in link for the development database.
+The link and the session it issues expire when the server exits. The server
+needs the `dev-admin` Cargo feature, `FLUX_DEV=1`, and a disabled LAN listener.
+Production and desktop launchers disable the shortcut. If upgrading a dev
+database with the old default password, use local dev mode to change it before
+reusing the database outside development.
 
 When Settings enables LAN access, Flux keeps HTTP on loopback and serves HTTPS
 on `FLUX_LAN_PORT` (the HTTP port plus one by default). It advertises

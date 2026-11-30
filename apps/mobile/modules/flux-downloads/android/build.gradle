@@ -7,7 +7,7 @@ group = 'expo.modules.fluxdownloads'
 version = '1.0.0'
 
 android {
-  namespace 'expo.modules.fluxdownloads'
+  namespace = 'expo.modules.fluxdownloads'
   defaultConfig {
     versionCode 1
     versionName '1.0.0'

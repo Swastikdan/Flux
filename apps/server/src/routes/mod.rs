@@ -11,7 +11,7 @@ pub mod logs;
 pub mod subtitles;
 pub mod media;
 
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 use axum::body::Body;
 use axum::extract::Request;
@@ -21,6 +21,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use serde_json::json;
 use tower_http::cors::{AllowOrigin, CorsLayer};
+use tokio_util::io::ReaderStream;
 
 use crate::access::{self, Denied};
 use crate::http::{Ctx, api_error, request_host};
@@ -53,7 +54,7 @@ fn origin_allowed(origin: &str, host: Option<&str>) -> bool {
         return true;
     }
     // Vite dev server on this machine (`bun run dev`).
-    std::env::var("FLUX_DEV").as_deref() == Ok("1") && (origin.starts_with("http://localhost:") || origin.starts_with("http://127.0.0.1:"))
+    paths::is_dev() && (origin.starts_with("http://localhost:") || origin.starts_with("http://127.0.0.1:"))
 }
 
 fn cors() -> CorsLayer {
@@ -111,7 +112,8 @@ async fn guards(req: Request, next: Next) -> Response {
             Ok(Err(Denied::SignIn)) => return api_error("Sign in required.", 401),
             Ok(Err(Denied::Admin)) => return api_error("Administrator access required.", 403),
             Ok(Err(Denied::NotFound)) => return api_error("Not found.", 404),
-            _ => {}
+            Ok(Ok(())) => {}
+            Err(_) => return api_error("The server could not verify access to this request.", 500),
         }
     }
     next.run(Request::from_parts(parts, body)).await
@@ -142,9 +144,14 @@ async fn static_ui(req: Request) -> Response {
     let Some(dist) = paths::web_dir() else {
         return ([(header::CONTENT_TYPE, "text/plain")], "Flux: the web UI is not built. Run `bun run build:web`.").into_response();
     };
-    let rel = path.trim_start_matches('/').replace("..", "");
+    let rel = path.trim_start_matches('/');
+    if rel.contains(['\\', ':']) || rel.split('/').any(|part| matches!(part, "." | ".."))
+        || Path::new(rel).components().any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return api_error("Not found", 404);
+    }
     let has_ext = rel.rsplit('/').next().is_some_and(|f| f.contains('.'));
-    let (file, is_index): (PathBuf, bool) = if rel.is_empty() || !has_ext { (dist.join("index.html"), true) } else { (dist.join(&rel), false) };
+    let (file, is_index): (PathBuf, bool) = if rel.is_empty() || !has_ext { (dist.join("index.html"), true) } else { (dist.join(rel), false) };
     let Ok(meta) = std::fs::metadata(&file) else { return api_error("Not found", 404) };
     if !meta.is_file() {
         return api_error("Not found", 404);
@@ -165,16 +172,17 @@ async fn static_ui(req: Request) -> Response {
     if req.headers().get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(|t| t.trim() == etag || t.trim() == "*")) {
         return Response::builder().status(StatusCode::NOT_MODIFIED).header(header::ETAG, etag).body(Body::empty()).unwrap();
     }
-    let Ok(bytes) = tokio::fs::read(&serve).await else { return api_error("Not found", 404) };
+    let Ok(stream) = tokio::fs::File::open(&serve).await else { return api_error("Not found", 404) };
     let mime = if is_index { "text/html; charset=utf-8".to_string() } else { mime_guess::from_path(&file).first_or_octet_stream().to_string() };
     let cache = if is_index { "no-cache" } else if path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "public, max-age=3600" };
     let mut builder = Response::builder()
         .header(header::CONTENT_TYPE, mime)
+        .header(header::CONTENT_LENGTH, serve_meta.len())
         .header(header::ETAG, etag)
         .header(header::CACHE_CONTROL, cache)
         .header(header::VARY, "Origin, Accept-Encoding");
     if let Some(enc) = encoding {
         builder = builder.header(header::CONTENT_ENCODING, enc);
     }
-    builder.body(Body::from(bytes)).unwrap()
+    builder.body(Body::from_stream(ReaderStream::new(stream))).unwrap()
 }

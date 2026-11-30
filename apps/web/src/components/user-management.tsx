@@ -19,76 +19,71 @@ import {
   Plus,
   ShieldCheck,
   Trash2,
-  UserPlus,
   X,
 } from "lucide-react";
 import { PageLoader } from "./page-loader";
 import { PasswordInput } from "./password-input";
 import { UserAvatar } from "./user-avatar";
+import { SettingsCard, SettingsEmpty, SettingsItem, SettingsNote, SettingsTag } from "@/components/settings/section";
 
 const ERROR_TEXT = "text-danger-soft-foreground";
 
 /// Maturity ceilings accepted by the server (0–21). 0 means "all ages".
 const MATURITY_AGES = [0, 6, 7, 9, 10, 12, 13, 14, 15, 16, 17, 18, 21];
 
-export function UserManagement() {
+export function UserManagement({
+  creating,
+  onCreatingChange,
+}: {
+  creating: boolean;
+  onCreatingChange: (creating: boolean) => void;
+}) {
   const me = useQuery({
     queryKey: ["account"],
     queryFn: () => accountRequest<{ user: AccountUser }>("/me"),
   });
   if (me.data?.user.role !== "admin") return null;
-  return <Users currentUserId={me.data.user.id} />;
+  return <Users currentUserId={me.data.user.id} creating={creating} onCreatingChange={onCreatingChange} />;
 }
 
-function Users({ currentUserId }: { currentUserId: number }) {
+function Users({
+  currentUserId,
+  creating,
+  onCreatingChange,
+}: {
+  currentUserId: number;
+  creating: boolean;
+  onCreatingChange: (creating: boolean) => void;
+}) {
   const users = useQuery({
     queryKey: ["users"],
     queryFn: () => accountRequest<{ users: AccountUser[] }>("/users"),
   });
-  const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AccountUser | null>(null);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-        <Button
-          variant="primary"
-          onPress={() => setCreating(true)}
-          className="h-9 shrink-0 self-start px-3.5 text-[11px] font-semibold"
-        >
-          <UserPlus size={15} />
-          New user
-        </Button>
-      </div>
-
-      {users.isError && (
-        <p role="alert" className={`text-sm ${ERROR_TEXT}`}>
-          {users.error.message}
-        </p>
-      )}
+      {users.isError && <SettingsNote tone="danger">{users.error.message}</SettingsNote>}
 
       {users.isLoading && !users.data ? (
         <PageLoader label="Loading users" className="min-h-[24vh]" />
-      ) : users.data?.users.length ? (
-        <ul className="rounded-xl bg-surface overflow-hidden">
-          {users.data.users.map((user) => (
-            <UserRow
-              key={`${user.id}:${user.disabled}:${user.role}:${user.maxAge}:${user.blockUnrated}`}
-              user={user}
-              isSelf={user.id === currentUserId}
-              onManage={() => setEditing(user)}
-            />
-          ))}
-        </ul>
       ) : (
         !users.isError && (
-          <p className="rounded-xl bg-surface px-4 py-6 text-center text-[11px] text-muted">
-            No accounts yet. Create the first one to let someone sign in.
-          </p>
+          <SettingsCard>
+            {users.data?.users.map((user) => (
+              <UserRow
+                key={`${user.id}:${user.disabled}:${user.role}:${user.maxAge}:${user.blockUnrated}`}
+                user={user}
+                isSelf={user.id === currentUserId}
+                onManage={() => setEditing(user)}
+              />
+            ))}
+            {!users.data?.users.length && <SettingsEmpty>No accounts yet. Create one to let someone sign in.</SettingsEmpty>}
+          </SettingsCard>
         )
       )}
 
-      {creating && <CreateUserDialog onClose={() => setCreating(false)} />}
+      {creating && <CreateUserDialog onClose={() => onCreatingChange(false)} />}
       {editing && (
         <EditUserDialog
           key={editing.id}
@@ -104,10 +99,10 @@ function Users({ currentUserId }: { currentUserId: number }) {
 /** Role and restriction badges, shared by the roster and the editor header. */
 function RoleBadge({ role }: { role: AccountUser["role"] }) {
   return (
-    <span className="inline-flex items-center gap-1 text-[9.5px] font-medium text-muted">
-      {role === "admin" && <ShieldCheck size={10} aria-hidden />}
+    <SettingsTag>
+      {role === "admin" && <ShieldCheck size={12} aria-hidden />}
       {role === "admin" ? "Administrator" : "User"}
-    </span>
+    </SettingsTag>
   );
 }
 
@@ -125,35 +120,24 @@ function UserRow({
       ? "No maturity limit"
       : `Maturity up to ${user.maxAge}${user.blockUnrated ? " · unrated blocked" : ""}`;
   return (
-    <li className="flex flex-wrap items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-secondary/40 sm:px-5">
-      <UserAvatar user={user} size={36} />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-[12px] font-semibold text-foreground">
-            {user.username}
-          </span>
-          {isSelf && (
-            <span className="text-[9.5px] font-medium text-muted">You</span>
-          )}
+    <SettingsItem
+      leading={<UserAvatar user={user} size={36} />}
+      title={user.username}
+      tags={
+        <>
+          {isSelf && <SettingsTag>You</SettingsTag>}
           <RoleBadge role={user.role} />
-          {user.disabled && (
-            <span className="text-[9.5px] font-semibold text-danger-soft-foreground">Disabled</span>
-          )}
-        </div>
-        <p className="mt-0.5 truncate text-[10.5px] text-muted">
-          {user.disabled ? "Cannot sign in until re-enabled" : restriction}
-        </p>
-      </div>
-      <Button
-        variant="secondary"
-        size="sm"
-        onPress={onManage}
-        className="ml-auto h-8 shrink-0 px-2.5 text-[10.5px] font-semibold"
-      >
-        <Pencil size={13} />
-        Manage
-      </Button>
-    </li>
+          {user.disabled && <SettingsTag tone="danger">Disabled</SettingsTag>}
+        </>
+      }
+      meta={user.disabled ? "Cannot sign in until re-enabled" : restriction}
+      actions={
+        <Button variant="secondary" size="sm" onPress={onManage}>
+          <Pencil size={14} />
+          Manage
+        </Button>
+      }
+    />
   );
 }
 

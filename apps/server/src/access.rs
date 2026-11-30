@@ -151,6 +151,12 @@ static FILE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/(?:play|playability|s
 static IMAGE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/images/(\d+)").unwrap());
 static ITEM: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/(?:items|watch)/([^/]+)").unwrap());
 static PERSON: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/people/(\d+)").unwrap());
+static PLAYED: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/watch/\d+/played$").unwrap());
+static WATCH: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/watch/\d+$").unwrap());
+static HISTORY: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/history(?:/\d+)?$").unwrap());
+static FLAGS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/items/\d+/flags$").unwrap());
+static SUBTITLE_DOWNLOAD: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/subtitles/\d+/download$").unwrap());
+static COLLECTIONS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/collections(?:/-?\d+)?(?:/items/\d+)?$").unwrap());
 
 pub enum Denied {
     SignIn,
@@ -169,12 +175,12 @@ pub fn guard(method: &str, path: &str, user: Option<&User>) -> Result<(), Denied
     }
     let is = |m: &str| method == m;
     let viewer = (is("GET") || is("HEAD")) && VIEWER.is_match(path);
-    let progress = is("POST") && (path == "/api/progress" || Regex::new(r"^/api/watch/\d+/played$").unwrap().is_match(path));
-    let clear_watch = is("DELETE") && Regex::new(r"^/api/watch/\d+$").unwrap().is_match(path);
-    let clear_history = is("DELETE") && Regex::new(r"^/api/history(?:/\d+)?$").unwrap().is_match(path);
-    let flags = is("PUT") && Regex::new(r"^/api/items/\d+/flags$").unwrap().is_match(path);
-    let subtitle = is("POST") && Regex::new(r"^/api/subtitles/\d+/download$").unwrap().is_match(path);
-    let collections = Regex::new(r"^/api/collections(?:/-?\d+)?(?:/items/\d+)?$").unwrap().is_match(path);
+    let progress = is("POST") && (path == "/api/progress" || PLAYED.is_match(path));
+    let clear_watch = is("DELETE") && WATCH.is_match(path);
+    let clear_history = is("DELETE") && HISTORY.is_match(path);
+    let flags = is("PUT") && FLAGS.is_match(path);
+    let subtitle = is("POST") && SUBTITLE_DOWNLOAD.is_match(path);
+    let collections = COLLECTIONS.is_match(path);
     if !(viewer || progress || clear_watch || clear_history || flags || subtitle || collections) {
         return Err(Denied::Admin);
     }

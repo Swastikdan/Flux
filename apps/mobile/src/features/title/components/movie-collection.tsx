@@ -20,6 +20,7 @@ import { remotePublicId, toItemCard } from "@/features/remote/lib/view";
 import { Card } from "@/shared/ui/media-card";
 import { Notice } from "@/shared/ui/notice";
 import { SkeletonBlock } from "@/shared/ui/skeleton";
+import { useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 
 const COLUMNS = 3;
 const GAP = 10;
@@ -42,6 +43,7 @@ export function MovieCollection({
 }) {
   const { width } = useWindowDimensions();
   const { preferences } = useClient();
+  const titleIntent = useTitleIntent();
   const { isHidden } = useHiddenTitles();
   const focused = useIsFocused();
   useRemoteProgress(focused);
@@ -144,6 +146,7 @@ export function MovieCollection({
               key={item.publicId}
               width={cardWidth}
               item={item}
+              onPressIn={() => titleIntent(item)}
               api={api}
               online
               onPress={() => onSelect(title)}
