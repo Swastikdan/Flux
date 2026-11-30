@@ -19,6 +19,7 @@ mod server_client;
 mod server_trust;
 mod server_ui;
 mod settings_ui;
+mod sync;
 #[cfg(test)]
 mod ui_tests;
 mod shell_ui;

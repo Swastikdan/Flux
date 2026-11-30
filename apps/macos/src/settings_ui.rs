@@ -70,6 +70,7 @@ pub enum SettingsSection {
     Metadata,
     Maintenance,
     Server,
+    Sync,
 }
 
 impl SettingsSection {
@@ -84,6 +85,7 @@ impl SettingsSection {
             "metadata" => Self::Metadata,
             "maintenance" => Self::Maintenance,
             "server" => Self::Server,
+            "sync" => Self::Sync,
             _ if section.is_some() => Self::Overview,
             _ => return None,
         })
@@ -221,6 +223,18 @@ impl PlayerView {
     pub(crate) fn ensure_setting_selects(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use gpui_kit::component::{select::{SelectEvent, SelectState}, IndexPath};
         use gpui_kit::component::input::{InputEvent, InputState};
+        if self.sync_url_input.is_none() {
+            let initial = self.sync_url.clone();
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder("https://sync.example.com"));
+            input.update(cx, |input, cx| input.set_value(&initial, window, cx));
+            let subscription = cx.subscribe_in(&input, window, |this, input, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.sync_url = input.read(cx).value().to_string();
+                }
+            });
+            self.select_subscriptions.push(subscription);
+            self.sync_url_input = Some(input);
+        }
         if self.server.inputs.is_none() {
             let initial_address = self.server.address.clone();
             let initial_code = self.server.code.clone();
@@ -410,6 +424,7 @@ impl PlayerView {
             SettingsSection::Maintenance => self.render_maintenance(cx),
             SettingsSection::Server => self.render_server_settings(cx),
             SettingsSection::Libraries => self.render_libraries_settings(cx),
+            SettingsSection::Sync => self.render_sync_settings(cx),
         };
         let heading = match section {
             SettingsSection::Playback => "Playback",
@@ -419,6 +434,7 @@ impl PlayerView {
             SettingsSection::FixMatches => "Fix matches",
             SettingsSection::Maintenance => "Maintenance & diagnostics",
             SettingsSection::Server => "Flux Server",
+            SettingsSection::Sync => "Sync",
         };
         div()
             .when(section == SettingsSection::FixMatches, |el| el.h(self.viewport.height).min_h(px(440.)))
@@ -437,7 +453,7 @@ impl PlayerView {
                     .flex()
                     .flex_col()
                     .gap(px(16.))
-                    .child(surface::page_title(heading))
+                    .child(crate::library_ui::section_title(heading))
                     .child(content)
                     .with_animation(SharedString::from(format!("settings-{section:?}")), MotionSpec::page().animation(), |el, t| el.relative().opacity(t).top(px(crate::ui::motion::PAGE_RISE * (1. - t)))),
             )
@@ -482,21 +498,26 @@ impl PlayerView {
                     if active { el } else { el.text_color(crate::ui::interact::mix(theme::muted(), theme::foreground(), p.hover)) }
                 })
         };
-        let group = |text: &'static str| surface::label(text).text_size(px(11.)).px(px(12.)).pt(px(18.)).pb(px(6.));
+        // Group headings outrank the 13px items they head: larger, bolder
+        // and in full ink, so the sidebar reads as headings with choices.
+        let group = |text: &'static str| {
+            div().text_size(px(15.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(theme::foreground()).px(px(12.)).pt(px(20.)).pb(px(6.)).child(text)
+        };
         div()
             .flex_none()
             .flex()
             .gap(px(2.))
             .when(!compact, |el| el.w(px(184.)).flex_col())
             .when(compact, |el| el.flex_wrap())
-            .when(!compact, |el| el.child(group("SETTINGS").pt(px(0.))))
+            .when(!compact, |el| el.child(group("Settings").pt(px(0.))))
             .child(item("settings-overview", "Overview", SettingsSection::Overview, cx))
             .child(item("settings-playback", "Playback", SettingsSection::Playback, cx))
-            .when(!compact, |el| el.child(group("LIBRARY")))
+            .child(item("settings-sync", "Sync", SettingsSection::Sync, cx))
+            .when(!compact, |el| el.child(group("Library")))
             .child(item("settings-libraries", "Libraries", SettingsSection::Libraries, cx))
             .child(item("settings-matches", "Fix matches", SettingsSection::FixMatches, cx))
             .child(item("settings-metadata", "Metadata & markers", SettingsSection::Metadata, cx))
-            .when(!compact, |el| el.child(group("SERVER")))
+            .when(!compact, |el| el.child(group("Server")))
             .when(crate::variant::current().supports_server() && self.server_enabled(), |el| el.child(item("settings-server", "Flux Server", SettingsSection::Server, cx)))
             .child(item("settings-maintenance", "Maintenance", SettingsSection::Maintenance, cx))
             .into_any_element()
@@ -556,14 +577,16 @@ impl PlayerView {
 
     fn render_overview(&self, cx: &mut Context<Self>) -> AnyElement {
         use crate::updates::UpdateStatus;
-        let checking = matches!(self.update_status, UpdateStatus::Checking | UpdateStatus::Installing);
+        // One status and one action per state: the version badge always,
+        // then either a result (up to date / available / failed) or a single
+        // busy button while checking or installing.
+        let checking = matches!(self.update_status, UpdateStatus::Checking);
+        let installing = matches!(self.update_status, UpdateStatus::Installing);
         let status = match &self.update_status {
-            UpdateStatus::Idle => None,
-            UpdateStatus::Checking => Some(("Checking for updates…".to_string(), Tone::Neutral)),
-            UpdateStatus::Current => Some(("You’re up to date".to_string(), Tone::Success)),
-            UpdateStatus::Available { version, .. } => Some((format!("Flux {version} is available"), Tone::Accent)),
-            UpdateStatus::Installing => Some(("Installing update…".to_string(), Tone::Warning)),
-            UpdateStatus::Failed => Some((self.update_message.clone().unwrap_or_else(|| "Couldn’t update. Try again in a moment.".into()), Tone::Danger)),
+            UpdateStatus::Idle | UpdateStatus::Checking | UpdateStatus::Installing => None,
+            UpdateStatus::Current => Some(("Up to date".to_string(), Tone::Success)),
+            UpdateStatus::Available { version, .. } => Some((format!("Flux {version} available"), Tone::Accent)),
+            UpdateStatus::Failed => Some((self.update_message.clone().unwrap_or_else(|| "Couldn’t update".into()), Tone::Danger)),
         };
         let download = match &self.update_status {
             UpdateStatus::Available { download, .. } => Some(download.clone()),
@@ -576,37 +599,49 @@ impl PlayerView {
             }
             _ => None,
         };
+        let action: AnyElement = if installing {
+            Button::new("install-update", "Installing…").primary().build().loading(true).into_any_element()
+        } else if let Some(url) = download {
+            Button::new("install-update", "Update now")
+                .primary()
+                .build()
+                .on_click(cx.listener(move |this, _, _, cx| this.install_update(url.clone(), cx)))
+                .into_any_element()
+        } else {
+            let label = match self.update_status {
+                UpdateStatus::Checking => "Checking…",
+                UpdateStatus::Failed => "Try again",
+                _ => "Check for updates",
+            };
+            Button::new("check-update", label)
+                .build()
+                .loading(checking)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if matches!(this.update_status, UpdateStatus::Checking) {
+                        return;
+                    }
+                    this.update_status = UpdateStatus::Checking;
+                    this.update_message = None;
+                    cx.notify();
+                    let check = cx.background_spawn(async { crate::updates::check().unwrap_or(UpdateStatus::Failed) });
+                    cx.spawn(async move |this, cx| {
+                        let status = check.await;
+                        this.update(cx, |this, cx| {
+                            this.update_status = status;
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                    .detach();
+                }))
+                .into_any_element()
+        };
         let actions = div()
             .flex()
             .items_center()
             .gap(px(8.))
             .when_some(status, |el, (text, tone)| el.child(surface::status(text, tone)))
-            .when_some(download, |el, url| {
-                let url = url.clone();
-                el.child(
-                    Button::new("install-update", if matches!(self.update_status, UpdateStatus::Installing) { "Installing…" } else { "Update now" })
-                        .primary()
-                        .build()
-                        .on_click(cx.listener(move |this, _, _, cx| this.install_update(url.clone(), cx))),
-                )
-            })
-            .child(Button::new("check-update", if checking { "Checking…" } else { "Check for updates" }).icon(Icon::Refresh).build().loading(checking).on_click(cx.listener(|this, _, _, cx| {
-                if matches!(this.update_status, UpdateStatus::Checking) {
-                    return;
-                }
-                this.update_status = UpdateStatus::Checking;
-                cx.notify();
-                let check = cx.background_spawn(async { crate::updates::check().unwrap_or(UpdateStatus::Failed) });
-                cx.spawn(async move |this, cx| {
-                    let status = check.await;
-                    this.update(cx, |this, cx| {
-                        this.update_status = status;
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .detach();
-            })));
+            .child(action);
         let updates = card()
             .child(card_header(
                 Some(Icon::FluxLogo),
@@ -1097,6 +1132,92 @@ impl PlayerView {
         cx.notify();
     }
 
+    // MARK: Sync
+
+    /// Flux Sync: sign in with the browser (Clerk on the reference server),
+    /// then status and controls. See `sync.rs`.
+    fn render_sync_settings(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::sync::Phase;
+        let status = self.sync.status();
+        let error = status.error.clone().map(|e| div().text_size(px(12.)).text_color(theme::danger()).child(e).into_any_element());
+        let sign_in = |id: &'static str, label: &'static str| {
+            Button::new(id, label).primary().build().on_click(cx.listener(|this, _, _, cx| {
+                this.sync.link(&this.sync_url);
+                cx.notify();
+            }))
+        };
+        let mut items: Vec<AnyElement> = Vec::new();
+        match status.phase {
+            Phase::Off => {
+                let field = match &self.sync_url_input {
+                    Some(input) => gpui_kit::component::input::Input::new(input).aria_label("Sync server").w(px(SELECT_W + 80.)).into_any_element(),
+                    None => div().into_any_element(),
+                };
+                items.push(Self::setting_row("Sync server", field));
+                items.push(Self::setting_row("Account", sign_in("sync-sign-in", "Sign in").into_any_element()));
+            }
+            Phase::Linking => {
+                let code = match &status.link {
+                    Some(link) => div().text_size(px(22.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(theme::foreground()).child(link.code.clone()).into_any_element(),
+                    None => caption("Connecting…").into_any_element(),
+                };
+                items.push(Self::setting_row("Code", code));
+                let page = status.link.as_ref().map(|link| link.url.clone());
+                let buttons = div()
+                    .flex()
+                    .gap(px(8.))
+                    .when_some(page, |el, page| {
+                        el.child(Button::new("sync-open", "Open sign-in page").primary().build().on_click(cx.listener(move |_, _, _, cx| cx.open_url(&page))))
+                    })
+                    .child(Button::new("sync-cancel", "Cancel").build().on_click(cx.listener(|this, _, _, cx| {
+                        this.sync.cancel_link();
+                        cx.notify();
+                    })));
+                items.push(Self::setting_row("Browser", buttons.into_any_element()));
+            }
+            phase => {
+                let (label, tone) = match phase {
+                    Phase::Syncing => ("Syncing…", Tone::Neutral),
+                    Phase::Offline => ("Offline", Tone::Warning),
+                    Phase::Error => ("Will retry", Tone::Warning),
+                    Phase::SignedOut => ("Signed out", Tone::Danger),
+                    _ => ("Up to date", Tone::Success),
+                };
+                items.push(Self::setting_row("Status", badge(label, tone)));
+                if let Some(url) = status.url.clone() {
+                    items.push(Self::setting_row("Server", body(url)));
+                }
+                items.push(Self::setting_row("Last synced", body(match status.last_sync_at {
+                    Some(at) => crate::sync::since(at),
+                    None => "Never".into(),
+                })));
+                if status.pending > 0 {
+                    items.push(Self::setting_row("Waiting to sync", body(format!("{} change{}", status.pending, if status.pending == 1 { "" } else { "s" }))));
+                }
+                let signed_out = phase == Phase::SignedOut;
+                let buttons = div()
+                    .flex()
+                    .gap(px(8.))
+                    .when(signed_out, |el| el.child(sign_in("sync-sign-in-again", "Sign in again")))
+                    .when(!signed_out, |el| {
+                        el.child(Button::new("sync-now", "Sync now").icon(Icon::Refresh).build().on_click(cx.listener(|this, _, _, cx| {
+                            this.sync.sync_now();
+                            cx.notify();
+                        })))
+                    })
+                    .child(Button::new("sync-sign-out", "Sign out").build().on_click(cx.listener(|this, _, _, cx| {
+                        this.sync.sign_out();
+                        cx.notify();
+                    })));
+                items.push(Self::setting_row("Controls", buttons.into_any_element()));
+            }
+        }
+        if let Some(error) = error {
+            items.push(error);
+        }
+        self.settings_card(Icon::Refresh, "Watch progress and watchlist", items).into_any_element()
+    }
+
     fn render_server_settings(&self, cx: &mut Context<Self>) -> AnyElement {
         if !self.server_enabled() {
             return card()
@@ -1556,7 +1677,10 @@ impl PlayerView {
         let poster = self.poster(row.poster.clone(), &row.title, 40., 60.);
         let key = row.key.clone();
         let (title, year, is_show, manual, origin) = (row.title.clone(), row.year, row.is_show, row.manual, row.origin.clone());
+        // Fixed line heights keep the card inside its uniform-list slot; GPUI's
+        // default (~1.6em) made four lines overflow into the gap below.
         let row_card = card()
+            .h_full()
             .px(px(14.))
             .py(px(10.))
             .flex()
@@ -1575,11 +1699,11 @@ impl PlayerView {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().truncate().text_size(px(14.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(theme::foreground()).child(row.title.clone()))
-                            .when_some(row.year, |el, y| el.child(div().text_size(px(13.)).text_color(theme::muted()).child(y.to_string())))
+                            .child(div().truncate().text_size(px(14.)).line_height(px(18.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(theme::foreground()).child(row.title.clone()))
+                            .when_some(row.year, |el, y| el.child(div().text_size(px(13.)).line_height(px(18.)).text_color(theme::muted()).child(y.to_string())))
                             .child(badge(label, tone)),
                     )
-                    .child(div().truncate().text_size(px(13.)).text_color(alpha(theme::foreground(), 0.8)).child(row.detail.clone()))
+                    .child(div().truncate().text_size(px(13.)).line_height(px(17.)).text_color(alpha(theme::foreground(), 0.8)).child(row.detail.clone()))
                     .when(!row.origin.is_empty(), |el| {
                         el.child(
                             div()
@@ -1588,10 +1712,10 @@ impl PlayerView {
                                 .gap(px(6.))
                                 .min_w_0()
                                 .child(icon(if row.is_show { Icon::Folder } else { Icon::Film }, 11., theme::muted()))
-                                .child(div().truncate().font_family("Menlo").text_size(px(11.)).text_color(theme::muted()).child(row.origin.clone())),
+                                .child(div().truncate().font_family("Menlo").text_size(px(11.)).line_height(px(15.)).text_color(theme::muted()).child(row.origin.clone())),
                         )
                     })
-                    .child(div().truncate().text_size(px(12.)).text_color(theme::muted()).child(row.source.clone())),
+                    .child(div().truncate().text_size(px(12.)).line_height(px(16.)).text_color(theme::muted()).child(row.source.clone())),
             )
             .child(Button::new(format!("remap-{}", key.encode()), "Remap").build().on_click(cx.listener(move |this, _, window, cx| {
                 this.remap = Some(Remap {
@@ -1610,7 +1734,7 @@ impl PlayerView {
                 window.focus(&this.remap_focus, cx);
                 this.remap_search(cx);
             })));
-        div().h(px(106.)).pb(px(8.)).child(row_card).into_any_element()
+        div().h(px(108.)).pb(px(10.)).child(row_card).into_any_element()
     }
 
     pub fn remap_search(&mut self, cx: &mut Context<Self>) {

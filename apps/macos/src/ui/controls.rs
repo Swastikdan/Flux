@@ -16,7 +16,10 @@ pub fn tab(
     active: bool,
 ) -> Stateful<Div> {
     let id: SharedString = id.into();
-    let fill = if active { Fill::from_rest(theme::default()) } else { Fill::from_rest(clear()).with_hover(theme::default_soft()) };
+    // An inactive tab lights up under the pointer: the standard wash behind
+    // it and its label brightening to full ink. Never a translucent grey,
+    // which over the segment track read as the tab fading out.
+    let fill = if active { Fill::from_rest(theme::default()) } else { Fill::from_rest(clear()) };
     div()
         .id(gpui_kit::ElementId::Name(id.clone()))
         .relative()
@@ -35,6 +38,7 @@ pub fn tab(
             theme::muted()
         })
         .when(active, |el| el.font_weight(gpui_kit::FontWeight::SEMIBOLD))
+        .when(!active, |el| el.hover(|s| s.text_color(theme::foreground())))
         .child(label.into())
 }
 

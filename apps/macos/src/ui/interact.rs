@@ -226,23 +226,6 @@ pub fn press_layer(id: impl Into<ElementId>, radius: f32, fill: Fill, border: Op
     })
 }
 
-/// A border that brightens with the pointer, for cards that already draw a
-/// 1px border. Add it as the *last* child of a `.relative()` card; it sits
-/// exactly on the card's own border, so the card's corners and size don't
-/// change.
-pub fn ring_layer(id: impl Into<ElementId>, radius: f32, hover: Hsla) -> Interactive<gpui_kit::Div> {
-    use gpui_kit::{div, prelude::*, px};
-    div()
-        .absolute()
-        .top(px(-1.))
-        .left(px(-1.))
-        .right(px(-1.))
-        .bottom(px(-1.))
-        .rounded(px(radius))
-        .border_1()
-        .interactive(id, move |el, p| el.border_color(Hsla { a: hover.a * p.level(), ..hover }))
-}
-
 /// Fully transparent, for controls with no resting fill.
 pub fn clear() -> Hsla {
     gpui_kit::hsla(0., 0., 0., 0.)

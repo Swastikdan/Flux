@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -188,7 +188,7 @@ pub fn data_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn progress_key(path: &Path) -> String {
+pub(crate) fn progress_key(path: &Path) -> String {
     let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     format!("{}#{size}", path.display())
 }
@@ -255,6 +255,8 @@ pub struct CatalogSnapshot {
     pub(crate) personal: Personal,
     pub(crate) episode_metas: std::collections::HashMap<PathBuf, EpisodeMeta>,
     pub(crate) metas: std::collections::HashMap<TitleKey, TitleMeta>,
+    /// Titles still being identified; see [`Catalog::identifying`].
+    pub(crate) identifying: HashSet<TitleKey>,
 }
 
 #[derive(Clone)]
@@ -263,6 +265,10 @@ pub struct Catalog {
     dir: PathBuf,
     pub status: Arc<Mutex<ScanStatus>>,
     pub(crate) metadata_work: Arc<Mutex<()>>,
+    /// Identification passes queued after a scan and not yet finished.
+    identify_queued: Arc<AtomicUsize>,
+    /// Whether Flux Sync is on, so edits are queued for it.
+    sync_on: Arc<AtomicBool>,
     /// Bumped when background metadata or marker work changes the database,
     /// so the UI can reload without polling the network.
     metadata_epoch: Arc<AtomicU64>,
@@ -311,6 +317,15 @@ impl Catalog {
         // Additive migrations for databases created by earlier builds.
         let _ = db.execute("ALTER TABLE items ADD COLUMN backdrop TEXT", []);
         db.execute_batch("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);")?;
+        // Flux Sync: local edits waiting to be pushed (one row per thing
+        // edited, by local path or title key), and remote records for titles
+        // this Mac does not have yet. See `sync.rs`.
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sync_outbox (
+               kind TEXT NOT NULL, local TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(kind, local));
+             CREATE TABLE IF NOT EXISTS sync_deferred (
+               kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY(kind, key));",
+        )?;
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS tmdb_cache (
                key INTEGER PRIMARY KEY, endpoint TEXT NOT NULL, body TEXT NOT NULL, expires_at INTEGER NOT NULL);
@@ -337,7 +352,8 @@ impl Catalog {
                path TEXT PRIMARY KEY, status TEXT NOT NULL, imdb_id TEXT, expires_at INTEGER NOT NULL);",
         )?;
         let credentials = Arc::new(crate::credentials::Credentials::new(&dir));
-        let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };
+        let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), identify_queued: Default::default(), sync_on: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };
+        catalog.sync_on.store(catalog.setting(crate::sync::CONFIG_SETTING).is_some(), Ordering::Relaxed);
         catalog.import_legacy_progress(&catalog.dir);
         Ok(catalog)
     }
@@ -364,7 +380,26 @@ impl Catalog {
         let personal = reader.personal();
         let episode_metas = reader.library_episode_metadata();
         let metas = reader.matched_title_metadata(&keys);
-        Ok(CatalogSnapshot { libraries, items, personal, episode_metas, metas })
+        let identifying = reader.identifying(&keys);
+        Ok(CatalogSnapshot { libraries, items, personal, episode_metas, metas, identifying })
+    }
+
+    /// Titles not yet tried against TMDB while a scan, or the identification
+    /// pass that follows it, is running. The library hides them until the
+    /// attempt ends, so a new title never shows its file name and then swaps
+    /// to its real name and art. Once nothing is running (done, offline or no
+    /// token) this is empty and every title shows with whatever it has.
+    fn identifying(&self, keys: &HashSet<TitleKey>) -> HashSet<TitleKey> {
+        let running = self.status.lock().running || self.identify_queued.load(Ordering::Relaxed) > 0;
+        if !running || self.tmdb_token().is_none() {
+            return HashSet::new();
+        }
+        let db = self.db.lock();
+        let Ok(mut stmt) = db.prepare_cached("SELECT title_key FROM match_status UNION SELECT title_key FROM title_metadata") else {
+            return HashSet::new();
+        };
+        let attempted: HashSet<String> = stmt.query_map([], |r| r.get(0)).map(|rows| rows.flatten().collect()).unwrap_or_default();
+        keys.iter().filter(|key| !attempted.contains(&key.encode())).cloned().collect()
     }
 
     /// Keeps resume points recorded by the earlier per-file progress store.
@@ -414,6 +449,7 @@ impl Catalog {
              ON CONFLICT(key) DO UPDATE SET position = excluded.position, duration = excluded.duration, updated = excluded.updated",
             params![progress_key(path), path.display().to_string(), position, duration, now()],
         );
+        self.queue_sync("progress", &path.display().to_string());
     }
 
     pub fn set_watched(&self, path: &Path, watched: bool) {
@@ -422,7 +458,30 @@ impl Catalog {
             self.record_progress(path, duration, duration);
         } else {
             let _ = self.db.lock().execute("DELETE FROM progress WHERE key = ?1", params![progress_key(path)]);
+            self.queue_sync("progress", &path.display().to_string());
         }
+    }
+
+    /// Queues a local edit for Flux Sync, if it is on. `local` is a file path
+    /// (progress) or an encoded title key (watchlist); the sync key is worked
+    /// out when it is pushed, so a match that lands later still applies.
+    pub(crate) fn queue_sync(&self, kind: &str, local: &str) {
+        if !self.sync_on.load(Ordering::Relaxed) {
+            return;
+        }
+        let _ = self.db.lock().execute(
+            "INSERT INTO sync_outbox(kind, local, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(kind, local) DO UPDATE SET updated_at = MAX(excluded.updated_at, sync_outbox.updated_at + 1)",
+            params![kind, local, crate::sync::now_ms()],
+        );
+    }
+
+    pub(crate) fn set_sync_on(&self, on: bool) {
+        self.sync_on.store(on, Ordering::Relaxed);
+    }
+
+    pub(crate) fn credentials(&self) -> &crate::credentials::Credentials {
+        &self.credentials
     }
 
     // MARK: Libraries
@@ -894,7 +953,7 @@ pub enum Mark {
 }
 
 impl Mark {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Watchlist => "watchlist",
             Self::Favorite => "favorite",
@@ -1026,6 +1085,18 @@ impl Catalog {
         self.credentials.save(token.trim(), &self.dir.join("library.sqlite"))?;
         self.bump_metadata_epoch();
         Ok(())
+    }
+
+    /// Identifies a scan's new titles in the background. They stay hidden
+    /// (see `identifying`) from now until this pass ends.
+    pub fn identify_new_titles(&self) {
+        self.identify_queued.fetch_add(1, Ordering::Relaxed);
+        let catalog = self.clone();
+        std::thread::spawn(move || {
+            crate::metadata::enrich_missing(&catalog);
+            catalog.identify_queued.fetch_sub(1, Ordering::Relaxed);
+            catalog.bump_metadata_epoch();
+        });
     }
 
     pub fn bump_metadata_epoch(&self) {
@@ -1206,6 +1277,8 @@ impl Catalog {
 
     /// Record a corrected match and drop the derived metadata it replaces.
     pub fn set_manual_match(&self, key: &TitleKey, kind: &str, tmdb_id: i64) {
+        // Only this title's episodes carry the old match; other shows keep theirs.
+        let episodes: Vec<String> = self.title_show_files(key).into_iter().flat_map(|(_, files)| files).map(|(path, _)| path.display().to_string()).collect();
         let db = self.db.lock();
         let _ = db.execute(
             "INSERT INTO manual_matches(title_key, kind, tmdb_id, created_at) VALUES (?1, ?2, ?3, ?4)
@@ -1213,7 +1286,9 @@ impl Catalog {
             params![key.encode(), kind, tmdb_id, now()],
         );
         let _ = db.execute("DELETE FROM title_metadata WHERE title_key = ?1 AND manual = 0", params![key.encode()]);
-        let _ = db.execute("DELETE FROM episode_metadata", []);
+        for path in &episodes {
+            let _ = db.execute("DELETE FROM episode_metadata WHERE path = ?1", params![path]);
+        }
         drop(db);
         self.bump_metadata_epoch();
     }
@@ -1242,6 +1317,8 @@ impl Catalog {
              ON CONFLICT(title_key) DO UPDATE SET status = excluded.status, attempted_at = excluded.attempted_at",
             params![key.encode(), status, now()],
         );
+        // An unmatched title stops being "identifying": show it now.
+        self.bump_metadata_epoch();
     }
 
     /// Whether the title may be attempted again: never-attempted, or the last
@@ -1274,6 +1351,10 @@ impl Catalog {
                 explicit_ids.entry(key).or_default().insert(id);
             }
         }
+        // Shows with no episode names or stills at all, such as after an
+        // older build cleared every show's episodes on a manual match.
+        let episode_meta = self.library_episode_metadata();
+        let shows_with_episodes: HashSet<String> = items.iter().filter(|item| episode_meta.contains_key(&item.path)).map(|item| item.show_key()).collect();
         let mut targets = Vec::new();
         let mut push = |key: TitleKey, title: String, year: Option<u32>, is_show: bool, targets: &mut Vec<EnrichTarget>| {
             if seen.contains(&key.encode()) {
@@ -1283,7 +1364,11 @@ impl Catalog {
             let needs = match self.title_meta(&key) {
                 None => true,
                 // Matched before artwork downloads worked: backfill the art.
-                Some(meta) => meta.matched && (meta.poster.is_none() || meta.backdrop.is_none() || meta.logo.is_none()),
+                Some(meta) => {
+                    meta.matched
+                        && (meta.poster.is_none() || meta.backdrop.is_none() || meta.logo.is_none()
+                            || matches!(&key, TitleKey::Show(show) if !shows_with_episodes.contains(show)))
+                }
             };
             if refresh_all || (needs && self.recently_attempted(&key, 30 * 60_000)) {
                 let explicit_ids = explicit_ids.remove(&key).unwrap_or_default();
@@ -1447,7 +1532,7 @@ impl Catalog {
         out
     }
 
-    fn tv_library_ids_pub(&self) -> HashSet<i64> {
+    pub(crate) fn tv_library_ids_pub(&self) -> HashSet<i64> {
         self.db
             .lock()
             .prepare("SELECT id FROM libraries WHERE kind = 'tv'")
@@ -1462,6 +1547,10 @@ impl Catalog {
             .unwrap_or(0);
         if removed == 0 {
             let _ = db.execute("INSERT INTO marks(title_key, kind, created_at) VALUES (?1, ?2, ?3)", params![key.encode(), mark.as_str(), now()]);
+        }
+        drop(db);
+        if mark == Mark::Watchlist {
+            self.queue_sync("watchlist", &key.encode());
         }
     }
 

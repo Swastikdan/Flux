@@ -85,8 +85,8 @@ impl TitleView {
 }
 
 const POSTER_GAP: f32 = 20.;
-pub(crate) const POSTER_TITLE_LINE: f32 = 19.;
-pub(crate) const POSTER_TITLE_LINES: usize = 2;
+/// Card titles take one line and end in an ellipsis when they do not fit.
+pub(crate) const POSTER_TITLE_LINE: f32 = 18.;
 pub(crate) const POSTER_SUBTITLE_LINE: f32 = 16.;
 pub(crate) const POSTER_TEXT_GAP: f32 = 7.;
 
@@ -103,7 +103,7 @@ impl TitleGrid {
     }
 
     fn card_height(poster: f32) -> f32 {
-        poster * 1.5 + POSTER_TITLE_LINES as f32 * POSTER_TITLE_LINE + POSTER_SUBTITLE_LINE + 2. * POSTER_TEXT_GAP
+        poster * 1.5 + POSTER_TITLE_LINE + POSTER_SUBTITLE_LINE + 2. * POSTER_TEXT_GAP
     }
 
     fn visible_rows(rows: usize, stride: f32, top: f32, bottom: f32) -> std::ops::Range<usize> {
@@ -392,11 +392,16 @@ impl PlayerView {
     }
 
     pub fn visible_movies(&self) -> Vec<Item> {
-        self.movies().into_iter().filter(|m| !self.hidden(&TitleKey::Movie(m.path.clone()))).collect()
+        self.movies().into_iter().filter(|m| self.listed(&TitleKey::Movie(m.path.clone()))).collect()
     }
 
     pub fn visible_shows(&self) -> Vec<Show> {
-        self.shows().into_iter().filter(|s| !self.hidden(&TitleKey::Show(s.key.clone()))).collect()
+        self.shows().into_iter().filter(|s| self.listed(&TitleKey::Show(s.key.clone()))).collect()
+    }
+
+    /// Not hidden by the person and not mid-identification.
+    fn listed(&self, key: &TitleKey) -> bool {
+        !self.hidden(key) && !self.identifying.contains(key)
     }
 
     pub fn title_view(&self, key: &TitleKey) -> Option<TitleView> {
@@ -432,22 +437,15 @@ impl PlayerView {
         self.metas.get(key).map(|meta| meta.name.as_str()).filter(|name| !name.is_empty()).unwrap_or(fallback)
     }
 
-    /// Fills poster and the `2017 · ★ 7.5` caption from TMDB when matched.
+    /// Fills poster and the year caption from TMDB when matched.
     pub fn enrich_view(&self, mut t: TitleView) -> TitleView {
         if let Some(meta) = self.metas.get(&t.key) {
             t.title = self.display_title(&t.key, &t.title).to_owned();
             if meta.poster.is_some() {
                 t.poster = meta.poster.clone();
             }
-            let mut parts = Vec::new();
             if let Some(y) = meta.year.or(t.year) {
-                parts.push(y.to_string());
-            }
-            if let Some(r) = meta.rating.filter(|r| *r > 0.0) {
-                parts.push(format!("★ {r:.1}"));
-            }
-            if !parts.is_empty() {
-                t.subtitle = parts.join(" · ");
+                t.subtitle = y.to_string();
             }
         }
         t

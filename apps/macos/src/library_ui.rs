@@ -11,7 +11,7 @@ use gpui_kit::{div, prelude::*, px, Context, MouseButton, PathPromptOptions, Sha
 
 use crate::app::{format_time, PlayerView};
 use crate::catalog::{self, Item, LibraryKind, Mark, Show, TitleKey};
-use crate::personal_ui::{Field, TitleView, POSTER_SUBTITLE_LINE, POSTER_TEXT_GAP, POSTER_TITLE_LINE, POSTER_TITLE_LINES};
+use crate::personal_ui::{Field, TitleView, POSTER_SUBTITLE_LINE, POSTER_TEXT_GAP, POSTER_TITLE_LINE};
 use crate::settings_ui::SettingsSection;
 use crate::theme;
 
@@ -70,6 +70,7 @@ mod tests {
             ("matches", SettingsSection::FixMatches),
             ("metadata", SettingsSection::Metadata),
             ("maintenance", SettingsSection::Maintenance),
+            ("sync", SettingsSection::Sync),
         ] {
             assert_eq!(Screen::from_launch(&format!("settings:{name}")), (Screen::Settings, section));
             if section != SettingsSection::Overview {
@@ -161,6 +162,7 @@ impl PlayerView {
                         this.personal = snapshot.personal;
                         this.episode_metas = snapshot.episode_metas;
                         this.metas = snapshot.metas;
+                        this.identifying = snapshot.identifying;
                         if this.server.client.is_some() {
                             this.rebuild_server_meta();
                         }
@@ -386,7 +388,7 @@ impl PlayerView {
                     .when(fraction > 0.0 && !watched, |el| el.child(div().absolute().left(px(7.)).right(px(7.)).bottom(px(7.)).child(progress_bar(fraction))))
                     .child(crate::ui::artwork::hover_veil(group.clone(), 10.)),
             )
-            .child(div().text_size(px(15.)).line_height(px(POSTER_TITLE_LINE)).line_clamp(POSTER_TITLE_LINES).text_ellipsis().font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::foreground()).group_hover(group.clone(), |s| s.text_color(theme::accent())).child(title))
+            .child(div().text_size(px(14.)).line_height(px(POSTER_TITLE_LINE)).truncate().font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::foreground()).group_hover(group.clone(), |s| s.text_color(theme::accent())).child(title))
             .child(div().text_size(px(12.)).line_height(px(POSTER_SUBTITLE_LINE)).text_color(theme::muted()).truncate().child(subtitle));
         #[cfg(test)]
         let card = gpui_kit::test::TestSupportExt::test_support(card);

@@ -19,8 +19,8 @@ use crate::theme;
 use crate::ui::icon::{icon, Icon};
 use crate::ui::motion::{MotionSpec, TweenExt};
 
-/// Left inset of the hero copy and dots, clear of the 40px prev arrow.
-const HERO_GUTTER: f32 = 76.;
+/// The page's horizontal inset. Hero copy, rows, panels and titles all
+/// start on this edge so every page shares one left line.
 pub const PAGE_X: f32 = 24.;
 const HERO_INTERVAL: Duration = Duration::from_secs(8);
 
@@ -233,6 +233,13 @@ pub fn menu_item(id: impl Into<SharedString>, icon_name: Option<crate::ui::icon:
         Some(icon) => row.icon(icon),
         None => row,
     }
+}
+
+/// At most three genres for display, with TMDB's paired TV genres
+/// ("Action & Adventure", "Sci-Fi & Fantasy") cut to their first word so a
+/// long list never spills across the hero or the Details panel.
+fn display_genres(genres: &[String]) -> impl Iterator<Item = String> + '_ {
+    genres.iter().take(3).map(|g| g.split(" & ").next().unwrap_or(g).to_string())
 }
 
 fn genre_chip(name: String) -> impl IntoElement {
@@ -455,7 +462,7 @@ impl PlayerView {
                                 .child(icon(Icon::ArrowLeft, 20., nav_ink(1.)))
                                 .into_any_element(),
                         })
-                        .child(div().min_w_0().text_size(px(if compact { 14. } else { 17. }))
+                        .child(div().min_w_0().text_size(px(if compact { 15. } else { 20. }))
                             .font_weight(gpui_kit::FontWeight::BOLD).text_color(nav_ink(1.))
                             .truncate().child(title.unwrap_or_else(|| "Flux".into()))),
                 ),
@@ -570,7 +577,7 @@ impl PlayerView {
                 if !meta.name.is_empty() {
                     hero.title = meta.name.clone();
                 }
-                hero.genres = meta.genres.iter().take(3).cloned().collect();
+                hero.genres = display_genres(&meta.genres).collect();
                 hero.logo = meta.logo.clone();
                 if meta.backdrop.is_some() {
                     hero.image = meta.backdrop.clone();
@@ -580,7 +587,6 @@ impl PlayerView {
                 hero.meta = vec![
                     code,
                     meta.year.map(|y| y.to_string()).unwrap_or_default(),
-                    meta.rating.filter(|r| *r > 0.0).map(|r| format!("★ {r:.1}")).unwrap_or_default(),
                     kind,
                 ];
             }
@@ -665,10 +671,10 @@ impl PlayerView {
         }
         let compact = f32::from(self.viewport.height) < 530.;
         copy.push(match hero.logo.clone() {
-            Some(logo) => div().h(px(if compact { 76. } else { 120. })).max_w(px(448.)).py(px(4.)).flex().items_end().child(crate::assets::artwork_image(logo, 448., if compact { 76. } else { 120. }).h_full().max_w(px(448.)).object_fit(ObjectFit::Contain)).into_any_element(),
+            Some(logo) => div().h(px(if compact { 64. } else { 96. })).max_w(px(380.)).py(px(4.)).flex().items_end().child(crate::assets::artwork_image(logo, 380., if compact { 64. } else { 96. }).h_full().max_w(px(380.)).object_fit(ObjectFit::Contain)).into_any_element(),
             // Without a logo the title is set in type, sized to sit where a
             // logo would (about its height), not as a shouting headline.
-            None => div().max_w(px(560.)).line_clamp(2).text_ellipsis().text_size(px(if compact { 28. } else { 40. })).line_height(px(if compact { 32. } else { 46. })).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).child(hero.title.clone()).into_any_element(),
+            None => div().max_w(px(560.)).truncate().text_size(px(if compact { 26. } else { 34. })).line_height(px(if compact { 30. } else { 40. })).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).child(hero.title.clone()).into_any_element(),
         });
         copy.push(
             div()
@@ -680,17 +686,12 @@ impl PlayerView {
                 .text_color(snow(0.72))
                 .children(hero.meta.iter().filter(|m| !m.is_empty()).enumerate().map(|(i, m)| {
                     let bold = i == 0 && hero.resume;
-                    let star = m.starts_with('★');
                     div()
                         .flex()
                         .items_center()
                         .gap(px(9.))
                         .when(i > 0, |el| el.child(div().size(px(3.)).rounded_full().bg(snow(0.36))))
-                        .child(if star {
-                            div().flex().gap(px(4.)).child(div().text_color(theme::warning()).child("★")).child(div().font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(snow(1.)).child(m.trim_start_matches('★').trim().to_string()))
-                        } else {
-                            div().when(bold, |el| el.font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(snow(1.))).child(m.clone())
-                        })
+                        .child(div().when(bold, |el| el.font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(snow(1.))).child(m.clone()))
                 }))
                 .into_any_element(),
         );
@@ -715,7 +716,7 @@ impl PlayerView {
         let dots = (count > 1).then(|| {
                 div()
                     .absolute()
-                    .left(px(HERO_GUTTER))
+                    .left(px(PAGE_X))
                     .bottom(px(30.))
                     .flex()
                     .items_center()
@@ -783,11 +784,21 @@ impl PlayerView {
                 .child(div().absolute().inset_0().bg(linear_gradient(90., linear_color_stop(ink(0.78), 0.), linear_color_stop(ink(0.0), 0.62))))
                 .child(div().absolute().left_0().right_0().top_0().h(px(150.)).bg(linear_gradient(180., linear_color_stop(ink(0.5), 0.), linear_color_stop(ink(0.0), 1.))))
                 .child(hero_fade())
-                .child(div().absolute().left(px(HERO_GUTTER)).right(px(HERO_GUTTER)).bottom(px(if compact { 66. } else { 88. })).max_w(px(704.)).flex().flex_col().gap(px(16.)).children(copy))
+                .child(div().absolute().left(px(PAGE_X)).right(px(PAGE_X)).bottom(px(if compact { 66. } else { 88. })).max_w(px(704.)).flex().flex_col().gap(px(16.)).children(copy))
                 .children(dots)
+                // Prev/next sit bottom-right, level with the dots, so the copy
+                // can share the page's left edge without an arrow over it.
                 .when(count > 1, |el| {
-                    el.child(div().absolute().left(px(14.)).top(px(hero_h / 2. - 20.)).child(arrow("hero-prev", Icon::ChevronLeft, -1)))
-                        .child(div().absolute().right(px(14.)).top(px(hero_h / 2. - 20.)).child(arrow("hero-next", Icon::ChevronRight, 1)))
+                    el.child(
+                        div()
+                            .absolute()
+                            .right(px(PAGE_X))
+                            .bottom(px(24.))
+                            .flex()
+                            .gap(px(8.))
+                            .child(arrow("hero-prev", Icon::ChevronLeft, -1))
+                            .child(arrow("hero-next", Icon::ChevronRight, 1)),
+                    )
                 }),
         )
     }
@@ -819,21 +830,20 @@ impl PlayerView {
             .or(item.episode_title.as_deref()).unwrap_or(title).to_owned();
         let subtitle = if item.season.is_some() { title.to_owned() } else { item.year.map(|y| y.to_string()).unwrap_or_default() };
         let w = self.wide_card_width();
+        // Same hover as poster and episode cards: the art grows inside its
+        // frame under the shared veil.
+        let group = SharedString::from(format!("cw-{}", item.id));
         div()
-            .id(SharedString::from(format!("cw-{}", item.id)))
+            .id(group.clone())
+            .group(group.clone())
             .relative()
             .w(px(w))
             .h(px(w * 0.56))
             .flex_none()
-            .rounded(px(14.))
-            .overflow_hidden()
-            .border_1()
-            .border_color(snow(0.1))
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, window, cx| this.play_item(path.clone(), window, cx)))
-            .child(cover_r(self.card_art(item), 13.))
-            .child(crate::ui::interact::ring_layer(SharedString::from(format!("cw-ring-{}", item.id)), 14., snow(0.28)))
-            .child(div().absolute().inset_0().rounded(px(13.)).bg(linear_gradient(180., linear_color_stop(ink(0.0), 0.5), linear_color_stop(ink(0.8), 1.))))
+            .child(self.lift(group.clone(), w, w * 0.56, 14., crate::ui::artwork::FrameTone::Page, div().child(cover_r(self.card_art(item), 14.)), cx))
+            .child(div().absolute().inset_0().rounded(px(14.)).bg(linear_gradient(180., linear_color_stop(ink(0.0), 0.5), linear_color_stop(ink(0.8), 1.))))
             .when_some(item.episode, |el, e| el.child(div().absolute().top(px(10.)).left(px(10.)).child(badge(format!("E{e}")))))
             .when(progress.duration > 0.0, |el| el.child(div().absolute().top(px(10.)).right(px(10.)).child(badge(format_time(progress.duration - progress.position)))))
             .child(
@@ -857,6 +867,7 @@ impl PlayerView {
                     )
                     .child(progress_ring(progress.fraction())),
             )
+            .child(crate::ui::artwork::hover_veil(group, 14.))
     }
 
     /// Landscape episode card for Search and History: still, play on hover,
@@ -1004,8 +1015,8 @@ impl PlayerView {
     /// explains why, and offers the two things that fix it.
     pub(crate) fn no_titles_state(&self, cx: &mut Context<Self>) -> AnyElement {
         let scanning = self.catalog.status.lock().running;
-        if scanning {
-            return empty_state(Icon::Refresh, "Scanning your folders…", "Movies and shows appear here as soon as Flux recognizes them.", None).into_any_element();
+        if scanning || !self.identifying.is_empty() {
+            return empty_state(Icon::Refresh, if scanning { "Scanning your folders…" } else { "Identifying your titles…" }, "Movies and shows appear here as soon as Flux recognizes them.", None).into_any_element();
         }
         let actions = div()
             .flex()
@@ -1094,6 +1105,7 @@ impl PlayerView {
     fn category_card(&self, id: &'static str, icon_name: Icon, title: &str, count: usize, tint: Hsla, screen: Screen, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id(id)
+            .group(id)
             .relative()
             .flex_1()
             .min_w(px(176.))
@@ -1131,7 +1143,7 @@ impl PlayerView {
                             .child(icon(Icon::ArrowRight, 13., theme::muted())),
                     ),
             )
-            .child(crate::ui::interact::ring_layer(SharedString::from(format!("{id}-ring")), theme::RADIUS_XL, white(0.25)))
+            .child(crate::ui::artwork::hover_veil(SharedString::from(id), theme::RADIUS_XL))
     }
 
     fn genre_card(&self, index: usize, genre: String, _count: usize, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1152,8 +1164,10 @@ impl PlayerView {
             (Icon::Film, gpui_kit::hsla(0.55, 0.3, 0.3, 1.))
         };
         let query = genre.clone();
+        let group = SharedString::from(format!("genre-{index}"));
         div()
-            .id(SharedString::from(format!("genre-{index}")))
+            .id(group.clone())
+            .group(group.clone())
             .relative()
             .flex_none()
             .w(px(((self.page_width() - 4. * 16.) / 5.).max(150.)))
@@ -1174,7 +1188,7 @@ impl PlayerView {
             .justify_end()
             .child(div().absolute().right(px(-12.)).bottom(px(-18.)).child(icon(icon_name, 104., white(0.07))))
             .child(div().text_size(px(20.)).line_height(px(24.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(theme::foreground()).child(genre))
-            .child(crate::ui::interact::ring_layer(SharedString::from(format!("genre-ring-{index}")), 14., white(0.3)))
+            .child(crate::ui::artwork::hover_veil(group, 14.))
     }
 
     pub fn render_library_page(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -1436,28 +1450,15 @@ impl PlayerView {
         let mut copy: Vec<AnyElement> = Vec::new();
         if let Some(m) = &tmdb {
             if !m.genres.is_empty() {
-                copy.push(div().flex().gap(px(8.)).children(m.genres.iter().take(3).cloned().map(genre_chip)).into_any_element());
+                copy.push(div().flex().gap(px(8.)).children(display_genres(&m.genres).map(genre_chip)).into_any_element());
             }
         }
         let compact = f32::from(self.viewport.height) < 530.;
         copy.push(match tmdb.as_ref().and_then(|m| m.logo.clone()) {
             Some(logo) => div().h(px(if compact { 56. } else { 96. })).max_w(px(340.)).child(crate::assets::artwork_image(logo, 340., if compact { 56. } else { 96. }).h_full().max_w(px(340.)).object_fit(ObjectFit::Contain)).into_any_element(),
-            None => div().max_w(px(560.)).line_clamp(2).text_ellipsis().text_size(px(if compact { 26. } else { 36. })).line_height(px(if compact { 30. } else { 42. })).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).child(title.to_string()).into_any_element(),
+            None => div().max_w(px(560.)).truncate().text_size(px(if compact { 24. } else { 32. })).line_height(px(if compact { 28. } else { 38. })).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).child(title.to_string()).into_any_element(),
         });
         copy.push(div().text_size(px(14.)).text_color(snow(0.85)).child(dot_join(meta)).into_any_element());
-        if let Some(r) = tmdb.as_ref().and_then(|m| m.rating).filter(|r| *r > 0.0) {
-            let out_of_five = r / 2.0;
-            let filled = out_of_five.round() as usize;
-            copy.push(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(div().flex().gap(px(2.)).text_size(px(15.)).children((0..5).map(|i| div().text_color(if i < filled { theme::warning() } else { snow(0.3) }).child("★"))))
-                    .child(div().text_size(px(12.)).text_color(snow(0.75)).child(format!("Average rating {out_of_five:.1}/5")))
-                    .into_any_element(),
-            );
-        }
         if let Some(overview) = tmdb.as_ref().and_then(|m| m.overview.clone()).filter(|o| !o.is_empty()) {
             let short = if overview.chars().count() > 280 { format!("{}…", overview.chars().take(280).collect::<String>().trim_end()) } else { overview };
             copy.push(div().max_w(px(600.)).line_clamp(if compact { 2 } else { 3 }).text_ellipsis().text_size(px(14.)).line_height(px(21.)).text_color(snow(0.78)).child(short).into_any_element());
@@ -1480,7 +1481,7 @@ impl PlayerView {
                     .child(
                         div()
                             .absolute()
-                            .left(px(if compact { PAGE_X } else { HERO_GUTTER }))
+                            .left(px(PAGE_X))
                             .right(px(PAGE_X))
                             .bottom(px(if compact { 34. } else { 56. }))
                             .max_w(px(720.))
@@ -1625,7 +1626,16 @@ impl PlayerView {
                         .overflow_hidden()
                         .bg(theme::surface_secondary())
                         .relative()
-                        .when_some(person.photo.clone(), |el, p| el.child(crate::assets::artwork_cover(p, 20.))),
+                        .map(|el| match person.photo.clone() {
+                            Some(p) => el.child(crate::assets::artwork_cover(p, 20.)),
+                            // No photo: a head-and-shoulders silhouette, so the
+                            // slot still reads as a person.
+                            None => {
+                                let tone = Hsla { a: 0.45, ..theme::muted() };
+                                el.child(div().absolute().top(px(9.)).left(px(13.5)).size(px(13.)).rounded_full().bg(tone))
+                                    .child(div().absolute().top(px(25.)).left(px(9.)).w(px(22.)).h(px(11.)).rounded_t(px(11.)).bg(tone))
+                            }
+                        }),
                 )
                 .child(
                     div()
@@ -1690,7 +1700,7 @@ impl PlayerView {
                 rows.push(("Released", y.to_string()));
             }
             if !m.genres.is_empty() {
-                rows.push(("Genres", m.genres.join(", ")));
+                rows.push(("Genres", display_genres(&m.genres).collect::<Vec<_>>().join(", ")));
             }
             if let Some(r) = m.runtime {
                 rows.push(("Runtime", format!("{r} min")));
@@ -2011,7 +2021,7 @@ impl PlayerView {
                 .child(Skeleton::new().w(px(poster)).h(px(poster * 1.5)).rounded(px(10.)))
                 .child(
                     div()
-                        .h(px(crate::personal_ui::POSTER_TITLE_LINE * crate::personal_ui::POSTER_TITLE_LINES as f32))
+                        .h(px(crate::personal_ui::POSTER_TITLE_LINE))
                         .child(line(poster * 0.78, crate::personal_ui::POSTER_TITLE_LINE, 12.)),
                 )
                 .child(line(poster * 0.36, crate::personal_ui::POSTER_SUBTITLE_LINE, 9.))
@@ -2055,8 +2065,8 @@ impl PlayerView {
             .child(
                 div()
                     .absolute()
-                    .left(px(HERO_GUTTER))
-                    .right(px(HERO_GUTTER))
+                    .left(px(PAGE_X))
+                    .right(px(PAGE_X))
                     .bottom(px(if compact { 66. } else { 88. }))
                     .max_w(px(704.))
                     .flex()
