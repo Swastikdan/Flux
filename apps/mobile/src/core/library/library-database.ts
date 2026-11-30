@@ -1,45 +1,86 @@
-import { serializeRecords } from "./serialize-records";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SQLite from "expo-sqlite";
 import type { LocalState } from "@flux/local-library/library";
+import { serializeRecords } from "./serialize-records";
 const database = SQLite.openDatabaseAsync("flux-library.db").then(
   async (db) => {
     await db.execAsync(`PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
     CREATE TABLE IF NOT EXISTS library_state (id INTEGER PRIMARY KEY CHECK(id = 1), value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS media (id INTEGER PRIMARY KEY, value TEXT NOT NULL);`);
     return db;
   },
 );
-// Last-saved content, used to skip rewriting unchanged rows.
+
+/**
+ * 53-bit string hash (cyrb53). The save cache keeps one number per record
+ * instead of a second full JSON copy of the library, which on a large library
+ * was several megabytes of JS heap held for the life of the app.
+ */
+export function contentHash(text: string) {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0) + text.length / 2 ** 32;
+}
+
+// Hashes of the last-saved content, used to skip rewriting unchanged rows.
 let savedHeaderJson: string | null = null;
-let savedRecords = new Map<number, string>();
+let savedRecords = new Map<number, number>();
 
 // Serialize saves so an older transaction cannot overwrite newer state.
 let pendingSave: Promise<void> = Promise.resolve();
-export function saveLibrary(state: LocalState): Promise<void> {
-  const operation = pendingSave.then(() => persistLibrary(state));
+function enqueue(task: () => Promise<void>) {
+  const operation = pendingSave.then(task);
   pendingSave = operation.catch(() => {});
   return operation;
 }
 
-async function persistLibrary(state: LocalState) {
+export function saveLibrary(state: LocalState): Promise<void> {
+  return enqueue(async () => {
+    const { records, ...header } = state;
+    await persistLibrary(JSON.stringify(header), await serializeRecords(records));
+  });
+}
+
+/** Fast path used by LocalLibrary: records arrive already serialized. */
+export function saveSerializedLibrary(header: string, records: Map<number, string>): Promise<void> {
+  return enqueue(() => persistLibrary(header, records));
+}
+
+async function persistLibrary(headerJson: string, nextRecords: Map<number, string>) {
   const db = await database;
-  const { records, ...header } = state;
-  const headerJson = JSON.stringify(header);
-  const nextRecords = await serializeRecords(records);
-  const updates = [...nextRecords].filter(([id, json]) => savedRecords.get(id) !== json);
+  const hashes = new Map<number, number>();
+  const updates: [number, string][] = [];
+  for (const [id, json] of nextRecords) {
+    const hash = contentHash(json);
+    hashes.set(id, hash);
+    if (savedRecords.get(id) !== hash) updates.push([id, json]);
+  }
   const deletions = [...savedRecords.keys()].filter(id => !nextRecords.has(id));
   if (headerJson !== savedHeaderJson || updates.length || deletions.length) {
     await db.withExclusiveTransactionAsync(async tx => {
       if (headerJson !== savedHeaderJson)
         await tx.runAsync("INSERT OR REPLACE INTO library_state (id, value) VALUES (1, ?)", headerJson);
       for (const id of deletions) await tx.runAsync("DELETE FROM media WHERE id = ?", id);
-      for (const [id, json] of updates)
-        await tx.runAsync("INSERT OR REPLACE INTO media (id, value) VALUES (?, ?)", id, json);
+      if (updates.length) {
+        const statement = await tx.prepareAsync("INSERT OR REPLACE INTO media (id, value) VALUES (?, ?)");
+        try {
+          for (const [id, json] of updates) await statement.executeAsync(id, json);
+        } finally {
+          await statement.finalizeAsync();
+        }
+      }
     });
     savedHeaderJson = headerJson;
-    savedRecords = nextRecords;
   }
+  savedRecords = hashes;
 }
 export async function loadLibrary(): Promise<LocalState | null> {
   const db = await database;
@@ -47,16 +88,15 @@ export async function loadLibrary(): Promise<LocalState | null> {
     "SELECT value FROM library_state WHERE id = 1",
   );
   if (header) {
-    const rows = await db.getAllAsync<{ value: string }>(
-      "SELECT value FROM media ORDER BY id",
+    const rows = await db.getAllAsync<{ id: number; value: string }>(
+      "SELECT id, value FROM media ORDER BY id",
     );
     const records = rows.map((r) => JSON.parse(r.value) as LocalState["records"][number]);
     // Prime the incremental-save cache so the first save after launch only
-    // writes what actually changed. The stored strings are already the exact
-    // canonical JSON written by serializeRecords and the header save above, so
-    // re-serializing every record here only burns boot time.
+    // writes what actually changed. The stored strings are the exact JSON
+    // written by the saves above, so hashing them matches the next save.
     savedHeaderJson = header.value;
-    savedRecords = new Map(rows.map((r, index) => [records[index]!.id, r.value]));
+    savedRecords = new Map(rows.map((r) => [r.id, contentHash(r.value)]));
     return { ...JSON.parse(header.value), records };
   }
   const legacy = await AsyncStorage.getItem("flux.local-library.v1");

@@ -34,11 +34,13 @@ import { CollectionPicker } from "@/components/collection-picker";
 import { SubtitleSearchModal } from "@/components/subtitle-search-modal";
 import { Row } from "@/components/row";
 import { Page } from "@/components/page";
+import { RowSkeleton } from "@/components/skeletons";
 import { State } from "@/components/state";
 import { ArtworkImage } from "@/components/artwork-image";
 import { cx } from "@/lib/cx";
 import { artworkUrl } from "@/lib/artwork-url";
 import { useItemFlags } from "@/lib/use-item-flags";
+import { LoadingImage } from "@/components/loading-image";
 
 // Capabilities do not change during a session; probing once keeps hover
 // prefetches free of layout work.
@@ -62,6 +64,72 @@ function episodeDisplayTitle(name: string, episodeNumber: number): string {
 const CAST_PREVIEW_COUNT = 12;
 const SEASON_TABS_MAX = 6;
 
+/**
+ * Mirrors `DetailView`: the rounded hero with genres, logo, meta line,
+ * rating, three overview lines and the action buttons along its bottom, then
+ * the Top cast card and the "More like this" shelf.
+ */
+function TitleSkeleton() {
+  return (
+    <div className="space-y-8" aria-hidden>
+      <section className="hero-shell flex min-h-[30rem] flex-col sm:min-h-[34rem] lg:min-h-[35rem]">
+        <div className="skeleton absolute inset-0 !rounded-none" />
+        <div className="relative z-10 flex flex-1 flex-col justify-end gap-8 p-5 sm:p-8 lg:p-11">
+          <div className="min-w-0 max-w-[44rem]">
+            <div className="mb-3.5 flex flex-wrap gap-2">
+              <div className="skeleton h-7 w-16 rounded-full" />
+              <div className="skeleton h-7 w-20 rounded-full" />
+              <div className="skeleton h-7 w-[4.5rem] rounded-full" />
+            </div>
+            <div className="skeleton mb-4 h-16 w-[280px] max-w-full rounded-lg sm:h-24 sm:w-[380px]" />
+            <div className="flex h-4 items-center">
+              <div className="skeleton h-3 w-56 rounded" />
+            </div>
+            <div className="mt-3 flex h-5 items-center">
+              <div className="skeleton h-3 w-44 rounded" />
+            </div>
+            <div className="mt-4 max-w-[42rem] space-y-[0.55rem]">
+              <div className="skeleton h-3 w-full rounded" />
+              <div className="skeleton h-3 w-[94%] rounded" />
+              <div className="skeleton h-3 w-[62%] rounded" />
+            </div>
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <div className="skeleton h-11 w-[6.5rem] rounded-full" />
+              <div className="skeleton h-11 w-[6rem] rounded-full" />
+              <div className="ml-1 flex items-center gap-1.5">
+                {[0, 1, 2, 3].map((icon) => (
+                  <div key={icon} className="skeleton h-11 w-11 rounded-full" />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="space-y-8">
+        <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
+          <div className="flex items-center gap-2 px-4 py-3.5">
+            <div className="skeleton h-3.5 w-3.5 rounded" />
+            <div className="skeleton h-3 w-16 rounded" />
+          </div>
+          <div className="grid gap-1 p-1.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {Array.from({ length: 8 }, (_, index) => (
+              <div key={index} className="flex min-w-0 items-center gap-2.5 rounded-lg p-1.5">
+                <div className="skeleton h-9 w-9 shrink-0 rounded-md" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="skeleton h-2.5 w-3/5 rounded" />
+                  <div className="skeleton h-2 w-2/5 rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+        <RowSkeleton wide titleWidth="w-36" count={6} />
+      </div>
+    </div>
+  );
+}
+
 function TitleRoute() {
   const { itemId } = useParams({ from: Route.id });
   const queryId = /^\d+$/.test(itemId) ? Number(itemId) : itemId;
@@ -69,14 +137,8 @@ function TitleRoute() {
 
   if (isLoading) {
     return (
-      <Page>
-        <div className="space-y-6">
-          <div className="skeleton h-[clamp(24rem,56vh,40rem)] rounded-[calc(var(--radius)*3)]" />
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="skeleton h-72 rounded-[calc(var(--radius)*2)]" />
-            <div className="skeleton h-52 rounded-[calc(var(--radius)*2)]" />
-          </div>
-        </div>
+      <Page className="pt-3 sm:pt-4">
+        <TitleSkeleton />
       </Page>
     );
   }
@@ -244,7 +306,7 @@ function DetailView({
               <Link
                 to="/title/$itemId"
                 params={{ itemId: item.parentPublicId ?? String(item.parentId) }}
-                className="hero-secondary h-8 px-3 text-[11px]"
+                className="hero-secondary hero-secondary--compact"
               >
                 <ArrowLeft size={12} aria-hidden />
                 Back to {item.parentTitle || "Series"}
@@ -284,14 +346,15 @@ function DetailView({
               {logo ? (
                 <>
                   <h1 className="sr-only">{item.name}</h1>
-                  <img
+                  <LoadingImage
                     src={logo}
+                    shimmer={false}
                     alt=""
                     className="mb-4 max-h-16 max-w-[280px] object-contain object-left drop-shadow-[0_4px_30px_rgba(0,0,0,0.55)] sm:max-h-24 sm:max-w-[380px]"
                   />
                 </>
               ) : (
-                <h1 className="mb-3 max-w-[18ch] font-sans text-[2.4rem] text-white [font-family:var(--font-display)] font-normal leading-[0.9] uppercase text-balance [text-shadow:0_3px_26px_rgba(0,0,0,0.42)] sm:text-5xl lg:text-[3.8rem] [letter-spacing:0.005em]">
+                <h1 className="display-title mb-3 max-w-[18ch] text-[2.5rem] text-white [text-shadow:0_3px_26px_rgba(0,0,0,0.42)] sm:text-5xl lg:text-[3.75rem]">
                   {item.name}
                 </h1>
               )}
@@ -311,7 +374,7 @@ function DetailView({
                   </>
                 )}
                 <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]" />
-                <span>{item.kind === "series" ? "Series" : "Film"}</span>
+                <span>{item.kind === "series" ? "TV Show" : "Movie"}</span>
               </div>
 
               {rating != null && (
@@ -376,25 +439,25 @@ function DetailView({
                 </p>
               )}
 
-              <div className="mt-5 flex flex-wrap items-center gap-2">
+              <div className="mt-5 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={handlePrimaryPlay}
                   disabled={!primaryFileId}
                   className="hero-primary disabled:opacity-60"
                 >
-                  {hasResume ? <Play size={15} fill="currentColor" aria-hidden /> : isPlayed ? <RotateCcw size={15} aria-hidden /> : <Play size={15} fill="currentColor" aria-hidden />}
+                  {hasResume ? <Play size={18} fill="currentColor" aria-hidden /> : isPlayed ? <RotateCcw size={18} aria-hidden /> : <Play size={18} fill="currentColor" aria-hidden />}
                   {hasResume ? "Resume" : isPlayed ? "Watch again" : "Play"}
                 </button>
 
                 {trailer && (
                   <button type="button" onClick={() => setTrailerOpen(true)} className="hero-secondary">
-                    <Video size={15} aria-hidden />
+                    <Video size={18} aria-hidden />
                     Trailer
                   </button>
                 )}
 
-                <div className="ml-1 flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => watchMutation.mutate({ itemId: activeEpisode?.id ?? item.id, played: !isPlayed })}
@@ -404,7 +467,7 @@ function DetailView({
                     data-selected={isPlayed || undefined}
                     className="hero-icon"
                   >
-                    {isPlayed ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+                    {isPlayed ? <CheckCircle2 size={18} /> : <Circle size={18} />}
                   </button>
 
                   <button
@@ -415,7 +478,7 @@ function DetailView({
                     data-selected={inWatchlist || undefined}
                     className="hero-icon"
                   >
-                    <Bookmark size={16} fill={inWatchlist ? "currentColor" : "none"} />
+                    <Bookmark size={18} fill={inWatchlist ? "currentColor" : "none"} />
                   </button>
 
                   <button
@@ -426,12 +489,12 @@ function DetailView({
                     data-selected={isFavorite || undefined}
                     className="hero-icon"
                   >
-                    <Star size={16} fill={isFavorite ? "currentColor" : "none"} />
+                    <Star size={18} fill={isFavorite ? "currentColor" : "none"} />
                   </button>
 
                   <Dropdown>
                     <Dropdown.Trigger aria-label="More options" className="hero-icon">
-                      <MoreHorizontal size={16} />
+                      <MoreHorizontal size={18} />
                     </Dropdown.Trigger>
                     <Dropdown.Popover placement="bottom start">
                       <Dropdown.Menu
@@ -729,10 +792,10 @@ function DetailView({
                       params={{ personId: String(c.id) }}
                       className="group flex min-w-0 items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-surface-secondary/60"
                     >
-                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
+                      <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
                         {c.photo ? (
-                          <img
-                            src={artworkUrl(c.photo) ?? ""}
+                          <LoadingImage
+                            src={artworkUrl(c.photo)}
                             alt=""
                             loading="lazy"
                             className="h-full w-full object-cover"

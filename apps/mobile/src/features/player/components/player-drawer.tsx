@@ -44,6 +44,12 @@ interface PlayerDrawerProps {
   setPlaybackRate: (rate: number) => void;
   sleep: { choice: SleepChoice; choose: (choice: SleepChoice) => void };
   extraActions?: { label: string; onPress: () => void }[];
+  /** Flux Server titles only: the qualities the server can stream. */
+  quality?: {
+    options: NonNullable<Playability["qualities"]>;
+    selected: string;
+    choose: (quality: string) => void;
+  };
 }
 
 function DrawerToggle({
@@ -89,6 +95,7 @@ export function PlayerDrawer({
   setPlaybackRate,
   sleep,
   extraActions,
+  quality,
 }: PlayerDrawerProps) {
   const colors = useColors();
   const close = () => {
@@ -377,6 +384,17 @@ export function PlayerDrawer({
                         accessibilityLabel="Background play"
                       />
                     </View>
+                    {quality && (
+                      <SheetChips
+                        label="Quality"
+                        options={quality.options.map((option) => ({
+                          key: option.id,
+                          label: option.id === "original" ? "Original" : option.label,
+                          active: quality.selected === option.id,
+                          onPress: () => quality.choose(option.id),
+                        }))}
+                      />
+                    )}
                     <SheetChips
                       label="Speed"
                       options={[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => ({

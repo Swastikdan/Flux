@@ -1,5 +1,5 @@
 import React from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 import { useIsFocused } from "expo-router";
 import { useClient } from "@/core/client/client-provider";
 import { familyMaxAge } from "@/core/content/audience";
@@ -18,13 +18,12 @@ import {
 } from "@/features/remote/lib/tmdb";
 import { remotePublicId, toItemCard } from "@/features/remote/lib/view";
 import { Card } from "@/shared/ui/media-card";
+import { gridColumns, usePageInset } from "@/shared/hooks/use-app-layout";
 import { Notice } from "@/shared/ui/notice";
-import { SkeletonBlock } from "@/shared/ui/skeleton";
+import { PosterGridSkeleton, SkeletonBlock } from "@/shared/ui/skeleton";
 import { useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 
-const COLUMNS = 3;
 const GAP = 10;
-const PAGE_PADDING = 20;
 
 /**
  * Every movie in a TMDB collection. The grid matches "More Like This" and
@@ -41,7 +40,7 @@ export function MovieCollection({
   onSelect: (title: RemoteTitle) => void;
   onLongPress?: (item: ItemCard, title: RemoteTitle) => void;
 }) {
-  const { width } = useWindowDimensions();
+  const { bodyWidth } = usePageInset();
   const { preferences } = useClient();
   const titleIntent = useTitleIntent();
   const { isHidden } = useHiddenTitles();
@@ -59,12 +58,12 @@ export function MovieCollection({
     "movie-collection",
     () => peekCollection(collectionId),
   );
-  const cardWidth = Math.max(
-    92,
-    Math.floor(
-      (width - PAGE_PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS,
-    ),
-  );
+  const { columns, cardWidth } = gridColumns(bodyWidth, {
+    gutter: 0,
+    gap: GAP,
+    minCard: 140,
+    minColumns: 3,
+  });
   const collection = React.useMemo(() => {
     const value = data.value;
     if (!value) return null;
@@ -81,23 +80,32 @@ export function MovieCollection({
   React.useEffect(() => {
     if (!collection) return;
     prefetchImages(
-      collection.parts.slice(0, COLUMNS * 3).map((part) => part.poster),
-      COLUMNS * 3,
+      collection.parts.slice(0, columns * 3).map((part) => part.poster),
+      columns * 3,
     );
-  }, [collection]);
+  }, [collection, columns]);
 
   if (!collection && data.loading) {
     return (
       <View className="gap-3 pt-1">
-        <SkeletonBlock className="w-[168px] h-[18px]" />
-        <View className="flex-row flex-wrap gap-2.5">
-          {Array.from({ length: COLUMNS * 3 }, (_, index) => (
-            <View key={index} style={{ width: cardWidth }} className="gap-2">
-              <SkeletonBlock className="w-full aspect-[2/3]" />
-              <SkeletonBlock className="w-[55%] h-[11px]" />
-            </View>
-          ))}
+        <View className="gap-1">
+          <View className="h-5 justify-center">
+            <SkeletonBlock className="w-[168px] h-4 rounded-md" />
+          </View>
+          <View>
+            {["w-full", "w-[92%]", "w-[60%]"].map((width) => (
+              <View key={width} className="h-5 justify-center">
+                <SkeletonBlock className={`${width} h-3 rounded-md`} />
+              </View>
+            ))}
+          </View>
         </View>
+        <PosterGridSkeleton
+          columns={columns}
+          cardWidth={cardWidth}
+          columnGap={GAP}
+          rowGap={18}
+        />
       </View>
     );
   }

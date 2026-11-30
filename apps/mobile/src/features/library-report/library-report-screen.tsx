@@ -3,7 +3,6 @@ import { PageHeader } from "@/shared/ui/page-header";
 import { triggerHaptic } from "@/shared/lib/haptics";
 import { useAppDialog } from "@/shared/ui/app-dialog";
 import { useRouter } from "expo-router";
-import { Image } from "expo-image";
 import { useEffect,useMemo,useState } from "react";
 import {
 FlatList,
@@ -23,6 +22,7 @@ import { Notice } from "@/shared/ui/notice";
 import { addLocalFiles } from "@/features/library/lib/import-local-files";
 import { IdentifyTitle } from "./components/identify-title";
 import { ReportAction } from "./components/report-action";
+import { PosterImage } from "@/shared/ui/poster-image";
 
 export function LibraryReportScreen() {
   const { dismissTo, push } = useRouter();
@@ -121,11 +121,9 @@ export function LibraryReportScreen() {
             <View className="gap-3 rounded-[12px] bg-surface p-3.5">
               <View className="flex-row gap-3.5">
                 {item.poster ? (
-                  <Image
-                    source={item.poster}
-                    className="h-[90px] w-[60px] rounded-[6px] bg-surface-secondary"
-                    contentFit="cover"
-                  />
+                  <View className="h-[90px] w-[60px] overflow-hidden rounded-[6px] bg-surface-secondary">
+                    <PosterImage source={{ uri: item.poster }} />
+                  </View>
                 ) : (
                   <View className="h-[90px] w-[60px] items-center justify-center rounded-[6px] bg-surface-secondary">
                     {item.kind === "series" ? <Tv size={24} color={colors.quiet} /> : <Film size={24} color={colors.quiet} />}

@@ -123,7 +123,7 @@ pub fn list() -> Value {
         })
         .collect();
     let active = sessions.iter().filter(|s| s["active"] == json!(true)).count();
-    json!({ "sessions": sessions, "active": active })
+    json!({ "sessions": sessions, "active": active, "liveEncodes": { "active": crate::quality::active(), "max": crate::quality::max_live() } })
 }
 
 pub fn stop(id: i64) -> bool {

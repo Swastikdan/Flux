@@ -65,25 +65,14 @@
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";
 
-/* Only the Latin cut of each family is ever needed by the English UI. Anton's
- * package also ships `.woff` fallbacks; every target browser reads woff2. */
+/* Only the Latin cut is ever needed by the English UI. Archivo is the one
+ * brand face on every Flux app: mobile, desktop, TV and web. */
 @font-face {
   font-family: "Archivo Variable";
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
   src: url("@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2") format("woff2-variations");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
-    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "Anton";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400;
-  src: url("@fontsource/anton/files/anton-latin-400-normal.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
     U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
     U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -306,7 +295,25 @@
   --brand: var(--accent);
   --brand-hover: var(--accent-hover);
   --brand-ink: var(--accent-foreground);
-  --font-display: "Anton", "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Press feel shared with the native apps (mobile `Tappable`, macOS
+   * `ui::interact`, TV focus scale): press-in lands in ~100ms on a strong
+   * ease-out; release springs back with a slight overshoot. */
+  --press-card: 0.97;
+  --press-button: 0.94;
+  --press-in: 100ms var(--ease-out);
+  --ease-spring: linear(0, 0.2 6%, 0.62 15%, 0.94 25%, 1.06 34%, 1.08 40%, 1.05 50%, 1.01 62%, 0.995 75%, 1);
+  --release: 380ms var(--ease-spring);
+}
+
+/* Display titles: Archivo Black with tight tracking, as on mobile, desktop
+ * and TV. Title case, never shouted. */
+.display-title {
+  font-family: var(--font-sans);
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+  text-wrap: balance;
 }
 
 .skip-link {
@@ -337,40 +344,33 @@
 
 /* --- Shared surfaces ---------------------------------------------------- */
 
+/* Artwork cards: borderless tiles on the secondary surface, like the native
+ * apps. Hover only brightens the art; press scales the tile in and springs it
+ * back. Focus draws the same 2px foreground ring the TV and mobile cards use. */
 .media-card {
-  border: 1px solid color-mix(in oklab, var(--border) 74%, transparent);
-  background: var(--surface);
+  background: var(--surface-secondary);
   transition:
-    transform 240ms var(--ease-out),
-    border-color 240ms var(--ease-out),
-    box-shadow 240ms var(--ease-out);
+    transform var(--release),
+    box-shadow 200ms var(--ease-out);
 }
-
-@media (hover: hover) and (pointer: fine) {
-  .media-card:hover {
-    border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
-    box-shadow: 0 20px 40px -30px rgba(0, 0, 0, 0.75);
-    transform: translateY(-3px);
-  }
+.media-card:active {
+  transform: scale(var(--press-card));
+  transition: transform var(--press-in), box-shadow 200ms var(--ease-out);
 }
-
-.media-card[data-open="true"] {
-  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
-  transform: translateY(-3px);
+.media-card:has(:focus-visible) {
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground);
 }
-
 .media-card .media-art {
-  transition: transform 500ms var(--ease-out), filter 300ms var(--ease-out);
+  transition: opacity 300ms var(--ease-out), transform 500ms var(--ease-out), filter 200ms var(--ease-out);
 }
-
 @media (hover: hover) and (pointer: fine) {
   .media-card:hover .media-art {
-    transform: scale(1.035);
+    transform: scale(1.03);
+    filter: brightness(1.06);
   }
 }
-
 .media-card[data-open="true"] .media-art {
-  transform: scale(1.035);
+  transform: scale(1.03);
 }
 
 /* Overflow menus are a pointer affordance: touch devices keep the artwork
@@ -395,7 +395,6 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--border) 76%, transparent);
   border-radius: calc(var(--radius) * 3);
   background: var(--cinema-canvas);
   color: var(--cinema-ink);
@@ -455,7 +454,7 @@
 /* A horizontal collapse lets the icon positions follow the available label
    space. Keep the track transition local to the four tabs. */
 .topnav-tab {
-  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform var(--release);
 }
 .topnav-tab-label {
   display: grid;
@@ -476,69 +475,85 @@
   }
 }
 
-/* Header action circles, matching the reference's quiet glass buttons. */
+/* Controls ----------------------------------------------------------------
+ * One control language across Flux: solid pills and circles, no outlines.
+ * Primary = accent fill (white on dark, black on light). Secondary = a 12%
+ * foreground tint. Same 52px pill height and 0.94 press as the mobile app. */
+
+/* Header action circles. */
 .cinema-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 2.25rem;
-  width: 2.25rem;
+  height: 2.5rem;
+  width: 2.5rem;
   border-radius: 999px;
-  border: 1px solid var(--cinema-glass-line);
-  background: var(--cinema-glass);
-  color: rgba(247, 248, 248, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 150ms var(--ease-out);
+  background: color-mix(in oklab, var(--snow) 12%, transparent);
+  color: color-mix(in oklab, var(--snow) 80%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform var(--release);
 }
 .cinema-action:hover {
-  background: rgba(255, 255, 255, 0.16);
-  color: var(--cinema-ink);
+  background: color-mix(in oklab, var(--snow) 20%, transparent);
+  color: var(--snow);
 }
-.cinema-action:active { transform: scale(0.94); }
+.cinema-action:active { transform: scale(var(--press-button)); transition-duration: 150ms, 150ms, 100ms; transition-timing-function: var(--ease-out); }
 
 .cinema-action.cinema-action--surface {
-  border-color: var(--border);
-  background: var(--surface-secondary);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
   color: var(--muted);
 }
 .cinema-action.cinema-action--surface:hover {
-  background: var(--surface-tertiary);
+  background: color-mix(in oklab, var(--foreground) 14%, transparent);
   color: var(--foreground);
 }
 
-/* A selected header action keeps its tint after the pointer leaves. */
-.cinema-action[aria-current="page"] {
-  border-color: rgba(255, 255, 255, 0.38);
-  background: rgba(255, 255, 255, 0.18);
-  color: var(--cinema-ink);
-}
-
+/* A selected header action is filled, like a selected mobile tab icon. */
+.cinema-action[aria-current="page"],
 .cinema-action.cinema-action--surface[aria-current="page"] {
-  border-color: color-mix(in oklab, var(--accent) 48%, var(--border));
-  background: color-mix(in oklab, var(--accent) 16%, var(--surface-secondary));
-  color: var(--foreground);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
-/* Buttons render on the art in both themes, so they keep their own paper/ink
- * pair instead of the page surface tokens. */
-.hero-primary {
+/* Hero buttons render on artwork in both themes, so they keep the dark-scene
+ * paper/ink pair instead of the page surface tokens. */
+.hero-primary,
+.hero-secondary,
+.hero-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.55rem;
-  height: 2.75rem;
+  gap: 0.625rem;
+  height: 3.25rem;
   border-radius: 999px;
-  background: var(--brand);
-  color: var(--brand-ink);
-  padding-inline: 1.35rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: -0.01em;
-  box-shadow: 0 12px 30px -16px color-mix(in oklab, var(--brand) 70%, transparent);
-  transition: background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+  white-space: nowrap;
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    transform var(--release);
 }
-.hero-primary:hover { background: var(--brand-hover); }
+.hero-primary:active,
+.hero-secondary:active,
+.hero-icon:active {
+  transform: scale(var(--press-button));
+  transition-duration: 160ms, 160ms, 100ms;
+  transition-timing-function: var(--ease-out);
+}
+.hero-primary:disabled,
+.hero-secondary:disabled,
+.hero-icon:disabled { transform: none; }
+
+.hero-primary {
+  background: var(--snow);
+  color: var(--eclipse);
+  padding-inline: 1.5rem;
+}
+.hero-primary:hover { background: color-mix(in oklab, var(--snow) 86%, var(--eclipse)); }
+
 /* Resume pill: how far in, then the time that is left. */
 .hero-progress {
   display: block;
@@ -546,60 +561,37 @@
   height: 0.375rem;
   overflow: hidden;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--brand-ink) 28%, transparent);
+  background: color-mix(in oklab, var(--eclipse) 25%, transparent);
 }
 .hero-progress > span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--brand-ink);
+  background: var(--eclipse);
 }
-.hero-primary:active { transform: scale(0.975); }
 
-.hero-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  height: 2.75rem;
-  border-radius: 999px;
-  border: 1px solid var(--cinema-glass-line);
-  background: var(--cinema-glass);
-  color: var(--snow);
-  padding-inline: 1.3rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), transform 160ms var(--ease-out);
-}
-.hero-secondary:hover {
-  background: color-mix(in oklab, var(--snow) 16%, transparent);
-  border-color: color-mix(in oklab, var(--snow) 36%, transparent);
-}
-.hero-secondary:active { transform: scale(0.975); }
-
+.hero-secondary,
 .hero-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 2.75rem;
-  width: 2.75rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in oklab, var(--snow) 20%, transparent);
-  background: color-mix(in oklab, var(--snow) 7%, transparent);
-  color: color-mix(in oklab, var(--snow) 90%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), transform 160ms var(--ease-out);
-}
-.hero-icon:hover {
-  background: color-mix(in oklab, var(--snow) 15%, transparent);
+  background: color-mix(in oklab, var(--snow) 14%, transparent);
   color: var(--snow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
-.hero-icon:active { transform: scale(0.94); }
+.hero-secondary { padding-inline: 1.375rem; }
+.hero-secondary--compact {
+  height: 2.25rem;
+  gap: 0.375rem;
+  padding-inline: 0.875rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.hero-icon { width: 3.25rem; }
+.hero-secondary:hover,
+.hero-icon:hover {
+  background: color-mix(in oklab, var(--snow) 22%, transparent);
+}
 .hero-icon[data-selected="true"] {
-  background: color-mix(in oklab, var(--snow) 90%, transparent);
+  background: var(--snow);
   color: var(--eclipse);
 }
 
@@ -608,15 +600,14 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  border-radius: calc(var(--radius) * 1.2);
-  border: 1px solid var(--border);
-  background: color-mix(in oklab, var(--surface-secondary) 55%, transparent);
+  border-radius: 999px;
+  background: var(--default);
   padding: 3px;
 }
 .segmented button,
 .segmented a {
-  border-radius: calc(var(--radius) * 0.9);
-  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  padding: 0.375rem 0.875rem;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--muted);
@@ -625,12 +616,11 @@
 .segmented button:hover,
 .segmented a:hover { color: var(--foreground); }
 .segmented button:active,
-.segmented a:active { transform: scale(0.97); }
+.segmented a:active { transform: scale(var(--press-card)); }
 .segmented [aria-current="page"],
 .segmented [data-active="true"] {
-  background: var(--surface);
-  color: var(--foreground);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 @keyframes hero-copy-in {
@@ -1119,4 +1109,53 @@ html.flux-native-video body {
 [data-theme="dark"] {
   --accent: var(--snow);
   --accent-foreground: var(--eclipse);
+}
+
+/* Image loading shimmer. Sits under (or in place of) an image until the whole
+ * image has downloaded and decoded; `LoadingImage` and `ArtworkImage` render
+ * it. The parent must be positioned and should clip (rounded corners). */
+@layer components {
+  .image-shimmer {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    border-radius: inherit;
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  }
+  .image-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      100deg,
+      transparent 20%,
+      color-mix(in oklab, var(--foreground) 9%, transparent) 50%,
+      transparent 80%
+    );
+    animation: image-shimmer-sweep 1.4s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .image-shimmer::after {
+      animation: none;
+      display: none;
+    }
+  }
+}
+
+/* Images stay hidden until fully loaded, then fade in whole. Unlayered so a
+ * caller's transition utilities cannot drop the opacity fade. */
+.image-fade {
+  opacity: 0;
+  transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out);
+}
+.image-fade[data-ready] {
+  opacity: 1;
+}
+
+@keyframes image-shimmer-sweep {
+  to {
+    transform: translateX(100%);
+  }
 }

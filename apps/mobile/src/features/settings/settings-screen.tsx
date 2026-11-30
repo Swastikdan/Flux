@@ -60,6 +60,7 @@ import { HiddenTitlesSettings } from "./components/hidden-titles-settings";
 import { SettingsRow } from "./components/settings-row";
 import { useMovy } from "@/features/movy/movy-provider";
 import { useAppUpdates } from "./hooks/use-app-updates";
+import { useSyncSnapshot } from "@/features/sync/sync-screen";
 
 export function SettingsScreen({
   page = "settings",
@@ -124,6 +125,7 @@ export function SettingsScreen({
             ? "Checking…"
             : "Not connected";
   const { hidden } = useHiddenTitles();
+  const syncState = useSyncSnapshot();
   const hasLocal = preferences.mode !== "online";
   const hasOnline = preferences.mode !== "local";
   const sourceOptions: [string, string][] =
@@ -457,6 +459,13 @@ export function SettingsScreen({
                 value={familyLevelLabels[preferences.familyLevel]}
                 icon={Lock}
                 onPress={() => push("/settings/family")}
+              />
+              <SettingsRow
+                navigation
+                title="Sync"
+                value={syncState.config ? "On" : "Off"}
+                icon={RefreshCw}
+                onPress={() => push("/settings/sync")}
               />
               <SettingsRow
                 navigation

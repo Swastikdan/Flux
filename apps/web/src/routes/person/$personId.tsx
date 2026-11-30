@@ -6,10 +6,11 @@ import { useQuery } from "@tanstack/react-query";
 import { UserRound } from "lucide-react";
 import { queries } from "@/queries";
 import { Page } from "@/components/page";
-import { PageLoader } from "@/components/page-loader";
+import { PosterGridSkeleton } from "@/components/skeletons";
 import { Poster } from "@/components/poster";
 import { State } from "@/components/state";
 import { artworkUrl } from "@/lib/artwork-url";
+import { LoadingImage } from "@/components/loading-image";
 
 function PersonRoute() {
   const { personId } = useParams({ from: Route.id });
@@ -21,7 +22,24 @@ function PersonRoute() {
   if (isLoading) {
     return (
       <Page>
-        <PageLoader className="min-h-[70vh]" label="Loading cast member" />
+        <div aria-hidden>
+          <section className="relative mb-8 overflow-hidden rounded-[calc(var(--radius)*2.4)] border border-border bg-surface p-5 sm:p-7">
+            <div className="relative flex items-center gap-4 sm:gap-6">
+              <div className="skeleton h-20 w-20 shrink-0 rounded-2xl sm:h-28 sm:w-28" />
+              <div className="min-w-0">
+                <div className="flex h-8 items-center sm:h-9">
+                  <div className="skeleton h-6 w-48 rounded-md sm:h-7 sm:w-64" />
+                </div>
+                <div className="mt-1.5 flex h-4 items-center">
+                  <div className="skeleton h-2.5 w-36 rounded" />
+                </div>
+              </div>
+            </div>
+          </section>
+          <PosterGridSkeleton
+            columns="grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] sm:gap-x-4 sm:gap-y-6 lg:grid-cols-[repeat(auto-fill,minmax(158px,1fr))]"
+          />
+        </div>
       </Page>
     );
   }
@@ -47,10 +65,10 @@ function PersonRoute() {
           className="pointer-events-none absolute inset-y-0 right-0 w-2/3 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_oklab,var(--accent)_14%,transparent),transparent_66%)]"
         />
         <div className="relative flex items-center gap-4 sm:gap-6">
-          <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-border bg-surface-secondary sm:h-28 sm:w-28">
+          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-border bg-surface-secondary sm:h-28 sm:w-28">
             {person.photo ? (
-              <img
-                src={artworkUrl(person.photo) ?? ""}
+              <LoadingImage
+                src={artworkUrl(person.photo)}
                 alt=""
                 className="h-full w-full object-cover"
               />

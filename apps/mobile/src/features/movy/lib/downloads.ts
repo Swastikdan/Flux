@@ -274,10 +274,13 @@ async function finish(record: MovyDownloadRecord, result: { fileUri: string; byt
 async function runForeground(record: MovyDownloadRecord) {
   if (runtime.wifiOnly) {
     const state = await NetInfo.fetch();
-    if (
-      !state.isConnected ||
-      (state.type !== "wifi" && state.type !== "ethernet")
-    ) {
+    // Like the native check: any unmetered connection (including a VPN over
+    // Wi-Fi) counts; only mobile data is refused.
+    const unmetered =
+      state.type === "wifi" ||
+      state.type === "ethernet" ||
+      (state.type !== "cellular" && state.details?.isConnectionExpensive === false);
+    if (!state.isConnected || !unmetered) {
       throw new Error("Connect to Wi-Fi and retry the download.");
     }
   }

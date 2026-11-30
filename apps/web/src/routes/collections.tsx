@@ -3,13 +3,64 @@ import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderHeart, Plus, Trash2, X } from "lucide-react";
-import { Button, Input, Skeleton } from "@heroui/react";
+import { Button, Input } from "@heroui/react";
 import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";
 import { Page } from "@/components/page";
+import { PosterGridSkeleton } from "@/components/skeletons";
 import { Poster } from "@/components/poster";
 import { State } from "@/components/state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { LoadingImage } from "@/components/loading-image";
+
+function CollectionListSkeleton() {
+  // Sidebar rows (poster thumb + name + count) beside a collection's grid,
+  // on the same two-column frame as the loaded page.
+  return (
+    <div className="grid items-start gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]" aria-hidden>
+      <div className="overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="px-3 pb-1 pt-3">
+          <div className="flex h-[15px] items-center">
+            <div className="skeleton h-2 w-28 rounded" />
+          </div>
+        </div>
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="flex items-center gap-3 px-3 py-2.5">
+            <div className="skeleton h-12 w-9 shrink-0 rounded-md" />
+            <div className="min-w-0 flex-1">
+              <div className="flex h-4 items-center">
+                <div className="skeleton h-3 w-3/5 rounded" />
+              </div>
+              <div className="mt-0.5 flex h-[15px] items-center">
+                <div className="skeleton h-2 w-12 rounded" />
+              </div>
+            </div>
+          </div>
+        ))}
+        <div className="p-3">
+          <div className="skeleton h-9 w-full rounded-full" />
+        </div>
+      </div>
+      <CollectionDetailSkeleton />
+    </div>
+  );
+}
+
+function CollectionDetailSkeleton() {
+  return (
+    <div aria-hidden>
+      <div className="mb-4">
+        <div className="flex h-7 items-center">
+          <div className="skeleton h-5 w-48 rounded-md" />
+        </div>
+        <div className="mt-1 flex h-4 items-center">
+          <div className="skeleton h-2.5 w-36 rounded" />
+        </div>
+      </div>
+      <PosterGridSkeleton columns="grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7" count={8} />
+    </div>
+  );
+}
 
 function CollectionsRoute() {
   const { id } = Route.useSearch();
@@ -104,11 +155,7 @@ function CollectionsRoute() {
       )}
 
       {list.isLoading && !list.data ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }, (_, index) => (
-            <Skeleton key={index} className="h-36 rounded-2xl" />
-          ))}
-        </div>
+        <CollectionListSkeleton />
       ) : collections.length === 0 ? (
         creating ? null : (
           <State
@@ -134,9 +181,9 @@ function CollectionsRoute() {
                         search={{ id: collection.id }}
                         className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-secondary/45"
                       >
-                        <span className="h-12 w-9 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
+                        <span className="relative h-12 w-9 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
                           {collection.poster ? (
-                            <img
+                            <LoadingImage
                               src={collection.poster}
                               alt=""
                               loading="lazy"
@@ -175,9 +222,9 @@ function CollectionsRoute() {
                         search={{ id: collection.id }}
                         className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-secondary/45"
                       >
-                        <span className="h-12 w-9 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
+                        <span className="relative h-12 w-9 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
                           {collection.poster ? (
-                            <img
+                            <LoadingImage
                               src={collection.poster}
                               alt=""
                               loading="lazy"
@@ -216,7 +263,7 @@ function CollectionsRoute() {
                 body="Pick a collection on the left, or create a new one."
               />
             ) : selected.isLoading && !current ? (
-              <Skeleton className="h-64 rounded-2xl" />
+              <CollectionDetailSkeleton />
             ) : !current ? (
               <State title="Collection not found" body="It may have been removed." />
             ) : (

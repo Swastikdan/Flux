@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  Image,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -33,6 +32,7 @@ import { quotaLabel, resetLabel } from "./lib/account";
 import { downloadsRoot } from "./lib/library-import";
 import { hasNativeDownloads } from "./lib/native-downloads";
 import type { MovyDownloadRecord, MovyTitleRef } from "./lib/types";
+import { PosterImage } from "@/shared/ui/poster-image";
 
 function formatSize(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
@@ -260,10 +260,9 @@ export function OnlineDownloadsScreen() {
     >
       <View className="flex-row gap-3">
         {record.poster ? (
-          <Image
-            source={{ uri: record.poster }}
-            className="h-[84px] w-[56px] rounded-lg bg-surface-secondary"
-          />
+          <View className="h-[84px] w-[56px] overflow-hidden rounded-lg bg-surface-secondary">
+            <PosterImage source={{ uri: record.poster }} />
+          </View>
         ) : (
           <View className="h-[84px] w-[56px] items-center justify-center rounded-lg bg-surface-secondary">
             <Download size={20} color={colors.muted} />

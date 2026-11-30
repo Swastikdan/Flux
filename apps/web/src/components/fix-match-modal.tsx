@@ -11,6 +11,7 @@ import {
 } from "@heroui/react";
 import { api } from "@/client";
 import { Search, Check, X, Film, Tv, AlertCircle } from "lucide-react";
+import { LoadingImage } from "@/components/loading-image";
 
 export function cleanSearchTitle(raw: string): string {
   if (!raw) return "";
@@ -205,9 +206,9 @@ export function FixMatchModal({
                         key={c.tmdbId}
                         className="flex items-center gap-4 rounded-lg border border-border/60 bg-surface p-3 transition-colors hover:border-border"
                       >
-                        <div className="h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
+                        <div className="relative h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
                           {c.poster ? (
-                            <img src={c.poster} alt="" className="h-full w-full object-cover" loading="lazy" />
+                            <LoadingImage src={c.poster} alt="" className="h-full w-full object-cover" loading="lazy" />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-[10px] text-muted">
                               No Art

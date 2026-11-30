@@ -76,6 +76,8 @@ const config: ExpoConfig = {
   },
   extra: {
     tmdbToken,
+    // Optional default Flux Sync backend shown on the sync settings page.
+    syncUrl: process.env.FLUX_SYNC_URL?.trim() || undefined,
     ...(projectId ? { eas: { projectId } } : {}),
   },
   plugins: [

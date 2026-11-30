@@ -6,9 +6,9 @@ import {
   ScrollView,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
+import { useAppLayout } from "@/shared/hooks/use-app-layout";
 import { useClient } from "@/core/client/client-provider";
 import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { usePlayCard } from "@/shared/hooks/use-play-card";
@@ -37,10 +37,12 @@ import { PageHeader } from "@/shared/ui/page-header";
 import { PageState } from "@/shared/ui/page-state";
 import { Reveal } from "@/shared/ui/reveal";
 import {
-  LibraryGridSkeleton,
+  SearchHomeSkeleton,
   SearchResultRowsSkeleton,
   SearchResultsSkeleton,
+  PendingCanvas,
 } from "@/shared/ui/skeleton";
+import { useLoadingPhase } from "@/shared/hooks/use-deferred-loading";
 import { CatalogRow } from "@/features/catalog/components/catalog-row";
 import { useTitleActions } from "@/features/catalog/hooks/use-title-actions";
 import { OpenTitle } from "@/features/catalog/types";
@@ -170,7 +172,7 @@ export function SearchScreen({
   const titleIntent = useTitleIntent();
   const { navigate } = useRouter();
   const titleActions = useTitleActions();
-  const { width } = useWindowDimensions();
+  const { width } = useAppLayout();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [inputFocus, setInputFocus] = useState(false);
@@ -359,6 +361,13 @@ export function SearchScreen({
   const localHomeError = homeData.error;
   const onlineHomeError = onlineHome.data.error;
   const homeError = localHomeError || onlineHomeError;
+  // Skeletons only appear for loads that take a moment; a cached landing or
+  // a fast match goes straight from the canvas to content.
+  const searchPhase = useLoadingPhase(
+    searching
+      ? !hasResults && pending
+      : !(continueRow || localTitles.length || onlineTrending.length) && homeLoading,
+  );
 
   let content: React.ReactNode;
   let phase = "ready";
@@ -367,8 +376,8 @@ export function SearchScreen({
       continueRow || localTitles.length || onlineTrending.length,
     );
     if (!hasHomeContent && homeLoading) {
-      content = <LibraryGridSkeleton />;
-      phase = "loading";
+      content = searchPhase === "loading" ? <SearchHomeSkeleton /> : <PendingCanvas />;
+      phase = searchPhase === "loading" ? "loading" : "pending";
     } else if (!hasHomeContent && homeError) {
       content = (
         <PageState
@@ -540,8 +549,8 @@ export function SearchScreen({
   } else if (pending) {
     // An empty local match (or an empty online match) is not "no results"
     // until the other source has answered too.
-    content = <SearchResultsSkeleton />;
-    phase = "loading";
+    content = searchPhase === "loading" ? <SearchResultsSkeleton /> : <PendingCanvas />;
+    phase = searchPhase === "loading" ? "loading" : "pending";
   } else if (localError || onlineError) {
     const offline = !connected && onlineMode;
     content = (

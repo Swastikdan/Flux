@@ -20,6 +20,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import app.flux.tv.ui.FluxColors
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.flux.tv.core.Device
@@ -173,7 +174,7 @@ fun MainScreen(nav: Nav) {
         if (scrim > 0f) {
             Box(
                 Modifier.fillMaxHeight().width(520.dp).graphicsLayer { alpha = scrim }
-                    .background(Brush.horizontalGradient(listOf(Color(0xF5000000), Color(0xB3000000), Color.Transparent))),
+                    .background(Brush.horizontalGradient(listOf(FluxColors.scrim(0.96f), FluxColors.scrim(0.7f), Color.Transparent))),
             )
         }
         Column(
@@ -210,11 +211,13 @@ private fun RailItem(icon: Int, label: String, selected: Boolean, expanded: Bool
         shape = ClickableSurfaceDefaults.shape(CircleShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,
-            contentColor = if (selected) Color.White else Color(0x8CFFFFFF),
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
+            contentColor = if (selected) FluxColors.Ink else FluxColors.Muted,
+            focusedContainerColor = FluxColors.Ink,
+            focusedContentColor = FluxColors.Background,
+            pressedContainerColor = FluxColors.Ink,
+            pressedContentColor = FluxColors.Background,
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.96f),
     ) {
         Row(Modifier.fillMaxSize().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(icon), label, Modifier.size(24.dp))

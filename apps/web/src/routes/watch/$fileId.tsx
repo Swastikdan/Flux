@@ -13,7 +13,7 @@ import { api, type Playability, type SubtitleTrack } from "@/client";
 import { probeBrowserCaps, type PlayPath } from "@flux/api-client";
 import { queries } from "@/queries";
 import { useScreenWakeLock } from "@/lib/use-screen-wake-lock";
-import { getPlaybackPreferences } from "@/lib/playback-preferences";
+import { getPlaybackPreferences, savePlaybackPreferences } from "@/lib/playback-preferences";
 import { subtitleTrackLabel } from "@/lib/subtitle-label";
 import { segmentAt, skipLabel, type SkipSegmentKind } from "@/lib/skip-segments";
 import { isPrefetchActive, prefetchAssets, prefetchTrickplayTrack } from "@/lib/asset-prefetch";
@@ -159,6 +159,9 @@ function BrowserWatchRoute() {
   // Choosing a language sends it explicitly so the manifest reports that
   // track's readiness and preparation progress.
   const [audioChoice, setAudioChoice] = useState<number>(-1);
+  // Server-converted quality. A tier the file cannot use falls back to the
+  // original on the server, so the manifest's `selectedQuality` is the truth.
+  const [qualityChoice, setQualityChoice] = useState<string>(() => playbackPreferences.quality);
   const [subtitleOffset, setSubtitleOffset] = useState<number>(0);
   // Total shift currently applied to loaded cue times relative to their
   // source-absolute values: the user's Sync Offset plus the live-conversion
@@ -241,7 +244,7 @@ function BrowserWatchRoute() {
     };
   }, [fileId]);
 
-  const play = useQuery({ ...queries.play(Number(fileId), caps, audioChoice), enabled: !!caps,
+  const play = useQuery({ ...queries.play(Number(fileId), caps, audioChoice, qualityChoice), enabled: !!caps,
     // A percentage alone is not enough while a title is being prepared, so the
     // card also shows speed and time left; refresh once a second for that.
     refetchInterval: query => {
@@ -305,11 +308,12 @@ function BrowserWatchRoute() {
     : restartAt?.fileId === Number(fileId) ? restartAt.seconds
     : initialPosition?.fileId === fileId ? initialPosition.seconds : resumeAt;
   const streamAudioIndex = play.data?.selectedAudioIndex ?? selectedAudioIndex;
+  const streamQuality = play.data?.selectedQuality ?? "original";
 
   const streamUrl = useMemo(() => {
     if (!effectivePath) return null;
-    return api.streamUrl(Number(fileId), effectivePath, streamStart || undefined, streamAudioIndex);
-  }, [fileId, effectivePath, streamStart, streamAudioIndex]);
+    return api.streamUrl(Number(fileId), effectivePath, streamStart || undefined, streamAudioIndex, streamQuality);
+  }, [fileId, effectivePath, streamStart, streamAudioIndex, streamQuality]);
 
   const commitLiveSeek = useCallback((target: { fileId: number; seconds: number }) => {
     setRestartAt(target);
@@ -658,6 +662,18 @@ function BrowserWatchRoute() {
     setAudioChoice(index);
     setRestartAt({ fileId: Number(fileId), seconds: currentPos });
   }, [fileId, selectedAudioIndex, streamStart]);
+
+  // Quality switching: restart from the current source position, either as a
+  // scaled live conversion or back on the original stream.
+  const handleSelectQuality = useCallback((quality: string) => {
+    if (quality === streamQuality) return;
+    const video = videoRef.current;
+    const currentPos = video?.currentTime ?? streamStart;
+    restartPlaybackRef.current = !video?.paused;
+    setQualityChoice(quality);
+    savePlaybackPreferences({ quality });
+    setRestartAt({ fileId: Number(fileId), seconds: currentPos });
+  }, [fileId, streamQuality, streamStart]);
 
   const settlePendingRestart = useCallback(() => {
     const pending = pendingRestartRef.current;
@@ -1153,6 +1169,9 @@ function BrowserWatchRoute() {
                   video.currentTime = start;
                   void video.play().catch(() => {});
                 }}
+                qualities={play.data?.qualities}
+                selectedQuality={streamQuality}
+                onSelectQuality={handleSelectQuality}
                 versions={play.data?.versions}
                 selectedFileId={Number(fileId)}
                 onSelectVersion={(nextFileId) => {

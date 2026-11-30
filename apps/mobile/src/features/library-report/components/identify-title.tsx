@@ -1,6 +1,5 @@
 import type { TitleSearchResult } from "@/core/client/client-provider";
 import { useClient } from "@/core/client/client-provider";
-import { Image } from "expo-image";
 import { useEffect,useState } from "react";
 import {
 Pressable,
@@ -15,6 +14,7 @@ import { cn } from "@/shared/lib/cn";
 import { useColors } from "@/shared/theme";
 import { Notice } from "@/shared/ui/notice";
 import { ReportAction } from "./report-action";
+import { PosterImage } from "@/shared/ui/poster-image";
 
 export function IdentifyTitle({
   item,
@@ -195,11 +195,11 @@ export function IdentifyTitle({
               className="flex-row items-center gap-3.5 rounded-[12px] bg-surface p-3.5"
             >
               {!!result.poster_path && (
-                <Image
-                  source={`https://image.tmdb.org/t/p/w185${result.poster_path}`}
-                  className="h-[90px] w-[60px] rounded-[6px] bg-surface-secondary"
-                  contentFit="cover"
-                />
+                <View className="h-[90px] w-[60px] overflow-hidden rounded-[6px] bg-surface-secondary">
+                  <PosterImage
+                    source={{ uri: `https://image.tmdb.org/t/p/w185${result.poster_path}` }}
+                  />
+                </View>
               )}
               <View className="flex-1 gap-[5px]">
                 <Text className="text-[16px] font-archivo-bold text-foreground">

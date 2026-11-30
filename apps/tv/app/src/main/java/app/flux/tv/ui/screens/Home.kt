@@ -46,7 +46,6 @@ import app.flux.tv.model.Home
 import app.flux.tv.model.metaLine
 import app.flux.tv.ui.Backdrop
 import app.flux.tv.ui.ErrorView
-import app.flux.tv.ui.Loading
 import app.flux.tv.ui.MediaCard
 import app.flux.tv.ui.MetaLine
 import app.flux.tv.ui.PillButton
@@ -83,7 +82,7 @@ fun HomeScreen(catalog: Catalog, nav: Nav, onBrowse: () -> Unit) {
         current != null && current.rows.isEmpty() -> EmptyHome(onBrowse)
         current != null -> HomeContent(current, nav)
         error != null -> ErrorView(error!!, { error = null; attempt++ }, Modifier.padding(start = RailWidth))
-        else -> Loading()
+        else -> HomeSkeleton()
     }
 }
 

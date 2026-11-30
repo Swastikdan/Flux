@@ -47,6 +47,7 @@ xattr -dr com.apple.quarantine /path/to/flux-server
 * **Focused library tools**: Instant SQLite FTS5 search (titles, episodes, people, genres), Continue Watching, Next Up, watch history, watchlists, favorites, 1–5 star ratings, custom collections, TMDB franchise groups, and local genre/cast recommendations.
 * **Subtitles, scrubbing & skipping**: Embedded and sidecar WebVTT tracks, built-in OpenSubtitles search/download, trickplay scrub-preview sprites, chapters, alternate versions, and opt-in community intro/recap/credits skip markers.
 * **LAN security by default**: Loopback-only initial setup, automatic LAN TLS (`https://<address>:<port+1>`) with mDNS/Bonjour discovery, short-lived pairing codes that mint hashed revocable Bearer tokens, live session monitoring, and remote session stop.
+* **Optional sync**: Off by default. Sign in with an account (Clerk) or a self-hosted token to keep watch progress and the watchlist in step across devices. The reference backend is one Cloudflare Worker + D1, and the protocol is documented so you can run your own ([docs/SYNC.md](docs/SYNC.md)).
 * **Offline source downloads**: Resumable `HEAD`/byte-range downloads (`/api/download/:fileId`) for native clients.
 
 ## Adding a server (Quick start)
@@ -98,7 +99,8 @@ See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for `Flux Server.app`, backups,
 | `apps/macos` | Native macOS player and server client (Rust, GPUI + `libmpv`) |
 | `apps/server-macos` | macOS menu bar wrapper (`Flux Server.app`) |
 | `apps/mobile` | Expo / Android app with on-device SQLite library |
-| `packages/` | Shared workspaces (`api-client`, `local-library`, `media-text`) |
+| `packages/` | Shared workspaces (`api-client`, `local-library`, `media-text`, `sync-client`) |
+| `services/sync` | Optional sync backend (Cloudflare Worker + D1, Clerk sign-in) |
 
 ## Develop locally
 
@@ -154,10 +156,20 @@ See [docs/TESTING.md](docs/TESTING.md) for coverage floors and mobile build chec
 
 Pull requests from `main` to `release` run the full validation workflow in `.github/workflows/release.yml`. Run `bun run build:check` locally before releasing to verify all workspace checks, the Android Metro export, and server bundle assembly.
 
+When GitHub Actions abandons or cancels a macOS release job, the workflow can
+run the same tests or packaging on CircleCI. Configure an API-triggered
+CircleCI pipeline for this repository using `.circleci/config.yml`. Set the
+GitHub Actions secret `CIRCLECI_TOKEN` and repository variables
+`CIRCLECI_PROJECT_SLUG` and `CIRCLECI_PIPELINE_DEFINITION_ID`. Set
+`FLUX_TMDB_TOKEN` in the CircleCI project to bundle the same TMDB token in the
+macOS player. The release workflow still requires a successful macOS result
+and publishes the packages from GitHub.
+
 ## Documentation
 
 * [Architecture](docs/ARCHITECTURE.md) — process model, auth, playback pipeline, mobile library, and SQLite schema
 * [Server setup & migration](docs/SERVER_SETUP.md) — installation, LAN TLS, `Flux Server.app`, backups, and upgrades
 * [Playback preparation](docs/PLAYBACK_PREPARATION.md) — background remux/transcode queue, cache layout, and original replacement
 * [Server API](docs/API.md) — pairing, playback manifest, subtitles, catalog, and admin endpoints
+* [Sync](docs/SYNC.md) — optional cross-device sync of progress and lists, protocol, and self-hosting
 * [Testing](docs/TESTING.md) — CI checks, focused suites, and coverage rules

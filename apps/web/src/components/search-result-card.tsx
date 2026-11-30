@@ -16,7 +16,7 @@ function KindLabel({ kind }: { kind: string }) {
   return (
     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted">
       {isEpisode ? <MonitorPlay size={10} aria-hidden /> : isSeries ? <Tv size={10} aria-hidden /> : <Film size={10} aria-hidden />}
-      {isEpisode ? "Episode" : isSeries ? "Series" : "Film"}
+      {isEpisode ? "Episode" : isSeries ? "TV Show" : "Movie"}
     </span>
   );
 }

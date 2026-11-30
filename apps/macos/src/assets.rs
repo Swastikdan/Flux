@@ -13,8 +13,9 @@ use std::{
 
 use anyhow::Result;
 use gpui_kit::{
-    canvas, img, px, App, AssetSource, Corners, Global, ImageCacheError, Img,
-    IntoElement, ObjectFit, RenderImage, SharedString, Styled, Window,
+    canvas, fill, img, linear_color_stop, linear_gradient, point, px, size, App, AssetSource,
+    Bounds, ContentMask, Corners, Global, Hsla, ImageCacheError, Img, IntoElement, ObjectFit,
+    Pixels, RenderImage, SharedString, Styled, Window,
 };
 use image::{Frame, RgbaImage};
 
@@ -92,6 +93,11 @@ impl ArtworkCacheState {
         }
         let start = self.loading.len() < MAX_ARTWORK_DECODES && self.loading.insert(key.clone());
         (None, start)
+    }
+
+    /// Whether `key` was decoded and failed, so it will never paint.
+    fn failed(&self, key: &ArtworkKey) -> bool {
+        self.images.get(key).is_some_and(|entry| entry.image.is_none())
     }
 
     fn insert(&mut self, key: ArtworkKey, image: Option<Arc<RenderImage>>) {
@@ -238,17 +244,62 @@ pub fn artwork_cover(path: PathBuf, radius: f32) -> impl IntoElement {
                 return;
             }
             let key = ArtworkKey::new(&path, bounds.size.width.into(), bounds.size.height.into(), window.scale_factor(), true);
-            if let Some(image) = load_artwork(key, window, cx) {
-                let target = ObjectFit::Cover.get_bounds(bounds, image.size(0));
-                // Round at the visible clip, not at the image's own bounds: a
-                // hover-grown image is clipped by its frame, and radii applied
-                // to the grown bounds would leave the frame's corners square.
-                let clip = window.content_mask().bounds.intersect(&bounds);
-                let _ = window.paint_image(clip, target, Corners::all(px(radius)), image, 0, false);
+            // Round at the visible clip, not at the image's own bounds: a
+            // hover-grown image is clipped by its frame, and radii applied
+            // to the grown bounds would leave the frame's corners square.
+            let clip = window.content_mask().bounds.intersect(&bounds);
+            match load_artwork(key.clone(), window, cx) {
+                Some(image) => {
+                    let target = ObjectFit::Cover.get_bounds(bounds, image.size(0));
+                    let _ = window.paint_image(clip, target, Corners::all(px(radius)), image, 0, false);
+                }
+                // The image only paints once it is fully decoded; until then a
+                // shimmer sweeps across the frame's placeholder colour.
+                None if !cx.global::<ArtworkCache>().0.borrow().failed(&key) => paint_shimmer(clip, window),
+                None => {}
             }
         },
     )
     .size_full()
+}
+
+/// Length of one shimmer sweep across a loading artwork frame.
+const SHIMMER_PERIOD: f32 = 1.4;
+
+/// Where the shimmer sweep is, from 0 to 1. Shared by every frame so loading
+/// cards shimmer in step.
+fn shimmer_phase() -> f32 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let elapsed = START.get_or_init(std::time::Instant::now).elapsed().as_secs_f32();
+    (elapsed % SHIMMER_PERIOD) / SHIMMER_PERIOD
+}
+
+/// Paints one frame of the loading shimmer: a soft highlight band moving left
+/// to right, clipped to `clip`, and asks for the next frame.
+fn paint_shimmer(clip: Bounds<Pixels>, window: &mut Window) {
+    if clip.size.width <= px(0.) || clip.size.height <= px(0.) {
+        return;
+    }
+    let highlight = if crate::theme::is_light() {
+        gpui_kit::hsla(0., 0., 1., 0.55)
+    } else {
+        gpui_kit::hsla(0., 0., 1., 0.06)
+    };
+    let clear = Hsla { a: 0., ..highlight };
+    let width = f32::from(clip.size.width);
+    let half = (width * 0.3).max(24.);
+    let center = f32::from(clip.origin.x) - half + (width + half * 2.) * shimmer_phase();
+    let band = |from: f32, start: Hsla, end: Hsla| {
+        let bounds = Bounds::new(point(px(from), clip.origin.y), size(px(half), clip.size.height));
+        fill(bounds, linear_gradient(90., linear_color_stop(start, 0.), linear_color_stop(end, 1.)))
+    };
+    // The content mask clips the band to the frame without squashing the
+    // gradient at its edges.
+    window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+        window.paint_quad(band(center - half, clear, highlight));
+        window.paint_quad(band(center, highlight, clear));
+    });
+    window.request_animation_frame();
 }
 
 #[cfg(test)]

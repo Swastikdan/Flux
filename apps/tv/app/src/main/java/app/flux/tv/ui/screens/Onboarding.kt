@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -52,12 +53,12 @@ fun BrandScreen(title: String, subtitle: String?, content: @Composable ColumnSco
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.radialGradient(listOf(Color(0xFF101418), Color.Black), radius = 1400f)),
+            .background(Brush.radialGradient(listOf(FluxColors.Surface, FluxColors.Background), radius = 1400f)),
     ) {
         Column(Modifier.fillMaxSize().padding(start = 72.dp, end = 72.dp, top = 48.dp, bottom = 40.dp)) {
             BrandMark(Modifier.reveal())
             Spacer(Modifier.height(56.dp))
-            Text(title, style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp), modifier = Modifier.reveal(60))
+            Text(title, style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp), modifier = Modifier.reveal(60))
             if (subtitle != null) {
                 Spacer(Modifier.height(10.dp))
                 Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = FluxColors.Muted, modifier = Modifier.reveal(100))
