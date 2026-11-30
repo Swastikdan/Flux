@@ -156,6 +156,15 @@ See [docs/TESTING.md](docs/TESTING.md) for coverage floors and mobile build chec
 
 Pull requests from `main` to `release` run the full validation workflow in `.github/workflows/release.yml`. Run `bun run build:check` locally before releasing to verify all workspace checks, the Android Metro export, and server bundle assembly.
 
+When GitHub Actions abandons or cancels a macOS release job, the workflow can
+run the same tests or packaging on CircleCI. Configure an API-triggered
+CircleCI pipeline for this repository using `.circleci/config.yml`. Set the
+GitHub Actions secret `CIRCLECI_TOKEN` and repository variables
+`CIRCLECI_PROJECT_SLUG` and `CIRCLECI_PIPELINE_DEFINITION_ID`. Set
+`FLUX_TMDB_TOKEN` in the CircleCI project to bundle the same TMDB token in the
+macOS player. The release workflow still requires a successful macOS result
+and publishes the packages from GitHub.
+
 ## Documentation
 
 * [Architecture](docs/ARCHITECTURE.md) — process model, auth, playback pipeline, mobile library, and SQLite schema
