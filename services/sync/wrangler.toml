@@ -12,7 +12,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "flux-sync"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "64279de1-5142-4164-9b5c-1078ead66d5e"
 migrations_dir = "migrations"
 
 [vars]
