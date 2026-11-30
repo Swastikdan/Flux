@@ -35,6 +35,8 @@ const API_BASE: &str = "https://api.themoviedb.org/3";
 const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/original";
 const SEARCH_TTL_MS: i64 = 24 * 3600_000;
 const DETAIL_TTL_MS: i64 = 7 * 24 * 3600_000;
+/// Enough cast to fill the Top cast grid beside a full Details list.
+const MAX_CAST: usize = 20;
 pub const MIN_GAP_MS: u64 = 1050;
 const RETRYABLE: [u16; 6] = [418, 429, 500, 502, 503, 504];
 
@@ -203,7 +205,10 @@ impl Tmdb {
 
     /// Combined details + credits + age ratings used by the enrichment pass.
     pub fn detail(&self, kind: &str, id: i64) -> Result<Value> {
-        self.request(&format!("/{kind}/{id}?append_to_response=videos,credits,release_dates,content_ratings&language={}", url_encode(&self.language)), DETAIL_TTL_MS)
+        // A show's `credits` lists only its latest season's regulars;
+        // `aggregate_credits` covers every season.
+        let credits = if kind == "tv" { "credits,aggregate_credits" } else { "credits" };
+        self.request(&format!("/{kind}/{id}?append_to_response=videos,{credits},release_dates,content_ratings&language={}", url_encode(&self.language)), DETAIL_TTL_MS)
     }
 
     pub fn season(&self, id: i64, season: u32) -> Result<Value> {
@@ -346,14 +351,22 @@ pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, target: &EnrichTarget) -> En
 
     let genres: Vec<String> = detail.get("genres").and_then(|v| v.as_array()).map(|list| list.iter().filter_map(|g| g.get("name").and_then(|v| v.as_str()).map(str::to_string)).collect()).unwrap_or_default();
     let cast: Vec<CastMember> = detail
-        .pointer("/credits/cast")
+        .pointer("/aggregate_credits/cast")
         .and_then(|v| v.as_array())
+        .filter(|list| !list.is_empty())
+        .or_else(|| detail.pointer("/credits/cast").and_then(|v| v.as_array()))
         .map(|list| {
             list.iter()
-                .take(12)
+                .take(MAX_CAST)
                 .filter_map(|person| {
                     let name = person.get("name")?.as_str()?.to_string();
-                    let role = person.get("character").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                    // Aggregate credits list a show's characters under `roles`.
+                    let role = person
+                        .get("character")
+                        .or_else(|| person.pointer("/roles/0/character"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string();
                     let photo = person.get("profile_path").and_then(|v| v.as_str()).and_then(|p| fetch_image(catalog, tmdb, p));
                     Some(CastMember { name, role, photo })
                 })

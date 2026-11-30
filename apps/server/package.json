@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "FLUX_DEV=1 cargo run --release --features dev-admin",
+    "dev": "FLUX_DEV=1 cargo run --profile dev-release --features dev-admin",
     "start": "cargo run --release",
     "test": "cargo test --release",
     "typecheck": "cargo check --release --all-targets",

@@ -131,7 +131,10 @@ pub fn apply_kit_theme(cx: &mut gpui_kit::App) {
         t.success = success();
         t.warning = warning();
         t.switch = segment();
-        t.switch_thumb = gpui_kit::white();
+        // Kit draws a checked track in `primary`, which is Flux's monochrome
+        // accent: near-white in dark mode. The thumb takes the accent's ink so
+        // it stays visible on it, as HeroUI's selected thumb does.
+        t.switch_thumb = accent_foreground();
         t.tab_bar = surface();
         t.tab_bar_segmented = surface();
         t.tab_active = foreground();

@@ -30,7 +30,8 @@ the watchlist on another never overwrite each other.
 `^[a-z][a-z0-9_-]{0,31}$` verbatim. Clients ignore kinds they do not understand.
 New synced features therefore never need a backend release.
 
-The mobile app currently syncs `progress` and `watchlist` for its on-device library.
+The mobile and Mac apps currently sync `progress` and `watchlist` for their on-device
+libraries (Mac: `apps/macos/src/sync.rs`, **Settings → Sync**).
 
 ### Title keys
 

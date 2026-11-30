@@ -4,7 +4,7 @@
 //! GPUI paints images with their own corner radii but clips a parent only
 //! rectangularly. The frame therefore owns three layers: a fixed clipped
 //! container, the art (which may grow for a hover lift), and a corner mask
-//! painted with the actual local backdrop. Keep badges and controls outside
+//! painted with the actual local backdrop (see [`corner_mask`]). Keep badges and controls outside
 //! the growing layer so only the art moves.
 
 use std::path::PathBuf;
@@ -63,11 +63,31 @@ pub fn art(image: Option<PathBuf>, radius: f32) -> impl IntoElement {
         })
 }
 
-/// A fixed, clipped frame around a (possibly growing) art layer. The art
-/// rounds its own corners at the frame's clip, so no mask is needed.
+/// A fixed, clipped frame around a (possibly growing) art layer, with the
+/// corner mask on top. Every lifted card goes through here, so anything the
+/// art layer paints (placeholder fills, gradients, images) keeps the frame's
+/// rounded corners while it grows.
 pub fn framed(radius: f32, tone: FrameTone, art: impl IntoElement) -> Div {
-    let _ = tone;
-    frame(radius).child(art)
+    frame(radius).child(art).child(corner_mask(radius, tone.backdrop()))
+}
+
+/// Paints the backdrop over the four corners outside a `radius` rounded rect.
+///
+/// GPUI clips `overflow_hidden` rectangularly, so a grown art layer's own
+/// rounded corners land outside the frame and its square edges show at the
+/// frame's corners. This is a border-only quad grown by `radius` on every
+/// side: its inner edge (outer radius minus border width) is exactly the
+/// frame's rounded rect, and the frame's clip trims the rest to the corners.
+pub fn corner_mask(radius: f32, backdrop: Hsla) -> Div {
+    div()
+        .absolute()
+        .top(px(-radius))
+        .left(px(-radius))
+        .right(px(-radius))
+        .bottom(px(-radius))
+        .rounded(px(radius * 2.))
+        .border(px(radius))
+        .border_color(backdrop)
 }
 
 /// Theme-aware hover wash. The current visual keeps the name `hover_ring` for
