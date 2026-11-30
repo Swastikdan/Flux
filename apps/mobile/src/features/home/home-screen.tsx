@@ -13,7 +13,8 @@ import { useColors } from "@/shared/theme";
 import { AlertCircle, Film, WifiOff } from "@/shared/ui/icons";
 import { Notice } from "@/shared/ui/notice";
 import { PageState } from "@/shared/ui/page-state";
-import { HomeSkeleton } from "@/shared/ui/skeleton";
+import { HomeSkeleton, PendingCanvas } from "@/shared/ui/skeleton";
+import { useLoadingPhase } from "@/shared/hooks/use-deferred-loading";
 import { Reveal } from "@/shared/ui/reveal";
 import { prefetchImages } from "@/features/remote/lib/prefetch";
 import { scheduleCacheMaintenance } from "@/features/remote/lib/cache-maintenance";
@@ -260,6 +261,10 @@ export function HomeScreen({
   );
   const hasAnyRows =
     continueItems.length > 0 || shelfRows.length > 0;
+  const homePhase = useLoadingPhase(
+    (data.loading && !data.value) ||
+      Boolean(online?.loading && !continueItems.length && !shelfRows.length),
+  );
   const fullPageState = (
     icon: typeof AlertCircle,
     title: string,
@@ -277,10 +282,8 @@ export function HomeScreen({
       </View>
     </Reveal>
   );
-  if (
-    (data.loading && !data.value) ||
-    (online?.loading && !continueItems.length && !shelfRows.length)
-  )
+  if (homePhase === "pending") return <PendingCanvas />;
+  if (homePhase === "loading")
     return (
       <Reveal phase="loading">
         <HomeSkeleton />

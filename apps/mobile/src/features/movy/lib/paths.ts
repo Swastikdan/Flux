@@ -51,3 +51,12 @@ export function episodeRelativePath(
   const file = `${safeName(record.title)} - S${pad(season)}E${pad(episode)}`;
   return `TV Shows/${show}/Season ${pad(season)}/${file}.${extension}`;
 }
+
+/** Compares file URIs regardless of how each side percent-encoded the path. */
+export function fileUriKey(uri: string) {
+  try {
+    return decodeURIComponent(uri);
+  } catch {
+    return uri;
+  }
+}

@@ -4,7 +4,7 @@ import { AudioTrackMenu, type ServerAudioTrack } from '@/components/videojs/ui/a
 import { CaptionsSubmenu } from '@/components/videojs/ui/captions-submenu';
 import { ChaptersMenu, type Chapter } from '@/components/videojs/ui/chapters-menu';
 import { PlaybackRateSubmenu } from '@/components/videojs/ui/playback-rate-submenu';
-import { QualityMenu } from '@/components/videojs/ui/quality-menu';
+import { QualityMenu, ServerQualityMenu } from '@/components/videojs/ui/quality-menu';
 import { SettingsMenu } from '@/components/videojs/ui/settings-menu';
 import { SubtitlePositionSubmenu } from '@/components/videojs/ui/subtitle-position-submenu';
 import { SubtitleSyncSubmenu } from '@/components/videojs/ui/subtitle-sync-submenu';
@@ -27,6 +27,10 @@ export interface VideoSettingsMenuProps
   versions?: NonNullable<Playability['versions']>;
   selectedFileId?: number;
   onSelectVersion?: (fileId: number) => void;
+  /** Server-converted qualities. Replaces the stream's own renditions when present. */
+  qualities?: NonNullable<Playability['qualities']>;
+  selectedQuality?: string;
+  onSelectQuality?: (quality: string) => void;
 }
 
 export function VideoSettingsMenu({
@@ -44,11 +48,22 @@ export function VideoSettingsMenu({
   versions,
   selectedFileId,
   onSelectVersion,
+  qualities,
+  selectedQuality = 'original',
+  onSelectQuality,
   ...props
 }: VideoSettingsMenuProps = {}) {
   return (
     <SettingsMenu {...props}>
-      <QualityMenu />
+      {qualities && qualities.length > 1 && onSelectQuality ? (
+        <ServerQualityMenu
+          qualities={qualities}
+          selected={selectedQuality}
+          onSelect={onSelectQuality}
+        />
+      ) : (
+        <QualityMenu />
+      )}
       {chapters && onSelectChapter && (
         <ChaptersMenu chapters={chapters} onSelect={onSelectChapter} />
       )}

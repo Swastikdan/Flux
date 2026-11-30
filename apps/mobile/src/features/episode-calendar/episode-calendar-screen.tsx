@@ -14,7 +14,8 @@ import { Notice } from "@/shared/ui/notice";
 import { useColors } from "@/shared/theme";
 import { Calendar, ChevronRight, Film } from "@/shared/ui/icons";
 import { PosterImage } from "@/shared/ui/poster-image";
-import { SkeletonBlock } from "@/shared/ui/skeleton";
+import { PendingCanvas, SkeletonBlock } from "@/shared/ui/skeleton";
+import { useLoadingPhase } from "@/shared/hooks/use-deferred-loading";
 import { Tappable } from "@/shared/ui/tappable";
 
 type Show = { name: string; localId?: string; remote?: RemoteTitle; poster?: { uri: string } };
@@ -30,17 +31,29 @@ function dayLabel(date: string) {
 
 function CalendarSkeleton() {
   return (
-    <View className="gap-3 px-5 pt-2">
+    // Mirrors the SectionList below: a day header (name + date) with
+    // pt-5/pb-2.5, then mb-2 episode cards with poster, show, S·E pill,
+    // episode title and the chevron.
+    <View className="flex-1 overflow-hidden px-5">
       {[0, 1, 2].map((section) => (
-        <View key={section} className="gap-2.5">
-          <SkeletonBlock className="mt-3 h-5 w-32 rounded-md" />
+        <View key={section}>
+          <View className="flex-row items-end gap-2 pb-2.5 pt-5">
+            <SkeletonBlock className="h-[17px] w-24 rounded-md" />
+            <SkeletonBlock className="h-[13px] w-12 rounded-md" />
+          </View>
           {[0, 1].map((row) => (
-            <View key={row} className="flex-row items-center gap-3 rounded-2xl bg-surface p-3">
+            <View key={row} className="mb-2 flex-row items-center gap-3 rounded-2xl bg-surface p-3">
               <SkeletonBlock className="h-[66px] w-[44px] rounded-lg" />
-              <View className="flex-1 gap-2">
-                <SkeletonBlock className="h-4 w-3/5 rounded-md" />
-                <SkeletonBlock className="h-3.5 w-2/5 rounded-md" />
+              <View className="flex-1 gap-1">
+                <View className="h-5 justify-center">
+                  <SkeletonBlock className="h-[15px] w-3/5 rounded-md" />
+                </View>
+                <View className="flex-row items-center gap-2">
+                  <SkeletonBlock className="h-5 w-[52px] rounded-md" />
+                  <SkeletonBlock className="h-[13px] w-2/5 rounded-md" />
+                </View>
               </View>
+              <SkeletonBlock className="h-[18px] w-[18px] rounded-md" />
             </View>
           ))}
         </View>
@@ -115,10 +128,11 @@ export function EpisodeCalendarScreen() {
   }, [api, ready, saved, isHidden, from, to, preferences.mode, preferences.source, preferences.familyLevel, preferences.familyRegion, preferences.familyBlockUnrated]);
 
   const sections = calendar.value?.sections ?? [];
+  const loadPhase = useLoadingPhase(calendar.loading || !ready);
   const failed = calendar.error ?? (calendar.value?.failures ? "Some air dates couldn’t be loaded." : null);
   return (
     <Screen title="Episode calendar" subtitle="New episodes from your saved shows">
-      {calendar.loading || !ready ? <CalendarSkeleton /> : (
+      {loadPhase === "pending" ? <PendingCanvas /> : loadPhase === "loading" ? <CalendarSkeleton /> : (
         <SectionList
           sections={sections}
           keyExtractor={(item) => item.id}

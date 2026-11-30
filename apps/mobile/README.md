@@ -57,10 +57,24 @@ The first OTA-capable APK is delivered through the existing GitHub update feed. 
 
 GitHub Actions uses the `FLUX_EXPO_PROJECT_ID` repository variable and the `EXPO_TOKEN` secret to publish to the Expo `production` channel, which tracks the `production` branch. It compares the candidate runtime with the latest published APK, then compares exported code and assets with the latest OTA for that runtime. To publish an APK manually, run **Build & Release** with the `mobile` target and enable **Publish a new Android APK even when OTA is compatible**.
 
+## Tablet layout
+
+Windows whose shortest side is at least 600dp (Android's `sw600dp` tablet
+breakpoint) get the tablet layout, defined in `src/shared/hooks/use-app-layout.ts`:
+
+- The shell rotates freely on tablets; phones stay portrait.
+- A navigation rail on the leading edge replaces the bottom tab bar. Tab scenes
+  lay out against the width beside the rail (`useAppLayout().width`), never the
+  raw window width.
+- Poster grids (`gridColumns`) add columns as the width grows.
+- Title pages center their body at up to 880pt (`usePageInset`) and settings
+  read as a centered 720pt column.
+- The home hero scales with the window and uses backdrop art in wide layouts.
+
 ## Player interaction
 
 The player is landscape-only: the device locks to landscape the moment the
-player opens and the app shell (portrait) is restored on exit. The chrome
+player opens and the app shell's orientation is restored on exit. The chrome
 follows the reference design (its portrait mockups read as this layout when
 rotated upright): the seek bar runs along the bottom with the elapsed time at
 its left end and the remaining time at its right end, Speed / Lock / Episodes

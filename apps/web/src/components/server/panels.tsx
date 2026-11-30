@@ -52,6 +52,7 @@ import { ServerUpdates } from "./server-updates";
 import { LibraryFolderForm } from "@/components/library-folder-form";
 import { clearPrefetchCache, getPrefetchStats, type PrefetchStats } from "@/lib/asset-prefetch";
 import { clearLibraryCache, getLastSyncedAt, syncLibrary } from "@/lib/library-cache";
+import { LoadingImage } from "@/components/loading-image";
 
 const ERROR_TEXT = "text-danger-soft-foreground";
 
@@ -265,9 +266,9 @@ export function MatchesPanel() {
         <SettingsCard className={cx("transition-opacity duration-150", isFetching && "opacity-70")}>
           {items.map((entry) => (
             <div key={entry.id} className="flex items-center gap-4 px-5 py-3">
-              <div className="h-[60px] w-10 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
+              <div className="relative h-[60px] w-10 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
                 {entry.poster ? (
-                  <img src={entry.poster} alt="" className="h-full w-full object-cover" loading="lazy" />
+                  <LoadingImage src={entry.poster} alt="" className="h-full w-full object-cover" loading="lazy" />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center text-muted">
                     <Film size={16} aria-hidden />
@@ -472,8 +473,8 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
               disabled={apply.isPending}
               className={MATCH_ROW}
             >
-              <span className="h-[60px] w-10 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
-                {r.poster && <img src={r.poster} alt="" className="h-full w-full object-cover" loading="lazy" />}
+              <span className="relative h-[60px] w-10 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
+                {r.poster && <LoadingImage src={r.poster} alt="" className="h-full w-full object-cover" loading="lazy" />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-foreground">

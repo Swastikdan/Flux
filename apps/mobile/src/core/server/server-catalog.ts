@@ -338,6 +338,17 @@ export class ServerCatalog extends LocalCatalog {
     );
   }
 
+  override qualityStream(fileId: number, quality: string, start: number, audioIndex: number) {
+    if (!/^\d{3,4}$/.test(quality)) return null;
+    const params = new URLSearchParams({ quality });
+    if (start > 0) params.set("start", start.toFixed(3));
+    if (audioIndex > 0) params.set("audio", String(audioIndex));
+    return serverMediaUrl(
+      this.session,
+      `/api/stream/${localId(fileId)}/transcode?${params.toString()}`,
+    );
+  }
+
   override streamHeaders(_fileId: number) {
     return this.auth();
   }

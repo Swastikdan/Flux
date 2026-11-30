@@ -41,6 +41,13 @@ export abstract class LocalCatalog {
     abstract watchlist(signal?: AbortSignal): Promise<ItemCard[]>;
     abstract play(fileId: number): Promise<Playability>;
     abstract stream(fileId: number): string;
+    /**
+     * A live, scaled-down stream of a server file starting at `start` seconds,
+     * or null when this catalog has no server conversion (device files).
+     */
+    qualityStream(_fileId: number, _quality: string, _start: number, _audioIndex: number): string | null {
+        return null;
+    }
     /** Optional request headers for authenticated stream sources. */
     streamHeaders(_fileId: number): Record<string, string> | undefined {
         return undefined;

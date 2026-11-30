@@ -68,11 +68,22 @@ export function SubtitleSearchModal({
             </Modal.Header>
             <Modal.Body>
               {results.isLoading ? (
-                <div className="space-y-2">
+                // Same rows as the result list: name, language line, icon.
+                <ul aria-hidden className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border">
                   {Array.from({ length: 4 }, (_, index) => (
-                    <div key={index} className="skeleton h-14 rounded-lg" />
+                    <li key={index} className="flex items-center gap-3 px-3 py-3">
+                      <span className="min-w-0 flex-1">
+                        <span className="flex h-[18px] items-center">
+                          <span className="skeleton block h-3 w-3/4 rounded" />
+                        </span>
+                        <span className="mt-0.5 flex h-[15px] items-center">
+                          <span className="skeleton block h-2 w-40 rounded" />
+                        </span>
+                      </span>
+                      <span className="skeleton block h-[15px] w-[15px] rounded" />
+                    </li>
                   ))}
-                </div>
+                </ul>
               ) : results.isError ? (
                 <p className="rounded-xl border border-danger/20 bg-danger/5 p-3 text-[12px] text-danger-soft-foreground">
                   {results.error instanceof Error

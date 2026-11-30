@@ -40,3 +40,10 @@ tries VideoToolbox first. The software fallback uses multiple threads on
 multicore machines. Set `FLUX_ENCODE_THREADS` (1–16) to override the software
 encoder's thread count. Progress appears in the player and in
 `GET /api/server/status`.
+
+Viewers can also pick a lower quality (1080p, 720p, 480p or 360p, always
+below the source) in the web player and in the Android app for server titles.
+These are live, scaled conversions of the original and are never cached.
+`FLUX_MAX_LIVE_TRANSCODES` limits how many live video encodes run at once
+(default one per three cores, 1–4). Each one gets an equal share of the
+machine's cores.

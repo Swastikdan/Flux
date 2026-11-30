@@ -1,0 +1,14 @@
+{
+  "name": "@flux/sync-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bunx wrangler dev",
+    "deploy": "bunx wrangler deploy",
+    "migrate:local": "bunx wrangler d1 migrations apply flux-sync --local",
+    "migrate:remote": "bunx wrangler d1 migrations apply flux-sync --remote",
+    "test": "bun test tests",
+    "typecheck": "bunx tsc --noEmit -p tsconfig.json"
+  }
+}

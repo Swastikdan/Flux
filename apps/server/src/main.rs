@@ -20,6 +20,7 @@ mod optimize;
 mod parse;
 mod paths;
 mod playback;
+mod quality;
 mod routes;
 mod runtime;
 mod scan;

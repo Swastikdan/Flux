@@ -200,10 +200,10 @@ export const queries = {
       staleTime: Infinity,
     }),
 
-  play: (fileId: number, caps?: string, audioIndex = -1) =>
+  play: (fileId: number, caps?: string, audioIndex = -1, quality = "original") =>
     queryOptions({
-      queryKey: ["play", fileId, caps ?? "", audioIndex],
-      queryFn: () => api.play(fileId, caps ? JSON.parse(caps) : undefined, audioIndex),
+      queryKey: ["play", fileId, caps ?? "", audioIndex, quality],
+      queryFn: () => api.play(fileId, caps ? JSON.parse(caps) : undefined, audioIndex, quality),
       staleTime: 30_000,
       gcTime: 10 * 60_000,
       // Trickplay extraction runs in the background after the first play.

@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             FluxTheme {
-                Box(Modifier.fillMaxSize().background(Color.Black)) { App() }
+                Box(Modifier.fillMaxSize().background(app.flux.tv.ui.FluxColors.Background)) { App() }
             }
         }
     }

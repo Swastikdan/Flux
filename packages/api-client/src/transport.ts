@@ -169,7 +169,8 @@ export interface FluxClient {
     clearWatch(itemId: number): Promise<{ ok: boolean }>;
   };
   playback: {
-    play(fileId: number, caps?: BrowserCaps, audioIndex?: number): Promise<Playability>;
+    /** `quality` picks a lower live-converted tier (`"720"`); omit for the original. */
+    play(fileId: number, caps?: BrowserCaps, audioIndex?: number, quality?: string): Promise<Playability>;
     /** Manifest for the desktop native player: original bytes, no preparation. */
     playNative(fileId: number): Promise<Playability>;
     skipSegments(fileId: number): Promise<{ enabled: boolean } & SkipSegments>;
@@ -231,7 +232,7 @@ export interface FluxClient {
     crashes(): Promise<CrashesResponse>;
   };
   urls: {
-    streamUrl(fileId: number, playPath: PlayPath | string, start?: number, audioIndex?: number): string;
+    streamUrl(fileId: number, playPath: PlayPath | string, start?: number, audioIndex?: number, quality?: string): string;
     subtitlesUrl(fileId: number, track: string): string;
     downloadUrl(fileId: number, audioIndex?: number): string;
     trickplayTrackUrl(fileId: number): string;
@@ -444,11 +445,12 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
   };
 
   const playback: FluxClient["playback"] = {
-    play: (fileId, caps, audioIndex = -1) =>
+    play: (fileId, caps, audioIndex = -1, quality) =>
       get<Playability>(
         `/api/play/${fileId}${query({
           caps: caps ? JSON.stringify(caps) : undefined,
           audio: audioIndex >= 0 ? audioIndex : undefined,
+          quality: quality && quality !== "original" ? quality : undefined,
         })}`,
       ),
     playNative: (fileId) => get<Playability>(`/api/play/${fileId}?native=1`),
@@ -545,11 +547,13 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
   };
 
   const urls: FluxClient["urls"] = {
-    streamUrl: (fileId, playPath, start, audioIndex = 0) => {
-      const livePath = playPath === "remux" || playPath === "transcode" ? `/${playPath}` : "";
+    streamUrl: (fileId, playPath, start, audioIndex = 0, quality) => {
+      const scaled = quality && quality !== "original" ? quality : undefined;
+      const livePath = scaled ? "/transcode" : playPath === "remux" || playPath === "transcode" ? `/${playPath}` : "";
       return `${base()}/api/stream/${fileId}${livePath}${query({
         start: livePath && start && start > 0 ? start.toFixed(3) : undefined,
         audio: audioIndex > 0 ? audioIndex : undefined,
+        quality: scaled,
       })}`;
     },
     subtitlesUrl: (fileId, track) => `${base()}/api/subtitles/${fileId}/${track}`,

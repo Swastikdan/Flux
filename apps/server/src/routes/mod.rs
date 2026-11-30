@@ -36,13 +36,17 @@ pub fn app(ui: bool) -> Router {
         .layer(middleware::from_fn(headers))
 }
 
-fn allowed_origins() -> Vec<String> {
-    std::env::var("FLUX_ALLOWED_ORIGINS")
-        .unwrap_or_default()
-        .split(',')
-        .map(|v| v.trim().trim_end_matches('/').to_string())
-        .filter(|v| v.starts_with("http://") || v.starts_with("https://"))
-        .collect()
+/// Parsed once: this runs twice per request (CORS predicate + origin guard).
+fn allowed_origins() -> &'static [String] {
+    static ORIGINS: once_cell::sync::Lazy<Vec<String>> = once_cell::sync::Lazy::new(|| {
+        std::env::var("FLUX_ALLOWED_ORIGINS")
+            .unwrap_or_default()
+            .split(',')
+            .map(|v| v.trim().trim_end_matches('/').to_string())
+            .filter(|v| v.starts_with("http://") || v.starts_with("https://"))
+            .collect()
+    });
+    &ORIGINS
 }
 
 fn origin_allowed(origin: &str, host: Option<&str>) -> bool {
@@ -83,6 +87,11 @@ async fn headers(req: Request, next: Next) -> Response {
     h.insert("x-request-id", HeaderValue::from_str(&request_id).unwrap());
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    // The UI and API are never meant to be framed by another site (clickjacking).
+    if !h.contains_key("x-frame-options") {
+        h.insert("x-frame-options", HeaderValue::from_static("SAMEORIGIN"));
+    }
+    h.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
     if api && !h.contains_key(header::CACHE_CONTROL) {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     }
@@ -100,19 +109,36 @@ async fn guards(req: Request, next: Next) -> Response {
             return (StatusCode::UPGRADE_REQUIRED, Json(json!({ "error": "Use the server’s HTTPS address to sign in or access media.", "code": "HTTPS_REQUIRED" }))).into_response();
         }
         let public = path.starts_with("/api/auth/") || matches!(path.as_str(), "/api/server/status" | "/api/server/status/" | "/api/server/certificate");
-        if !public {
-            let valid = ctx.token().is_some_and(|t| crate::auth::verify(&t, ctx.remote_ip().as_deref()).is_some());
-            if !valid {
+        // Token check, user lookup and access rules all hit SQLite: run them
+        // together off the async workers, and resolve the user exactly once.
+        let token = ctx.token();
+        let ip = ctx.remote_ip();
+        let lookup = ctx.clone();
+        let decision = tokio::task::spawn_blocking(move || {
+            let user = if public {
+                lookup.user()
+            } else {
+                let device = token.as_deref().and_then(|t| crate::auth::verify(t, ip.as_deref()));
+                match device {
+                    Some(device) => crate::accounts::get(device.user_id),
+                    None => return Err(None),
+                }
+            };
+            access::guard(&method, &path, user.as_ref()).map(|()| user).map_err(Some)
+        })
+        .await;
+        match decision {
+            Ok(Err(None)) => {
                 return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Authentication required. Pair this device with your Flux server.", "code": "UNAUTHORIZED" }))).into_response();
             }
-        }
-        let user = ctx.user();
-        let decision = tokio::task::spawn_blocking(move || access::guard(&method, &path, user.as_ref())).await;
-        match decision {
-            Ok(Err(Denied::SignIn)) => return api_error("Sign in required.", 401),
-            Ok(Err(Denied::Admin)) => return api_error("Administrator access required.", 403),
-            Ok(Err(Denied::NotFound)) => return api_error("Not found.", 404),
-            Ok(Ok(())) => {}
+            Ok(Err(Some(Denied::SignIn))) => return api_error("Sign in required.", 401),
+            Ok(Err(Some(Denied::Admin))) => return api_error("Administrator access required.", 403),
+            Ok(Err(Some(Denied::NotFound))) => return api_error("Not found.", 404),
+            Ok(Ok(user)) => {
+                let mut parts = parts;
+                parts.extensions.insert(crate::http::ResolvedUser(user));
+                return next.run(Request::from_parts(parts, body)).await;
+            }
             Err(_) => return api_error("The server could not verify access to this request.", 500),
         }
     }

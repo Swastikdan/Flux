@@ -32,7 +32,9 @@ pub enum Variant {
     Outline,
     Ghost,
     Danger,
-    /// Translucent dark fill with a light border, for use over artwork.
+    /// Borderless 14% white tint, for use over artwork (hero, player). The
+    /// same secondary-on-art pill as mobile (`bg-foreground/12`) and web
+    /// (`.hero-icon`).
     Glass,
 }
 
@@ -43,7 +45,8 @@ pub enum Size {
     /// 32px: the default in settings, toolbars and dialogs.
     #[default]
     Md,
-    /// 40px: hero and empty-state calls to action.
+    /// 48px: hero and empty-state calls to action (the web hero pill; mobile
+    /// uses 52 for touch).
     Lg,
 }
 
@@ -52,7 +55,7 @@ impl Size {
         match self {
             Size::Sm => 28.,
             Size::Md => 32.,
-            Size::Lg => 40.,
+            Size::Lg => 48.,
         }
     }
     /// Horizontal padding of labeled buttons.
@@ -97,10 +100,10 @@ fn paint(variant: Variant) -> (Hsla, Hsla, Hsla, Option<Hsla>) {
         Variant::Ghost => (clear, theme::default(), theme::foreground(), None),
         Variant::Danger => (theme::danger(), theme::danger_hover(), gpui_kit::white(), None),
         Variant::Glass => (
-            gpui_kit::hsla(0., 0., 0.02, 0.45),
-            gpui_kit::hsla(0., 0., 1., 0.12),
+            gpui_kit::hsla(0., 0., 1., 0.14),
+            gpui_kit::hsla(0., 0., 1., 0.22),
             gpui_kit::hsla(0., 0., 1., 1.),
-            Some(gpui_kit::hsla(0., 0., 1., 0.18)),
+            None,
         ),
     }
 }

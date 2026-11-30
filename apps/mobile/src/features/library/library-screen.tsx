@@ -1,5 +1,6 @@
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
 import { SwipePager, usePagerGestureBoundary } from "@/shared/ui/swipe-pager";
+import { gridColumns, useAppLayout } from "@/shared/hooks/use-app-layout";
 import { useIsFocused, useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -8,7 +9,6 @@ import {
   Modal,
   Pressable,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -40,7 +40,8 @@ import {
 import { Notice } from "@/shared/ui/notice";
 import { PageState } from "@/shared/ui/page-state";
 import { PageHeader } from "@/shared/ui/page-header";
-import { LibraryGridSkeleton } from "@/shared/ui/skeleton";
+import { LibraryGridSkeleton, PendingCanvas } from "@/shared/ui/skeleton";
+import { useLoadingPhase } from "@/shared/hooks/use-deferred-loading";
 import { Reveal } from "@/shared/ui/reveal";
 import { Card } from "@/shared/ui/media-card";
 import { PosterImage } from "@/shared/ui/poster-image";
@@ -791,7 +792,7 @@ function LibraryTitles({
   const remoteActions = useRemoteTitleActions();
   const remoteNavigation = useRemoteNavigation();
   const playTitle = usePlayTitle(play, (item) => open(item.publicId));
-  const { width } = useWindowDimensions();
+  const { width } = useAppLayout();
   const [extra, setExtra] = useState<ItemCard[]>([]);
   const [more, setMore] = useState(false);
   const [moreError, setMoreError] = useState("");
@@ -824,9 +825,7 @@ function LibraryTitles({
     }
     return merged;
   }, [localItems, filteredOnlineItems]);
-  const available = width - 0 - 40;
-  const columns = Math.max(2, Math.floor(available / 150));
-  const cardWidth = Math.floor(available / columns) - 10;
+  const { columns, cardWidth } = gridColumns(width);
   async function loadMore() {
     if (
       more ||
@@ -861,9 +860,12 @@ function LibraryTitles({
     }
   }
   const loadingGrid = data.loading || (loadingOnline && !items.length);
+  const gridPhase = useLoadingPhase(loadingGrid);
   return (
-    <Reveal phase={loadingGrid ? "loading" : data.error ? "state" : "ready"}>
-      {loadingGrid ? (
+    <Reveal phase={gridPhase !== "done" ? gridPhase : data.error ? "state" : "ready"}>
+      {gridPhase === "pending" ? (
+      <PendingCanvas />
+    ) : gridPhase === "loading" ? (
       <LibraryGridSkeleton />
     ) : data.error ? (
       <PageState

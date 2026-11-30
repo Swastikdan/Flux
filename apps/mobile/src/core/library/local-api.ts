@@ -177,7 +177,7 @@ export class LocalApi extends LocalCatalog {
             rows: [
                 { key: "continue", title: "Continue Watching", items: continuing },
                 ...(watchlist.length ? [{ key: "watchlist", title: "Watchlist", items: watchlist }] : []),
-                { key: "titles", title: "Movies & Shows", items: all },
+                { key: "titles", title: "Local Movies & Shows", items: all },
             ].filter((r) => r.items.length),
         };
     }

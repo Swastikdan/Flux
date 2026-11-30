@@ -6,6 +6,7 @@ import { api } from "@/client";
 import { queries } from "@/queries";
 import { Poster } from "@/components/poster";
 import { Page } from "@/components/page";
+import { PosterGridSkeleton } from "@/components/skeletons";
 import { State } from "@/components/state";
 
 type ListKind = "watchlist" | "favorites" | "hidden";
@@ -49,17 +50,19 @@ function ListRoute() {
         <h1 className="font-sans text-[1.8rem] font-extrabold tracking-[-0.04em] text-foreground">
           {meta.title}
         </h1>
-        <p className="mt-1.5 text-[12px] text-muted">
-          {items.length.toLocaleString()} {items.length === 1 ? "title" : "titles"}
-        </p>
+        {query.isLoading && !query.data ? (
+          <div className="mt-1.5 flex h-4 items-center" aria-hidden>
+            <div className="skeleton h-3 w-16 rounded" />
+          </div>
+        ) : (
+          <p className="mt-1.5 text-[12px] text-muted">
+            {items.length.toLocaleString()} {items.length === 1 ? "title" : "titles"}
+          </p>
+        )}
       </header>
 
       {query.isLoading && !query.data ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4">
-          {Array.from({ length: 12 }, (_, index) => (
-            <div key={index} className="skeleton aspect-[2/3] rounded-xl" />
-          ))}
-        </div>
+        <PosterGridSkeleton columns="grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7" />
       ) : query.isError ? (
         <State title="Couldn't load this list" body="Is Flux running on this machine?" />
       ) : items.length === 0 ? (

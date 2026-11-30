@@ -156,7 +156,7 @@ export function TopNav() {
               <img src="/icon.svg" alt="" className="h-7 w-[26px] shrink-0" />
               <span
                 className={cx(
-                  "font-sans text-[17px] font-bold tracking-[-0.02em]",
+                  "font-sans text-[18px] font-black tracking-[-0.02em]",
                   overHero ? "text-white" : "text-foreground",
                 )}
               >
@@ -238,7 +238,7 @@ function navPillProps(
     title,
     "data-selected": active ? "" : undefined,
     className: cx(
-      "topnav-tab inline-flex h-[34px] items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold",
+      "topnav-tab inline-flex h-9 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold active:scale-[0.94]",
       "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current",
       overHero
         ? active

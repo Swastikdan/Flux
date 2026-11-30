@@ -53,8 +53,9 @@ export function TitleHero({
         {logo && failedLogo !== logo ? (
           <PosterImage
             source={api.image(logo)}
-            style={{ width: "78%", height: 92 }}
+            style={{ width: "78%", maxWidth: 520, height: 92 }}
             resizeMode="contain"
+            shimmer={false}
             onError={() => setFailedLogo(logo)}
           />
         ) : (

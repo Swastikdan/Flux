@@ -9,6 +9,7 @@ import { Row } from "@/components/row";
 import { HomeHero } from "@/components/home-hero";
 import { Button, Dropdown } from "@heroui/react";
 import { Page } from "@/components/page";
+import { HomeHeroSkeleton, RowSkeleton } from "@/components/skeletons";
 import { State } from "@/components/state";
 import type { ItemCard } from "@/client";
 
@@ -23,20 +24,17 @@ const ROW_META: Record<
 };
 
 function HomeSkeleton() {
+  // Same frame as the loaded page: the bleed hero under the top bar, then
+  // Continue watching (landscape) and two poster shelves with "See all".
   return (
-    <Page className="pt-4 sm:pt-5">
-      <div className="space-y-9">
-        <div className="skeleton h-[clamp(28rem,62vh,44rem)] rounded-[calc(var(--radius)*3)]" />
-        {[0, 1].map((row) => (
-          <div key={row} className="space-y-4">
-            <div className="skeleton h-5 w-44 rounded-md" />
-            <div className="flex gap-3.5 overflow-hidden">
-              {[0, 1, 2, 3, 4, 5, 6].map((card) => (
-                <div key={card} className="skeleton aspect-[2/3] h-[13rem] shrink-0 rounded-[calc(var(--radius)*1.35)]" />
-              ))}
-            </div>
-          </div>
-        ))}
+    <Page className="!pt-0">
+      <div className="space-y-3 pb-8 sm:space-y-4">
+        <HomeHeroSkeleton />
+        <div className="space-y-8 sm:space-y-9">
+          <RowSkeleton wide action titleWidth="w-40" count={6} />
+          <RowSkeleton action titleWidth="w-36" />
+          <RowSkeleton action titleWidth="w-32" />
+        </div>
       </div>
     </Page>
   );

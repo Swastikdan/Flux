@@ -75,9 +75,8 @@ import app.flux.tv.R
 import app.flux.tv.core.Device
 import app.flux.tv.model.Card
 import app.flux.tv.model.RowIcon
-import coil.compose.AsyncImage
 
-private val CardShape = RoundedCornerShape(10.dp)
+private val CardShape = RoundedCornerShape(12.dp)
 
 /** Poster or 16:9 card with the white focus frame from the design. */
 @Composable
@@ -97,26 +96,27 @@ fun MediaCard(
         shape = ClickableSurfaceDefaults.shape(CardShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,
-            contentColor = Color.White,
-            focusedContainerColor = Color(0xCC111111),
-            focusedContentColor = Color.White,
-            pressedContainerColor = Color(0xCC111111),
-            pressedContentColor = Color.White,
+            contentColor = FluxColors.Ink,
+            focusedContainerColor = FluxColors.Surface,
+            focusedContentColor = FluxColors.Ink,
+            pressedContainerColor = FluxColors.Surface,
+            pressedContentColor = FluxColors.Ink,
         ),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CardShape),
+            focusedBorder = Border(BorderStroke(3.dp, FluxColors.Ink), shape = CardShape),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        // Focus lifts the card; a click presses it in, like mobile's 0.97 tap.
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f, pressedScale = 0.97f),
     ) {
         Column(Modifier.padding(5.dp)) {
             Box(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(if (wide) 16f / 9f else 2f / 3f)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(FluxColors.Placeholder),
             ) {
-                AsyncImage(
+                ShimmerImage(
                     model = if (wide) card.wide ?: card.backdrop else card.poster,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
@@ -158,8 +158,8 @@ fun MediaCard(
 
 @Composable
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(3.dp).background(Color(0x66000000))) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0.02f, 1f)).fillMaxHeight().background(Color.White))
+    Box(modifier.fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0.02f, 1f)).fillMaxHeight().background(FluxColors.Ink))
     }
 }
 
@@ -172,10 +172,10 @@ fun RowHeader(title: String, icon: RowIcon, modifier: Modifier = Modifier) {
             RowIcon.NONE -> null
         }
         if (res != null) {
-            Icon(painterResource(res), null, Modifier.size(18.dp), tint = Color.White)
+            Icon(painterResource(res), null, Modifier.size(18.dp), tint = FluxColors.Ink)
             Spacer(Modifier.width(8.dp))
         }
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
     }
 }
 
@@ -184,20 +184,20 @@ fun RowHeader(title: String, icon: RowIcon, modifier: Modifier = Modifier) {
 fun Backdrop(url: String?) {
     Box(Modifier.fillMaxSize().background(FluxColors.Background)) {
         if (Device.lowRam) {
-            AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            ShimmerImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             Crossfade(url, animationSpec = tween(Motion.enter * 2, easing = Motion.EaseOut), label = "backdrop") { current ->
-                AsyncImage(current, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                ShimmerImage(current, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(0f to Color(0xF2000000), 0.45f to Color(0x99000000), 0.8f to Color.Transparent),
+                Brush.horizontalGradient(0f to FluxColors.scrim(0.95f), 0.45f to FluxColors.scrim(0.6f), 0.8f to Color.Transparent),
             ),
         )
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0.35f to Color.Transparent, 0.75f to Color(0xCC000000), 1f to Color.Black),
+                Brush.verticalGradient(0.35f to Color.Transparent, 0.75f to FluxColors.scrim(0.8f), 1f to FluxColors.Background),
             ),
         )
     }
@@ -207,16 +207,17 @@ fun Backdrop(url: String?) {
 @Composable
 fun TitleArt(card: Card, maxHeight: Dp = 96.dp) {
     if (card.logo != null) {
-        AsyncImage(
+        ShimmerImage(
             model = card.logo,
             contentDescription = card.title,
             contentScale = ContentScale.Fit,
             alignment = Alignment.CenterStart,
+            shimmer = false,
             modifier = Modifier.height(maxHeight).width(maxHeight * 3.4f),
         )
     } else {
         Text(
-            card.title.uppercase(),
+            card.title,
             style = DisplayTitle,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -246,23 +247,28 @@ fun PillButton(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.height(44.dp),
+        modifier = modifier.height(52.dp).then(if (label == null) Modifier.width(52.dp) else Modifier),
         shape = ClickableSurfaceDefaults.shape(CircleShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (active) Color(0x66FFFFFF) else FluxColors.Faint,
-            contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
+            containerColor = if (active) FluxColors.Selected else FluxColors.Faint,
+            contentColor = FluxColors.Ink,
+            focusedContainerColor = FluxColors.Ink,
+            focusedContentColor = FluxColors.Background,
+            pressedContainerColor = FluxColors.Ink,
+            pressedContentColor = FluxColors.Background,
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        // Same pill as mobile: 52dp, solid fill, no outline. Focus lifts it,
+        // a click presses it in.
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 0.94f),
     ) {
         Row(
-            Modifier.fillMaxHeight().padding(horizontal = if (label == null) 12.dp else 18.dp),
+            Modifier.fillMaxHeight().padding(horizontal = if (label == null) 0.dp else 22.dp)
+                .then(if (label == null) Modifier.fillMaxWidth() else Modifier),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         ) {
-            if (icon != null) Icon(painterResource(icon), label, Modifier.size(20.dp))
-            if (label != null) Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            if (icon != null) Icon(painterResource(icon), label, Modifier.size(22.dp))
+            if (label != null) Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -300,22 +306,22 @@ fun TvTextField(
         .onFocusChanged { focused = it.isFocused }
         .height(52.dp)
         .clip(shape)
-        .background(if (focused) Color(0x33FFFFFF) else FluxColors.Surface)
-        .border(2.dp, if (focused) Color.White else Color.Transparent, shape)
+        .background(if (focused) FluxColors.Elevated else FluxColors.Surface)
+        .border(2.dp, if (focused) FluxColors.Ink else Color.Transparent, shape)
     val decorator = TextFieldDecorator { inner ->
         Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
             if (state.text.isEmpty()) Text(placeholder, color = FluxColors.Muted, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp))
             inner()
         }
     }
-    val style = TextStyle(color = Color.White, fontSize = 18.sp, fontFamily = Archivo)
+    val style = TextStyle(color = FluxColors.Ink, fontSize = 18.sp, fontFamily = Archivo)
     val options = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false)
     if (password) {
         BasicSecureTextField(
             state = state,
             modifier = fieldModifier,
             textStyle = style,
-            cursorBrush = SolidColor(Color.White),
+            cursorBrush = SolidColor(FluxColors.Ink),
             keyboardOptions = options.copy(keyboardType = KeyboardType.Password),
             onKeyboardAction = { onSubmit() },
             decorator = decorator,
@@ -325,7 +331,7 @@ fun TvTextField(
             state = state,
             modifier = fieldModifier,
             textStyle = style,
-            cursorBrush = SolidColor(Color.White),
+            cursorBrush = SolidColor(FluxColors.Ink),
             keyboardOptions = options,
             onKeyboardAction = { onSubmit() },
             lineLimits = TextFieldLineLimits.SingleLine,
@@ -334,7 +340,7 @@ fun TvTextField(
     }
 }
 
-/** The web splash's sliding accent bar, used for every loading state. */
+/** The splash's sliding brand-blue bar (web, macOS), used for every loading state. */
 @Composable
 fun Loading(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "loading")
@@ -350,7 +356,7 @@ fun Loading(modifier: Modifier = Modifier) {
                     .width(48.dp)
                     .graphicsLayer { translationX = x * 120.dp.toPx() }
                     .clip(CircleShape)
-                    .background(Color.White),
+                    .background(FluxColors.Mark),
             )
         }
     }
@@ -369,7 +375,7 @@ fun BrandMark(modifier: Modifier = Modifier) {
             Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)))
         }
         Spacer(Modifier.width(8.dp))
-        Text("Flux", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+        Text("Flux", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp)
     }
 }
 

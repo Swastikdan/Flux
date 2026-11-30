@@ -16,7 +16,7 @@ import androidx.tv.material3.darkColorScheme
 import app.flux.tv.R
 import app.flux.tv.core.Device
 
-/** Flux's brand faces: Archivo for UI, Anton for uppercase display titles (as on web). */
+/** Flux's one brand face on every app: Archivo, with Black for display titles. */
 val Archivo = FontFamily(
     Font(R.font.archivo_regular, FontWeight.Normal),
     Font(R.font.archivo_medium, FontWeight.Medium),
@@ -24,20 +24,36 @@ val Archivo = FontFamily(
     Font(R.font.archivo_bold, FontWeight.Bold),
     Font(R.font.archivo_black, FontWeight.Black),
 )
-val Anton = FontFamily(Font(R.font.anton_regular, FontWeight.Normal))
 
-/** Monochrome accent like the mobile app: white on dark so artwork carries the colour. */
+/**
+ * The HeroUI dark tokens every Flux app draws with (mobile `global.css`, web
+ * `styles.css`, macOS `theme.rs`). Monochrome accent: white on dark so the
+ * artwork carries the colour.
+ */
 object FluxColors {
-    val Background = Color(0xFF000000)
-    val Surface = Color(0xFF141414)
-    val Elevated = Color(0xFF1F1F1F)
-    val Placeholder = Color(0xFF1A1A1A)
-    val Muted = Color(0xFFA3A3A3)
-    val Faint = Color(0x29FFFFFF)
-    val Line = Color(0x33FFFFFF)
-    /** Glow behind the brand mark (matches the web splash). */
+    /** `--background` */
+    val Background = Color(0xFF060607)
+    /** `--foreground` */
+    val Ink = Color(0xFFFCFCFC)
+    /** `--surface` */
+    val Surface = Color(0xFF18181B)
+    /** `--surface-secondary` */
+    val Elevated = Color(0xFF232325)
+    /** Artwork placeholder: the secondary surface, as on mobile cards. */
+    val Placeholder = Elevated
+    /** `--muted` */
+    val Muted = Color(0xFF9F9FA9)
+    /** Secondary control fill: foreground at 12%, as mobile's `bg-foreground/12`. */
+    val Faint = Color(0x1FFCFCFC)
+    /** Selected-but-unfocused control fill. */
+    val Selected = Color(0x40FCFCFC)
+    val Line = Color(0x14FCFCFC)
+    /** The Flux mark's blue: the brand glyph and the splash loading bar. */
     val Mark = Color(0xFF0485F7)
-    val Danger = Color(0xFFF87171)
+    /** `--danger` */
+    val Danger = Color(0xFFDB3B3E)
+    /** Canvas at a given opacity, for scrims over artwork. */
+    fun scrim(alpha: Float) = Background.copy(alpha = alpha)
 }
 
 /** Motion scale shared with mobile: ease-out curve, quick exits, slightly longer entries. */
@@ -71,23 +87,26 @@ private val FluxTypography = Typography().run {
     )
 }
 
-/** Hero title when a title has no logo artwork. */
-val DisplayTitle = TextStyle(fontFamily = Anton, fontSize = 52.sp, lineHeight = 50.sp, letterSpacing = 0.3.sp)
+/** Hero title when a title has no logo artwork: Archivo Black, tight, title case. */
+val DisplayTitle = TextStyle(fontFamily = Archivo, fontWeight = FontWeight.Black, fontSize = 48.sp, lineHeight = 52.sp, letterSpacing = (-1.2).sp)
 
 @Composable
 fun FluxTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Color.White,
-            onPrimary = Color.Black,
+            primary = FluxColors.Ink,
+            onPrimary = FluxColors.Background,
             background = FluxColors.Background,
             surface = FluxColors.Surface,
-            onSurface = Color.White,
-            onBackground = Color.White,
-            border = Color.White,
+            surfaceVariant = FluxColors.Elevated,
+            onSurface = FluxColors.Ink,
+            onSurfaceVariant = FluxColors.Muted,
+            onBackground = FluxColors.Ink,
+            error = FluxColors.Danger,
+            border = FluxColors.Ink,
         ),
         typography = FluxTypography,
     ) {
-        CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
+        CompositionLocalProvider(LocalContentColor provides FluxColors.Ink, content = content)
     }
 }

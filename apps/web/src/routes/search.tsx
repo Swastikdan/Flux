@@ -12,9 +12,11 @@ import { queries } from "@/queries";
 import { SearchResultCard } from "@/components/search-result-card";
 import { Row } from "@/components/row";
 import { Page } from "@/components/page";
+import { RowSkeleton, SearchResultSkeleton } from "@/components/skeletons";
 import { State } from "@/components/state";
 import { artworkUrl } from "@/lib/artwork-url";
 import type { PersonSummary } from "@flux/api-client";
+import { LoadingImage } from "@/components/loading-image";
 
 function ResultSection({
   title,
@@ -46,10 +48,10 @@ function SearchPersonCard({ person }: { person: PersonSummary }) {
       params={{ personId: String(person.id) }}
       className="media-card group flex items-center gap-3.5 rounded-xl border border-border/60 p-2.5 transition-colors hover:bg-surface-secondary/40"
     >
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface-secondary">
+      <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface-secondary">
         {person.photo ? (
-          <img
-            src={artworkUrl(person.photo) ?? ""}
+          <LoadingImage
+            src={artworkUrl(person.photo)}
             alt=""
             loading="lazy"
             className="h-full w-full object-cover"
@@ -71,18 +73,26 @@ function SearchPersonCard({ person }: { person: PersonSummary }) {
 }
 
 function SearchSkeleton() {
+  // Mirrors the results view: the "N results for …" line, then the first
+  // section header and its two/three-column grid of SearchResultCards.
   return (
-    <div className="grid gap-2.5 pt-6 md:grid-cols-2 2xl:grid-cols-3">
-      {Array.from({ length: 6 }, (_, index) => (
-        <div key={index} className="flex items-center gap-4 rounded-xl border border-border/60 p-2.5">
-          <div className="skeleton aspect-video w-32 shrink-0 rounded-lg" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="skeleton h-2.5 w-24 rounded" />
-            <div className="skeleton h-3.5 w-3/5 rounded" />
-            <div className="skeleton h-2.5 w-4/5 rounded" />
-          </div>
+    <div aria-hidden>
+      <div className="pb-1 pt-5">
+        <div className="flex h-7 items-center">
+          <div className="skeleton h-[1.05rem] w-64 rounded-md" />
         </div>
-      ))}
+      </div>
+      <section className="pt-5">
+        <div className="flex items-center gap-2 pb-3">
+          <div className="skeleton h-[0.95rem] w-36 rounded" />
+          <div className="skeleton h-[1.15rem] w-7 rounded-full" />
+        </div>
+        <div className="grid gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
+          {Array.from({ length: 6 }, (_, index) => (
+            <SearchResultSkeleton key={index} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -151,17 +161,10 @@ function SearchRoute() {
       {!hasQuery && (
         <div className="space-y-8 pt-6">
           {home.isLoading && (
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <div className="skeleton h-5 w-36 rounded-md" />
-                <div className="skeleton h-3 w-52 rounded-md" />
-              </div>
-              <div className="flex gap-3 overflow-hidden">
-                {[0, 1, 2].map((index) => (
-                  <div key={index} className="skeleton aspect-video h-[10.5rem] shrink-0 rounded-xl" />
-                ))}
-              </div>
-            </div>
+            <>
+              <RowSkeleton wide titleWidth="w-32" count={6} />
+              <RowSkeleton action titleWidth="w-36" />
+            </>
           )}
           {continueRow && continueRow.items.length > 0 && (
             <Row

@@ -1,4 +1,3 @@
-import { Image } from "expo-image";
 import { useState } from "react";
 import {
 Text,
@@ -7,6 +6,7 @@ type StyleProp,
 type ViewStyle,
 } from "react-native";
 import { fonts, useColors } from "@/shared/theme";
+import { PosterImage } from "./poster-image";
 
 export function dicebearAvatarUrl(seed: string): string {
   const clean = encodeURIComponent((seed || "user").trim());
@@ -44,11 +44,9 @@ export function UserAvatar({
       ]}
     >
       {!loadError ? (
-        <Image
+        <PosterImage
           source={{ uri: avatarUrl }}
           style={{ width: size, height: size, borderRadius: size / 2 }}
-          contentFit="cover"
-          cachePolicy="memory-disk"
           onError={() => setLoadError(true)}
         />
       ) : (

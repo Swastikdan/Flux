@@ -43,7 +43,6 @@ import app.flux.tv.model.RowIcon
 import app.flux.tv.model.Season
 import app.flux.tv.ui.Backdrop
 import app.flux.tv.ui.ErrorView
-import app.flux.tv.ui.Loading
 import app.flux.tv.ui.MediaCard
 import app.flux.tv.ui.MetaLine
 import app.flux.tv.ui.PillButton
@@ -76,7 +75,7 @@ fun DetailScreen(card: Card, nav: Nav) {
         when {
             current != null -> DetailContent(catalog, current, nav, onChanged = { revision++ })
             error != null -> ErrorView(error!!, { error = null; revision++ })
-            else -> Loading()
+            else -> DetailSkeleton()
         }
     }
 }
@@ -167,7 +166,7 @@ private fun SeasonRow(catalog: Catalog, detail: Detail, season: Season, nav: Nav
     Column(modifier.padding(bottom = 14.dp)) {
         RowHeader(season.name, RowIcon.NONE, Modifier.padding(start = 40.dp, bottom = 4.dp))
         if (list == null) {
-            Spacer(Modifier.height(170.dp))
+            SeasonRowSkeleton()
         } else if (list.isNotEmpty()) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
                 LazyRow(

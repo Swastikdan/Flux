@@ -1,18 +1,18 @@
 import React from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 import type { ItemCard, LocalCatalog } from "@/core/library/catalog-api";
 import { prefetchTitleCards, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 import { Card } from "@/shared/ui/media-card";
 import { Notice } from "@/shared/ui/notice";
-import { SkeletonBlock } from "@/shared/ui/skeleton";
+import { gridColumns, usePageInset } from "@/shared/hooks/use-app-layout";
+import { PosterGridSkeleton } from "@/shared/ui/skeleton";
 
-const COLUMNS = 3;
 const GAP = 10;
-const PAGE_PADDING = 20;
 
 /**
  * The "More Like This" tab: a poster grid of recommendations, sized from the
- * viewport so three titles always fit without horizontal scrolling.
+ * page body: three titles on a phone, more on wider tablet layouts, and never
+ * any horizontal scrolling.
  */
 export function MoreLikeThis({
   items,
@@ -32,27 +32,26 @@ export function MoreLikeThis({
   onLongPress?: (item: ItemCard) => void;
 }) {
   const titleIntent = useTitleIntent();
-  const { width } = useWindowDimensions();
-  const cardWidth = Math.max(
-    92,
-    Math.floor(
-      (width - PAGE_PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS,
-    ),
-  );
+  const { bodyWidth } = usePageInset();
+  const { columns, cardWidth } = gridColumns(bodyWidth, {
+    gutter: 0,
+    gap: GAP,
+    minCard: 140,
+    minColumns: 3,
+  });
   React.useEffect(() => {
-    prefetchTitleCards(items.slice(0, COLUMNS * 3), api);
-  }, [api, items]);
+    prefetchTitleCards(items.slice(0, columns * 3), api);
+  }, [api, items, columns]);
 
   if (loading) {
     return (
-      <View className="flex-row flex-wrap gap-2.5 pt-1">
-        {Array.from({ length: COLUMNS * 3 }, (_, index) => (
-          <View key={index} style={{ width: cardWidth }} className="gap-2">
-            <SkeletonBlock className="w-full aspect-[2/3]" />
-            <SkeletonBlock className="w-[55%] h-[11px]" />
-          </View>
-        ))}
-      </View>
+      <PosterGridSkeleton
+        columns={columns}
+        cardWidth={cardWidth}
+        columnGap={GAP}
+        rowGap={18}
+        className="pt-1"
+      />
     );
   }
 

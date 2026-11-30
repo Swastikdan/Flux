@@ -227,6 +227,10 @@ export class MergedCatalog extends LocalCatalog {
     return this.route(fileId)?.stream(fileId) ?? this.device.stream(fileId);
   }
 
+  override qualityStream(fileId: number, quality: string, start: number, audioIndex: number) {
+    return this.route(fileId)?.qualityStream(fileId, quality, start, audioIndex) ?? null;
+  }
+
   override streamHeaders(fileId: number) {
     return this.route(fileId)?.streamHeaders(fileId) ?? this.device.streamHeaders(fileId);
   }

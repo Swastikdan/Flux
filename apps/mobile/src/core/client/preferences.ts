@@ -50,6 +50,8 @@ export interface Preferences {
   movyAutoCreateAccount: boolean;
   movyAccountCap: 1 | 2 | 3;
   seekSeconds: 5 | 10 | 15 | 20 | 30 | 60;
+  /** Flux Server streaming quality: `"original"` or a tier height such as `"720"`. */
+  serverQuality: string;
   playbackRate: number;
   /** Kids & Family mode. `off` disables every maturity filter. */
   familyLevel: FamilyLevel;
@@ -86,6 +88,7 @@ export const defaultPreferences: Preferences = {
   movyAutoCreateAccount: false,
   movyAccountCap: 2,
   seekSeconds: 10,
+  serverQuality: "original",
   playbackRate: 1,
   familyLevel: "off",
   familyBlockUnrated: true,
