@@ -24,6 +24,9 @@ parameters:
     type: string
     default: ""
 
+functions:
+  setup-node: github.com/circleci-functions/setup-node@v0.5.0
+
 jobs:
   macos:
     macos:
@@ -50,16 +53,27 @@ jobs:
             git merge-base --is-ancestor "$RELEASE_SHA" HEAD
             git checkout --detach "$RELEASE_SHA"
       - run:
-          name: Install release toolchains
+          name: Prepare Rust
           command: |
-            brew list --versions node@22 || brew install node@22
-            echo "export PATH=\"$(brew --prefix node@22)/bin:\$HOME/.bun/bin:\$HOME/.cargo/bin:\$PATH\"" >> "$BASH_ENV"
+            echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> "$BASH_ENV"
             source "$BASH_ENV"
-            npm install --global --prefix "$HOME/.bun" bun@1.4.4
             if ! command -v rustup; then
               curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
             fi
-            if [ "$MACOS_TASK" = package ]; then bun install --frozen-lockfile; fi
+      - when:
+          condition:
+            equal: [package, << pipeline.parameters.macos-task >>]
+          steps:
+            - setup-node:
+                with:
+                  node-version: "22"
+            - run:
+                name: Install Bun and release dependencies
+                command: |
+                  npm install --global --prefix "$HOME/.bun" bun@1.4.4
+                  echo 'export PATH="$HOME/.bun/bin:$PATH"' >> "$BASH_ENV"
+                  source "$BASH_ENV"
+                  bun install --frozen-lockfile
       - run:
           name: Run the macOS release task
           command: bash scripts/ci/macos-release.sh "$MACOS_TASK"
