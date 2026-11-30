@@ -302,23 +302,6 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
 
       {count > 1 && (
         <>
-          <button
-            type="button"
-            onClick={() => step(-1)}
-            aria-label="Previous featured title"
-            className="absolute left-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-white/22 hover:text-white active:scale-[0.94] sm:flex"
-          >
-            <ChevronLeft size={20} />
-          </button>
-          <button
-            type="button"
-            onClick={() => step(1)}
-            aria-label="Next featured title"
-            className="absolute right-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-white/22 hover:text-white active:scale-[0.94] sm:flex"
-          >
-            <ChevronRight size={20} />
-          </button>
-
           <div className="absolute inset-x-[var(--app-gutter)] bottom-7 z-20 flex items-center gap-1.5 sm:bottom-8">
             {!reducedMotion && (
               <button
@@ -348,6 +331,26 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
                 />
               </button>
             ))}
+            {/* Prev/next sit bottom-right with the dots, so the copy keeps the
+                page's left edge without an arrow over it at any width. */}
+            <div className="ml-auto hidden gap-2 sm:flex">
+              <button
+                type="button"
+                onClick={() => step(-1)}
+                aria-label="Previous featured title"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-white/22 hover:text-white active:scale-[0.94]"
+              >
+                <ChevronLeft size={20} />
+              </button>
+              <button
+                type="button"
+                onClick={() => step(1)}
+                aria-label="Next featured title"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-white/22 hover:text-white active:scale-[0.94]"
+              >
+                <ChevronRight size={20} />
+              </button>
+            </div>
           </div>
         </>
       )}

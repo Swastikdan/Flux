@@ -162,6 +162,13 @@ pub struct PlayerView {
     pub(crate) catalog_loaded: bool,
     pub(crate) catalog_load_error: Option<String>,
     pub metas: std::collections::HashMap<TitleKey, crate::catalog::TitleMeta>,
+    /// Titles hidden while their first identification attempt is pending.
+    pub identifying: std::collections::HashSet<TitleKey>,
+    /// Flux Sync: the engine, the server field and the status last drawn.
+    pub sync: crate::sync::SyncService,
+    pub sync_url: String,
+    pub sync_url_input: Option<gpui_kit::Entity<gpui_kit::component::input::InputState>>,
+    sync_seen: u64,
     pub token_draft: String,
     pub fix_filter: u8,
     pub fix_query: String,
@@ -287,6 +294,11 @@ impl PlayerView {
             catalog_loaded: false,
             catalog_load_error: None,
             metas: Default::default(),
+            identifying: Default::default(),
+            sync: crate::sync::SyncService::new(catalog.clone()),
+            sync_url: crate::sync::config(&catalog).map(|c| c.url).or_else(crate::sync::default_url).unwrap_or_default(),
+            sync_url_input: None,
+            sync_seen: 0,
             episode_metas: Default::default(),
             token_draft: String::new(),
             token_seen: String::new(),
@@ -993,17 +1005,25 @@ impl PlayerView {
             self.last_auto_scan = Instant::now();
             self.start_auto_scan();
         }
+        // A scan can add titles that parked sync records were waiting for.
+        if scan_finished {
+            self.sync.sync_now();
+        }
+        let sync_version = self.sync.version();
+        if sync_version != self.sync_seen {
+            self.sync_seen = sync_version;
+            cx.notify();
+        }
         let epoch = self.catalog.metadata_epoch();
         let meta_changed = epoch != self.metadata_epoch;
         self.metadata_epoch = epoch;
+        // Queue identification before the reload so its snapshot already
+        // hides the scan's new titles.
+        if scan_finished && self.catalog.tmdb_token().is_some() {
+            self.catalog.identify_new_titles();
+        }
         if scan_finished || meta_changed {
             self.reload_catalog(cx);
-        }
-        if scan_finished && self.catalog.tmdb_token().is_some() {
-            let catalog = self.catalog.clone();
-            std::thread::spawn(move || {
-                crate::metadata::enrich_missing(&catalog);
-            });
         }
         let token_changed = {
             let status = self.token_status.lock();
@@ -1427,9 +1447,6 @@ impl PlayerView {
         let hit = Bounds { origin: point(seek.origin.x, seek.origin.y - px(6.)), size: size(seek.size.width, seek.size.height + px(12.)) };
         self.hover_fraction = (hit.contains(&event.position) || self.scrub_fraction.is_some())
             .then(|| Self::fraction_at(seek, event.position));
-        if self.dragging_volume {
-            self.set_volume_from(event.position);
-        }
         cx.notify();
     }
 
@@ -1773,6 +1790,8 @@ impl PlayerView {
         let level = if self.state.muted { 0.0 } else { (self.state.volume as f32 / 100.0).clamp(0.0, 1.0) };
         let open = self.volume_open();
         let bounds_cell = self.volume_bounds.clone();
+        let dragging = self.dragging_volume;
+        let player = cx.entity().downgrade();
         div()
             .relative()
             .child(
@@ -1826,7 +1845,40 @@ impl PlayerView {
                                 .h_full()
                                 .rounded_full()
                                 .bg(white(0.22))
-                                .child(canvas(move |bounds, _, _| bounds_cell.set(bounds), |_, _, _, _| {}).absolute().size_full())
+                                .child(
+                                    canvas(move |bounds, _, _| bounds_cell.set(bounds), move |_, _, window, _| {
+                                        // Track the drag at window level: GPUI only sends
+                                        // element mouse-move listeners to hovered elements,
+                                        // and this occluding popover hides the player layer
+                                        // that otherwise follows the pointer.
+                                        if !dragging {
+                                            return;
+                                        }
+                                        let moved = player.clone();
+                                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                                            if phase == gpui_kit::DispatchPhase::Capture {
+                                                let _ = moved.update(cx, |this, cx| {
+                                                    if this.dragging_volume {
+                                                        this.poke();
+                                                        this.set_volume_from(event.position);
+                                                        cx.notify();
+                                                    }
+                                                });
+                                            }
+                                        });
+                                        let released = player.clone();
+                                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                                            if phase == gpui_kit::DispatchPhase::Capture && event.button == MouseButton::Left {
+                                                let _ = released.update(cx, |this, cx| {
+                                                    this.dragging_volume = false;
+                                                    cx.notify();
+                                                });
+                                            }
+                                        });
+                                    })
+                                    .absolute()
+                                    .size_full(),
+                                )
                                 .child(div().absolute().left_0().right_0().bottom_0().h(gpui_kit::relative(level)).rounded_full().bg(theme::foreground()))
                                 .child(
                                     div()

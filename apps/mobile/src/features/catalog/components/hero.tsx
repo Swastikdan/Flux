@@ -57,7 +57,7 @@ export function Hero({
       ) : null}
       <CanvasFade start={0.34} end={0.8} />
       <View
-        className="items-center gap-3 px-6"
+        className="items-center gap-3 px-5"
         style={{ paddingBottom: contentBottom }}
       >
         {logo && failedLogo !== logo ? (

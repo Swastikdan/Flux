@@ -57,11 +57,6 @@ impl AppVariant {
         }
     }
 
-    /// The stable client can connect to an external Flux Server.
-    pub fn supports_server(self) -> bool {
-        matches!(self, Self::Flux)
-    }
-
     pub fn tag_prefix(self) -> &'static str {
         match self {
             Self::Beta => "flux-beta-v",
@@ -96,7 +91,6 @@ mod tests {
     fn stable_client_has_its_own_identity_and_data() {
         assert_eq!(AppVariant::Flux.name(), "Flux");
         assert_eq!(AppVariant::Flux.version(), option_env!("FLUX_APP_VERSION").unwrap_or("1.1.0"));
-        assert!(AppVariant::Flux.supports_server());
         assert_ne!(AppVariant::Flux.data_subdir(), AppVariant::Beta.data_subdir());
     }
 }

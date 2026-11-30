@@ -493,8 +493,11 @@ async fn live_conversion(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Liv
             (None, Some(plan)) => optimize::encode_args(plan, audio_index, hardware),
             (None, None) => unreachable!("a plan exists whenever no tier was chosen"),
         };
+        // A chapter track never gets samples mid-stream, so with delay_moov
+        // FFmpeg would hold the first fragment forever. The API serves chapters.
         command.arg("-i").arg(&source)
             .args(args)
+            .args(["-map_chapters", "-1"])
             .args(["-movflags", "+delay_moov+frag_keyframe+default_base_moof",
                 "-frag_duration", "1000000", "-f", "mp4", "pipe:1"])
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);

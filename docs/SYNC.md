@@ -6,6 +6,7 @@ never your media files, file paths or library contents.
 
 - **Protocol** — this document. Any backend that implements it works with every Flux client.
 - **Reference backend** — `services/sync`: one Cloudflare Worker + D1 database, Clerk sign-in. See its [README](../services/sync/README.md) to deploy your own.
+- **Flux Server** — every Flux Server also serves the protocol at `https://<server>/sync` for its own accounts (`apps/server/src/routes/sync.rs`). No Clerk or extra setup.
 - **Client library** — `packages/sync-client` (`@flux/sync-client`): protocol types, title keys, HTTP client, and an offline-first sync engine. Used by the mobile app; usable by any TS client.
 
 ## What syncs
@@ -30,7 +31,8 @@ the watchlist on another never overwrite each other.
 `^[a-z][a-z0-9_-]{0,31}$` verbatim. Clients ignore kinds they do not understand.
 New synced features therefore never need a backend release.
 
-The mobile app currently syncs `progress` and `watchlist` for its on-device library.
+The mobile and Mac apps currently sync `progress` and `watchlist` for their on-device
+libraries (Mac: `apps/macos/src/sync.rs`, **Settings → Sync**).
 
 ### Title keys
 
@@ -118,6 +120,29 @@ sign-in can approve a code — an existing device token cannot.
 - `GET /v1/devices` → `{ devices: [{ id, name, createdAt, lastSeenAt, current }] }`
 - `DELETE /v1/devices/{id}` / `DELETE /v1/devices/current` — revoke (sign out)
 - `DELETE /v1/account` — delete every record and device of the signed-in user
+
+## Choosing a backend and sign-in
+
+| Backend | Sign-in | Use it when |
+| --- | --- | --- |
+| Hosted Flux Sync (the URL release builds pre-fill) | Clerk account run by the Flux maintainers | You have no server and want sync to just work |
+| Flux Server at `https://<server>/sync` | Your Flux Server accounts | You already run Flux Server |
+| Your own `services/sync` | Your own Clerk app, or `SYNC_TOKENS` | You want sync without Flux Server, under your own sign-in |
+
+Release builds take the hosted URL from the `FLUX_SYNC_URL` repository variable;
+users can always enter another server.
+
+### Flux Server
+
+- `auth` is `["device", "token"]` (`["token"]` with `--no-ui`).
+- Device sign-in: the app opens `https://<server>/link?code=…`, where a signed-in
+  Flux user approves the code. The minted credential is a normal Flux device
+  token: it appears under **Settings → Devices** and is revoked there.
+- `token`: any Flux device token of the user (for example a paired app's) works as the bearer.
+- Device ids in `GET /v1/devices` are `fx_<id>` and list all of the user's Flux devices.
+- `DELETE /v1/account` deletes the user's synced records only; the Flux account and its devices stay.
+- Off this machine, requests must use the server's HTTPS address. Its LAN certificate is
+  self-signed, so a client must trust it (Android: install it as a user CA).
 
 ## Implementing your own backend
 

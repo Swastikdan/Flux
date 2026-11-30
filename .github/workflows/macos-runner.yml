@@ -1,0 +1,89 @@
+name: macOS runner
+
+# Dispatched by scripts/ci/macos-handoff.mjs from the Release workflow. Running
+# the Mac work in its own run lets the caller cancel it when no GitHub-hosted
+# macOS runner picks it up, then hand the work to CircleCI without leaving a
+# failed job in the release run.
+
+run-name: macOS ${{ inputs.task }} ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        type: choice
+        options: [test, package]
+        required: true
+      sha:
+        type: string
+        required: true
+      request_id:
+        type: string
+        required: true
+      version:
+        type: string
+        default: ""
+      build_number:
+        type: string
+        default: ""
+      build_macos:
+        type: boolean
+        default: false
+      build_server:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: "1.4.4"
+  NODE_VERSION: "22"
+
+jobs:
+  macos:
+    name: macOS ${{ inputs.task }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      FLUX_RELEASE_VERSION: ${{ inputs.version }}
+      FLUX_BUILD_NUMBER: ${{ inputs.build_number }}
+      FLUX_APP_VERSION: ${{ inputs.version }}
+      FLUX_ITCH_DOWNLOAD_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
+      VITE_FLUX_ITCH_DOWNLOAD_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Test the macOS player
+        if: inputs.task == 'test'
+        run: bash scripts/ci/macos-release.sh test
+      - uses: oven-sh/setup-bun@v2
+        if: inputs.task == 'package'
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/setup-node@v7
+        if: inputs.task == 'package'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - if: inputs.task == 'package'
+        run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - name: Build the macOS release packages
+        if: inputs.task == 'package'
+        env:
+          BUILD_MACOS: ${{ inputs.build_macos }}
+          BUILD_SERVER: ${{ inputs.build_server }}
+          FLUX_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          FLUX_SYNC_URL: ${{ vars.FLUX_SYNC_URL }}
+        run: bash scripts/ci/macos-release.sh package
+      - uses: actions/upload-artifact@v7
+        if: inputs.task == 'package'
+        with:
+          name: macos
+          path: dist/release-mac/*
+          retention-days: 3
+          if-no-files-found: error

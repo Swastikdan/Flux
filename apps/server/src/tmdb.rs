@@ -47,11 +47,7 @@ fn now_ms() -> i64 {
 }
 
 pub fn token() -> Option<String> {
-    let cfg = config::get();
-    if !cfg.tmdb_token.is_empty() {
-        return Some(cfg.tmdb_token);
-    }
-    ["FLUX_TMDB_TOKEN", "VITE_PUBLIC_TMDB_ACCESS_TOKEN", "TMDB_TOKEN"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+    config::tmdb_token(&config::get())
 }
 
 fn api_base() -> String {

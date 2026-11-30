@@ -55,7 +55,7 @@ pub fn check() -> anyhow::Result<UpdateStatus> {
                 continue;
             };
             let version = tag.strip_prefix(variant.tag_prefix()).or_else(|| {
-                if !variant.supports_server() { return None; }
+                if variant != crate::variant::AppVariant::Flux { return None; }
                 let (version, build) = tag.strip_prefix('v')?.split_once("-build.")?;
                 build.parse::<u64>().ok().map(|_| version)
             });

@@ -118,7 +118,7 @@ async fn status(ctx: Ctx) -> Response {
         "lanUrls": live.lan_urls,
         "fingerprint": crate::tls::fingerprint(),
         "certificate": crate::tls::certificate_pem(),
-        "hasTmdbToken": !cfg.tmdb_token.is_empty(),
+        "hasTmdbToken": crate::config::tmdb_token(&cfg).is_some(),
         "hasLibraries": has_libraries,
         "scan": *scan::CURRENT.lock(),
         "recentScans": recent,

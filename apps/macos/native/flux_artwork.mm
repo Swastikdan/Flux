@@ -18,7 +18,9 @@ extern "C" uint8_t *flux_artwork_thumbnail(const uint8_t *bytes, size_t length,
     NSDictionary *properties = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, nullptr));
     auto w = [properties[(__bridge NSString *)kCGImagePropertyPixelWidth] unsignedIntValue];
     auto h = [properties[(__bridge NSString *)kCGImagePropertyPixelHeight] unsignedIntValue];
-    if (!w || !h || w > 8192 || h > 8192 || uint64_t(w) * h > 32 * 1024 * 1024) {
+    // Wide title logos run past 8K on one side (TMDB serves some at 9148x2250),
+    // so cap the side loosely and bound memory by the pixel count instead.
+    if (!w || !h || w > 16384 || h > 16384 || uint64_t(w) * h > 32 * 1024 * 1024) {
       CFRelease(source);
       return nullptr;
     }
