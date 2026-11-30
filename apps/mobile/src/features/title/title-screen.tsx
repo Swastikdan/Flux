@@ -51,6 +51,7 @@ import {
   SeasonPickerSkeleton,
   TitleDetailSkeleton,
 } from "@/shared/ui/skeleton";
+import { useLoadingPhase } from "@/shared/hooks/use-deferred-loading";
 import { TitleBrowser } from "@/features/catalog/components/title-browser";
 import { TopFade } from "@/features/catalog/components/top-fade";
 import { playbackAction } from "@/features/catalog/lib/playback-action";
@@ -103,6 +104,7 @@ import { TitleMenuAction } from "./components/title-menu-action";
 import { TitleTabs } from "./components/title-tabs";
 import { defaultSeasonNumber, playbackSeasonNumber, seasonComplete } from "./lib/default-season";
 import { useMediaTitle, type MediaTitleInput } from "./lib/use-media-title";
+import { usePageInset } from "@/shared/hooks/use-app-layout";
 
 const CONTENT_ENTER = FadeIn.duration(motion.duration.fast)
   .easing(easings.out)
@@ -157,6 +159,7 @@ export function TitleScreen({
   const movy = useMovy();
   const remoteNavigation = useRemoteNavigation();
   const insets = useSafeAreaInsets();
+  const { inset: pageInset } = usePageInset();
   const onlineEnabled =
     !offlineOnly &&
     preferences.mode !== "local" &&
@@ -792,6 +795,23 @@ export function TitleScreen({
       episodeNumber,
     );
   }
+  // The download button only shows an icon; say why a download of this title
+  // stopped (Wi-Fi only, a source error) instead of looking silently cancelled.
+  const stoppedDownload =
+    remoteMediaType && tmdbId != null
+      ? movy.downloads
+          .filter(
+            (record) =>
+              record.mediaType === remoteMediaType &&
+              record.tmdbId === tmdbId &&
+              (record.status === "paused" || record.status === "failed") &&
+              !!record.error,
+          )
+          .sort((a, b) => b.createdAt - a.createdAt)[0]
+      : undefined;
+  const stoppedDownloadMessage = stoppedDownload
+    ? `${stoppedDownload.status === "paused" ? "Download paused" : "Download failed"} · ${stoppedDownload.display}: ${stoppedDownload.error}`
+    : "";
   function downloadStateFor(
     seasonNumber: number | null,
     episodeNumber: number | null,
@@ -1102,6 +1122,7 @@ export function TitleScreen({
     // The effect intentionally runs once per title; values are read at open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPlay, item]);
+  const titlePhase = useLoadingPhase(media.loading && !detail);
   const toggleSaved = () => {
     if (!remoteDetail || media.isOffline || savedBusy) return;
     setSavedBusy(true);
@@ -1136,8 +1157,19 @@ export function TitleScreen({
 
   // Local detail renders at once; the cast and season sections show their own
   // placeholders while the online detail catches up.
-  if (media.loading && !detail) {
+  if (titlePhase !== "done" && !detail) {
     const preview = media.preview;
+    // A young load paints only real content (the tapped card's artwork) on
+    // the canvas; the skeleton waits until the load is slow enough to need
+    // it, so cached titles never flash placeholder blocks.
+    if (titlePhase === "pending") {
+      return (
+        <View className="flex-1 bg-background">
+          {preview ? <TitleHero item={preview} logo={preview.logo} /> : null}
+          <TitleBackButton onPress={back} />
+        </View>
+      );
+    }
     return (
       <View className="flex-1 bg-background">
         <TopFade />
@@ -1498,8 +1530,9 @@ export function TitleScreen({
       >
         <TitleHero item={item} logo={detail.logo ?? item.logo} />
 
-        <View className="gap-[18px] px-5 pt-5">
+        <View className="gap-[18px] px-5 pt-5" style={{ paddingHorizontal: pageInset }}>
           {!!actionError && <Notice message={actionError} />}
+          {!!stoppedDownloadMessage && <Notice message={stoppedDownloadMessage} />}
           {!!serverDownloads.error && <Notice message={serverDownloads.error} />}
           {playbackBlocked && <Notice message={playbackBlockedMessage} />}
 
@@ -1782,7 +1815,7 @@ export function TitleScreen({
       {selectingEpisodes ? (
         <View
           className="absolute bottom-0 left-0 right-0 gap-3 border-t border-t-border bg-background px-5 pt-3"
-          style={{ paddingBottom: Math.max(insets.bottom, 14) }}
+          style={{ paddingBottom: Math.max(insets.bottom, 14), paddingHorizontal: pageInset }}
         >
           <View className="flex-row items-center justify-between gap-2">
             <Tappable
@@ -1860,7 +1893,7 @@ export function TitleScreen({
       ) : playbackBlocked ? (
         <View
           className="absolute bottom-0 left-0 right-0 border-t border-t-border bg-background px-5 pt-4"
-          style={{ paddingBottom: Math.max(insets.bottom, 14) }}
+          style={{ paddingBottom: Math.max(insets.bottom, 14), paddingHorizontal: pageInset }}
         >
           <View className="flex-row items-center gap-3 rounded-2xl bg-surface px-4 py-3">
             <EyeOff size={20} color={colors.muted} />
@@ -1872,7 +1905,7 @@ export function TitleScreen({
       ) : onlineBlocked && hybridDisabled ? (
         <View
           className="absolute bottom-0 left-0 right-0 flex-row items-center gap-3 border-t border-t-border bg-background px-5 pt-3"
-          style={{ paddingBottom: Math.max(insets.bottom, 14) }}
+          style={{ paddingBottom: Math.max(insets.bottom, 14), paddingHorizontal: pageInset }}
         >
           <View
             className="flex-1 flex-row items-center gap-3 rounded-full bg-surface px-4"

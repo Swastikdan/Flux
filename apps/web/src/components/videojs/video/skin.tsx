@@ -38,6 +38,9 @@ export interface VideoSkinProps extends Omit<NonNullable<ComponentProps<typeof C
   versions?: NonNullable<ComponentProps<typeof NeutralVideoControls>>['versions'];
   selectedFileId?: number;
   onSelectVersion?: (fileId: number) => void;
+  qualities?: NonNullable<ComponentProps<typeof NeutralVideoControls>>['qualities'];
+  selectedQuality?: string;
+  onSelectQuality?: (quality: string) => void;
 }
 
 export function VideoSkin({
@@ -64,6 +67,9 @@ export function VideoSkin({
   versions,
   selectedFileId,
   onSelectVersion,
+  qualities,
+  selectedQuality,
+  onSelectQuality,
   ...props
 }: VideoSkinProps = {}) {
   return (
@@ -98,6 +104,9 @@ export function VideoSkin({
         versions={versions}
         selectedFileId={selectedFileId}
         onSelectVersion={onSelectVersion}
+        qualities={qualities}
+        selectedQuality={selectedQuality}
+        onSelectQuality={onSelectQuality}
       />
 
       <VideoHotkeys />

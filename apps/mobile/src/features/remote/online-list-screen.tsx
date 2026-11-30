@@ -1,7 +1,8 @@
 /// "See all" for an online Home shelf: an endless, virtualized poster grid.
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, FlatList, View } from "react-native";
+import { gridColumns, useAppLayout } from "@/shared/hooks/use-app-layout";
 import { useClient } from "@/core/client/client-provider";
 import { familyMaxAge } from "@/core/content/audience";
 import { useHiddenTitles } from "@/core/content/hidden-titles";
@@ -11,7 +12,8 @@ import { Notice } from "@/shared/ui/notice";
 import { PageState } from "@/shared/ui/page-state";
 import { Reveal } from "@/shared/ui/reveal";
 import { Screen } from "@/shared/ui/screen";
-import { LibraryGridSkeleton } from "@/shared/ui/skeleton";
+import { PosterGridSkeleton, PendingCanvas } from "@/shared/ui/skeleton";
+import { useLoadingPhase } from "@/shared/hooks/use-deferred-loading";
 import { prefetchTitleCards, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 import { prefetchImages } from "./lib/prefetch";
 import { remoteWatch } from "./lib/remote-progress";
@@ -24,7 +26,6 @@ import {
 import { useRemoteNavigation } from "./lib/use-remote-navigation";
 import { remotePublicId, toItemCard } from "./lib/view";
 
-const COLUMNS = 3;
 const GAP = 10;
 const PADDING = 20;
 
@@ -43,7 +44,7 @@ export function OnlineListScreen() {
 }
 
 function OnlineList({ listKey: key, reload }: { listKey: string; reload: () => void }) {
-  const { width } = useWindowDimensions();
+  const { width } = useAppLayout();
   const colors = useColors();
   const { api, preferences } = useClient();
   const titleIntent = useTitleIntent();
@@ -115,14 +116,31 @@ function OnlineList({ listKey: key, reload }: { listKey: string; reload: () => v
         })),
     [isHidden, titles],
   );
-  const cardWidth = Math.floor((width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
+  // Three columns on a phone; tablets fit as many posters as the width allows.
+  const { columns, cardWidth } = gridColumns(width, {
+    gutter: PADDING,
+    gap: GAP,
+    minCard: 140,
+    minColumns: 3,
+  });
   const first = loading && items.length === 0;
+  const loadPhase = useLoadingPhase(first);
 
   return (
     <Screen title={title}>
-      <Reveal phase={first ? "loading" : error && !items.length ? "state" : "ready"}>
-        {first ? (
-          <LibraryGridSkeleton />
+      <Reveal phase={loadPhase !== "done" ? loadPhase : error && !items.length ? "state" : "ready"}>
+        {loadPhase === "pending" ? (
+          <PendingCanvas />
+        ) : loadPhase === "loading" ? (
+          <PosterGridSkeleton
+            columns={columns}
+            cardWidth={cardWidth}
+            columnGap={GAP}
+            rowGap={14}
+            rows={4}
+            className="flex-1"
+            style={{ padding: PADDING }}
+          />
         ) : error && !items.length ? (
           <PageState
             title="Couldn’t load this list"
@@ -133,7 +151,8 @@ function OnlineList({ listKey: key, reload }: { listKey: string; reload: () => v
           <FlatList
             data={items}
             keyExtractor={(entry) => entry.card.publicId}
-            numColumns={COLUMNS}
+            key={columns}
+            numColumns={columns}
             contentContainerStyle={{ padding: PADDING, gap: 14 }}
             columnWrapperStyle={{ gap: GAP }}
             // Only a few screens of posters stay mounted, so memory stays flat

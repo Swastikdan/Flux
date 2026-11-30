@@ -25,7 +25,6 @@ import app.flux.tv.model.Card
 import app.flux.tv.model.Catalog
 import app.flux.tv.model.Kind
 import app.flux.tv.ui.ErrorView
-import app.flux.tv.ui.Loading
 import app.flux.tv.ui.PillButton
 
 @Composable
@@ -66,7 +65,7 @@ fun LibraryScreen(catalog: Catalog, nav: Nav) {
         Box(Modifier.weight(1f)) {
             when {
                 error != null -> ErrorView(error!!, { error = null; end = false; attempt++ })
-                items.isEmpty() && loading -> Loading()
+                items.isEmpty() && loading -> PosterGridSkeleton()
                 else -> PosterGrid(
                     items = items,
                     state = gridState,

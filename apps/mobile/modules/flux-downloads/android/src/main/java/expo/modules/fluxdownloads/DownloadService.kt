@@ -202,6 +202,8 @@ class DownloadService : Service() {
     paused = false
     cancelled = false
     expectedIsExact = false
+    offWifiSince = 0L
+    lastWifiCheckAt = 0L
     if (job.wifiOnly && !onWifi()) {
       paused = true
       startForegroundCompat(job, currentBytes, expectedBytes, true)
@@ -369,9 +371,7 @@ class DownloadService : Service() {
                 val buffer = ByteArray(256 * 1024)
                 while (true) {
                   if (paused || cancelled || id != runId) return
-                  if (job.wifiOnly && !onWifi()) {
-                    throw IOException("Wi-Fi disconnected. Connect and retry the download.")
-                  }
+                  if (job.wifiOnly) ensureStillOnWifi()
                   val read = input.read(buffer)
                   if (read < 0) break
                   output.write(buffer, 0, read)
@@ -455,9 +455,7 @@ class DownloadService : Service() {
                       val buffer = ByteArray(256 * 1024)
                       while (true) {
                         if (paused || cancelled || fallback.get() || id != runId) return@execute
-                        if (job.wifiOnly && !onWifi()) {
-                          throw IOException("Wi-Fi disconnected. Connect and retry the download.")
-                        }
+                        if (job.wifiOnly) ensureStillOnWifi()
                         val read = input.read(buffer)
                         if (read < 0) break
                         output.write(buffer, 0, read)
@@ -714,12 +712,54 @@ class DownloadService : Service() {
     return File(path)
   }
 
+  /**
+   * "Wi-Fi only" means "not on mobile data". A VPN hides the Wi-Fi transport
+   * on some devices, so accept any unmetered network and a VPN whose
+   * underlying connection is Wi-Fi or Ethernet.
+   */
   private fun onWifi(): Boolean {
     val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     val network = manager.activeNetwork ?: return false
     val capabilities = manager.getNetworkCapabilities(network) ?: return false
-    return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-      capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+      capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+      capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    ) {
+      return true
+    }
+    if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false
+    @Suppress("DEPRECATION")
+    return manager.allNetworks.any { candidate ->
+      val caps = manager.getNetworkCapabilities(candidate) ?: return@any false
+      !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+          caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+    }
+  }
+
+  @Volatile private var offWifiSince = 0L
+  @Volatile private var lastWifiCheckAt = 0L
+
+  /**
+   * Checked while bytes stream in. A single read of the network state can
+   * briefly report no network (roaming between access points, VPN
+   * reconnects), which used to pause a download a second after it started.
+   * Only stop once Wi-Fi has been gone for several seconds.
+   */
+  private fun ensureStillOnWifi() {
+    val now = System.currentTimeMillis()
+    if (now - lastWifiCheckAt < 1_000L) return
+    lastWifiCheckAt = now
+    if (onWifi()) {
+      offWifiSince = 0L
+      return
+    }
+    if (offWifiSince == 0L) offWifiSince = now
+    if (now - offWifiSince >= WIFI_GRACE_MS) {
+      offWifiSince = 0L
+      throw IOException("Wi-Fi disconnected. Connect and retry the download.")
+    }
   }
 
   private fun acquireLocks(job: Job) {
@@ -894,6 +934,7 @@ class DownloadService : Service() {
     const val ACTION_CANCEL = "expo.modules.fluxdownloads.CANCEL"
     const val EXTRA_JOB = "job"
     const val EXTRA_ID = "id"
+    private const val WIFI_GRACE_MS = 8_000L
   }
 }
 

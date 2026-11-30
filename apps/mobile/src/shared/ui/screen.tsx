@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useContext } from "react";
 import Animated, { Easing, FadeInDown, ReduceMotion } from "react-native-reanimated";
 import type { Edge } from "react-native-safe-area-context";
 import { cn } from "@/shared/lib/cn";
+import { NavRailInsetContext } from "@/shared/hooks/use-app-layout";
 import { motion } from "@/shared/theme";
 import { PageHeader } from "./page-header";
 import { SafeAreaView } from "./safe-area-view";
@@ -20,6 +21,16 @@ const CONTENT_ENTER = FadeInDown.duration(motion.duration.enter)
 const PUSHED_EDGES: readonly Edge[] = ["top", "left", "right", "bottom"];
 /** Tab roots leave the bottom edge to the tab bar. */
 export const TAB_EDGES: readonly Edge[] = ["top", "left", "right"];
+/**
+ * On tablets the tab navigation is a rail on the leading edge, so tab roots
+ * leave the left edge to the rail and own the bottom instead.
+ */
+const RAIL_TAB_EDGES: readonly Edge[] = ["top", "right", "bottom"];
+
+/** The safe-area edges a tab root owns under the current navigation chrome. */
+export function useTabEdges(): readonly Edge[] {
+  return useContext(NavRailInsetContext) > 0 ? RAIL_TAB_EDGES : TAB_EDGES;
+}
 
 /**
  * The frame every full page shares: themed background, safe area, the
@@ -48,8 +59,9 @@ export function Screen({
   animated?: boolean;
   className?: string;
 }>) {
+  const tabEdges = useTabEdges();
   return (
-    <SafeAreaView edges={edges} className={cn("flex-1 bg-background", className)}>
+    <SafeAreaView edges={edges === TAB_EDGES ? tabEdges : edges} className={cn("flex-1 bg-background", className)}>
       {header ??
         (title !== undefined && (
           <PageHeader

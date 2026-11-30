@@ -320,7 +320,7 @@ function ConnectionSplash() {
             alt=""
             className="h-[43px] w-10 drop-shadow-[0_6px_18px_rgba(4,133,247,0.35)]"
           />
-          <span className="text-[30px] font-bold tracking-[-0.02em] text-foreground">
+          <span className="text-[30px] font-black tracking-[-0.02em] text-foreground">
             Flux
           </span>
         </div>

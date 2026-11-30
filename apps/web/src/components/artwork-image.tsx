@@ -1,21 +1,15 @@
-/// Progressive artwork for the web/desktop UI.
+/// Artwork for the web/desktop UI.
 ///
 /// The server stores TMDB's original image, but decoding a 4K backdrop for
 /// every poster card would waste memory. This component hands the browser a
 /// responsive `srcset` (so it downloads and decodes only the pixels the layout
-/// needs, up to the true original) and paints a small placeholder first, then
-/// cross-fades to the full image when it is ready. A placeholder is also all
-/// that shows while the server is still downloading the original.
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactEventHandler,
-} from "react";
+/// needs, up to the true original). While the image loads, a shimmer fills the
+/// positioned parent; the picture is revealed only once it has fully
+/// downloaded and decoded, so it never paints in progressively.
+import { useMemo, type CSSProperties, type ReactEventHandler } from "react";
 import { artworkUrl } from "@/lib/artwork-url";
 import { cx } from "@/lib/cx";
+import { useImageReady } from "@/lib/use-image-ready";
 
 export type ArtworkKind = "poster" | "backdrop" | "thumb" | "logo";
 
@@ -35,14 +29,6 @@ const ORIGINAL_DESCRIPTOR: Record<ArtworkKind, number> = {
   logo: 2400,
 };
 
-/** A cheap placeholder, sized to reuse the derivatives the server already makes. */
-const PLACEHOLDER_WIDTH: Record<ArtworkKind, number> = {
-  poster: 500,
-  backdrop: 1600,
-  thumb: 300,
-  logo: 500,
-};
-
 const DEFAULT_SIZES: Record<ArtworkKind, string> = {
   poster: "200px",
   backdrop: "100vw",
@@ -50,11 +36,10 @@ const DEFAULT_SIZES: Record<ArtworkKind, string> = {
   logo: "320px",
 };
 
-function resizeUrl(url: URL, width: number | "original", preview = false): string {
+function resizeUrl(url: URL, width: number | "original"): string {
   const next = new URL(url);
   next.searchParams.set("w", String(width));
-  if (preview) next.searchParams.set("preview", "1");
-  else next.searchParams.delete("preview");
+  next.searchParams.delete("preview");
   return next.toString();
 }
 
@@ -64,8 +49,8 @@ export interface ArtworkImageProps {
   kind: ArtworkKind;
   alt?: string;
   className?: string;
-  /** Extra classes for the blurred placeholder layer. */
-  placeholderClassName?: string;
+  /** Show the loading shimmer. Defaults to on for everything but logos. */
+  shimmer?: boolean;
   sizes?: string;
   loading?: "eager" | "lazy";
   fetchPriority?: "high" | "low" | "auto";
@@ -79,7 +64,7 @@ export function ArtworkImage({
   kind,
   alt = "",
   className,
-  placeholderClassName,
+  shimmer,
   sizes,
   loading = "lazy",
   fetchPriority,
@@ -88,16 +73,13 @@ export function ArtworkImage({
   onError,
 }: ArtworkImageProps) {
   const fallback = artworkUrl(src);
-  const imageRef = useRef<HTMLImageElement>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [showPlaceholder, setShowPlaceholder] = useState(false);
-  const [placeholderFailed, setPlaceholderFailed] = useState(false);
+  const showShimmer = shimmer ?? kind !== "logo";
 
   const source = useMemo(() => {
     if (!fallback || typeof window === "undefined") return null;
     try {
       const url = new URL(fallback, window.location.origin);
-      // Only Flux's own artwork route supports sizes and placeholders.
+      // Only Flux's own artwork route supports sizes.
       if (!url.pathname.includes("/api/images/")) return null;
       const widths = WIDTHS[kind];
       const candidates = widths.map((width) => `${resizeUrl(url, width)} ${width}w`);
@@ -107,89 +89,36 @@ export function ArtworkImage({
         // that ignore it, and still gives them a high-resolution image.
         src: resizeUrl(url, widths[widths.length - 1]!),
         srcSet: candidates.join(", "),
-        placeholder: resizeUrl(url, PLACEHOLDER_WIDTH[kind], true),
       };
     } catch {
       return null;
     }
   }, [fallback, kind]);
 
-  useEffect(() => {
-    setLoaded(false);
-    setShowPlaceholder(false);
-    setPlaceholderFailed(false);
-  }, [source?.src]);
-
-  // Only spend a request on the placeholder if the full image is not already
-  // ready. Cached images therefore skip the extra fetch entirely.
-  useEffect(() => {
-    if (loaded || !source) {
-      setShowPlaceholder(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setShowPlaceholder(true), 90);
-    return () => window.clearTimeout(timer);
-  }, [loaded, source?.src]);
-
-  // A cached image can already be complete before React attaches onLoad.
-  useEffect(() => {
-    if (imageRef.current?.complete) setLoaded(true);
-  }, [source?.src]);
+  const image = useImageReady(source?.src ?? fallback);
 
   if (!fallback) return null;
 
-  if (!source) {
-    return (
-      <img
-        src={fallback}
-        alt={alt}
-        loading={loading}
-        fetchPriority={fetchPriority}
-        decoding={decoding}
-        style={style}
-        className={className}
-        onError={onError}
-      />
-    );
-  }
-
   return (
     <>
-      {showPlaceholder && !placeholderFailed && (
-        <img
-          src={source.placeholder}
-          alt=""
-          aria-hidden
-          loading={loading}
-          fetchPriority={fetchPriority}
-          decoding="async"
-          className={cx(
-            "pointer-events-none absolute inset-0 h-full w-full object-cover",
-            className,
-            placeholderClassName,
-            "scale-105 blur-xl transition-opacity duration-300",
-            loaded ? "opacity-0" : "opacity-100",
-          )}
-          onError={() => setPlaceholderFailed(true)}
-        />
-      )}
+      {showShimmer && !image.ready && !image.failed && <span aria-hidden className="image-shimmer" />}
       <img
-        ref={imageRef}
-        src={source.src}
-        srcSet={source.srcSet}
-        sizes={sizes ?? DEFAULT_SIZES[kind]}
+        ref={image.ref}
+        src={source?.src ?? fallback}
+        srcSet={source?.srcSet}
+        sizes={source ? (sizes ?? DEFAULT_SIZES[kind]) : undefined}
         alt={alt}
         loading={loading}
         fetchPriority={fetchPriority}
         decoding={decoding}
         style={style}
-        className={cx(
-          className,
-          "transition-opacity duration-300",
-          loaded ? "opacity-100" : "opacity-0",
-        )}
-        onLoad={() => setLoaded(true)}
-        onError={onError}
+        className={cx(className, "image-fade")}
+        data-ready={image.ready || undefined}
+        onLoad={image.onLoad}
+        onError={(event) => {
+          image.onError();
+          onError?.(event);
+        }}
       />
     </>
   );

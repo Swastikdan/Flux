@@ -35,12 +35,17 @@ pub fn open() -> anyhow::Result<()> {
         "PRAGMA journal_mode = WAL;
          PRAGMA foreign_keys = ON;
          PRAGMA synchronous = NORMAL;
-         PRAGMA cache_size = -65536;
+         PRAGMA cache_size = -16384;
          PRAGMA mmap_size = 268435456;
          PRAGMA temp_store = MEMORY;
          PRAGMA busy_timeout = 5000;",
     )?;
+    // 16 MiB of private page cache: reads beyond it come from the shared,
+    // reclaimable mmap/OS cache, so a large library no longer pins 64 MiB of
+    // heap.
     conn.set_prepared_statement_cache_capacity(512);
+    // Long-lived connection: let SQLite refresh planner stats when useful.
+    let _ = conn.execute_batch("PRAGMA optimize = 0x10002;");
     DB.set(Mutex::new(conn)).map_err(|_| anyhow::anyhow!("database already open"))?;
     Ok(())
 }

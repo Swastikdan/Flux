@@ -78,6 +78,10 @@ interface SourceChoice {
   uri?: string;
   autoplay?: boolean;
   revision: number;
+  /** Flux Server quality tier (`"720"`) while `uri` is a live scaled stream. */
+  quality?: string;
+  /** Source seconds where `uri` starts; live streams restart at each seek. */
+  offset?: number;
 }
 
 function EndPill({
@@ -162,11 +166,25 @@ export function PlaybackScreen({
   const reduceMotion = useReducedMotion();
   const [subtitleSearch, setSubtitleSearch] = useState(false);
   const [manifest, setManifest] = useState(initial);
-  const [choice, setChoice] = useState<SourceChoice>({
-    path: initial.path,
-    audio: initial.selectedAudioIndex || 0,
-    start: 0,
-    revision: 0,
+  const [choice, setChoice] = useState<SourceChoice>(() => {
+    const base: SourceChoice = {
+      path: initial.path,
+      audio: initial.selectedAudioIndex || 0,
+      start: 0,
+      revision: 0,
+    };
+    // Lower qualities exist only for Flux Server titles; device files and
+    // external sources always play the original.
+    const preferred = preferences.serverQuality;
+    if (
+      externalSource ||
+      !isServerId(initial.fileId) ||
+      preferred === "original" ||
+      !initial.qualities?.some((option) => option.id === preferred)
+    )
+      return base;
+    const uri = api.qualityStream(initial.fileId, preferred, 0, base.audio);
+    return uri ? { ...base, uri, quality: preferred, offset: 0 } : base;
   });
   const initialResume =
     initial.watch && !initial.watch.played && initial.watch.position > 15
@@ -182,12 +200,17 @@ export function PlaybackScreen({
   const [status, setStatus] = useState("loading");
   const [hasLoaded, setHasLoaded] = useState(false);
   const [bufferedPosition, setBufferedPosition] = useState(0);
+  const bufferedPositionRef = useRef(0);
+  useLayoutEffect(() => { bufferedPositionRef.current = bufferedPosition; }, [bufferedPosition]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [optimizing, setOptimizing] = useState(false);
   const remux = useRef<{ id: string; originalPosition: number; target?: number; resume?: boolean } | null>(null);
   const originalUri = externalSource ?? (manifest.path === "unsupported" ? "" : api.stream(manifest.fileId));
   const originalHeaders = externalSource ? undefined : api.streamHeaders(manifest.fileId);
+  const serverQualities =
+    !externalSource && isServerId(manifest.fileId) ? manifest.qualities ?? [] : [];
+  const liveRestart = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(""), 4000);
@@ -563,7 +586,7 @@ export function PlaybackScreen({
         if (!mounted.current || casting.current) return;
         let actual = 0;
         try {
-          actual = player.currentTime;
+          actual = offset.current + player.currentTime;
         } catch {
           return;
         }
@@ -591,7 +614,7 @@ export function PlaybackScreen({
             /* Fall through to the retry below. */
           }
           pendingSeek.current = { target, until: Date.now() + 4000 };
-          updateNativePlayer(player, "currentTime", target);
+          updateNativePlayer(player, "currentTime", Math.max(0, target - offset.current));
           check(1);
           return;
         }
@@ -608,6 +631,51 @@ export function PlaybackScreen({
     };
     check(attempt);
   });
+  /** The same source, restarted at `start` when it is a live quality stream. */
+  const sourceAt = (old: SourceChoice, start: number, resume?: boolean): SourceChoice => {
+    const next = { ...old, start, revision: old.revision + 1, autoplay: resume ?? old.autoplay };
+    if (!old.quality) return next;
+    const uri = api.qualityStream(manifest.fileId, old.quality, start, old.audio);
+    return uri ? { ...next, uri, offset: start } : { ...next, uri: undefined, quality: undefined, offset: undefined };
+  };
+  // Map the native audio selection to the server's track index, so a scaled
+  // stream keeps the language the viewer is listening to.
+  const serverAudioIndex = () => {
+    const language = player.audioTrack?.language?.toLowerCase().split(/[-_]/, 1)[0];
+    const tracks = manifest.audioTracks ?? [];
+    const index = language
+      ? tracks.findIndex((track) => track.language?.toLowerCase().split(/[-_]/, 1)[0] === language)
+      : -1;
+    return index >= 0 ? index : manifest.selectedAudioIndex || 0;
+  };
+  const chooseQuality = useEventCallback((quality: string) => {
+    const current = choice.quality ?? "original";
+    if (quality === current) return;
+    updatePreferences({ serverQuality: quality });
+    const start = currentPosition.current;
+    const resume = player.playing;
+    if (liveRestart.current) {
+      clearTimeout(liveRestart.current);
+      liveRestart.current = null;
+    }
+    if (quality === "original") {
+      setChoice((old) => ({ ...old, uri: undefined, quality: undefined, offset: undefined, start, autoplay: resume, revision: old.revision + 1 }));
+      return;
+    }
+    const audio = serverAudioIndex();
+    const uri = api.qualityStream(manifest.fileId, quality, start, audio);
+    if (!uri) return;
+    setChoice((old) => ({ ...old, uri, quality, offset: start, audio, start, autoplay: resume, revision: old.revision + 1 }));
+    const label = serverQualities.find((option) => option.id === quality)?.label ?? `${quality}p`;
+    setMessage(`Streaming at ${label}. Flux Server converts it while you watch.`);
+  });
+  const restoreFullQuality = useEventCallback(() => {
+    if (!choice.quality) return false;
+    const start = currentPosition.current;
+    setChoice((old) => ({ ...old, uri: undefined, quality: undefined, offset: undefined, start, revision: old.revision + 1 }));
+    setMessage("The server couldn’t convert this quality right now. Playing the original.");
+    return true;
+  });
   const seek = useEventCallback((seconds: number) => {
     const target = Math.max(
       0,
@@ -621,6 +689,27 @@ export function PlaybackScreen({
     reveal();
     if (casting.current) {
       cast.command("seek", target);
+      return;
+    }
+    if (choice.quality && choice.uri) {
+      // A live conversion cannot seek outside what it has already sent:
+      // jump inside the buffer, otherwise restart the stream at the target.
+      const relative = target - offset.current;
+      if (initialized.current && relative >= 0 && target <= bufferedPositionRef.current) {
+        updateNativePlayer(player, "currentTime", relative);
+        currentPosition.current = target;
+        setPosition(target);
+        return;
+      }
+      currentPosition.current = target;
+      setPosition(target);
+      pendingSeek.current = { target, until: Date.now() + 15000 };
+      if (liveRestart.current) clearTimeout(liveRestart.current);
+      const resume = player.playing || autoplay.current;
+      liveRestart.current = setTimeout(() => {
+        liveRestart.current = null;
+        setChoice((old) => sourceAt(old, target, resume));
+      }, 350);
       return;
     }
     if (remux.current && !choice.uri) {
@@ -638,6 +727,12 @@ export function PlaybackScreen({
     awaitingResume.current = false;
     setResume(false);
     reveal();
+    if (choice.quality && choice.uri && start > 0) {
+      // A live quality stream restarts at the resume point instead of seeking.
+      autoplay.current = true;
+      seek(start);
+      return;
+    }
     if (!initialized.current) {
       chosenStart.current = start;
       autoplay.current = true;
@@ -672,6 +767,7 @@ export function PlaybackScreen({
     () => () => {
       if (seekNoticeTimer.current) clearTimeout(seekNoticeTimer.current);
       if (seekWatchdog.current) clearTimeout(seekWatchdog.current);
+      if (liveRestart.current) clearTimeout(liveRestart.current);
     },
     [],
   );
@@ -692,7 +788,7 @@ export function PlaybackScreen({
       player.addListener("timeUpdate", (e) => {
         if (!initialized.current || casting.current) return;
         const value = offset.current + e.currentTime;
-        setBufferedPosition(Math.max(0, e.bufferedPosition));
+        setBufferedPosition(Math.max(0, offset.current + e.bufferedPosition));
         if (scrubRef.current != null) return;
         const pending = pendingSeek.current;
         if (pending && Date.now() < pending.until && !seekLanded(pending.target, value)) return;
@@ -729,6 +825,7 @@ export function PlaybackScreen({
         }
         if (e.status === "error") {
           if (restoreOriginal()) return;
+          if (restoreFullQuality()) return;
           setError(
             "This device could not play the original file. Its video, audio or container format may be unsupported.",
           );
@@ -785,7 +882,7 @@ export function PlaybackScreen({
       save(false, true);
       subs.forEach((s) => s.remove());
     };
-  }, [player, save, lastInteraction, loadAudioTracks, loadSubtitleTracks, setVisible, touchControls, endBoost, finishSleepTimer, casting, restoreOriginal, verifySeek, prepareOptimizedCopy, originalUri, originalHeaders]);
+  }, [player, save, lastInteraction, loadAudioTracks, loadSubtitleTracks, setVisible, touchControls, endBoost, finishSleepTimer, casting, restoreOriginal, restoreFullQuality, verifySeek, prepareOptimizedCopy, originalUri, originalHeaders]);
   const [previousChoice, setPreviousChoice] = useState(choice);
   if (previousChoice !== choice) {
     setPreviousChoice(choice);
@@ -812,7 +909,7 @@ export function PlaybackScreen({
     } catch {
       /* The player is being recreated. */
     }
-    offset.current = 0;
+    offset.current = choice.uri && choice.quality ? choice.offset ?? 0 : 0;
     chosenStart.current = choice.start;
     autoplay.current = choice.autoplay ?? true;
     const uri = choice.uri ?? originalUri;
@@ -1438,11 +1535,7 @@ export function PlaybackScreen({
               <Notice
                 message={error || manifest.reason}
                 retry={() =>
-                  setChoice((old) => ({
-                    ...old,
-                    start: currentPosition.current,
-                    revision: old.revision + 1,
-                  }))
+                  setChoice((old) => sourceAt(old, currentPosition.current))
                 }
               />
             </View>
@@ -1616,6 +1709,15 @@ export function PlaybackScreen({
         insets={insets}
         manifest={manifest}
         next={next}
+        quality={
+          serverQualities.length > 1
+            ? {
+                options: serverQualities,
+                selected: choice.quality ?? "original",
+                choose: chooseQuality,
+              }
+            : undefined
+        }
         picture={{
           fitMode,
           applyFit,

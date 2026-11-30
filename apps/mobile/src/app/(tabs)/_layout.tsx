@@ -5,6 +5,11 @@ import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useClient } from "@/core/client/client-provider";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
+import {
+  NAV_RAIL_WIDTH,
+  NavRailInsetContext,
+  useAppLayout,
+} from "@/shared/hooks/use-app-layout";
 import { tabTransition } from "@/shared/navigation/transitions";
 import { triggerHaptic } from "@/shared/lib/haptics";
 import { useColors } from "@/shared/theme";
@@ -62,23 +67,10 @@ function MobileTabBar({
         const tab = tabs.find((entry) => entry.name === route.name);
         if (!tab) return null;
         const isFocused = state.index === index;
-        const onPress = () => {
-          // Tab switches are the most frequent deliberate input — a
-          // selection tick, not an impact, matches their lightness.
-          triggerHaptic("selection");
-          const event = navigation.emit({
-            type: "tabPress",
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!isFocused && !event.defaultPrevented) {
-            navigation.navigate(route.name);
-          }
-        };
         return (
           <Pressable
             key={route.key}
-            onPress={onPress}
+            onPress={() => pressTab(navigation, route, isFocused)}
             className="flex-1 min-h-[56px] items-center justify-center gap-1 active:opacity-70"
             accessibilityRole="tab"
             accessibilityState={{ selected: isFocused }}
@@ -112,10 +104,98 @@ function MobileTabBar({
     </View>
   );
 }
+/**
+ * Tablets swap the bottom bar for a navigation rail on the leading edge: it
+ * keeps the tabs within thumb reach in landscape and gives the content the
+ * full height of the screen.
+ */
+function TabletNavRail({
+  state,
+  navigation,
+  attention,
+}: Pick<TabBarProps, "state" | "navigation"> & {
+  attention: number;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      className="bg-background items-center gap-3"
+      style={{
+        width: NAV_RAIL_WIDTH + insets.left,
+        paddingLeft: insets.left,
+        paddingTop: insets.top + 24,
+        paddingBottom: Math.max(insets.bottom, 16),
+      }}
+    >
+      {state.routes.map((route, index) => {
+        const tab = tabs.find((entry) => entry.name === route.name);
+        if (!tab) return null;
+        const isFocused = state.index === index;
+        return (
+          <Pressable
+            key={route.key}
+            onPress={() => pressTab(navigation, route, isFocused)}
+            className="w-full min-h-[64px] items-center justify-center gap-1 active:opacity-70"
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isFocused }}
+            accessibilityLabel={tab.title}
+            testID={`tab-${tab.name === "index" ? "home" : tab.name}`}
+          >
+            <View
+              className={isFocused
+                ? "h-8 w-14 items-center justify-center rounded-full bg-surface-secondary"
+                : "h-8 w-14 items-center justify-center rounded-full"}
+              style={{ opacity: isFocused ? 1 : 0.6 }}
+            >
+              <TabIcon
+                icon={tab.icon}
+                focused={isFocused}
+                filled={isFocused && tab.name === "index"}
+              />
+              {tab.name === "settings" && attention > 0 && (
+                <View className="absolute right-3 top-0.5 h-[7px] w-[7px] rounded-full bg-warning" />
+              )}
+            </View>
+            <Text
+              numberOfLines={1}
+              className={isFocused
+                ? "font-archivo-medium text-[11px] text-foreground"
+                : "font-archivo-regular text-[11px] text-muted"}
+            >
+              {tab.title}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function pressTab(
+  navigation: TabBarProps["navigation"],
+  route: TabBarProps["state"]["routes"][number],
+  isFocused: boolean,
+) {
+  // Tab switches are the most frequent deliberate input — a
+  // selection tick, not an impact, matches their lightness.
+  triggerHaptic("selection");
+  const event = navigation.emit({
+    type: "tabPress",
+    target: route.key,
+    canPreventDefault: true,
+  });
+  if (!isFocused && !event.defaultPrevented) {
+    navigation.navigate(route.name);
+  }
+}
+
 export default function TabLayout() {
   const { runtime, preferences } = useClient();
   const reducedMotion = useReducedMotion();
   const canvas = useColors().canvas;
+  const { isTablet } = useAppLayout();
+  const insets = useSafeAreaInsets();
+  const railInset = isTablet ? NAV_RAIL_WIDTH + insets.left : 0;
   const [attention, setAttention] = useState(0);
   useEffect(() => {
     const update = () => setAttention(runtime.getAttentionCount());
@@ -123,20 +203,29 @@ export default function TabLayout() {
     return runtime.subscribe(update);
   }, [runtime]);
   if (!preferences.onboardingCompleted) return <OnboardingScreen />;
+  const tabAttention = preferences.mode === "online" ? 0 : attention;
   return (
+    <NavRailInsetContext.Provider value={railInset}>
     <Tabs
       // Android back follows the tab visit history, so Library → Settings →
       // back returns to Library instead of resetting to Home.
       backBehavior="history"
-      tabBar={(props) => (
+      tabBar={(props) => isTablet ? (
+        <TabletNavRail
+          state={props.state}
+          navigation={props.navigation}
+          attention={tabAttention}
+        />
+      ) : (
         <MobileTabBar
           state={props.state}
           navigation={props.navigation}
-          attention={preferences.mode === "online" ? 0 : attention}
+          attention={tabAttention}
         />
       )}
       screenOptions={{
         headerShown: false,
+        tabBarPosition: isTablet ? "left" : "bottom",
         ...tabTransition(reducedMotion),
         // Opaque scenes: a transparent one lets the outgoing tab show
         // through the incoming one for the whole fade.
@@ -154,5 +243,6 @@ export default function TabLayout() {
         />
       ))}
     </Tabs>
+    </NavRailInsetContext.Provider>
   );
 }

@@ -7,6 +7,7 @@ import {
 } from "@/features/movy/lib/quality";
 import {
   episodeRelativePath,
+  fileUriKey,
   movieRelativePath,
   safeName,
 } from "@/features/movy/lib/paths";
@@ -59,6 +60,12 @@ describe("Movy quality labels", () => {
 });
 
 describe("Movy library paths", () => {
+  test("matches a JS-built URI against Android's encoded listing", () => {
+    const js = "file:///data/user/0/app/files/Flux%20Downloads/Movies/A%20(2026)%20{tmdb-1}/A%20(2026)%20{tmdb-1}.mkv";
+    const android = "file:///data/user/0/app/files/Flux%20Downloads/Movies/A%20(2026)%20%7Btmdb-1%7D/A%20(2026)%20%7Btmdb-1%7D.mkv";
+    expect(fileUriKey(js)).toBe(fileUriKey(android));
+  });
+
   test("builds a self-identifying movie path", () => {
     expect(
       movieRelativePath(

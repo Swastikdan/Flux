@@ -8,12 +8,13 @@
 /// pointer or keyboard is on the carousel, and can be stopped.
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Bookmark, ChevronLeft, ChevronRight, Pause, Play, Star } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Info, Pause, Play, Star } from "lucide-react";
 import { artworkUrl } from "@/lib/artwork-url";
 import { cx } from "@/lib/cx";
 import { useItemFlags } from "@/lib/use-item-flags";
 import { ArtworkImage } from "./artwork-image";
 import type { ItemCard } from "@/client";
+import { LoadingImage } from "@/components/loading-image";
 
 const ADVANCE_MS = 7000;
 
@@ -105,7 +106,7 @@ function HeroSlide({ item }: { item: ItemCard }) {
               {item.genres.slice(0, 3).map((genre) => (
                 <span
                   key={genre}
-                  className="inline-flex h-7 items-center rounded-full border border-[var(--cinema-glass-line)] bg-[var(--cinema-glass)] px-3 text-[0.6875rem] font-semibold tracking-[0.01em] text-[rgba(247,248,248,0.88)] backdrop-blur-[12px]"
+                  className="inline-flex h-7 items-center rounded-full bg-white/12 px-3 text-[0.6875rem] font-semibold text-white/90 backdrop-blur-[12px]"
                 >
                   {genre}
                 </span>
@@ -115,14 +116,15 @@ function HeroSlide({ item }: { item: ItemCard }) {
           {logo ? (
             <>
               <h1 className="sr-only">{item.name}</h1>
-              <img
+              <LoadingImage
                 src={logo}
+                shimmer={false}
                 alt=""
                 className="mb-5 max-h-[4.5rem] max-w-[15rem] object-contain object-left drop-shadow-[0_4px_30px_rgba(0,0,0,0.55)] sm:max-h-[6.5rem] sm:max-w-[23rem] lg:max-h-[7.5rem] lg:max-w-[28rem]"
               />
             </>
           ) : (
-            <h1 className="mb-4 max-w-[16ch] font-sans text-[2.4rem] text-white [font-family:var(--font-display)] font-normal leading-[0.9] uppercase text-balance [text-shadow:0_3px_26px_rgba(0,0,0,0.42)] sm:text-5xl lg:text-[3.8rem] [letter-spacing:0.005em]">
+            <h1 className="display-title mb-4 max-w-[16ch] text-[2.5rem] text-white [text-shadow:0_3px_26px_rgba(0,0,0,0.42)] sm:text-5xl lg:text-[3.75rem]">
               {item.name}
             </h1>
           )}
@@ -151,7 +153,7 @@ function HeroSlide({ item }: { item: ItemCard }) {
               </>
             )}
             <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]" />
-            <span>{item.kind === "series" ? "Series" : "Film"}</span>
+            <span>{item.kind === "series" ? "TV Show" : "Movie"}</span>
           </div>
 
           <div className="pointer-events-auto mt-6 flex flex-wrap items-center gap-2.5">
@@ -166,7 +168,7 @@ function HeroSlide({ item }: { item: ItemCard }) {
               title={canPlay ? playLabel : "Details"}
               className="hero-primary"
             >
-              <Play size={15} fill="currentColor" aria-hidden />
+              <Play size={18} fill="currentColor" aria-hidden />
               {canPlay && minutesLeft != null ? (
                 <>
                   <span aria-hidden className="hero-progress">
@@ -188,9 +190,9 @@ function HeroSlide({ item }: { item: ItemCard }) {
               }}
               aria-label={`Details for ${item.name}`}
               title="Details"
-              className="hero-secondary"
+              className="hero-icon"
             >
-              Details
+              <Info size={20} aria-hidden />
             </button>
 
             <button
@@ -205,7 +207,7 @@ function HeroSlide({ item }: { item: ItemCard }) {
               data-selected={inWatchlist || undefined}
               className="hero-icon"
             >
-              <Bookmark size={16} fill={inWatchlist ? "currentColor" : "none"} />
+              <Bookmark size={18} fill={inWatchlist ? "currentColor" : "none"} />
             </button>
           </div>
         </div>
@@ -304,7 +306,7 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
             type="button"
             onClick={() => step(-1)}
             aria-label="Previous featured title"
-            className="absolute left-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/25 text-white/80 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-black/55 hover:text-white active:scale-95 sm:flex"
+            className="absolute left-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-white/22 hover:text-white active:scale-[0.94] sm:flex"
           >
             <ChevronLeft size={20} />
           </button>
@@ -312,7 +314,7 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
             type="button"
             onClick={() => step(1)}
             aria-label="Next featured title"
-            className="absolute right-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/25 text-white/80 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-black/55 hover:text-white active:scale-95 sm:flex"
+            className="absolute right-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-white/22 hover:text-white active:scale-[0.94] sm:flex"
           >
             <ChevronRight size={20} />
           </button>
@@ -324,7 +326,7 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
                 onClick={() => setUserPaused((value) => !value)}
                 aria-label={userPaused ? "Start featured carousel" : "Pause featured carousel"}
                 title={userPaused ? "Play" : "Pause"}
-                className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/30 text-white/75 backdrop-blur-md transition-[background-color,color,transform] duration-150 hover:bg-black/55 hover:text-white active:scale-95"
+                className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/12 text-white/80 backdrop-blur-md transition-[background-color,color,transform] duration-150 hover:bg-white/22 hover:text-white active:scale-[0.94]"
               >
                 {userPaused ? <Play size={11} fill="currentColor" aria-hidden /> : <Pause size={11} fill="currentColor" aria-hidden />}
               </button>

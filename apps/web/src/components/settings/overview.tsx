@@ -75,13 +75,9 @@ function ProfileBanner({ me, admin, posters }: { me?: MeResponse; admin: boolean
       <div aria-hidden className="flex h-52 gap-2.5 overflow-hidden opacity-40 sm:h-64">
         {posters.length > 0
           ? posters.map((item) => (
-              <ArtworkImage
-                key={item.publicId}
-                src={item.poster}
-                kind="poster"
-                sizes="160px"
-                className="h-full w-auto shrink-0 rounded-lg"
-              />
+              <span key={item.publicId} className="relative aspect-[2/3] h-full shrink-0 overflow-hidden rounded-lg">
+                <ArtworkImage src={item.poster} kind="poster" sizes="160px" className="h-full w-full object-cover" />
+              </span>
             ))
           : Array.from({ length: WALL_PLACEHOLDERS }, (_, index) => (
               <span
@@ -180,9 +176,16 @@ function LibrarySnapshot({
         }
       />
       {loading ? (
-        <div className="space-y-2 p-5">
+        // Same rows as SettingsItem: glyph tile, library name, item count.
+        <div aria-hidden>
           {[0, 1, 2].map((index) => (
-            <Skeleton key={index} className="h-10 rounded-lg" />
+            <div key={index} className="flex min-h-[4.25rem] items-center gap-4 px-5 py-3.5">
+              <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
+              <div className="min-w-0 flex-1">
+                <Skeleton className="h-3.5 w-36 rounded" />
+              </div>
+              <Skeleton className="h-3.5 w-10 rounded" />
+            </div>
           ))}
         </div>
       ) : libraries.length === 0 ? (

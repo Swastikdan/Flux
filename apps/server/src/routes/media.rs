@@ -19,7 +19,7 @@ use tokio_util::io::ReaderStream;
 
 use crate::db::{self, Row, RowExt};
 use crate::http::{Ctx, api_error, ok};
-use crate::{access, config, episodes, logger, media, optimize, playback, scan, sessions, skip_segments, trickplay};
+use crate::{access, config, episodes, logger, media, optimize, playback, quality, scan, sessions, skip_segments, trickplay};
 
 pub fn routes() -> Router {
     Router::new()
@@ -158,6 +158,7 @@ struct PlayQuery {
     caps: Option<String>,
     audio: Option<i64>,
     native: Option<String>,
+    quality: Option<String>,
 }
 
 async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) -> Response {
@@ -177,6 +178,8 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
         (p.to_string(), r)
     };
     let original_direct = path == "direct";
+    // A lower quality is always a live, scaled conversion of the original.
+    let tier = quality::parse(&row, q.quality.as_deref()).ok().flatten();
     let prepared_primary = if native { None } else { optimize::usable_path(&row) };
     let prepared = match selected {
         0 => prepared_primary.clone(),
@@ -190,6 +193,9 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
     if native {
         path = "direct".into();
         reason = "Playing the original file in the native player".into();
+    } else if let Some((height, _)) = tier {
+        path = "transcode".into();
+        reason = format!("Converting to {height}p while you watch");
     } else if prepared.is_none() && !cfg.prepare_before_playing && (selected > 0 || matches!(path.as_str(), "remux" | "transcode")) {
         match conversion_plan(&row, selected) {
             Ok(plan) => {
@@ -256,14 +262,14 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
     sessions::begin(&ctx, Some(row.id()), item_id, watch["position"].as_f64().unwrap_or(0.0), context["duration"].as_f64());
     let fresh = { let conn = db::conn(); get_file(&conn, row.id()) }.unwrap_or_else(|| row.clone());
     let optimization = if !native && selected > 0 { optimize::variant_view(&fresh, selected) } else { optimize::view(&fresh) };
-    if !native && cfg.prepare_before_playing && path == "unsupported" && optimization["status"] == "done"
+    if !native && tier.is_none() && cfg.prepare_before_playing && path == "unsupported" && optimization["status"] == "done"
         && (if selected > 0 { optimize::usable_variant(&fresh, selected) } else { optimize::usable_path(&fresh) }).is_some()
     {
         path = "direct".into();
         reason = "Prepared for instant playback and seeking".into();
     }
     let mut out = json!({
-        "path": path, "reason": reason, "fileId": row.id(), "itemId": item_id, "directPlayOnly": !native && cfg.prepare_before_playing,
+        "path": path, "reason": reason, "fileId": row.id(), "itemId": item_id, "directPlayOnly": !native && tier.is_none() && cfg.prepare_before_playing,
         "audioTracks": tracks_state, "selectedAudioIndex": selected, "versions": versions,
         "title": context["title"], "subtitle": context["subtitle"], "seasonNumber": context["seasonNumber"], "episodeNumber": context["episodeNumber"],
         "duration": context["duration"], "nextFileId": context["nextFileId"], "next": context["next"],
@@ -271,6 +277,8 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
         "watch": watch, "tracks": crate::subtitles::tracks(&row), "chapters": chapters(&row),
         "trickplay": trickplay::view(&fresh),
         "optimization": optimization,
+        "qualities": quality::options(&row),
+        "selectedQuality": tier.map(|(h, _)| h.to_string()).unwrap_or_else(|| "original".into()),
     });
     if native {
         out["native"] = json!({ "streamUrl": format!("/api/stream/{}/original", row.id()), "preferredAudioLanguage": cfg.preferred_audio_language });
@@ -416,6 +424,7 @@ fn conversion_plan(row: &Row, audio_index: i64) -> Result<optimize::Plan, String
 struct LiveQuery {
     start: Option<f64>,
     audio: Option<i64>,
+    quality: Option<String>,
 }
 
 async fn live_conversion(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<LiveQuery>) -> Response {
@@ -432,31 +441,60 @@ async fn live_conversion(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Liv
     {
         return api_error("Audio track not found.", 404);
     }
-    let plan = match conversion_plan(&row, audio) {
-        Ok(plan) => plan,
+    let tier = match quality::parse(&row, q.quality.as_deref()) {
+        Ok(tier) => tier,
         Err(reason) => return api_error(&reason, 422),
     };
+    let plan = match tier {
+        Some(_) => None,
+        None => match conversion_plan(&row, audio) {
+            Ok(plan) => Some(plan),
+            Err(reason) => return api_error(&reason, 422),
+        },
+    };
+    let encodes_video = plan.as_ref().is_none_or(|p| !p.video_copy);
     let response = Response::builder()
         .header(header::CONTENT_TYPE, "video/mp4")
         .header(header::CACHE_CONTROL, "no-store")
         .header(header::ACCEPT_RANGES, "none")
-        .header("x-flux-source", plan.mode);
+        .header("x-flux-source", plan.as_ref().map_or("transcode", |p| p.mode));
     if ctx.method == Method::HEAD {
         return response.body(Body::empty()).unwrap();
     }
     let Some(ffmpeg) = media::ffmpeg() else { return api_error("FFmpeg is unavailable.", 503) };
+    // Re-encoding video is the expensive part: cap how many run at once.
+    // Remuxes and audio-only conversions copy the video and stay unlimited.
+    let mut slot = if encodes_video {
+        match quality::acquire().await {
+            Some(slot) => Some(slot),
+            None => {
+                logger::write("warn", "playback", "live conversion refused: encoder slots busy", Some(json!({ "fileId": row.id(), "slots": quality::max_live() })));
+                let mut busy = api_error("The server is busy converting other streams. Try Original quality, or try again in a moment.", 503);
+                busy.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+                return busy;
+            }
+        }
+    } else {
+        None
+    };
     let source = PathBuf::from(row.str("path").unwrap_or_default());
     let start = row.f64("duration").filter(|d| *d > 0.0)
         .map_or(start, |d| start.min((d - 0.25).max(0.0)));
-    let hardware = cfg!(target_os = "macos") && !plan.video_copy;
+    let hardware = cfg!(target_os = "macos") && encodes_video;
     for hardware in [hardware, false].into_iter().take(if hardware { 2 } else { 1 }) {
         let mut command = tokio::process::Command::new(&ffmpeg);
         command.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
         if start > 0.0 {
             command.arg("-ss").arg(format!("{start:.3}"));
         }
+        let audio_index = (audio > 0).then_some(audio);
+        let args = match (tier, plan.as_ref()) {
+            (Some(tier), _) => quality::encode_args(&row, tier, audio_index, hardware, quality::live_threads()),
+            (None, Some(plan)) => optimize::encode_args(plan, audio_index, hardware),
+            (None, None) => unreachable!("a plan exists whenever no tier was chosen"),
+        };
         command.arg("-i").arg(&source)
-            .args(optimize::encode_args(&plan, (audio > 0).then_some(audio), hardware))
+            .args(args)
             .args(["-movflags", "+delay_moov+frag_keyframe+default_base_moof",
                 "-frag_duration", "1000000", "-f", "mp4", "pipe:1"])
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
@@ -465,10 +503,14 @@ async fn live_conversion(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Liv
         // Wait for FFmpeg to write the first fragment so startup failures can
         // fall back to software before sending any data to the player.
         if let Ok(Some(Ok(first))) = tokio::time::timeout(Duration::from_secs(15), chunks.next()).await {
-            let rest = body_stream::try_unfold((chunks, child), |(mut chunks, mut child)| async move {
+            // The encoder slot lives as long as the response body: it is
+            // released when the stream finishes or the viewer disconnects.
+            let slot = slot.take();
+            let rest = body_stream::try_unfold((chunks, child, slot), |(mut chunks, mut child, slot)| async move {
                 if let Some(chunk) = chunks.next().await {
-                    return chunk.map(|bytes| Some((bytes, (chunks, child))));
+                    return chunk.map(|bytes| Some((bytes, (chunks, child, slot))));
                 }
+                drop(slot);
                 if !child.wait().await?.success() {
                     return Err(std::io::Error::other("FFmpeg conversion ended early"));
                 }
@@ -478,7 +520,7 @@ async fn live_conversion(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Liv
             return response.body(body).unwrap();
         }
     }
-    logger::write("warn", "playback", "live conversion failed to start", Some(json!({ "fileId": row.id(), "audioIndex": audio })));
+    logger::write("warn", "playback", "live conversion failed to start", Some(json!({ "fileId": row.id(), "audioIndex": audio, "quality": tier.map(|t| t.0) })));
     api_error("Could not start live conversion.", 500)
 }
 

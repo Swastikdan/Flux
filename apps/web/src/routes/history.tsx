@@ -3,10 +3,11 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Clock3, Trash2, X } from "lucide-react";
-import { Button, Skeleton } from "@heroui/react";
+import { Button } from "@heroui/react";
 import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";
 import { Page } from "@/components/page";
+import { PosterSkeleton } from "@/components/skeletons";
 import { Poster } from "@/components/poster";
 import { State } from "@/components/state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -79,9 +80,15 @@ function HistoryRoute() {
       )}
 
       {history.isLoading && !history.data ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4">
+        // Poster, caption and the "watched …" line, on the loaded grid.
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7" aria-hidden>
           {Array.from({ length: 12 }, (_, index) => (
-            <Skeleton key={index} className="aspect-[2/3] rounded-xl" />
+            <div key={index}>
+              <PosterSkeleton />
+              <div className="flex h-6 items-center pt-0.5">
+                <div className="skeleton h-2 w-16 rounded" />
+              </div>
+            </div>
           ))}
         </div>
       ) : history.isError ? (

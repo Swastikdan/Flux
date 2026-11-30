@@ -25,6 +25,7 @@ const data = join(scratch, "data");
 const fixture = join(media, "Flux Smoke Test (2020).mp4");
 const conversionFixture = join(media, "Flux Conversion Test (2021).mkv");
 const remuxFixture = join(media, "Flux Packet Test (2022).mkv");
+const qualityFixture = join(media, "Flux Quality Test (2023).mp4");
 const logPath = join(scratch, "server.log");
 
 try {
@@ -52,6 +53,13 @@ try {
     "-i", fixture, "-c", "copy", remuxFixture,
   ], { stderr: "inherit" });
   assert.equal(remuxSource.exitCode, 0, "FFmpeg could not create the remux fixture.");
+  const qualitySource = Bun.spawnSync([
+    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
+    "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24",
+    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
+    "-t", "2", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-c:a", "aac", "-movflags", "+faststart", qualityFixture,
+  ], { stderr: "inherit" });
+  assert.equal(qualitySource.exitCode, 0, "FFmpeg could not create the quality fixture.");
 
   // Start with no Flux settings or credentials from the caller or any .env file.
   const output = await open(logPath, "w");
@@ -210,10 +218,46 @@ try {
       assert.ok(Buffer.from(await packed.arrayBuffer()).includes("moof"));
       assert.deepEqual(await readdir(join(data, "optimized")), [], "Live playback should leave the preparation cache empty.");
 
+      // Lower qualities: a 720p source offers 480p and 360p live conversions.
+      const qualityItem = catalog.items.find(({ name }) => name === "Flux Quality Test");
+      assert.ok(qualityItem, "The quality fixture should be in the scanned library.");
+      const qualityId = (await (await request(`/items/${qualityItem.id}`)).json() as TitleDetail).file?.fileId;
+      assert.ok(qualityId);
+      const originalQuality = await (await request(`/play/${qualityId}`)).json() as Playability;
+      assert.equal(originalQuality.path, "direct");
+      assert.equal(originalQuality.selectedQuality, "original");
+      assert.deepEqual(originalQuality.qualities?.map(({ id }) => id), ["original", "480", "360"]);
+      assert.deepEqual(
+        (await (await request(`/play/${fileId}`)).json() as Playability).qualities, [],
+        "A tiny source has nothing lower to offer.",
+      );
+      const scaledManifest = await (await request(`/play/${qualityId}?quality=360`)).json() as Playability;
+      assert.equal(scaledManifest.path, "transcode");
+      assert.equal(scaledManifest.selectedQuality, "360");
+      const ignoredTier = await (await request(`/play/${qualityId}?quality=1080`)).json() as Playability;
+      assert.equal(ignoredTier.selectedQuality, "original", "An unavailable tier falls back to the original.");
+      const scaled = await request(`/stream/${qualityId}/transcode?quality=360&start=0.5`);
+      assert.equal(scaled.headers.get("X-Flux-Source"), "transcode");
+      const scaledBytes = Buffer.from(await scaled.arrayBuffer());
+      assert.ok(scaledBytes.includes("moof"), "A quality stream should be fragmented MP4.");
+      const scaledProbe = Bun.spawnSync([
+        ffmpeg, "-hide_banner", "-loglevel", "info", "-i", "pipe:0", "-f", "null", "-",
+      ], { stdin: scaledBytes, stderr: "pipe" });
+      assert.equal(scaledProbe.exitCode, 0, scaledProbe.stderr.toString());
+      assert.match(scaledProbe.stderr.toString(), /Video: h264.* 640x360/, "The 360p stream should be scaled down.");
+      const refused = await fetch(`${origin}/api/stream/${qualityId}/transcode?quality=1080`, {
+        headers: cookie ? { Cookie: cookie } : {},
+        signal: AbortSignal.timeout(5_000),
+      });
+      assert.equal(refused.status, 422, "A tier above the source must be refused.");
+      await refused.body?.cancel();
+
       const optedIn = await (await request("/settings", { prepareBeforePlaying: true }, undefined, "PUT")).json() as typeof settings;
       assert.equal(optedIn.settings.prepareBeforePlaying, true);
       const beforePlaying = await (await request(`/playability/${conversionId}`)).json() as Playability;
       assert.equal(beforePlaying.path, "unsupported");
+      const scaledWhilePreparing = await (await request(`/play/${qualityId}?quality=480`)).json() as Playability;
+      assert.equal(scaledWhilePreparing.path, "transcode", "Lower qualities stay live even when preparation is required.");
 
       await (await request("/optimize/cancel", {})).body?.cancel();
       await checkNativeDirectPlay();

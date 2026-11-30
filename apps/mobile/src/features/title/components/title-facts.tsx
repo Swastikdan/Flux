@@ -38,7 +38,7 @@ export function TitleFactLine({
   const colors = useColors();
   const genres = (
     detail?.metadata?.genres?.length ? detail.metadata.genres : item.genres
-  ).slice(0, 2);
+  ).slice(0, 3);
   const badge =
     detail?.metadata?.certification || qualityLabel(detail) || null;
   const showOnline = online && !isOffline;
@@ -53,10 +53,9 @@ export function TitleFactLine({
       : item.runtime
         ? `${item.runtime}min`
         : null,
-    ...genres,
   ].filter((fact): fact is string => Boolean(fact));
 
-  if (!showOnline && !facts.length) return null;
+  if (!showOnline && !facts.length && !genres.length) return null;
   return (
     <View className="flex-row flex-wrap items-center justify-center gap-2">
       {showOnline ? (
@@ -71,6 +70,28 @@ export function TitleFactLine({
           </Text>
         </FactChip>
       ))}
+      {genres.length > 0 && (
+        // Genres read as one grouped pill, segmented by hairline dividers,
+        // instead of a separate pill each.
+        <FactChip label={`Genres: ${genres.join(", ")}`}>
+          {genres.map((genre, index) => (
+            <React.Fragment key={genre}>
+              {index > 0 && (
+                <View
+                  className="mx-2.5 h-3 w-px"
+                  style={{ backgroundColor: withAlpha(colors.ink, 0.28) }}
+                />
+              )}
+              <Text
+                numberOfLines={1}
+                className="font-archivo-medium text-[12px] text-foreground"
+              >
+                {genre}
+              </Text>
+            </React.Fragment>
+          ))}
+        </FactChip>
+      )}
     </View>
   );
 }

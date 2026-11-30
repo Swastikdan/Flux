@@ -35,7 +35,10 @@ user trusts it, accept exactly that certificate in addition to the system roots.
 ## Playback endpoints
 
 - `GET /api/play/:fileId` returns the playback path, metadata, resume position,
-  subtitle tracks, and playback URLs.
+  subtitle tracks, and playback URLs. It also lists `qualities` (`original`
+  plus each lower tier the server can convert to: 1080, 720, 480, 360, always
+  below the source) and `selectedQuality`. Pass `?quality=720` to get a
+  manifest for that tier; an unavailable tier falls back to `original`.
 - `GET /api/stream/:fileId` serves direct media and supports HTTP byte ranges
   for seeking.
 - `GET /api/download/:fileId` serves the existing source version as an
@@ -45,6 +48,12 @@ user trusts it, accept exactly that certificate in addition to the system roots.
 - `GET /api/stream/:fileId/remux` and `/transcode` stream live fragmented MP4.
   Use the playback path from the manifest, with optional `start` in seconds
   and a zero-based `audio` index. Seek by opening a stream at a new position.
+  Add `quality=<height>` to `/transcode` for a scaled H.264/AAC stream of the
+  original (422 for a tier the file does not offer). Live video encodes share
+  a small pool of slots (`FLUX_MAX_LIVE_TRANSCODES`, default one per three
+  cores, 1–4). When every slot stays busy for 6 seconds the request gets 503
+  with `Retry-After`. Remuxes, audio-only conversions and direct streams do not
+  use a slot.
 - `GET /api/stream/:fileId/hls/:asset` is **not implemented**; the server never
   emits HLS. Prepared playback is MP4 only.
 - `GET /api/subtitles/:fileId` lists subtitle tracks;
@@ -135,8 +144,10 @@ without reusing the web player's DOM components. For typical flows:
   sidecar track rendering must be supported by the native player or a native
   subtitle overlay.
 - Trickplay: use the returned VTT and sprite URLs to implement a scrub preview.
-- Quality: choose an alternate file version from the playback manifest. HLS
-  variants and live `maxHeight` transcodes are not implemented.
+- Quality: choose an alternate file version from the playback manifest, or a
+  lower tier from `qualities` and stream
+  `/api/stream/:fileId/transcode?quality=<height>&start=<seconds>`. HLS
+  variants are not implemented.
 - Offline source downloads: use the `versions` from the playback manifest to
   let the user choose a source file, then download that version through
   `/api/download/:fileId` with Bearer auth. The client owns local storage,

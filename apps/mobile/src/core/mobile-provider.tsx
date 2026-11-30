@@ -19,6 +19,7 @@ useClient,
 import { ServerProvider } from "./server/server-provider";
 import { ServerDownloadProvider } from "./server/server-download-provider";
 import { localRuntime } from "./library/local-runtime";
+import { syncRuntime } from "./sync/sync-runtime";
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 function Ready({ children }: React.PropsWithChildren) {
   const { ready, storageError } = useClient();
@@ -57,6 +58,8 @@ export function MobileProvider({ children }: React.PropsWithChildren) {
       .restore()
       .then(() => {
         if (live) setBooted(true);
+        // Optional sync resumes after the library is ready; off by default.
+        void syncRuntime.boot();
       })
       .catch((e) => {
         if (live) setError(String(e));

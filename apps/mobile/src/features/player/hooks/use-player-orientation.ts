@@ -1,16 +1,30 @@
 import { useLayoutEffect, useEffect, useRef } from "react";
 import * as NavigationBar from "expo-navigation-bar";
 import * as Orientation from "expo-screen-orientation";
+import { isTabletScreen } from "@/shared/hooks/use-app-layout";
 
 // Both the native player and the online iframe player are landscape-only. The
 // lock is ref-counted so a handoff from one player to the other never flashes
 // portrait, and the app shell is restored only after the last player exits.
+// The shell is portrait on phones; on tablets it follows the device rotation.
 const LANDSCAPE = Orientation.OrientationLock.LANDSCAPE;
-const PORTRAIT = Orientation.OrientationLock.PORTRAIT;
+const PORTRAIT = Orientation.OrientationLock.PORTRAIT_UP;
 let activePlayers = 0;
 let restoreTimer: ReturnType<typeof setTimeout> | null = null;
 let handoffUntil = 0;
 let queue: Promise<unknown> = Promise.resolve();
+
+function lockShell() {
+  return isTabletScreen() ? Orientation.unlockAsync() : Orientation.lockAsync(PORTRAIT);
+}
+
+/** Apply the app shell's orientation policy unless a player holds the lock. */
+export function restoreShellOrientation() {
+  enqueue(async () => {
+    if (activePlayers > 0) return;
+    await lockShell();
+  });
+}
 
 /** Call before replacing one player with another to avoid a portrait flash. */
 export function markPlayerHandoff() {
@@ -69,7 +83,7 @@ export function usePlayerOrientation(onError: () => void) {
           try {
             await NavigationBar.NavigationBar.setHidden(false);
           } catch {}
-          await Orientation.lockAsync(PORTRAIT);
+          await lockShell();
         });
       };
       if (delay === 0) {

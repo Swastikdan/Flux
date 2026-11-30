@@ -1,7 +1,8 @@
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
 import { usePagerGestureBoundary } from "@/shared/ui/swipe-pager";
 import { useEffect, useMemo, useState } from "react";
-import { AppState, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { AppState, Pressable, Text, View } from "react-native";
+import { useAppLayout } from "@/shared/hooks/use-app-layout";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
@@ -57,7 +58,7 @@ export function HeroCarousel({
   playLabel?: string;
 }) {
   const pagerBoundary = usePagerGestureBoundary();
-  const { width } = useWindowDimensions();
+  const { width } = useAppLayout();
   const reduceMotion = useReducedMotion();
   const { activeItem, activeIndex, changing, contentStyle, select, step } =
     useHeroTransition(items);
@@ -153,7 +154,7 @@ export function HeroCarousel({
         <Animated.View key={activeItem.publicId} entering={SLIDE_IN} exiting={SLIDE_OUT} className="min-h-[40px] w-full">
           {!!activeItem.overview && (
             <Text
-              className="text-center font-archivo-regular text-[13px] leading-[18px] text-foreground/70"
+              className="self-center max-w-[600px] text-center font-archivo-regular text-[13px] leading-[18px] text-foreground/70"
               numberOfLines={2}
               selectable={false}
             >

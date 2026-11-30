@@ -9,6 +9,7 @@ import {
 import { validateContainerBytes } from "./containers";
 import {
   episodeRelativePath,
+  fileUriKey,
   movieRelativePath,
 } from "./paths";
 import type { MovyDownloadRecord } from "./types";
@@ -132,8 +133,11 @@ export async function importCompletedDownload(
   await completed.move(destination, { overwrite: false });
   await scanDownloads(root);
 
+  // The JS path join and Android's directory listing encode the same path
+  // differently (Android escapes `{`, `}` and more), so compare decoded paths.
+  const target = fileUriKey(destination.uri);
   const local = localLibrary.state.records.find(
-    (entry) => entry.file.uri === destination.uri,
+    (entry) => fileUriKey(entry.file.uri) === target,
   );
   if (!local) {
     throw new Error("The downloaded file was not added to the library.");
@@ -154,5 +158,5 @@ export async function importCompletedDownload(
       .catch(() => {});
   }
 
-  return { fileId: local.id, uri: destination.uri };
+  return { fileId: local.id, uri: local.file.uri };
 }

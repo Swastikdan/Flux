@@ -40,6 +40,9 @@ export interface NeutralVideoControlsProps {
   versions?: NonNullable<Playability['versions']>;
   selectedFileId?: number;
   onSelectVersion?: (fileId: number) => void;
+  qualities?: VideoSettingsMenuProps['qualities'];
+  selectedQuality?: string;
+  onSelectQuality?: (quality: string) => void;
 }
 
 /// Cinema controls matching the Flux player reference: one full-width seek
@@ -64,6 +67,9 @@ export function NeutralVideoControls({
   versions,
   selectedFileId,
   onSelectVersion,
+  qualities,
+  selectedQuality,
+  onSelectQuality,
 }: NeutralVideoControlsProps = {}) {
   return (
     <Controls.Root>
@@ -144,6 +150,9 @@ export function NeutralVideoControls({
                 versions={versions}
                 selectedFileId={selectedFileId}
                 onSelectVersion={onSelectVersion}
+                qualities={qualities}
+                selectedQuality={selectedQuality}
+                onSelectQuality={onSelectQuality}
               />
               <ButtonTooltip side="top">
                 <FullscreenButton />

@@ -24,7 +24,6 @@ import androidx.tv.material3.Text
 import app.flux.tv.model.Card
 import app.flux.tv.model.Catalog
 import app.flux.tv.ui.FluxColors
-import app.flux.tv.ui.Loading
 import app.flux.tv.ui.TvTextField
 import kotlinx.coroutines.delay
 
@@ -65,7 +64,7 @@ fun SearchScreen(catalog: Catalog, nav: Nav) {
             val list = results
             when {
                 error != null -> Message(error!!)
-                loading && list == null -> Loading()
+                loading && list == null -> PosterGridSkeleton()
                 list != null && list.isEmpty() -> Message("No results")
                 list != null -> PosterGrid(list, gridState, nav::open)
             }

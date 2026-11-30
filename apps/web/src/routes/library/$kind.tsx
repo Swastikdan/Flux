@@ -34,6 +34,7 @@ import {
 import { queries } from "@/queries";
 import { Poster } from "@/components/poster";
 import { RankedPoster } from "@/components/ranked-poster";
+import { PosterGridSkeleton } from "@/components/skeletons";
 import { Row } from "@/components/row";
 import { cx } from "@/lib/cx";
 import { Page } from "@/components/page";
@@ -159,23 +160,55 @@ function LibraryRoute() {
   const scan = status.data?.status === "running" ? status.data : null;
 
   if (isLoading && !data) {
+    // Same frame as the loaded page: header, the kind switch and toolbar,
+    // the genre tiles, then the "All titles" grid on the real columns.
     return (
-      <Page>
-        <div className="space-y-8">
-          <div className="flex items-center justify-between">
-            <div className="skeleton h-10 w-64 rounded-full" />
-            <div className="skeleton h-9 w-40 rounded-lg" />
+      <Page className="pt-4 sm:pt-6">
+        <header className="pb-6" aria-hidden>
+          <div className="flex h-[2.25rem] items-center">
+            <div className="skeleton h-[1.6rem] w-32 rounded-md" />
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {Array.from({ length: 10 }, (_, index) => (
-              <div key={index} className="skeleton aspect-[2/1] rounded-2xl" />
-            ))}
+          <div className="mt-1.5 flex h-4 items-center">
+            <div className="skeleton h-3 w-64 max-w-full rounded" />
           </div>
-          <div className="flex gap-3">
-            {Array.from({ length: 6 }, (_, index) => (
-              <div key={index} className="skeleton aspect-video w-64 rounded-xl" />
-            ))}
+        </header>
+        <div className="space-y-9 pb-10 sm:space-y-10" aria-hidden>
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+            <div className="skeleton h-[2.2rem] w-[13.5rem] rounded-[calc(var(--radius)*1.2)]" />
+            <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="skeleton h-3 w-14 rounded" />
+              <div className="skeleton h-9 w-[5.5rem] rounded-full" />
+              <div className="skeleton h-9 w-40 rounded-xl" />
+            </div>
           </div>
+          <section className="min-w-0">
+            <div className="mb-3.5 flex items-end justify-between gap-4">
+              <div className="flex h-7 items-center">
+                <div className="skeleton h-[1.15rem] w-32 rounded-md" />
+              </div>
+              <div className="skeleton h-3 w-24 rounded" />
+            </div>
+            <div className="mb-3 flex h-5 items-center">
+              <div className="skeleton h-3 w-14 rounded" />
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              {Array.from({ length: 10 }, (_, index) => (
+                <div key={index} className="skeleton aspect-[1.9] min-h-[6.5rem] rounded-2xl" />
+              ))}
+            </div>
+          </section>
+          <section>
+            <div className="mb-3.5 flex items-end justify-between gap-x-4 gap-y-1">
+              <div className="flex h-7 items-center">
+                <div className="skeleton h-[1.15rem] w-28 rounded-md" />
+              </div>
+              <div className="skeleton h-3 w-14 rounded" />
+            </div>
+            <PosterGridSkeleton
+              columns="grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7 lg:grid-cols-[repeat(auto-fill,calc(16rem*2/3))]"
+              count={12}
+            />
+          </section>
         </div>
       </Page>
     );

@@ -16,7 +16,7 @@ import { clearLocalDetailCache } from "@/core/library/title-prefetch";
 import { subtitleFilenameLanguage } from "@/shared/lib/media-language";
 import { connectivity } from "@/shared/lib/connectivity";
 import { readChapters } from "./chapters";
-import { loadLibrary,saveLibrary } from "./library-database";
+import { loadLibrary,saveLibrary,saveSerializedLibrary } from "./library-database";
 import { LocalApi } from "./local-api";
 const tokenKey = "flux.local.tmdb-token";
 const imageDirectory = new Directory(Paths.document, "library-artwork");
@@ -294,6 +294,7 @@ async function deleteFile(uri: string): Promise<void> {
 export const localLibrary = new LocalLibrary({
   load: loadLibrary,
   save: saveLibrary,
+  saveSerialized: saveSerializedLibrary,
   walk,
   metadata,
   markers,

@@ -1715,12 +1715,21 @@ impl PlayerView {
             .flex()
             .flex_col()
             .gap(px(4.))
-            // Kit Skeleton rows while the first TMDB results load.
+            // Kit Skeleton rows while the first TMDB results load, laid out
+            // like the result rows below: the name/year/TMDB id line, then a
+            // two-line overview, with the same padding and 3px gap.
             .when(remap.busy && remap.results.is_empty(), |el| {
+                use gpui_kit::component::skeleton::Skeleton;
                 el.children((0..3).map(|_| {
-                    div().px(px(12.)).py(px(10.)).flex().flex_col().gap(px(6.))
-                        .child(gpui_kit::component::skeleton::Skeleton::new().h(px(14.)).w(px(180.)).rounded(px(4.)))
-                        .child(gpui_kit::component::skeleton::Skeleton::new().secondary().h(px(11.)).w_full().rounded(px(4.)))
+                    div().px(px(12.)).py(px(10.)).flex().flex_col().gap(px(3.))
+                        .child(
+                            div().h(px(22.)).flex().items_center().gap(px(8.))
+                                .child(Skeleton::new().h(px(14.)).w(px(180.)).rounded(px(4.)))
+                                .child(Skeleton::new().secondary().h(px(11.)).w(px(34.)).rounded(px(4.)))
+                                .child(Skeleton::new().secondary().h(px(10.)).w(px(72.)).rounded(px(4.))),
+                        )
+                        .child(div().h(px(19.)).flex().items_center().child(Skeleton::new().secondary().h(px(11.)).w_full().rounded(px(4.))))
+                        .child(div().h(px(19.)).flex().items_center().child(Skeleton::new().secondary().h(px(11.)).w(px(260.)).rounded(px(4.))))
                 }))
             })
             .children(remap.results.iter().map(|result| {

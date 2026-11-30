@@ -1,4 +1,3 @@
-import { Image } from "expo-image";
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,6 +7,7 @@ import { useColors } from "@/shared/theme";
 import { CanvasFade } from "@/shared/ui/canvas-fade";
 import { Globe } from "@/shared/ui/icons";
 import { PosterImage } from "@/shared/ui/poster-image";
+import { useHeroLayout } from "@/shared/hooks/use-app-layout";
 
 /** "TV Show • TV-MA • 2022": the one centered line under the hero logo. */
 export function heroMeta(item: ItemCard) {
@@ -39,11 +39,14 @@ export function Hero({
   const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const meta = heroMeta(item);
-  const art = item.poster ?? item.backdrop;
+  const { heroHeight, wideArt } = useHeroLayout();
+  // A portrait poster cropped across a wide tablet screen loses most of the
+  // picture, so wide layouts use the landscape backdrop when there is one.
+  const art = wideArt ? item.backdrop ?? item.poster : item.poster ?? item.backdrop;
   return (
     <View
       className="w-full justify-end overflow-hidden"
-      style={{ height: 600 + insets.top }}
+      style={{ height: heroHeight + insets.top }}
     >
       {art ? (
         <PosterImage
@@ -58,14 +61,18 @@ export function Hero({
         style={{ paddingBottom: contentBottom }}
       >
         {logo && failedLogo !== logo ? (
-          <Image
-            source={api.image(logo)}
+          <View
+            accessible
             accessibilityLabel={item.name}
-            style={{ height: 96, width: "88%" }}
-            onError={() => setFailedLogo(logo)}
-            contentFit="contain"
-            cachePolicy="memory-disk"
-          />
+            style={{ height: 96, width: "88%", maxWidth: 520 }}
+          >
+            <PosterImage
+              source={api.image(logo)}
+              resizeMode="contain"
+              shimmer={false}
+              onError={() => setFailedLogo(logo)}
+            />
+          </View>
         ) : (
           <Text
             className="text-center font-archivo-black text-[28px] leading-[32px] tracking-[-0.5px] text-foreground"

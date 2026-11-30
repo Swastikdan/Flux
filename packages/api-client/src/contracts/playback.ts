@@ -50,6 +50,15 @@ export interface FileFacts {
 }
 
 export type PlayPath = "direct" | "remux" | "transcode" | "hls" | "unsupported";
+
+/** A selectable playback quality. `id` is `"original"` or a tier height such as `"720"`. */
+export interface QualityOption {
+  id: string;
+  label: string;
+  height: number | null;
+  /** Target video bitrate in bits per second; null for the original. */
+  bitrate: number | null;
+}
 /** Scrub-preview state for one file. `trackUrl` is a WebVTT metadata track. */
 
 export interface Trickplay {
@@ -120,6 +129,10 @@ export interface Playability {
   episodes?: ItemCard[];
   trickplay?: Trickplay;
   optimization?: OptimizationState;
+  /** Original plus the lower tiers the server can convert to live. Empty when none apply. */
+  qualities?: QualityOption[];
+  /** The quality this manifest was built for. */
+  selectedQuality?: string;
   watch: { position: number; duration: number | null; played: boolean } | null;
 }
 

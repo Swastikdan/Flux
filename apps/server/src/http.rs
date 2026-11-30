@@ -16,6 +16,11 @@ use crate::auth;
 #[derive(Clone, Copy)]
 pub struct Https;
 
+/// The caller resolved once by the auth guard, so handlers that ask for the
+/// user (often several times per request) never repeat the token lookups.
+#[derive(Clone)]
+pub struct ResolvedUser(pub Option<User>);
+
 /// Everything a handler needs to know about the caller.
 #[derive(Clone)]
 pub struct Ctx {
@@ -24,6 +29,7 @@ pub struct Ctx {
     pub method: Method,
     pub uri: Uri,
     pub https: bool,
+    resolved: Option<ResolvedUser>,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Ctx {
@@ -41,6 +47,7 @@ impl Ctx {
             method: parts.method.clone(),
             uri: parts.uri.clone(),
             https: parts.extensions.get::<Https>().is_some(),
+            resolved: parts.extensions.get::<ResolvedUser>().cloned(),
         }
     }
 
@@ -87,6 +94,9 @@ impl Ctx {
     }
 
     pub fn user(&self) -> Option<User> {
+        if let Some(ResolvedUser(user)) = &self.resolved {
+            return user.clone();
+        }
         auth::request_user(&self.headers)
     }
 

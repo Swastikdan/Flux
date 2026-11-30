@@ -50,6 +50,11 @@ export interface LocalRecord {
   isAnime?: boolean;
   watchlist?: boolean;
 }
+/** A user edit that optional sync mirrors to other devices. */
+export interface UserStateChange {
+  type: "watch" | "watchlist";
+  records: LocalRecord[];
+}
 export interface MetadataSettings {
   language: string; region: string; posterSize: string; markersEnabled: boolean;
 }
@@ -67,6 +72,12 @@ export interface LocalState {
 export interface LocalIO {
   load(): Promise<LocalState | null>;
   save(state: LocalState): Promise<void>;
+  /**
+   * Optional faster save: the header (state without `records`) and each record
+   * already serialized, so the library is stringified once per save instead of
+   * deep-cloned and stringified again by the store.
+   */
+  saveSerialized?(header: string, records: Map<number, string>): Promise<void>;
   /** Reject on any incomplete walk. A missing permission must never erase a library. */
   walk(root: LocalRoot): Promise<LocalFile[]>;
   metadata(record: LocalRecord): Promise<Partial<LocalRecord> | null>;
@@ -100,6 +111,7 @@ export class LocalLibrary {
   scanning = false;
   scanProgress = { phase: "idle", current: "", folders: 0, found: 0, added: 0 };
   private listeners = new Set<() => void>();
+  private userListeners = new Set<(change: UserStateChange) => void>();
   private active: Promise<void> | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingSave: Promise<void> = Promise.resolve();
@@ -169,6 +181,34 @@ export class LocalLibrary {
     return true;
   }
   subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
+  /**
+   * User-made watch / watchlist edits (never scans, metadata or synced
+   * writes). Optional cloud sync listens here; nothing else needs to.
+   */
+  onUserChange(fn: (change: UserStateChange) => void) {
+    this.userListeners.add(fn);
+    return () => { this.userListeners.delete(fn); };
+  }
+  private userChanged(change: UserStateChange) {
+    if (!change.records.length) return;
+    for (const listener of this.userListeners) {
+      try { listener(change); } catch { /* sync must never break playback writes */ }
+    }
+  }
+  /**
+   * Apply state that arrived from sync. Runs one pass over the library,
+   * persists once and does not echo back through `onUserChange`.
+   * Returns how many records changed.
+   */
+  async applySynced(update: (record: LocalRecord) => boolean) {
+    let touched = 0;
+    for (const record of this.state.records) if (update(record)) touched += 1;
+    if (!touched) return 0;
+    this.invalidate();
+    await this.persist();
+    this.changed();
+    return touched;
+  }
   /** Monotonic token for consumers that cache derived catalog views. */
   get version() { return this.revision; }
   private invalidate() {
@@ -201,6 +241,14 @@ export class LocalLibrary {
         this.pendingSave = this.pendingSave
           .catch(() => {})
           .then(async () => {
+            if (this.io.saveSerialized) {
+              // Serializing *is* the snapshot: strings cannot be mutated later.
+              const { records, ...header } = this.state;
+              const serialized = new Map<number, string>();
+              for (const record of records) serialized.set(record.id, JSON.stringify(record));
+              await this.io.saveSerialized(JSON.stringify(header), serialized);
+              return;
+            }
             const snapshot = JSON.parse(JSON.stringify(this.state)) as LocalState;
             await this.io.save(snapshot);
           })
@@ -711,24 +759,31 @@ export class LocalLibrary {
     this.invalidate();
     await this.persist();
     this.changed();
+    this.userChanged({ type: "watch", records: this.recordsFor(id) });
   }
   async setEpisodesWatched(ids: readonly number[], played: boolean) {
     const requested = new Set(ids);
+    const touched: LocalRecord[] = [];
     for (const record of this.state.records) {
       if (record.card.kind !== "episode" || !requested.has(record.id)) continue;
+      touched.push(record);
       const duration = record.card.watch?.duration ?? (record.card.runtime ? record.card.runtime * 60 : null);
       record.card.watch = played ? {
         position: duration ?? 0, duration, played: true, percent: 100,
       } : null;
     }
+    this.invalidate();
     this.changed();
     await this.persist();
+    this.userChanged({ type: "watch", records: touched });
   }
   async clearWatch(id: number) {
-    for (const r of this.recordsFor(id)) r.card.watch = null;
+    const records = this.recordsFor(id);
+    for (const r of records) r.card.watch = null;
     this.invalidate();
     await this.persist();
     this.changed();
+    this.userChanged({ type: "watch", records });
   }
   async setWatchlist(id: number, watchlisted: boolean) {
     const records = this.recordsFor(id);
@@ -737,6 +792,7 @@ export class LocalLibrary {
     this.invalidate();
     await this.persist();
     this.changed();
+    this.userChanged({ type: "watchlist", records });
   }
 }
 
