@@ -1,0 +1,86 @@
+version: 2.1
+
+parameters:
+  macos-task:
+    type: enum
+    enum: [none, test, package]
+    default: none
+  release-sha:
+    type: string
+    default: ""
+  release-version:
+    type: string
+    default: ""
+  build-number:
+    type: string
+    default: ""
+  build-macos:
+    type: boolean
+    default: false
+  build-server:
+    type: boolean
+    default: false
+  itch-download-origin:
+    type: string
+    default: ""
+
+jobs:
+  macos:
+    macos:
+      xcode: "26.6"
+    resource_class: m4pro.medium
+    environment:
+      MACOS_TASK: << pipeline.parameters.macos-task >>
+      RELEASE_SHA: << pipeline.parameters.release-sha >>
+      SKIP_FFMPEG: "true"
+      FLUX_RELEASE_VERSION: << pipeline.parameters.release-version >>
+      FLUX_APP_VERSION: << pipeline.parameters.release-version >>
+      FLUX_BUILD_NUMBER: << pipeline.parameters.build-number >>
+      BUILD_MACOS: "<< pipeline.parameters.build-macos >>"
+      BUILD_SERVER: "<< pipeline.parameters.build-server >>"
+      FLUX_ITCH_DOWNLOAD_ORIGIN: << pipeline.parameters.itch-download-origin >>
+      VITE_FLUX_ITCH_DOWNLOAD_ORIGIN: << pipeline.parameters.itch-download-origin >>
+    steps:
+      - checkout:
+          method: full
+      - run:
+          name: Check out the requested commit
+          command: |
+            [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$RELEASE_SHA" HEAD
+            git checkout --detach "$RELEASE_SHA"
+      - run:
+          name: Install release toolchains
+          command: |
+            brew list --versions node@22 || brew install node@22
+            echo "export PATH=\"$(brew --prefix node@22)/bin:\$HOME/.bun/bin:\$HOME/.cargo/bin:\$PATH\"" >> "$BASH_ENV"
+            source "$BASH_ENV"
+            npm install --global --prefix "$HOME/.bun" bun@1.4.4
+            if ! command -v rustup; then
+              curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+            fi
+            if [ "$MACOS_TASK" = package ]; then bun install --frozen-lockfile; fi
+      - run:
+          name: Run the macOS release task
+          command: bash scripts/ci/macos-release.sh "$MACOS_TASK"
+          no_output_timeout: 25m
+      - when:
+          condition:
+            equal: [package, << pipeline.parameters.macos-task >>]
+          steps:
+            - store_artifacts:
+                path: dist/release-mac
+                destination: macos
+
+workflows:
+  macos-fallback:
+    when:
+      or:
+        - and:
+            - equal: [main, << pipeline.git.branch >>]
+            - equal: [test, << pipeline.parameters.macos-task >>]
+        - and:
+            - equal: [release, << pipeline.git.branch >>]
+            - equal: [package, << pipeline.parameters.macos-task >>]
+    jobs:
+      - macos
