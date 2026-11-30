@@ -10,6 +10,7 @@ type LocalRecord,
 type LocalRoot,
 } from "@flux/local-library/library";
 import { fetchMetadata } from "@flux/local-library/metadata";
+import type { TitleSearchResult } from "@/core/client/client-provider";
 import { invalidateLocalResources } from "@/core/resources/use-resource";
 import { clearLocalDetailCache } from "@/core/library/title-prefetch";
 import { subtitleFilenameLanguage } from "@/shared/lib/media-language";
@@ -19,7 +20,7 @@ import { loadLibrary,saveLibrary } from "./library-database";
 import { LocalApi } from "./local-api";
 const tokenKey = "flux.local.tmdb-token";
 const imageDirectory = new Directory(Paths.document, "library-artwork");
-const requests = new Map<string, Promise<any>>();
+const requests = new Map<string, Promise<unknown>>();
 export function displayName(uri: string) {
   uri = uri.replace(/\/+$/, "");
   try {
@@ -79,7 +80,7 @@ async function walk(root: LocalRoot): Promise<LocalFile[]> {
   }
   return files;
 }
-async function tmdb(path: string, token: string) {
+async function tmdb<T = unknown>(path: string, token: string): Promise<T> {
   const key = `${token}:${path}`;
   let request = requests.get(key);
   if (!request) {
@@ -101,7 +102,7 @@ async function tmdb(path: string, token: string) {
     if (requests.size > 256) requests.delete(requests.keys().next().value!);
     request.catch(() => requests.delete(key));
   }
-  return request;
+  return request as Promise<T>;
 }
 async function downloadArtwork(path: string | null | undefined, size: string) {
   if (!path) return null;
@@ -168,7 +169,7 @@ async function searchTitles(query: string, kind: "movies" | "tv") {
   );
   if (directId) {
     try {
-      const explicit = await tmdb(
+      const explicit = await tmdb<TitleSearchResult>(
         `/${kind === "movies" ? "movie" : "tv"}/${directId[1]}?language=${localLibrary.metadataSettings.language}`,
         key,
       );
@@ -190,13 +191,13 @@ async function searchTitles(query: string, kind: "movies" | "tv") {
     if (kind === "movies") params.primary_release_year = yearMatch[1];
     else params.first_air_date_year = yearMatch[1];
   }
-  const response = await tmdb(
+  const response = await tmdb<{ results?: TitleSearchResult[] }>(
     `/search/${kind === "movies" ? "movie" : "tv"}?${new URLSearchParams(params)}`,
     key,
   );
   if (response.results?.length) return response.results;
   if (yearMatch && cleanQuery) {
-    const fallback = await tmdb(
+    const fallback = await tmdb<{ results?: TitleSearchResult[] }>(
       `/search/${kind === "movies" ? "movie" : "tv"}?${new URLSearchParams({
         query: trimmed,
         include_adult: "false",
@@ -209,6 +210,11 @@ async function searchTitles(query: string, kind: "movies" | "tv") {
   }
   return response.results || [];
 }
+interface AnimeSkipTimes {
+  found?: boolean;
+  results?: { skipType: string; interval?: { startTime: number; endTime: number } }[];
+}
+
 async function animeSkipMarkers(title: string, episodeNumber: number) {
   try {
     const jikanController = new AbortController();
@@ -219,7 +225,7 @@ async function animeSkipMarkers(title: string, episodeNumber: number) {
     );
     clearTimeout(jikanTimer);
     if (!jikanRes.ok) return null;
-    const jikanData = await jikanRes.json();
+    const jikanData = (await jikanRes.json()) as { data?: { mal_id?: number }[] };
     const malId = jikanData.data?.[0]?.mal_id;
     if (!malId) return null;
     const skipController = new AbortController();
@@ -230,14 +236,10 @@ async function animeSkipMarkers(title: string, episodeNumber: number) {
     );
     clearTimeout(skipTimer);
     if (!skipRes.ok) return null;
-    const skipData = await skipRes.json();
+    const skipData = (await skipRes.json()) as AnimeSkipTimes;
     if (!skipData.found || !Array.isArray(skipData.results)) return null;
-    const intro = skipData.results.find(
-      (r: any) => r.skipType === "op",
-    )?.interval;
-    const outro = skipData.results.find(
-      (r: any) => r.skipType === "ed",
-    )?.interval;
+    const intro = skipData.results.find((result) => result.skipType === "op")?.interval;
+    const outro = skipData.results.find((result) => result.skipType === "ed")?.interval;
     return localSegments({
       intro: intro ? { start: intro.startTime, end: intro.endTime } : null,
       outro: outro ? { start: outro.startTime, end: outro.endTime } : null,
@@ -261,7 +263,7 @@ async function markers(record: LocalRecord) {
   const accessToken = await token();
   if (!accessToken || !record.tmdbId) return null;
   const episode = record.card.kind === "episode";
-  const ids = await tmdb(
+  const ids = await tmdb<{ imdb_id?: string | null }>(
     `/${episode ? "tv" : "movie"}/${record.tmdbId}/external_ids`,
     accessToken,
   );

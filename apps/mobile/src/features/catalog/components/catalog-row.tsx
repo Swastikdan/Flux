@@ -10,7 +10,7 @@ import { OpenTitle } from "@/features/catalog/types";
 import { CONTINUE_CARD_WIDTH, ContinueWatchingCard } from "./continue-watching-card";
 import { useColors } from "@/shared/theme";
 import { ChevronRight, Play } from "@/shared/ui/icons";
-import { useTitlePrefetch } from "@/features/catalog/hooks/use-title-prefetch";
+import { useTitlePrefetch, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 
 export function CatalogRow({
   title,
@@ -50,6 +50,7 @@ export function CatalogRow({
   const pagerBoundary = usePagerGestureBoundary();
   const prefetch = useTitlePrefetch();
   const { api } = useClient();
+  const titleIntent = useTitleIntent();
   const titleActions = useTitleActions();
   useEffect(() => {
     prefetchImages(
@@ -128,6 +129,7 @@ export function CatalogRow({
             <Card
               width={cardWidth}
               item={item}
+              onPressIn={playOnPress && onPlay ? undefined : () => titleIntent(item)}
               api={api}
               online={onlineFor?.(item) ?? false}
               onLongPress={canLongPress ? () => longPress(item) : undefined}

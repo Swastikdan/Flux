@@ -5,13 +5,14 @@ function record(tv=false):LocalRecord {return {id:1,root:"file:///videos",file:{
 function fixture() {
  const paths:string[]=[];
  const images:string[]=[];
- const io:MetadataIO={request:async path=>{
+ const request=async (path: string)=>{
   paths.push(path);
   if(path.startsWith("/search")) return {results:[{id:42,name:"Example",title:"Example"}]};
   if(path.includes("/season/")) return {poster_path:"/season.jpg",episodes:[{episode_number:2,name:"Episode Two",overview:"Episode synopsis",still_path:"/still.jpg",runtime:45,vote_average:8.2}]};
   return {id:42,name:"Example",title:"Example",poster_path:"/poster.jpg",backdrop_path:"/backdrop.jpg",overview:"Series synopsis",vote_average:8,release_date:"2024-01-01",runtime:120,tagline:"A tagline",genres:[{name:"Drama"}],seasons:[{id:9,season_number:1,name:"Season One",poster_path:"/season.jpg"}],images:{logos:[{iso_639_1:"en",file_path:"/logo.png"}]},credits:{cast:[{name:"Actor",character:"Role",profile_path:"/actor.jpg"}]},videos:{results:[{site:"YouTube",type:"Trailer",official:true,key:"trailer-key",name:"Trailer"}]},release_dates:{results:[{iso_3166_1:"US",release_dates:[{certification:"PG-13"}]}]}};
- },artwork:async(path,size)=>{if(!path)return null;images.push(`${size}${path}`);return `file:///art/${size}${path}`;}};
- return {io,paths,images};
+ };
+ const io:MetadataIO={request,artwork:async(path,size)=>{if(!path)return null;images.push(`${size}${path}`);return `file:///art/${size}${path}`;}};
+ return {io,request,paths,images};
 }
 test("movie hydration includes all displayed artwork, credits, trailer and detail fields",async()=>{
  const f=fixture();const result=await fetchMetadata(record(),f.io);
@@ -40,9 +41,9 @@ test("ambiguous filenames require manual selection; explicit selection bypasses 
 });
 
 test("metadata settings reach title and season requests, poster downloads and regional ratings",async()=>{
- const f=fixture(); const original=f.io.request;
+ const f=fixture();
  f.io.settings={language:"hi-IN",region:"IN",posterSize:"w500"};
- f.io.request=async path=>{const data=await original(path); if(!path.startsWith("/search") && !path.includes("/season/")) data.content_ratings={results:[{iso_3166_1:"IN",rating:"U/A"}]}; return data;};
+ f.io.request=async path=>{const data=await f.request(path); return !path.startsWith("/search") && !path.includes("/season/") ? { ...data, content_ratings:{results:[{iso_3166_1:"IN",rating:"U/A"}]} } : data;};
  const result=await fetchMetadata(record(true),f.io);
  expect(f.paths.every(path=>path.includes("language=hi-IN") && path.includes("region=IN"))).toBe(true);
  expect(result.seriesMetadata?.poster).toContain("w500/poster.jpg"); expect(result.certification).toBe("U/A");
@@ -50,14 +51,14 @@ test("metadata settings reach title and season requests, poster downloads and re
 
 test("caches collection membership and key crew for local discovery", async () => {
  const f = fixture();
- const request = f.io.request;
  f.io.request = async path => {
-  const data = await request(path);
-  if (!path.startsWith("/search")) {
-   data.belongs_to_collection = { id: 99, name: "Example Collection" };
-   data.credits.crew = [{ name: "Director", job: "Director", profile_path: null }];
-  }
-  return data;
+  const data = await f.request(path);
+  if (!data.credits) return data;
+  return {
+   ...data,
+   belongs_to_collection: { id: 99, name: "Example Collection" },
+   credits: { ...data.credits, crew: [{ id: 2, name: "Director", job: "Director", profile_path: null }] },
+  };
  };
  const result = await fetchMetadata(record(), f.io);
  expect(result.collection).toEqual({ id: 99, name: "Example Collection" });
@@ -66,8 +67,7 @@ test("caches collection membership and key crew for local discovery", async () =
 
 
 test("recognizes Japanese animation from TMDB in an ordinary TV folder", async () => {
-  const { io } = fixture();
-  const request = io.request;
+  const { io, request } = fixture();
   io.request = async (path) => {
     const data = await request(path);
     if (path.startsWith("/tv/42?")) {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@heroui/react";
-import { SettingsSection } from "@/components/settings/section";
+import { Button, buttonVariants } from "@heroui/react";
+import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings/section";
 
 const repository = "Swastikdan/Flux";
 const github = `https://github.com/${repository}/releases/download`;
@@ -79,31 +79,41 @@ export function ServerUpdates({ version }: { version?: string }) {
   });
   const available = version && release.data && newerThan(release.data.version, version) ? release.data : null;
   return (
-    <SettingsSection title="Server updates">
-      <Button size="sm" variant="secondary" isDisabled={release.isFetching || !version} onPress={() => void release.refetch()}>
-        {release.isFetching ? "Checking…" : "Check for updates"}
-      </Button>
-      {release.isError && <p role="alert">Could not check GitHub for updates.</p>}
-      {release.isSuccess && !available && <p role="status">Flux Server is up to date.</p>}
-      {available && (
-        <div className="mt-3 space-y-2">
-          <p role="status">Flux Server {available.version} is available.</p>
-          {available.notes && (
-            <div>
-              <p className="text-xs font-medium">What&apos;s new</p>
-              <p className="mt-1 max-h-28 overflow-y-auto whitespace-pre-line text-xs text-muted">{available.notes}</p>
-            </div>
-          )}
-          {available.assets.map((asset) => (
-            <div className="flex flex-wrap items-center gap-2" key={asset.name}>
-              <Button size="sm" variant="secondary" onPress={() => void downloadArchive(available.tag, asset)}>
-                {asset.name}
-              </Button>
-              <a className="text-xs underline" href={asset.browser_download_url}>GitHub download</a>
-            </div>
-          ))}
-        </div>
-      )}
+    <SettingsSection title="Updates">
+      <SettingsCard>
+        <SettingsRow
+          label={version ? `Flux Server ${version}` : "Flux Server"}
+          description={
+            release.isError
+              ? "Could not check GitHub for updates."
+              : available
+                ? `Version ${available.version} is available.`
+                : release.isSuccess
+                  ? "Up to date."
+                  : undefined
+          }
+        >
+          <Button size="sm" variant="secondary" isDisabled={release.isFetching || !version} onPress={() => void release.refetch()}>
+            {release.isFetching ? "Checking…" : "Check for updates"}
+          </Button>
+        </SettingsRow>
+        {available?.notes && (
+          <div className="px-5 py-4">
+            <p className="text-[13px] font-medium text-foreground">What&apos;s new</p>
+            <p className="mt-1 max-h-32 max-w-prose overflow-y-auto whitespace-pre-line text-[12px] leading-relaxed text-muted">{available.notes}</p>
+          </div>
+        )}
+        {available?.assets.map((asset) => (
+          <SettingsRow key={asset.name} label={<span className="font-mono text-[12px]">{asset.name}</span>}>
+            <a className={buttonVariants({ size: "sm", variant: "ghost" })} href={asset.browser_download_url}>
+              From GitHub
+            </a>
+            <Button size="sm" variant="primary" onPress={() => void downloadArchive(available.tag, asset)}>
+              Download
+            </Button>
+          </SettingsRow>
+        ))}
+      </SettingsCard>
     </SettingsSection>
   );
 }

@@ -1,13 +1,16 @@
 //! `/api/auth/*`: owner setup, password login, pairing codes, devices, users
 //! and access rules.
 
-use axum::extract::{Path, Query};
+use axum::extract::Path;
+#[cfg(feature = "dev-admin")]
+use axum::extract::Query;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::sync::Semaphore;
 
 use crate::accounts::{self, User};
 use crate::auth;
@@ -15,8 +18,27 @@ use crate::db::{self, RowExt};
 use crate::http::{Ctx, admin_required, api_error, ok};
 use crate::sessions;
 
+// Each Argon2 operation can use 64 MiB, so rate limiting alone cannot cap
+// peak memory when many attempts arrive together.
+static PASSWORD_TASKS: Semaphore = Semaphore::const_new(4);
+
+async fn password_task<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, Response> {
+    let permit = PASSWORD_TASKS.try_acquire().map_err(|_| api_error("The server is busy. Try again shortly.", 429))?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        work()
+    }).await.map_err(|_| api_error("The password operation failed.", 500))
+}
+
 pub fn routes() -> Router {
-    Router::new()
+    let router = Router::new();
+    #[cfg(feature = "dev-admin")]
+    let router = if auth::dev_login_token().is_some() {
+        router.route("/api/auth/dev-login", get(dev_login))
+    } else {
+        router
+    };
+    router
         .route("/api/auth/setup", get(setup))
         .route("/api/auth/certificate", get(certificate))
         .route("/api/auth/setup/owner", post(setup_owner))
@@ -24,7 +46,6 @@ pub fn routes() -> Router {
         .route("/api/auth/setup/complete", post(setup_complete))
         .route("/api/auth/me", get(me))
         .route("/api/auth/login", post(login))
-        .route("/api/auth/dev-login", get(dev_login))
         .route("/api/auth/local", post(|| async { api_error("Sign in with your username and password.", 403) }))
         .route("/api/auth/pair", post(pair))
         .route("/api/auth/pairing-code", post(pairing_code))
@@ -99,9 +120,12 @@ async fn setup_owner(ctx: Ctx, Json(body): Json<Credentials>) -> Response {
         return api_error(invalid, 400);
     }
     let (username, password) = (body.username.clone(), body.password.clone());
-    let created = tokio::task::spawn_blocking(move || accounts::create(&username, &password, "admin", true)).await;
+    let created = match password_task(move || accounts::create(&username, &password, "admin", true)).await {
+        Ok(result) => result,
+        Err(response) => return response,
+    };
     match created {
-        Ok(Ok(user)) => match auth::create_device(body.name.as_deref().unwrap_or("Server owner"), ctx.remote_ip().as_deref(), user.id) {
+        Ok(user) => match auth::create_device(body.name.as_deref().unwrap_or("Server owner"), ctx.remote_ip().as_deref(), user.id) {
             Ok(dev) => issued(&ctx, dev),
             Err(_) => api_error("The owner account could not be created or already exists.", 409),
         },
@@ -153,7 +177,10 @@ async fn login(ctx: Ctx, Json(body): Json<Credentials>) -> Response {
         return api_error("Too many attempts. Wait a minute.", 429);
     }
     let (u, p) = (body.username.clone(), body.password.clone());
-    let user = tokio::task::spawn_blocking(move || accounts::login(&u, &p)).await.ok().flatten();
+    let user = match password_task(move || accounts::login(&u, &p)).await {
+        Ok(user) => user,
+        Err(response) => return response,
+    };
     let Some(user) = user else { return api_error("Incorrect username or password.", 401) };
     match auth::create_device(body.name.as_deref().unwrap_or("Signed-in device"), Some(&ip), user.id) {
         Ok(dev) => issued(&ctx, dev),
@@ -161,6 +188,7 @@ async fn login(ctx: Ctx, Json(body): Json<Credentials>) -> Response {
     }
 }
 
+#[cfg(feature = "dev-admin")]
 #[derive(Deserialize)]
 struct DevLogin {
     token: Option<String>,
@@ -168,20 +196,21 @@ struct DevLogin {
 
 /// One-click sign-in printed by `--dev-admin`: signs in as the dev admin and
 /// redirects to the library. Direct loopback only, token random per run.
+#[cfg(feature = "dev-admin")]
 async fn dev_login(ctx: Ctx, Query(q): Query<DevLogin>) -> Response {
     let Some(expected) = auth::dev_login_token() else { return api_error("Not found", 404) };
+    if ctx.https || !ctx.is_direct_loopback() {
+        return api_error("Dev login only works on this computer.", 403);
+    }
     let given = q.token.unwrap_or_default();
     if given.is_empty() || auth::hash(&given) != auth::hash(expected) {
         return api_error("This dev login link is not valid for this server run.", 403);
-    }
-    if !ctx.is_direct_loopback() {
-        return api_error("Dev login only works on this computer.", 403);
     }
     let Some(user) = tokio::task::spawn_blocking(accounts::dev_login_user).await.ok().flatten() else {
         return api_error("No administrator exists yet. Restart with a fresh FLUX_DATA_DIR.", 409);
     };
     let ip = ctx.remote_ip();
-    match auth::create_device("Dev login", ip.as_deref(), user.id) {
+    match auth::create_dev_device(ip.as_deref(), user.id) {
         Ok(dev) => (
             axum::http::StatusCode::FOUND,
             [
@@ -227,7 +256,10 @@ async fn pairing_code(ctx: Ctx, body: Option<Json<Confirm>>) -> Response {
     }
     if let Some(password) = body.and_then(|b| b.0.password) {
         let name = user.username.clone();
-        let confirmed = tokio::task::spawn_blocking(move || accounts::login(&name, &password)).await.ok().flatten();
+        let confirmed = match password_task(move || accounts::login(&name, &password)).await {
+            Ok(user) => user,
+            Err(response) => return response,
+        };
         if confirmed.is_none() {
             return api_error("Incorrect password.", 401);
         }
@@ -318,12 +350,15 @@ async fn change_password(ctx: Ctx, Json(body): Json<PasswordChange>) -> Response
     if let Some(invalid) = accounts::validate(&user.username, &body.new_password) {
         return api_error(invalid, 400);
     }
-    let (name, old) = (user.username.clone(), body.password.clone());
-    if tokio::task::spawn_blocking(move || accounts::login(&name, &old)).await.ok().flatten().is_none() {
-        return api_error("Incorrect password.", 401);
-    }
-    let new = body.new_password.clone();
-    let hash = tokio::task::spawn_blocking(move || accounts::hash_password(&new)).await.unwrap_or_default();
+    let name = user.username.clone();
+    let hash = match password_task(move || {
+        accounts::login(&name, &body.password).map(|_| accounts::hash_password(&body.new_password))
+    }).await {
+        Ok(Some(hash)) if !hash.is_empty() => hash,
+        Ok(None) => return api_error("Incorrect password.", 401),
+        Ok(Some(_)) => return api_error("The password operation failed.", 500),
+        Err(response) => return response,
+    };
     {
         let conn = db::conn();
         db::exec(&conn, "UPDATE users SET password_hash=? WHERE id=?", (&hash, user.id));
@@ -381,9 +416,12 @@ async fn create_user(ctx: Ctx, Json(body): Json<NewUser>) -> Response {
     if let Some(invalid) = accounts::validate(&body.username, &body.password) {
         return api_error(invalid, 400);
     }
-    let created = tokio::task::spawn_blocking(move || accounts::create(&body.username, &body.password, &body.role, false)).await;
+    let created = match password_task(move || accounts::create(&body.username, &body.password, &body.role, false)).await {
+        Ok(result) => result,
+        Err(response) => return response,
+    };
     match created {
-        Ok(Ok(user)) => {
+        Ok(user) => {
             let conn = db::conn();
             for lib in db::all(&conn, "SELECT id FROM libraries", []) {
                 db::exec(&conn, "INSERT OR IGNORE INTO access_rules(user_id,scope,target,allowed) VALUES(?,'library',?,1)", (user.id, lib.id().to_string()));

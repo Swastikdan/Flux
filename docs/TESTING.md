@@ -10,6 +10,15 @@ scripts and mobile tests, runs strict mobile lint and the workspace and release
 script tests, and exercises the playback smoke flow. The web typecheck builds
 the web assets because the build generates the TanStack route tree.
 
+To share Turbo's build and TypeScript check cache across release PR runs, set
+`TURBO_TEAM` as a GitHub Actions variable and `TURBO_TOKEN` as an Actions
+secret for your [Turborepo Remote Cache](https://turborepo.dev/docs/guides/ci-vendors/github-actions).
+Rust checks, test suites, and playback smoke still execute on the CI runner.
+Release build handoffs expire after 3 days and Android E2E failure screenshots
+after 7 days. Published downloads remain available on GitHub Releases.
+If a publish retry happens after the handoff expires, rerun all jobs to rebuild
+the release files.
+
 ### Focused checks
 
 | Command | Scope |

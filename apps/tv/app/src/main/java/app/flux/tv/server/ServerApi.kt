@@ -1,0 +1,99 @@
+package app.flux.tv.server
+
+import android.os.Build
+import app.flux.tv.core.Http
+import app.flux.tv.core.ServerSession
+import app.flux.tv.core.str
+import javax.net.ssl.SSLException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+class ServerError(message: String, val status: Int = 0) : Exception(message)
+
+/** The server presented a certificate the TV does not trust yet. */
+class UntrustedServer(val fingerprint: String) : Exception("Untrusted server certificate")
+
+private val JSON = "application/json".toMediaType()
+
+object ServerApi {
+    var onUnauthorized: () -> Unit = {}
+
+    fun normalize(raw: String): String {
+        val value = raw.trim().trimEnd('/')
+        if (value.isEmpty()) throw ServerError("Enter the server address.")
+        val withScheme = if (Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE).containsMatchIn(value)) value else "https://$value"
+        val url = withScheme.toHttpUrlOrNull() ?: throw ServerError("That server address is not valid.")
+        if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw ServerError("Do not put credentials in the server address.")
+        return url.newBuilder()
+            .encodedPath("/")
+            .query(null)
+            .fragment(null)
+            .build()
+            .toString()
+            .removeSuffix("/")
+    }
+
+    /** Returns the stable server id. */
+    suspend fun probe(address: String): String = withContext(Dispatchers.IO) {
+        val body = try {
+            call(Request.Builder().url("$address/api/server/status").build())
+        } catch (error: SSLException) {
+            val fingerprint = Http.peekCertificate("$address/api/server/status")
+            throw if (fingerprint != null) UntrustedServer(fingerprint) else ServerError("Could not reach the server.")
+        }
+        body.str("serverId") ?: throw ServerError("That address does not look like a Flux Server.")
+    }
+
+    suspend fun pair(address: String, code: String?, username: String?, password: String?): ServerSession =
+        withContext(Dispatchers.IO) {
+            val serverId = probe(address)
+            val name = "Flux TV (${Build.MODEL})"
+            val (path, payload) = if (code != null) {
+                "/api/auth/pair" to JSONObject().put("code", code.trim()).put("name", name)
+            } else {
+                "/api/auth/login" to JSONObject().put("username", username?.trim()).put("password", password).put("name", name)
+            }
+            val body = call(
+                Request.Builder().url("$address$path").post(payload.toString().toRequestBody(JSON)).build(),
+            )
+            val token = body.str("token") ?: throw ServerError("The server returned an incomplete sign-in response.")
+            ServerSession(
+                address = address,
+                serverId = body.str("serverId") ?: serverId,
+                token = token,
+                username = body.optJSONObject("user")?.str("username") ?: username.orEmpty(),
+            )
+        }
+
+    suspend fun get(session: ServerSession, path: String): JSONObject = withContext(Dispatchers.IO) {
+        call(Request.Builder().url(session.address + path).build())
+    }
+
+    suspend fun send(session: ServerSession, method: String, path: String, body: JSONObject?): JSONObject =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(session.address + path)
+                .method(method, body?.toString()?.toRequestBody(JSON))
+                .build()
+            call(request)
+        }
+
+    private fun call(request: Request): JSONObject {
+        Http.client.newCall(request.newBuilder().header("Accept", "application/json").build()).execute().use { response ->
+            val text = response.body.string()
+            if (response.code == 401 && !request.url.encodedPath.startsWith("/api/auth/")) {
+                onUnauthorized()
+                throw ServerError("The server session is no longer valid.", 401)
+            }
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(text).str("error") }.getOrNull()
+                throw ServerError(message ?: "The server returned HTTP ${response.code}.", response.code)
+            }
+            return runCatching { JSONObject(text) }.getOrElse { JSONObject() }
+        }
+    }
+}

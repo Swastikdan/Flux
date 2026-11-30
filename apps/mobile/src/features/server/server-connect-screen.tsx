@@ -1,7 +1,6 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
-  Linking,
   Pressable,
   ScrollView,
   Text,
@@ -11,7 +10,8 @@ import {
 import { useServer } from "@/core/server/server-provider";
 import { serverLabel } from "@/core/server/server-client";
 import { normalizeServerAddress } from "@/core/server/address";
-import { useColors } from "@/shared/theme";
+import { certificateFor, trustCertificate, useServerDiscovery } from "@/core/server/lan";
+import { fonts, useColors } from "@/shared/theme";
 import { Button } from "@/shared/ui/button";
 import { HardDrive, WifiOff } from "@/shared/ui/icons";
 import { Notice } from "@/shared/ui/notice";
@@ -75,11 +75,14 @@ export function ServerConnectScreen() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
+  const [fingerprint, setFingerprint] = useState("");
   const connected = status === "connected";
   const showForm = !connected;
+  const found = useServerDiscovery(showForm);
 
   const submit = async () => {
     setLocalError("");
+    setFingerprint("");
     setBusy(true);
     try {
       await connect(
@@ -90,9 +93,23 @@ export function ServerConnectScreen() {
       );
       router.back();
     } catch (caught) {
-      setLocalError(
-        caught instanceof Error ? caught.message : "Could not connect to the server.",
+      // Flux Server's LAN listener uses its own certificate: offer to trust it.
+      const certificate = await certificateFor(
+        (() => {
+          try {
+            return normalizeServerAddress(address);
+          } catch {
+            return "";
+          }
+        })(),
       );
+      if (certificate && !certificate.trusted) {
+        setFingerprint(certificate.fingerprint);
+      } else {
+        setLocalError(
+          caught instanceof Error ? caught.message : "Could not connect to the server.",
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -155,6 +172,35 @@ export function ServerConnectScreen() {
 
         {showForm && (
           <View className="gap-4">
+            {found.length > 0 && (
+              <View className="gap-2">
+                <Text className="font-archivo-medium text-[13px] text-muted">On this network</Text>
+                {found.map((item) => {
+                  const selected = address.trim() === item.address;
+                  return (
+                    <Pressable
+                      key={item.address}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      onPress={() => setAddress(item.address)}
+                      className={`flex-row items-center gap-3 rounded-[14px] border-2 bg-surface px-4 py-3 ${
+                        selected ? "border-foreground" : "border-transparent active:opacity-70"
+                      }`}
+                    >
+                      <HardDrive size={18} color={colors.ink} />
+                      <View className="flex-1">
+                        <Text className="font-archivo-bold text-[15px] text-foreground" numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <Text className="font-archivo-regular text-[12px] text-muted" numberOfLines={1}>
+                          {item.address.replace(/^https:\/\//, "")}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
             <Field
               label="Server address"
               value={address}
@@ -162,32 +208,26 @@ export function ServerConnectScreen() {
               placeholder="https://192.168.1.20:8766"
               keyboardType="url"
             />
-            <Text className="font-archivo-regular text-[12px] leading-[18px] text-muted">
-              Use the HTTPS address printed by the server. On the same Wi-Fi,
-              accept the server certificate in the browser first.
-            </Text>
-            <Button
-              compact
-              label="Download server certificate"
-              disabled={!address.trim()}
-              onPress={() => {
-                try {
-                  const url = normalizeServerAddress(address);
-                  void Linking.openURL(`${url}/api/server/certificate`).catch(
-                    () => setLocalError("Could not open the certificate download."),
-                  );
-                } catch (caught) {
-                  setLocalError(
-                    caught instanceof Error ? caught.message : "Invalid address.",
-                  );
-                }
-              }}
-            />
-            <Text className="font-archivo-regular text-[11px] leading-[17px] text-muted">
-              Android may warn about the certificate. Download it, then install
-              it under Settings → Security → Encryption & credentials → Install
-              a certificate → CA certificate.
-            </Text>
+            {!!fingerprint && (
+              <View className="gap-3 rounded-[18px] bg-surface p-4">
+                <Text className="font-archivo-bold text-[16px] text-foreground">Trust this server?</Text>
+                <Text className="font-archivo-regular text-[13px] leading-5 text-muted">
+                  Check that this fingerprint matches the one in Flux Server.
+                </Text>
+                <Text selectable style={{ fontFamily: fonts.mono }} className="text-[12px] leading-[18px] text-foreground">
+                  {fingerprint}
+                </Text>
+                <Button
+                  primary
+                  label="Trust and connect"
+                  disabled={busy}
+                  onPress={() => {
+                    trustCertificate(fingerprint);
+                    void submit();
+                  }}
+                />
+              </View>
+            )}
 
             <View className="flex-row gap-2 rounded-[14px] bg-surface p-1">
               {(

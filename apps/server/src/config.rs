@@ -43,6 +43,8 @@ pub struct Config {
     pub metadata_region: String,
     #[serde(default)]
     pub skip_segments_enabled: bool,
+    #[serde(default)]
+    pub prepare_before_playing: bool,
     #[serde(default = "d_playback_cache")]
     pub optimize_max_cache_gb: u32,
     #[serde(default = "d_true")]

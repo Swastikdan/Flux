@@ -66,8 +66,51 @@ export function clearLocalDetailCache() {
     details.clear();
     detailOrder.length = 0;
     pending.clear();
+    inflight.clear();
     queue.length = 0;
     generation += 1;
+}
+
+/** Reads started ahead of the title page, so the page can join them. */
+const inflight = new Map<string, Promise<TitleDetail>>();
+
+function request(api: Pick<LocalCatalog, "detail">, id: string) {
+    let read = inflight.get(id);
+    if (read) return read;
+    const requestGeneration = generation;
+    read = api.detail(id).then((detail) => {
+        if (requestGeneration === generation) remember(id, detail);
+        return detail;
+    });
+    inflight.set(id, read);
+    void read
+        .catch(() => {})
+        .finally(() => {
+            if (inflight.get(id) === read) inflight.delete(id);
+            pending.delete(id);
+        });
+    return read;
+}
+
+/** A read the title page can wait on instead of starting its own. */
+export function pendingLocalDetail(id: string | number) {
+    return inflight.get(String(id)) ?? null;
+}
+
+/**
+ * The user's finger is on a card: read its detail now instead of waiting for
+ * an idle window, so the page usually has it before the tap even completes.
+ */
+export function prefetchLocalDetailNow(
+    api: Pick<LocalCatalog, "detail">,
+    raw: string | number,
+) {
+    const id = String(raw);
+    if (details.has(id)) return;
+    const queued = queue.indexOf(id);
+    if (queued >= 0) queue.splice(queued, 1);
+    pending.add(id);
+    void request(api, id).catch(() => {});
 }
 
 function drain(api: Pick<LocalCatalog, "detail">) {
@@ -76,16 +119,9 @@ function drain(api: Pick<LocalCatalog, "detail">) {
         scheduled = false;
         return;
     }
-    const requestGeneration = generation;
-    void api
-        .detail(id)
-        .then((detail) => {
-            if (requestGeneration === generation)
-                remember(id, detail);
-        })
+    void request(api, id)
         .catch(() => {})
         .finally(() => {
-            pending.delete(id);
             scheduled = false;
             if (queue.length) schedule(api);
         });

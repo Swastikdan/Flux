@@ -115,7 +115,7 @@ fn backup(conn: &Connection, label: &str) {
         .filter(|e| e.file_name().to_string_lossy().starts_with("library-before-"))
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
-    snaps.sort_by(|a, b| b.0.cmp(&a.0));
+    snaps.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     for (_, old) in snaps.into_iter().skip(2) {
         let _ = fs::remove_file(old);
     }
@@ -132,7 +132,7 @@ fn value(v: ValueRef<'_>) -> Value {
 }
 
 fn map_rows<P: Params>(stmt: &mut Statement<'_>, params: P) -> rusqlite::Result<Vec<Row>> {
-    let names: Vec<String> = stmt.column_names().into_iter().map(String::from).collect();
+    let names: Vec<String> = stmt.column_names().map(String::from).collect();
     let mut rows = stmt.query(params)?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {

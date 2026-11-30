@@ -1,8 +1,11 @@
 /// Unified settings dashboard. Personal account, playback, device, and
 /// appearance controls sit beside server management, so people stop bouncing
 /// between a phone-sized account page and a separate admin screen.
+import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { Button, buttonVariants } from "@heroui/react";
+import { Plus, UserPlus } from "lucide-react";
 import { accountRequest, getSignedInUser, type AccountUser, type AuthDevice } from "@/auth";
 import { getClientRuntime } from "@/runtime-config";
 import { queries } from "@/queries";
@@ -75,6 +78,7 @@ function SettingsRoute() {
     role === "admin" && (status.data ?? runtime.canManageServer);
 
   const settings = useQuery({ ...queries.settings(), enabled: admin });
+  const [creatingUser, setCreatingUser] = useState(false);
   // Hide pages whose settings do not apply to this server.
   const serverTabs = SERVER_TABS.filter((entry) =>
     entry.key !== "network" || !settings.data?.settings.localOnly,
@@ -83,8 +87,20 @@ function SettingsRoute() {
   const adminTab = ADMIN_TABS.some((entry) => entry.key === tab);
   const effectiveTab: SettingsTab = adminTab && !admin ? "overview" : tab;
   const title = ALL_TABS.find((entry) => entry.key === effectiveTab)?.label ?? "Settings";
+  const headerAction =
+    effectiveTab === "libraries" ? (
+      <Link to="/add-library" className={buttonVariants({ size: "sm", variant: "primary" })}>
+        <Plus size={14} />
+        Add library
+      </Link>
+    ) : effectiveTab === "users" && admin ? (
+      <Button size="sm" variant="primary" onPress={() => setCreatingUser(true)}>
+        <UserPlus size={14} />
+        New user
+      </Button>
+    ) : null;
   const groups: Array<{ title: string; items: ReadonlyArray<NavItem> }> = [
-    { title: "Settings", items: PERSONAL_TABS },
+    { title: "Personal", items: PERSONAL_TABS },
     ...(admin
       ? [
           { title: "Manage", items: MANAGE_TABS },
@@ -95,25 +111,28 @@ function SettingsRoute() {
 
   return (
     <Page className="pt-4 sm:pt-8">
-      {/* Small screens: one scrolling row of sections. */}
+      {/* Small screens: one scrolling row of sections, groups split by a rule. */}
       <nav
-        className="-mx-4 mb-6 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
+        className="-mx-4 mb-6 flex items-center gap-1 overflow-x-auto px-4 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
         aria-label="Settings sections"
       >
-        {groups.flatMap((group) => group.items).map((entry) => (
-          <NavLink key={entry.key} entry={entry} active={effectiveTab === entry.key} compact />
+        {groups.map((group, index) => (
+          <div key={group.title} className="flex shrink-0 items-center gap-1">
+            {index > 0 && <span aria-hidden className="mx-2 h-4 w-px bg-border" />}
+            {group.items.map((entry) => (
+              <NavLink key={entry.key} entry={entry} active={effectiveTab === entry.key} compact />
+            ))}
+          </div>
         ))}
       </nav>
 
-      <div className="grid gap-10 lg:grid-cols-[12rem_minmax(0,1fr)] xl:gap-16">
+      <div className="grid gap-10 lg:grid-cols-[12rem_minmax(0,1fr)] xl:gap-14">
         <aside className="hidden lg:block">
-          <nav className="sticky top-[5.75rem] space-y-6" aria-label="Settings sections">
+          <nav className="sticky top-[5.75rem] space-y-7" aria-label="Settings sections">
             {groups.map((group) => (
               <div key={group.title}>
-                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
-                  {group.title}
-                </p>
-                <ul className="space-y-px">
+                <p className="mb-2 px-3 text-[13px] font-bold tracking-[-0.01em] text-foreground">{group.title}</p>
+                <ul className="ml-3 border-l border-border/70">
                   {group.items.map((entry) => (
                     <li key={entry.key}>
                       <NavLink entry={entry} active={effectiveTab === entry.key} />
@@ -125,8 +144,13 @@ function SettingsRoute() {
           </nav>
         </aside>
 
-        <section key={effectiveTab} className="page-enter min-w-0 max-w-3xl" aria-label={title}>
-          <h1 className="mb-8 text-2xl font-bold tracking-[-0.02em] text-foreground">{title}</h1>
+        <section key={effectiveTab} className="page-enter min-w-0" aria-label={title}>
+          <header className="mb-10 flex flex-wrap items-end justify-between gap-x-4 gap-y-4">
+            <h1 className="font-sans text-[2.25rem] font-extrabold leading-none tracking-[-0.045em] text-foreground sm:text-[2.75rem]">
+              {title}
+            </h1>
+            {headerAction && <div className="flex shrink-0 items-center gap-2">{headerAction}</div>}
+          </header>
 
           {effectiveTab === "overview" && <OverviewPanel admin={admin} />}
           {effectiveTab === "account" && <AccountPanel admin={admin} />}
@@ -135,7 +159,7 @@ function SettingsRoute() {
           {effectiveTab === "appearance" && <AppearancePanel />}
           {effectiveTab === "libraries" && <LibrariesPanel />}
           {effectiveTab === "matches" && <MatchesPanel />}
-          {effectiveTab === "users" && <UserManagement />}
+          {effectiveTab === "users" && <UserManagement creating={creatingUser} onCreatingChange={setCreatingUser} />}
           {SERVER_KEYS.has(effectiveTab) && <ServerPreferencesPanel section={effectiveTab as ServerSection} />}
         </section>
       </div>
@@ -150,11 +174,15 @@ function NavLink({ entry, active, compact = false }: { entry: NavItem; active: b
       search={{ tab: entry.key as SettingsTab }}
       aria-current={active ? "page" : undefined}
       className={cx(
-        "flex items-center text-[13px] transition-colors duration-150",
-        compact ? "h-8 shrink-0 rounded-full px-3.5" : "h-8 rounded-md px-3",
-        active
-          ? "bg-surface-secondary font-semibold text-foreground"
-          : "font-medium text-muted hover:text-foreground",
+        "flex items-center text-[14px] transition-colors duration-150",
+        compact
+          ? cx("h-8 shrink-0 rounded-full px-3.5", active ? "bg-foreground font-semibold text-background" : "font-medium text-muted hover:text-foreground")
+          : cx(
+              "-ml-px h-8 border-l-2 pl-4 pr-2",
+              active
+                ? "border-foreground font-semibold text-foreground"
+                : "border-transparent font-medium text-foreground/60 hover:border-border hover:text-foreground",
+            ),
       )}
     >
       {entry.label}

@@ -21,6 +21,17 @@ also includes runtime and administrator details. A client should remember the
 server ID after pairing and warn if a saved address later identifies a
 different server.
 
+### Finding a server on the local network
+
+With LAN access on, the server advertises its HTTPS listener over Bonjour as
+`_flux._tcp` with TXT records `id` (the stable `serverId`), `tls=1` and
+`version=1`. The Android TV, mobile and Mac clients list these on their connect
+screens; browsers cannot browse mDNS, so the web client still needs an address.
+
+The LAN listener's certificate is self-signed. Native clients show its SHA-256
+fingerprint (compare it with the one in the server's settings) and, once the
+user trusts it, accept exactly that certificate in addition to the system roots.
+
 ## Playback endpoints
 
 - `GET /api/play/:fileId` returns the playback path, metadata, resume position,
@@ -31,10 +42,9 @@ different server.
   attachment and supports `HEAD`/byte ranges so a native app can resume a local
   download. Quality-capped `?maxHeight=` downloads are **not implemented** in
   the current server.
-- `GET /api/stream/:fileId/remux` and `/transcode` are compatibility routes
-  that currently return `409`; live conversion is disabled. Playback uses the
-  prepared MP4/audio-variant pipeline instead. There is no 2-transcode limit or
-  `503`/`Retry-After` behavior.
+- `GET /api/stream/:fileId/remux` and `/transcode` stream live fragmented MP4.
+  Use the playback path from the manifest, with optional `start` in seconds
+  and a zero-based `audio` index. Seek by opening a stream at a new position.
 - `GET /api/stream/:fileId/hls/:asset` is **not implemented**; the server never
   emits HLS. Prepared playback is MP4 only.
 - `GET /api/subtitles/:fileId` lists subtitle tracks;
@@ -99,6 +109,8 @@ not stored by the browser client.
 
 `PUT /api/settings` (loopback only) accepts the playback-preparation fields:
 
+- `prepareBeforePlaying`: wait for a prepared MP4 when browser playback
+  requires conversion (default `false`, which streams the conversion live).
 - `optimizeMaxCacheGb`: prepared-copy cache target in GiB (default `10`).
 - `moveOriginalsToTrash`: use Trash when an administrator removes a title
   (default `true`).

@@ -1,7 +1,12 @@
 import { useClient } from "@/core/client/client-provider";
 import type { ItemCard, LocalCatalog } from "@/core/library/catalog-api";
-import { prefetchLocalDetails } from "@/core/library/title-prefetch";
+import {
+  prefetchLocalDetailNow,
+  prefetchLocalDetails,
+  rememberTitlePreview,
+} from "@/core/library/title-prefetch";
 import { prefetchDetails, prefetchImages } from "@/features/remote/lib/prefetch";
+import { fetchDetail } from "@/features/remote/lib/tmdb";
 import { parseRemotePublicId } from "@/features/remote/lib/view";
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
 
@@ -23,6 +28,24 @@ export function prefetchTitleCards(items: ItemCard[], api: LocalCatalog) {
   }
   if (localIds.length) prefetchLocalDetails(api, localIds);
   if (remote.length) prefetchDetails(remote, 4, true);
+}
+
+/**
+ * Touch-down on a card: start loading its title page ahead of the press
+ * completing, outside the background queues. The page joins these requests.
+ */
+export function prefetchTitleIntent(item: ItemCard, api: LocalCatalog) {
+  if (item.kind === "episode") return;
+  rememberTitlePreview(item);
+  const remoteId = parseRemotePublicId(item.publicId);
+  if (remoteId) void fetchDetail(remoteId.mediaType, remoteId.tmdbId).catch(() => {});
+  else prefetchLocalDetailNow(api, item.publicId);
+}
+
+/** `prefetchTitleIntent` bound to the active catalog, for `onPressIn`. */
+export function useTitleIntent() {
+  const { api } = useClient();
+  return useEventCallback((item: ItemCard) => prefetchTitleIntent(item, api));
 }
 
 type ViewToken = { item?: ItemCard | null };

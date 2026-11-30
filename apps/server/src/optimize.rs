@@ -369,25 +369,30 @@ struct Encode<'a> {
     source_size: u64,
 }
 
-fn args_for(e: &Encode, part: &Path, hardware: bool) -> Vec<String> {
-    let mut a: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"].map(String::from).to_vec();
-    a.push(e.source.to_string_lossy().into_owned());
-    a.extend(["-map".into(), "0:v:0?".into(), "-map".into(), e.audio_index.map(|i| format!("0:a:{i}")).unwrap_or_else(|| "0:a:0?".into())]);
-    let remux = e.plan.mode == "remux";
+pub fn encode_args(plan: &Plan, audio_index: Option<i64>, hardware: bool) -> Vec<String> {
+    let mut a = vec!["-map".into(), "0:v:0?".into(), "-map".into(), audio_index.map(|i| format!("0:a:{i}")).unwrap_or_else(|| "0:a:0?".into())];
     let threads = encoder_threads().to_string();
-    if remux || e.plan.video_copy {
+    if plan.video_copy {
         a.extend(["-c:v".into(), "copy".into()]);
     } else if hardware {
         a.extend(["-c:v", "h264_videotoolbox", "-q:v", "85", "-allow_sw", "0", "-pix_fmt", "yuv420p"].map(String::from));
     } else {
         a.extend(["-c:v".into(), "libx264".into(), "-threads:v".into(), threads, "-preset".into(), "veryfast".into(), "-pix_fmt".into(), "yuv420p".into(), "-crf".into(), "16".into()]);
     }
-    if remux || e.plan.audio_copy {
+    if plan.audio_copy {
         a.extend(["-c:a".into(), "copy".into()]);
     } else {
-        a.extend(["-c:a".into(), "aac".into(), "-b:a".into(), e.plan.audio_bitrate.unwrap_or(256_000).to_string()]);
+        a.extend(["-c:a".into(), "aac".into(), "-b:a".into(), plan.audio_bitrate.unwrap_or(256_000).to_string()]);
     }
-    a.extend(["-sn", "-dn", "-map_metadata", "-1", "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"].map(String::from));
+    a.extend(["-sn", "-dn", "-map_metadata", "-1"].map(String::from));
+    a
+}
+
+fn args_for(e: &Encode, part: &Path, hardware: bool) -> Vec<String> {
+    let mut a = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"].map(String::from).to_vec();
+    a.push(e.source.to_string_lossy().into_owned());
+    a.extend(encode_args(e.plan, e.audio_index, hardware));
+    a.extend(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"].map(String::from));
     a.push(part.to_string_lossy().into_owned());
     a
 }
@@ -554,7 +559,7 @@ async fn prepare_file(file_id: i64) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn variant_plan(row: &Row, index: i64) -> Plan {
+pub fn variant_plan(row: &Row, index: i64) -> Plan {
     let video_copy = h264_copyable(row);
     let track = audio_tracks(row).get(index as usize).cloned().unwrap_or_default();
     let audio_copy = matches!(playback::canonical_codec(track["codec"].as_str()).as_deref(), Some("aac") | Some("mp3"));

@@ -89,15 +89,16 @@ export function ProfilePhotoEditor({ user }: { user?: AccountUser }) {
   };
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
           <UserAvatar user={user} size={56} className="rounded-2xl" />
           <div className="min-w-0">
-            <h2 className="text-[12.5px] font-bold tracking-[-0.01em] text-foreground">Profile photo</h2>
+            <p className="truncate text-[15px] font-bold tracking-[-0.015em] text-foreground">{user?.username ?? "…"}</p>
+            <p className="text-[12px] text-muted">Profile photo</p>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <input
             ref={inputRef}
             type="file"
@@ -105,22 +106,12 @@ export function ProfilePhotoEditor({ user }: { user?: AccountUser }) {
             className="hidden"
             onChange={(event) => void choose(event.target.files?.[0])}
           />
-          <Button
-            variant="secondary"
-            isDisabled={busy}
-            onPress={() => inputRef.current?.click()}
-            className="h-9 px-3 text-[11px] font-semibold"
-          >
+          <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => inputRef.current?.click()}>
             <Camera size={14} />
             {busy ? "Saving…" : user?.avatar ? "Change photo" : "Upload photo"}
           </Button>
           {user?.avatar && (
-            <Button
-              variant="ghost"
-              isDisabled={busy}
-              onPress={() => void save(null)}
-              className="h-9 px-3 text-[11px] font-semibold text-muted"
-            >
+            <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => void save(null)}>
               <Trash2 size={14} />
               Remove
             </Button>
@@ -128,11 +119,11 @@ export function ProfilePhotoEditor({ user }: { user?: AccountUser }) {
         </div>
       </div>
       {error && (
-        <p role="alert" className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-danger-soft-foreground">
+        <p role="alert" className="mt-3 flex items-start gap-2 text-[12px] leading-relaxed text-danger-soft-foreground">
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
           {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }

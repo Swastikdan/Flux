@@ -68,6 +68,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
           primary.status.serverId,
         );
         const setup = await accountRequest<SetupState>("/setup").catch(() => null);
+        if (cancelled) return;
         const setupPage = window.location.pathname === "/setup";
         const clientPage = window.location.pathname === "/connect";
         if (setup && isLocalPage() && !setup.ownerCreated && !setup.setupComplete && !clientPage) {
@@ -161,11 +162,8 @@ export function ServerGate({ children }: { children: ReactNode }) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(probe, ms);
     };
-    const probe = async () => {
-      if (cancelled || probing) return;
-      probing = true;
+    const reconnect = async () => {
       const result = await probeServer(getApiBase());
-      probing = false;
       if (cancelled) return;
       if (result.ok) {
         rememberServerCandidate(
@@ -198,6 +196,17 @@ export function ServerGate({ children }: { children: ReactNode }) {
       }
       delay = Math.min(delay * 1.6, 15_000);
       schedule(delay);
+    };
+    const probe = async () => {
+      if (cancelled || probing) return;
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+      probing = true;
+      try {
+        await reconnect();
+      } finally {
+        probing = false;
+      }
     };
     const wake = () => {
       delay = 3_000;

@@ -57,7 +57,7 @@ import { certificationFor, fetchDetail } from "@/features/remote/lib/tmdb";
 import { parseRemotePublicId, remotePublicId, toItemCard } from "@/features/remote/lib/view";
 import { Tappable } from "@/shared/ui/tappable";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
-import { useTitlePrefetch } from "@/features/catalog/hooks/use-title-prefetch";
+import { useTitlePrefetch, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 import { useCollections } from "@/features/collections/collections-store";
 
 const genres = [
@@ -785,6 +785,7 @@ function LibraryTitles({
 }) {
   const colors = useColors();
   const { api, preferences } = useClient();
+  const titleIntent = useTitleIntent();
   const prefetch = useTitlePrefetch();
   const titleActions = useTitleActions();
   const remoteActions = useRemoteTitleActions();
@@ -896,6 +897,7 @@ function LibraryTitles({
             <Card
               width={cardWidth}
               item={item}
+              onPressIn={() => titleIntent(item)}
               api={api}
               online={isOnline}
               onPress={() => {

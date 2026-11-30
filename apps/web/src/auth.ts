@@ -140,7 +140,7 @@ export async function removeRevokedDevice(id: number): Promise<void> {
 
 export interface AccountUser { id: number; username: string; role: "admin" | "user"; disabled: boolean; maxAge: number | null; blockUnrated: boolean; avatar: string | null }
 export interface SetupState { ownerCreated: boolean; setupComplete: boolean; step: number }
-export async function accountRequest<T = any>(path: string, body?: unknown, method?: string): Promise<T> {
+export async function accountRequest<T = unknown>(path: string, body?: unknown, method?: string): Promise<T> {
   if (!isLoopbackServerUrl(getApiBase()) && new URL(getApiBase()).protocol !== "https:") throw new Error("Use the server’s HTTPS address to sign in securely.");
   const response = await fetch(apiUrl(`/api/auth${path}`), { method: method || (body === undefined ? "GET" : "POST"), credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   if (!response.ok) throw new Error(await readError(response));

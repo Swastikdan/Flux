@@ -97,6 +97,7 @@ import { MovieCollection } from "./components/movie-collection";
 import { SeasonPicker } from "./components/season-picker";
 import { TitleActionBar } from "./components/title-action-bar";
 import { TitleFactLine, TitleRating } from "./components/title-facts";
+import { Tappable } from "@/shared/ui/tappable";
 import { TitleHero } from "./components/title-hero";
 import { TitleMenuAction } from "./components/title-menu-action";
 import { TitleTabs } from "./components/title-tabs";
@@ -114,16 +115,17 @@ function TitleBackButton({ onPress }: { onPress: () => void }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <Pressable
+    <Tappable
+      feedback="button"
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel="Go back"
-      className="absolute left-4 z-[99] h-10 w-10 items-center justify-center rounded-full border border-foreground/[0.15] bg-overlay/90 active:opacity-70"
-      style={{ top: insets.top + 14 }}
-      hitSlop={14}
+      className="absolute left-4 z-[99] h-11 w-11 items-center justify-center rounded-full border border-foreground/[0.15] bg-overlay/90"
+      style={{ top: insets.top + 12 }}
+      hitSlop={10}
     >
       <ArrowLeft size={22} color={colors.ink} strokeWidth={2} />
-    </Pressable>
+    </Tappable>
   );
 }
 
@@ -586,7 +588,7 @@ export function TitleScreen({
       );
     }
   }
-  function startEpisodeSelection(ep?: any) {
+  function startEpisodeSelection(ep?: ItemCard) {
     triggerHaptic("selection");
     setSelectingEpisodes(true);
     setSelectedEpisodes(ep ? new Set([ep.id]) : new Set());
@@ -1132,11 +1134,17 @@ export function TitleScreen({
     if (remoteDetail) toggleSaved();
   };
 
-  if ((media.loading && !detail) || (detail && onlineEnabled && media.remoteLoading && !remoteDetail)) {
+  // Local detail renders at once; the cast and season sections show their own
+  // placeholders while the online detail catches up.
+  if (media.loading && !detail) {
+    const preview = media.preview;
     return (
       <View className="flex-1 bg-background">
         <TopFade />
-        <TitleDetailSkeleton series={media.mediaType === "tv"} />
+        <TitleDetailSkeleton
+          series={(media.mediaType ?? (preview?.kind === "series" ? "tv" : null)) === "tv"}
+          hero={preview ? <TitleHero item={preview} logo={preview.logo} /> : undefined}
+        />
         <TitleBackButton onPress={back} />
       </View>
     );
@@ -1477,7 +1485,9 @@ export function TitleScreen({
             </View>
   );
   return (
-    <Animated.View entering={CONTENT_ENTER} className="flex-1 bg-background">
+    // The loading view already painted the tapped card's hero; fading the page
+    // in again would blink that artwork.
+    <Animated.View entering={media.preview ? undefined : CONTENT_ENTER} className="flex-1 bg-background">
       <TopFade />
       <TitleBackButton onPress={back} />
 
@@ -1501,7 +1511,9 @@ export function TitleScreen({
           />
 
           {alternateSource && (
-            <Pressable
+            <Tappable
+              feedback="button"
+              haptic="light"
               accessibilityRole="button"
               accessibilityLabel={
                 alternateSource.source === "server"
@@ -1514,19 +1526,21 @@ export function TitleScreen({
                   params: { id: alternateSource.publicId },
                 })
               }
-              className="self-center rounded-full bg-surface-secondary px-4 py-2 active:opacity-70"
+              className="min-h-11 justify-center self-center rounded-full bg-surface-secondary px-4"
             >
               <Text className="font-archivo-medium text-[12px] text-foreground">
                 {alternateSource.source === "server"
                   ? "Also on Flux Server · Open server copy"
                   : "Also on this device · Open device copy"}
               </Text>
-            </Pressable>
+            </Tappable>
           )}
 
           <View className="flex-row items-center justify-center gap-3">
             <TitleRating rating={rating} />
-            <Pressable
+            <Tappable
+              feedback="button"
+              haptic="light"
               accessibilityRole="button"
               accessibilityLabel={
                 watchlisted
@@ -1538,12 +1552,9 @@ export function TitleScreen({
                 selected: watchlisted,
               }}
               disabled={watchlistBusy}
-              onPress={() => {
-                triggerHaptic("light");
-                void toggleWatchlist();
-              }}
+              onPress={() => void toggleWatchlist()}
               className={cn(
-                "h-[38px] w-[38px] items-center justify-center rounded-full border active:opacity-70",
+                "h-11 w-11 items-center justify-center rounded-full border",
                 watchlisted
                   ? "border-accent bg-accent"
                   : "border-transparent bg-surface-secondary",
@@ -1555,7 +1566,7 @@ export function TitleScreen({
               ) : (
                 <Plus size={17} color={colors.ink} strokeWidth={2.4} />
               )}
-            </Pressable>
+            </Tappable>
           </View>
 
           <View className="gap-2">
@@ -1587,23 +1598,20 @@ export function TitleScreen({
               </View>
             </View>
             {descriptionOverflows && (
-              <Pressable
+              <Tappable
+                haptic="light"
                 accessibilityRole="button"
                 accessibilityLabel={
                   descriptionExpanded ? "Show less" : "Show more details"
                 }
                 accessibilityState={{ expanded: descriptionExpanded }}
-                onPress={() => {
-                  triggerHaptic("light");
-                  setDescriptionExpanded((current) => !current);
-                }}
-                hitSlop={8}
-                className="self-center py-1.5 active:opacity-70"
+                onPress={() => setDescriptionExpanded((current) => !current)}
+                className="min-h-11 justify-center self-center px-3"
               >
                 <Text className="font-archivo-bold text-[13px] tracking-[0.1px] text-accent">
                   {descriptionExpanded ? "Less Details" : "More Details"}
                 </Text>
-              </Pressable>
+              </Tappable>
             )}
           </View>
 
@@ -1648,14 +1656,19 @@ export function TitleScreen({
         play={guardedPlay}
         onChanged={() => media.retry()}
       />
-      <Pressable
+      <Tappable
+        feedback="button"
+        haptic="light"
+        accessibilityRole="button"
         accessibilityLabel="More title actions"
+        accessibilityState={{ expanded: menuOpen }}
         onPress={() => setMenuOpen(!menuOpen)}
-        className="absolute right-5 z-[99] h-10 w-10 items-center justify-center rounded-full border border-foreground/[0.15] bg-overlay/90"
-        style={{ top: insets.top + 14 }}
+        className="absolute right-5 z-[99] h-11 w-11 items-center justify-center rounded-full border border-foreground/[0.15] bg-overlay/90"
+        style={{ top: insets.top + 12 }}
+        hitSlop={10}
       >
         <MoreHorizontal size={22} color={colors.ink} />
-      </Pressable>
+      </Tappable>
       {menuOpen && (
         <Pressable
           accessibilityLabel="Close title actions"
@@ -1666,7 +1679,7 @@ export function TitleScreen({
       {menuOpen && (
         <View
           className="absolute right-5 z-[101] w-[236px] gap-2 rounded-2xl border border-border bg-surface-secondary p-3"
-          style={{ top: insets.top + 66 }}
+          style={{ top: insets.top + 64 }}
         >
           <TitleMenuAction
             icon={Info}
@@ -1772,21 +1785,24 @@ export function TitleScreen({
           style={{ paddingBottom: Math.max(insets.bottom, 14) }}
         >
           <View className="flex-row items-center justify-between gap-2">
-            <Pressable
+            <Tappable
+              feedback="button"
               accessibilityRole="button"
               accessibilityLabel="Exit episode selection"
               onPress={endEpisodeSelection}
-              hitSlop={10}
-              className="h-9 w-9 items-center justify-center rounded-full bg-surface active:opacity-70"
+              hitSlop={4}
+              className="h-11 w-11 items-center justify-center rounded-full bg-surface"
             >
               <X size={18} color={colors.ink} />
-            </Pressable>
+            </Tappable>
             <Text className="flex-1 text-center font-archivo-bold text-[15px] text-foreground">
               {selectedCount === 0
                 ? "Select episodes"
                 : `${selectedCount} selected`}
             </Text>
-            <Pressable
+            <Tappable
+              feedback="button"
+              haptic="selection"
               accessibilityRole="button"
               accessibilityLabel={
                 allSeasonSelected
@@ -1794,24 +1810,23 @@ export function TitleScreen({
                   : "Select all episodes in this season"
               }
               onPress={toggleSelectSeason}
-              hitSlop={8}
-              className="min-h-[36px] justify-center rounded-full bg-surface px-3 active:opacity-70"
+              hitSlop={4}
+              className="min-h-11 justify-center rounded-full bg-surface px-4"
             >
               <Text className="font-archivo-bold text-[12px] text-accent">
                 {allSeasonSelected ? "Clear" : "Select all"}
               </Text>
-            </Pressable>
+            </Tappable>
           </View>
           <View className="flex-row gap-3">
-            <Pressable
+            <Tappable
+              feedback="button"
+              haptic="light"
               accessibilityRole="button"
               accessibilityLabel="Mark selected episodes finished"
               accessibilityState={{ disabled: selectedCount === 0 }}
               disabled={selectedCount === 0}
-              onPress={() => {
-                triggerHaptic("light");
-                void finishSelectedEpisodes();
-              }}
+              onPress={() => void finishSelectedEpisodes()}
               className={cn(
                 "min-h-[50px] flex-1 flex-row items-center justify-center gap-2 rounded-full bg-accent px-4",
                 selectedCount === 0 && "opacity-40",
@@ -1821,16 +1836,15 @@ export function TitleScreen({
               <Text className="font-archivo-bold text-[15px] text-accent-foreground">
                 Mark as finished
               </Text>
-            </Pressable>
-            <Pressable
+            </Tappable>
+            <Tappable
+              feedback="button"
+              haptic="medium"
               accessibilityRole="button"
               accessibilityLabel="Delete selected episodes"
               accessibilityState={{ disabled: selectedCount === 0 }}
               disabled={selectedCount === 0}
-              onPress={() => {
-                triggerHaptic("medium");
-                deleteSelectedEpisodes();
-              }}
+              onPress={deleteSelectedEpisodes}
               className={cn(
                 "min-h-[50px] flex-1 flex-row items-center justify-center gap-2 rounded-full bg-danger/15 px-4",
                 selectedCount === 0 && "opacity-40",
@@ -1840,7 +1854,7 @@ export function TitleScreen({
               <Text className="font-archivo-bold text-[15px] text-danger">
                 Delete
               </Text>
-            </Pressable>
+            </Tappable>
           </View>
         </View>
       ) : playbackBlocked ? (

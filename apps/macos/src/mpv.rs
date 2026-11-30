@@ -377,8 +377,9 @@ impl Player {
 
     /// Loads an authenticated HTTP stream (Flux Server playback). libmpv
     /// receives the token in `http-header-fields`; the URL itself never
-    /// contains credentials.
-    pub fn load_url(&self, url: &str, headers: &[(String, String)], start: f64) -> Result<()> {
+    /// contains credentials. With `ca_file` (a server certificate the user
+    /// trusted), mpv verifies the server against it before sending the token.
+    pub fn load_url(&self, url: &str, headers: &[(String, String)], ca_file: Option<&Path>, start: f64) -> Result<()> {
         let native = self.native()?;
         {
             let mut state = native.state.lock();
@@ -399,6 +400,16 @@ impl Player {
             .collect::<Vec<_>>()
             .join(",");
         let _ = self.command(&["set", "http-header-fields", &fields]);
+        match ca_file {
+            Some(path) => {
+                let _ = self.command(&["set", "tls-ca-file", &path.to_string_lossy()]);
+                let _ = self.command(&["set", "tls-verify", "yes"]);
+            }
+            None => {
+                let _ = self.command(&["set", "tls-ca-file", ""]);
+                let _ = self.command(&["set", "tls-verify", "no"]);
+            }
+        }
         let _ = self.command(&["set", "cache", "yes"]);
         let _ = self.command(&["set", "demuxer-max-bytes", "67108864"]);
         let _ = self.command(&["set", "demuxer-max-back-bytes", "33554432"]);

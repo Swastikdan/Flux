@@ -12,7 +12,8 @@ use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::json;
-use tokio::sync::{Semaphore, broadcast};
+use tokio::sync::broadcast;
+use tokio::task::JoinSet;
 
 use crate::db::{self, RowExt};
 use crate::parse::{self, Parsed};
@@ -114,7 +115,6 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
     publish(&progress.lock());
     crate::optimize::pause("scan");
     let concurrency = config::get().probe_concurrency.clamp(1, 16) as usize;
-    let semaphore = Arc::new(Semaphore::new(concurrency));
     let mut removed_total = 0usize;
 
     for library_id in library_ids {
@@ -133,7 +133,7 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
         let issues_before = progress.lock().issues;
         let mut complete = true;
         let mut seen: HashSet<String> = HashSet::new();
-        let mut tasks = Vec::new();
+        let mut tasks = JoinSet::new();
         for root in &roots {
             if std::fs::symlink_metadata(root).is_err() {
                 complete = false;
@@ -165,9 +165,11 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
                     p.current_file = path.strip_prefix(root).ok().map(|r| r.to_string_lossy().into_owned());
                     publish(&p);
                 }
-                let (permit, progress, kind, roots) = (semaphore.clone().acquire_owned().await.ok(), progress.clone(), kind.clone(), roots.clone());
-                tasks.push(tokio::spawn(async move {
-                    let _permit = permit;
+                if tasks.len() == concurrency && let Some(Err(err)) = tasks.join_next().await {
+                    record_worker_failure(&progress, err);
+                }
+                let (progress, kind, roots) = (progress.clone(), kind.clone(), roots.clone());
+                tasks.spawn(async move {
                     match process_file(&path, &kind, &roots, library_id).await {
                         Ok(changed) => {
                             let mut p = progress.lock();
@@ -183,11 +185,13 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
                             publish(&p);
                         }
                     }
-                }));
+                });
             }
         }
-        for t in tasks {
-            let _ = t.await;
+        while let Some(result) = tasks.join_next().await {
+            if let Err(err) = result {
+                record_worker_failure(&progress, err);
+            }
         }
         crate::hydrate::missing_episodes(None).await;
         if !roots.is_empty() && complete && progress.lock().issues == issues_before {
@@ -219,6 +223,13 @@ async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
         crate::skip_segments::refresh_missing().await;
         crate::artwork::cache_missing().await;
     });
+}
+
+fn record_worker_failure(progress: &Mutex<Progress>, err: tokio::task::JoinError) {
+    logger::write("error", "scanner", "file worker failed", Some(json!({ "message": err.to_string() })));
+    let mut p = progress.lock();
+    p.issues += 1;
+    publish(&p);
 }
 
 pub fn mtime_ms(meta: &std::fs::Metadata) -> i64 {

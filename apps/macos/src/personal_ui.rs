@@ -732,7 +732,7 @@ impl PlayerView {
                             .flex()
                             .gap(px(8.))
                             .child(
-                                self.button("movie-play", if resumable.is_some() { format!("Resume from {}", format_time(resumable.unwrap().position)) } else { "Play".into() }, true)
+                                self.button("movie-play", resumable.map_or_else(|| "Play".into(), |progress| format!("Resume from {}", format_time(progress.position))), true)
                                     .on_click(cx.listener(move |this, _, window, cx| this.play_item(play_path.clone(), window, cx))),
                             )
                             .when(resumable.is_some(), |el| {

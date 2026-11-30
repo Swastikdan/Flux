@@ -22,6 +22,7 @@ use security_framework::passwords::{
 
 const SERVICE: &str = "com.flux.client.server";
 const ACCOUNT: &str = "active";
+const MAX_ARTWORK_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ServerUser {
@@ -45,6 +46,9 @@ pub struct ServerSession {
     pub token: String,
     pub user: ServerUser,
     pub device: ServerDevice,
+    /// PEM of the server's LAN certificate, when the user trusted it by fingerprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<String>,
 }
 
 impl ServerSession {
@@ -61,6 +65,10 @@ impl ServerSession {
 
     pub fn clear() {
         let _ = delete_generic_password(SERVICE, ACCOUNT);
+    }
+
+    pub fn trusted_certificate(&self) -> Option<crate::server_trust::PeerCertificate> {
+        self.certificate.as_deref().and_then(crate::server_trust::PeerCertificate::from_pem)
     }
 }
 
@@ -389,6 +397,8 @@ pub struct ServerError {
     pub message: String,
     pub status: Option<u16>,
     pub unauthorized: bool,
+    /// Set when the server presented a certificate the user has not trusted yet.
+    pub certificate: Option<crate::server_trust::PeerCertificate>,
 }
 
 impl fmt::Display for ServerError {
@@ -400,19 +410,34 @@ impl std::error::Error for ServerError {}
 
 impl ServerError {
     fn network(message: impl Into<String>) -> Self {
-        Self { message: message.into(), status: None, unauthorized: false }
+        Self { message: message.into(), status: None, unauthorized: false, certificate: None }
+    }
+
+    /// A transport failure, or an untrusted certificate the user can confirm.
+    fn transport(error: impl fmt::Display) -> Self {
+        match crate::server_trust::take_rejected() {
+            Some(certificate) => Self {
+                message: "This server uses its own certificate. Check the fingerprint, then trust it.".into(),
+                status: None,
+                unauthorized: false,
+                certificate: Some(certificate),
+            },
+            None => Self::network(format!("Could not reach the server: {error}")),
+        }
     }
     fn status(status: u16, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             status: Some(status),
             unauthorized: status == 401,
+            certificate: None,
         }
     }
 }
 
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
+        .tls_config(crate::server_trust::client_config())
         .timeout_connect(Duration::from_secs(5))
         .timeout_read(Duration::from_secs(20))
         .timeout_write(Duration::from_secs(20))
@@ -457,9 +482,7 @@ fn call_response<T: DeserializeOwned>(
             .into_json::<T>()
             .map_err(|error| ServerError::network(format!("Could not read the server response: {error}"))),
         Err(ureq::Error::Status(_, response)) => Err(read_error(response)),
-        Err(ureq::Error::Transport(error)) => {
-            Err(ServerError::network(format!("Could not reach the server: {error}")))
-        }
+        Err(ureq::Error::Transport(error)) => Err(ServerError::transport(error)),
     }
 }
 
@@ -472,11 +495,10 @@ fn call<T: DeserializeOwned>(
             .into_json::<T>()
             .map_err(|error| ServerError::network(format!("Could not read the server response: {error}"))),
         Err(ureq::Error::Status(_, response)) => Err(read_error(response)),
-        Err(ureq::Error::Transport(error)) => Err(ServerError::network(if unauthorized_hint {
-            format!("Could not reach the server: {error}")
-        } else {
-            format!("Could not reach the server: {error}")
-        })),
+        Err(ureq::Error::Transport(error)) => {
+            let _ = unauthorized_hint;
+            Err(ServerError::transport(error))
+        }
     }
 }
 
@@ -534,6 +556,7 @@ fn session_from(address: String, value: Value) -> Result<ServerSession, ServerEr
             id: device["id"].as_str().unwrap_or_default().to_string(),
             name: device["name"].as_str().unwrap_or_default().to_string(),
         },
+        certificate: None,
     })
 }
 
@@ -545,6 +568,9 @@ pub struct ServerClient {
 
 impl ServerClient {
     pub fn new(session: ServerSession) -> Self {
+        if let Some(certificate) = session.trusted_certificate() {
+            crate::server_trust::trust(certificate);
+        }
         Self { session, agent: agent() }
     }
 
@@ -607,20 +633,28 @@ impl ServerClient {
         } else {
             format!("{}/{}", self.session.address, path)
         };
-        let response = self
-            .agent
-            .get(&url)
-            .set("Authorization", &format!("Bearer {}", self.session.token))
-            .call()
+        let request = self.agent.get(&url);
+        let same_server = url.strip_prefix(self.session.address.trim_end_matches('/'))
+            .is_some_and(|path| path.starts_with('/'));
+        let request = if same_server {
+            request.set("Authorization", &format!("Bearer {}", self.session.token))
+        } else {
+            request
+        };
+        let response = request.call()
             .map_err(|error| match error {
                 ureq::Error::Status(_, response) => read_error(response),
-                ureq::Error::Transport(error) => ServerError::network(error.to_string()),
+                ureq::Error::Transport(error) => ServerError::transport(error),
             })?;
         let mut bytes = Vec::new();
         response
             .into_reader()
+            .take(MAX_ARTWORK_BYTES + 1)
             .read_to_end(&mut bytes)
             .map_err(|error| ServerError::network(error.to_string()))?;
+        if bytes.len() as u64 > MAX_ARTWORK_BYTES {
+            return Err(ServerError::network("The server artwork is too large."));
+        }
         Ok(bytes)
     }
 
@@ -693,9 +727,70 @@ mod tests {
         assert_eq!(session.device.id, "device-1");
     }
 
+    #[test]
+    fn artwork_authentication_stays_on_the_paired_origin() {
+        use std::io::{BufRead, BufReader};
+
+        let receiver = || {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+            let port = listener.local_addr().expect("address").port();
+            let worker = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut reader = BufReader::new(&mut stream);
+                let mut auth = None;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).expect("header") == 0 || line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':') {
+                        if name.eq_ignore_ascii_case("authorization") {
+                            auth = Some(value.trim().to_owned());
+                        }
+                    }
+                }
+                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nart").expect("response");
+                auth
+            });
+            (format!("http://127.0.0.1:{port}"), worker)
+        };
+        let (address, paired) = receiver();
+        let (other_address, external) = receiver();
+        let session = session_from(address, serde_json::json!({
+            "token": "test-token",
+            "serverId": "server-1",
+            "user": { "id": 3, "username": "owner", "role": "admin" },
+            "device": { "id": "device-1", "name": "Flux for Mac" }
+        })).expect("session");
+        let client = ServerClient::new(session);
+
+        assert_eq!(client.image("/poster.jpg").expect("paired artwork"), b"art");
+        assert_eq!(paired.join().expect("paired server").as_deref(), Some("Bearer test-token"));
+        assert_eq!(client.image(&format!("{other_address}/poster.jpg")).expect("external artwork"), b"art");
+        assert_eq!(external.join().expect("external server"), None);
+    }
+
     /// Manual end-to-end check against a running packaged server:
     /// `FLUX_TEST_SERVER=http://127.0.0.1:8898 FLUX_TEST_USER=owner
     ///  FLUX_TEST_PASSWORD=... cargo test --locked server_live -- --ignored`
+    /// Pairs with a LAN listener's self-signed certificate:
+    /// `FLUX_TEST_LAN=https://<ip>:8766 FLUX_TEST_CODE=<pairing code> cargo test --locked lan_pinning -- --ignored`
+    #[test]
+    #[ignore]
+    fn live_lan_pinning() {
+        let address = std::env::var("FLUX_TEST_LAN").expect("FLUX_TEST_LAN");
+        let code = std::env::var("FLUX_TEST_CODE").expect("FLUX_TEST_CODE");
+        let untrusted = pair(&address, &code).expect_err("an unknown certificate must be refused");
+        let certificate = untrusted.certificate.expect("the refused certificate");
+        crate::server_trust::trust(certificate.clone());
+        let mut session = pair(&address, &code).expect("pairs once trusted");
+        session.certificate = Some(certificate.pem());
+        let client = ServerClient::new(session);
+        client.items(None, 0, 1).expect("catalog over the pinned connection");
+        let path = crate::server_trust::ca_file(&certificate).expect("CA file");
+        println!("fingerprint {}\nca {}\nstream {}\ntoken {}", certificate.fingerprint, path.display(), client.stream_url(1), client.session.token);
+    }
+
     #[test]
     #[ignore]
     fn live_server_round_trip() {

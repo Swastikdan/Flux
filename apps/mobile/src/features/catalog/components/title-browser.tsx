@@ -15,7 +15,7 @@ import { useColors } from "@/shared/theme";
 import { ChevronLeft } from "@/shared/ui/icons";
 import { Card } from "@/shared/ui/media-card";
 import { Notice } from "@/shared/ui/notice";
-import { useTitlePrefetch } from "@/features/catalog/hooks/use-title-prefetch";
+import { useTitlePrefetch, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
 import { usePlayTitle } from "@/features/catalog/hooks/use-play-title";
 import { useTitleActions } from "@/features/catalog/hooks/use-title-actions";
 
@@ -36,6 +36,7 @@ export function TitleBrowser({
 }) {
   const colors = useColors();
   const { api } = useClient();
+  const titleIntent = useTitleIntent();
   const { isHidden } = useHiddenTitles();
   const prefetch = useTitlePrefetch();
   const titleActions = useTitleActions();
@@ -102,6 +103,7 @@ export function TitleBrowser({
             <Card
               width={cardWidth}
               item={item}
+              onPressIn={() => titleIntent(item)}
               api={api}
               onPress={() => {
                 close();

@@ -538,7 +538,7 @@
   box-shadow: 0 12px 30px -16px color-mix(in oklab, var(--brand) 70%, transparent);
   transition: background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
 }
-.hero-primary:hover { background: var(--brand-hover); transform: translateY(-1px); }
+.hero-primary:hover { background: var(--brand-hover); }
 /* Resume pill: how far in, then the time that is left. */
 .hero-progress {
   display: block;

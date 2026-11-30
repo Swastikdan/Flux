@@ -1,20 +1,31 @@
-# On-demand playback preparation
+# Browser playback conversion
 
-Flux streams compatible files directly. If a browser needs a compatible MP4,
-Flux prepares one when playback is requested:
+Flux streams compatible files directly. When the browser needs a compatible
+MP4, Flux sends playable fragments as FFmpeg produces them. Playback can start
+as soon as the browser has buffered the first fragments.
+
+The macOS app uses mpv to play local files directly and streams original
+files from Flux Server. The conversion and preparation settings apply to
+browser playback.
 
 - **Remux** copies compatible video and audio into an MP4.
 - **Audio conversion** keeps compatible video and converts the audio to AAC.
 - **Video conversion** encodes video as H.264. Compatible AAC or MP3 audio is
   copied as-is. Other audio is converted to AAC.
 
-First playback starts when the MP4 is ready. Later plays reuse the cached copy.
-A browser can request a different audio track during playback. Flux prepares a
-copy for that track when needed. Preparation leaves all original media intact.
+A browser can request a different audio track during playback. Live conversion
+uses the selected track and can restart at a new position when you seek. On
+macOS, video encoding tries VideoToolbox first and falls back to software if
+it cannot start. Original media stays intact.
 
-## Server cache
+## Opt-in preparation and cache
 
-New copies are stored in `FLUX_DATA_DIR/optimized`, which defaults to
+Turn on **Prepare before playing** in **Settings → Maintenance → Playback
+cache** to wait for a compatible MP4 before starting playback. Flux prepares
+the selected audio track when needed. Both playback modes reuse compatible
+copies already in the cache.
+
+Prepared copies are stored in `FLUX_DATA_DIR/optimized`, which defaults to
 `~/Library/Application Support/Flux/optimized` on macOS. Scans and server
 restarts leave conversion idle.
 

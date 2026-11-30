@@ -54,8 +54,10 @@ fn print_cli(args: &[String]) -> bool {
     println!("Flux Server {APP_VERSION}");
     if help {
         println!(
-            "\nUsage: flux-server [options]\n\nOptions:\n  -v, --version   Print the Flux Server version and exit\n      --no-ui     Serve the API only; disable browser UI and static assets\n      --dev-admin Create the one-time development owner admin/admin\n  -h, --help      Print this help and exit\n\nEnvironment:\n  FLUX_NO_UI             1 disables browser UI (same as --no-ui)\n  FLUX_DEV_ADMIN         1 enables the --dev-admin bootstrap\n  PORT                   Listen port (default 8765)\n  FLUX_DATA_DIR          Data and database directory\n  FLUX_LOG_LEVEL         debug | info | warn | error\n  FLUX_LOCAL_ONLY        Disable the LAN HTTPS listener\n  FLUX_LAN_PORT          LAN HTTPS port (default PORT + 1)\n  FLUX_TLS_CERT and FLUX_TLS_KEY  Paths to a supplied certificate and key (set both)\n  FLUX_ALLOWED_ORIGINS   Exact HTTPS client origins allowed to call the API"
+            "\nUsage: flux-server [options]\n\nOptions:\n  -v, --version   Print the Flux Server version and exit\n      --no-ui     Serve the API only; disable browser UI and static assets\n  -h, --help      Print this help and exit\n\nEnvironment:\n  FLUX_NO_UI             1 disables browser UI (same as --no-ui)\n  PORT                   Listen port (default 8765)\n  FLUX_DATA_DIR          Data and database directory\n  FLUX_LOG_LEVEL         debug | info | warn | error\n  FLUX_LOCAL_ONLY        Disable the LAN HTTPS listener\n  FLUX_LAN_PORT          LAN HTTPS port (default PORT + 1)\n  FLUX_TLS_CERT and FLUX_TLS_KEY  Paths to a supplied certificate and key (set both)\n  FLUX_ALLOWED_ORIGINS   Exact HTTPS client origins allowed to call the API"
         );
+        #[cfg(feature = "dev-admin")]
+        println!("\nDevelopment only: --dev-admin (or FLUX_DEV_ADMIN=1) prints a local sign-in link when FLUX_DEV=1 and the LAN listener is off.");
     }
     true
 }
@@ -78,28 +80,17 @@ async fn main() -> anyhow::Result<()> {
     logger::set_level(&std::env::var("FLUX_LOG_LEVEL").unwrap_or_else(|_| cfg.log_level.clone()));
 
     let lan = std::env::var("FLUX_LOCAL_ONLY").is_err() && cfg.bind_address == "0.0.0.0";
-    if lan && accounts::dev_admin_uses_default_password() {
-        let warning = "A development admin account exists while LAN access is enabled; change its password or disable LAN.";
-        eprintln!("⚠ {warning}");
-        logger::write("warn", "server", warning, None);
+    let dev_admin_requested = args.iter().any(|arg| arg == "--dev-admin") || truthy_env("FLUX_DEV_ADMIN");
+    #[cfg(feature = "dev-admin")]
+    if dev_admin_requested && paths::is_dev() && !lan {
+        accounts::ensure_dev_admin()?;
+        auth::enable_dev_login();
     }
-    if args.iter().any(|a| a == "--dev-admin") || truthy_env("FLUX_DEV_ADMIN") {
-        if lan {
-            // Skip rather than refuse, so a LAN-enabled dev database still starts.
-            eprintln!("▸ Dev admin skipped: LAN access is enabled. Disable LAN access to get the dev login.");
-        } else {
-            match accounts::ensure_dev_admin()? {
-                "created" => println!("▸ Dev admin created (one-time, development only)"),
-                "already-applied" => {}
-                _ => println!("▸ A user named admin already exists; the dev login link signs in as the first administrator."),
-            }
-            auth::enable_dev_login();
-            if accounts::dev_admin_uses_default_password() {
-                println!("▸ Dev admin login → username: admin  password: admin");
-            } else {
-                println!("▸ Dev admin password was changed; use the dev login link below.");
-            }
+    if auth::dev_login_token().is_none() {
+        if dev_admin_requested {
+            eprintln!("▸ Dev admin skipped: requires a development build and local-only development mode.");
         }
+        accounts::revoke_legacy_dev_access()?;
     }
     {
         let conn = db::conn();

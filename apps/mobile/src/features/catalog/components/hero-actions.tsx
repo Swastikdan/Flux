@@ -1,13 +1,12 @@
 import BadgeInfoIcon from "@hugeicons/core-free-icons/BadgeInfoIcon";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 import { useMemo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { ItemCard } from "@/core/library/catalog-api";
 import { useClient } from "@/core/client/client-provider";
-import { cn } from "@/shared/lib/cn";
-import { triggerHaptic } from "@/shared/lib/haptics";
 import { useColors } from "@/shared/theme";
 import { Play } from "@/shared/ui/icons";
+import { Tappable } from "@/shared/ui/tappable";
 import { playbackAction } from "@/features/catalog/lib/playback-action";
 
 /** Remaining time of a started title, or null when it hasn't been started. */
@@ -54,11 +53,10 @@ export function HeroActions({
   const resume = resumeState(item);
   return (
     <View className="flex-row items-center justify-center gap-3">
-      <Pressable
-        onPress={() => {
-          triggerHaptic("medium");
-          onOpen();
-        }}
+      <Tappable
+        feedback="button"
+        haptic="medium"
+        onPress={onOpen}
         disabled={busy}
         accessibilityState={{ disabled: busy, busy }}
         accessibilityRole="button"
@@ -68,7 +66,7 @@ export function HeroActions({
             : action.accessibilityLabel
         }
         onFocus={onHeroFocus}
-        className="min-h-[48px] flex-row items-center justify-center gap-2.5 rounded-full bg-accent px-6 active:opacity-80"
+        className="min-h-[52px] flex-row items-center justify-center gap-2.5 rounded-full bg-accent px-6"
       >
         <Play size={20} color={colors.onBrand} fill={colors.onBrand} />
         {resume && (
@@ -82,25 +80,21 @@ export function HeroActions({
         <Text className="font-archivo-bold text-[14px] text-accent-foreground">
           {resume ? `${resume.minutesLeft} min left` : action.label}
         </Text>
-      </Pressable>
+      </Tappable>
       {onDetails && (
-        <Pressable
-          onPress={() => {
-            triggerHaptic("light");
-            onDetails();
-          }}
+        <Tappable
+          feedback="button"
+          haptic="light"
+          onPress={onDetails}
           onFocus={onHeroFocus}
-          className={cn(
-            "h-12 w-12 items-center justify-center rounded-full bg-foreground/12",
-            "active:opacity-70",
-          )}
+          className="h-[52px] w-[52px] items-center justify-center rounded-full bg-foreground/12"
           hitSlop={8}
           disabled={busy}
           accessibilityRole="button"
           accessibilityLabel="Details"
         >
           <HugeiconsIcon icon={BadgeInfoIcon} size={24} color={colors.ink} />
-        </Pressable>
+        </Tappable>
       )}
     </View>
   );

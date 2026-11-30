@@ -6,6 +6,7 @@ mod app;
 mod assets;
 mod catalog;
 mod credentials;
+mod discovery;
 mod library_ui;
 mod marker_ui;
 mod media;
@@ -15,6 +16,7 @@ mod personal_ui;
 mod preview;
 mod selftest;
 mod server_client;
+mod server_trust;
 mod server_ui;
 mod settings_ui;
 #[cfg(test)]

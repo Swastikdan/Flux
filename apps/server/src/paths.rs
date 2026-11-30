@@ -13,8 +13,10 @@ fn is_test() -> bool {
 }
 
 /// `bun run dev` sets FLUX_DEV=1 so development never touches the real library.
-fn is_dev() -> bool {
+pub fn is_dev() -> bool {
     env::var("FLUX_DEV").as_deref() == Ok("1")
+        && env::var_os("FLUX_DESKTOP").is_none()
+        && env::var("NODE_ENV").as_deref() != Ok("production")
 }
 
 /// `FLUX_DATA_DIR`, then the platform data directory.
