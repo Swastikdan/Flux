@@ -11,7 +11,7 @@ prepare_player() {
 case "${1:-}" in
   test)
     prepare_player
-    bun run test:mac
+    (cd apps/macos && cargo test --locked --release -- --test-threads=1)
     ;;
   package)
     mkdir -p dist/release-mac
