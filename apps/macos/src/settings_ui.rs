@@ -518,7 +518,7 @@ impl PlayerView {
             .child(item("settings-matches", "Fix matches", SettingsSection::FixMatches, cx))
             .child(item("settings-metadata", "Metadata & markers", SettingsSection::Metadata, cx))
             .when(!compact, |el| el.child(group("Server")))
-            .when(crate::variant::current().supports_server() && self.server_enabled(), |el| el.child(item("settings-server", "Flux Server", SettingsSection::Server, cx)))
+            .when(self.server_enabled(), |el| el.child(item("settings-server", "Flux Server", SettingsSection::Server, cx)))
             .child(item("settings-maintenance", "Maintenance", SettingsSection::Maintenance, cx))
             .into_any_element()
     }
@@ -751,7 +751,7 @@ impl PlayerView {
             .gap(px(STACK))
             .child(updates)
             .child(summary)
-            .when(crate::variant::current().supports_server(), |el| el.child(self.render_server_switch(true, cx)))
+            .child(self.render_server_switch(true, cx))
             .into_any_element()
     }
 

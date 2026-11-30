@@ -405,7 +405,7 @@ impl PlayerView {
     }
 
     fn render_home(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        if self.libraries.is_empty() {
+        if self.libraries.is_empty() && self.server_items.is_empty() {
             return self.render_welcome(cx).into_any_element();
         }
         let mut continue_watching: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();

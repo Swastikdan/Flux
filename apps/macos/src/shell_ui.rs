@@ -1048,7 +1048,7 @@ impl PlayerView {
     }
 
     pub fn render_home_page(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.libraries.is_empty() {
+        if self.libraries.is_empty() && self.server_items.is_empty() {
             return self.empty_page(self.render_welcome_public(cx));
         }
         if !self.has_visible_titles() {
@@ -1192,7 +1192,7 @@ impl PlayerView {
     }
 
     pub fn render_library_page(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.libraries.is_empty() {
+        if self.libraries.is_empty() && self.server_items.is_empty() {
             return self.empty_page(self.render_welcome_public(cx));
         }
         if !self.has_visible_titles() {

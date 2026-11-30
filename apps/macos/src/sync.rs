@@ -28,7 +28,26 @@ const PROTOCOL: u64 = 1;
 pub const CONFIG_SETTING: &str = "sync_config";
 const STATE_SETTING: &str = "sync_state";
 /// A build can pre-fill the server field, like the mobile app.
-pub const DEFAULT_URL: Option<&str> = option_env!("FLUX_SYNC_URL");
+const DEFAULT_URL: Option<&str> = option_env!("FLUX_SYNC_URL");
+
+/// The connected Flux Server's built-in sync endpoint, trusting its pinned
+/// LAN certificate for sync requests too.
+fn connected_server() -> Option<(String, crate::server_client::ServerSession)> {
+    if cfg!(test) {
+        return None;
+    }
+    let session = crate::server_client::ServerSession::load()?;
+    if let Some(certificate) = session.trusted_certificate() {
+        crate::server_trust::trust(certificate);
+    }
+    let url = normalize_url(&format!("{}/sync", session.address.trim_end_matches('/'))).ok()?;
+    Some((url, session))
+}
+
+/// Server field default: the connected Flux Server, else the build's hosted service.
+pub fn default_url() -> Option<String> {
+    connected_server().map(|(url, _)| url).or_else(|| DEFAULT_URL.map(str::trim).filter(|u| !u.is_empty()).map(str::to_string))
+}
 const MAX_CHANGES: usize = 500;
 const MAX_PAGES: usize = 20;
 const MAX_DEFERRED: i64 = 5000;
@@ -248,7 +267,8 @@ struct Client {
 
 impl Client {
     fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, SyncError> {
-        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build();
+        // Web PKI, plus a Flux Server LAN certificate the user trusted by fingerprint.
+        let agent = ureq::AgentBuilder::new().tls_config(crate::server_trust::client_config()).timeout(Duration::from_secs(20)).build();
         let mut request = agent
             .request(method, &format!("{}{path}", self.url))
             .set("Accept", "application/json")
@@ -726,10 +746,24 @@ impl SyncService {
         };
         let interval = start.get("interval").and_then(Value::as_u64).unwrap_or(5).max(2);
         let deadline = Instant::now() + Duration::from_secs(start.get("expiresIn").and_then(Value::as_u64).unwrap_or(600));
-        self.update(|s| s.link = Some(Link { code, url: page.clone() }));
-        open_in_browser(&page);
+        // Signed in to this Flux Server already: approve with that session
+        // instead of a browser. The sync credential is minted separately, so
+        // signing out of sync never signs this Mac out of the server.
+        let server = connected_server().filter(|(server_url, _)| server_url == url);
+        let approved = server.is_some_and(|(_, session)| {
+            Client { url: url.to_string(), token: Some(session.token), device: None }
+                .call("POST", "/v1/device/approve", Some(json!({ "userCode": code })))
+                .is_ok()
+        });
+        if !approved {
+            self.update(|s| s.link = Some(Link { code, url: page.clone() }));
+            open_in_browser(&page);
+        }
+        let mut poll_now = approved;
         while Instant::now() < deadline {
-            std::thread::sleep(Duration::from_secs(interval));
+            if !std::mem::take(&mut poll_now) {
+                std::thread::sleep(Duration::from_secs(interval));
+            }
             if cancel.load(Ordering::Relaxed) {
                 return Ok(());
             }

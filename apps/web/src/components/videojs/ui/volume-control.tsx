@@ -3,7 +3,7 @@
 import { Button, Slider, Tooltip } from '@heroui/react';
 import { selectVolume } from '@videojs/core/dom';
 import { usePlayer } from '@videojs/react/video';
-import { VolumeX } from 'lucide-react';
+import { Volume1, Volume2, VolumeX } from 'lucide-react';
 
 import { cn } from '@/lib/resolve-class-name';
 
@@ -16,39 +16,9 @@ const iconClass = cn(
   'transition-opacity duration-media-base ease-out'
 );
 
-/** Speaker with three waves so the current loudness is readable at a glance. */
-function VolumeLevelIcon({ level }: { level: 0 | 1 | 2 | 3 }) {
-  if (level === 0) return <VolumeX aria-hidden className={iconClass} />;
-
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={iconClass}
-    >
-      <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
-      <path
-        d="M16 9a5 5 0 0 1 0 6"
-        opacity={level >= 1 ? 1 : 0.2}
-        className="transition-opacity duration-media-base ease-out"
-      />
-      <path
-        d="M19.364 18.364a9 9 0 0 0 0-12.728"
-        opacity={level >= 2 ? 1 : 0.2}
-        className="transition-opacity duration-media-base ease-out"
-      />
-      <path
-        d="M22.2 21.4a12.8 12.8 0 0 0 0-18.8"
-        opacity={level >= 3 ? 1 : 0.2}
-        className="transition-opacity duration-media-base ease-out"
-      />
-    </svg>
-  );
+function VolumeLevelIcon({ level }: { level: 0 | 1 | 2 }) {
+  const Icon = level === 0 ? VolumeX : level === 1 ? Volume1 : Volume2;
+  return <Icon aria-hidden className={iconClass} />;
 }
 
 // Keep the mute button anchored and reveal the slider over the time display.
@@ -61,7 +31,7 @@ export function VolumeControl({ showTooltip = false }: VolumeControlProps = {}) 
   const muted = volume.muted;
   const percent = muted ? 0 : Math.round(volume.volume * 100);
   const silent = muted || percent === 0;
-  const level: 0 | 1 | 2 | 3 = silent ? 0 : percent <= 33 ? 1 : percent <= 66 ? 2 : 3;
+  const level: 0 | 1 | 2 = silent ? 0 : percent <= 50 ? 1 : 2;
 
   const setPercent = (next: number) => {
     if (volume.muted && next > 0) volume.setMuted(false);

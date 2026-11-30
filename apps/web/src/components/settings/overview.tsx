@@ -7,9 +7,8 @@ import { Skeleton, buttonVariants } from "@heroui/react";
 import { Camera, ChevronRight, Film, MonitorSmartphone, Plus, Tv } from "lucide-react";
 import { accountRequest, listDevices, type AccountUser, type AuthDevice } from "@/auth";
 import { queries } from "@/queries";
-import type { HomePayload, ItemCard, LibraryItem } from "@/client";
+import type { LibraryItem } from "@/client";
 import { cx } from "@/lib/cx";
-import { ArtworkImage } from "@/components/artwork-image";
 import { UserAvatar } from "@/components/user-avatar";
 import { getConfiguredServerBase, getServerCandidates } from "@/server-config";
 import { SettingsCard, SettingsEmpty, SettingsGlyph, SettingsItem } from "./section";
@@ -26,7 +25,6 @@ export function OverviewPanel({ admin }: { admin: boolean }) {
   });
   const libraries = useQuery(queries.libraries());
   const devices = useQuery({ queryKey: ["my-devices"], queryFn: listDevices });
-  const home = useQuery(queries.home());
 
   const libraryList = libraries.data ?? [];
   const movies = libraryList.filter((library) => library.type === "movies");
@@ -35,7 +33,7 @@ export function OverviewPanel({ admin }: { admin: boolean }) {
 
   return (
     <div className="space-y-4">
-      <ProfileBanner me={me.data} admin={admin} posters={wallPosters(home.data)} />
+      <ProfileBanner me={me.data} admin={admin} />
 
       <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-2xl bg-border/50">
         <StatTile label="Movies" value={sumCount(movies, "items")} />
@@ -52,43 +50,10 @@ export function OverviewPanel({ admin }: { admin: boolean }) {
   );
 }
 
-const WALL_POSTERS = 14;
-const WALL_PLACEHOLDERS = 8;
-
-/** Up to a row of distinct posters from the viewer's own home shelves. */
-function wallPosters(home: HomePayload | undefined): ItemCard[] {
-  if (!home) return [];
-  const seen = new Set<string>();
-  const posters: ItemCard[] = [];
-  for (const item of [home.featured, ...home.rows.flatMap((row) => row.items)]) {
-    if (!item?.poster || seen.has(item.publicId)) continue;
-    seen.add(item.publicId);
-    posters.push(item);
-    if (posters.length === WALL_POSTERS) break;
-  }
-  return posters;
-}
-
-function ProfileBanner({ me, admin, posters }: { me?: MeResponse; admin: boolean; posters: ItemCard[] }) {
+function ProfileBanner({ me, admin }: { me?: MeResponse; admin: boolean }) {
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-surface">
-      <div aria-hidden className="flex h-52 gap-2.5 overflow-hidden opacity-40 sm:h-64">
-        {posters.length > 0
-          ? posters.map((item) => (
-              <span key={item.publicId} className="relative aspect-[2/3] h-full shrink-0 overflow-hidden rounded-lg">
-                <ArtworkImage src={item.poster} kind="poster" sizes="160px" className="h-full w-full object-cover" />
-              </span>
-            ))
-          : Array.from({ length: WALL_PLACEHOLDERS }, (_, index) => (
-              <span
-                key={index}
-                className={cx("aspect-[2/3] h-full shrink-0 rounded-lg", index % 2 ? "bg-surface-secondary" : "bg-surface-tertiary")}
-              />
-            ))}
-      </div>
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-b from-transparent via-surface/70 to-surface" />
-
-      <div className="relative -mt-24 flex flex-col gap-5 p-5 sm:-mt-28 sm:flex-row sm:items-end sm:p-6">
+    <section className="rounded-2xl bg-surface">
+      <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
         <Link
           to="/settings"
           search={{ tab: "account" }}
@@ -131,9 +96,9 @@ function ProfileBanner({ me, admin, posters }: { me?: MeResponse; admin: boolean
 
 function StatTile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 bg-surface px-3 py-4 sm:px-6 sm:py-5">
-      <dt className="truncate text-[1.25rem] font-medium leading-none tracking-[-0.03em] text-muted sm:text-[1.75rem]">{label}</dt>
-      <dd className="text-[1.25rem] font-extrabold leading-none tracking-[-0.03em] text-foreground tabular-nums sm:text-[1.75rem]">
+    <div className="flex min-w-0 flex-col gap-1 bg-surface px-4 py-3.5 sm:px-5">
+      <dt className="truncate text-[12px] font-medium text-muted">{label}</dt>
+      <dd className="text-[1.25rem] font-bold leading-none tracking-[-0.02em] text-foreground tabular-nums">
         {value.toLocaleString()}
       </dd>
     </div>

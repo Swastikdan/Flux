@@ -139,24 +139,11 @@ jobs:
     name: macOS tests
     needs: plan
     if: github.event.action != 'closed' && needs.plan.outputs.macos == 'true'
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - name: Test the macOS player
-        run: bash scripts/ci/macos-release.sh test
-
-  mac-checks-fallback:
-    name: macOS tests (CircleCI fallback)
-    needs: [plan, mac-checks]
-    # An unassigned GitHub-hosted runner can surface as "abandoned".
-    if: |
-      always() && !cancelled() &&
-      (needs.mac-checks.result == 'cancelled' || needs.mac-checks.result == 'abandoned')
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 170
+    permissions:
+      actions: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -166,7 +153,15 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
+      # GitHub-hosted macOS runner first; CircleCI when none picks it up in 5 minutes.
+      - name: Test the macOS player on GitHub
+        id: github
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/macos-handoff.mjs test
       - name: Test the macOS player on CircleCI
+        if: steps.github.outputs.runner == 'circleci'
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
           CIRCLECI_TOKEN: ${{ secrets.CIRCLECI_TOKEN }}
@@ -176,7 +171,7 @@ jobs:
 
   verification:
     name: Release verification
-    needs: [plan, checks, mac-checks, mac-checks-fallback]
+    needs: [plan, checks, mac-checks]
     if: always() && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     steps:
@@ -187,13 +182,10 @@ jobs:
           CHECKS: ${{ needs.checks.result }}
           NEED_MAC: ${{ needs.plan.outputs.macos }}
           MAC: ${{ needs.mac-checks.result }}
-          MAC_FALLBACK: ${{ needs.mac-checks-fallback.result }}
         run: |
           test "$PLAN" = success
           if [ "$ANY_BUILD" = true ]; then test "$CHECKS" = success; fi
-          if [ "$NEED_MAC" = true ]; then
-            test "$MAC" = success || test "$MAC_FALLBACK" = success
-          fi
+          if [ "$NEED_MAC" = true ]; then test "$MAC" = success; fi
 
   version:
     name: Reserve version
@@ -254,6 +246,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          FLUX_SYNC_URL: ${{ vars.FLUX_SYNC_URL }}
           FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
           EXPO_PUBLIC_FLUX_UPDATE_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
           FLUX_ANDROID_ARCHITECTURES: arm64-v8a
@@ -283,56 +276,24 @@ jobs:
           platform: linux-x64
         env:
           FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          FLUX_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
           VITE_FLUX_ITCH_DOWNLOAD_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
 
   macos:
     name: Mac (Rust app, backend, server app)
     needs: [plan, version]
     if: needs.plan.outputs.macos == 'true' || needs.plan.outputs.server == 'true'
-    runs-on: macos-26
-    timeout-minutes: 90
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    permissions:
+      actions: write
+      contents: read
     env:
+      RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
       FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
       FLUX_BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
-      FLUX_APP_VERSION: ${{ needs.version.outputs.version }}
-      FLUX_ITCH_DOWNLOAD_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
-      VITE_FLUX_ITCH_DOWNLOAD_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      - run: bun install --frozen-lockfile
-        env:
-          SKIP_FFMPEG: "true"
-      - name: Build the macOS release packages
-        env:
-          BUILD_MACOS: ${{ needs.plan.outputs.macos }}
-          BUILD_SERVER: ${{ needs.plan.outputs.server }}
-          FLUX_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
-        run: bash scripts/ci/macos-release.sh package
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos
-          path: dist/release-mac/*
-          retention-days: 3
-          if-no-files-found: error
-
-  macos-fallback:
-    name: Mac release packages (CircleCI fallback)
-    needs: [plan, version, macos]
-    if: |
-      always() && !cancelled() &&
-      (needs.macos.result == 'cancelled' || needs.macos.result == 'abandoned')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 100
+      BUILD_MACOS: ${{ needs.plan.outputs.macos }}
+      BUILD_SERVER: ${{ needs.plan.outputs.server }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -342,14 +303,16 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
+      # GitHub-hosted macOS runner first; CircleCI when none picks it up in 5 minutes.
+      - name: Build the macOS release packages on GitHub
+        id: github
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/macos-handoff.mjs package
       - name: Build and retrieve the macOS packages from CircleCI
+        if: steps.github.outputs.runner == 'circleci'
         env:
-          RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
-          FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
-          FLUX_BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
           FLUX_ITCH_DOWNLOAD_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
-          BUILD_MACOS: ${{ needs.plan.outputs.macos }}
-          BUILD_SERVER: ${{ needs.plan.outputs.server }}
           CIRCLECI_TOKEN: ${{ secrets.CIRCLECI_TOKEN }}
           CIRCLECI_PROJECT_SLUG: ${{ vars.CIRCLECI_PROJECT_SLUG }}
           CIRCLECI_PIPELINE_DEFINITION_ID: ${{ vars.CIRCLECI_PIPELINE_DEFINITION_ID }}
@@ -360,18 +323,17 @@ jobs:
           path: dist/release-mac/*
           retention-days: 3
           if-no-files-found: error
-          overwrite: true
 
   publish:
     name: Publish GitHub release
-    needs: [plan, version, android, backend-linux, macos, macos-fallback]
+    needs: [plan, version, android, backend-linux, macos]
     if: |
       always() && !cancelled() &&
       needs.version.result == 'success' &&
       (needs.plan.outputs.mobile != 'true' || needs.android.result == 'success') &&
       (needs.plan.outputs.server != 'true' || needs.backend-linux.result == 'success') &&
       ((needs.plan.outputs.server != 'true' && needs.plan.outputs.macos != 'true') ||
-        needs.macos.result == 'success' || needs.macos-fallback.result == 'success')
+        needs.macos.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

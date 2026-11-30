@@ -73,10 +73,24 @@ fn file() -> PathBuf {
     paths::data_dir().join("config.json")
 }
 
-fn env_token() -> Option<String> {
+pub fn env_token() -> Option<String> {
     ["FLUX_TMDB_TOKEN", "VITE_PUBLIC_TMDB_ACCESS_TOKEN", "TMDB_TOKEN"]
         .iter()
         .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+}
+
+/// TMDB read token baked in by release builds, used when neither settings nor
+/// the environment supply one.
+pub fn bundled_token() -> Option<&'static str> {
+    option_env!("FLUX_TMDB_TOKEN").map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// The token metadata lookups use: settings, then environment, then bundled.
+pub fn tmdb_token(cfg: &Config) -> Option<String> {
+    Some(cfg.tmdb_token.clone())
+        .filter(|t| !t.is_empty())
+        .or_else(env_token)
+        .or_else(|| bundled_token().map(String::from))
 }
 
 pub fn init() -> anyhow::Result<Config> {
@@ -143,8 +157,15 @@ pub fn redacted(cfg: &Config) -> Value {
         obj.insert("replaceOriginal".into(), json!(false));
         obj.insert("localOnly".into(), json!(std::env::var("FLUX_LOCAL_ONLY").as_deref() == Ok("1")));
         obj.insert("directPlayOnly".into(), json!(false));
-        obj.insert("hasTmdbToken".into(), json!(!cfg.tmdb_token.is_empty()));
-        let source = if env_token().as_deref() == Some(cfg.tmdb_token.as_str()) { "env" } else { "settings" };
+        obj.insert("hasTmdbToken".into(), json!(tmdb_token(cfg).is_some()));
+        let env = env_token();
+        let source = if !cfg.tmdb_token.is_empty() && env.as_deref() != Some(cfg.tmdb_token.as_str()) {
+            "settings"
+        } else if env.is_some() {
+            "env"
+        } else {
+            "built-in"
+        };
         obj.insert("tokenSource".into(), json!(source));
     }
     view

@@ -296,7 +296,7 @@ impl PlayerView {
             metas: Default::default(),
             identifying: Default::default(),
             sync: crate::sync::SyncService::new(catalog.clone()),
-            sync_url: crate::sync::config(&catalog).map(|c| c.url).or(crate::sync::DEFAULT_URL.map(str::to_string)).unwrap_or_default(),
+            sync_url: crate::sync::config(&catalog).map(|c| c.url).or_else(crate::sync::default_url).unwrap_or_default(),
             sync_url_input: None,
             sync_seen: 0,
             episode_metas: Default::default(),

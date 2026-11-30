@@ -10,8 +10,9 @@ A simpler alternative to Plex and Emby—no vendor accounts, cloud relays, ad-su
 
 * **Local first:** Native macOS (`libmpv`) and Android apps play local folders directly with no server required.
 * **Tiny optional server:** One Rust binary + SQLite + FFmpeg when you want browser or LAN playback.
-* **No live transcode spikes:** Direct plays or prepares MP4s ahead of time in a one-at-a-time background queue.
-* **Private by default:** Loopback-only setup, LAN HTTPS, revocable pairing tokens, and opt-in TMDB, OpenSubtitles, and skip-marker lookups.
+* **Plays anything in the browser:** Direct plays compatible files and converts the rest to MP4 live, or prepares copies ahead of time in a one-at-a-time background queue.
+* **Private by default:** Loopback-only setup, LAN HTTPS, revocable pairing tokens, and opt-in OpenSubtitles and skip-marker lookups.
+* **Metadata out of the box:** Releases ship with a built-in TMDB token; add your own in **Settings** to replace it.
 
 ## How it works
 
@@ -47,7 +48,7 @@ xattr -dr com.apple.quarantine /path/to/flux-server
 * **Focused library tools**: Instant SQLite FTS5 search (titles, episodes, people, genres), Continue Watching, Next Up, watch history, watchlists, favorites, 1–5 star ratings, custom collections, TMDB franchise groups, and local genre/cast recommendations.
 * **Subtitles, scrubbing & skipping**: Embedded and sidecar WebVTT tracks, built-in OpenSubtitles search/download, trickplay scrub-preview sprites, chapters, alternate versions, and opt-in community intro/recap/credits skip markers.
 * **LAN security by default**: Loopback-only initial setup, automatic LAN TLS (`https://<address>:<port+1>`) with mDNS/Bonjour discovery, short-lived pairing codes that mint hashed revocable Bearer tokens, live session monitoring, and remote session stop.
-* **Optional sync**: Off by default. Sign in with an account (Clerk) or a self-hosted token to keep watch progress and the watchlist in step across devices. The reference backend is one Cloudflare Worker + D1, and the protocol is documented so you can run your own ([docs/SYNC.md](docs/SYNC.md)).
+* **Optional sync**: Off by default. Keeps watch progress and the watchlist in step across devices. Flux Server syncs for its own accounts at `https://<server>/sync`; releases also offer a hosted sync service with account sign-in. To use your own sign-in instead, deploy `services/sync` with your own Clerk app or access tokens ([docs/SYNC.md](docs/SYNC.md)).
 * **Offline source downloads**: Resumable `HEAD`/byte-range downloads (`/api/download/:fileId`) for native clients.
 
 ## Adding a server (Quick start)
@@ -77,9 +78,8 @@ Keep `flux-server`, `ffmpeg`, and `web/` together in the same folder. The server
 ### 2. First-run setup
 
 1. Open `http://localhost:8765/setup` on the server machine (owner creation is restricted to loopback).
-2. Create the owner account and add your movie or TV root folders—scanning and playback preparation start automatically.
-3. *(Optional)* Add a TMDB token in **Settings** for posters, backdrops, logos, and metadata.
-4. Open `http://localhost:8765` to browse and watch in the bundled web UI.
+2. Create the owner account and add your movie or TV root folders—scanning starts automatically.
+3. Open `http://localhost:8765` to browse and watch in the bundled web UI.
 
 ### 3. Enable LAN access & pair devices
 
@@ -162,14 +162,14 @@ CircleCI pipeline for this repository using `.circleci/config.yml`. Set the
 GitHub Actions secret `CIRCLECI_TOKEN` and repository variables
 `CIRCLECI_PROJECT_SLUG` and `CIRCLECI_PIPELINE_DEFINITION_ID`. Set
 `FLUX_TMDB_TOKEN` in the CircleCI project to bundle the same TMDB token in the
-macOS player. The release workflow still requires a successful macOS result
+macOS player and server. The release workflow still requires a successful macOS result
 and publishes the packages from GitHub.
 
 ## Documentation
 
 * [Architecture](docs/ARCHITECTURE.md) — process model, auth, playback pipeline, mobile library, and SQLite schema
 * [Server setup & migration](docs/SERVER_SETUP.md) — installation, LAN TLS, `Flux Server.app`, backups, and upgrades
-* [Playback preparation](docs/PLAYBACK_PREPARATION.md) — background remux/transcode queue, cache layout, and original replacement
+* [Playback preparation](docs/PLAYBACK_PREPARATION.md) — live browser conversion, opt-in background preparation, cache layout, and original replacement
 * [Server API](docs/API.md) — pairing, playback manifest, subtitles, catalog, and admin endpoints
 * [Sync](docs/SYNC.md) — optional cross-device sync of progress and lists, protocol, and self-hosting
 * [Testing](docs/TESTING.md) — CI checks, focused suites, and coverage rules
