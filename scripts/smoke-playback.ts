@@ -41,7 +41,10 @@ try {
   assert.equal(generated.exitCode, 0, "FFmpeg could not create the fixture. Check for libx264 support.");
   const conversionSource = Bun.spawnSync([
     ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
-    "-i", fixture, "-c:v", "mpeg4", conversionFixture,
+    "-i", fixture, "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2",
+    "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=2",
+    "-map", "0:v:0", "-map", "1:a:0", "-map", "2:a:0",
+    "-c:v", "mpeg4", "-c:a:0", "aac", "-c:a:1", "ac3", conversionFixture,
   ], { stderr: "inherit" });
   assert.equal(conversionSource.exitCode, 0, "FFmpeg could not create the conversion fixture.");
   const remuxSource = Bun.spawnSync([
@@ -88,11 +91,11 @@ try {
       const origin = `http://127.0.0.1:${port}`;
       let cookie: string | undefined;
 
-      async function request(path: string, body?: object, headers = new Headers()) {
+      async function request(path: string, body?: object, headers = new Headers(), method = body ? "POST" : "GET") {
         if (cookie) headers.set("Cookie", cookie);
         if (body) headers.set("Content-Type", "application/json");
         const response = await fetch(`${origin}/api${path}`, {
-          method: body ? "POST" : "GET",
+          method,
           body: body ? JSON.stringify(body) : undefined,
           headers,
           signal: AbortSignal.timeout(5_000),
@@ -152,12 +155,70 @@ try {
       assert.ok(conversionFile);
       assert.equal(conversionFile.optimization?.status, "none", "Scanning should leave conversion idle.");
       const conversionId = conversionFile.fileId;
+      const originalBytes = await Bun.file(conversionFixture).arrayBuffer();
+      async function checkNativeDirectPlay() {
+        const native = await (await request(`/play/${conversionId}?native=1`)).json() as Playability;
+        assert.equal(native.path, "direct");
+        assert.equal(native.native?.streamUrl, `/api/stream/${conversionId}/original`);
+        const original = await request(`/stream/${conversionId}/original`, undefined, new Headers({ Range: "bytes=0-127" }));
+        assert.equal(original.status, 206);
+        assert.equal(original.headers.get("X-Flux-Source"), "original");
+        assert.deepEqual(await original.arrayBuffer(), originalBytes.slice(0, 128));
+      }
+
       const oldBulkCall = await (await request("/optimize/run", {})).json() as { requested: number };
       assert.equal(oldBulkCall.requested, 0, "The old bulk endpoint should leave conversion idle.");
-      await (await request(`/playability/${conversionId}`)).body?.cancel();
+      const playability = await (await request(`/playability/${conversionId}`)).json() as Playability;
+      assert.equal(playability.path, "transcode");
       assert.equal((await conversionDetail()).file?.optimization?.status, "none", "Checking playability should leave conversion idle.");
 
-      const originalBytes = await Bun.file(conversionFixture).arrayBuffer();
+      const remuxItem = catalog.items.find(({ name }) => name === "Flux Packet Test");
+      assert.ok(remuxItem, `Missing the remux fixture. Scanned titles: ${catalog.items.map(({ name }) => name).join(", ")}.`);
+      const remuxDetail = await (await request(`/items/${remuxItem.id}`)).json() as TitleDetail;
+      assert.ok(remuxDetail.file, "The remux fixture should have a playback ID.");
+      const remuxId = remuxDetail.file.fileId;
+
+      const settings = await (await request("/settings")).json() as { settings: { prepareBeforePlaying: boolean } };
+      assert.equal(settings.settings.prepareBeforePlaying, false, "Existing configurations should default to live conversion.");
+      const live = await (await request(`/play/${conversionId}?audio=1`)).json() as Playability;
+      assert.equal(live.path, "transcode");
+      assert.equal(live.selectedAudioIndex, 1);
+      assert.equal(live.optimization?.status, "none");
+      const liveVideo = await request(`/stream/${conversionId}/transcode?start=0.625&audio=1`, undefined, new Headers({ Range: "bytes=0-" }));
+      assert.equal(liveVideo.status, 200);
+      assert.equal(liveVideo.headers.get("Content-Type"), "video/mp4");
+      assert.equal(liveVideo.headers.get("X-Flux-Source"), "transcode");
+      const liveBytes = Buffer.from(await liveVideo.arrayBuffer());
+      assert.ok(liveBytes.includes("moof"), "Live conversion should emit fragmented MP4.");
+      const decoded = Bun.spawnSync([
+        ffmpeg, "-hide_banner", "-loglevel", "info", "-i", "pipe:0", "-f", "null", "-",
+      ], { stdin: liveBytes, stderr: "pipe" });
+      assert.equal(decoded.exitCode, 0, decoded.stderr.toString());
+      assert.match(decoded.stderr.toString(), /Audio: aac.*48000 Hz/, "Live conversion should use the selected alternate audio.");
+      assert.match(decoded.stderr.toString(), /time=00:00:01\./, "The live stream should begin at the requested offset.");
+
+      const liveRemux = await (await request(`/play/${remuxId}`)).json() as Playability;
+      assert.equal(liveRemux.path, "remux");
+      assert.equal(liveRemux.optimization?.status, "none");
+      const packed = await request(`/stream/${remuxId}/remux`);
+      assert.equal(packed.headers.get("X-Flux-Source"), "remux");
+      assert.ok(Buffer.from(await packed.arrayBuffer()).includes("moof"));
+      assert.deepEqual(await readdir(join(data, "optimized")), [], "Live playback should leave the preparation cache empty.");
+
+      const optedIn = await (await request("/settings", { prepareBeforePlaying: true }, undefined, "PUT")).json() as typeof settings;
+      assert.equal(optedIn.settings.prepareBeforePlaying, true);
+      const beforePlaying = await (await request(`/playability/${conversionId}`)).json() as Playability;
+      assert.equal(beforePlaying.path, "unsupported");
+
+      await (await request("/optimize/cancel", {})).body?.cancel();
+      await checkNativeDirectPlay();
+      assert.equal((await conversionDetail()).file?.optimization?.status, "none", "Native direct play must leave the preparation queue idle.");
+      const queued = await (await request(`/play/${conversionId}`)).json() as Playability;
+      assert.equal(queued.path, "unsupported");
+      assert.equal(queued.optimization?.status, "queued");
+      assert.equal(queued.optimization?.queuePosition, 1);
+      await (await request("/optimize/resume", {})).body?.cancel();
+
       const prepared = await waitFor("on-demand conversion", async () => {
         const play = await (await request(`/play/${conversionId}`)).json() as Playability;
         assert.notEqual(play.optimization?.status, "failed", play.optimization?.error ?? "Conversion failed.");
@@ -169,16 +230,12 @@ try {
       assert.equal(converted.headers.get("X-Flux-Source"), "optimized");
       assert.equal(converted.headers.get("Content-Type"), "video/mp4");
       await converted.body?.cancel();
+      await checkNativeDirectPlay();
       assert.deepEqual(await Bun.file(conversionFixture).arrayBuffer(), originalBytes, "Legacy replacement settings must leave originals intact.");
       assert.ok(!(await readdir(media)).includes(".flux"), "Legacy storage settings must not create a media-side cache.");
       const copies = await readdir(join(data, "optimized"));
       assert.equal(copies.filter((name) => name.endsWith(".mp4")).length, 1, "Only the requested conversion belongs in the server cache.");
 
-      const remuxItem = catalog.items.find(({ name }) => name === "Flux Packet Test");
-      assert.ok(remuxItem, `Missing the remux fixture. Scanned titles: ${catalog.items.map(({ name }) => name).join(", ")}.`);
-      const remuxDetail = await (await request(`/items/${remuxItem.id}`)).json() as TitleDetail;
-      assert.ok(remuxDetail.file, "The remux fixture should have a playback ID.");
-      const remuxId = remuxDetail.file.fileId;
       // Model a full cache without writing a 10 GiB fixture.
       const database = new Database(join(data, "library.sqlite"));
       try {
@@ -199,6 +256,12 @@ try {
         (await conversionDetail()).file?.optimization?.status === "none" ? true : undefined,
       );
       assert.equal((await readdir(join(data, "optimized"))).filter((name) => name.endsWith(".mp4")).length, 1);
+      await (await request("/settings", { prepareBeforePlaying: false }, undefined, "PUT")).body?.cancel();
+      const liveAgain = await (await request(`/play/${conversionId}`)).json() as Playability;
+      assert.equal(liveAgain.path, "transcode");
+      assert.equal(liveAgain.optimization?.status, "none");
+      const cached = await (await request(`/play/${remuxId}`)).json() as Playability;
+      assert.equal(cached.path, "direct", "Existing prepared copies should still be reused in live mode.");
       await (await request("/progress", { itemId: item.id, position: 1, duration: 2 })).body?.cancel();
       const modified = new Date(Date.now() - 60_000);
       await utimes(fixture, modified, modified);
@@ -211,7 +274,7 @@ try {
       assert.equal(rescanned.file?.fileId, fileId, "A rescan should preserve the file ID.");
       assert.equal(rescanned.item.watch?.position, 1, "A rescan should preserve watch progress.");
       console.log("Rescan preserved the item, file and watch progress.");
-      console.log("Playback smoke passed (owner setup, scanning, direct play, on-demand conversion, remux, cache eviction, byte-range streams).");
+      console.log("Playback smoke passed (browser and native direct play, live conversion and remux, opt-in preparation, cache eviction, byte-range streams).");
     } catch (error) {
       console.error(await Bun.file(logPath).text());
       throw error;

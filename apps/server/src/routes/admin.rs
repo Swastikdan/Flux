@@ -237,9 +237,9 @@ async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
         }
         logger::set_level(level);
     }
-    const KEYS: [&str; 11] = [
+    const KEYS: [&str; 12] = [
         "metadataLanguage", "preferredAudioLanguage", "metadataRegion", "skipSegmentsEnabled", "optimizeMaxCacheGb",
-        "moveOriginalsToTrash", "probeConcurrency", "bindAddress", "note", "prefetchMaxConcurrent", "prefetchMaxCacheMb",
+        "prepareBeforePlaying", "moveOriginalsToTrash", "probeConcurrency", "bindAddress", "note", "prefetchMaxConcurrent", "prefetchMaxCacheMb",
     ];
     for key in KEYS {
         if let Some(v) = body.get(key).filter(|v| !v.is_null() && v.as_str() != Some("")) {

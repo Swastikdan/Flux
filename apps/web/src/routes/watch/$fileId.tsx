@@ -18,12 +18,7 @@ import { subtitleTrackLabel } from "@/lib/subtitle-label";
 import { segmentAt, skipLabel, type SkipSegmentKind } from "@/lib/skip-segments";
 import { isPrefetchActive, prefetchAssets, prefetchTrickplayTrack } from "@/lib/asset-prefetch";
 import { NextEpisodeButton } from "@/components/player/next-episode-button";
-
-/// The server prepares every playable file as a plain, byte-range-seekable
-/// MP4 (`api.streamUrl` never emits `.m3u8`; `/api/hls`, `/remux` and
-/// `/transcode` return 409), so the supplied `streamUrl` always feeds the
-/// native `<video>` element. The former lazy hls.js branch was unreachable and
-/// pulled the whole parser into the single-file bundle.
+import { attachLiveMediaSource, webKitMediaSource } from "@/components/player/live-media-source";
 
 const NEXT_SKIP_KEY = "flux:next-episode-skips:v1";
 const SEGMENT_SKIP_KEY = "flux:segment-skips:v1";
@@ -139,6 +134,7 @@ function BrowserWatchRoute() {
     return () => window.clearInterval(timer);
   }, [showPlaybackStats]);
   const [restartAt, setRestartAt] = useState<{ fileId: number; seconds: number } | null>(null);
+  const [initialPosition, setInitialPosition] = useState<{ fileId: string; seconds: number } | null>(null);
   const [mediaRetryKey, setMediaRetryKey] = useState(0);
   useEffect(() => {
     const onStopped = () => setSessionStopped(true);
@@ -248,7 +244,10 @@ function BrowserWatchRoute() {
   const play = useQuery({ ...queries.play(Number(fileId), caps, audioChoice), enabled: !!caps,
     // A percentage alone is not enough while a title is being prepared, so the
     // card also shows speed and time left; refresh once a second for that.
-    refetchInterval: query => ["queued", "running"].includes(query.state.data?.optimization?.status ?? "") ? 1000 : false,
+    refetchInterval: query => {
+      const manifest = query.state.data;
+      return manifest?.path === "unsupported" && ["queued", "running"].includes(manifest.optimization?.status ?? "") ? 1000 : false;
+    },
   });
 
   useEffect(() => {
@@ -269,8 +268,7 @@ function BrowserWatchRoute() {
         ? preferredIdx
         : 0;
       setSelectedAudioIndex(next);
-      // Ask the server explicitly when the default is a non-first track so it
-      // reports (and starts) that language's prepared copy.
+      // Preserve the server's default when switching between audio tracks.
       if (next > 0) setAudioChoice(next);
     }
   }, [play.data?.audioTracks, play.data?.selectedAudioIndex]);
@@ -292,25 +290,33 @@ function BrowserWatchRoute() {
       ? play.data.watch.position
       : 0;
 
-  const streamStart =
-    (play.data?.path === "hls" && selectedAudioIndex === (play.data.selectedAudioIndex ?? 0))
-      || (play.data?.path === "direct" && selectedAudioIndex === 0)
-      ? 0
-      : restartAt?.fileId === Number(fileId)
-        ? restartAt.seconds
-        : resumeAt;
+  // A refetched manifest can contain progress from this same session.
+  // Pin the initial offset so it cannot restart a running conversion.
+  useEffect(() => {
+    if (play.data && initialPosition?.fileId !== fileId) {
+      setInitialPosition({ fileId, seconds: resumeAt });
+    }
+  }, [fileId, initialPosition, play.data, resumeAt]);
 
-  const effectivePath = useMemo((): PlayPath | null => {
-    if (!play.data || play.data.path === "unsupported") return null;
-    // Every prepared copy — primary or per-language — is a plain fast-start
-    // MP4, so playback is always direct HTTP range seeking.
-    return "direct";
-  }, [play.data]);
+  const effectivePath = play.data && play.data.path !== "unsupported" ? play.data.path : null;
+  const usesLiveConversion = effectivePath === "remux" || effectivePath === "transcode";
+  const liveMediaSource = usesLiveConversion ? webKitMediaSource() : undefined;
+  const streamStart = !usesLiveConversion ? 0
+    : restartAt?.fileId === Number(fileId) ? restartAt.seconds
+    : initialPosition?.fileId === fileId ? initialPosition.seconds : resumeAt;
+  const streamAudioIndex = play.data?.selectedAudioIndex ?? selectedAudioIndex;
 
   const streamUrl = useMemo(() => {
     if (!effectivePath) return null;
-    return api.streamUrl(Number(fileId), effectivePath, streamStart || undefined, selectedAudioIndex);
-  }, [fileId, effectivePath, streamStart, selectedAudioIndex]);
+    return api.streamUrl(Number(fileId), effectivePath, streamStart || undefined, streamAudioIndex);
+  }, [fileId, effectivePath, streamStart, streamAudioIndex]);
+
+  const commitLiveSeek = useCallback((target: { fileId: number; seconds: number }) => {
+    setRestartAt(target);
+    if (target.seconds.toFixed(3) === streamStart.toFixed(3)) {
+      setMediaRetryKey((key) => key + 1);
+    }
+  }, [streamStart]);
 
   useEffect(() => {
     if (!playbackPreferences.autoSubtitles || !streamUrl) return;
@@ -377,8 +383,8 @@ function BrowserWatchRoute() {
       clearTimeout(restartDebounceRef.current);
       restartDebounceRef.current = null;
     }
-    setRestartAt(next);
-  }, [fileId]);
+    commitLiveSeek(next);
+  }, [commitLiveSeek, fileId]);
 
   const trickplayTrackUrl = useMemo(() => {
     if (!play.data || play.data.path === "unsupported") return null;
@@ -448,8 +454,6 @@ function BrowserWatchRoute() {
   // playhead never dips toward 0 or overshoots past the end mid-restart.
   // Direct and HLS playback are natively seekable and are deliberately left
   // untouched so Video.js drives scrubbing itself.
-  const usesLiveConversion = effectivePath === "remux" || effectivePath === "transcode";
-
   useLayoutEffect(() => {
     const video = videoRef.current;
     if (!video || !usesLiveConversion) return;
@@ -469,7 +473,7 @@ function BrowserWatchRoute() {
       if (restartDebounceRef.current) clearTimeout(restartDebounceRef.current);
       restartDebounceRef.current = setTimeout(() => {
         restartDebounceRef.current = null;
-        if (pendingRestartRef.current === next) setRestartAt(next);
+        if (pendingRestartRef.current === next) commitLiveSeek(next);
       }, delay);
     };
 
@@ -482,7 +486,8 @@ function BrowserWatchRoute() {
         configurable: true,
         get: () => pendingTarget() ?? streamStart + currentTimeDescriptor.get!.call(video),
         set: (sourceTime: number) => {
-          const target = Math.max(0, sourceTime);
+          if (!Number.isFinite(sourceTime)) return;
+          const target = Math.min(Math.max(0, sourceTime), duration == null ? Infinity : Math.max(0, duration - 0.25));
           // While dragging, only the released position matters. Restarting
           // FFmpeg for every pointer move would stutter, so just remember it.
           if (scrubbingConversionRef.current) {
@@ -494,10 +499,13 @@ function BrowserWatchRoute() {
             restart(target, 140);
             return;
           }
-          const sourceNow = streamStart + currentTimeDescriptor.get!.call(video);
-          if (Math.abs(target - sourceNow) <= 2) {
-            currentTimeDescriptor.set!.call(video, Math.max(0, target - streamStart));
-            return;
+          const relative = target - streamStart;
+          const buffered = video.buffered;
+          for (let i = 0; i < buffered.length; i++) {
+            if (buffered.start(i) <= relative && relative <= buffered.end(i)) {
+              currentTimeDescriptor.set!.call(video, relative);
+              return;
+            }
           }
           restart(target, 140);
         },
@@ -530,7 +538,7 @@ function BrowserWatchRoute() {
       Reflect.deleteProperty(video, "currentTime");
       Reflect.deleteProperty(video, "seekable");
     };
-  }, [streamUrl, streamStart, duration, usesLiveConversion, fileId]);
+  }, [commitLiveSeek, streamUrl, streamStart, duration, usesLiveConversion, fileId, mediaRetryKey]);
 
   // The pending seek target pins the fake source clock until the reloaded
   // stream reports its first frame (handleLoadedData). This timer only covers
@@ -647,8 +655,6 @@ function BrowserWatchRoute() {
     const currentPos = video?.currentTime ?? streamStart;
     restartPlaybackRef.current = !video?.paused;
     setSelectedAudioIndex(index);
-    // Explicit selection asks the server for that language's prepared copy;
-    // the manifest reports progress while a one-time remux runs.
     setAudioChoice(index);
     setRestartAt({ fileId: Number(fileId), seconds: currentPos });
   }, [fileId, selectedAudioIndex, streamStart]);
@@ -687,7 +693,7 @@ function BrowserWatchRoute() {
     }
     // Switching audio replaces the source. The new file shares the same
     // timeline, so resume exactly where the previous source was.
-    if (restartAt?.fileId === Number(fileId) && restartAt.seconds > 1) {
+    if (!usesLiveConversion && restartAt?.fileId === Number(fileId) && restartAt.seconds > 0) {
       v.currentTime = restartAt.seconds;
     }
     settlePendingRestart();
@@ -697,7 +703,7 @@ function BrowserWatchRoute() {
         v.currentTime = resumePos;
       }
     }
-  }, [effectivePath, fileId, mediaRetryKey, play.data?.watch, restartAt, settlePendingRestart]);
+  }, [effectivePath, fileId, mediaRetryKey, play.data?.watch, restartAt, settlePendingRestart, usesLiveConversion]);
 
   const handleLoadedData = useCallback(() => {
     recoveryAttemptsRef.current = 0;
@@ -781,6 +787,12 @@ function BrowserWatchRoute() {
     setShowMediaError(recoveryAttemptsRef.current >= 2);
     recoverPlayback();
   }, [recoverPlayback]);
+
+  useLayoutEffect(() => {
+    const video = videoRef.current;
+    if (!video || !streamUrl || !liveMediaSource) return;
+    return attachLiveMediaSource(video, streamUrl, liveMediaSource, handleMediaError);
+  }, [streamUrl, liveMediaSource, mediaRetryKey, handleMediaError]);
 
   const handleEnded = useCallback(() => {
     setPlaybackActive(false);
@@ -1213,7 +1225,8 @@ function BrowserWatchRoute() {
                     ref={(el: HTMLVideoElement | null) => {
                       videoRef.current = el;
                     }}
-                    src={streamUrl}
+                    src={liveMediaSource ? undefined : streamUrl}
+                    disableRemotePlayback={liveMediaSource != null}
                     autoPlay={mediaRetryKey === 0 ? restartAt?.fileId !== Number(fileId) || restartPlaybackRef.current : restartPlaybackRef.current}
                     playsInline
                     crossOrigin="anonymous"

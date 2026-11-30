@@ -71,9 +71,10 @@ export interface ServerSettings {
   metadataLanguage: string;
   preferredAudioLanguage: string;
   metadataRegion: string;
-  /** @deprecated Legacy compatibility field. New servers prepare on demand. */
+  /** @deprecated Legacy compatibility field. */
   autoOptimize: boolean;
   skipSegmentsEnabled: boolean;
+  prepareBeforePlaying?: boolean;
   optimizeMaxCacheGb: number;
   /** @deprecated Legacy compatibility field. New servers use `data`. */
   optimizeStorage: "data" | "media";

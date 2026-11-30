@@ -546,12 +546,9 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
 
   const urls: FluxClient["urls"] = {
     streamUrl: (fileId, playPath, start, audioIndex = 0) => {
-      // Prepared copies are always plain fast-start MP4s. `playPath` is kept in
-      // the signature for older callers; a non-zero audio index asks the server
-      // for that language's prepared copy.
-      void playPath;
-      return `${base()}/api/stream/${fileId}${query({
-        start: start && start > 0 ? Math.floor(start) : undefined,
+      const livePath = playPath === "remux" || playPath === "transcode" ? `/${playPath}` : "";
+      return `${base()}/api/stream/${fileId}${livePath}${query({
+        start: livePath && start && start > 0 ? start.toFixed(3) : undefined,
         audio: audioIndex > 0 ? audioIndex : undefined,
       })}`;
     },

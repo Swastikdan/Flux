@@ -1421,9 +1421,12 @@ function OptimizerSettings() {
 
   const save = useMutation({
     mutationFn: api.updateSettings,
-    onSuccess: () => {
+    onSuccess: (_result, patch) => {
       refresh();
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
+      if ("prepareBeforePlaying" in patch) {
+        void queryClient.invalidateQueries({ queryKey: ["play"] });
+      }
     },
   });
 
@@ -1433,6 +1436,25 @@ function OptimizerSettings() {
   return (
     <div className="space-y-6">
       <div className="space-y-3">
+        <Switch
+          aria-label="Prepare before playing"
+          isSelected={settingsData?.settings.prepareBeforePlaying ?? false}
+          isDisabled={!settingsData || save.isPending}
+          onChange={(prepareBeforePlaying) => save.mutate({ prepareBeforePlaying })}
+          className="w-full"
+        >
+          <Switch.Content className="flex w-full items-start justify-between gap-4">
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-foreground">Prepare before playing</span>
+              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
+                Wait for a cached copy when browser playback requires conversion.
+              </span>
+            </span>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+          </Switch.Content>
+        </Switch>
         {data && (
           <p className="text-sm text-muted">
             {(data.cacheBytes / 1024 ** 3).toFixed(2)} GiB cached

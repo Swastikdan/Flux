@@ -1,14 +1,16 @@
-//! Play manifests, byte-range streaming of prepared or original files, and
-//! downloads.
+//! Play manifests, live conversion, byte-range streaming, and downloads.
 
 use std::path::{Path as FsPath, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
+use futures_util::{StreamExt, stream as body_stream};
 use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -17,7 +19,7 @@ use tokio_util::io::ReaderStream;
 
 use crate::db::{self, Row, RowExt};
 use crate::http::{Ctx, api_error, ok};
-use crate::{access, config, episodes, optimize, playback, scan, sessions, skip_segments, trickplay};
+use crate::{access, config, episodes, logger, media, optimize, playback, scan, sessions, skip_segments, trickplay};
 
 pub fn routes() -> Router {
     Router::new()
@@ -28,8 +30,8 @@ pub fn routes() -> Router {
         .route("/api/trickplay/{file_id}/{filename}", get(trickplay_sprite))
         .route("/api/stream/{file_id}", get(stream))
         .route("/api/stream/{file_id}/original", get(original).head(original))
-        .route("/api/stream/{file_id}/remux", get(|| async { api_error("Live conversion is disabled. Wait for preparation to finish.", 409) }))
-        .route("/api/stream/{file_id}/transcode", get(|| async { api_error("Live conversion is disabled. Wait for preparation to finish.", 409) }))
+        .route("/api/stream/{file_id}/remux", get(live_conversion))
+        .route("/api/stream/{file_id}/transcode", get(live_conversion))
         .route("/api/download/{file_id}/info", get(download_info))
         .route("/api/download/{file_id}", get(download))
 }
@@ -166,6 +168,7 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
     let Some(row) = row else { return api_error("Not found", 404) };
     let row = ensure_probed(row).await;
     let native = matches!(q.native.as_deref(), Some("1") | Some("true"));
+    let cfg = config::get();
     let audio: Vec<Value> = row.str("audio_json").and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_default();
     let selected = q.audio.filter(|a| *a >= 0 && (*a as usize) < audio.len()).unwrap_or(0);
     let caps = playback::parse_caps(q.caps.as_deref());
@@ -187,6 +190,17 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
     if native {
         path = "direct".into();
         reason = "Playing the original file in the native player".into();
+    } else if prepared.is_none() && !cfg.prepare_before_playing && (selected > 0 || matches!(path.as_str(), "remux" | "transcode")) {
+        match conversion_plan(&row, selected) {
+            Ok(plan) => {
+                path = plan.mode.into();
+                reason = if plan.mode == "remux" { "Repacking for browser playback" } else { "Converting while you watch" }.into();
+            }
+            Err(error) => {
+                path = "unsupported".into();
+                reason = error;
+            }
+        }
     } else if prepared.is_none() && selected > 0 {
         optimize::enqueue_variant(row.id(), selected);
         let label = audio.get(selected as usize).and_then(|t| t["language"].as_str()).filter(|l| !l.is_empty()).unwrap_or("selected").to_uppercase();
@@ -212,7 +226,7 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
         .map(|(i, t)| {
             let mut t = t.clone();
             t["index"] = json!(i);
-            t["prepared"] = json!(native || if i == 0 { prepared_primary.is_some() || original_direct } else { optimize::usable_variant(&row, i as i64).is_some() });
+            t["prepared"] = json!(native || !cfg.prepare_before_playing || if i == 0 { prepared_primary.is_some() || original_direct } else { optimize::usable_variant(&row, i as i64).is_some() });
             t
         })
         .collect();
@@ -238,19 +252,18 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
             json!({ "fileId": v.id(), "height": height, "codec": codec, "hdr": hdr, "size": v.i64("size").unwrap_or(0), "label": label })
         })
         .collect();
-    let cfg = config::get();
     drop(conn);
     sessions::begin(&ctx, Some(row.id()), item_id, watch["position"].as_f64().unwrap_or(0.0), context["duration"].as_f64());
     let fresh = { let conn = db::conn(); get_file(&conn, row.id()) }.unwrap_or_else(|| row.clone());
     let optimization = if !native && selected > 0 { optimize::variant_view(&fresh, selected) } else { optimize::view(&fresh) };
-    if !native && path == "unsupported" && optimization["status"] == "done"
+    if !native && cfg.prepare_before_playing && path == "unsupported" && optimization["status"] == "done"
         && (if selected > 0 { optimize::usable_variant(&fresh, selected) } else { optimize::usable_path(&fresh) }).is_some()
     {
         path = "direct".into();
         reason = "Prepared for instant playback and seeking".into();
     }
     let mut out = json!({
-        "path": path, "reason": reason, "fileId": row.id(), "itemId": item_id, "directPlayOnly": !native,
+        "path": path, "reason": reason, "fileId": row.id(), "itemId": item_id, "directPlayOnly": !native && cfg.prepare_before_playing,
         "audioTracks": tracks_state, "selectedAudioIndex": selected, "versions": versions,
         "title": context["title"], "subtitle": context["subtitle"], "seasonNumber": context["seasonNumber"], "episodeNumber": context["episodeNumber"],
         "duration": context["duration"], "nextFileId": context["nextFileId"], "next": context["next"],
@@ -284,7 +297,7 @@ async fn playability(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<CapsQue
     if optimize::usable_path(&row).is_some() {
         path = "direct".into();
         reason = "Prepared for playback".into();
-    } else if path == "remux" || path == "transcode" {
+    } else if config::get().prepare_before_playing && matches!(path.as_str(), "remux" | "transcode") {
         path = "unsupported".into();
         reason = "Flux will prepare this file when playback is requested.".into();
     }
@@ -392,6 +405,81 @@ pub async fn range_response(method: &Method, headers: &HeaderMap, path: &FsPath,
 #[derive(Deserialize)]
 struct StreamQuery {
     audio: Option<i64>,
+}
+
+fn conversion_plan(row: &Row, audio_index: i64) -> Result<optimize::Plan, String> {
+    let primary = optimize::decide(row)?;
+    Ok(if audio_index > 0 { optimize::variant_plan(row, audio_index) } else { primary })
+}
+
+#[derive(Deserialize)]
+struct LiveQuery {
+    start: Option<f64>,
+    audio: Option<i64>,
+}
+
+async fn live_conversion(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<LiveQuery>) -> Response {
+    let start = q.start.unwrap_or_default();
+    let audio = q.audio.unwrap_or_default();
+    if !start.is_finite() || start < 0.0 || audio < 0 {
+        return api_error("Invalid playback position or audio track.", 422);
+    }
+    let Some(row) = openable(file_id) else { return api_error("File unavailable", 404) };
+    let row = ensure_probed(row).await;
+    if audio > 0 && !row.str("audio_json")
+        .and_then(|a| serde_json::from_str::<Vec<Value>>(&a).ok())
+        .is_some_and(|tracks| (audio as usize) < tracks.len())
+    {
+        return api_error("Audio track not found.", 404);
+    }
+    let plan = match conversion_plan(&row, audio) {
+        Ok(plan) => plan,
+        Err(reason) => return api_error(&reason, 422),
+    };
+    let response = Response::builder()
+        .header(header::CONTENT_TYPE, "video/mp4")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::ACCEPT_RANGES, "none")
+        .header("x-flux-source", plan.mode);
+    if ctx.method == Method::HEAD {
+        return response.body(Body::empty()).unwrap();
+    }
+    let Some(ffmpeg) = media::ffmpeg() else { return api_error("FFmpeg is unavailable.", 503) };
+    let source = PathBuf::from(row.str("path").unwrap_or_default());
+    let start = row.f64("duration").filter(|d| *d > 0.0)
+        .map_or(start, |d| start.min((d - 0.25).max(0.0)));
+    let hardware = cfg!(target_os = "macos") && !plan.video_copy;
+    for hardware in [hardware, false].into_iter().take(if hardware { 2 } else { 1 }) {
+        let mut command = tokio::process::Command::new(&ffmpeg);
+        command.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
+        if start > 0.0 {
+            command.arg("-ss").arg(format!("{start:.3}"));
+        }
+        command.arg("-i").arg(&source)
+            .args(optimize::encode_args(&plan, (audio > 0).then_some(audio), hardware))
+            .args(["-movflags", "+delay_moov+frag_keyframe+default_base_moof",
+                "-frag_duration", "1000000", "-f", "mp4", "pipe:1"])
+            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+        let Ok(mut child) = command.spawn() else { break };
+        let mut chunks = ReaderStream::new(child.stdout.take().expect("piped FFmpeg output"));
+        // Wait for FFmpeg to write the first fragment so startup failures can
+        // fall back to software before sending any data to the player.
+        if let Ok(Some(Ok(first))) = tokio::time::timeout(Duration::from_secs(15), chunks.next()).await {
+            let rest = body_stream::try_unfold((chunks, child), |(mut chunks, mut child)| async move {
+                if let Some(chunk) = chunks.next().await {
+                    return chunk.map(|bytes| Some((bytes, (chunks, child))));
+                }
+                if !child.wait().await?.success() {
+                    return Err(std::io::Error::other("FFmpeg conversion ended early"));
+                }
+                Ok(None)
+            });
+            let body = Body::from_stream(body_stream::once(async { Ok::<Bytes, std::io::Error>(first) }).chain(rest));
+            return response.body(body).unwrap();
+        }
+    }
+    logger::write("warn", "playback", "live conversion failed to start", Some(json!({ "fileId": row.id(), "audioIndex": audio })));
+    api_error("Could not start live conversion.", 500)
 }
 
 async fn stream(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<StreamQuery>) -> Response {

@@ -31,10 +31,9 @@ different server.
   attachment and supports `HEAD`/byte ranges so a native app can resume a local
   download. Quality-capped `?maxHeight=` downloads are **not implemented** in
   the current server.
-- `GET /api/stream/:fileId/remux` and `/transcode` are compatibility routes
-  that currently return `409`; live conversion is disabled. Playback uses the
-  prepared MP4/audio-variant pipeline instead. There is no 2-transcode limit or
-  `503`/`Retry-After` behavior.
+- `GET /api/stream/:fileId/remux` and `/transcode` stream live fragmented MP4.
+  Use the playback path from the manifest, with optional `start` in seconds
+  and a zero-based `audio` index. Seek by opening a stream at a new position.
 - `GET /api/stream/:fileId/hls/:asset` is **not implemented**; the server never
   emits HLS. Prepared playback is MP4 only.
 - `GET /api/subtitles/:fileId` lists subtitle tracks;
@@ -99,6 +98,8 @@ not stored by the browser client.
 
 `PUT /api/settings` (loopback only) accepts the playback-preparation fields:
 
+- `prepareBeforePlaying`: wait for a prepared MP4 when browser playback
+  requires conversion (default `false`, which streams the conversion live).
 - `optimizeMaxCacheGb`: prepared-copy cache target in GiB (default `10`).
 - `moveOriginalsToTrash`: use Trash when an administrator removes a title
   (default `true`).
