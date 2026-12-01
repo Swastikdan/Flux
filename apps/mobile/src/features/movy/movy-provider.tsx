@@ -1,39 +1,35 @@
+/**
+ * Movy download context: saved provider accounts and quota, the persisted
+ * download queue, and actions to request, pause, resume, retry and remove
+ * downloads. Request/rotation logic lives in `lib/download-request`.
+ */
+
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 import { useClient } from "@/core/client/client-provider";
+import { useMovyAccounts } from "./hooks/use-movy-accounts";
+import type { MovyDownloadOptions } from "./lib/api";
+import { activeAccount, loadAccounts, quotaLabel } from "./lib/account";
 import {
-  createDownload,
-  fetchDownloadOptions,
-  type MovyDownloadOptions,
-} from "./lib/api";
-import {
-  activeAccount,
-  createGeneratedAccount,
-  loadAccounts,
-  quotaLabel,
-  recordReplacement,
-  removeAccount,
-  replacementAllowed,
-  setActiveAccount,
-  signInExisting,
-  updateQuota,
-} from "./lib/account";
+  downloadRecord,
+  errorMessage,
+  requestDownload,
+  type DownloadMeta,
+} from "./lib/download-request";
 import {
   cacheUrl,
   configureDownloads,
   downloadUrlKey,
   downloadsStore,
   findDownload,
-  initDownloadManager,
   loadDownloads,
   loadUrlCache,
   pauseDownload,
@@ -41,26 +37,17 @@ import {
   resumeDownload,
   retryDownload,
   startQueue,
-  syncNativeDownloads,
   cancelDownload,
 } from "./lib/downloads";
+import { initDownloadManager, syncNativeDownloads } from "./lib/native-download-sync";
 import { localCopy } from "./lib/library-import";
-import { bytesOf, heightOf } from "./lib/quality";
 import {
   MovyError,
   type MovyAccountRecord,
-  type MovyDownload,
   type MovyDownloadRecord,
   type MovyQualityOption,
   type MovyTitleRef,
 } from "./lib/types";
-
-export interface DownloadMeta {
-  title: string;
-  episodeTitle?: string | null;
-  display: string;
-  poster: string | null;
-}
 
 interface MovyContext {
   ready: boolean;
@@ -95,16 +82,6 @@ interface MovyContext {
 
 const Context = createContext<MovyContext | null>(null);
 
-function errorMessage(error: unknown) {
-  if (error instanceof MovyError) {
-    if (error.code === "quota") return "The download limit has been reached.";
-    if (error.code === "auth") return "The download account is not signed in.";
-    if (error.code === "network") return "Could not reach the download source.";
-    return error.message;
-  }
-  return error instanceof Error ? error.message : "Something went wrong.";
-}
-
 export function MovyProvider({ children }: React.PropsWithChildren) {
   const { preferences } = useClient();
   const downloads = useSyncExternalStore(
@@ -112,32 +89,24 @@ export function MovyProvider({ children }: React.PropsWithChildren) {
     downloadsStore.get,
     downloadsStore.get,
   );
-  const [accounts, setAccounts] = useState<MovyAccountRecord[]>([]);
-  const [active, setActive] = useState<MovyAccountRecord | null>(null);
   const [ready, setReady] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const accountsRef = useRef(accounts);
-  const activeRef = useRef(active);
-  useEffect(() => {
-    accountsRef.current = accounts;
-  }, [accounts]);
-  useEffect(() => {
-    activeRef.current = active;
-  }, [active]);
-
-  const applyAccounts = useCallback(
-    (next: MovyAccountRecord[], preferred?: string | null) => {
-      setAccounts(next);
-      const currentName = preferred ?? activeRef.current?.username ?? null;
-      setActive(
-        next.find((account) => account.username === currentName) ??
-          next[0] ??
-          null,
-      );
-    },
-    [],
-  );
+  const {
+    busy,
+    setBusy,
+    error,
+    setError,
+    accounts,
+    active,
+    accountsRef,
+    activeRef,
+    applyAccounts,
+    createAccount,
+    signIn,
+    deleteAccount,
+    selectAccount,
+    refreshQuota,
+    loadOptions,
+  } = useMovyAccounts();
 
   useEffect(() => {
     configureDownloads({
@@ -171,7 +140,7 @@ export function MovyProvider({ children }: React.PropsWithChildren) {
     return () => {
       live = false;
     };
-  }, [applyAccounts]);
+  }, [applyAccounts, setError]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -182,116 +151,6 @@ export function MovyProvider({ children }: React.PropsWithChildren) {
     });
     return () => subscription.remove();
   }, []);
-
-  const createAccount = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const record = await createGeneratedAccount(accountsRef.current);
-      const next = [...accountsRef.current, record];
-      applyAccounts(next, record.username);
-      return record;
-    } catch (cause) {
-      const message = errorMessage(cause);
-      setError(message);
-      throw cause;
-    } finally {
-      setBusy(false);
-    }
-  }, [applyAccounts]);
-
-  const signIn = useCallback(
-    async (username: string, password: string) => {
-      setBusy(true);
-      setError(null);
-      try {
-        const record = await signInExisting(
-          accountsRef.current,
-          username,
-          password,
-        );
-        const next = [
-          ...accountsRef.current.filter(
-            (account) => account.username !== record.username,
-          ),
-          record,
-        ];
-        applyAccounts(next, record.username);
-        return record;
-      } catch (cause) {
-        setError(errorMessage(cause));
-        throw cause;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [applyAccounts],
-  );
-
-  const deleteAccount = useCallback(
-    async (username: string) => {
-      setBusy(true);
-      setError(null);
-      try {
-        const next = await removeAccount(accountsRef.current, username);
-        applyAccounts(next, next[0]?.username);
-      } catch (cause) {
-        setError(errorMessage(cause));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [applyAccounts],
-  );
-
-  const selectAccount = useCallback(async (username: string) => {
-    await setActiveAccount(username);
-    setActive(
-      accountsRef.current.find((account) => account.username === username) ??
-        null,
-    );
-  }, []);
-
-  const refreshQuota = useCallback(async (ref?: MovyTitleRef | null) => {
-    const account = activeRef.current;
-    if (!account) return;
-    try {
-      if (ref) {
-        const reply = await fetchDownloadOptions(account, ref);
-        const next = await updateQuota(
-          accountsRef.current,
-          account.username,
-          reply.quota,
-        );
-        applyAccounts(next, account.username);
-      }
-    } catch (cause) {
-      if (cause instanceof MovyError && cause.code === "auth") {
-        setError("The download account is not signed in.");
-      }
-    }
-  }, [applyAccounts]);
-
-  const loadOptions = useCallback(
-    async (ref: MovyTitleRef) => {
-      const account = activeRef.current;
-      if (!account) {
-        throw new MovyError(
-          "auth",
-          "Create or sign in to a download account first.",
-        );
-      }
-      const reply = await fetchDownloadOptions(account, ref);
-      const next = await updateQuota(
-        accountsRef.current,
-        account.username,
-        reply.quota,
-      );
-      applyAccounts(next, account.username);
-      return reply;
-    },
-    [applyAccounts],
-  );
 
   const download = useCallback(
     async (
@@ -330,164 +189,27 @@ export function MovyProvider({ children }: React.PropsWithChildren) {
           ).catch(() => {});
         }
 
-        let account = activeRef.current;
+        const account = activeRef.current;
         if (!account) {
           throw new MovyError(
             "auth",
             "Create or sign in to a download account first.",
           );
         }
-
-        const attempt = async (candidate: MovyAccountRecord) => {
-          try {
-            const reply = await createDownload(
-              candidate,
-              ref,
-              option.quality,
-            );
-            const quota =
-              reply.limit != null && reply.remaining != null
-                ? {
-                    limit: reply.limit,
-                    used: Math.max(0, reply.limit - reply.remaining),
-                    remaining: reply.remaining,
-                    resetAt: reply.resetAt ?? null,
-                  }
-                : candidate.quota;
-            const next = await updateQuota(
-              accountsRef.current,
-              candidate.username,
-              quota,
-            );
-            applyAccounts(next, candidate.username);
-            return reply;
-          } catch (cause) {
-            if (
-              cause instanceof MovyError &&
-              (cause.code === "auth" || cause.code === "quota")
-            ) {
-              const limit = candidate.quota?.limit ?? 0;
-              const resetAt =
-                cause.code === "quota" && cause.retryAfterSeconds
-                  ? new Date(
-                      Date.now() + cause.retryAfterSeconds * 1000,
-                    ).toISOString()
-                  : candidate.quota?.resetAt ?? null;
-              const next = await updateQuota(
-                accountsRef.current,
-                candidate.username,
-                cause.code === "quota"
-                  ? { limit, used: limit, remaining: 0, resetAt }
-                  : { limit: 0, used: 0, remaining: 0, resetAt: null },
-              );
-              applyAccounts(next, candidate.username);
-            }
-            throw cause;
-          }
-        };
-
-        let reply: MovyDownload | null = null;
-        let lastError: unknown = null;
-        const primary = account;
-        const primaryHasQuota =
-          primary.quota == null || primary.quota.remaining > 0;
-        const candidates = [
-          ...(primaryHasQuota ? [primary] : []),
-          ...accountsRef.current.filter(
-            (candidate) =>
-              candidate.username !== primary.username &&
-              (candidate.quota == null || candidate.quota.remaining > 0),
-          ),
-        ];
-        for (const candidate of candidates) {
-          try {
-            if (candidate.username !== primary.username) {
-              await setActiveAccount(candidate.username);
-            }
-            reply = await attempt(candidate);
-            account = candidate;
-            break;
-          } catch (cause) {
-            lastError = cause;
-            if (
-              !(cause instanceof MovyError) ||
-              (cause.code !== "auth" && cause.code !== "quota")
-            ) {
-              throw cause;
-            }
-          }
-        }
-        if (
-          !reply &&
-          preferences.movyAutoCreateAccount &&
-          (await replacementAllowed(preferences.movyAccountCap))
-        ) {
-          try {
-            const replacement = await createGeneratedAccount(accountsRef.current, {
-              automatic: true,
-            });
-            await recordReplacement();
-            const next = [...accountsRef.current, replacement];
-            applyAccounts(next, replacement.username);
-            reply = await attempt(replacement);
-            account = replacement;
-          } catch (cause) {
-            lastError = cause;
-            if (
-              !(cause instanceof MovyError) ||
-              (cause.code !== "auth" && cause.code !== "quota")
-            ) {
-              throw cause;
-            }
-          }
-        }
-        if (!reply) {
-          throw (
-            lastError ??
-            new MovyError("quota", "The download limit has been reached.")
-          );
-        }
-
-        const height = heightOf(option.quality);
-        const id = [
-          ref.mediaType,
-          ref.tmdbId,
-          ref.season ?? 0,
-          ref.episode ?? 0,
-          height || option.quality,
-        ].join(":");
-        const record: MovyDownloadRecord = {
-          id,
-          mediaType: ref.mediaType,
-          tmdbId: ref.tmdbId,
-          imdbId: ref.imdbId,
-          year: ref.year,
-          season: ref.mediaType === "tv" ? (ref.season ?? 1) : null,
-          episode: ref.mediaType === "tv" ? (ref.episode ?? 1) : null,
-          title: meta.title || ref.title,
-          episodeTitle: meta.episodeTitle ?? null,
-          display: meta.display,
-          poster: meta.poster,
-          quality: reply.quality || option.quality,
-          filename: reply.filename,
-          accountUsername: account.username,
-          url: reply.url,
-          urlExpiresAt: Date.now() + 6 * 60 * 60_000,
-          expectedBytes: bytesOf(option.size ?? option.quality),
-          bytes: 0,
-          status: "queued",
-          progress: 0,
-          strategy: null,
-          chunks: null,
-          resumeData: null,
-          etag: null,
-          lastModified: null,
-          error: null,
-          createdAt: Date.now(),
-          completedAt: null,
-          libraryUri: null,
-          libraryFileId: null,
-        };
+        const granted = await requestDownload(ref, option.quality, account, {
+          accounts: () => accountsRef.current,
+          apply: applyAccounts,
+          autoCreate: preferences.movyAutoCreateAccount,
+          accountCap: preferences.movyAccountCap,
+        });
+        const reply = granted.reply;
+        const record = downloadRecord(
+          ref,
+          option,
+          meta,
+          reply,
+          granted.account.username,
+        );
         cacheUrl(
           downloadUrlKey(record),
           {
@@ -516,11 +238,15 @@ export function MovyProvider({ children }: React.PropsWithChildren) {
       }
     },
     [
+      accountsRef,
+      activeRef,
       applyAccounts,
       preferences.movyAccountCap,
       preferences.movyAutoCreateAccount,
       preferences.movyNotifications,
       refreshQuota,
+      setBusy,
+      setError,
     ],
   );
 
@@ -577,6 +303,7 @@ export function MovyProvider({ children }: React.PropsWithChildren) {
       resume,
       retry,
       remove,
+      setError,
     ],
   );
 
@@ -590,3 +317,4 @@ export function useMovy() {
 }
 
 export { quotaLabel };
+export type { DownloadMeta };

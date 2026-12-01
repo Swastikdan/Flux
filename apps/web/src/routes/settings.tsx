@@ -12,18 +12,13 @@ import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
 import { Page } from "@/components/page";
 import { OverviewPanel } from "@/components/settings/overview";
-import {
-  AccountPanel,
-  AppearancePanel,
-  DevicesPanel,
-  PlaybackPanel,
-} from "@/components/settings/panels";
-import {
-  LibrariesPanel,
-  MatchesPanel,
-  ServerPreferencesPanel,
-  type ServerSection,
-} from "@/components/server/panels";
+import { AccountPanel } from "@/components/settings/account-panel";
+import { AppearancePanel } from "@/components/settings/appearance-panel";
+import { DevicesPanel } from "@/components/settings/devices-panel";
+import { PlaybackPanel } from "@/components/settings/playback-panel";
+import { LibrariesPanel } from "@/components/server/libraries-panel";
+import { MatchesPanel } from "@/components/server/matches-panel";
+import { ServerPreferencesPanel, type ServerSection } from "@/components/server/preferences-panel";
 import { UserManagement } from "@/components/user-management";
 
 type NavItem = { key: string; label: string };

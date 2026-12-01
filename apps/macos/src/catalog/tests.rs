@@ -1,0 +1,163 @@
+//! Catalog tests: reset rollback and incremental scanning.
+
+use std::collections::BTreeSet;
+
+use super::{shows, Catalog, LibraryKind, Mark, TitleKey};
+
+#[test]
+fn reset_rolls_back_database_on_failure_and_reports_cache_cleanup_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let catalog = Catalog::open_in(dir.path().to_path_buf()).unwrap();
+    let library = catalog.add_library(LibraryKind::Movies, dir.path()).unwrap();
+    let title = TitleKey::Movie(dir.path().join("Fixture.mkv"));
+    catalog.set_setting("subtitle_lang", "eng");
+    catalog.set_manual_match(&title, "movie", 42);
+    catalog.record_match_status(&title, "review");
+    let (manual, review) = catalog.match_review_keys();
+    assert!(manual.contains(&title));
+    assert!(review.contains(&title));
+    catalog.db.lock().execute_batch(
+        "CREATE TRIGGER fail_reset BEFORE DELETE ON match_status
+         BEGIN SELECT RAISE(ABORT, 'reset fixture'); END;",
+    ).unwrap();
+    let artwork = dir.path().join("artwork");
+    let previews = dir.path().join("previews");
+    std::fs::write(&artwork, "blocks directory cleanup").unwrap();
+    std::fs::create_dir(&previews).unwrap();
+
+    assert!(catalog.reset_local_data().is_err());
+    assert_eq!(catalog.manual_match(&title), Some(("movie".into(), 42)));
+    assert!(previews.is_dir());
+
+    catalog.db.lock().execute_batch("DROP TRIGGER fail_reset").unwrap();
+    let warnings = catalog.reset_local_data().unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].starts_with("artwork: "));
+    assert!(!previews.exists());
+    assert_eq!(catalog.manual_match(&title), None);
+    assert!(catalog.match_review_keys().1.is_empty());
+    assert_eq!(catalog.setting("subtitle_lang").as_deref(), Some("eng"));
+    assert_eq!(catalog.libraries()[0].id, library);
+}
+
+#[test]
+fn scans_groups_and_keeps_state_when_root_disappears() {
+    let _guard = crate::catalog::test_support::lock();
+    let base = std::env::temp_dir().join(format!("flux-catalog-{}", std::process::id()));
+    let tv = base.join("TV/Test Show/Season 1");
+    std::fs::create_dir_all(&tv).unwrap();
+    std::fs::create_dir_all(base.join("data")).unwrap();
+    std::os::unix::fs::symlink(base.join("TV"), tv.join("directory-loop")).unwrap();
+    for name in ["Test.Show.S01E01.Pilot.mkv", "Test.Show.S01E02.Second.mkv", "Test.Show.S01E01.Pilot.sample.mkv"] {
+        std::fs::write(tv.join(name), name).unwrap();
+    }
+    std::env::set_var("FLUX_PLAYER_DATA", base.join("data"));
+    let catalog = Catalog::open().unwrap();
+    let roots = [base.join("TV"), base.join("TV Archive")];
+    std::fs::create_dir_all(&roots[1]).unwrap();
+    let id = catalog.add_library_with_folders(LibraryKind::Shows, &roots).unwrap();
+    let libraries = catalog.libraries();
+    assert_eq!(libraries.len(), 1);
+    assert_eq!(libraries[0].roots.iter().map(|root| root.path.clone()).collect::<Vec<_>>(), roots);
+    catalog.scan(None, false);
+    while catalog.status.lock().running {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let items = catalog.items();
+    assert_eq!(items.len(), 2, "sample files are skipped");
+    let shows = shows(&items, &[id].into_iter().collect());
+    assert_eq!(shows.len(), 1);
+    assert_eq!(shows[0].title, "Test Show");
+    assert_eq!(shows[0].next_up().unwrap().episode, Some(1));
+
+    catalog.set_watched(&tv.join("Test.Show.S01E01.Pilot.mkv"), true);
+    let shows = super::shows(&catalog.items(), &[id].into_iter().collect());
+    assert_eq!(shows[0].next_up().unwrap().episode, Some(2));
+
+    // Simulate a catalog written by an older parser, then force the
+    // same-size episode to be parsed again by changing its stored mtime.
+    let show = TitleKey::Show("test-show".into());
+    let first_episode = tv.join("Test.Show.S01E01.Pilot.mkv");
+    catalog.db.lock().execute("UPDATE items SET title = 'Test-Show'", []).unwrap();
+    catalog.set_manual_match(&show, "tv", 63250);
+    catalog.db.lock().execute(
+        "UPDATE items SET mtime = 0 WHERE path = ?1",
+        [first_episode.display().to_string()],
+    ).unwrap();
+    catalog.scan(None, false);
+    while catalog.status.lock().running {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(catalog.progress(&first_episode).unwrap().watched());
+    assert_eq!(catalog.manual_match(&show), Some(("tv".into(), 63250)));
+    assert_eq!(catalog.items().iter().find(|item| item.path == first_episode).unwrap().show_key(), "test-show");
+
+    let second_season = tv.parent().unwrap().join("Season 2");
+    std::fs::create_dir_all(&second_season).unwrap();
+    let third_episode = second_season.join("Different.Show.S01E03.Third [tmdbid-63250].mkv");
+    std::fs::write(&third_episode, b"third").unwrap();
+    catalog.scan(None, false);
+    while catalog.status.lock().running {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // Simulate the old filename-first grouping without changing size or mtime.
+    let old_split = TitleKey::Show("different show".into());
+    catalog.set_manual_match(&old_split, "tv", 999);
+    catalog.record_progress(&third_episode, 40.0, 100.0);
+    catalog.db.lock().execute(
+        "UPDATE items SET title = 'Different Show', season = 1 WHERE path = ?1",
+        [third_episode.display().to_string()],
+    ).unwrap();
+    catalog.scan(None, false);
+    while catalog.status.lock().running {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let items = catalog.items();
+    let third = items.iter().find(|item| item.path == third_episode).unwrap();
+    assert_eq!(third.show_key(), "test-show");
+    assert_eq!(third.season, Some(2));
+    assert!(third.progress.is_some_and(|progress| progress.resumable()));
+    assert_eq!(super::shows(&items, &[id].into_iter().collect()).len(), 1);
+    assert_eq!(catalog.manual_match(&old_split), Some(("tv".into(), 999)));
+    let targets = catalog.metadata_targets(true);
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0].explicit_ids, BTreeSet::from([63250]));
+
+    // Unplug the root: a rescan keeps entries and watch state.
+    std::fs::rename(base.join("TV"), base.join("TV-away")).unwrap();
+    catalog.scan(None, false);
+    while catalog.status.lock().running {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(catalog.items().iter().filter(|i| !i.missing).count(), 3);
+    assert!(!catalog.status.lock().errors.is_empty());
+    std::fs::rename(base.join("TV-away"), base.join("TV")).unwrap();
+    catalog.scan(None, false);
+    while catalog.status.lock().running {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(catalog.items().len(), 3, "no duplicates after reconnect");
+    assert!(catalog.items().iter().any(|i| i.watched()));
+
+    // Personal state: marks toggle, ratings clear on repeat, collections,
+    // and history from finishing an episode.
+    catalog.toggle_mark(&show, Mark::Watchlist);
+    catalog.toggle_mark(&show, Mark::Favorite);
+    catalog.toggle_mark(&show, Mark::Favorite);
+    catalog.set_rating(&show, 4);
+    let collection = catalog.create_collection("Weekend").unwrap();
+    catalog.toggle_in_collection(collection, &show);
+    let personal = catalog.personal();
+    assert!(personal.has(&show, Mark::Watchlist));
+    assert!(!personal.has(&show, Mark::Favorite));
+    assert_eq!(personal.rating(&show), 4);
+    assert_eq!(personal.collections[0].titles, vec![show.clone()]);
+    assert_eq!(personal.history.len(), 1, "marking watched records history");
+    assert_eq!(personal.history[0].label, "S1 E1 Pilot");
+    catalog.remove_history(personal.history[0].id);
+    catalog.set_rating(&show, 4);
+    let personal = catalog.personal();
+    assert!(personal.history.is_empty());
+    assert_eq!(personal.rating(&show), 0);
+    std::fs::remove_dir_all(base).unwrap();
+}

@@ -10,9 +10,15 @@ Sign-in uses [Clerk](https://clerk.com) accounts on our own sign-in page, or
 static access tokens for setups without accounts. Both can be on at once.
 
 ```text
-src/index.ts           router, sync, device sign-in, devices, account deletion, Clerk proxy
+src/index.ts           worker entry and router
+src/http.ts            JSON responses, body parsing, CORS, rate limiting
+src/records.ts         push/pull sync (last writer wins)
+src/device-link.ts     device sign-in codes (start, approve, token)
+src/account.ts         devices, revocation, account deletion
+src/clerk-proxy.ts     optional same-origin Clerk proxy
 src/auth.ts            Clerk JWT verification (JWKS, RS256), device + static tokens
 src/link-page.ts       device approval page: own sign-in / sign-up / reset screens, strict CSP
+src/link-page/         the page's styles and client script
 src/selfhost.ts        standalone server (Bun + SQLite) for Docker and VPS installs
 src/sqlite-d1.ts       the D1 API over SQLite (used by selfhost and the tests)
 scripts/setup-cloudflare.ts   one-command Cloudflare deploy

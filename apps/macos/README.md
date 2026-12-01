@@ -95,7 +95,9 @@ that touches this folder is merged.
 
 | File | Role |
 | --- | --- |
-| `native/flux_mpv.mm` | libmpv loader, `NSOpenGLView` surface under GPUI's view, event thread, headless preview core |
+| `native/flux_mpv.mm` | Playback core, event thread and `NSOpenGLView` surface under GPUI |
+| `native/mpv_api.mm`, `native/flux_mpv_preview.mm` | Shared libmpv loader and headless scrub-preview core |
+| `native/flux_window.mm` | AppKit window utilities and self-test mouse events |
 | `src/mpv.rs` | Rust-callable player interface |
 | `src/preview.rs` | Seek previews off the playback core, latest-request-wins, cached |
 | `src/catalog.rs` | SQLite libraries, roots, items, watch progress; incremental background scan |
@@ -131,5 +133,5 @@ window.
 
 The unit tests include GPUI Kit UI integration tests (`src/ui_tests.rs`). They
 open the real Settings view in a headless window and check Tab order, Escape
-on dialogs, focus restoration, and that preferences survive a relaunch. To
-build UI, see [src/ui/README.md](src/ui/README.md).
+on dialogs, focus restoration, and that preferences survive a relaunch.
+Reusable controls are listed in the [UI module](src/ui/mod.rs).

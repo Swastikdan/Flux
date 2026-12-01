@@ -53,13 +53,6 @@ class DownloadService : Service() {
     @Volatile var done: Boolean,
   )
 
-  private data class Probe(
-    val expectedBytes: Long?,
-    val ranges: Boolean,
-    val etag: String?,
-    val contentType: String?,
-  )
-
   private val store by lazy { DownloadStore(this) }
   private val client by lazy {
     OkHttpClient.Builder()
@@ -231,7 +224,7 @@ class DownloadService : Service() {
   private fun runDownload(job: Job, existing: StateSnapshot?, id: Long) {
     try {
       if (paused || cancelled || id != runId) return
-      val probe = probe(job.url)
+      val probe = probeDownload(client, job.url)
       if (paused || cancelled || id != runId) return
       expectedIsExact = probe.expectedBytes != null
       val total = probe.expectedBytes ?: job.expectedBytes ?: existing?.expectedBytes
@@ -262,7 +255,7 @@ class DownloadService : Service() {
       if (cancelled || paused || id != runId) return
 
       val file = fileFor(job)
-      val validation = validate(file, expectedBytes, expectedIsExact)
+      val validation = validateDownload(file, expectedBytes, expectedIsExact)
       val result = JSONObject()
         .put("id", job.id)
         .put("fileUri", Uri.fromFile(file).toString())
@@ -315,7 +308,7 @@ class DownloadService : Service() {
     }
   }
 
-  private fun downloadSingle(job: Job, probe: Probe, id: Long) {
+  private fun downloadSingle(job: Job, probe: DownloadProbe, id: Long) {
     currentChunks = null
     val file = fileFor(job)
     file.parentFile?.mkdirs()
@@ -513,82 +506,6 @@ class DownloadService : Service() {
       start = end + 1
     }
     return chunks
-  }
-
-  private fun probe(url: String): Probe {
-    var expected: Long? = null
-    var ranges = false
-    var etag: String? = null
-    var contentType: String? = null
-    try {
-      val head = client.newCall(Request.Builder().url(url).head().build()).execute()
-      head.use { response ->
-        if (response.isSuccessful) {
-          expected = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 }
-          ranges = response.header("Accept-Ranges")?.contains("bytes", ignoreCase = true) == true
-          etag = response.header("ETag")
-          contentType = response.header("Content-Type")
-        }
-      }
-    } catch (_: Exception) {
-      // Some signed URLs reject HEAD; try a one-byte GET below.
-    }
-    if (expected == null || !ranges) {
-      try {
-        val range = client.newCall(
-          Request.Builder().url(url).header("Range", "bytes=0-0").build(),
-        ).execute()
-        range.use { response ->
-          if (response.code == 206) {
-            ranges = true
-            response.header("Content-Range")
-              ?.substringAfter('/', "")
-              ?.toLongOrNull()
-              ?.takeIf { it > 0 }
-              ?.let { expected = it }
-          }
-          if (contentType == null) contentType = response.header("Content-Type")
-          if (etag == null) etag = response.header("ETag")
-        }
-      } catch (_: Exception) {
-        // A plain download will still work.
-      }
-    }
-    return Probe(expected, ranges, etag, contentType)
-  }
-
-  private fun validate(file: File, expected: Long?, exact: Boolean): Pair<String, String> {
-    if (!file.exists() || file.length() <= 0L) {
-      throw IOException("The downloaded file is empty.")
-    }
-    if (exact && expected != null && file.length() != expected) {
-      throw IOException("The download is incomplete (${file.length()} of $expected bytes).")
-    }
-    val head = ByteArray(64)
-    RandomAccessFile(file, "r").use { input ->
-      val read = input.read(head)
-      if (read <= 0) throw IOException("The downloaded file is empty.")
-    }
-    val ascii = String(head, Charsets.ISO_8859_1).lowercase()
-    if (ascii.contains("<html") || ascii.contains("<!doctype")) {
-      throw IOException("The source returned an error page instead of a video.")
-    }
-    val container = when {
-      head[0].toInt() == 0x1a && head[1].toInt() == 0x45 &&
-        head[2].toInt() == 0xdf && head[3].toInt() == 0xa3 -> "mkv"
-      head[0].toInt() == 0x52 && head[1].toInt() == 0x49 &&
-        head[2].toInt() == 0x46 && head[3].toInt() == 0x46 -> "avi"
-      head[4].toInt() == 0x66 && head[5].toInt() == 0x74 &&
-        head[6].toInt() == 0x79 && head[7].toInt() == 0x70 -> "mp4"
-      head[0].toInt() == 0x47 -> "ts"
-      else -> throw IOException("The downloaded file is not a supported video container.")
-    }
-    val extension = if (container == "mkv" && file.name.endsWith(".webm", ignoreCase = true)) {
-      "webm"
-    } else {
-      container
-    }
-    return container to extension
   }
 
   private fun publish(job: Job, total: Long?) {
