@@ -11,6 +11,7 @@
 
 use std::fmt;
 use std::io::Read;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{anyhow, Result};
@@ -51,20 +52,32 @@ pub struct ServerSession {
     pub certificate: Option<String>,
 }
 
+/// Keychain asks before every read by a binary it doesn't trust yet, so the
+/// session is read at most once per launch and kept in step with save/clear.
+static CACHED: Mutex<Option<Option<ServerSession>>> = Mutex::new(None);
+
 impl ServerSession {
     pub fn load() -> Option<Self> {
-        let bytes = get_generic_password(SERVICE, ACCOUNT).ok()?;
-        serde_json::from_slice(&bytes).ok()
+        let mut cached = CACHED.lock().unwrap_or_else(|poison| poison.into_inner());
+        cached
+            .get_or_insert_with(|| {
+                let bytes = get_generic_password(SERVICE, ACCOUNT).ok()?;
+                serde_json::from_slice(&bytes).ok()
+            })
+            .clone()
     }
 
     pub fn save(&self) -> Result<()> {
         let bytes = serde_json::to_vec(self)?;
         set_generic_password(SERVICE, ACCOUNT, &bytes)
-            .map_err(|error| anyhow!("Couldn’t save the server session in Keychain: {error}"))
+            .map_err(|error| anyhow!("Couldn’t save the server session in Keychain: {error}"))?;
+        *CACHED.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(Some(self.clone()));
+        Ok(())
     }
 
     pub fn clear() {
         let _ = delete_generic_password(SERVICE, ACCOUNT);
+        *CACHED.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(None);
     }
 
     pub fn trusted_certificate(&self) -> Option<crate::server_trust::PeerCertificate> {

@@ -550,6 +550,11 @@ pub fn run_library(dir: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
         let (items, shows, libraries) = this.update(cx, |v, _| (v.items.len(), v.shows().len(), v.libraries.len())).unwrap_or_default();
         report.check("scan populates catalog", items > 0, format!("{libraries} libraries, {items} items, {shows} shows"));
         screenshot(&this, cx, &dir, "lib-1-home", &mut report).await;
+        for (name, y) in [("tmp-home-scroll-150", 150.), ("tmp-home-scroll-400", 400.)] {
+            this.update(cx, |v, cx| { v.shell_scroll.set_offset(gpui_kit::point(px(0.), px(-y))); cx.notify(); }).ok();
+            screenshot(&this, cx, &dir, name, &mut report).await;
+        }
+        this.update(cx, |v, cx| { v.shell_scroll.set_offset(gpui_kit::point(px(0.), px(0.))); cx.notify(); }).ok();
         for (name, screen) in [
             ("lib-2-library", crate::library_ui::Screen::Library),
             ("lib-3-shows", crate::library_ui::Screen::Shows),

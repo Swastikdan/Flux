@@ -691,6 +691,10 @@ impl Drop for Preview {
 
 /// Shows Flux's app icon in the Dock when running an unbundled binary.
 pub fn set_app_icon() {
-    static ICON: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../build/icon.png"));
+    // A packaged app already has its bundle icon; skip decoding it at launch.
+    if std::env::current_exe().is_ok_and(|exe| exe.to_string_lossy().contains(".app/Contents/MacOS/")) {
+        return;
+    }
+    static ICON: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../build/icon-mac.png"));
     unsafe { flux_set_app_icon(ICON.as_ptr(), ICON.len()) }
 }

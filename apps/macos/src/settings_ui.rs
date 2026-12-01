@@ -148,8 +148,8 @@ fn origin_label(is_show: bool, paths: &[&std::path::Path]) -> String {
         let Some(path) = paths.first() else { return String::new() };
         let folder = path.parent().map(name).filter(|f| !f.is_empty());
         return match folder {
-            Some(folder) => format!("File: {folder}/{}", name(path)),
-            None => format!("File: {}", name(path)),
+            Some(folder) => format!("{folder}/{}", name(path)),
+            None => name(path),
         };
     }
     // Episodes usually sit in "Show/Season 1/…"; name the show folder.
@@ -163,7 +163,7 @@ fn origin_label(is_show: bool, paths: &[&std::path::Path]) -> String {
     let count = paths.len();
     let episodes = format!("{count} episode file{}", if count == 1 { "" } else { "s" });
     match folder.filter(|f| !f.is_empty()) {
-        Some(folder) => format!("Folder: {folder}/ · {episodes}"),
+        Some(folder) => format!("{folder}/ · {episodes}"),
         None => episodes,
     }
 }
@@ -1549,10 +1549,10 @@ impl PlayerView {
                 Some(meta) => (
                     0,
                     format!("Matched to “{}”{}", meta.name, meta.year.map(|y| format!(" ({y})")).unwrap_or_default()),
-                    format!("{} · TMDB {}", if manual || meta.manual { "Matched by you" } else { "Matched by search" }, meta.tmdb_id),
+                    if manual || meta.manual { format!("TMDB {} · Set by you", meta.tmdb_id) } else { format!("TMDB {}", meta.tmdb_id) },
                 ),
-                None if review => (1, "Several TMDB results fit this title.".into(), "Choose the right one with Remap".into()),
-                None => (2, "No TMDB match yet.".into(), if connected { "Refresh metadata or remap it by hand".into() } else { "Connect TMDB in Metadata & markers".into() }),
+                None if review => (1, "Several TMDB results fit this title".into(), "Choose the right one with Remap".into()),
+                None => (2, "No TMDB match yet".into(), if connected { "Refresh metadata or remap it by hand".into() } else { "Connect TMDB in Metadata & markers".into() }),
             };
             let poster = meta.and_then(|m| m.poster.clone()).or(poster);
             let year = meta.and_then(|m| m.year).or(year);
@@ -1678,7 +1678,10 @@ impl PlayerView {
         let key = row.key.clone();
         let (title, year, is_show, manual, origin) = (row.title.clone(), row.year, row.is_show, row.manual, row.origin.clone());
         // Fixed line heights keep the card inside its uniform-list slot; GPUI's
-        // default (~1.6em) made four lines overflow into the gap below.
+        // default (~1.6em) made lines overflow into the gap below.
+        let line = |text: String, size: f32, height: f32, color| {
+            div().truncate().text_size(px(size)).line_height(px(height)).text_color(color).child(text)
+        };
         let row_card = card()
             .h_full()
             .px(px(14.))
@@ -1693,17 +1696,24 @@ impl PlayerView {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(3.))
+                    .gap(px(4.))
                     .child(
                         div()
                             .flex()
-                            .items_center()
+                            .items_baseline()
                             .gap(px(8.))
-                            .child(div().truncate().text_size(px(14.)).line_height(px(18.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(theme::foreground()).child(row.title.clone()))
-                            .when_some(row.year, |el, y| el.child(div().text_size(px(13.)).line_height(px(18.)).text_color(theme::muted()).child(y.to_string())))
-                            .child(badge(label, tone)),
+                            .min_w_0()
+                            .child(line(row.title.clone(), 14., 18., theme::foreground()).font_weight(gpui_kit::FontWeight::SEMIBOLD))
+                            .when_some(row.year, |el, y| el.child(div().flex_none().text_size(px(13.)).line_height(px(18.)).text_color(theme::muted()).child(y.to_string()))),
                     )
-                    .child(div().truncate().text_size(px(13.)).line_height(px(17.)).text_color(alpha(theme::foreground(), 0.8)).child(row.detail.clone()))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(6.))
+                            .min_w_0()
+                            .child(line(row.detail.clone(), 12., 16., alpha(theme::foreground(), 0.8)))
+                            .child(div().flex_none().text_size(px(12.)).line_height(px(16.)).text_color(theme::muted()).child(format!("· {}", row.source))),
+                    )
                     .when(!row.origin.is_empty(), |el| {
                         el.child(
                             div()
@@ -1711,12 +1721,12 @@ impl PlayerView {
                                 .items_center()
                                 .gap(px(6.))
                                 .min_w_0()
-                                .child(icon(if row.is_show { Icon::Folder } else { Icon::Film }, 11., theme::muted()))
-                                .child(div().truncate().font_family("Menlo").text_size(px(11.)).line_height(px(15.)).text_color(theme::muted()).child(row.origin.clone())),
+                                .child(div().flex_none().child(icon(if row.is_show { Icon::Folder } else { Icon::Film }, 11., theme::muted())))
+                                .child(line(row.origin.clone(), 12., 16., theme::muted())),
                         )
-                    })
-                    .child(div().truncate().text_size(px(12.)).line_height(px(16.)).text_color(theme::muted()).child(row.source.clone())),
+                    }),
             )
+            .child(badge(label, tone))
             .child(Button::new(format!("remap-{}", key.encode()), "Remap").build().on_click(cx.listener(move |this, _, window, cx| {
                 this.remap = Some(Remap {
                     key: key.clone(),
@@ -1734,7 +1744,7 @@ impl PlayerView {
                 window.focus(&this.remap_focus, cx);
                 this.remap_search(cx);
             })));
-        div().h(px(108.)).pb(px(10.)).child(row_card).into_any_element()
+        div().h(px(92.)).pb(px(10.)).child(row_card).into_any_element()
     }
 
     pub fn remap_search(&mut self, cx: &mut Context<Self>) {

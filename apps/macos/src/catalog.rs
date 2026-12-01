@@ -269,6 +269,9 @@ pub struct Catalog {
     identify_queued: Arc<AtomicUsize>,
     /// Whether Flux Sync is on, so edits are queued for it.
     sync_on: Arc<AtomicBool>,
+    /// Bumped on every queued sync edit, so the sync engine can skip
+    /// counting the outbox while nothing changed.
+    sync_edits: Arc<AtomicU64>,
     /// Bumped when background metadata or marker work changes the database,
     /// so the UI can reload without polling the network.
     metadata_epoch: Arc<AtomicU64>,
@@ -352,7 +355,7 @@ impl Catalog {
                path TEXT PRIMARY KEY, status TEXT NOT NULL, imdb_id TEXT, expires_at INTEGER NOT NULL);",
         )?;
         let credentials = Arc::new(crate::credentials::Credentials::new(&dir));
-        let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), identify_queued: Default::default(), sync_on: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };
+        let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), identify_queued: Default::default(), sync_on: Default::default(), sync_edits: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };
         catalog.sync_on.store(catalog.setting(crate::sync::CONFIG_SETTING).is_some(), Ordering::Relaxed);
         catalog.import_legacy_progress(&catalog.dir);
         Ok(catalog)
@@ -474,6 +477,11 @@ impl Catalog {
              ON CONFLICT(kind, local) DO UPDATE SET updated_at = MAX(excluded.updated_at, sync_outbox.updated_at + 1)",
             params![kind, local, crate::sync::now_ms()],
         );
+        self.sync_edits.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn sync_edits(&self) -> u64 {
+        self.sync_edits.load(Ordering::Relaxed)
     }
 
     pub(crate) fn set_sync_on(&self, on: bool) {

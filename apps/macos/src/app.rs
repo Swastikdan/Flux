@@ -30,6 +30,7 @@ use crate::ui::motion::{Easing, MotionSpec, TweenExt};
 use crate::preview::{self, PreviewService};
 
 const HIDE_AFTER: Duration = Duration::from_millis(2600);
+const BACKGROUND_TICK: Duration = Duration::from_secs(2);
 const SUBTITLE_EXTENSIONS: [&str; 6] = ["srt", "ass", "ssa", "vtt", "sub", "sup"];
 const PREVIEW_WIDTH: f32 = 208.0;
 
@@ -1058,6 +1059,10 @@ impl PlayerView {
                 self.play_next(window, cx);
             }
         }
+        // The hero only rotates while someone can see it.
+        if !window.is_window_active() {
+            self.hero_since = Instant::now();
+        }
         let hero_changed = self.media.is_none() && self.tick_hero();
         if let Some(osd) = &self.osd {
             let age = osd.at.elapsed();
@@ -1109,11 +1114,16 @@ impl PlayerView {
     /// How often the UI timer needs to wake. Smooth progress, fade-outs and
     /// preview decoding want ~30 Hz; steady playback with hidden chrome only
     /// needs a few wakeups a second to save progress and notice the ending.
-    fn tick_interval(&self) -> Duration {
+    fn tick_interval(&self, window: &Window) -> Duration {
+        let playing = self.media.is_some() && !self.state.paused && !self.state.ended;
+        // In the background with nothing playing, only slow work (scans,
+        // sync, metadata) needs noticing; activation ticks immediately.
+        if !playing && self.autoplay_at.is_none() && !window.is_window_active() {
+            return BACKGROUND_TICK;
+        }
         if self.media.is_none() {
             return Duration::from_millis(250);
         }
-        let playing = !self.state.paused && !self.state.ended;
         let animating = self.scrub_fraction.is_some()
             || self.hover_fraction.is_some()
             || self.osd.is_some()
@@ -2927,11 +2937,13 @@ fn near_episode_end(state: &PlaybackState) -> bool {
 
 pub fn start_ticking(window: &mut Window, cx: &mut Context<PlayerView>) {
     cx.observe_window_appearance(window, |_, _, cx| cx.notify()).detach();
+    // Catch up at once when the window comes back from a slow background tick.
+    cx.observe_window_activation(window, |view, window, cx| view.tick(window, cx)).detach();
     cx.spawn_in(window, async move |this, cx| {
         loop {
             let Ok(next_delay) = this.update_in(cx, |view, window, cx| {
                 view.tick(window, cx);
-                view.tick_interval()
+                view.tick_interval(window)
             }) else { break };
             cx.background_executor().timer(next_delay).await;
         }

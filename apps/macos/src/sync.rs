@@ -867,8 +867,22 @@ impl SyncService {
         let mut dirty_since: Option<Instant> = None;
         let mut retry_at: Option<Instant> = None;
         let mut failures = 0u32;
+        // Count the outbox only after a sync or a new local edit, not on
+        // every wakeup; `None` forces the first count.
+        let mut counted: Option<u64> = None;
         loop {
-            match commands.recv_timeout(Duration::from_secs(1)) {
+            // Sleep until the next push or pull is due, waking at least every
+            // PUSH_DELAY to notice new edits.
+            let now = Instant::now();
+            let mut wake = next_pull.min(now + PUSH_DELAY);
+            if let Some(since) = dirty_since {
+                wake = wake.min(since + PUSH_DELAY);
+            }
+            // After a failure nothing is due before the backoff ends.
+            if let Some(at) = retry_at {
+                wake = wake.max(at);
+            }
+            match commands.recv_timeout(wake.saturating_duration_since(now)) {
                 Ok(Command::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
                 Ok(Command::Now) => {
                     next_pull = Instant::now();
@@ -876,14 +890,18 @@ impl SyncService {
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
-            let pending = outbox_len(&self.catalog);
-            self.update(|s| s.pending = pending);
-            let now = Instant::now();
-            if pending == 0 {
-                dirty_since = None;
-            } else if dirty_since.is_none() {
-                dirty_since = Some(now);
+            let edits = self.catalog.sync_edits();
+            if counted != Some(edits) {
+                counted = Some(edits);
+                let pending = outbox_len(&self.catalog);
+                self.update(|s| s.pending = pending);
+                if pending == 0 {
+                    dirty_since = None;
+                } else if dirty_since.is_none() {
+                    dirty_since = Some(Instant::now());
+                }
             }
+            let now = Instant::now();
             let due = now >= next_pull || dirty_since.is_some_and(|since| now - since >= PUSH_DELAY);
             if !due || retry_at.is_some_and(|at| now < at) {
                 continue;
@@ -893,12 +911,13 @@ impl SyncService {
                 Ok(changed) => {
                     failures = 0;
                     retry_at = None;
-                    dirty_since = None;
                     next_pull = Instant::now() + PULL_INTERVAL;
                     if changed {
                         self.catalog.bump_metadata_epoch();
                     }
                     let pending = outbox_len(&self.catalog);
+                    // Whatever the round left behind goes in the next push.
+                    dirty_since = (pending > 0).then(Instant::now);
                     let last = load::<State>(&self.catalog, STATE_SETTING).and_then(|s| s.last_sync_at);
                     self.update(|s| {
                         s.phase = Phase::Idle;
