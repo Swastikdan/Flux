@@ -73,3 +73,19 @@ export function SettingsRow({
     </Tappable>
   );
 }
+
+/** Small muted heading above a group of settings rows. */
+export function SettingsSectionLabel({ children }: { children: string }) {
+  return (
+    <Text className="mt-3.5 ml-[2px] text-[13px] font-archivo-medium text-muted">
+      {children}
+    </Text>
+  );
+}
+
+/** Rounded surface that groups settings rows. */
+export function SettingsGroup({ children }: React.PropsWithChildren) {
+  return (
+    <View className="overflow-hidden rounded-[18px] bg-surface">{children}</View>
+  );
+}

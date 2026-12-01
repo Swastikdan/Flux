@@ -1,3 +1,9 @@
+/**
+ * `ServerCatalog` serves a paired Flux Server through the local catalog
+ * interface. Server ids are shifted into their own range (`ids.ts`); payload
+ * mapping lives in `server-mapping.ts`.
+ */
+
 import type {
   ItemCard as ApiItemCard,
   Playability as ApiPlayability,
@@ -13,7 +19,13 @@ import {
   type TitleDetail,
   type TitleIdentity,
 } from "@/core/library/catalog-api";
-import { SERVER_ID_OFFSET, isServerId, serverFileId, serverItemId } from "./ids";
+import { serverFileId, serverItemId } from "./ids";
+import {
+  detailId,
+  localId,
+  mapServerDetail,
+  mapServerPlayability,
+} from "./server-mapping";
 import {
   serverAuthHeaders,
   serverJson,
@@ -30,20 +42,6 @@ export {
   serverItemId,
   serverSourceId,
 } from "./ids";
-
-function localId(id: number) {
-  if (id < SERVER_ID_OFFSET) throw new Error("Not a Flux Server item.");
-  return id - SERVER_ID_OFFSET;
-}
-
-function detailId(id: string | number) {
-  if (typeof id === "number") return localId(id);
-  if (/^\d+$/.test(id)) {
-    const number = Number(id);
-    return isServerId(number) ? localId(number) : number;
-  }
-  return id;
-}
 
 /** A description page fetched from the server, cached for repeat visits. */
 interface CachedDetail {
@@ -98,33 +96,13 @@ export class ServerCatalog extends LocalCatalog {
   }
 
   private mapDetail(raw: ApiTitleDetail): TitleDetail {
-    const item = this.card(raw.item);
-    const episodes =
-      raw.episodes?.map((episode) => this.card(episode)) ?? null;
-    if (episodes) this.episodeCache.set(raw.item.id, episodes);
-    const detail: TitleDetail = {
-      ...raw,
-      item,
-      episodes,
-      seasons:
-        raw.seasons?.map((season) => ({
-          ...season,
-          id: serverItemId(season.id),
-        })) ?? null,
-      file: raw.file
-        ? {
-            ...raw.file,
-            fileId: serverFileId(raw.file.fileId),
-            itemId:
-              raw.file.itemId == null ? null : serverItemId(raw.file.itemId),
-          }
-        : null,
-      cast: raw.cast.map((person) => ({
-        ...person,
-        photo: this.media(person.photo),
-      })),
-    };
-    this.rememberDetail(String(item.publicId), {
+    const detail = mapServerDetail(
+      raw,
+      (card) => this.card(card),
+      (path) => this.media(path),
+    );
+    if (detail.episodes) this.episodeCache.set(raw.item.id, detail.episodes);
+    this.rememberDetail(String(detail.item.publicId), {
       detail,
       serverItemId: raw.item.id,
     });
@@ -308,27 +286,7 @@ export class ServerCatalog extends LocalCatalog {
     const raw = await this.request<ApiPlayability>(
       `/api/play/${localId(fileId)}?native=1`,
     );
-    return {
-      ...raw,
-      fileId: serverFileId(raw.fileId),
-      itemId: raw.itemId == null ? null : serverItemId(raw.itemId),
-      parentItemId:
-        raw.parentItemId == null ? null : serverItemId(raw.parentItemId),
-      nextFileId:
-        raw.nextFileId == null ? null : serverFileId(raw.nextFileId),
-      next: raw.next
-        ? {
-            ...raw.next,
-            fileId: serverFileId(raw.next.fileId),
-            itemId: serverItemId(raw.next.itemId),
-          }
-        : null,
-      versions: raw.versions?.map((version) => ({
-        ...version,
-        fileId: serverFileId(version.fileId),
-      })),
-      episodes: raw.episodes?.map((item) => this.card(item)),
-    };
+    return mapServerPlayability(raw, (item) => this.card(item));
   }
 
   override stream(fileId: number) {

@@ -1,20 +1,17 @@
 import { useCastPlayback } from "./hooks/use-cast-playback";
 import { useSleepTimer, type PlaybackSleepTimer } from "./hooks/use-sleep-timer";
-import { useResource } from "@/core/resources/use-resource";
 import { updateNativePlayer } from "./lib/native-player";
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
-import React, { useLayoutEffect , useCallback, useEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react";
 import Reanimated from "react-native-reanimated";
 import { GestureDetector } from "react-native-gesture-handler";
 import { LinearGradient } from "expo-linear-gradient";
 import { triggerHaptic } from "@/shared/lib/haptics";
-import { ArrowLeft, Play, Pause, SlidersHorizontal, PictureInPicture, Maximize, Crop, MoveHorizontal , Lock, Unlock } from "@/shared/ui/icons";
 import { useKeepAwake } from "expo-keep-awake";
 import {
   isPictureInPictureSupported,
   useVideoPlayer,
   VideoView,
-  type AudioTrack,
   type VideoPlayer,
 } from "expo-video";
 import {
@@ -29,32 +26,17 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { localSegments } from "@flux/local-library/library";
 import { nativeMedia } from "@/core/native-media/bridge";
 import { useClient } from "@/core/client/client-provider";
 import { isServerId } from "@/core/server/server-catalog";
-import type { ShowTrackPreferences } from "@/core/client/preferences";
-import type {
-  ItemCard,
-  Playability,
-} from "@/core/library/catalog-api";
+import type { Playability } from "@/core/library/catalog-api";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
-import { cn } from "@/shared/lib/cn";
-import {
-  findLanguageTrack,
-  languageTag,
-  mediaLanguageName,
-} from "@/shared/lib/media-language";
-import { easings, timeLabel } from "@/shared/theme";
+import { easings } from "@/shared/theme";
 import { Notice } from "@/shared/ui/notice";
-import { LocalThumbnail } from "./components/local-thumbnail";
-import { SubtitleSearch } from "./components/subtitle-search";
-import { AudioPanel } from "./components/audio-panel";
+import { PlaybackTrackPanels } from "./components/playback-track-panels";
 import { BottomToolbar } from "./components/bottom-toolbar";
-import { PlayerControl } from "./components/player-control";
 import { PlayerDrawer } from "./components/player-drawer";
 import { PlayerGestureHud } from "./components/player-gesture-hud";
-import { IconSeekBack, IconSeekForward } from "./components/player-icons";
 import { PlayerLoading } from "./components/player-loading";
 import { SeekSideOverlay } from "./components/seek-side-overlay";
 import { SpeedPanel } from "./components/speed-panel";
@@ -68,70 +50,15 @@ import {
   seekLanded,
   shouldShowPlayerLoading,
 } from "./lib/player-interactions";
-import { usePlayerSubtitles } from "./hooks/use-player-subtitles";
-
-interface SourceChoice {
-  path: string;
-  audio: number;
-  start: number;
-  maxHeight?: number;
-  uri?: string;
-  autoplay?: boolean;
-  revision: number;
-  /** Flux Server quality tier (`"720"`) while `uri` is a live scaled stream. */
-  quality?: string;
-  /** Source seconds where `uri` starts; live streams restart at each seek. */
-  offset?: number;
-}
-
-function EndPill({
-  label,
-  onPress,
-  variant,
-  fill,
-}: {
-  label: string;
-  onPress: () => void;
-  variant: "dark" | "light" | "ghost";
-  fill?: number;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      className={cn(
-        "min-w-[150px] items-center justify-center overflow-hidden rounded-full px-6 py-3",
-        variant === "light"
-          ? "bg-white"
-          : variant === "dark"
-            ? "bg-white/20"
-            : "border border-white/30 bg-transparent",
-      )}
-      style={({ pressed }) => ({
-        opacity: pressed ? 0.85 : 1,
-        transform: [{ scale: pressed ? 0.96 : 1 }],
-      })}
-    >
-      {fill != null && (
-        <View
-          pointerEvents="none"
-          className="absolute left-0 top-0 bottom-0 bg-black/[0.12]"
-          style={{ width: `${Math.round(fill * 100)}%` }}
-        />
-      )}
-      <Text
-        pointerEvents="none"
-        className={cn(
-          "text-[14px] font-archivo-bold",
-          variant === "light" ? "text-black" : "text-white/95",
-        )}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
+import { PlaybackCornerControls, PlaybackTitle, PlaybackTransport, ScrubPreview } from "./components/playback-chrome";
+import { PlaybackEndActions, SkipSegmentButton } from "./components/playback-pills";
+import { BoostBadge, FitToast, LockedOverlay, OptimizedBadge, SubtitleText } from "./components/playback-video-overlays";
+import { ResumePrompt } from "./components/resume-prompt";
+import { usePlaybackBoost } from "./hooks/use-playback-boost";
+import { usePlaybackEpisodes } from "./hooks/use-playback-episodes";
+import { usePlaybackSkipResource, usePlaybackSkips } from "./hooks/use-playback-skips";
+import { usePlaybackTracks } from "./hooks/use-playback-tracks";
+import { playbackChromeTitle, type SourceChoice } from "./lib/playback-source";
 
 export function PlaybackScreen({
   initial,
@@ -154,17 +81,11 @@ export function PlaybackScreen({
   sharedSleepTimer?: PlaybackSleepTimer;
 }) {
   useKeepAwake();
-  const { api, runtime, preferences, updatePreferences, progress } =
+  const { api, preferences, updatePreferences, progress } =
     useClient();
-  const showKey =
-    initial.mediaType === "tv" && initial.parentItemId != null
-      ? `local-${initial.parentItemId}`
-      : null;
-  const showTracks = showKey ? preferences.showTrackPreferences[showKey] : undefined;
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const reduceMotion = useReducedMotion();
-  const [subtitleSearch, setSubtitleSearch] = useState(false);
   const [manifest, setManifest] = useState(initial);
   const [choice, setChoice] = useState<SourceChoice>(() => {
     const base: SourceChoice = {
@@ -216,11 +137,7 @@ export function PlaybackScreen({
     const t = setTimeout(() => setMessage(""), 4000);
     return () => clearTimeout(t);
   }, [message]);
-  const [resumeBackdropOpacity] = React.useState(() => new Animated.Value(0));
-  const [resumeCardOpacity] = React.useState(() => new Animated.Value(0));
-  const [resumeCardScale] = React.useState(() => new Animated.Value(0.94));
-  const skipResource = useResource(() => externalSource ? Promise.resolve(null) : api.skips(manifest.fileId), [api, manifest.fileId, externalSource]);
-  const skips = skipResource.value;
+  const skips = usePlaybackSkipResource(api, manifest.fileId, externalSource);
   const [scrub, setScrub] = useState<number | null>(null);
   const [scrubCancelling, setScrubCancelling] = useState(false);
   const [seekNotice, setSeekNotice] = useState<{
@@ -228,8 +145,6 @@ export function PlaybackScreen({
     id: number;
   } | null>(null);
   const seekNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [boosting, setBoosting] = useState(false);
-  const boostRef = useRef(false);
   const boostHold = useRef<{ start: () => void; end: () => void }>({
     start: () => {},
     end: () => {},
@@ -296,43 +211,10 @@ export function PlaybackScreen({
     manifest.episodeNumber != null ||
     manifest.episodes?.length,
   );
-  const [episodesList, setEpisodesList] = useState<ItemCard[]>(
-    manifest.episodes || [],
-  );
-  useEffect(() => {
-    if (manifest.episodes?.length) {
-      return;
-    }
-    const parentId = manifest.parentPublicId || manifest.parentItemId;
-    if (parentId) {
-      let live = true;
-      api
-        .detail(parentId)
-        .then((detail) => {
-          if (live && detail?.episodes?.length) {
-            setEpisodesList(detail.episodes);
-          }
-        })
-        .catch(() => {});
-      return () => {
-        live = false;
-      };
-    }
-  }, [api, manifest.episodes, manifest.parentPublicId, manifest.parentItemId]);
-  const sortedEpisodes = React.useMemo(() => {
-    return [...(manifest.episodes?.length ? manifest.episodes : episodesList)].sort((a, b) => {
-      const sDiff = (a.seasonNumber ?? 1) - (b.seasonNumber ?? 1);
-      if (sDiff !== 0) return sDiff;
-      return (a.episodeNumber ?? 1) - (b.episodeNumber ?? 1);
-    });
-  }, [episodesList, manifest.episodes]);
+  const sortedEpisodes = usePlaybackEpisodes(api, manifest);
   const [ended, setEnded] = useState(false);
   const [countdown, setCountdown] = useState(10);
   const [autoNextCancelled, setAutoNextCancelled] = useState(false);
-  const [nativeAudio, setNativeAudio] = useState<
-    typeof player.availableAudioTracks
-  >([]);
-  const sessionAudio = useRef<AudioTrack | null>(null);
   const expectedUri = useRef("");
 
   const video = useRef<VideoView>(null);
@@ -345,7 +227,6 @@ export function PlaybackScreen({
   useLayoutEffect(() => { scrubRef.current = scrub; }, [scrub]);
   const durationRef = useRef(duration);
   useLayoutEffect(() => { durationRef.current = duration; }, [duration]);
-  const autoSkipEnd = useRef(-1);
   const mounted = useRef(true);
   const pip = useRef(false);
   const pipStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -365,37 +246,16 @@ export function PlaybackScreen({
     instance.showNowPlayingNotification = preferencesRef.current.backgroundPlay;
     instance.keepScreenOnWhilePlaying = true;
   });
-  const {
-    subtitle,
-    pickSubtitle,
-    resetSubtitle,
-    nativeSubtitles,
-    subVertical,
-    setSubVertical,
-    loadSubtitleTracks,
-    text,
-  } = usePlayerSubtitles({
+  const tracks = usePlaybackTracks({
+    initial,
     manifest,
     player,
     position,
-    onError: setMessage,
-    showLanguage: showTracks?.subtitleLanguage,
+    setMessage,
   });
-  const loadAudioTracks = useEventCallback((tracks: AudioTrack[]) => {
-    setNativeAudio(tracks);
-    const manual = sessionAudio.current;
-    const selected =
-      (manual && tracks.find((track) => track.id === manual.id)) ||
-      findLanguageTrack(tracks, showTracks?.audioLanguage, preferences.audioLanguage);
-    if (selected) updateNativePlayer(player, "audioTrack", selected);
-  });
-  const updateShowTracks = (override?: ShowTrackPreferences) => {
-    if (!showKey) return;
-    const next = { ...preferences.showTrackPreferences };
-    if (override) next[showKey] = override;
-    else delete next[showKey];
-    updatePreferences({ showTrackPreferences: next });
-  };
+  const {
+    loadAudioTracks, subVertical, setSubVertical, loadSubtitleTracks, text,
+  } = tracks;
   useEffect(() => {
     playerRef.current = player;
   }, [player]);
@@ -420,39 +280,12 @@ export function PlaybackScreen({
   useEffect(() => {
     updateNativePlayer(player, "bufferOptions", bufferOptionsForDuration(duration));
   }, [player, duration]);
-  const startBoost = useEventCallback(() => {
-    if (boostRef.current || !player.playing || ended) return;
-    boostRef.current = true;
-    try {
-      updateNativePlayer(player, "playbackRate", 2);
-    } catch {
-      boostRef.current = false;
-      return;
-    }
-    setBoosting(true);
-    triggerHaptic("light");
+  const { boosting, endBoost } = usePlaybackBoost({
+    player,
+    ended,
+    preferencesRef,
+    holdRef: boostHold,
   });
-  const endBoost = useEventCallback(() => {
-    if (!boostRef.current) return;
-    boostRef.current = false;
-    try {
-      updateNativePlayer(
-        player,
-        "playbackRate",
-        preferencesRef.current.playbackRate,
-      );
-    } catch {
-      /* The player was released while the hold was active. */
-    }
-    setBoosting(false);
-  });
-  useLayoutEffect(() => {
-    boostHold.current = { start: startBoost, end: endBoost };
-  }, [startBoost, endBoost]);
-  useEffect(() => {
-    if (ended) endBoost();
-  }, [ended, endBoost]);
-  useEffect(() => () => endBoost(), [endBoost]);
   const save = useCallback(
     (completed = false, sync = false) => {
       if (!manifest.itemId || !initialized.current || pendingSeek.current || awaitingResume.current || remux.current?.resume) return;
@@ -934,30 +767,15 @@ export function PlaybackScreen({
       live = false;
     };
   }, [choice, originalHeaders, originalUri, manifest.title, manifest.subtitle, player, restoreOriginal]);
-  useEffect(() => { autoSkipEnd.current = -1; }, [manifest.fileId]);
-  const validatedSkips = React.useMemo(() => localSegments(skips ?? { intro: null, recap: null, outro: null }, duration || null), [skips, duration]);
-  useEffect(() => {
-    const active = Object.values(validatedSkips).find(
-      (segment) =>
-        segment && position >= segment.start && position < segment.end,
-    );
-    if (
-      scrub == null &&
-      status !== "loading" &&
-      !resume &&
-      preferences.autoSkip &&
-      active &&
-      active.end !== autoSkipEnd.current
-    ) {
-      autoSkipEnd.current = active.end;
-      seek(active.end);
-    }
-  }, [position, preferences.autoSkip, validatedSkips, scrub, status, resume, seek]);
-  const activeSkip = Object.entries(validatedSkips).find(
-    ([, segment]) =>
-      segment && position >= segment.start && position < segment.end,
-  );
-  const skipLabel = activeSkip?.[0] === "outro" ? "credits" : activeSkip?.[0];
+  const { activeSkip, skipLabel } = usePlaybackSkips({
+    fileId: manifest.fileId,
+    skips,
+    duration,
+    position,
+    autoSkip: preferences.autoSkip,
+    canSkip: scrub == null && status !== "loading" && !resume,
+    seek,
+  });
   const hasNextEpisode = Boolean(manifest.nextFileId || onlineNext);
   const playNextEpisode = useEventCallback(() => {
     save(false, true);
@@ -1091,53 +909,8 @@ export function PlaybackScreen({
   const scrubRatio = duration
     ? Math.min(1, Math.max(0, (scrub ?? 0) / duration))
     : 0;
-  const chromeTitle = (() => {
-    if (manifest.seasonNumber != null && manifest.episodeNumber != null) {
-      const cleaned = (manifest.subtitle || "")
-        .replace(
-          /^(?:S\d+[\s._-]*E\d+|Season\s*\d+\s*Episode\s*\d+|Episode\s*\d+)\s*[:·._-]?\s*/i,
-          "",
-        )
-        .trim();
-      return `S${manifest.seasonNumber}:E${manifest.episodeNumber}${
-        cleaned ? ` "${cleaned}"` : ""
-      }`;
-    }
-    return manifest.title || "Flux";
-  })();
+  const chromeTitle = playbackChromeTitle(manifest);
 
-  useEffect(() => {
-    if (resume) {
-      resumeBackdropOpacity.setValue(0);
-      resumeCardOpacity.setValue(0);
-      resumeCardScale.setValue(0.94);
-      Animated.parallel([
-        Animated.timing(resumeBackdropOpacity, {
-          toValue: 1,
-          duration: reduceMotion ? 0 : 200,
-          easing: easings.out,
-          useNativeDriver: true,
-        }),
-        Animated.sequence([
-          Animated.delay(reduceMotion ? 0 : 60),
-          Animated.parallel([
-            Animated.timing(resumeCardOpacity, {
-              toValue: 1,
-              duration: reduceMotion ? 0 : 240,
-              easing: easings.out,
-              useNativeDriver: true,
-            }),
-            Animated.timing(resumeCardScale, {
-              toValue: 1,
-              duration: reduceMotion ? 0 : 240,
-              easing: easings.out,
-              useNativeDriver: true,
-            }),
-          ]),
-        ]),
-      ]).start();
-    }
-  }, [resume, reduceMotion, resumeBackdropOpacity, resumeCardOpacity, resumeCardScale]);
   useEffect(() => {
     if (hasLoaded) {
       chromeIn.setValue(0);
@@ -1200,42 +973,9 @@ export function PlaybackScreen({
         />
         {openingVideo && !resume && <PlayerLoading />}
         {(optimizing || (choice.uri && visible)) && (
-          <View
-            pointerEvents="none"
-            className="absolute self-center rounded-full bg-black/80 px-4 py-2"
-            style={{ top: Math.max(insets.top, 10) + 36 }}
-          >
-            <Text className="text-[13px] text-white" accessibilityLiveRegion="polite">
-              {optimizing ? "Preparing optimized version…" : "Optimized version"}
-            </Text>
-          </View>
+          <OptimizedBadge top={Math.max(insets.top, 10) + 36} preparing={optimizing} />
         )}
-        <Animated.View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            top: 50,
-            alignSelf: "center",
-            backgroundColor: "rgba(10, 10, 14, 0.9)",
-            paddingHorizontal: 18,
-            paddingVertical: 10,
-            borderRadius: 22,
-            borderWidth: 1.2,
-            borderColor: "rgba(255, 255, 255, 0.25)",
-            shadowColor: "#000",
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.5,
-            shadowRadius: 8,
-            elevation: 8,
-            zIndex: 999,
-            opacity: toastOpacity,
-            transform: [{ scale: toastScale }],
-          }}
-        >
-          <Text className="text-white text-[14px] font-archivo-bold tracking-[0.2px]">
-            {fitToast ?? ""}
-          </Text>
-        </Animated.View>
+        <FitToast label={fitToast} opacity={toastOpacity} scale={toastScale} />
         <View className="absolute inset-0" collapsable={false}>
           <Pressable
             accessible={false}
@@ -1256,73 +996,12 @@ export function PlaybackScreen({
             seconds={seekNotice.seconds}
           />
         )}
-        {boosting && (
-          <View
-            pointerEvents="none"
-            className="absolute top-24 self-center rounded-full border border-white/20 bg-black/70 px-4 py-2"
-          >
-            <Text className="font-archivo-bold text-white">2× speed</Text>
-          </View>
-        )}
+        {boosting && <BoostBadge />}
         {locked && (
-          <>
-            <Pressable
-              className="absolute inset-0"
-              onPress={showUnlockHint}
-              accessibilityRole="button"
-              accessibilityLabel="Screen locked. Tap to show the unlock button."
-            />
-            {unlockHint && (
-              <View
-                className="absolute inset-0 items-center justify-center"
-                pointerEvents="box-none"
-              >
-                <Pressable
-                  onPress={unlockScreen}
-                  accessibilityRole="button"
-                  accessibilityLabel="Unlock screen"
-                  className="flex-row items-center gap-2 rounded-full bg-white/[0.94] px-5 py-3 active:opacity-80"
-                >
-                  <Unlock size={18} color="#000000" strokeWidth={2.4} />
-                  <Text className="text-black text-[15px] font-bold">
-                    Tap to unlock
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-            <View
-              className="absolute top-5 right-5 h-8 w-8 items-center justify-center rounded-[16px] bg-white/10 border border-white/[0.18]"
-              pointerEvents="none"
-            >
-              <Lock size={13} color="rgba(255,255,255,0.7)" strokeWidth={2.2} />
-            </View>
-          </>
+          <LockedOverlay unlockHint={unlockHint} onShowHint={showUnlockHint} onUnlock={unlockScreen} />
         )}
         {!!text && (
-          <View
-            pointerEvents="none"
-            style={{
-              position: "absolute",
-              left: "6%",
-              right: "6%",
-              top: `${show && subVertical > 60 ? Math.min(subVertical, 65) : subVertical}%`,
-              alignItems: "center",
-              transform: [{ translateY: subVertical > 50 ? -24 : 0 }],
-            }}
-          >
-            <Text
-              style={{
-                fontSize: preferences.subtitleSize,
-                lineHeight: preferences.subtitleSize * 1.35,
-                color: "#fff",
-                backgroundColor: "rgba(0,0,0,0.8)",
-                paddingHorizontal: 8,
-                textAlign: "center",
-              }}
-            >
-              {text}
-            </Text>
-          </View>
+          <SubtitleText text={text} vertical={subVertical} chromeVisible={show} fontSize={preferences.subtitleSize} />
         )}
       </View>
       </GestureDetector>
@@ -1361,41 +1040,16 @@ export function PlaybackScreen({
             />
           )}
           {!openingVideo && scrub != null && !ended && !creditsPills && (
-            <View
-              pointerEvents="none"
-              className="absolute items-center gap-1.5"
-              style={{
-                left: Math.max(
-                  106,
-                  Math.min(
-                    win.width - 106,
-                    24 + 52 + 12 + scrubRatio * trackWidth,
-                  ),
-                ),
-                bottom: Math.max(insets.bottom, 8) + 100,
-                transform: [{ translateX: -100 }],
-              }}
-            >
-              {!externalSource && !cast.active ? <LocalThumbnail
-                key={manifest.fileId}
-                player={player}
-                time={scrub}
-                fileId={manifest.fileId}
-                trickplay={manifest.trickplay}
-                width={200}
-                height={113}
-              /> : null}
-              <View className="max-w-[260px] rounded-[6px] border border-white/20 bg-black/85 px-2 py-[3px]">
-                <Text
-                  numberOfLines={1}
-                  className="text-[11px] font-archivo-bold text-white"
-                >
-                  {scrubCancelling
-                    ? "Release to cancel"
-                    : `${timeLabel(scrub)}${scrubChapter?.label ? ` · ${scrubChapter.label}` : ""}`}
-                </Text>
-              </View>
-            </View>
+            <ScrubPreview
+              left={Math.max(106, Math.min(win.width - 106, 24 + 52 + 12 + scrubRatio * trackWidth))}
+              bottom={Math.max(insets.bottom, 8) + 100}
+              showThumbnail={!externalSource && !cast.active}
+              player={player}
+              time={scrub}
+              manifest={manifest}
+              cancelling={scrubCancelling}
+              chapterLabel={scrubChapter?.label}
+            />
           )}
           {!openingVideo && !ended && !creditsPills && (
             <BottomToolbar
@@ -1411,115 +1065,31 @@ export function PlaybackScreen({
             />
           )}
           {!openingVideo && !ended && (
-            <View
-              pointerEvents="none"
-              className="absolute left-0 right-0 items-center"
-              style={{ top: Math.max(insets.top, 10) + 10 }}
-            >
-              <Text
-                numberOfLines={1}
-                className="max-w-[55%] text-center text-[15px] font-archivo-bold text-white/95"
-              >
-                {chromeTitle}
-              </Text>
-            </View>
+            <PlaybackTitle top={Math.max(insets.top, 10) + 10} title={chromeTitle} />
           )}
-          <View
-            className="absolute"
-            style={{
-              left: Math.max(insets.left, 10) + 12,
-              top: Math.max(insets.top, 10) + 8,
-            }}
-          >
-            <PlayerControl accessibilityLabel="Close player" onPress={exit} size={48} bg="rgba(0,0,0,0.4)">
-              <ArrowLeft strokeWidth={2.2} color="#ffffff" size={20} />
-            </PlayerControl>
-          </View>
-          <View
-            className="absolute flex-row items-center gap-2"
-            style={{
-              right: Math.max(insets.right, 10) + 12,
-              top: Math.max(insets.top, 10) + 8,
-            }}
-          >
-            <PlayerControl accessibilityLabel={`Video fit: ${fitMode}. Change fit`} size={48} bg="rgba(0,0,0,0.4)" onPress={() => {
+          <PlaybackCornerControls
+            insets={insets}
+            onClose={exit}
+            fitMode={fitMode}
+            onCycleFit={() => {
               const modes = ["contain", "cover", "fill"] as const;
               const mode = modes[(modes.indexOf(fitMode) + 1) % modes.length]!;
               applyFit(mode, 1);
               showFitToast(mode === "contain" ? "Best fit" : mode === "cover" ? "Crop" : "Stretch");
-            }}>
-              {fitMode === "cover" ? <Crop size={22} color="#fff" /> : fitMode === "fill" ? <MoveHorizontal size={22} color="#fff" /> : <Maximize size={22} color="#fff" />}
-            </PlayerControl>
-            {isPictureInPictureSupported() && <PlayerControl accessibilityLabel="Picture in picture" size={48} bg="rgba(0,0,0,0.4)" onPress={() => {
+            }}
+            onPictureInPicture={isPictureInPictureSupported() ? () => {
               void video.current?.startPictureInPicture().catch(() => setMessage("Picture in picture is unavailable on this device."));
-            }}><PictureInPicture size={22} color="#fff" /></PlayerControl>}
-            <PlayerControl
-              accessibilityLabel="Player settings"
-              onPress={() => setMenu("settings")}
-              size={48}
-              bg="rgba(0,0,0,0.4)"
-              active={menu === "settings"}
-            >
-              {({ focused }) => (
-                <SlidersHorizontal
-                  strokeWidth={2}
-                  size={20}
-                  color={
-                    menu === "settings"
-                      ? "#000000"
-                      : focused
-                        ? "#ffffff"
-                        : "rgba(255,255,255,0.9)"
-                  }
-                />
-              )}
-            </PlayerControl>
-          </View>
-          <Animated.View
-            className="absolute left-0 right-0 flex-row items-center justify-center gap-10"
-            style={{ top: 0, bottom: 0 }}
-            pointerEvents={openingVideo || ended ? "none" : "box-none"}
-            accessibilityElementsHidden={openingVideo || ended}
-            importantForAccessibility={
-              openingVideo || ended ? "no-hide-descendants" : "auto"
-            }
-          >
-            <PlayerControl
-              onPress={() => seekWithFeedback(-preferences.seekSeconds)}
-              size={56}
-              bg="transparent"
-              accessibilityLabel={`Back ${preferences.seekSeconds} seconds`}
-            >
-              <IconSeekBack size={28} seconds={preferences.seekSeconds} />
-            </PlayerControl>
-
-            <Pressable
-              onPress={() => { triggerHaptic("light"); togglePlay(); }}
-              accessibilityRole="button"
-              accessibilityLabel={playing ? "Pause" : "Play"}
-              hitSlop={14}
-              className="p-3"
-              style={({ pressed }) => ({
-                opacity: pressed ? 0.8 : 1,
-                transform: [{ scale: pressed ? 0.9 : 1 }],
-              })}
-            >
-              {playing ? (
-                <Pause fill="#ffffff" size={44} color="#ffffff" />
-              ) : (
-                <Play fill="#ffffff" size={46} color="#ffffff" />
-              )}
-            </Pressable>
-
-            <PlayerControl
-              onPress={() => seekWithFeedback(preferences.seekSeconds)}
-              size={56}
-              bg="transparent"
-              accessibilityLabel={`Forward ${preferences.seekSeconds} seconds`}
-            >
-              <IconSeekForward size={28} seconds={preferences.seekSeconds} />
-            </PlayerControl>
-          </Animated.View>
+            } : null}
+            menu={menu}
+            onSettings={() => setMenu("settings")}
+          />
+          <PlaybackTransport
+            inactive={openingVideo || ended}
+            playing={playing}
+            seekSeconds={preferences.seekSeconds}
+            onSeek={seekWithFeedback}
+            onTogglePlay={togglePlay}
+          />
           {!openingVideo && !ended && (
             <PlayerGestureHud
               brightness={brightnessValue}
@@ -1555,50 +1125,16 @@ export function PlaybackScreen({
         </Animated.View>
       )}
       {(ended || creditsPills) && (
-        <View
-          className="absolute flex-row items-end gap-3"
-          style={{
-            right: Math.max(insets.right, 10) + 24,
-            bottom: Math.max(insets.bottom, 8) + 16,
-          }}
-          pointerEvents="box-none"
-        >
-          {ended ? (
-            <EndPill
-              label="Play again"
-              variant="dark"
-              onPress={() => seek(0)}
-            />
-          ) : (
-            <EndPill
-              label="Watch credits"
-              variant="dark"
-              onPress={() => setAutoNextCancelled(true)}
-            />
-          )}
-          {hasNextEpisode && (
-            <EndPill
-              label="Next Episode"
-              variant="light"
-              fill={
-                preferences.autoNext && !autoNextCancelled
-                  ? 1 - countdown / 10
-                  : undefined
-              }
-              onPress={playNextEpisode}
-            />
-          )}
-          {ended &&
-            preferences.autoNext &&
-            !autoNextCancelled &&
-            hasNextEpisode && (
-              <EndPill
-                label="Cancel"
-                variant="ghost"
-                onPress={() => setAutoNextCancelled(true)}
-              />
-            )}
-        </View>
+        <PlaybackEndActions
+          insets={insets}
+          ended={ended}
+          hasNextEpisode={hasNextEpisode}
+          autoNextArmed={preferences.autoNext && !autoNextCancelled}
+          countdown={countdown}
+          onReplay={() => seek(0)}
+          onCancelAutoNext={() => setAutoNextCancelled(true)}
+          onNext={playNextEpisode}
+        />
       )}
       {!locked &&
         activeSkip &&
@@ -1610,81 +1146,9 @@ export function PlaybackScreen({
         !speedPanel &&
         !audioPanel &&
         !ended && (
-          <View
-            className="absolute"
-            style={{
-              right: Math.max(insets.right, 10) + 40,
-              bottom: Math.max(insets.bottom, 8) + 116,
-            }}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Skip ${skipLabel}`}
-              onPress={() => seek(activeSkip[1]!.end)}
-              className="rounded-full bg-white/[0.92] px-[18px] py-[10px] active:opacity-85"
-              style={({ pressed }) => ({
-                transform: [{ scale: pressed ? 0.96 : 1 }],
-              })}
-            >
-              <Text className="text-black font-bold text-[14px]">
-                Skip {skipLabel}
-              </Text>
-            </Pressable>
-          </View>
+          <SkipSegmentButton insets={insets} label={skipLabel} onPress={() => seek(activeSkip[1]!.end)} />
         )}
-      {resume && (
-        <Animated.View
-          className="absolute inset-0 items-center justify-center bg-black/[0.72] p-6 z-[100]"
-          style={{ opacity: resumeBackdropOpacity }}
-        >
-          <Animated.View
-            className="flex-row items-stretch justify-center gap-3"
-            style={{
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 8 },
-              shadowOpacity: 0.6,
-              shadowRadius: 16,
-              elevation: 10,
-              opacity: resumeCardOpacity,
-              transform: [{ scale: resumeCardScale }],
-            }}
-          >
-            <Pressable
-              onPress={() => {
-                triggerHaptic("light");
-                startPlayback(initialResume);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Continue watching from ${timeLabel(initialResume)}`}
-              className="rounded-[14px] bg-white px-5 py-4 active:opacity-85"
-              style={({ pressed }) => ({
-                transform: [{ scale: pressed ? 0.97 : 1 }],
-              })}
-            >
-              <Text className="text-black font-archivo-bold text-[15px]">
-                Continue watching ({timeLabel(initialResume)})
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                triggerHaptic("light");
-                startPlayback(0);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Start from beginning"
-              className="rounded-[14px] bg-white/20 border border-white/40 px-5 py-4 active:opacity-85"
-              style={({ pressed }) => ({
-                transform: [{ scale: pressed ? 0.97 : 1 }],
-              })}
-            >
-              <Text className="text-white font-archivo-medium text-[15px]">
-                Start from beginning
-              </Text>
-            </Pressable>
-          </Animated.View>
-        </Animated.View>
-      )}
+      {resume && <ResumePrompt resumeAt={initialResume} onStart={startPlayback} />}
       <PlayerDrawer
         menu={menu}
         sleep={sleep}
@@ -1719,17 +1183,6 @@ export function PlaybackScreen({
               }
             : undefined
         }
-        picture={{
-          fitMode,
-          applyFit,
-          startPictureInPicture: () => {
-            pip.current = true;
-            void video.current?.startPictureInPicture().catch(() => {
-              pip.current = false;
-              setMessage("Picture in picture is unavailable on this device.");
-            });
-          },
-        }}
         subtitles={{ position: subVertical, setPosition: setSubVertical }}
         setPlaybackRate={(rate) => {
           updateNativePlayer(player, "playbackRate", rate);
@@ -1747,94 +1200,16 @@ export function PlaybackScreen({
           showFitToast(`${rate}× speed`);
         }}
       />
-      <AudioPanel
-        visible={audioPanel && !locked}
-        onClose={() => setAudioPanel(false)}
+      <PlaybackTrackPanels
         player={player}
-        nativeAudio={nativeAudio}
-        subtitle={subtitle}
-        serverTracks={manifest.tracks}
-        nativeSubtitles={nativeSubtitles}
-        canAddSubtitleFile={Boolean(!externalSource && runtime.pickSubtitle)}
-        onSearchSubtitles={!externalSource && runtime.saveSubtitle ? () => {
-          setAudioPanel(false);
-          setSubtitleSearch(true);
-        } : undefined}
-        canRememberShow={Boolean(showKey)}
-        showOverrideLabel={showTracks && [
-          showTracks.audioLanguage && `Audio · ${mediaLanguageName(showTracks.audioLanguage) ?? showTracks.audioLanguage}`,
-          showTracks.subtitleLanguage === null
-            ? "Subtitles off"
-            : showTracks.subtitleLanguage && `Subtitles · ${mediaLanguageName(showTracks.subtitleLanguage) ?? showTracks.subtitleLanguage}`,
-        ].filter(Boolean).join("  /  ")}
-        onClearShowOverride={() => {
-          updateShowTracks();
-          sessionAudio.current = null;
-          const track = findLanguageTrack(nativeAudio, preferences.audioLanguage) ??
-            nativeAudio.find((entry) => entry.isDefault) ??
-            nativeAudio[0];
-          if (track) updateNativePlayer(player, "audioTrack", track);
-          resetSubtitle();
-          setAudioPanel(false);
-        }}
-        onPickAudio={(track, remember) => {
-          sessionAudio.current = track;
-          updateNativePlayer(player, "audioTrack", track);
-          if (remember) {
-            const audioLanguage = languageTag(track.language);
-            if (audioLanguage) updateShowTracks({ ...showTracks, audioLanguage });
-            else setMessage("This audio track has no language to save for the show.");
-          }
-          setAudioPanel(false);
-        }}
-        onPickSubtitle={(value, remember) => {
-          pickSubtitle(value);
-          if (remember) {
-            const track = value?.startsWith("native:")
-              ? nativeSubtitles.find((entry) => `native:${entry.id}` === value)
-              : manifest.tracks?.find((entry) => entry.track === value);
-            const subtitleLanguage = value === null ? null : languageTag(track?.language);
-            if (subtitleLanguage !== undefined) updateShowTracks({ ...showTracks, subtitleLanguage });
-            else setMessage("This subtitle track has no language to save for the show.");
-          }
-          setAudioPanel(false);
-        }}
-        onAddSubtitleFile={() => {
-          void runtime.pickSubtitle!(manifest.fileId)
-            .then((track) => {
-              if (!track) return;
-              setManifest((current) => ({
-                ...current,
-                tracks: [
-                  ...(current.tracks || []).filter(
-                    (t) => t.track !== track.track,
-                  ),
-                  track,
-                ],
-              }));
-              pickSubtitle(track.track);
-              setAudioPanel(false);
-            })
-            .catch(() =>
-              setMessage(
-                "Could not add this subtitle file. Choose an SRT or VTT file.",
-              ),
-            );
-        }}
+        manifest={manifest}
+        setManifest={setManifest}
+        external={Boolean(externalSource)}
+        tracks={tracks}
+        visible={audioPanel && !locked}
+        closeAudioPanel={() => setAudioPanel(false)}
+        setMessage={setMessage}
       />
-      {subtitleSearch && runtime.saveSubtitle ? (
-        <SubtitleSearch
-          file={manifest}
-          language={showTracks?.subtitleLanguage || preferences.subtitleLanguage}
-          close={() => setSubtitleSearch(false)}
-          save={async (result, content) => {
-            const track = await runtime.saveSubtitle!(manifest.fileId, result.name, result.language, content);
-            setManifest((current) => ({ ...current, tracks: [...(current.tracks ?? []), track] }));
-            pickSubtitle(track.track);
-            setSubtitleSearch(false);
-          }}
-        />
-      ) : null}
     </View>
   );
 }

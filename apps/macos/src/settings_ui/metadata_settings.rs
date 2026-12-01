@@ -1,0 +1,153 @@
+//! The Metadata & episode markers section and its background refresh jobs.
+
+use gpui_kit::{div, prelude::*, px, AnyElement, Context, Window};
+
+use crate::app::PlayerView;
+use crate::theme;
+use crate::ui::icon::Icon;
+use crate::ui::button::Button;
+use crate::ui::surface::{self, body, caption, card, card_header, row, rows, Tone, STACK};
+
+impl PlayerView {
+    fn run_metadata_job(&mut self, markers: bool, cx: &mut Context<Self>) {
+        if self.metadata_busy {
+            return;
+        }
+        self.metadata_busy = true;
+        self.metadata_message = if markers { "Looking up markers…" } else { "Refreshing metadata…" }.into();
+        cx.notify();
+        let catalog = self.catalog.clone();
+        let work = cx.background_spawn(async move {
+            if markers {
+                let (checked, found, failed) = crate::metadata::refresh_missing_markers(&catalog);
+                if checked == 0 {
+                    "No missing markers for titles matched to IMDb.".into()
+                } else {
+                    format!("Checked {checked} files. Found markers for {found}. Couldn’t check {failed}.")
+                }
+            } else {
+                let (refreshed, unmatched, interrupted) = crate::metadata::refresh_metadata(&catalog, true);
+                if interrupted {
+                    format!("Refreshed {refreshed} titles before losing the connection to TMDB.")
+                } else {
+                    format!("Refreshed {refreshed} titles. {unmatched} couldn’t be matched.")
+                }
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let message = work.await;
+            this.update(cx, |this, cx| {
+                this.metadata_busy = false;
+                this.metadata_message = message;
+                cx.notify();
+            }).ok();
+        }).detach();
+    }
+
+    pub(super) fn render_metadata_settings(&self, _window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let (ok, message) = self.token_status.lock().clone();
+        let connected = crate::metadata::token(&self.catalog).is_some();
+        let field = match &self.token_input {
+            Some(input) => gpui_kit::component::input::Input::new(input)
+                .mask_toggle()
+                .aria_label("TMDB token")
+                .flex_1()
+                .min_w_0()
+                .into_any_element(),
+            None => div().into_any_element(),
+        };
+        let skip = self.catalog.setting("skip_markers").as_deref() != Some("off");
+        let chapters = self.catalog.setting("chapter_markers").as_deref() != Some("off");
+        let busy = self.metadata_busy;
+
+        // Builds ship with a TMDB key, so there is nothing to paste. A key
+        // someone saved earlier still takes precedence and stays editable.
+        let built_in = crate::metadata::bundled_token().is_some() && self.catalog.stored_tmdb_token().is_none();
+        let token = if built_in {
+            div().child(caption("Flux includes a TMDB key, so metadata works out of the box."))
+        } else { div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().flex().items_center().gap(px(8.)).child(field).child(Button::new("set-token-save", "Save & test").build().on_click(cx.listener(|this, _, _, cx| this.save_token(cx)))))
+            .when(!message.is_empty(), |el| el.child(caption(message).when(!ok, |el| el.text_color(theme::danger()))))
+        };
+        let tmdb = card()
+            .child(card_header(
+                Some(Icon::Film),
+                "TMDB metadata",
+                None,
+                Some(if connected { surface::status("Connected", Tone::Success) } else { surface::status("Not connected", Tone::Neutral) }.into_any_element()),
+            ))
+            .children(rows(vec![
+                token.into_any_element(),
+                row("Metadata language", None, self.setting_select("metadata_language")).into_any_element(),
+                row("Region", None, self.setting_select("metadata_region")).into_any_element(),
+                row(
+                    "Refresh metadata",
+                    None,
+                    Button::new("metadata-refresh", if busy { "Working…" } else { "Refresh" }).icon(Icon::Refresh).build().loading(busy).on_click(cx.listener(|this, _, _, cx| {
+                        if crate::metadata::token(&this.catalog).is_some() {
+                            this.run_metadata_job(false, cx);
+                        } else {
+                            this.metadata_message = "Connect TMDB to refresh metadata.".into();
+                            cx.notify();
+                        }
+                    })),
+                )
+                .into_any_element(),
+                row(
+                    "Clear TMDB cache",
+                    None,
+                    Button::new("metadata-clear", "Clear cache").outline().build().on_click(cx.listener(|this, _, _, cx| {
+                        if !this.metadata_busy {
+                            this.metadata_message = match this.catalog.clear_tmdb_cache() {
+                                Ok(count) => format!("Cleared {count} cached TMDB responses."),
+                                Err(_) => "Couldn’t clear the TMDB cache.".into(),
+                            };
+                            cx.notify();
+                        }
+                    })),
+                )
+                .into_any_element(),
+            ]));
+
+        let markers = card()
+            .child(card_header(Some(Icon::SkipForward), "Intro, recap & credits", None, None))
+            .children(rows(vec![
+                row(
+                    "Community skip markers",
+                    None,
+                    self.toggle("set-skip", skip, cx, move |this| this.catalog.set_setting("skip_markers", if skip { "off" } else { "on" })),
+                )
+                .into_any_element(),
+                row(
+                    "Video chapters",
+                    None,
+                    self.toggle("set-chapter-markers", chapters, cx, move |this| this.catalog.set_setting("chapter_markers", if chapters { "off" } else { "on" })),
+                )
+                .into_any_element(),
+                row(
+                    "Refresh markers",
+                    None,
+                    Button::new("markers-refresh", "Refresh").icon(Icon::Refresh).build().on_click(cx.listener(move |this, _, _, cx| {
+                        if skip {
+                            this.run_metadata_job(true, cx);
+                        } else {
+                            this.metadata_message = "Turn on community skip markers to refresh them.".into();
+                            cx.notify();
+                        }
+                    })),
+                )
+                .into_any_element(),
+            ]));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(STACK))
+            .when(!self.metadata_message.is_empty(), |el| el.child(div().px(px(4.)).child(body(self.metadata_message.clone()))))
+            .child(tmdb)
+            .child(markers)
+            .into_any_element()
+    }
+}

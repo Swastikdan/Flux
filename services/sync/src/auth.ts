@@ -1,3 +1,5 @@
+/** Authentication: device tokens, Clerk session JWTs and static `SYNC_TOKENS`. */
+import type { SyncInfo } from "../../../packages/sync-client/src/protocol";
 import type { Env } from "./env";
 
 /** Who a request acts for. */
@@ -52,6 +54,14 @@ export function clerkFrontendApi(publishableKey: string | undefined) {
   } catch {
     return null;
   }
+}
+
+/** Sign-in methods this deployment offers, as advertised by `/v1/info`. */
+export function authMethods(env: Env): SyncInfo["auth"] {
+  const methods: SyncInfo["auth"] = [];
+  if (clerkFrontendApi(env.CLERK_PUBLISHABLE_KEY)) methods.push("device", "clerk");
+  if (env.SYNC_TOKENS) methods.push("token");
+  return methods;
 }
 
 export function clerkIssuer(env: Env) {

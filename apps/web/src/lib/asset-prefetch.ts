@@ -11,16 +11,21 @@
 import { isLocalPage } from "@/auth";
 import { getApiBase } from "@/server-config";
 
+import {
+  META_VERSION,
+  clearMeta,
+  getReconciledAt,
+  readAllMeta,
+  readMeta,
+  removeMeta,
+  writeMeta,
+  writeReconciledAt,
+} from "./asset-prefetch-index";
+
 /** Flux-owned cache names. Any other version is stale and reclaimed. */
 const CACHE_PREFIX = "flux-prefetch-";
 const CACHE_VERSION = 1;
 export const PREFETCH_CACHE_NAME = `${CACHE_PREFIX}v${CACHE_VERSION}`;
-
-const DB_NAME = "flux-prefetch";
-const DB_VERSION = 1;
-const STORE = "assets";
-const META_VERSION = 1;
-const RECONCILED_KEY = "flux.prefetch.reconciled-at";
 
 /** Managed path prefixes. Playback streams, subtitles and pages are excluded. */
 const ASSET_PATH_PREFIXES = ["/api/images/", "/api/trickplay/", "/api/people/"];
@@ -44,13 +49,6 @@ export interface PrefetchStats {
   bytes: number;
   budgetBytes: number;
   lastReconciledAt: number | null;
-}
-
-interface AssetMeta {
-  url: string;
-  bytes: number;
-  lastAccess: number;
-  version: number;
 }
 
 // --- locality and runtime ----------------------------------------------------
@@ -146,144 +144,6 @@ export function normalizeAssetUrl(
   if (!options.allowTrack && url.pathname.endsWith("/track.vtt")) return null;
   url.hash = "";
   return url.toString();
-}
-
-// --- metadata index (IndexedDB, with an in-memory fallback) ------------------
-
-let dbPromise: Promise<IDBDatabase | null> | null = null;
-let memoryIndex: Map<string, AssetMeta> | null = null;
-let lastReconciledAt: number | null = readReconciledAt();
-
-function memory(): Map<string, AssetMeta> {
-  if (!memoryIndex) memoryIndex = new Map();
-  return memoryIndex;
-}
-
-function openDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === "undefined") return Promise.resolve(null);
-  if (!dbPromise) {
-    dbPromise = new Promise((resolve) => {
-      let request: IDBOpenDBRequest;
-      try {
-        request = indexedDB.open(DB_NAME, DB_VERSION);
-      } catch {
-        resolve(null);
-        return;
-      }
-      request.onupgradeneeded = () => {
-        try {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "url" });
-        } catch {
-          /* schema unavailable: the memory fallback still tracks the budget */
-        }
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-      request.onblocked = () => resolve(null);
-    });
-  }
-  return dbPromise;
-}
-
-async function readAllMeta(): Promise<AssetMeta[]> {
-  const db = await openDb();
-  if (!db) return [...memory().values()];
-  return await new Promise<AssetMeta[]>((resolve) => {
-    try {
-      const request = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
-      request.onsuccess = () => resolve((request.result as AssetMeta[]) ?? []);
-      request.onerror = () => resolve([...memory().values()]);
-    } catch {
-      resolve([...memory().values()]);
-    }
-  });
-}
-
-async function readMeta(url: string): Promise<AssetMeta | null> {
-  const db = await openDb();
-  if (!db) return memory().get(url) ?? null;
-  return await new Promise<AssetMeta | null>((resolve) => {
-    try {
-      const request = db.transaction(STORE, "readonly").objectStore(STORE).get(url);
-      request.onsuccess = () => resolve((request.result as AssetMeta) ?? null);
-      request.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-async function writeMeta(meta: AssetMeta): Promise<void> {
-  const db = await openDb();
-  if (!db) {
-    memory().set(meta.url, meta);
-    return;
-  }
-  await new Promise<void>((resolve) => {
-    try {
-      const request = db.transaction(STORE, "readwrite").objectStore(STORE).put(meta);
-      request.onsuccess = () => resolve();
-      request.onerror = () => {
-        memory().set(meta.url, meta);
-        resolve();
-      };
-    } catch {
-      memory().set(meta.url, meta);
-      resolve();
-    }
-  });
-}
-
-async function removeMeta(url: string): Promise<void> {
-  const db = await openDb();
-  if (!db) {
-    memory().delete(url);
-    return;
-  }
-  await new Promise<void>((resolve) => {
-    try {
-      const request = db.transaction(STORE, "readwrite").objectStore(STORE).delete(url);
-      request.onsuccess = () => resolve();
-      request.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
-}
-
-async function clearMeta(): Promise<void> {
-  memory().clear();
-  const db = await openDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const request = db.transaction(STORE, "readwrite").objectStore(STORE).clear();
-      request.onsuccess = () => resolve();
-      request.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
-}
-
-function readReconciledAt(): number | null {
-  try {
-    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(RECONCILED_KEY);
-    const value = raw ? Number(raw) : NaN;
-    return Number.isFinite(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeReconciledAt(value: number): void {
-  lastReconciledAt = value;
-  try {
-    localStorage.setItem(RECONCILED_KEY, String(value));
-  } catch {
-    /* private mode: the in-memory value still reports for this session */
-  }
 }
 
 // --- cache helpers -----------------------------------------------------------
@@ -499,7 +359,7 @@ export async function getPrefetchStats(): Promise<PrefetchStats> {
     count: metas.length,
     bytes: metas.reduce((sum, meta) => sum + meta.bytes, 0),
     budgetBytes: budgetBytes(),
-    lastReconciledAt,
+    lastReconciledAt: getReconciledAt(),
   };
 }
 
