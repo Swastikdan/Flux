@@ -120,15 +120,21 @@ export class SyncEngine {
    * Record a local change. `value === null` writes a tombstone. Safe to call
    * before `start()` and while signed out: changes wait in the outbox.
    */
-  record(kind: string, key: string, value: unknown) {
+  record(kind: string, key: string, value: unknown, at?: number) {
+    // `at` is when the change really happened (local clock), e.g. when seeding
+    // existing history, so an old local edit never beats a newer remote one.
+    const updatedAt = at === undefined ? this.clock() : Math.max(1, Math.round(at + this.state.clockOffset));
     const record: SyncRecord = value === null
-      ? { kind, key, value: null, deleted: true, updatedAt: this.clock() }
-      : { kind, key, value, updatedAt: this.clock() };
+      ? { kind, key, value: null, deleted: true, updatedAt }
+      : { kind, key, value, updatedAt };
     // A record the backend would refuse must never wedge the outbox.
     if (invalidRecord(record)) return;
     const id = recordId(kind, key);
     const previous = this.outbox.get(id);
-    if (previous && previous.updatedAt >= record.updatedAt) record.updatedAt = previous.updatedAt + 1;
+    if (previous && previous.updatedAt >= record.updatedAt) {
+      if (at !== undefined) return; // a seeded value never replaces a pending edit
+      record.updatedAt = previous.updatedAt + 1;
+    }
     this.outbox.set(id, record);
     void this.load().then(() => this.persist());
     this.publish({});

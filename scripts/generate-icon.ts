@@ -1,4 +1,4 @@
-import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
@@ -37,13 +37,22 @@ export async function generateIcons() {
     if (size) execSync(`sips -z ${size} ${size} "${out}" >/dev/null 2>&1`);
   };
 
-  // Mac, Android legacy and store icon: the blue tile.
+  // Android legacy and store icon: the full-bleed blue tile.
+  const tile = join(root, "apps/web/public/app-icon.svg");
   const master = join(root, "build", "icon.png");
-  execSync(`sips -s format png "${join(root, "apps/web/public/app-icon.svg")}" --out "${master}" >/dev/null 2>&1`);
+  execSync(`sips -s format png "${tile}" --out "${master}" >/dev/null 2>&1`);
+
+  // Mac icon: the same tile at 824 of 1024 px, centred, per Apple's icon grid,
+  // so it matches other apps in the Dock and Finder.
+  const box = (48 * 1024) / 824;
+  const pad = (box - 48) / 2;
+  const mac = join(root, "build", "icon-mac.png");
+  const tileSvg = await readFile(tile, "utf8");
+  await render(tileSvg.replace('viewBox="0 0 48 48"', `viewBox="${-pad} ${-pad} ${box} ${box}"`), mac);
   for (const base of [16, 32, 128, 256, 512])
     for (const scale of [1, 2])
       execSync(
-        `sips -z ${base * scale} ${base * scale} "${master}" --out "${join(tmp, "Flux.iconset", `icon_${base}x${base}${scale === 2 ? "@2x" : ""}.png`)}" >/dev/null 2>&1`,
+        `sips -z ${base * scale} ${base * scale} "${mac}" --out "${join(tmp, "Flux.iconset", `icon_${base}x${base}${scale === 2 ? "@2x" : ""}.png`)}" >/dev/null 2>&1`,
       );
   execSync(`iconutil -c icns "${join(tmp, "Flux.iconset")}" -o "${join(root, "build", "icon.icns")}"`);
 

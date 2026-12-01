@@ -44,9 +44,14 @@ fn connected_server() -> Option<(String, crate::server_client::ServerSession)> {
     Some((url, session))
 }
 
+/// The hosted Flux Sync service this build was made for (`FLUX_SYNC_URL`).
+pub fn hosted_url() -> Option<String> {
+    DEFAULT_URL.map(str::trim).filter(|u| !u.is_empty()).and_then(|u| normalize_url(u).ok())
+}
+
 /// Server field default: the connected Flux Server, else the build's hosted service.
 pub fn default_url() -> Option<String> {
-    connected_server().map(|(url, _)| url).or_else(|| DEFAULT_URL.map(str::trim).filter(|u| !u.is_empty()).map(str::to_string))
+    connected_server().map(|(url, _)| url).or_else(hosted_url)
 }
 const MAX_CHANGES: usize = 500;
 const MAX_PAGES: usize = 20;
@@ -144,13 +149,26 @@ pub fn episode_key(series_tmdb: Option<i64>, series: &str, season: u32, episode:
     series_key(series_tmdb, series).map(|series| format!("{series}:s{season}e{episode}"))
 }
 
+/// Primary key first, then the name-only key when the primary is a TMDB
+/// one: a Mac with a TMDB match and a device without one still agree on a
+/// title (`keys.ts` / `local-library/src/sync.ts` do the same).
+fn key_set(primary: Option<String>, alias: Option<String>) -> Vec<String> {
+    let mut keys: Vec<String> = primary.into_iter().collect();
+    if let Some(alias) = alias.filter(|alias| !keys.contains(alias)) {
+        keys.push(alias);
+    }
+    keys
+}
+
 /// Sync keys for this Mac's library, both ways: what to push a local edit
 /// as, and which local files and titles a remote record lands on.
 #[derive(Default)]
 struct Index {
-    progress_key: HashMap<String, String>,
+    /// Local file path → its progress keys.
+    progress_keys: HashMap<String, Vec<String>>,
     paths: HashMap<String, Vec<PathBuf>>,
-    watch_key: HashMap<String, String>,
+    /// Encoded title key → its title keys (watchlist, favorite, hidden, rating).
+    title_keys: HashMap<String, Vec<String>>,
     titles: HashMap<String, Vec<TitleKey>>,
 }
 
@@ -170,25 +188,29 @@ impl Index {
             let (title, progress, watch) = if episode(item) {
                 let title = TitleKey::Show(item.show_key());
                 let id = tmdb(&title, "tv");
-                let progress = episode_key(id, &item.title, item.season.unwrap_or(0), item.episode.unwrap_or(0));
-                let watch = series_key(id, &item.title);
+                let (season, number) = (item.season.unwrap_or(0), item.episode.unwrap_or(0));
+                let progress = key_set(episode_key(id, &item.title, season, number), episode_key(None, &item.title, season, number));
+                let watch = key_set(series_key(id, &item.title), series_key(None, &item.title));
                 (title, progress, watch)
             } else {
                 let title = TitleKey::Movie(item.path.clone());
-                let key = movie_key(tmdb(&title, "movie"), &item.title, item.year);
-                (title, key.clone(), key)
+                let keys = key_set(movie_key(tmdb(&title, "movie"), &item.title, item.year), movie_key(None, &item.title, item.year));
+                (title, keys.clone(), keys)
             };
-            if let Some(key) = progress {
-                let path = item.path.display().to_string();
-                index.progress_key.insert(path, key.clone());
-                index.paths.entry(key).or_default().push(item.path.clone());
-            }
-            if let Some(key) = watch {
-                let titles = index.titles.entry(key.clone()).or_default();
-                if !titles.contains(&title) {
-                    titles.push(title.clone());
+            if !progress.is_empty() {
+                for key in &progress {
+                    index.paths.entry(key.clone()).or_default().push(item.path.clone());
                 }
-                index.watch_key.insert(title.encode(), key);
+                index.progress_keys.insert(item.path.display().to_string(), progress);
+            }
+            if !watch.is_empty() {
+                for key in &watch {
+                    let titles = index.titles.entry(key.clone()).or_default();
+                    if !titles.contains(&title) {
+                        titles.push(title.clone());
+                    }
+                }
+                index.title_keys.insert(title.encode(), watch);
             }
         }
         index
@@ -370,8 +392,30 @@ fn progress_value(progress: &Progress) -> Value {
     })
 }
 
-/// The outbox as records, oldest first. Edits with no sync key (a file
-/// that is gone, a title with no name) are dropped from the outbox.
+/// Personal marks that sync, by record kind.
+fn mark_of(kind: &str) -> Option<Mark> {
+    match kind {
+        "watchlist" => Some(Mark::Watchlist),
+        "favorite" => Some(Mark::Favorite),
+        "hidden" => Some(Mark::Hidden),
+        _ => None,
+    }
+}
+
+/// Last-writer-wins order shared with every client (`protocol.ts` `newer`).
+fn newer(a: &Record, b: &Record) -> bool {
+    if a.updated_at != b.updated_at {
+        return a.updated_at > b.updated_at;
+    }
+    a.device_id.as_deref().unwrap_or("") > b.device_id.as_deref().unwrap_or("")
+}
+
+/// Edit time for history from before sync recorded one: loses to any known edit.
+const UNKNOWN_TIME: i64 = 1;
+
+/// The outbox as records, oldest first: one per sync key, so an edit goes
+/// out under a title's TMDB key and its name key. Edits with no sync key (a
+/// file that is gone, a title with no name) are dropped from the outbox.
 fn outgoing(catalog: &Catalog, index: &Index, offset: i64) -> Vec<Outgoing> {
     let db = catalog.db_handle();
     let rows: Vec<(String, String, i64)> = {
@@ -383,35 +427,42 @@ fn outgoing(catalog: &Catalog, index: &Index, offset: i64) -> Vec<Outgoing> {
     let mut out: HashMap<(String, String), Outgoing> = HashMap::new();
     let mut unkeyed = Vec::new();
     for (kind, local, stamp) in rows {
-        let (key, value) = match kind.as_str() {
+        let title = || TitleKey::decode(&local);
+        let (keys, value) = match kind.as_str() {
             "progress" => (
-                index.progress_key.get(&local).cloned(),
+                index.progress_keys.get(&local),
                 catalog.progress(std::path::Path::new(&local)).map(|p| progress_value(&p)),
             ),
-            "watchlist" => {
-                let title = TitleKey::decode(&local);
-                (index.watch_key.get(&local).cloned(), title.filter(|t| personal.has(t, Mark::Watchlist)).map(|_| Value::Bool(true)))
-            }
-            _ => (None, None),
+            "rating" => (
+                index.title_keys.get(&local),
+                title().map(|t| personal.rating(&t)).filter(|r| (1..=5).contains(r)).map(|r| json!(r)),
+            ),
+            other => match mark_of(other) {
+                Some(mark) => (index.title_keys.get(&local), title().filter(|t| personal.has(t, mark)).map(|_| Value::Bool(true))),
+                None => (None, None),
+            },
         };
-        let Some(key) = key else {
+        let Some(keys) = keys.filter(|keys| !keys.is_empty()) else {
             unkeyed.push((kind, local));
             continue;
         };
-        let record = Record {
-            deleted: value.is_none(),
-            value: value.unwrap_or(Value::Null),
-            kind: kind.clone(),
-            key: key.clone(),
-            updated_at: stamp + offset,
-            device_id: None,
-        };
-        // Two copies of one title collapse into one record: the latest edit.
-        let entry = Outgoing { local, stamp, record };
-        match out.get(&(kind.clone(), key.clone())) {
-            Some(existing) if existing.stamp >= stamp => {}
-            _ => {
-                out.insert((kind, key), entry);
+        // Seeded rows keep their real (possibly unknown) edit time; never shift those into the future.
+        let updated_at = if stamp <= UNKNOWN_TIME { UNKNOWN_TIME } else { (stamp + offset).max(1) };
+        for key in keys {
+            let record = Record {
+                deleted: value.is_none(),
+                value: value.clone().unwrap_or(Value::Null),
+                kind: kind.clone(),
+                key: key.clone(),
+                updated_at,
+                device_id: None,
+            };
+            // Two copies of one title collapse into one record: the latest edit.
+            match out.get(&(kind.clone(), key.clone())) {
+                Some(existing) if existing.stamp >= stamp => {}
+                _ => {
+                    out.insert((kind.clone(), key.clone()), Outgoing { local: local.clone(), stamp, record });
+                }
             }
         }
     }
@@ -426,18 +477,24 @@ fn outgoing(catalog: &Catalog, index: &Index, offset: i64) -> Vec<Outgoing> {
     out
 }
 
-/// Queues every current watch state and watchlist entry, on sign-in.
+/// Queues every current watch state, mark and rating on sign-in, each with
+/// its real edit time, so the backend keeps whichever device changed a title
+/// last instead of whichever signed in last.
 fn seed(catalog: &Catalog) {
-    let now = now_ms();
     let db = catalog.db_handle();
     let db = db.lock();
     let _ = db.execute(
-        "INSERT OR IGNORE INTO sync_outbox(kind, local, updated_at) SELECT 'progress', path, ?1 FROM progress",
-        params![now],
+        "INSERT OR IGNORE INTO sync_outbox(kind, local, updated_at) SELECT 'progress', path, MAX(updated * 1000, ?1) FROM progress",
+        params![UNKNOWN_TIME],
     );
     let _ = db.execute(
-        "INSERT OR IGNORE INTO sync_outbox(kind, local, updated_at) SELECT 'watchlist', title_key, ?1 FROM marks WHERE kind = ?2",
-        params![now, Mark::Watchlist.as_str()],
+        "INSERT OR IGNORE INTO sync_outbox(kind, local, updated_at)
+         SELECT kind, title_key, MAX(created_at * 1000, ?1) FROM marks WHERE kind IN ('watchlist', 'favorite', 'hidden')",
+        params![UNKNOWN_TIME],
+    );
+    let _ = db.execute(
+        "INSERT OR IGNORE INTO sync_outbox(kind, local, updated_at) SELECT 'rating', title_key, ?1 FROM ratings",
+        params![UNKNOWN_TIME],
     );
 }
 
@@ -446,45 +503,89 @@ fn outbox_len(catalog: &Catalog) -> usize {
 }
 
 /// Applies remote records to local files and titles; records for titles
-/// not on this Mac are parked. Returns whether anything local changed.
+/// not on this Mac are parked. Several records that land on one file or
+/// title (its TMDB and name keys) resolve to the newest. Returns whether
+/// anything local changed.
 fn apply(catalog: &Catalog, index: &Index, records: &[Record]) -> bool {
+    let mut latest: HashMap<(String, String), &Record> = HashMap::new();
+    for record in records {
+        match latest.get(&record.id()) {
+            Some(previous) if !newer(record, previous) => {}
+            _ => {
+                latest.insert(record.id(), record);
+            }
+        }
+    }
+    let mut files: HashMap<PathBuf, &Record> = HashMap::new();
+    let mut titles: HashMap<(String, TitleKey), &Record> = HashMap::new();
+    let mut parked: Vec<&Record> = Vec::new();
+    let mut landed: Vec<&Record> = Vec::new();
+    for record in latest.values().copied() {
+        let kind = record.kind.as_str();
+        let found = if kind == "progress" {
+            index.paths.get(&record.key).map(|paths| {
+                for path in paths {
+                    if files.get(path).is_none_or(|held| newer(record, held)) {
+                        files.insert(path.clone(), record);
+                    }
+                }
+            })
+        } else if kind == "rating" || mark_of(kind).is_some() {
+            index.titles.get(&record.key).map(|keys| {
+                for title in keys {
+                    let target = (record.kind.clone(), title.clone());
+                    if titles.get(&target).is_none_or(|held| newer(record, held)) {
+                        titles.insert(target, record);
+                    }
+                }
+            })
+        } else {
+            Some(()) // a kind this Mac does not use: nothing to do, nothing to park
+        };
+        if found.is_some() { landed.push(record) } else { parked.push(record) }
+    }
+
     let db = catalog.db_handle();
     let db = db.lock();
     let mut changed = false;
-    for record in records {
-        let landed = match record.kind.as_str() {
-            "progress" => index.paths.get(&record.key).map(|paths| {
-                for path in paths {
-                    changed |= apply_progress(&db, path, record);
-                }
-            }),
-            "watchlist" => index.titles.get(&record.key).map(|titles| {
-                let on = record.live() == Some(&Value::Bool(true));
-                for title in titles {
-                    let count = if on {
-                        db.execute(
-                            "INSERT OR IGNORE INTO marks(title_key, kind, created_at) VALUES (?1, ?2, ?3)",
-                            params![title.encode(), Mark::Watchlist.as_str(), crate::catalog::now()],
-                        )
-                    } else {
-                        db.execute("DELETE FROM marks WHERE title_key = ?1 AND kind = ?2", params![title.encode(), Mark::Watchlist.as_str()])
-                    };
-                    changed |= count.unwrap_or(0) > 0;
-                }
-            }),
-            _ => Some(()),
-        };
-        if landed.is_some() {
-            let _ = db.execute("DELETE FROM sync_deferred WHERE kind = ?1 AND key = ?2", params![record.kind, record.key]);
+    for (path, record) in files {
+        changed |= apply_progress(&db, &path, record);
+    }
+    for ((kind, title), record) in titles {
+        let encoded = title.encode();
+        let count = if kind == "rating" {
+            match record.live().and_then(Value::as_u64).filter(|r| (1..=5).contains(r)) {
+                Some(rating) => db.execute(
+                    "INSERT INTO ratings(title_key, rating) VALUES (?1, ?2)
+                     ON CONFLICT(title_key) DO UPDATE SET rating = excluded.rating WHERE ratings.rating <> excluded.rating",
+                    params![encoded, rating as i64],
+                ),
+                None => db.execute("DELETE FROM ratings WHERE title_key = ?1", params![encoded]),
+            }
         } else {
-            let value = record.live().map(Value::to_string);
-            let _ = db.execute(
-                "INSERT INTO sync_deferred(kind, key, value, updated_at) VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT(kind, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-                 WHERE excluded.updated_at >= sync_deferred.updated_at",
-                params![record.kind, record.key, value, record.updated_at],
-            );
-        }
+            let mark = mark_of(&kind).map(Mark::as_str).unwrap_or_default();
+            if record.live() == Some(&Value::Bool(true)) {
+                db.execute(
+                    "INSERT OR IGNORE INTO marks(title_key, kind, created_at) VALUES (?1, ?2, ?3)",
+                    params![encoded, mark, (record.updated_at / 1000).max(1)],
+                )
+            } else {
+                db.execute("DELETE FROM marks WHERE title_key = ?1 AND kind = ?2", params![encoded, mark])
+            }
+        };
+        changed |= count.unwrap_or(0) > 0;
+    }
+    for record in landed {
+        let _ = db.execute("DELETE FROM sync_deferred WHERE kind = ?1 AND key = ?2", params![record.kind, record.key]);
+    }
+    for record in parked {
+        let value = record.live().map(Value::to_string);
+        let _ = db.execute(
+            "INSERT INTO sync_deferred(kind, key, value, updated_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(kind, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+             WHERE excluded.updated_at >= sync_deferred.updated_at",
+            params![record.kind, record.key, value, record.updated_at],
+        );
     }
     let _ = db.execute(
         "DELETE FROM sync_deferred WHERE rowid IN (SELECT rowid FROM sync_deferred ORDER BY updated_at DESC LIMIT -1 OFFSET ?1)",
@@ -495,26 +596,30 @@ fn apply(catalog: &Catalog, index: &Index, records: &[Record]) -> bool {
 
 fn apply_progress(db: &rusqlite::Connection, path: &std::path::Path, record: &Record) -> bool {
     let key = progress_key(path);
+    let local: Option<(f64, f64, i64)> = db
+        .query_row("SELECT position, duration, updated FROM progress WHERE key = ?1", params![key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .optional()
+        .ok()
+        .flatten();
+    // This Mac's own later edit wins over an older remote one.
+    if local.is_some_and(|(_, _, updated)| updated.saturating_mul(1000) > record.updated_at) {
+        return false;
+    }
     let Some(value) = record.live() else {
         return db.execute("DELETE FROM progress WHERE key = ?1", params![key]).unwrap_or(0) > 0;
     };
     let position = value.get("position").and_then(Value::as_f64).filter(|p| p.is_finite() && *p >= 0.0);
     let played = value.get("played").and_then(Value::as_bool);
     let (Some(position), Some(played)) = (position, played) else { return false };
-    let local: Option<(f64, f64)> = db
-        .query_row("SELECT position, duration FROM progress WHERE key = ?1", params![key], |r| Ok((r.get(0)?, r.get(1)?)))
-        .optional()
-        .ok()
-        .flatten();
     let duration = value
         .get("duration")
         .and_then(Value::as_f64)
         .filter(|d| d.is_finite() && *d > 0.0)
-        .or(local.map(|(_, d)| d).filter(|d| *d > 0.0))
+        .or(local.map(|(_, d, _)| d).filter(|d| *d > 0.0))
         .unwrap_or(1.0);
     // Played elsewhere: finished here too, whatever the stored position.
     let position = if played { position.max(duration) } else { position.min(duration) };
-    if local.is_some_and(|(p, d)| (p - position).abs() < 1.0 && (d - duration).abs() < 1.0) {
+    if local.is_some_and(|(p, d, _)| (p - position).abs() < 1.0 && (d - duration).abs() < 1.0) {
         return false;
     }
     db.execute(
@@ -546,7 +651,7 @@ fn round(catalog: &Catalog, client: &Client) -> Result<bool, SyncError> {
     let index = Index::build(catalog);
     let waiting: Vec<Record> = deferred(catalog).into_iter().filter(|r| match r.kind.as_str() {
         "progress" => index.paths.contains_key(&r.key),
-        "watchlist" => index.titles.contains_key(&r.key),
+        kind if kind == "rating" || mark_of(kind).is_some() => index.titles.contains_key(&r.key),
         _ => false,
     }).collect();
     let mut changed = !waiting.is_empty() && apply(catalog, &index, &waiting);
@@ -617,7 +722,12 @@ pub enum Phase {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Link {
     pub code: String,
+    /// The approval page with the code pre-filled.
     pub url: String,
+    /// The approval page's short address, to type on another device.
+    pub page: String,
+    /// When the code expires (ms epoch).
+    pub expires_at: i64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -693,8 +803,8 @@ impl SyncService {
         }
     }
 
-    /// Starts a browser sign-in: shows a code and opens the approval page,
-    /// then waits for it in the background.
+    /// Starts a browser sign-in: shows a code and the approval link, then
+    /// waits for the approval in the background.
     pub fn link(&self, input: &str) {
         let url = match normalize_url(input) {
             Ok(url) => url,
@@ -741,11 +851,13 @@ impl SyncService {
         }
         let start = anonymous.call("POST", "/v1/device/start", Some(json!({ "name": "Flux on Mac" }))).map_err(|e| e.to_string())?;
         let field = |name: &str| start.get(name).and_then(Value::as_str).map(str::to_string);
-        let (Some(device_code), Some(code), Some(page)) = (field("deviceCode"), field("userCode"), field("verificationUriComplete")) else {
+        let (Some(device_code), Some(code), Some(complete)) = (field("deviceCode"), field("userCode"), field("verificationUriComplete")) else {
             return Err("The sync server sent an invalid response.".into());
         };
+        let page = field("verificationUri").unwrap_or_else(|| complete.split('?').next().unwrap_or_default().to_string());
         let interval = start.get("interval").and_then(Value::as_u64).unwrap_or(5).max(2);
-        let deadline = Instant::now() + Duration::from_secs(start.get("expiresIn").and_then(Value::as_u64).unwrap_or(600));
+        let expires_in = start.get("expiresIn").and_then(Value::as_u64).unwrap_or(600);
+        let deadline = Instant::now() + Duration::from_secs(expires_in);
         // Signed in to this Flux Server already: approve with that session
         // instead of a browser. The sync credential is minted separately, so
         // signing out of sync never signs this Mac out of the server.
@@ -755,9 +867,11 @@ impl SyncService {
                 .call("POST", "/v1/device/approve", Some(json!({ "userCode": code })))
                 .is_ok()
         });
+        // Show the code and the link; the person opens it here or on any
+        // other device. Nothing opens on its own.
         if !approved {
-            self.update(|s| s.link = Some(Link { code, url: page.clone() }));
-            open_in_browser(&page);
+            let expires_at = now_ms() + expires_in as i64 * 1000;
+            self.update(|s| s.link = Some(Link { code, url: complete, page, expires_at }));
         }
         let mut poll_now = approved;
         while Instant::now() < deadline {
@@ -867,8 +981,22 @@ impl SyncService {
         let mut dirty_since: Option<Instant> = None;
         let mut retry_at: Option<Instant> = None;
         let mut failures = 0u32;
+        // Count the outbox only after a sync or a new local edit, not on
+        // every wakeup; `None` forces the first count.
+        let mut counted: Option<u64> = None;
         loop {
-            match commands.recv_timeout(Duration::from_secs(1)) {
+            // Sleep until the next push or pull is due, waking at least every
+            // PUSH_DELAY to notice new edits.
+            let now = Instant::now();
+            let mut wake = next_pull.min(now + PUSH_DELAY);
+            if let Some(since) = dirty_since {
+                wake = wake.min(since + PUSH_DELAY);
+            }
+            // After a failure nothing is due before the backoff ends.
+            if let Some(at) = retry_at {
+                wake = wake.max(at);
+            }
+            match commands.recv_timeout(wake.saturating_duration_since(now)) {
                 Ok(Command::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
                 Ok(Command::Now) => {
                     next_pull = Instant::now();
@@ -876,14 +1004,18 @@ impl SyncService {
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
-            let pending = outbox_len(&self.catalog);
-            self.update(|s| s.pending = pending);
-            let now = Instant::now();
-            if pending == 0 {
-                dirty_since = None;
-            } else if dirty_since.is_none() {
-                dirty_since = Some(now);
+            let edits = self.catalog.sync_edits();
+            if counted != Some(edits) {
+                counted = Some(edits);
+                let pending = outbox_len(&self.catalog);
+                self.update(|s| s.pending = pending);
+                if pending == 0 {
+                    dirty_since = None;
+                } else if dirty_since.is_none() {
+                    dirty_since = Some(Instant::now());
+                }
             }
+            let now = Instant::now();
             let due = now >= next_pull || dirty_since.is_some_and(|since| now - since >= PUSH_DELAY);
             if !due || retry_at.is_some_and(|at| now < at) {
                 continue;
@@ -893,12 +1025,13 @@ impl SyncService {
                 Ok(changed) => {
                     failures = 0;
                     retry_at = None;
-                    dirty_since = None;
                     next_pull = Instant::now() + PULL_INTERVAL;
                     if changed {
                         self.catalog.bump_metadata_epoch();
                     }
                     let pending = outbox_len(&self.catalog);
+                    // Whatever the round left behind goes in the next push.
+                    dirty_since = (pending > 0).then(Instant::now);
                     let last = load::<State>(&self.catalog, STATE_SETTING).and_then(|s| s.last_sync_at);
                     self.update(|s| {
                         s.phase = Phase::Idle;
@@ -948,12 +1081,6 @@ pub fn since(at_ms: i64) -> String {
     }
 }
 
-fn open_in_browser(url: &str) {
-    #[cfg(not(test))]
-    let _ = std::process::Command::new("open").arg(url).spawn();
-    #[cfg(test)]
-    let _ = url;
-}
 
 #[cfg(test)]
 mod tests {
@@ -1066,5 +1193,84 @@ mod tests {
         assert_eq!((records[0].kind.as_str(), records[0].key.as_str()), ("progress", "name:movie:heat:1995"));
         assert_eq!(records[0].value, json!({ "position": 30.0, "duration": 100.0, "played": false }));
         assert_eq!((records[1].kind.as_str(), records[1].value.clone()), ("watchlist", Value::Bool(true)));
+    }
+    #[test]
+    fn newest_record_wins_across_keys_and_local_edits_beat_older_remote_ones() {
+        let _guard = crate::catalog::test_support::lock();
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = Catalog::open_in(dir.path().to_path_buf()).unwrap();
+        let library = catalog.add_library(crate::catalog::LibraryKind::Movies, dir.path()).unwrap();
+        let file = dir.path().join("Heat (1995).mkv");
+        std::fs::write(&file, b"x").unwrap();
+        catalog
+            .db_handle()
+            .lock()
+            .execute(
+                "INSERT INTO items(library_id, root_id, path, size, mtime, title, year, added_at)
+                 SELECT ?1, id, ?2, 1, 0, 'Heat', 1995, 0 FROM roots WHERE library_id = ?1",
+                params![library, file.display().to_string()],
+            )
+            .unwrap();
+        let index = Index::build(&catalog);
+        let record = |kind: &str, key: &str, value: Value, at: i64| Record {
+            kind: kind.into(),
+            key: key.into(),
+            deleted: value.is_null(),
+            value,
+            updated_at: at,
+            device_id: None,
+        };
+        let here = "name:movie:heat:1995";
+        // Favorites and ratings sync too.
+        apply(&catalog, &index, &[
+            record("favorite", here, Value::Bool(true), 1_000_000),
+            record("rating", here, json!(4), 1_000_000),
+            record("progress", here, json!({ "position": 10.0, "duration": 100.0, "played": false }), 1_000_000),
+        ]);
+        let title = TitleKey::Movie(file.clone());
+        assert!(catalog.personal().has(&title, Mark::Favorite));
+        assert_eq!(catalog.personal().rating(&title), 4);
+        // An edit made on this Mac after that wins over an older remote record.
+        catalog.record_progress(&file, 50.0, 100.0);
+        apply(&catalog, &index, &[record("progress", here, json!({ "position": 20.0, "duration": 100.0, "played": false }), 2_000_000)]);
+        assert_eq!(catalog.progress(&file).unwrap().position, 50.0);
+        // Two records for one file in a batch: the newer one lands.
+        let later = (crate::catalog::now() + 60) * 1000;
+        apply(&catalog, &index, &[
+            record("progress", "name:movie:heat:1995", json!({ "position": 70.0, "duration": 100.0, "played": false }), later),
+            record("progress", "name:movie:heat:1995", json!({ "position": 90.0, "duration": 100.0, "played": false }), later - 10),
+        ]);
+        assert_eq!(catalog.progress(&file).unwrap().position, 70.0);
+        assert!(deferred(&catalog).is_empty());
+    }
+
+    #[test]
+    fn seeded_history_keeps_its_real_edit_time() {
+        let _guard = crate::catalog::test_support::lock();
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = Catalog::open_in(dir.path().to_path_buf()).unwrap();
+        let library = catalog.add_library(crate::catalog::LibraryKind::Movies, dir.path()).unwrap();
+        let file = dir.path().join("Heat.mkv");
+        std::fs::write(&file, b"x").unwrap();
+        catalog
+            .db_handle()
+            .lock()
+            .execute(
+                "INSERT INTO items(library_id, root_id, path, size, mtime, title, year, added_at)
+                 SELECT ?1, id, ?2, 1, 0, 'Heat', 1995, 0 FROM roots WHERE library_id = ?1",
+                params![library, file.display().to_string()],
+            )
+            .unwrap();
+        catalog.record_progress(&file, 30.0, 100.0);
+        catalog.set_rating(&TitleKey::Movie(file.clone()), 5);
+        let edited = catalog.progress(&file).unwrap().updated as i64 * 1000;
+        catalog.set_sync_on(true);
+        seed(&catalog);
+        let index = Index::build(&catalog);
+        let records: Vec<Record> = outgoing(&catalog, &index, 0).into_iter().map(|o| o.record).collect();
+        let progress = records.iter().find(|r| r.kind == "progress").unwrap();
+        assert_eq!(progress.updated_at, edited);
+        let rating = records.iter().find(|r| r.kind == "rating").unwrap();
+        assert_eq!((rating.value.clone(), rating.updated_at), (json!(5), UNKNOWN_TIME));
     }
 }

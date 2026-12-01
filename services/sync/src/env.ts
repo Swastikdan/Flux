@@ -31,6 +31,13 @@ export interface Env {
   CLERK_ISSUER?: string;
   /** Override `${issuer}/.well-known/jwks.json`. */
   CLERK_JWKS_URL?: string;
+  /**
+   * "true" serves Clerk's API and script from this worker at `/__clerk/*`, so
+   * browsers never contact a Clerk domain. Needs `CLERK_SECRET_KEY` (a secret)
+   * and a production Clerk instance with the proxy URL set in its dashboard.
+   */
+  CLERK_PROXY?: string;
+  CLERK_SECRET_KEY?: string;
   /** Comma-separated `azp` values accepted on Clerk session tokens. */
   CLERK_AUTHORIZED_PARTIES?: string;
   /**

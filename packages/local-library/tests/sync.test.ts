@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { LocalLibrary, type LocalFile, type LocalIO, type LocalState } from "@flux/local-library/library";
-import { connectLibrarySync, progressKey, watchlistKey } from "@flux/local-library/sync";
+import { connectLibrarySync, progressKey, progressKeys, watchlistKey } from "@flux/local-library/sync";
+import type { SyncRecord } from "@flux/sync-client/protocol";
 
 const file = (name: string, relativePath = name): LocalFile => ({ uri: `content://v/${relativePath}`, name, relativePath, size: 1, modified: 1 });
 
@@ -81,4 +82,75 @@ test("saveSerialized receives one JSON string per record and the header", async 
   expect(JSON.parse(header).roots).toHaveLength(1);
   expect(JSON.parse(header).records).toBeUndefined();
   expect(JSON.parse(records.get(id)!).card.watch.position).toBe(5);
+});
+
+test("a TMDB-matched title syncs under its name key too, and either key lands", async () => {
+  const f = await fixture([file("Arrival.2016.mp4"), file("Heat.1995.mkv")]);
+  const [arrival, heat] = f.library.state.records as [any, any];
+  arrival.tmdbId = 329865;
+  expect(progressKeys(arrival)).toEqual(["tmdb:movie:329865", "name:movie:arrival:2016"]);
+  await f.library.progress(arrival.id, 60, 600);
+  expect(f.sent.map(([, key]) => key)).toEqual(["tmdb:movie:329865", "name:movie:arrival:2016"]);
+  // An unmatched device sends only the name key; this matched one still applies it.
+  await f.bridge.apply([{ kind: "watchlist", key: "name:movie:heat:1995", value: true, updatedAt: Date.now() + 1000 }]);
+  expect(heat.watchlist).toBe(true);
+  heat.tmdbId = 949;
+  await f.bridge.apply([{ kind: "watchlist", key: "tmdb:movie:949", value: null, deleted: true, updatedAt: Date.now() + 2000 }]);
+  expect(heat.watchlist).toBe(false);
+});
+
+test("conflicts: newest record wins, and older remote edits never undo a newer local one", async () => {
+  const f = await fixture([file("Arrival.2016.mp4")]);
+  const record = f.library.state.records[0] as any;
+  record.tmdbId = 329865;
+  const now = Date.now();
+  // Two records for the same title (both keys) in one batch: the newer one applies.
+  await f.bridge.apply([
+    { kind: "progress", key: "tmdb:movie:329865", value: { position: 100, duration: 600, played: false }, updatedAt: now - 5000 },
+    { kind: "progress", key: "name:movie:arrival:2016", value: { position: 300, duration: 600, played: false }, updatedAt: now - 1000 },
+  ]);
+  expect(record.card.watch.position).toBe(300);
+  // A local edit, then a stale remote record from before it: ignored.
+  await f.library.progress(record.id, 450, 600);
+  await f.bridge.apply([{ kind: "progress", key: "tmdb:movie:329865", value: { position: 10, duration: 600, played: false }, updatedAt: now - 500 }]);
+  expect(record.card.watch.position).toBe(450);
+  // A later remote edit wins.
+  await f.bridge.apply([{ kind: "progress", key: "tmdb:movie:329865", value: { position: 600, duration: 600, played: true }, updatedAt: Date.now() + 1000 }]);
+  expect(record.card.watch.played).toBe(true);
+});
+
+test("seed sends real edit times, and unknown history loses to any known edit", async () => {
+  let saved: LocalState | null = null;
+  const io: LocalIO = { load: async () => saved, save: async (s) => { saved = structuredClone(s); }, walk: async () => [file("Arrival.2016.mp4"), file("Heat.1995.mkv")], metadata: async () => null };
+  const library = new LocalLibrary(io);
+  await library.addRoot({ uri: "content://v", name: "Media", kind: "movies" });
+  const sent: Array<[string, string, unknown, number | undefined]> = [];
+  const bridge = connectLibrarySync(library, { record: (k, key, v, at) => { sent.push([k, key, v, at]); } });
+  await library.progress(library.state.records[0]!.id, 10, 100);
+  const editedAt = library.state.records[0]!.watchAt!;
+  library.state.records[1]!.card.watch = { position: 5, duration: 100, played: false, percent: 5 };
+  sent.length = 0;
+  expect(bridge.seed()).toBe(2);
+  expect(sent).toContainEqual(["progress", "name:movie:arrival:2016", { position: 10, duration: 100, played: false }, editedAt]);
+  expect(sent).toContainEqual(["progress", "name:movie:heat:1995", { position: 5, duration: 100, played: false }, 1]);
+});
+
+test("records for titles not here yet survive a restart", async () => {
+  let stored: SyncRecord[] | null = null;
+  const store = { load: async () => stored, save: async (records: SyncRecord[]) => { stored = records; } };
+  const files = [file("Arrival.2016.mp4")];
+  const f = await fixture(files);
+  const bridge = connectLibrarySync(f.library, { record: () => {} }, { deferred: store });
+  await bridge.ready();
+  await bridge.apply([{ kind: "progress", key: "name:movie:heat:1995", value: { position: 0, duration: 100, played: true }, updatedAt: 5 }]);
+  bridge.dispose();
+  expect(stored).toHaveLength(1);
+  // Next launch: the file has arrived; the parked record applies on start.
+  f.files([...files, file("Heat.1995.mkv")]);
+  await f.library.scan();
+  const next = connectLibrarySync(f.library, { record: () => {} }, { deferred: store });
+  await next.ready();
+  expect(f.library.state.records.find((r) => r.card.name === "Heat")!.card.watch?.played).toBe(true);
+  expect(next.deferred).toBe(0);
+  next.dispose();
 });

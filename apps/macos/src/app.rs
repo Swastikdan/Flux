@@ -30,6 +30,7 @@ use crate::ui::motion::{Easing, MotionSpec, TweenExt};
 use crate::preview::{self, PreviewService};
 
 const HIDE_AFTER: Duration = Duration::from_millis(2600);
+const BACKGROUND_TICK: Duration = Duration::from_secs(2);
 const SUBTITLE_EXTENSIONS: [&str; 6] = ["srt", "ass", "ssa", "vtt", "sub", "sup"];
 const PREVIEW_WIDTH: f32 = 208.0;
 
@@ -85,7 +86,8 @@ pub struct PlayerView {
     focus: FocusHandle,
     pub gpui_view: usize,
     /// The libmpv surface, composited beneath the player chrome by GPUI.
-    video: Option<gpui_kit::NativeView>,
+    /// `None` while it shows in the Picture in Picture window.
+    pub(crate) video: Option<gpui_kit::NativeView>,
     /// Kit `Select` states for the Settings preference pickers.
     pub(crate) setting_selects: Vec<(&'static str, crate::settings_ui::ChoiceSelect)>,
     pub(crate) select_subscriptions: Vec<gpui_kit::Subscription>,
@@ -167,6 +169,10 @@ pub struct PlayerView {
     /// Flux Sync: the engine, the server field and the status last drawn.
     pub sync: crate::sync::SyncService,
     pub sync_url: String,
+    /// The default sync server (connected Flux Server or the hosted service), worked out once.
+    pub sync_default: Option<String>,
+    /// Signing in to a server the person typed instead of the default.
+    pub sync_custom: bool,
     pub sync_url_input: Option<gpui_kit::Entity<gpui_kit::component::input::InputState>>,
     sync_seen: u64,
     pub token_draft: String,
@@ -296,7 +302,15 @@ impl PlayerView {
             metas: Default::default(),
             identifying: Default::default(),
             sync: crate::sync::SyncService::new(catalog.clone()),
-            sync_url: crate::sync::config(&catalog).map(|c| c.url).or_else(crate::sync::default_url).unwrap_or_default(),
+            sync_url: crate::sync::config(&catalog).map(|c| c.url).unwrap_or_default(),
+            sync_default: crate::sync::default_url(),
+            sync_custom: {
+                let default = crate::sync::default_url();
+                match crate::sync::config(&catalog) {
+                    Some(config) => default.as_deref() != Some(config.url.as_str()),
+                    None => default.is_none(),
+                }
+            },
             sync_url_input: None,
             sync_seen: 0,
             episode_metas: Default::default(),
@@ -850,8 +864,39 @@ impl PlayerView {
         self.last_saved = Instant::now();
     }
 
+    /// Moves the video into a floating Picture in Picture window, or back.
+    /// The same libmpv core keeps playing throughout.
+    pub fn toggle_pip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.video.is_none() {
+            self.restore_video(window, cx);
+        } else if self.media.is_some() {
+            // Dropping the handle takes the view out of this window.
+            self.video = None;
+            if let Err(error) = self.player.enter_pip(self.gpui_view as *mut std::ffi::c_void) {
+                self.flash(Icon::Pip, error.to_string());
+                self.restore_video(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Shows the video in this window again after Picture in Picture.
+    fn restore_video(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.video.is_some() {
+            return;
+        }
+        let Some(view) = self.player.exit_pip() else { return };
+        // SAFETY: the player's live video view, out of every hierarchy now.
+        match unsafe { gpui_kit::NativeView::new(view, window, cx) } {
+            Ok(video) => self.video = Some(video),
+            Err(error) => self.state.error = Some(error.to_string()),
+        }
+        cx.notify();
+    }
+
     /// Back to the start screen, keeping the watch position.
     pub fn close_media(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.restore_video(window, cx);
         self.save_progress();
         let _ = self.player.command(&["stop"]);
         self.media = None;
@@ -950,6 +995,10 @@ impl PlayerView {
     pub fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let previous_revision = self.state.revision;
         let mut overlay_changed = false;
+        // The Picture in Picture window was closed or double-clicked.
+        if self.video.is_none() && self.libmpv.is_some() && !self.player.pip_active() {
+            self.restore_video(window, cx);
+        }
         if self.media.is_some() {
             let previous_skip = self.skip_action();
             let state = self.player.snapshot();
@@ -1058,6 +1107,10 @@ impl PlayerView {
                 self.play_next(window, cx);
             }
         }
+        // The hero only rotates while someone can see it.
+        if !window.is_window_active() {
+            self.hero_since = Instant::now();
+        }
         let hero_changed = self.media.is_none() && self.tick_hero();
         if let Some(osd) = &self.osd {
             let age = osd.at.elapsed();
@@ -1109,11 +1162,16 @@ impl PlayerView {
     /// How often the UI timer needs to wake. Smooth progress, fade-outs and
     /// preview decoding want ~30 Hz; steady playback with hidden chrome only
     /// needs a few wakeups a second to save progress and notice the ending.
-    fn tick_interval(&self) -> Duration {
+    fn tick_interval(&self, window: &Window) -> Duration {
+        let playing = self.media.is_some() && !self.state.paused && !self.state.ended;
+        // In the background with nothing playing, only slow work (scans,
+        // sync, metadata) needs noticing; activation ticks immediately.
+        if !playing && self.autoplay_at.is_none() && !window.is_window_active() {
+            return BACKGROUND_TICK;
+        }
         if self.media.is_none() {
             return Duration::from_millis(250);
         }
-        let playing = !self.state.paused && !self.state.ended;
         let animating = self.scrub_fraction.is_some()
             || self.hover_fraction.is_some()
             || self.osd.is_some()
@@ -1372,6 +1430,7 @@ impl PlayerView {
             "down" => self.change_volume(-5.0),
             "m" => self.toggle_mute(),
             "f" => window.toggle_fullscreen(),
+            "p" => self.toggle_pip(window, cx),
             "c" => self.toggle_subtitles(),
             "a" => self.cycle(TrackKind::Audio),
             "s" => self.cycle(TrackKind::Subtitle),
@@ -2429,6 +2488,7 @@ impl PlayerView {
                         |this, _, _| this.toggle_subtitles(),
                     ))
                     .child(self.render_volume(cx))
+                    .child(self.icon_button("pip", Icon::Pip, 22., self.video.is_none(), cx, Self::toggle_pip))
                     .child(self.icon_button(
                         "fullscreen",
                         if fullscreen { Icon::FullscreenExit } else { Icon::Fullscreen },
@@ -2830,6 +2890,18 @@ impl Render for PlayerView {
             .when_some(self.video.clone().filter(|_| has_media), |el, video| {
                 el.child(div().absolute().inset_0().child(video))
             })
+            .when(has_media && self.video.is_none(), |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .bg(black(1.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon(Icon::Pip, 56., white(0.35))),
+                )
+            })
             .when(has_media, |el| {
                 el.child(
                     // Click the picture to play/pause, double-click for fullscreen.
@@ -2927,11 +2999,13 @@ fn near_episode_end(state: &PlaybackState) -> bool {
 
 pub fn start_ticking(window: &mut Window, cx: &mut Context<PlayerView>) {
     cx.observe_window_appearance(window, |_, _, cx| cx.notify()).detach();
+    // Catch up at once when the window comes back from a slow background tick.
+    cx.observe_window_activation(window, |view, window, cx| view.tick(window, cx)).detach();
     cx.spawn_in(window, async move |this, cx| {
         loop {
             let Ok(next_delay) = this.update_in(cx, |view, window, cx| {
                 view.tick(window, cx);
-                view.tick_interval()
+                view.tick_interval(window)
             }) else { break };
             cx.background_executor().timer(next_delay).await;
         }

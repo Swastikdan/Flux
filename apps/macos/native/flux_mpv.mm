@@ -25,6 +25,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -150,10 +151,12 @@ enum PayloadKind {
 
 // MARK: - Playback core
 
-// Queued redraws can outlive the player. Only the main queue touches the view.
+// Queued redraws can outlive the player. Only the main queue touches the view
+// and the Picture in Picture panel.
 struct FrameSignal {
   std::atomic<bool> pending{false};
   NSView *view = nil;
+  NSPanel *pip = nil;
 };
 
 struct FluxPlayer {
@@ -183,6 +186,21 @@ struct FluxPlayer {
     });
   }
 
+  /// The displayed video size, or zero before a video is loaded.
+  NSSize videoSize() {
+    auto number = [&](const char *name) {
+      char *text = gApi.mpv_get_property_string(mpv, name);
+      double value = text ? atof(text) : 0;
+      if (text) gApi.mpv_free(text);
+      return value;
+    };
+    double width = number("video-params/dw"), height = number("video-params/dh");
+    return width > 0 && height > 0 ? NSMakeSize(width, height) : NSZeroSize;
+  }
+
+  /// Takes the video view out of the Picture in Picture panel. `closing` is
+  /// set when the panel is already closing itself.
+  void exitPip(bool closing = false);
   void handleEvent(mpv_event *event);
   void createRenderContext(CGLContextObj context);
   void destroyRenderContext();
@@ -228,6 +246,17 @@ struct FluxPlayer {
 
 - (BOOL)acceptsFirstResponder {
   return NO;
+}
+
+// Picture in Picture moves this view between windows; the GL context must
+// follow it to the new window's surface.
+- (void)viewDidMoveToWindow {
+  [super viewDidMoveToWindow];
+  if (self.window) {
+    [[self openGLContext] setView:self];
+    [[self openGLContext] update];
+    [self setNeedsDisplay:YES];
+  }
 }
 
 - (void)prepareOpenGL {
@@ -284,6 +313,54 @@ struct FluxPlayer {
 
 @end
 
+// MARK: - Picture in Picture
+
+/// The panel's content: drag anywhere to move, double-click to return the
+/// video to the player window.
+@interface FluxPipContent : NSView
+@end
+
+@implementation FluxPipContent
+- (BOOL)isFlipped {
+  return YES;
+}
+- (void)mouseDown:(NSEvent *)event {
+  if (event.clickCount == 2) {
+    [self.window performClose:nil];
+  } else {
+    [self.window performWindowDragWithEvent:event];
+  }
+}
+@end
+
+/// A small always-on-top window, on every Space and over fullscreen apps,
+/// that shows the playing core's video view. Closing it hands the view back.
+@interface FluxPipPanel : NSPanel <NSWindowDelegate>
+@property(nonatomic, assign) FluxPlayer *owner;
+@end
+
+@implementation FluxPipPanel
+- (BOOL)canBecomeKeyWindow {
+  return NO;
+}
+- (BOOL)canBecomeMainWindow {
+  return NO;
+}
+- (void)windowWillClose:(NSNotification *)notification {
+  if (self.owner) self.owner->exitPip(true);
+}
+@end
+
+void FluxPlayer::exitPip(bool closing) {
+  NSPanel *panel = frameSignal->pip;
+  if (!panel) return;
+  frameSignal->pip = nil;
+  ((FluxPipPanel *)panel).owner = nullptr;
+  [view removeFromSuperview];
+  view.autoresizingMask = NSViewNotSizable;
+  if (!closing) [panel close];
+}
+
 void FluxPlayer::createRenderContext(CGLContextObj) {
   std::lock_guard<std::mutex> lock(renderMutex);
   if (render || !mpv) return;
@@ -334,9 +411,15 @@ void FluxPlayer::handleEvent(mpv_event *event) {
     case MPV_EVENT_FILE_LOADED:
       emit(kPayloadEvent, "loaded", "", 0);
       break;
-    case MPV_EVENT_VIDEO_RECONFIG:
+    case MPV_EVENT_VIDEO_RECONFIG: {
       emit(kPayloadEvent, "video-reconfig", "", 0);
+      auto signal = frameSignal;
+      NSSize size = videoSize();
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (signal->pip && size.width > 0) signal->pip.contentAspectRatio = size;
+      });
       break;
+    }
     case MPV_EVENT_PLAYBACK_RESTART:
       emit(kPayloadEvent, "playback-restart", "", 0);
       break;
@@ -397,6 +480,7 @@ void FluxPlayer::destroy() {
   callback = nullptr;
 
   auto teardown = ^{
+    exitPip();
     frameSignal->view = nil;
     destroyRenderContext();
     if (view) {
@@ -591,6 +675,81 @@ const char *flux_error_string(int code) {
 
 void flux_player_redraw(FluxPlayer *player) {
   if (player) player->scheduleFrame();
+}
+
+/// Moves the video view, which must not be in any view hierarchy, into a new
+/// Picture in Picture panel at the bottom right of `nearView`'s screen. Main
+/// thread only.
+int flux_pip_enter(FluxPlayer *player, void *nearView) {
+  if (!player || !player->view || ![NSThread isMainThread]) return -1;
+  if (player->frameSignal->pip) return 0;
+  if (player->view.superview) return -2;
+  NSSize video = player->videoSize();
+  if (video.width <= 0) video = NSMakeSize(16, 9);
+  CGFloat width = 400, height = std::round(width * video.height / video.width);
+  if (height > 400) {
+    height = 400;
+    width = std::round(height * video.width / video.height);
+  }
+  NSWindow *main = ((__bridge NSView *)nearView).window;
+  NSScreen *screen = main.screen ?: NSScreen.mainScreen;
+  NSRect visible = screen.visibleFrame;
+  NSRect frame = NSMakeRect(NSMaxX(visible) - width - 20, NSMinY(visible) + 20, width, height);
+
+  FluxPipPanel *panel = [[FluxPipPanel alloc]
+      initWithContentRect:frame
+                styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable |
+                          NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskNonactivatingPanel
+                  backing:NSBackingStoreBuffered
+                    defer:NO];
+  panel.owner = player;
+  panel.delegate = panel;
+  panel.title = @"Picture in Picture";
+  panel.titleVisibility = NSWindowTitleHidden;
+  panel.titlebarAppearsTransparent = YES;
+  [panel standardWindowButton:NSWindowMiniaturizeButton].hidden = YES;
+  [panel standardWindowButton:NSWindowZoomButton].hidden = YES;
+  panel.releasedWhenClosed = NO;
+  panel.hidesOnDeactivate = NO;
+  panel.floatingPanel = YES;
+  panel.level = NSFloatingWindowLevel;
+  panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+                             NSWindowCollectionBehaviorFullScreenAuxiliary;
+  panel.contentAspectRatio = video;
+  panel.contentMinSize = NSMakeSize(200, std::round(200 * video.height / video.width));
+  panel.backgroundColor = NSColor.blackColor;
+
+  FluxPipContent *content = [[FluxPipContent alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+  panel.contentView = content;
+  player->view.frame = content.bounds;
+  player->view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  [content addSubview:player->view];
+  player->frameSignal->pip = panel;
+  [panel orderFrontRegardless];
+  player->scheduleFrame();
+  return 0;
+}
+
+/// Takes the video view out of the panel and closes it. Main thread only.
+void flux_pip_exit(FluxPlayer *player) {
+  if (player && [NSThread isMainThread]) player->exitPip();
+}
+
+int flux_pip_active(FluxPlayer *player) {
+  return player && player->frameSignal->pip ? 1 : 0;
+}
+
+/// The panel's frame in top-left screen points, for self-test screenshots.
+int flux_pip_frame(FluxPlayer *player, double *out) {
+  NSPanel *panel = player ? player->frameSignal->pip : nil;
+  NSScreen *primary = NSScreen.screens.firstObject;
+  if (!panel || !primary || !out) return -1;
+  NSRect frame = panel.frame;
+  out[0] = frame.origin.x;
+  out[1] = primary.frame.size.height - (frame.origin.y + frame.size.height);
+  out[2] = frame.size.width;
+  out[3] = frame.size.height;
+  return 0;
 }
 
 void flux_player_destroy(FluxPlayer *player) {

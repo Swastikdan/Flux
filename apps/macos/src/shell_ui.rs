@@ -47,10 +47,6 @@ fn white(a: f32) -> Hsla {
     with_alpha(theme::foreground(), a)
 }
 
-fn black(a: f32) -> Hsla {
-    with_alpha(theme::background(), a)
-}
-
 static NAV_OVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// True while the top bar floats transparent over hero artwork.
@@ -433,7 +429,7 @@ impl PlayerView {
             .flex()
             .items_center()
             .gap(px(8.))
-            .bg(black(0.92))
+            .bg(theme::background())
             .child(
                 div().flex_1().min_w_0().child(
                     div()
@@ -2147,8 +2143,8 @@ impl PlayerView {
         } else {
             page.into_any_element()
         };
-        // The web app scrolls the page under a floating header; on Home the
-        // header is transparent over the hero, elsewhere it is a solid scrim.
+        // The web app scrolls the page under a floating header; at the top of a
+        // hero page it is transparent over the art, elsewhere a solid scrim.
         // A new page starts at the top; carrying the old scroll offset over
         // made pages open mid-way and then jump.
         {
@@ -2161,7 +2157,10 @@ impl PlayerView {
             }
         }
         let hero_page = matches!(self.screen, Screen::Home | Screen::Show(_) | Screen::Movie(_));
-        let on_home = hero_page && self.shell_scroll.offset().y > px(-(self.hero_height() - 120.));
+        // Like the web header, turn solid as soon as the page moves: the hero
+        // copy is bottom-anchored, so it reaches a clear bar long before the
+        // hero itself scrolls away.
+        let on_home = hero_page && self.shell_scroll.offset().y > px(-12.);
         NAV_OVER.store(on_home, std::sync::atomic::Ordering::Relaxed);
         div()
             .absolute()

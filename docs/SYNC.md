@@ -5,7 +5,7 @@ off unless you turn it on, and only small user-state records leave the device �
 never your media files, file paths or library contents.
 
 - **Protocol** — this document. Any backend that implements it works with every Flux client.
-- **Reference backend** — `services/sync`: one Cloudflare Worker + D1 database, Clerk sign-in. See its [README](../services/sync/README.md) to deploy your own.
+- **Reference backend** — `services/sync`: one Cloudflare Worker + D1 database, Clerk sign-in. Runs on Cloudflare (one command) or anywhere with Docker (same code on SQLite). See its [README](../services/sync/README.md) to deploy your own.
 - **Flux Server** — every Flux Server also serves the protocol at `https://<server>/sync` for its own accounts (`apps/server/src/routes/sync.rs`). No Clerk or extra setup.
 - **Client library** — `packages/sync-client` (`@flux/sync-client`): protocol types, title keys, HTTP client, and an offline-first sync engine. Used by the mobile app; usable by any TS client.
 
@@ -31,8 +31,10 @@ the watchlist on another never overwrite each other.
 `^[a-z][a-z0-9_-]{0,31}$` verbatim. Clients ignore kinds they do not understand.
 New synced features therefore never need a backend release.
 
-The mobile and Mac apps currently sync `progress` and `watchlist` for their on-device
-libraries (Mac: `apps/macos/src/sync.rs`, **Settings → Sync**).
+The mobile app syncs `progress` and `watchlist`; the Mac app also syncs `favorite`,
+`hidden` and `rating` (Mac: `apps/macos/src/sync.rs`; both under **Settings → Sync**).
+Sync runs on its own once signed in: edits push a few seconds after they settle,
+and every device pulls on launch, when it comes back online and every few minutes.
 
 ### Title keys
 
@@ -47,8 +49,14 @@ name:movie:the-matrix:1999  unmatched movie (normalized title + year)
 name:tv:some-show[:s1e2]    unmatched series / episode
 ```
 
-Records for titles a device does not have are kept (bounded) and applied when a
-later scan adds the title.
+**The same title on two devices.** A device with a TMDB match keys a title
+`tmdb:…`, one without a match keys it `name:…`. So clients write every change
+under **both** keys when they have a TMDB match (the TMDB key plus the name key
+from the same title and year), and apply a remote record to a local title when
+**either** key matches. Values never change shape, so older clients keep working.
+
+Records for titles a device does not have are kept (bounded, and across
+restarts) and applied when a later scan or match adds the title.
 
 ## Conflict rule
 
@@ -57,6 +65,19 @@ go to the lexicographically larger `deviceId`. `updatedAt` is milliseconds on th
 *server-corrected* clock — clients estimate their skew from `serverTime` in each
 response. Backends clamp `updatedAt` to at most 5 minutes in the future so one
 device with a wrong clock cannot win forever.
+
+Clients make that rule mean "the newest edit wins", not "the last device to
+sync wins":
+
+- **Real edit times.** Every record carries when the edit was made. When a
+  device first signs in it uploads its existing history with each item's own
+  edit time; history from before edit times were recorded is sent with
+  `updatedAt: 1`, so it fills gaps but never overwrites a known edit.
+- **Several records, one title.** When a batch holds records for one local
+  title under different keys, the newest applies.
+- **Local edits.** A remote record older than the device's own last edit of that
+  title is ignored, and a local edit still waiting to upload beats an older
+  remote one. The backend then sends the winner back to whichever side lost.
 
 ## HTTP API (v1)
 
@@ -105,8 +126,10 @@ The only data endpoint: pushes local changes and pulls remote ones in one round 
 ### Device sign-in (RFC 8628 style)
 
 1. `POST /v1/device/start { name }` → `{ deviceCode, userCode, verificationUri, verificationUriComplete, interval, expiresIn }`
-2. The app shows `userCode` (e.g. `BKMT-QRZD`) and opens `verificationUriComplete`.
-3. On that page the user signs in (Clerk) and approves the code
+2. The app shows `userCode` (e.g. `BKMT-QRZD`) and `verificationUri` with copy
+   buttons and an "Open" button for `verificationUriComplete`, so the code can be
+   approved from this device or any other browser. Nothing opens on its own.
+3. On that page the user signs in or creates an account and approves the code
    (`POST /v1/device/approve { userCode }` with the Clerk session JWT).
 4. The app polls `POST /v1/device/token { deviceCode }` every `interval` seconds:
    `428` while pending, `410` when expired/used, then `200 { token, deviceId, userId }`.
@@ -129,8 +152,11 @@ sign-in can approve a code — an existing device token cannot.
 | Flux Server at `https://<server>/sync` | Your Flux Server accounts | You already run Flux Server |
 | Your own `services/sync` | Your own Clerk app, or `SYNC_TOKENS` | You want sync without Flux Server, under your own sign-in |
 
-Release builds take the hosted URL from the `FLUX_SYNC_URL` repository variable;
-users can always enter another server.
+Release builds take the hosted URL from the `FLUX_SYNC_URL` repository variable
+and use it by default. **Settings → Sync** offers the default service or a
+**Custom server** (any address, with account sign-in or an access token), and
+**Change** switches servers at any time: the device signs out of the old one,
+keeps its local data, and uploads it to the new one after sign-in.
 
 ### Flux Server
 

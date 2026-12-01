@@ -196,14 +196,14 @@ async function main() {
           appName: "Flux Beta",
           bundleId: "com.flux.beta",
           version: cargoVersion,
-          icon: join(root, "build", "icon.png"),
+          icon: join(root, "build", "icon-mac.png"),
           dmgPrefix: "Flux-Beta",
         }
       : {
           appName: "Flux",
           bundleId: "com.flux.desktop",
           version: versionOverride ?? stableVersion,
-          icon: join(root, "build", "icon.png"),
+          icon: join(root, "build", "icon-mac.png"),
           dmgPrefix: "Flux",
         };
 

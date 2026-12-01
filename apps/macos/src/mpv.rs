@@ -37,6 +37,10 @@ extern "C" {
     fn flux_player_set_property(player: *mut RawPlayer, name: *const c_char, value: *const c_char) -> c_int;
     fn flux_player_get_property(player: *mut RawPlayer, name: *const c_char) -> *mut c_char;
     fn flux_player_destroy(player: *mut RawPlayer);
+    fn flux_pip_enter(player: *mut RawPlayer, near_view: *mut c_void) -> c_int;
+    fn flux_pip_exit(player: *mut RawPlayer);
+    fn flux_pip_active(player: *mut RawPlayer) -> c_int;
+    fn flux_pip_frame(player: *mut RawPlayer, out: *mut f64) -> c_int;
     fn flux_free(value: *mut c_char);
     fn flux_error_string(code: c_int) -> *const c_char;
     fn flux_hide_cursor_until_moved();
@@ -310,6 +314,8 @@ pub struct Player {
 
 struct NativePlayer {
     raw: *mut RawPlayer,
+    /// The video `NSView`, retained by the native player.
+    view: std::cell::Cell<Option<std::ptr::NonNull<c_void>>>,
     state: Shared,
     context: *const Mutex<PlaybackState>,
 }
@@ -327,8 +333,42 @@ impl Player {
             0 => {}
             code => bail!("Could not create the video surface ({code})"),
         }
+        let view = std::ptr::NonNull::new(view).ok_or_else(|| anyhow!("No video surface"))?;
+        native.view.set(Some(view));
         let _ = self.native.set(native);
-        std::ptr::NonNull::new(view).ok_or_else(|| anyhow!("No video surface"))
+        Ok(view)
+    }
+
+    /// Moves the video view into a floating Picture in Picture window near
+    /// `gpui_view`'s window. The view must already be out of every view
+    /// hierarchy (drop its `NativeView` first). Playback continues untouched.
+    pub fn enter_pip(&self, gpui_view: *mut c_void) -> Result<()> {
+        match unsafe { flux_pip_enter(self.native()?.raw, gpui_view) } {
+            0 => Ok(()),
+            code => bail!("Could not open Picture in Picture ({code})"),
+        }
+    }
+
+    /// Takes the video view out of the Picture in Picture window and closes
+    /// it, returning the view for the caller to show again.
+    pub fn exit_pip(&self) -> Option<std::ptr::NonNull<c_void>> {
+        let native = self.native.get()?;
+        unsafe { flux_pip_exit(native.raw) };
+        native.view.get()
+    }
+
+    /// Whether the Picture in Picture window is open. It closes itself when
+    /// the person closes or double-clicks it.
+    pub fn pip_active(&self) -> bool {
+        self.native.get().is_some_and(|native| unsafe { flux_pip_active(native.raw) } != 0)
+    }
+
+    /// The Picture in Picture window as (x, y, width, height) in top-left
+    /// screen points.
+    pub fn pip_frame(&self) -> Option<[f64; 4]> {
+        let native = self.native.get()?;
+        let mut out = [0.0; 4];
+        (unsafe { flux_pip_frame(native.raw, out.as_mut_ptr()) } == 0).then_some(out)
     }
 
     fn native(&self) -> Result<&NativePlayer> {
@@ -348,7 +388,7 @@ impl NativePlayer {
             let message = unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy().into_owned();
             bail!(message);
         }
-        Ok(Self { raw, state, context })
+        Ok(Self { raw, view: Default::default(), state, context })
     }
 }
 
@@ -691,6 +731,10 @@ impl Drop for Preview {
 
 /// Shows Flux's app icon in the Dock when running an unbundled binary.
 pub fn set_app_icon() {
-    static ICON: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../build/icon.png"));
+    // A packaged app already has its bundle icon; skip decoding it at launch.
+    if std::env::current_exe().is_ok_and(|exe| exe.to_string_lossy().contains(".app/Contents/MacOS/")) {
+        return;
+    }
+    static ICON: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../build/icon-mac.png"));
     unsafe { flux_set_app_icon(ICON.as_ptr(), ICON.len()) }
 }

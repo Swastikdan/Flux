@@ -48,7 +48,7 @@ xattr -dr com.apple.quarantine /path/to/flux-server
 * **Focused library tools**: Instant SQLite FTS5 search (titles, episodes, people, genres), Continue Watching, Next Up, watch history, watchlists, favorites, 1–5 star ratings, custom collections, TMDB franchise groups, and local genre/cast recommendations.
 * **Subtitles, scrubbing & skipping**: Embedded and sidecar WebVTT tracks, built-in OpenSubtitles search/download, trickplay scrub-preview sprites, chapters, alternate versions, and opt-in community intro/recap/credits skip markers.
 * **LAN security by default**: Loopback-only initial setup, automatic LAN TLS (`https://<address>:<port+1>`) with mDNS/Bonjour discovery, short-lived pairing codes that mint hashed revocable Bearer tokens, live session monitoring, and remote session stop.
-* **Optional sync**: Off by default. Keeps watch progress and the watchlist in step across devices. Flux Server syncs for its own accounts at `https://<server>/sync`; releases also offer a hosted sync service with account sign-in. To use your own sign-in instead, deploy `services/sync` with your own Clerk app or access tokens ([docs/SYNC.md](docs/SYNC.md)).
+* **Optional sync**: Off by default. Keeps watch progress, the watchlist (and on Mac, favorites and ratings) in step across devices, matching the same title even when only one device has a TMDB match; the newest edit wins. Releases use the hosted Flux Sync service by default; **Settings → Sync → Custom server** switches to Flux Server (`https://<server>/sync`) or your own `services/sync`, deployable to Cloudflare in one command or with Docker ([docs/SYNC.md](docs/SYNC.md)).
 * **Offline source downloads**: Resumable `HEAD`/byte-range downloads (`/api/download/:fileId`) for native clients.
 
 ## Adding a server (Quick start)
@@ -100,7 +100,7 @@ See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for `Flux Server.app`, backups,
 | `apps/server-macos` | macOS menu bar wrapper (`Flux Server.app`) |
 | `apps/mobile` | Expo / Android app with on-device SQLite library |
 | `packages/` | Shared workspaces (`api-client`, `local-library`, `media-text`, `sync-client`) |
-| `services/sync` | Optional sync backend (Cloudflare Worker + D1, Clerk sign-in) |
+| `services/sync` | Optional sync backend (Cloudflare Worker + D1 or Docker + SQLite, Clerk sign-in) |
 
 ## Develop locally
 

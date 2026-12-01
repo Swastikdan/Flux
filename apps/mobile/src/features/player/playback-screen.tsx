@@ -1381,6 +1381,7 @@ export function PlaybackScreen({
                 player={player}
                 time={scrub}
                 fileId={manifest.fileId}
+                trickplay={manifest.trickplay}
                 width={200}
                 height={113}
               /> : null}

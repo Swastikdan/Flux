@@ -45,7 +45,7 @@ function bundleIcon(staging: string, resources: string) {
     for (const scale of [1, 2]) {
       const pixels = String(size * scale);
       const filename = `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`;
-      capture("sips", ["-z", pixels, pixels, join(root, "build", "icon.png"), "--out", join(iconset, filename)]);
+      capture("sips", ["-z", pixels, pixels, join(root, "build", "icon-mac.png"), "--out", join(iconset, filename)]);
     }
   }
   run("iconutil", ["-c", "icns", iconset, "-o", join(resources, "AppIcon.icns")]);

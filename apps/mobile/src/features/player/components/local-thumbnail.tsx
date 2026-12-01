@@ -1,4 +1,5 @@
-import { useLayoutEffect , useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import type { Trickplay } from "@flux/api-client/types";
 import { Directory, File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
@@ -66,22 +67,41 @@ async function preview(
   void job.finally(() => pending.delete(destination.uri)).catch(() => {});
   return job;
 }
+/** Server sprite-sheet cell for `time`, when the file has finished trickplay. */
+function spriteCell(trickplay: Trickplay | undefined, time: number) {
+  const sprites = trickplay?.sprites;
+  if (!trickplay?.ready || !sprites?.length || !(trickplay.interval > 0))
+    return null;
+  const columns = trickplay.columns ?? 10;
+  const rows = trickplay.rows ?? 10;
+  const perSheet = trickplay.framesPerSheet ?? columns * rows;
+  const last = Math.max(0, (trickplay.frameCount ?? sprites.length * perSheet) - 1);
+  const index = Math.min(last, Math.max(0, Math.floor(time / trickplay.interval)));
+  const sheet = sprites[Math.floor(index / perSheet)];
+  if (!sheet) return null;
+  const cell = index % perSheet;
+  return { sheet, columns, rows, column: cell % columns, row: Math.floor(cell / columns) };
+}
+
 export function LocalThumbnail({
   player,
   time,
   fileId,
+  trickplay,
   width = 120,
   height = 68,
 }: {
   player: VideoPlayer;
   time: number;
   fileId: number;
+  /** Server sprites: shown instantly while (or instead of) local decoding. */
+  trickplay?: Trickplay;
   width?: number;
   height?: number;
 }) {
   const { api } = useClient();
   const sourceVersion = api.fileVersion(fileId);
-  const [uri, setUri] = useState<string | null>(null);
+  const [local, setLocal] = useState<{ uri: string; second: number } | null>(null);
   const wanted = useRef(0);
   const busy = useRef(false);
   const alive = useRef(true);
@@ -105,25 +125,48 @@ export function LocalThumbnail({
         previous = target;
         try {
           const image = await preview(player, target, sourceVersion);
-          if (alive.current) setUri(image);
+          if (alive.current) setLocal({ uri: image, second: target });
         } catch {
-          /* Keep the last useful preview if this timestamp cannot decode. */
+          /* Fall back to the sprite (or the last frame) if this timestamp cannot decode. */
         }
       }
     })().finally(() => {
       busy.current = false;
     });
   }, [player, second, sourceVersion]);
-  return uri ? (
+  const cell = spriteCell(trickplay, time);
+  const spriteSource = cell ? api.image(cell.sheet) : undefined;
+  // A decoded frame wins only while it is near the scrub target; otherwise the
+  // sprite keeps the preview moving with the finger instead of freezing.
+  const tolerance = Math.max(4, trickplay?.interval ?? 0);
+  const localFresh = local && Math.abs(local.second - time) <= tolerance;
+  const uri = localFresh || !spriteSource ? local?.uri : null;
+  if (!uri && !(cell && spriteSource)) return null;
+  return (
     <View
       className="overflow-hidden rounded-[10px] border-[1.5px] border-white/40 bg-black"
       style={{ width, height }}
     >
-      <Image
-        source={uri}
-        style={{ width: "100%", height: "100%" }}
-        contentFit="contain"
-      />
+      {uri ? (
+        <Image
+          source={uri}
+          style={{ width: "100%", height: "100%" }}
+          contentFit="contain"
+        />
+      ) : cell && spriteSource ? (
+        <Image
+          source={spriteSource}
+          cachePolicy="memory-disk"
+          style={{
+            position: "absolute",
+            width: width * cell.columns,
+            height: height * cell.rows,
+            left: -cell.column * width,
+            top: -cell.row * height,
+          }}
+          contentFit="fill"
+        />
+      ) : null}
     </View>
-  ) : null;
+  );
 }

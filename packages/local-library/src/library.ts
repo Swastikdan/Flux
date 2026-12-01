@@ -49,6 +49,10 @@ export interface LocalRecord {
   externalSubtitles?: SubtitleTrack[];
   isAnime?: boolean;
   watchlist?: boolean;
+  /** When the watch state last changed (ms epoch), so sync can tell newer from older. */
+  watchAt?: number;
+  /** When the watchlist flag last changed (ms epoch). */
+  watchlistAt?: number;
 }
 /** A user edit that optional sync mirrors to other devices. */
 export interface UserStateChange {
@@ -755,6 +759,7 @@ export class LocalLibrary {
       const watch: Watch = { position, duration: total, played: played || !!(total && position / total >= .95),
         percent: total ? Math.min(100, 100 * position / total) : 0 };
       r.card.watch = watch;
+      r.watchAt = Date.now();
     }
     this.invalidate();
     await this.persist();
@@ -767,6 +772,7 @@ export class LocalLibrary {
     for (const record of this.state.records) {
       if (record.card.kind !== "episode" || !requested.has(record.id)) continue;
       touched.push(record);
+      record.watchAt = Date.now();
       const duration = record.card.watch?.duration ?? (record.card.runtime ? record.card.runtime * 60 : null);
       record.card.watch = played ? {
         position: duration ?? 0, duration, played: true, percent: 100,
@@ -779,7 +785,11 @@ export class LocalLibrary {
   }
   async clearWatch(id: number) {
     const records = this.recordsFor(id);
-    for (const r of records) r.card.watch = null;
+    const at = Date.now();
+    for (const r of records) {
+      r.card.watch = null;
+      r.watchAt = at;
+    }
     this.invalidate();
     await this.persist();
     this.changed();
@@ -788,7 +798,11 @@ export class LocalLibrary {
   async setWatchlist(id: number, watchlisted: boolean) {
     const records = this.recordsFor(id);
     if (!records.length) throw new Error("This title is no longer in your library.");
-    for (const record of records) record.watchlist = watchlisted;
+    const at = Date.now();
+    for (const record of records) {
+      record.watchlist = watchlisted;
+      record.watchlistAt = at;
+    }
     this.invalidate();
     await this.persist();
     this.changed();

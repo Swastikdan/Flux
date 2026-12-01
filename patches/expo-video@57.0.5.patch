@@ -1,8 +1,59 @@
+diff --git a/android/src/main/java/expo/modules/video/MediaMetadataRetriever.kt b/android/src/main/java/expo/modules/video/MediaMetadataRetriever.kt
+index 77270a5..b31a4d7 100644
+--- a/android/src/main/java/expo/modules/video/MediaMetadataRetriever.kt
++++ b/android/src/main/java/expo/modules/video/MediaMetadataRetriever.kt
+@@ -33,16 +33,16 @@ fun MediaMetadataRetriever.generateThumbnailAtTime(
+     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+       getScaledFrameAtTime(
+         requestedTime.inWholeMicroseconds,
+-        MediaMetadataRetriever.OPTION_CLOSEST,
++        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+         maxWidth,
+         maxHeight
+       )
+     } else {
+-      getFrameAtTime(requestedTime.inWholeMicroseconds, MediaMetadataRetriever.OPTION_CLOSEST)
++      getFrameAtTime(requestedTime.inWholeMicroseconds, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+         ?.constrainToDimensions(maxWidth, maxHeight)
+     }
+   } else {
+-    getFrameAtTime(requestedTime.inWholeMicroseconds, MediaMetadataRetriever.OPTION_CLOSEST)
++    getFrameAtTime(requestedTime.inWholeMicroseconds, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+   } ?: throw IllegalStateException("Failed to generate thumbnail")
+ 
+   val actualTime = calculateActualFrameTime(this, requestedTime)
 diff --git a/android/src/main/java/expo/modules/video/VideoModule.kt b/android/src/main/java/expo/modules/video/VideoModule.kt
-index 71b85013e3a69f4421a689e7dd76677e333d7581..e7eade769b4d3a7400c8cb006e4254e7b569f9a9 100644
+index 71b8501..e04ef87 100644
 --- a/android/src/main/java/expo/modules/video/VideoModule.kt
 +++ b/android/src/main/java/expo/modules/video/VideoModule.kt
-@@ -396,6 +396,9 @@ private inline fun <reified T : VideoView> ViewDefinitionBuilder<T>.VideoViewCom
+@@ -30,6 +30,8 @@ import expo.modules.video.utils.runWithPiPMisconfigurationSoftHandling
+ import expo.modules.video.managers.VideoManager
+ import kotlinx.coroutines.async
+ import kotlinx.coroutines.awaitAll
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.runBlocking
+ import kotlin.time.Duration
+@@ -336,14 +338,10 @@ class VideoModule : Module() {
+       }
+ 
+       AsyncFunction("generateThumbnailsAsync") Coroutine { ref: VideoPlayer, times: List<Duration>, options: VideoThumbnailOptions? ->
+-        return@Coroutine ref.toMetadataRetriever().safeUse {
+-          val bitmaps = times.map { time ->
+-            appContext.backgroundCoroutineScope.async {
+-              generateThumbnailAtTime(time, options)
+-            }
++        return@Coroutine withContext(Dispatchers.IO) {
++          ref.withThumbnailRetriever { retriever ->
++            times.map { time -> retriever.generateThumbnailAtTime(time, options) }
+           }
+-
+-          bitmaps.awaitAll()
+         }
+       }
+ 
+@@ -396,6 +394,9 @@ private inline fun <reified T : VideoView> ViewDefinitionBuilder<T>.VideoViewCom
    Prop("player") { view: T, player: VideoPlayer? ->
      view.videoPlayer = player
    }
@@ -13,7 +64,7 @@ index 71b85013e3a69f4421a689e7dd76677e333d7581..e7eade769b4d3a7400c8cb006e4254e7
      view.useNativeControls = useNativeControls
    }
 diff --git a/android/src/main/java/expo/modules/video/VideoView.kt b/android/src/main/java/expo/modules/video/VideoView.kt
-index 58c8b10da87883f0f25b311957c51a0310f788cd..fa0e8d86b4a05b7a8b500e2145d06f2d501c9f4e 100644
+index 58c8b10..fa0e8d8 100644
 --- a/android/src/main/java/expo/modules/video/VideoView.kt
 +++ b/android/src/main/java/expo/modules/video/VideoView.kt
 @@ -47,6 +47,12 @@ class TextureVideoView(context: Context, appContext: AppContext) : VideoView(con
@@ -29,8 +80,105 @@ index 58c8b10da87883f0f25b311957c51a0310f788cd..fa0e8d86b4a05b7a8b500e2145d06f2d
    val onPictureInPictureStart by EventDispatcher<Unit>()
    val onPictureInPictureStop by EventDispatcher<Unit>()
    val onFullscreenEnter by EventDispatcher<Unit>()
+diff --git a/android/src/main/java/expo/modules/video/player/PlayerEvent.kt b/android/src/main/java/expo/modules/video/player/PlayerEvent.kt
+index 5fcf3e5..cee82de 100644
+--- a/android/src/main/java/expo/modules/video/player/PlayerEvent.kt
++++ b/android/src/main/java/expo/modules/video/player/PlayerEvent.kt
+@@ -117,7 +117,8 @@ sealed class PlayerEvent {
+     val duration: Double,
+     val availableVideoTracks: List<VideoTrack>,
+     val availableSubtitleTracks: List<SubtitleTrack>,
+-    val availableAudioTracks: List<AudioTrack>
++    val availableAudioTracks: List<AudioTrack>,
++    val isSeekable: Boolean
+   ) : PlayerEvent() {
+     override val name = "sourceLoad"
+     override val jsEventPayload = VideoSourceLoadedEventPayload(
+@@ -125,7 +126,8 @@ sealed class PlayerEvent {
+       duration,
+       availableVideoTracks,
+       availableSubtitleTracks,
+-      availableAudioTracks
++      availableAudioTracks,
++      isSeekable
+     )
+   }
+ 
+diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+index 8bae522..433edf9 100644
+--- a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
++++ b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+@@ -261,7 +261,8 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+             duration.toDouble(),
+             availableVideoTracks,
+             newSubtitleTracks,
+-            newAudioTracks
++            newAudioTracks,
++            player.isCurrentMediaItemSeekable
+           )
+         )
+         isLoadingNewSource = false
+@@ -361,6 +362,8 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+ 
+   @kotlin.OptIn(DelicateCoroutinesApi::class)
+   override fun close() {
++    releaseThumbnailRetriever()
++
+     // Releases the listeners from VideoPlayerKeepAwake
+     keepScreenOnWhilePlaying = false
+ 
+@@ -548,6 +551,37 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+     }
+   }
+ 
++  // Flux: scrub previews reuse one opened retriever per source. Opening a
++  // remote file costs seconds, so a fresh retriever per frame stalls previews.
++  private val thumbnailLock = Any()
++  private var thumbnailRetriever: Pair<String, MediaMetadataRetriever>? = null
++
++  fun <T> withThumbnailRetriever(block: (MediaMetadataRetriever) -> T): T = synchronized(thumbnailLock) {
++    val uri = (uncommittedSource ?: commitedSource)?.uri?.toString()
++      ?: throw IllegalStateException("Video source is not set")
++    val cached = thumbnailRetriever
++    val retriever = if (cached != null && cached.first == uri) {
++      cached.second
++    } else {
++      cached?.second?.let { runCatching { it.release() } }
++      thumbnailRetriever = null
++      toMetadataRetriever().also { thumbnailRetriever = uri to it }
++    }
++    try {
++      block(retriever)
++    } catch (error: Throwable) {
++      // A failed read may leave the retriever unusable; reopen next time.
++      runCatching { retriever.release() }
++      thumbnailRetriever = null
++      throw error
++    }
++  }
++
++  private fun releaseThumbnailRetriever() = synchronized(thumbnailLock) {
++    thumbnailRetriever?.second?.let { runCatching { it.release() } }
++    thumbnailRetriever = null
++  }
++
+   fun toMetadataRetriever(): MediaMetadataRetriever {
+     val source = uncommittedSource ?: commitedSource
+     val uri = source?.uri ?: throw IllegalStateException("Video source is not set")
+diff --git a/android/src/main/java/expo/modules/video/records/VideoEventPayloads.kt b/android/src/main/java/expo/modules/video/records/VideoEventPayloads.kt
+index 2cbc397..17fc70d 100644
+--- a/android/src/main/java/expo/modules/video/records/VideoEventPayloads.kt
++++ b/android/src/main/java/expo/modules/video/records/VideoEventPayloads.kt
+@@ -75,5 +75,6 @@ class VideoSourceLoadedEventPayload(
+   @Field val duration: Double,
+   @Field val availableVideoTracks: List<VideoTrack>,
+   @Field val availableSubtitleTracks: List<SubtitleTrack>,
+-  @Field val availableAudioTracks: List<AudioTrack>
++  @Field val availableAudioTracks: List<AudioTrack>,
++  @Field val isSeekable: Boolean
+ ) : VideoEventPayload
 diff --git a/android/src/main/java/expo/modules/video/utils/SubtitleUtils.kt b/android/src/main/java/expo/modules/video/utils/SubtitleUtils.kt
-index 52bdcd8593f901bccbfb3ecef34b6cb59288ae65..6a9665282e811f33c6a63478d01e003426795356 100644
+index 52bdcd8..6a96652 100644
 --- a/android/src/main/java/expo/modules/video/utils/SubtitleUtils.kt
 +++ b/android/src/main/java/expo/modules/video/utils/SubtitleUtils.kt
 @@ -17,6 +17,8 @@ object SubtitleUtils {
@@ -54,8 +202,21 @@ index 52bdcd8593f901bccbfb3ecef34b6cb59288ae65..6a9665282e811f33c6a63478d01e0034
      }
    }
  
+diff --git a/build/VideoPlayerEvents.types.d.ts b/build/VideoPlayerEvents.types.d.ts
+index 2de2f7b..a76210a 100644
+--- a/build/VideoPlayerEvents.types.d.ts
++++ b/build/VideoPlayerEvents.types.d.ts
+@@ -221,6 +221,8 @@ export type AvailableSubtitleTracksChangeEventPayload = {
+  * Data delivered with the [`sourceLoad`](#videoplayerevents) event, contains information about the video source that has finished loading.
+  */
+ export type SourceLoadEventPayload = {
++    /** Whether the loaded Android timeline supports seeking. */
++    isSeekable?: boolean;
+     /**
+      * The video source that has been loaded.
+      */
 diff --git a/build/VideoView.types.d.ts b/build/VideoView.types.d.ts
-index 1e9cdeb2380f36d259ebf9115146ba6c8afcaded..6bdf29559119a77a9eef8eac684686e117d24e53 100644
+index 1e9cdeb..efd589f 100644
 --- a/build/VideoView.types.d.ts
 +++ b/build/VideoView.types.d.ts
 @@ -17,6 +17,8 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
@@ -67,8 +228,46 @@ index 1e9cdeb2380f36d259ebf9115146ba6c8afcaded..6bdf29559119a77a9eef8eac684686e1
      /**
       * A video player instance. Use [`useVideoPlayer()`](#usevideoplayersource-setup) hook to create one.
       */
+diff --git a/ios/Thumbnails/VideoThumbnailGenerator.swift b/ios/Thumbnails/VideoThumbnailGenerator.swift
+index dfe4d20..654d685 100644
+--- a/ios/Thumbnails/VideoThumbnailGenerator.swift
++++ b/ios/Thumbnails/VideoThumbnailGenerator.swift
+@@ -10,14 +10,12 @@ internal func generateThumbnails(asset: AVAsset, times: [CMTime], options: Video
+   let generator = AVAssetImageGenerator(asset: asset)
+ 
+   generator.appliesPreferredTrackTransform = true
+-  generator.requestedTimeToleranceAfter = .zero
++  // Flux: scrub previews take the nearest keyframe (like mpv's keyframe
++  // seeks on macOS); exact frames over the network stall dragging.
++  let tolerance = CMTime(seconds: 2, preferredTimescale: 600)
++  generator.requestedTimeToleranceAfter = tolerance
++  generator.requestedTimeToleranceBefore = tolerance
+   generator.maximumSize = options?.getMaxSize() ?? .zero
+-
+-  // `requestedTimeToleranceBefore` can only be set if times are less
+-  // than the video duration, otherwise it will fail to generate an image.
+-  if times.allSatisfy({ $0 < asset.duration }) {
+-    generator.requestedTimeToleranceBefore = .zero
+-  }
+   return try await generateThumbnails(generator: generator, times: times)
+ }
+ 
+diff --git a/src/VideoPlayerEvents.types.ts b/src/VideoPlayerEvents.types.ts
+index 96bff11..c4aef99 100644
+--- a/src/VideoPlayerEvents.types.ts
++++ b/src/VideoPlayerEvents.types.ts
+@@ -267,6 +267,9 @@ export type AvailableSubtitleTracksChangeEventPayload = {
+  * Data delivered with the [`sourceLoad`](#videoplayerevents) event, contains information about the video source that has finished loading.
+  */
+ export type SourceLoadEventPayload = {
++  /** Whether the loaded Android timeline supports seeking. */
++  isSeekable?: boolean;
++
+   /**
+    * The video source that has been loaded.
+    */
 diff --git a/src/VideoView.types.ts b/src/VideoView.types.ts
-index 665adefa37834affc5ec88ddbd706b1477b0c288..e53d85f9985cb21588ae8d1ee15367a71b7663fc 100644
+index 665adef..14a03e0 100644
 --- a/src/VideoView.types.ts
 +++ b/src/VideoView.types.ts
 @@ -21,6 +21,8 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
@@ -80,74 +279,3 @@ index 665adefa37834affc5ec88ddbd706b1477b0c288..e53d85f9985cb21588ae8d1ee15367a7
    /**
     * A video player instance. Use [`useVideoPlayer()`](#usevideoplayersource-setup) hook to create one.
     */
-diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
---- a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
-+++ b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
-@@ -261,7 +261,8 @@
-             duration.toDouble(),
-             availableVideoTracks,
-             newSubtitleTracks,
--            newAudioTracks
-+            newAudioTracks,
-+            player.isCurrentMediaItemSeekable
-           )
-         )
-         isLoadingNewSource = false
-diff --git a/android/src/main/java/expo/modules/video/player/PlayerEvent.kt b/android/src/main/java/expo/modules/video/player/PlayerEvent.kt
---- a/android/src/main/java/expo/modules/video/player/PlayerEvent.kt
-+++ b/android/src/main/java/expo/modules/video/player/PlayerEvent.kt
-@@ -117,7 +117,8 @@
-     val duration: Double,
-     val availableVideoTracks: List<VideoTrack>,
-     val availableSubtitleTracks: List<SubtitleTrack>,
--    val availableAudioTracks: List<AudioTrack>
-+    val availableAudioTracks: List<AudioTrack>,
-+    val isSeekable: Boolean
-   ) : PlayerEvent() {
-     override val name = "sourceLoad"
-     override val jsEventPayload = VideoSourceLoadedEventPayload(
-@@ -125,6 +126,7 @@
-       duration,
-       availableVideoTracks,
-       availableSubtitleTracks,
--      availableAudioTracks
-+      availableAudioTracks,
-+      isSeekable
-     )
-   }
-diff --git a/android/src/main/java/expo/modules/video/records/VideoEventPayloads.kt b/android/src/main/java/expo/modules/video/records/VideoEventPayloads.kt
---- a/android/src/main/java/expo/modules/video/records/VideoEventPayloads.kt
-+++ b/android/src/main/java/expo/modules/video/records/VideoEventPayloads.kt
-@@ -75,5 +75,6 @@
-   @Field val duration: Double,
-   @Field val availableVideoTracks: List<VideoTrack>,
-   @Field val availableSubtitleTracks: List<SubtitleTrack>,
--  @Field val availableAudioTracks: List<AudioTrack>
-+  @Field val availableAudioTracks: List<AudioTrack>,
-+  @Field val isSeekable: Boolean
- ) : VideoEventPayload
-diff --git a/src/VideoPlayerEvents.types.ts b/src/VideoPlayerEvents.types.ts
---- a/src/VideoPlayerEvents.types.ts
-+++ b/src/VideoPlayerEvents.types.ts
-@@ -267,6 +267,9 @@
-  * Data delivered with the [`sourceLoad`](#videoplayerevents) event, contains information about the video source that has finished loading.
-  */
- export type SourceLoadEventPayload = {
-+  /** Whether the loaded Android timeline supports seeking. */
-+  isSeekable?: boolean;
-+
-   /**
-    * The video source that has been loaded.
-    */
-diff --git a/build/VideoPlayerEvents.types.d.ts b/build/VideoPlayerEvents.types.d.ts
---- a/build/VideoPlayerEvents.types.d.ts
-+++ b/build/VideoPlayerEvents.types.d.ts
-@@ -221,6 +221,8 @@
-  * Data delivered with the [`sourceLoad`](#videoplayerevents) event, contains information about the video source that has finished loading.
-  */
- export type SourceLoadEventPayload = {
-+    /** Whether the loaded Android timeline supports seeking. */
-+    isSeekable?: boolean;
-     /**
-      * The video source that has been loaded.
-      */
