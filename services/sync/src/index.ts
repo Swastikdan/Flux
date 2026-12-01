@@ -16,7 +16,10 @@ import {
 } from "../../../packages/sync-client/src/protocol";
 import { authenticate, clerkFrontendApi, randomToken, sha256, verifyClerkToken, type Principal } from "./auth";
 import type { Env, ExecutionContextLike } from "./env";
+import { archivoWoff2, FLUX_MARK_SVG } from "./brand";
 import { linkPage } from "./link-page";
+
+const CLERK_PROXY_PATH = "/__clerk";
 
 const MAX_BODY = 1024 * 1024;
 const CODE_TTL = 10 * 60_000;
@@ -332,6 +335,33 @@ function touch(env: Env, ctx: ExecutionContextLike | undefined, principal: Princ
   if (ctx) ctx.waitUntil(write);
 }
 
+// --- Clerk proxy ---------------------------------------------------------------------
+
+function clerkProxyEnabled(env: Env) {
+  return env.CLERK_PROXY === "true" && Boolean(env.CLERK_SECRET_KEY) && Boolean(clerkFrontendApi(env.CLERK_PUBLISHABLE_KEY));
+}
+
+function wantsHtml(request: Request) {
+  return (request.headers.get("Accept") ?? "").includes("text/html");
+}
+
+/** Forwards `/__clerk/*` to Clerk's Frontend API (Clerk's documented proxy contract). */
+async function clerkProxy(request: Request, env: Env, url: URL) {
+  const frontendApi = clerkFrontendApi(env.CLERK_PUBLISHABLE_KEY);
+  if (!frontendApi || !clerkProxyEnabled(env)) return json({ error: "Not found." }, 404);
+  const target = new URL(`https://${frontendApi}${url.pathname.slice(CLERK_PROXY_PATH.length) || "/"}${url.search}`);
+  const headers = new Headers(request.headers);
+  for (const name of ["host", "cf-connecting-ip", "cf-ipcountry", "cf-ray", "cf-visitor", "x-real-ip"]) headers.delete(name);
+  headers.set("Clerk-Proxy-Url", `${url.origin}${CLERK_PROXY_PATH}`);
+  headers.set("Clerk-Secret-Key", env.CLERK_SECRET_KEY!);
+  headers.set("X-Forwarded-For", clientIp(request));
+  const upstream = await fetch(target, {
+    method: request.method, headers, redirect: "manual",
+    body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+  });
+  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: new Headers(upstream.headers) });
+}
+
 // --- Router ------------------------------------------------------------------------
 
 async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Promise<Response> {
@@ -339,6 +369,11 @@ async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Pr
   const { pathname } = url;
   const method = request.method;
 
+  if (pathname === CLERK_PROXY_PATH || pathname.startsWith(`${CLERK_PROXY_PATH}/`)) return clerkProxy(request, env, url);
+  // People who type the server address into a browser land on the sign-in page.
+  if (method === "GET" && pathname === "/" && wantsHtml(request) && clerkFrontendApi(env.CLERK_PUBLISHABLE_KEY)) {
+    return new Response(null, { status: 302, headers: { Location: "/link", "Cache-Control": "no-store" } });
+  }
   if (method === "GET" && (pathname === "/" || pathname === "/v1/info")) {
     const info: SyncInfo = {
       protocol: SYNC_PROTOCOL, name: env.SERVICE_NAME || "Flux Sync", auth: authMethods(env),
@@ -347,11 +382,24 @@ async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Pr
     };
     return json(info);
   }
+  if (method === "GET" && pathname === "/assets/archivo.woff2") {
+    return new Response(archivoWoff2(), { headers: {
+      "Content-Type": "font/woff2", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
+    } });
+  }
+  if (method === "GET" && (pathname === "/favicon.svg" || pathname === "/favicon.ico")) {
+    return new Response(FLUX_MARK_SVG, { headers: {
+      "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff",
+    } });
+  }
   if (method === "GET" && pathname === "/link") {
     const frontendApi = clerkFrontendApi(env.CLERK_PUBLISHABLE_KEY);
     if (!frontendApi) return new Response("Device sign-in is not enabled on this server.", { status: 404 });
     const nonce = randomToken(16);
-    const { html, csp } = linkPage({ service: env.SERVICE_NAME || "Flux Sync", publishableKey: env.CLERK_PUBLISHABLE_KEY!.trim(), frontendApi, nonce });
+    const { html, csp } = linkPage({
+      service: env.SERVICE_NAME || "Flux Sync", publishableKey: env.CLERK_PUBLISHABLE_KEY!.trim(), frontendApi, nonce,
+      proxyUrl: clerkProxyEnabled(env) ? `${url.origin}${CLERK_PROXY_PATH}` : null,
+    });
     return new Response(html, { headers: {
       "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp, "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",

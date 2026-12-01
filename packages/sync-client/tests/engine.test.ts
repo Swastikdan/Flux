@@ -58,3 +58,16 @@ test("follows `more` pages and corrects clock skew", async () => {
   expect(engine.clock() - Date.now()).toBeGreaterThan(3500_000);
   engine.stop();
 });
+
+test("seeded history keeps its real edit time and never replaces a pending edit", async () => {
+  const { client, requests } = fake(() => ({}));
+  const engine = new SyncEngine({ client, store: { load: async () => null, save: async () => {} }, apply: () => {}, intervalMs: 0 });
+  engine.record("progress", "tmdb:movie:1", { position: 1, duration: 10, played: false }, 1234);
+  engine.record("watchlist", "tmdb:movie:2", true);
+  engine.record("watchlist", "tmdb:movie:2", null, 5);
+  await engine.start();
+  const sent = requests[0]!.changes;
+  expect(sent.find((c) => c.key === "tmdb:movie:1")!.updatedAt).toBe(1234);
+  expect(sent.find((c) => c.key === "tmdb:movie:2")).toMatchObject({ value: true });
+  engine.stop();
+});

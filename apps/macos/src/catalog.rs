@@ -466,7 +466,7 @@ impl Catalog {
     }
 
     /// Queues a local edit for Flux Sync, if it is on. `local` is a file path
-    /// (progress) or an encoded title key (watchlist); the sync key is worked
+    /// (progress) or an encoded title key (watchlist, favorite, hidden, rating); the sync key is worked
     /// out when it is pushed, so a match that lands later still applies.
     pub(crate) fn queue_sync(&self, kind: &str, local: &str) {
         if !self.sync_on.load(Ordering::Relaxed) {
@@ -1557,9 +1557,7 @@ impl Catalog {
             let _ = db.execute("INSERT INTO marks(title_key, kind, created_at) VALUES (?1, ?2, ?3)", params![key.encode(), mark.as_str(), now()]);
         }
         drop(db);
-        if mark == Mark::Watchlist {
-            self.queue_sync("watchlist", &key.encode());
-        }
+        self.queue_sync(mark.as_str(), &key.encode());
     }
 
     /// 1–5 stars; setting the current rating again clears it.
@@ -1578,6 +1576,8 @@ impl Catalog {
                 params![key.encode(), rating as i64],
             );
         }
+        drop(db);
+        self.queue_sync("rating", &key.encode());
     }
 
     pub fn create_collection(&self, name: &str) -> Option<i64> {

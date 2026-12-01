@@ -168,6 +168,10 @@ pub struct PlayerView {
     /// Flux Sync: the engine, the server field and the status last drawn.
     pub sync: crate::sync::SyncService,
     pub sync_url: String,
+    /// The default sync server (connected Flux Server or the hosted service), worked out once.
+    pub sync_default: Option<String>,
+    /// Signing in to a server the person typed instead of the default.
+    pub sync_custom: bool,
     pub sync_url_input: Option<gpui_kit::Entity<gpui_kit::component::input::InputState>>,
     sync_seen: u64,
     pub token_draft: String,
@@ -297,7 +301,15 @@ impl PlayerView {
             metas: Default::default(),
             identifying: Default::default(),
             sync: crate::sync::SyncService::new(catalog.clone()),
-            sync_url: crate::sync::config(&catalog).map(|c| c.url).or_else(crate::sync::default_url).unwrap_or_default(),
+            sync_url: crate::sync::config(&catalog).map(|c| c.url).unwrap_or_default(),
+            sync_default: crate::sync::default_url(),
+            sync_custom: {
+                let default = crate::sync::default_url();
+                match crate::sync::config(&catalog) {
+                    Some(config) => default.as_deref() != Some(config.url.as_str()),
+                    None => default.is_none(),
+                }
+            },
             sync_url_input: None,
             sync_seen: 0,
             episode_metas: Default::default(),
