@@ -14,6 +14,14 @@ export interface ServerStatus {
   /** Reachable `https://<lan-ip>:<lan-port>` URLs while bound to 0.0.0.0. */
   lanUrls?: string[];
   port?: number;
+  /** HTTPS listener port (live while it runs, otherwise the saved value; 0 = port + 1). */
+  httpsPort?: number;
+  /** Published `https://` origin remote clients use. */
+  publicUrl?: string | null;
+  /** Certificate the HTTPS listener presents; null while it is off. */
+  tls?: { source: "self-signed" | "supplied"; notAfter: string | null; names: string[] } | null;
+  /** `FLUX_TLS_CERT`/`FLUX_TLS_KEY` override the certificate settings. */
+  tlsFromEnvironment?: boolean;
   hasTmdbToken?: boolean;
   hasLibraries?: boolean;
   setupComplete?: boolean;
@@ -75,6 +83,10 @@ export interface ServerSettings {
   autoOptimize: boolean;
   skipSegmentsEnabled: boolean;
   prepareBeforePlaying?: boolean;
+  /** Encode on the GPU (VideoToolbox, NVENC or Quick Sync) when available. */
+  hardwareAcceleration?: boolean;
+  /** How much CPU/GPU conversions may spend. */
+  transcodeProfile?: "efficiency" | "balanced" | "performance";
   optimizeMaxCacheGb: number;
   /** @deprecated Legacy compatibility field. New servers use `data`. */
   optimizeStorage: "data" | "media";
@@ -91,6 +103,25 @@ export interface ServerSettings {
   // Offline-cache settings
   prefetchMaxConcurrent: number;
   prefetchMaxCacheMb: number;
+
+  // Remote access
+  /** 0 means `port + 1`. */
+  httpsPort: number;
+  /** IPs or CIDR ranges whose X-Forwarded-* headers are trusted. */
+  trustedProxies: string[];
+  publicUrl: string;
+  tlsCertPath: string;
+  tlsKeyPath: string;
+}
+
+/** `POST /api/server/reachability`: the server fetching itself through its public address. */
+export interface ReachabilityResult {
+  url: string;
+  reachable: boolean;
+  /** The certificate chains to a public authority and matches the address. */
+  trusted: boolean;
+  latencyMs?: number;
+  message?: string;
 }
 
 /** One paired device, used by the sessions/devices admin view. */

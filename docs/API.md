@@ -123,11 +123,45 @@ not stored by the browser client.
 - `optimizeMaxCacheGb`: prepared-copy cache target in GiB (default `10`).
 - `moveOriginalsToTrash`: use Trash when an administrator removes a title
   (default `true`).
+- `hardwareAcceleration`: encode (and decode) on the GPU with VideoToolbox,
+  NVENC or Quick Sync when FFmpeg offers one, falling back to software if it
+  cannot start (default `true`).
+- `transcodeProfile`: `efficiency`, `balanced` (default) or `performance`;
+  trades threads, encoder presets and live-stream quality against power use.
 
 Compatibility fields `autoOptimize`, `optimizeStorage`, and `replaceOriginal`
 are read-only. The legacy `POST /api/optimize/run` reports zero queued jobs.
 
 See [playback preparation](PLAYBACK_PREPARATION.md) for the cache and conversion behavior.
+
+## Remote access settings
+
+`PUT /api/settings` (administrator) also accepts:
+
+- `publicUrl`: the `https://` origin remote clients use, without a path
+  (`""` clears it). Device sign-in link pages use it, and it is an allowed
+  browser origin.
+- `trustedProxies`: IPs or CIDR ranges (default `["127.0.0.1", "::1"]`). From
+  these peers only, the server believes `X-Forwarded-For` (rightmost entry that
+  is not itself a trusted proxy), `X-Forwarded-Proto`, and `X-Forwarded-Host`.
+  Forwarded requests never count as direct loopback, so owner setup stays local.
+- `httpsPort`: HTTPS listener port, `0` for `port + 1`. `FLUX_LAN_PORT` wins.
+  Applies after a restart.
+- `tlsCertPath` and `tlsKeyPath`: absolute paths to a PEM certificate chain and
+  key, set together (`""` for both returns to the self-signed certificate). The
+  pair is validated before saving and applied to a running HTTPS listener
+  immediately. `FLUX_TLS_CERT`/`FLUX_TLS_KEY` win. The server reloads a supplied
+  pair within a minute of the files changing, so renewals need no restart.
+
+`GET /api/server/status` reports `httpsPort`, `publicUrl`, `tlsFromEnvironment`,
+and `tls` (`{ source: "self-signed" | "supplied", notAfter, names }`) to
+administrators.
+
+`POST /api/server/reachability` (administrator) fetches
+`<publicUrl>/api/server/status` from the server and compares the server ID. It
+returns `{ url, reachable, trusted, latencyMs?, message? }`; `trusted` is false
+when the address answers but its certificate is not publicly trusted. Routers
+without NAT loopback can fail this check from inside the network.
 
 ## Native playback behavior
 

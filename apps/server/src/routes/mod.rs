@@ -25,7 +25,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tokio_util::io::ReaderStream;
 
 use crate::access::{self, Denied};
-use crate::http::{Ctx, api_error, request_host};
+use crate::http::{Ctx, api_error, client_host};
 use crate::paths;
 
 pub fn app(ui: bool) -> Router {
@@ -55,7 +55,7 @@ fn origin_allowed(origin: &str, host: Option<&str>) -> bool {
     if host.is_some_and(|h| origin == format!("http://{h}") || origin == format!("https://{h}")) {
         return true;
     }
-    if allowed_origins().iter().any(|o| o == origin) {
+    if allowed_origins().iter().any(|o| o == origin) || crate::config::public_url().is_some_and(|u| u == origin) {
         return true;
     }
     // Vite dev server on this machine (`bun run dev`).
@@ -65,8 +65,8 @@ fn origin_allowed(origin: &str, host: Option<&str>) -> bool {
 fn cors() -> CorsLayer {
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(|origin, parts| {
-            let host = request_host(&parts.headers, &parts.uri);
-            origin.to_str().is_ok_and(|o| origin_allowed(o, host))
+            let host = client_host(&parts.headers, &parts.uri, &parts.extensions);
+            origin.to_str().is_ok_and(|o| origin_allowed(o, host.as_deref()))
         }))
         .allow_credentials(true)
         .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, header::RANGE, header::IF_RANGE])
@@ -78,7 +78,7 @@ fn cors() -> CorsLayer {
 async fn headers(req: Request, next: Next) -> Response {
     let api = req.uri().path().starts_with("/api/");
     let origin = req.headers().get(header::ORIGIN).and_then(|o| o.to_str().ok()).map(String::from);
-    let host = request_host(req.headers(), req.uri()).map(String::from);
+    let host = client_host(req.headers(), req.uri(), req.extensions());
     let request_id = uuid::Uuid::new_v4().to_string();
     let mut res = match origin {
         Some(o) if !origin_allowed(&o, host.as_deref()) => (StatusCode::FORBIDDEN, Json(json!({ "error": "This browser origin is not allowed." }))).into_response(),

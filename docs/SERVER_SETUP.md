@@ -92,6 +92,76 @@ API must be configured with `FLUX_ALLOWED_ORIGINS`.
 `FLUX_ALLOWED_ORIGINS` is only for a web UI hosted on a different origin. The
 bundled UI and the Android app do not need it.
 
+## Remote access
+
+Flux has no relay service. To reach it away from home, give it a domain with a
+publicly trusted certificate, then forward one port to it. A reverse proxy is
+the simplest way to do that.
+
+### Behind a reverse proxy (recommended)
+
+Leave **Who can connect** on **This computer only** and let the proxy on the
+same machine terminate HTTPS and forward to `http://127.0.0.1:8765`. Loopback
+proxies are trusted by default, so Flux sees the client's address and scheme
+from `X-Forwarded-*`. A proxy on another machine or container must be added to
+**Settings → Server → Network → Remote access → Trusted proxies**, with Flux
+set to **Devices on my network**. That proxy forwards to the HTTPS listener
+(`https://<server>:8766`) with upstream certificate verification off or pinned
+to the Flux certificate.
+
+Caddy obtains and renews a Let’s Encrypt certificate on its own:
+
+```caddyfile
+flux.example.com {
+	reverse_proxy 127.0.0.1:8765
+}
+```
+
+nginx needs the forwarded headers set explicitly and long timeouts for
+streams and scan events:
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name flux.example.com;
+    ssl_certificate     /etc/letsencrypt/live/flux.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/flux.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8765;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+Flux must be served from the root of its own host name; a sub-path such as
+`example.com/flux` is not supported.
+
+### Without a proxy
+
+Set **Who can connect** to **Devices on my network**, put the certificate and
+key paths under **Remote access** (for example certbot’s `fullchain.pem` and
+`privkey.pem`; the Flux process must be able to read the key), and forward the
+router’s port 443 to the HTTPS port (`8766` by default, or set **HTTPS port**).
+Flux reloads renewed certificate files within a minute.
+`FLUX_TLS_CERT`/`FLUX_TLS_KEY` override these settings.
+
+### Publish and check the address
+
+Enter the public origin, for example `https://flux.example.com`, under
+**Public address** and save. **Check address** has the server fetch its own
+status through that address and reports whether it answered, whether it is
+this server, and whether the certificate is publicly trusted. Some routers
+cannot reach their own public address from inside the network; if the check
+fails, confirm from a phone on mobile data. Clients connect to the public
+address like any other server address.
+
 ## macOS menu bar app
 
 `Flux Server.app` packages the same backend, FFmpeg, migrations, and web UI
@@ -176,6 +246,8 @@ soft shutdown on `SIGTERM`.
   `port + 1` unless `FLUX_LAN_PORT` overrides it.
 - **LAN address does not load:** use `https://`, not `http://`, and make sure
   the bind address is `0.0.0.0`. Check the firewall for both ports.
+- **The reverse proxy gets `426 HTTPS_REQUIRED`:** the proxy is not in
+  **Trusted proxies**, or it does not send `X-Forwarded-Proto: https`.
 - **Owner setup is rejected:** create the owner from the server machine’s
   loopback address. Remote setup is intentionally blocked.
 - **Artwork or playback is missing after a move:** check the library roots and

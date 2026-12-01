@@ -106,15 +106,9 @@ impl PlayerView {
     }
 
     pub fn refresh_display_items(&mut self) {
-        self.items = match self.server.filter {
-            crate::server_ui::SOURCE_LOCAL => self.local_items.clone(),
-            crate::server_ui::SOURCE_SERVER => self.server_items.clone(),
-            _ => {
-                let mut items = self.local_items.clone();
-                items.extend(self.server_items.clone());
-                items
-            }
-        };
+        let mut items = self.local_items.clone();
+        items.extend(self.server_items.clone());
+        self.items = items;
     }
 
     pub fn shows(&self) -> Vec<Show> {

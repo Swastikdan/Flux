@@ -18,6 +18,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
 use crate::db::{self, Row, RowExt};
+use crate::encoder::Encoder;
 use crate::http::{Ctx, api_error, ok};
 use crate::{access, config, episodes, logger, media, optimize, playback, quality, scan, sessions, skip_segments, trickplay};
 
@@ -261,6 +262,9 @@ async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) ->
     drop(conn);
     sessions::begin(&ctx, Some(row.id()), item_id, watch["position"].as_f64().unwrap_or(0.0), context["duration"].as_f64());
     let fresh = { let conn = db::conn(); get_file(&conn, row.id()) }.unwrap_or_else(|| row.clone());
+    // Queue scrub previews now so clients polling play data pick them up
+    // within the session instead of on the next visit.
+    trickplay::enqueue(&fresh, false);
     let optimization = if !native && selected > 0 { optimize::variant_view(&fresh, selected) } else { optimize::view(&fresh) };
     if !native && tier.is_none() && cfg.prepare_before_playing && path == "unsupported" && optimization["status"] == "done"
         && (if selected > 0 { optimize::usable_variant(&fresh, selected) } else { optimize::usable_path(&fresh) }).is_some()
@@ -480,17 +484,22 @@ async fn live_conversion(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Liv
     let source = PathBuf::from(row.str("path").unwrap_or_default());
     let start = row.f64("duration").filter(|d| *d > 0.0)
         .map_or(start, |d| start.min((d - 0.25).max(0.0)));
-    let hardware = cfg!(target_os = "macos") && encodes_video;
-    for hardware in [hardware, false].into_iter().take(if hardware { 2 } else { 1 }) {
+    let preferred = if encodes_video { Encoder::current() } else { Encoder::current().software() };
+    let attempts = if preferred.hardware.is_some() { 2 } else { 1 };
+    for (attempt, encoder) in [preferred, preferred.software()].into_iter().take(attempts).enumerate() {
+        if attempt > 0 {
+            crate::encoder::hardware_failed(preferred);
+        }
         let mut command = tokio::process::Command::new(&ffmpeg);
         command.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
+        command.args(encoder.input_args());
         if start > 0.0 {
             command.arg("-ss").arg(format!("{start:.3}"));
         }
         let audio_index = (audio > 0).then_some(audio);
         let args = match (tier, plan.as_ref()) {
-            (Some(tier), _) => quality::encode_args(&row, tier, audio_index, hardware, quality::live_threads()),
-            (None, Some(plan)) => optimize::encode_args(plan, audio_index, hardware),
+            (Some(tier), _) => quality::encode_args(&row, tier, audio_index, encoder, quality::live_threads()),
+            (None, Some(plan)) => optimize::encode_args(plan, audio_index, encoder),
             (None, None) => unreachable!("a plan exists whenever no tier was chosen"),
         };
         // A chapter track never gets samples mid-stream, so with delay_moov

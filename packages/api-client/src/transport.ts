@@ -22,6 +22,7 @@ import type {
   Playability,
   PlayPath,
   PlaybackDiagnostic,
+  ReachabilityResult,
   ReviewPayload,
   SearchResponse,
   ServerStatus,
@@ -192,6 +193,7 @@ export interface FluxClient {
     backfillCertifications(limit?: number): Promise<{ checked: number; updated: number }>;
     resetLocalData(): Promise<{ ok: true; libraries: number; files: number; titles: number }>;
     testTmdb(): Promise<{ ok: boolean; message: string }>;
+    checkReachability(): Promise<ReachabilityResult>;
     localFolders(path?: string): Promise<LocalFoldersResponse>;
     sessions(): Promise<SessionsResponse>;
     stopSession(id: number): Promise<{ ok: true }>;
@@ -235,7 +237,6 @@ export interface FluxClient {
     streamUrl(fileId: number, playPath: PlayPath | string, start?: number, audioIndex?: number, quality?: string): string;
     subtitlesUrl(fileId: number, track: string): string;
     downloadUrl(fileId: number, audioIndex?: number): string;
-    trickplayTrackUrl(fileId: number): string;
     imageUrl(artworkId: number): string;
     scanEventsUrl(scanId: number): string;
     logsStreamUrl(): string;
@@ -492,6 +493,7 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
         "POST",
       ),
     testTmdb: () => send<{ ok: boolean; message: string }>("/api/settings/tmdb/test", "POST"),
+    checkReachability: () => send<ReachabilityResult>("/api/server/reachability", "POST"),
     localFolders: (path) => get<LocalFoldersResponse>(`/api/local-folders${query({ path })}`),
     sessions: () => get<SessionsResponse>("/api/admin/sessions"),
     stopSession: (id) => send<{ ok: true }>(`/api/admin/sessions/${id}/stop`, "POST"),
@@ -559,7 +561,6 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
     subtitlesUrl: (fileId, track) => `${base()}/api/subtitles/${fileId}/${track}`,
     downloadUrl: (fileId, audioIndex = 0) =>
       `${base()}/api/download/${fileId}${query({ audio: audioIndex > 0 ? audioIndex : undefined })}`,
-    trickplayTrackUrl: (fileId) => `${base()}/api/trickplay/${fileId}/track.vtt`,
     imageUrl: (artworkId) => `${base()}/api/images/${artworkId}`,
     scanEventsUrl: (scanId) => `${base()}/api/scans/${scanId}/events`,
     logsStreamUrl: () => `${base()}/api/logs/stream`,

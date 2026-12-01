@@ -9,6 +9,7 @@ import { VideoPlayer, Video, usePlayer } from "@videojs/react/video";
 import { selectControls } from "@videojs/core/dom";
 
 import { VideoSkin } from "@/components/videojs/video/skin";
+import type { TimeSliderThumbnails } from "@/components/videojs/ui/time-slider";
 import { api, type Playability, type SubtitleTrack } from "@/client";
 import { probeBrowserCaps, type PlayPath } from "@flux/api-client";
 import { queries } from "@/queries";
@@ -46,6 +47,27 @@ function rememberSegmentSkip(series: string, kind: "intro" | "recap" | "outro"):
 
 function diagnosticPlaybackPath(path: PlayPath | null): Exclude<PlayPath, "unsupported"> | undefined {
   return path && path !== "unsupported" ? path : undefined;
+}
+
+/** One scrub-preview frame per trickplay cell, cut from the server's sprite sheets. */
+function trickplayThumbnails(trickplay: Playability["trickplay"]): TimeSliderThumbnails | undefined {
+  const sprites = trickplay?.sprites;
+  if (!trickplay?.ready || !sprites?.length || !(trickplay.interval > 0)) return undefined;
+  const columns = trickplay.columns ?? 10;
+  const perSheet = trickplay.framesPerSheet ?? columns * (trickplay.rows ?? 10);
+  const count = Math.min(trickplay.frameCount ?? Infinity, sprites.length * perSheet);
+  const { interval, width, height } = trickplay;
+  return Array.from({ length: count }, (_, index) => {
+    const cell = index % perSheet;
+    return {
+      url: sprites[Math.floor(index / perSheet)]!,
+      startTime: index * interval,
+      endTime: (index + 1) * interval,
+      width,
+      height,
+      coords: { x: (cell % columns) * width, y: Math.floor(cell / columns) * height },
+    };
+  });
 }
 
 function readNextSkips(): Record<string, number> {
@@ -390,16 +412,14 @@ function BrowserWatchRoute() {
     commitLiveSeek(next);
   }, [commitLiveSeek, fileId]);
 
-  const trickplayTrackUrl = useMemo(() => {
-    if (!play.data || play.data.path === "unsupported") return null;
-    return api.trickplayTrackUrl(Number(fileId));
-  }, [fileId, play.data]);
+  // Scrub previews come straight from the sprite sheets listed in play data.
+  // A metadata <track> was read once at load (often before extraction
+  // finished) and never refreshed, so the slider usually had no thumbnails.
+  const trickplay = play.data?.trickplay;
+  const scrubThumbnails = useMemo(() => trickplayThumbnails(trickplay), [trickplay]);
 
   const mediaTrackElements = (
     <>
-      {trickplayTrackUrl && (
-        <track kind="metadata" label="thumbnails" src={trickplayTrackUrl} default />
-      )}
       {tracks.map((t) => (
         <track
           key={t.track}
@@ -1154,6 +1174,7 @@ function BrowserWatchRoute() {
                 serverAudioTracks={play.data?.audioTracks}
                 selectedAudioIndex={selectedAudioIndex}
                 onSelectAudioTrack={handleSelectAudioTrack}
+                thumbnails={scrubThumbnails}
                 onSeekDragStart={handleSeekDragStart}
                 onSeekDragEnd={handleSeekDragEnd}
                 subtitleOffset={subtitleOffset}
@@ -1248,6 +1269,7 @@ function BrowserWatchRoute() {
                     disableRemotePlayback={liveMediaSource != null}
                     autoPlay={mediaRetryKey === 0 ? restartAt?.fileId !== Number(fileId) || restartPlaybackRef.current : restartPlaybackRef.current}
                     playsInline
+                    preload="auto"
                     crossOrigin="anonymous"
                     onLoadedMetadata={handleLoadedMetadata}
                     onLoadedData={handleLoadedData}

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::db::{Row, RowExt};
+use crate::encoder::Encoder;
 use crate::{optimize, playback};
 
 /// `(height, video bitrate)` for each selectable quality, highest first.
@@ -73,7 +74,7 @@ pub fn parse(row: &Row, raw: Option<&str>) -> Result<Option<(i64, i64)>, String>
 }
 
 /// FFmpeg output arguments for a scaled live stream (input options excluded).
-pub fn encode_args(row: &Row, (height, bitrate): (i64, i64), audio_index: Option<i64>, hardware: bool, threads: usize) -> Vec<String> {
+pub fn encode_args(row: &Row, (height, bitrate): (i64, i64), audio_index: Option<i64>, encoder: Encoder, threads: usize) -> Vec<String> {
     let index = audio_index.unwrap_or(0);
     let tracks: Vec<Value> = row.str("audio_json").and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_default();
     let track = tracks.get(index as usize).cloned().unwrap_or_default();
@@ -87,13 +88,14 @@ pub fn encode_args(row: &Row, (height, bitrate): (i64, i64), audio_index: Option
     let rate = bitrate.to_string();
     let max = (bitrate * 3 / 2).to_string();
     let buffer = (bitrate * 2).to_string();
-    if hardware {
-        a.extend(["-c:v".into(), "h264_videotoolbox".into(), "-allow_sw".into(), "0".into(), "-b:v".into(), rate, "-maxrate".into(), max, "-bufsize".into(), buffer]);
+    if let Some(hardware) = encoder.hardware_bitrate_args(&rate, &max, &buffer) {
+        a.extend(hardware);
     } else {
+        let profile = encoder.profile;
         a.extend([
-            "-c:v".into(), "libx264".into(), "-threads:v".into(), threads.to_string(),
-            "-preset".into(), "veryfast".into(), "-profile:v".into(), "high".into(),
-            "-crf".into(), "21".into(), "-maxrate".into(), max, "-bufsize".into(), buffer,
+            "-c:v".into(), "libx264".into(), "-threads:v".into(), profile.threads(threads).to_string(),
+            "-preset".into(), profile.x264_preset().into(), "-profile:v".into(), "high".into(),
+            "-crf".into(), profile.live_crf().into(), "-maxrate".into(), max, "-bufsize".into(), buffer,
         ]);
     }
     // Keyframes every two seconds keep fragments small, so playback starts
@@ -147,7 +149,10 @@ pub fn active() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::encoder::Profile;
     use serde_json::Map;
+
+    const SOFTWARE: Encoder = Encoder { hardware: None, profile: Profile::Balanced };
 
     fn row(width: i64, height: i64) -> Row {
         let mut m = Map::new();
@@ -184,11 +189,11 @@ mod tests {
 
     #[test]
     fn scales_and_converts_audio() {
-        let args = encode_args(&row(1920, 1080), (720, 4_000_000), None, false, 2).join(" ");
+        let args = encode_args(&row(1920, 1080), (720, 4_000_000), None, SOFTWARE, 2).join(" ");
         assert!(args.contains("min(1280,iw)") && args.contains("min(720,ih)"));
         assert!(args.contains("-c:v libx264") && args.contains("-maxrate 6000000"));
         assert!(args.contains("-c:a aac -b:a 384000"));
-        let small = encode_args(&row(1920, 1080), (360, 900_000), Some(1), false, 2).join(" ");
+        let small = encode_args(&row(1920, 1080), (360, 900_000), Some(1), SOFTWARE, 2).join(" ");
         assert!(small.contains("0:a:1") && small.contains("-ac 2"));
     }
 }

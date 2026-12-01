@@ -14,6 +14,8 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::Notify;
 use std::sync::Arc;
 
+use crate::encoder::Encoder;
+
 use crate::db::{self, Row, RowExt};
 use crate::{config, logger, media, paths, playback, subtitles, trash};
 
@@ -369,15 +371,15 @@ struct Encode<'a> {
     source_size: u64,
 }
 
-pub fn encode_args(plan: &Plan, audio_index: Option<i64>, hardware: bool) -> Vec<String> {
+pub fn encode_args(plan: &Plan, audio_index: Option<i64>, encoder: Encoder) -> Vec<String> {
     let mut a = vec!["-map".into(), "0:v:0?".into(), "-map".into(), audio_index.map(|i| format!("0:a:{i}")).unwrap_or_else(|| "0:a:0?".into())];
-    let threads = encoder_threads().to_string();
+    let threads = encoder.profile.threads(encoder_threads()).to_string();
     if plan.video_copy {
         a.extend(["-c:v".into(), "copy".into()]);
-    } else if hardware {
-        a.extend(["-c:v", "h264_videotoolbox", "-q:v", "85", "-allow_sw", "0", "-pix_fmt", "yuv420p"].map(String::from));
+    } else if let Some(hardware) = encoder.hardware_quality_args() {
+        a.extend(hardware);
     } else {
-        a.extend(["-c:v".into(), "libx264".into(), "-threads:v".into(), threads, "-preset".into(), "veryfast".into(), "-pix_fmt".into(), "yuv420p".into(), "-crf".into(), "16".into()]);
+        a.extend(["-c:v".into(), "libx264".into(), "-threads:v".into(), threads, "-preset".into(), encoder.profile.x264_preset().into(), "-pix_fmt".into(), "yuv420p".into(), "-crf".into(), "16".into()]);
     }
     if plan.audio_copy {
         a.extend(["-c:a".into(), "copy".into()]);
@@ -388,10 +390,12 @@ pub fn encode_args(plan: &Plan, audio_index: Option<i64>, hardware: bool) -> Vec
     a
 }
 
-fn args_for(e: &Encode, part: &Path, hardware: bool) -> Vec<String> {
-    let mut a = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"].map(String::from).to_vec();
+fn args_for(e: &Encode, part: &Path, encoder: Encoder) -> Vec<String> {
+    let mut a = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"].map(String::from).to_vec();
+    a.extend(encoder.input_args());
+    a.push("-i".into());
     a.push(e.source.to_string_lossy().into_owned());
-    a.extend(encode_args(e.plan, e.audio_index, hardware));
+    a.extend(encode_args(e.plan, e.audio_index, encoder));
     a.extend(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"].map(String::from));
     a.push(part.to_string_lossy().into_owned());
     a
@@ -449,14 +453,18 @@ async fn run_ffmpeg(args: &[String], e: &Encode<'_>, part: &Path, mut report: im
 
 async fn convert(e: &Encode<'_>, mut report: impl FnMut(f64, Option<f64>, Option<i64>)) -> anyhow::Result<u64> {
     let part = PathBuf::from(format!("{}.part", e.output.display()));
-    let hardware = cfg!(target_os = "macos") && e.plan.mode != "remux" && !e.plan.video_copy;
+    let mut encoder = Encoder::current();
+    if e.plan.mode == "remux" || e.plan.video_copy {
+        encoder = encoder.software();
+    }
     let result = async {
-        if let Err(err) = run_ffmpeg(&args_for(e, &part, hardware), e, &part, &mut report).await {
-            if !hardware || STATE.lock().cancel {
+        if let Err(err) = run_ffmpeg(&args_for(e, &part, encoder), e, &part, &mut report).await {
+            if encoder.hardware.is_none() || STATE.lock().cancel {
                 return Err(err);
             }
+            crate::encoder::hardware_failed(encoder);
             logger::write("warn", "optimizer", "hardware preparation unavailable; using software", Some(json!({ "message": err.to_string() })));
-            run_ffmpeg(&args_for(e, &part, false), e, &part, &mut report).await?;
+            run_ffmpeg(&args_for(e, &part, encoder.software()), e, &part, &mut report).await?;
         }
         if let Some(expected) = e.duration.filter(|d| *d > 0.0) {
             if let Ok(probe) = media::probe(&part, Duration::from_secs(60)).await {

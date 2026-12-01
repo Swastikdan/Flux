@@ -88,6 +88,8 @@ Keep `flux-server`, `ffmpeg`, and `web/` together in the same folder. The server
 3. Accept the self-signed LAN certificate on your client device (on Android, download `/api/server/certificate` and install it as a user CA).
 4. Generate a one-time pairing code in **Settings → Devices** to connect the macOS app or other native clients.
 
+For access away from home, put Flux behind a reverse proxy such as Caddy, or give it your own certificate, then set its public address in **Settings → Server → Network → Remote access** ([remote access](docs/SERVER_SETUP.md#remote-access)).
+
 See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for `Flux Server.app`, backups, migrations, headless services, and troubleshooting.
 
 ## Repository layout
