@@ -2084,7 +2084,14 @@ impl PlayerView {
             .absolute()
             .right(px(28.))
             .top(px(92.))
-            .w(px(if menu == Menu::Speed { 440. } else { 400. }))
+            // The root list stays compact; pages with wide controls or long
+            // rows widen the panel while they are open.
+            .w(px(match menu {
+                Menu::More => 300.,
+                Menu::Audio | Menu::Subtitles | Menu::Chapters => 340.,
+                Menu::SubtitleSearch | Menu::SubtitleStyle => 400.,
+                Menu::Speed => 440.,
+            }))
             .max_h((self.viewport.height - px(104.)).min(px(560.)))
             .overflow_y_scroll()
             .occlude()

@@ -49,6 +49,7 @@ import {
   SettingsTag,
 } from "@/components/settings/section";
 import { ServerUpdates } from "./server-updates";
+import { RemoteAccessSection } from "./remote-access";
 import { LibraryFolderForm } from "@/components/library-folder-form";
 import { clearPrefetchCache, getPrefetchStats, type PrefetchStats } from "@/lib/asset-prefetch";
 import { clearLibraryCache, getLastSyncedAt, syncLibrary } from "@/lib/library-cache";
@@ -906,6 +907,8 @@ export function ServerPreferencesPanel({ section }: { section: ServerSection }) 
             </SettingsCard>
           </SettingsSection>
 
+          <RemoteAccessSection settings={s} />
+
           <SettingsSection title="This client">
             <SettingsCard>
               <SettingsRow
@@ -1269,6 +1272,42 @@ function OptimizerSettings() {
             isDisabled={!settingsData || save.isPending}
             onChange={(prepareBeforePlaying) => save.mutate({ prepareBeforePlaying })}
           />
+        </SettingsRow>
+        <SettingsRow label="Hardware acceleration" description="Convert on the GPU when this machine has one.">
+          <SettingsSwitch
+            label="Hardware acceleration"
+            isSelected={settingsData?.settings.hardwareAcceleration ?? true}
+            isDisabled={!settingsData || save.isPending}
+            onChange={(hardwareAcceleration) => save.mutate({ hardwareAcceleration })}
+          />
+        </SettingsRow>
+        <SettingsRow label="Conversion effort" wide>
+          <Select
+            aria-label="Conversion effort"
+            selectedKey={settingsData?.settings.transcodeProfile ?? "balanced"}
+            onSelectionChange={(key) => save.mutate({ transcodeProfile: String(key) })}
+            isDisabled={!settingsData || save.isPending}
+            className="w-full"
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {[
+                  { value: "efficiency", label: "Energy saver" },
+                  { value: "balanced", label: "Balanced" },
+                  { value: "performance", label: "Maximum performance" },
+                ].map((opt) => (
+                  <ListBox.Item key={opt.value} id={opt.value} textValue={opt.label}>
+                    {opt.label}
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
         </SettingsRow>
         <SettingsRow
           label="Cached copies"

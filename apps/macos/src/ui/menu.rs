@@ -431,6 +431,8 @@ impl IntoElement for MenuRow {
                     .when_some(self.value.clone(), |el, value| {
                         el.child(
                             div()
+                                .max_w(px(140.))
+                                .truncate()
                                 .text_size(px(12.))
                                 .font_weight(gpui_kit::FontWeight::NORMAL)
                                 .text_color(tone.muted())

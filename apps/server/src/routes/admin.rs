@@ -27,6 +27,7 @@ pub fn routes() -> Router {
     Router::new()
         .route("/api/server/status", get(status))
         .route("/api/server/certificate", get(certificate))
+        .route("/api/server/reachability", post(reachability))
         .route("/api/database/reset", post(reset_database))
         .route("/api/settings", get(get_settings).put(put_settings))
         .route("/api/local-folders", get(local_folders))
@@ -105,6 +106,9 @@ async fn status(ctx: Ctx) -> Response {
             .collect();
         (recent, db::one(&conn, "SELECT id FROM libraries LIMIT 1", []).is_some())
     };
+    let lan_live = live.https_port != 0;
+    let saved_https_port = std::env::var("FLUX_LAN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(cfg.https_port);
+    let https_port_changed = lan_live && saved_https_port != 0 && saved_https_port != live.https_port;
     let mut v = base;
     let extra = json!({
         "runtime": "rust",
@@ -113,9 +117,13 @@ async fn status(ctx: Ctx) -> Response {
         "adminAvailable": true,
         "bind": if live.bind.is_empty() { cfg.bind_address.clone() } else { live.bind.clone() },
         "savedBind": cfg.bind_address,
-        "restartRequired": !live.bind.is_empty() && live.bind != cfg.bind_address,
+        "restartRequired": (!live.bind.is_empty() && live.bind != cfg.bind_address) || https_port_changed,
         "port": if live.port == 0 { cfg.port } else { live.port },
+        "httpsPort": if lan_live { live.https_port } else { saved_https_port },
         "lanUrls": live.lan_urls,
+        "publicUrl": config::public_url(),
+        "tls": crate::tls::summary(),
+        "tlsFromEnvironment": crate::tls::env_supplied(),
         "fingerprint": crate::tls::fingerprint(),
         "certificate": crate::tls::certificate_pem(),
         "hasTmdbToken": crate::config::tmdb_token(&cfg).is_some(),
@@ -237,9 +245,10 @@ async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
         }
         logger::set_level(level);
     }
-    const KEYS: [&str; 12] = [
+    const KEYS: [&str; 14] = [
         "metadataLanguage", "preferredAudioLanguage", "metadataRegion", "skipSegmentsEnabled", "optimizeMaxCacheGb",
         "prepareBeforePlaying", "moveOriginalsToTrash", "probeConcurrency", "bindAddress", "note", "prefetchMaxConcurrent", "prefetchMaxCacheMb",
+        "hardwareAcceleration", "transcodeProfile",
     ];
     for key in KEYS {
         if let Some(v) = body.get(key).filter(|v| !v.is_null() && v.as_str() != Some("")) {
@@ -250,10 +259,19 @@ async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
             patch.insert(key.into(), v);
         }
     }
+    if body.get("transcodeProfile").is_some_and(|p| !p.as_str().is_some_and(|p| crate::encoder::PROFILES.contains(&p)))
+        || body.get("hardwareAcceleration").is_some_and(|v| !v.is_boolean())
+    {
+        return api_error("Invalid request.", 422);
+    }
     if body.get("bindAddress").and_then(Value::as_str).is_some_and(|b| b != "127.0.0.1" && b != "0.0.0.0")
     {
         return api_error("Invalid request.", 422);
     }
+    if let Err(denied) = network_patch(body, &mut patch).await {
+        return denied;
+    }
+    let tls_changed = patch.contains_key("tlsCertPath");
     if let Some(token) = body.get("tmdbToken").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty() && !t.starts_with('{')) {
         patch.insert("tmdbToken".into(), json!(token));
     }
@@ -263,10 +281,130 @@ async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response {
             if body.get("skipSegmentsEnabled").and_then(Value::as_bool) == Some(true) {
                 tokio::spawn(crate::skip_segments::refresh_missing());
             }
+            if tls_changed && let Err(err) = crate::tls::apply().await {
+                return api_error(&format!("Saved, but the HTTPS listener kept its old certificate: {err:#}"), 500);
+            }
             ok(json!({ "settings": config::redacted(&cfg) }))
         }
         Err(_) => api_error("Invalid request.", 422),
     }
+}
+
+/// Remote-access settings: validated here so a bad value never reaches config.json.
+async fn network_patch(body: &serde_json::Map<String, Value>, patch: &mut serde_json::Map<String, Value>) -> Result<(), Response> {
+    if let Some(port) = body.get("httpsPort").filter(|v| !v.is_null()) {
+        let Some(port) = port.as_u64().filter(|p| *p <= u64::from(u16::MAX)) else {
+            return Err(api_error("The HTTPS port must be between 1 and 65535, or 0 for the default.", 422));
+        };
+        if port != 0 && port == u64::from(config::get().port) {
+            return Err(api_error("The HTTPS port must differ from the local port.", 422));
+        }
+        patch.insert("httpsPort".into(), json!(port));
+    }
+    if let Some(proxies) = body.get("trustedProxies").filter(|v| !v.is_null()) {
+        let list: Option<Vec<String>> = proxies.as_array().and_then(|items| {
+            items.iter().map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from)).collect()
+        });
+        let Some(list) = list else { return Err(api_error("Trusted proxies must be a list of addresses.", 422)) };
+        if let Some(bad) = list.iter().find(|p| config::Cidr::parse(p).is_none()) {
+            return Err(api_error(&format!("“{bad}” is not an IP address or CIDR range."), 422));
+        }
+        patch.insert("trustedProxies".into(), json!(list));
+    }
+    if let Some(url) = body.get("publicUrl").and_then(Value::as_str) {
+        let url = if url.trim().is_empty() {
+            String::new()
+        } else {
+            config::normalize_public_url(url)
+                .ok_or_else(|| api_error("Use an https:// address without a path, like https://flux.example.com.", 422))?
+        };
+        patch.insert("publicUrl".into(), json!(url));
+    }
+    let cert = body.get("tlsCertPath").and_then(Value::as_str).map(str::trim);
+    let key = body.get("tlsKeyPath").and_then(Value::as_str).map(str::trim);
+    match (cert, key) {
+        (None, None) => {}
+        (Some(""), Some("")) => {
+            patch.insert("tlsCertPath".into(), json!(""));
+            patch.insert("tlsKeyPath".into(), json!(""));
+        }
+        (Some(cert), Some(key)) if !cert.is_empty() && !key.is_empty() => {
+            if ![cert, key].iter().all(|p| p.starts_with('/') || p.starts_with("~/")) {
+                return Err(api_error("Use full paths for the certificate and key.", 422));
+            }
+            let (cert, key) = (expand(cert), expand(key));
+            if let Err(err) = crate::tls::read_supplied(&cert, &key).await {
+                return Err(api_error(&format!("{err:#}"), 422));
+            }
+            patch.insert("tlsCertPath".into(), json!(cert.to_string_lossy()));
+            patch.insert("tlsKeyPath".into(), json!(key.to_string_lossy()));
+        }
+        _ => return Err(api_error("Set both the certificate and key paths, or clear both.", 422)),
+    }
+    Ok(())
+}
+
+/// Fetch this server's status through its public address, the way a remote client would.
+async fn reachability(ctx: Ctx) -> Response {
+    if !ctx.is_admin() {
+        return admin_required();
+    }
+    let Some(url) = config::public_url() else { return api_error("Set a public address first.", 409) };
+    ok(check_public_url(&url).await)
+}
+
+async fn check_public_url(url: &str) -> Value {
+    static TRUSTED: Lazy<reqwest::Client> = Lazy::new(|| probe_client(false));
+    static ANY_CERT: Lazy<reqwest::Client> = Lazy::new(|| probe_client(true));
+    let target = format!("{url}/api/server/status");
+    let started = Instant::now();
+    let fail = |message: &str| json!({ "url": url, "reachable": false, "trusted": false, "message": message });
+    let identify = |body: Option<Value>| {
+        body.is_some_and(|b| b["serverId"].as_str() == Some(crate::identity::server_id().as_str()))
+    };
+    match TRUSTED.get(&target).send().await {
+        Ok(res) if res.status().is_success() => {
+            if identify(res.json().await.ok()) {
+                json!({ "url": url, "reachable": true, "trusted": true, "latencyMs": started.elapsed().as_millis() as u64 })
+            } else {
+                fail("That address answers, but it is not this Flux server.")
+            }
+        }
+        Ok(res) => fail(&format!("That address answered with HTTP {}. Check the reverse proxy.", res.status().as_u16())),
+        Err(err) => {
+            let detail = format!("{err:?}").to_lowercase();
+            if detail.contains("certificate") || detail.contains("unknownissuer") || detail.contains("notvalidforname") {
+                let same_server = match ANY_CERT.get(&target).send().await {
+                    Ok(res) => identify(res.json().await.ok()),
+                    Err(_) => false,
+                };
+                if same_server {
+                    return json!({
+                        "url": url, "reachable": true, "trusted": false,
+                        "message": "Reachable, but the certificate is not trusted for this address, so browsers will warn. Use a certificate from a public authority such as Let’s Encrypt.",
+                    });
+                }
+                return fail("The certificate is not valid for this address.");
+            }
+            if err.is_timeout() {
+                return fail("Timed out. Check port forwarding on the router and the firewall.");
+            }
+            if detail.contains("dns") {
+                return fail("This domain does not resolve. Check its DNS record.");
+            }
+            fail("Could not connect. Check port forwarding, the firewall and the reverse proxy. Some routers cannot reach their own public address from inside the network; test from mobile data if this persists.")
+        }
+    }
+}
+
+fn probe_client(accept_any_cert: bool) -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .danger_accept_invalid_certs(accept_any_cert)
+        .user_agent(format!("Flux/{APP_VERSION} reachability"))
+        .build()
+        .expect("http client")
 }
 
 fn home() -> PathBuf {

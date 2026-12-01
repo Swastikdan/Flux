@@ -22,6 +22,7 @@ export interface VideoSkinProps extends Omit<NonNullable<ComponentProps<typeof C
   showErrorDialog?: boolean;
   renderPoster?: NonNullable<ComponentProps<typeof Poster>>['renderImage'];
   renderThumbnail?: NonNullable<ComponentProps<typeof NeutralVideoControls>>['renderThumbnail'];
+  thumbnails?: NonNullable<ComponentProps<typeof NeutralVideoControls>>['thumbnails'];
   onSeekDragStart?: () => void;
   onSeekDragEnd?: () => void;
   serverAudioTracks?: NonNullable<ComponentProps<typeof NeutralVideoControls>>['serverAudioTracks'];
@@ -51,6 +52,7 @@ export function VideoSkin({
   showErrorDialog = true,
   renderPoster,
   renderThumbnail,
+  thumbnails,
   onSeekDragStart,
   onSeekDragEnd,
   serverAudioTracks,
@@ -88,6 +90,7 @@ export function VideoSkin({
         title={title}
         subtitle={subtitle}
         renderThumbnail={renderThumbnail}
+        thumbnails={thumbnails}
         onSeekDragStart={onSeekDragStart}
         onSeekDragEnd={onSeekDragEnd}
         serverAudioTracks={serverAudioTracks}

@@ -36,6 +36,9 @@ pub struct ServerState {
     pub password: String,
     pub auth_mode: u8,
     pub busy: bool,
+    /// The server answered the last connect or refresh; a saved session alone
+    /// does not mean it is running or reachable.
+    pub online: bool,
     pub home: Option<ServerHome>,
     pub cards: Vec<ServerCard>,
     pub episodes: HashMap<String, Vec<ServerCard>>,
@@ -82,6 +85,7 @@ impl ServerState {
             password: String::new(),
             auth_mode: 0,
             busy: false,
+            online: false,
             home: None,
             cards: Vec::new(),
             episodes: HashMap::new(),

@@ -927,6 +927,7 @@ impl PlayerView {
                         this.server.artwork = artwork;
                         this.server.episodes.clear();
                         this.server.status = format!("Connected to {}", session.address);
+                        this.server.online = true;
                         this.server.filter = server_ui::SOURCE_ALL;
                         this.apply_server_cards();
                     }
@@ -968,9 +969,12 @@ impl PlayerView {
                         this.server.artwork = artwork;
                         this.server.episodes.clear();
                         this.server.status = "Connected".into();
+                        this.server.online = true;
                         this.apply_server_cards();
                     }
                     Err(error) => {
+                        this.server.online = false;
+                        this.server.status = "Not reachable".into();
                         if error.unauthorized {
                             ServerSession::clear();
                             this.server.client = None;
@@ -1120,6 +1124,7 @@ impl PlayerView {
         self.server.episodes.clear();
         self.server_items.clear();
         self.server.filter = server_ui::SOURCE_LOCAL;
+        self.server.online = false;
         self.server.status = "Not connected".into();
         self.server.error = None;
         self.refresh_display_items();
@@ -1366,20 +1371,13 @@ impl PlayerView {
                         .build()
                         .on_click(cx.listener(|this, _, _, cx| this.server_disconnect(cx))),
                 );
-            let source = crate::ui::controls::segmented(
-                "server-source",
-                [("All", None), ("This Mac", None), ("Flux Server", None)],
-                self.server.filter as usize,
-                {
-                    let view = cx.entity().downgrade();
-                    move |index, _, cx| {
-                        view.update(cx, |this, cx| {
-                            this.server_set_filter(index as u8, cx);
-                        })
-                        .ok();
-                    }
-                },
-            );
+            let status = if self.server.online {
+                badge("Connected", Tone::Success)
+            } else if self.server.busy {
+                badge("Checking…", Tone::Neutral)
+            } else {
+                badge("Not reachable", Tone::Danger)
+            };
             return div()
                 .flex()
                 .flex_col()
@@ -1394,13 +1392,12 @@ impl PlayerView {
                                 .flex()
                                 .items_center()
                                 .gap(px(8.))
-                                .child(badge("Connected", Tone::Success))
-                                .child(badge(format!("{count} titles"), Tone::Neutral)),
+                                .child(status)
+                                .when(self.server.online, |el| el.child(badge(format!("{count} titles"), Tone::Neutral))),
                         ),
                         Self::setting_row("Server", body(address)),
                         Self::setting_row("Account", body(username)),
                         Self::setting_row("Controls", buttons.into_any_element()),
-                        Self::setting_row("Library source", source.into_any_element()),
                     ],
                 ))
                 .into_any_element();

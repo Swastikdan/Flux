@@ -100,6 +100,11 @@ fn principal(ctx: &Ctx) -> Result<Principal, Response> {
 
 // --- Info and device sign-in ------------------------------------------------------
 
+/// The published address when one is set, so link pages work away from home.
+fn public_origin(ctx: &Ctx) -> String {
+    crate::config::public_url().unwrap_or_else(|| ctx.origin())
+}
+
 async fn info(ctx: Ctx, ui: bool) -> Response {
     let mut body = json!({
         "protocol": PROTOCOL,
@@ -108,7 +113,7 @@ async fn info(ctx: Ctx, ui: bool) -> Response {
         "limits": { "maxChanges": MAX_CHANGES, "maxValueBytes": MAX_VALUE_BYTES, "maxKeyLength": MAX_KEY_LENGTH },
     });
     if ui {
-        body["linkUrl"] = json!(format!("{}/link", ctx.origin()));
+        body["linkUrl"] = json!(format!("{}/link", public_origin(&ctx)));
     }
     ok(body)
 }
@@ -155,7 +160,7 @@ async fn device_start(ctx: Ctx, body: Bytes, ui: bool) -> Response {
     }
     drop(conn);
     let Some(code) = code else { return api_error("Could not start sign-in. Try again.", 500) };
-    let verification_uri = format!("{}/link", ctx.origin());
+    let verification_uri = format!("{}/link", public_origin(&ctx));
     ok(json!({
         "deviceCode": device_code,
         "userCode": code,

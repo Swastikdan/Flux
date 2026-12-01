@@ -1,10 +1,10 @@
 //! Request context and response helpers shared by every route module.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::http::{Extensions, HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{Value, json};
@@ -28,7 +28,11 @@ pub struct Ctx {
     pub headers: HeaderMap,
     pub method: Method,
     pub uri: Uri,
+    /// TLS here, or `X-Forwarded-Proto: https` from a trusted proxy.
     pub https: bool,
+    /// The original client, unwrapped from X-Forwarded-For behind a trusted proxy.
+    client: Option<IpAddr>,
+    forwarded_host: Option<String>,
     resolved: Option<ResolvedUser>,
 }
 
@@ -41,12 +45,16 @@ impl<S: Send + Sync> FromRequestParts<S> for Ctx {
 
 impl Ctx {
     pub fn from_parts(parts: &Parts) -> Self {
+        let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
+        let forwarded = peer.and_then(|p| forwarded(p.ip(), &parts.headers, crate::config::is_trusted_proxy));
         Ctx {
-            peer: parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0),
+            peer,
             headers: parts.headers.clone(),
             method: parts.method.clone(),
             uri: parts.uri.clone(),
-            https: parts.extensions.get::<Https>().is_some(),
+            https: parts.extensions.get::<Https>().is_some() || forwarded.as_ref().is_some_and(|f| f.https),
+            client: forwarded.as_ref().map(|f| f.client).or(peer.map(|p| p.ip())),
+            forwarded_host: forwarded.and_then(|f| f.host),
             resolved: parts.extensions.get::<ResolvedUser>().cloned(),
         }
     }
@@ -56,11 +64,11 @@ impl Ctx {
     }
 
     fn host(&self) -> Option<&str> {
-        request_host(&self.headers, &self.uri)
+        self.forwarded_host.as_deref().or_else(|| request_host(&self.headers, &self.uri))
     }
 
     pub fn remote_ip(&self) -> Option<String> {
-        self.peer.map(|p| p.ip().to_string())
+        self.client.map(|ip| ip.to_canonical().to_string())
     }
 
     pub fn is_loopback(&self) -> bool {
@@ -84,7 +92,7 @@ impl Ctx {
         if !["localhost", "127.0.0.1", "[::1]", "::1"].contains(&hostname.as_str()) {
             return false;
         }
-        !["forwarded", "x-forwarded-for", "cf-connecting-ip", "x-real-ip", "x-forwarded-host"]
+        !["forwarded", "x-forwarded-for", "cf-connecting-ip", "x-real-ip", "x-forwarded-host", "x-forwarded-proto"]
             .iter()
             .any(|h| self.headers.get(*h).is_some())
     }
@@ -111,7 +119,52 @@ impl Ctx {
     }
 }
 
-pub fn request_host<'a>(headers: &'a HeaderMap, uri: &'a Uri) -> Option<&'a str> {
+/// What a trusted reverse proxy reports about the original request.
+#[derive(Debug, PartialEq)]
+struct Forwarded {
+    client: IpAddr,
+    https: bool,
+    host: Option<String>,
+}
+
+fn first_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    let value = headers.get(name)?.to_str().ok()?.split(',').next()?.trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
+/// X-Forwarded-* from a trusted peer. The client is the rightmost
+/// X-Forwarded-For entry that is not itself a trusted proxy, so a client
+/// cannot spoof its address by sending its own header.
+fn forwarded(peer: IpAddr, headers: &HeaderMap, trusted: impl Fn(IpAddr) -> bool) -> Option<Forwarded> {
+    let any = ["x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"].iter().any(|h| headers.contains_key(*h));
+    if !any || !trusted(peer) {
+        return None;
+    }
+    let chain: Vec<IpAddr> = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .filter_map(|ip| ip.trim().parse::<IpAddr>().ok())
+        .collect();
+    let client = chain.iter().rev().find(|ip| !trusted(**ip)).or(chain.first()).copied().unwrap_or(peer);
+    Some(Forwarded {
+        client,
+        https: first_value(headers, "x-forwarded-proto").is_some_and(|p| p.eq_ignore_ascii_case("https")),
+        host: first_value(headers, "x-forwarded-host"),
+    })
+}
+
+/// The Host the client used, after trusted-proxy unwrapping, for origin checks.
+pub fn client_host(headers: &HeaderMap, uri: &Uri, extensions: &Extensions) -> Option<String> {
+    extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .and_then(|c| forwarded(c.0.ip(), headers, crate::config::is_trusted_proxy))
+        .and_then(|f| f.host)
+        .or_else(|| request_host(headers, uri).map(String::from))
+}
+
+fn request_host<'a>(headers: &'a HeaderMap, uri: &'a Uri) -> Option<&'a str> {
     headers.get(axum::http::header::HOST).and_then(|host| host.to_str().ok())
         .or_else(|| uri.authority().map(|authority| authority.as_str()))
 }
@@ -142,4 +195,72 @@ pub fn require_local_owner(ctx: &Ctx) -> Result<(), Response> {
         return Err(admin_required());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Cidr;
+
+    fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (k, v) in pairs {
+            map.append(*k, v.parse().unwrap());
+        }
+        map
+    }
+
+    fn trusted(ranges: &'static [&'static str]) -> impl Fn(IpAddr) -> bool {
+        move |ip| ranges.iter().any(|r| Cidr::parse(r).unwrap().contains(ip))
+    }
+
+    #[test]
+    fn ignores_forwarded_headers_from_untrusted_peers() {
+        let h = headers(&[("x-forwarded-for", "203.0.113.9"), ("x-forwarded-proto", "https")]);
+        assert_eq!(forwarded("192.168.1.20".parse().unwrap(), &h, trusted(&["127.0.0.1"])), None);
+    }
+
+    #[test]
+    fn unwraps_client_scheme_and_host_from_a_trusted_proxy() {
+        let h = headers(&[
+            ("x-forwarded-for", "198.51.100.7, 203.0.113.9"),
+            ("x-forwarded-proto", "https"),
+            ("x-forwarded-host", "flux.example.com"),
+        ]);
+        let f = forwarded("127.0.0.1".parse().unwrap(), &h, trusted(&["127.0.0.1"])).unwrap();
+        // 198.51.100.7 was supplied by the client and is not believed.
+        assert_eq!(f.client, "203.0.113.9".parse::<IpAddr>().unwrap());
+        assert!(f.https);
+        assert_eq!(f.host.as_deref(), Some("flux.example.com"));
+    }
+
+    #[test]
+    fn skips_chained_trusted_proxies() {
+        let h = headers(&[("x-forwarded-for", "203.0.113.9, 10.0.0.5"), ("x-forwarded-proto", "http")]);
+        let f = forwarded("::ffff:127.0.0.1".parse().unwrap(), &h, trusted(&["127.0.0.1", "10.0.0.0/8"])).unwrap();
+        assert_eq!(f.client, "203.0.113.9".parse::<IpAddr>().unwrap());
+        assert!(!f.https);
+    }
+
+    #[test]
+    fn cidr_matching() {
+        let lan = Cidr::parse("192.168.0.0/16").unwrap();
+        assert!(lan.contains("192.168.4.2".parse().unwrap()));
+        assert!(!lan.contains("10.0.0.1".parse().unwrap()));
+        assert!(Cidr::parse("0.0.0.0/0").unwrap().contains("8.8.8.8".parse().unwrap()));
+        assert!(Cidr::parse("::1").unwrap().contains("::1".parse().unwrap()));
+        assert!(Cidr::parse("fd00::/8").unwrap().contains("fd12::1".parse().unwrap()));
+        assert_eq!(Cidr::parse("10.0.0.0/33"), None);
+        assert_eq!(Cidr::parse("proxy.local"), None);
+    }
+
+    #[test]
+    fn public_url_must_be_a_bare_https_origin() {
+        use crate::config::normalize_public_url as n;
+        assert_eq!(n(" https://Flux.Example.com/ ").as_deref(), Some("https://flux.example.com"));
+        assert_eq!(n("https://flux.example.com:8443").as_deref(), Some("https://flux.example.com:8443"));
+        assert_eq!(n("http://flux.example.com"), None);
+        assert_eq!(n("https://flux.example.com/media"), None);
+        assert_eq!(n("https://"), None);
+    }
 }

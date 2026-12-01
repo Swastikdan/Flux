@@ -95,13 +95,13 @@ export function TimeSlider({
       <TimeSliderPrimitive.Preview
         className={cn(
           'group/preview relative h-1 [--media-slider-preview-max-height:var(--media-slider-preview-max-width)]',
-          'media-2xl:[--media-slider-preview-max-width:min(--spacing(48),100cqi)]',
+          'media-2xl:[--media-slider-preview-max-width:min(--spacing(64),100cqi)]',
           'before:pointer-events-none before:absolute before:z-1 before:-translate-1/2 before:scale-50 before:opacity-0',
           'before:transition-[opacity,scale] before:duration-media-slow before:ease-out',
           'data-pointing:not-data-dragging:before:scale-100 data-pointing:not-data-dragging:before:opacity-100',
           'min-w-full',
-          '[--media-slider-preview-max-width:min(--spacing(28),100cqi)]',
-          'media-lg:[--media-slider-preview-max-width:min(--spacing(36),100cqi)]',
+          '[--media-slider-preview-max-width:min(--spacing(40),100cqi)]',
+          'media-lg:[--media-slider-preview-max-width:min(--spacing(52),100cqi)]',
           '[--media-preview-end-inset:calc(100cqi-100%)]',
           '[--media-preview-left:clamp(calc(var(--media-slider-preview-max-width)/2),var(--media-slider-pointer),calc(100%-var(--media-slider-preview-max-width)/2+var(--media-preview-end-inset)))]',
           'media-2xl:[--media-preview-left:var(--media-slider-pointer)]',

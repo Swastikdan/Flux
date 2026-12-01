@@ -1187,15 +1187,60 @@ impl PlayerView {
             .child(crate::ui::artwork::hover_veil(group, 14.))
     }
 
+    /// The Library's Flux Server tab when the server is saved but did not
+    /// answer: says so instead of looking like an empty library.
+    fn server_offline_state(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.server.busy {
+            return empty_state(Icon::Refresh, "Connecting to Flux Server…", "Its titles appear here once it answers.", None).into_any_element();
+        }
+        let actions = div()
+            .flex()
+            .gap(px(8.))
+            .child(crate::ui::button::Button::new("offline-retry", "Try again").icon(Icon::Refresh).primary().large().build().on_click(cx.listener(|this, _, _, cx| this.server_refresh_catalog(cx))))
+            .child(crate::ui::button::Button::new("offline-settings", "Server settings").icon(Icon::Server).large().build().on_click(cx.listener(|this, _, _, cx| {
+                this.screen = Screen::Settings;
+                this.settings_section = crate::settings_ui::SettingsSection::Server;
+                cx.notify();
+            })));
+        let address = self.server.address.trim_start_matches("https://").trim_start_matches("http://").to_string();
+        empty_state(
+            Icon::Server,
+            "Flux Server isn't connected",
+            &format!("Flux couldn't reach {address}. Check that the server is running and on this network."),
+            Some(actions.into_any_element()),
+        )
+        .into_any_element()
+    }
+
     pub fn render_library_page(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.libraries.is_empty() && self.server_items.is_empty() {
-            return self.empty_page(self.render_welcome_public(cx));
+        let has_server = self.server.client.is_some();
+        if !has_server {
+            if self.libraries.is_empty() && self.server_items.is_empty() {
+                return self.empty_page(self.render_welcome_public(cx));
+            }
+            if !self.has_visible_titles() {
+                return self.empty_page(self.no_titles_state(cx));
+            }
         }
-        if !self.has_visible_titles() {
-            return self.empty_page(self.no_titles_state(cx));
-        }
-        let movies: Vec<_> = self.visible_movies().iter().map(TitleView::from_movie).collect();
-        let shows: Vec<_> = self.visible_shows().iter().map(TitleView::from_show).collect();
+        // The source tabs narrow only this page; Home and the rest of the app
+        // always show every title.
+        let source = if has_server { self.server.filter } else { crate::server_ui::SOURCE_ALL };
+        let in_source = |remote: bool| match source {
+            crate::server_ui::SOURCE_LOCAL => !remote,
+            crate::server_ui::SOURCE_SERVER => remote,
+            _ => true,
+        };
+        let movies: Vec<_> = self.visible_movies().iter().filter(|m| in_source(m.source.server().is_some())).map(TitleView::from_movie).collect();
+        let shows: Vec<_> = self.visible_shows().iter().filter(|s| in_source(s.remote.is_some())).map(TitleView::from_show).collect();
+        let empty_source = (movies.is_empty() && shows.is_empty()).then(|| {
+            if source != crate::server_ui::SOURCE_LOCAL && !self.server.online {
+                self.server_offline_state(cx)
+            } else if source == crate::server_ui::SOURCE_SERVER {
+                empty_state(Icon::Server, "Nothing on this server yet", "Titles appear here once Flux Server finishes scanning its libraries.", None).into_any_element()
+            } else {
+                self.no_titles_state(cx)
+            }
+        });
         let (movie_count, show_count) = (movies.len(), shows.len());
         let mut all: Vec<_> = movies.into_iter().chain(shows).collect();
         let plays = self.library_play_counts();
@@ -1205,7 +1250,6 @@ impl PlayerView {
         top.sort_by_key(|(plays, t)| (std::cmp::Reverse(*plays), t.title.to_lowercase()));
         top.truncate(10);
         all = self.sort_and_filter(all);
-        let total = all.len();
         let sort_label = match self.sort {
             Sort::Title => "Title",
             Sort::Added => "Recently added",
@@ -1213,7 +1257,7 @@ impl PlayerView {
         };
         let unwatched = self.watch_filter == WatchFilter::Unwatched;
         let sort_open = self.open_select == Some("lib-sort");
-        let source_filter = self.server.client.is_some().then(|| {
+        let source_filter = has_server.then(|| {
             crate::ui::controls::segmented(
                 "lib-source",
                 [("All", None), ("This Mac", None), ("Flux Server", None)],
@@ -1226,9 +1270,12 @@ impl PlayerView {
                     }
                 },
             )
+            // Same height as the Unwatched and sort pills beside it.
+            .h(px(37.))
+            .items_center()
         });
         let resuming: Vec<AnyElement> = {
-            let mut r: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();
+            let mut r: Vec<&Item> = self.items.iter().filter(|i| !i.missing && in_source(i.source.server().is_some()) && i.progress.is_some_and(|p| p.resumable())).collect();
             r.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
             r.into_iter().take(12).map(|i| self.continue_card(i, cx).into_any_element()).collect()
         };
@@ -1309,29 +1356,19 @@ impl PlayerView {
             })
             .collect();
 
-        div()
-            .px(px(PAGE_X))
-            .pt(px(84.))
-            .pb(px(48.))
-            .flex()
-            .flex_col()
-            .gap(px(40.))
-            .child(
-                div()
+        let toolbar = div()
                     .flex()
                     .flex_wrap()
                     .items_center()
-                    .justify_end()
+                    .justify_between()
                     .gap(px(13.))
-
+                    .child(div().when_some(source_filter, |el, control| el.child(control)))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(11.))
-                            .when_some(source_filter, |el, control| el.child(control))
-                            .child(div().text_size(px(11.)).text_color(theme::muted()).child(format!("{total} titles")))
-                            .child(
+                            .when(empty_source.is_none(), |el| el.child(
                                 div()
                                     .id("lib-unwatched")
                                     .h(px(37.))
@@ -1379,9 +1416,20 @@ impl PlayerView {
                                             180., None,
                                         ))
                                     }),
-                            ),
-                    ),
-            )
+                            )),
+                    );
+        let page = div()
+            .px(px(PAGE_X))
+            .pt(px(84.))
+            .pb(px(48.))
+            .flex()
+            .flex_col()
+            .gap(px(40.))
+            .child(toolbar);
+        if let Some(state) = empty_source {
+            return page.child(div().pt(px(64.)).child(state)).into_any_element();
+        }
+        page
             .child(self.section("All titles", None, self.title_grid("library-all", all, cx)))
             .when(!genres.is_empty(), |el| {
                 el.child(
