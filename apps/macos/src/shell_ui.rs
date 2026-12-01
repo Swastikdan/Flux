@@ -47,10 +47,6 @@ fn white(a: f32) -> Hsla {
     with_alpha(theme::foreground(), a)
 }
 
-fn black(a: f32) -> Hsla {
-    with_alpha(theme::background(), a)
-}
-
 static NAV_OVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// True while the top bar floats transparent over hero artwork.

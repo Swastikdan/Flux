@@ -143,6 +143,11 @@ async fn screenshot(this: &WeakEntity<PlayerView>, cx: &mut Cx, dir: &PathBuf, n
     // Capture the window's screen rectangle: what a person would see,
     // including the libmpv surface beneath GPUI's layer.
     let frame = this.update(cx, |view, _| mpv::window_frame(view.gpui_view as *mut c_void)).ok().flatten();
+    capture(frame, dir, name, report);
+}
+
+/// Captures a top-left screen rectangle to `dir/name.png`.
+fn capture(frame: Option<[f64; 4]>, dir: &PathBuf, name: &str, report: &mut Report) {
     let path = dir.join(format!("{name}.png"));
     let Some([x, y, w, h]) = frame else {
         report.check(&format!("screenshot {name}"), false, "no window frame");
@@ -516,6 +521,45 @@ pub fn run(report_path: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
         let windowed = !this.update_in(cx, |_, window, _| window.is_fullscreen()).unwrap_or(true);
         report.check("Escape leaves fullscreen", windowed, format!("windowed {windowed}"));
 
+        // 6b. Picture in Picture: the same core keeps playing in a floating
+        // window, survives loading another file, and returns to the player
+        // by shortcut or when the floating window closes itself.
+        let pip = |this: &WeakEntity<PlayerView>, cx: &mut Cx| {
+            this.update(cx, |view, _| (view.player.pip_active(), view.video.is_some())).unwrap_or((false, true))
+        };
+        let sid = state(&this, cx).subtitle_id;
+        key(&this, cx, "p").await;
+        sleep(cx, 900).await;
+        let (active, embedded) = pip(&this, cx);
+        let p = state(&this, cx).position;
+        let playing = wait_until(&this, cx, 1_500, |s| s.position > p + 0.2).await;
+        report.check(
+            "P enters Picture in Picture",
+            active && !embedded && playing && state(&this, cx).subtitle_id == sid,
+            format!("floating {active}, embedded {embedded}, playing {playing}, subtitle {sid:?}"),
+        );
+        let frame = this.update(cx, |view, _| view.player.pip_frame()).ok().flatten();
+        capture(frame, &dir, "6b-pip-window", &mut report);
+        screenshot(&this, cx, &dir, "6c-pip-player", &mut report).await;
+        if let Some(media) = this.update(cx, |view, _| view.media.clone()).ok().flatten() {
+            this.update_in(cx, |view, window, cx| view.open_at(&media, Some(5.0), window, cx)).ok();
+            let reloaded = wait_until(&this, cx, 6_000, |s| s.loaded && s.position > 5.2).await;
+            let (active, _) = pip(&this, cx);
+            report.check("next file plays in Picture in Picture", reloaded && active, format!("playing {reloaded}, floating {active}"));
+        }
+        key(&this, cx, "p").await;
+        let (active, embedded) = pip(&this, cx);
+        let p = state(&this, cx).position;
+        let playing = wait_until(&this, cx, 1_500, |s| s.position > p + 0.2).await;
+        report.check("P returns the video", !active && embedded && playing, format!("floating {active}, embedded {embedded}, playing {playing}"));
+        screenshot(&this, cx, &dir, "6d-pip-returned", &mut report).await;
+        key(&this, cx, "p").await;
+        // What closing the floating window does, without its title bar.
+        this.update(cx, |view, _| view.player.exit_pip()).ok();
+        sleep(cx, 400).await;
+        let (active, embedded) = pip(&this, cx);
+        report.check("closing Picture in Picture returns the video", !active && embedded, format!("floating {active}, embedded {embedded}"));
+
         // 7. Auto-hide after inactivity while playing.
         this.update(cx, |view, cx| {
             view.pin_controls = false;
@@ -550,11 +594,6 @@ pub fn run_library(dir: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
         let (items, shows, libraries) = this.update(cx, |v, _| (v.items.len(), v.shows().len(), v.libraries.len())).unwrap_or_default();
         report.check("scan populates catalog", items > 0, format!("{libraries} libraries, {items} items, {shows} shows"));
         screenshot(&this, cx, &dir, "lib-1-home", &mut report).await;
-        for (name, y) in [("tmp-home-scroll-150", 150.), ("tmp-home-scroll-400", 400.)] {
-            this.update(cx, |v, cx| { v.shell_scroll.set_offset(gpui_kit::point(px(0.), px(-y))); cx.notify(); }).ok();
-            screenshot(&this, cx, &dir, name, &mut report).await;
-        }
-        this.update(cx, |v, cx| { v.shell_scroll.set_offset(gpui_kit::point(px(0.), px(0.))); cx.notify(); }).ok();
         for (name, screen) in [
             ("lib-2-library", crate::library_ui::Screen::Library),
             ("lib-3-shows", crate::library_ui::Screen::Shows),

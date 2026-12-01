@@ -86,7 +86,8 @@ pub struct PlayerView {
     focus: FocusHandle,
     pub gpui_view: usize,
     /// The libmpv surface, composited beneath the player chrome by GPUI.
-    video: Option<gpui_kit::NativeView>,
+    /// `None` while it shows in the Picture in Picture window.
+    pub(crate) video: Option<gpui_kit::NativeView>,
     /// Kit `Select` states for the Settings preference pickers.
     pub(crate) setting_selects: Vec<(&'static str, crate::settings_ui::ChoiceSelect)>,
     pub(crate) select_subscriptions: Vec<gpui_kit::Subscription>,
@@ -863,8 +864,39 @@ impl PlayerView {
         self.last_saved = Instant::now();
     }
 
+    /// Moves the video into a floating Picture in Picture window, or back.
+    /// The same libmpv core keeps playing throughout.
+    pub fn toggle_pip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.video.is_none() {
+            self.restore_video(window, cx);
+        } else if self.media.is_some() {
+            // Dropping the handle takes the view out of this window.
+            self.video = None;
+            if let Err(error) = self.player.enter_pip(self.gpui_view as *mut std::ffi::c_void) {
+                self.flash(Icon::Pip, error.to_string());
+                self.restore_video(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Shows the video in this window again after Picture in Picture.
+    fn restore_video(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.video.is_some() {
+            return;
+        }
+        let Some(view) = self.player.exit_pip() else { return };
+        // SAFETY: the player's live video view, out of every hierarchy now.
+        match unsafe { gpui_kit::NativeView::new(view, window, cx) } {
+            Ok(video) => self.video = Some(video),
+            Err(error) => self.state.error = Some(error.to_string()),
+        }
+        cx.notify();
+    }
+
     /// Back to the start screen, keeping the watch position.
     pub fn close_media(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.restore_video(window, cx);
         self.save_progress();
         let _ = self.player.command(&["stop"]);
         self.media = None;
@@ -963,6 +995,10 @@ impl PlayerView {
     pub fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let previous_revision = self.state.revision;
         let mut overlay_changed = false;
+        // The Picture in Picture window was closed or double-clicked.
+        if self.video.is_none() && self.libmpv.is_some() && !self.player.pip_active() {
+            self.restore_video(window, cx);
+        }
         if self.media.is_some() {
             let previous_skip = self.skip_action();
             let state = self.player.snapshot();
@@ -1394,6 +1430,7 @@ impl PlayerView {
             "down" => self.change_volume(-5.0),
             "m" => self.toggle_mute(),
             "f" => window.toggle_fullscreen(),
+            "p" => self.toggle_pip(window, cx),
             "c" => self.toggle_subtitles(),
             "a" => self.cycle(TrackKind::Audio),
             "s" => self.cycle(TrackKind::Subtitle),
@@ -2451,6 +2488,7 @@ impl PlayerView {
                         |this, _, _| this.toggle_subtitles(),
                     ))
                     .child(self.render_volume(cx))
+                    .child(self.icon_button("pip", Icon::Pip, 22., self.video.is_none(), cx, Self::toggle_pip))
                     .child(self.icon_button(
                         "fullscreen",
                         if fullscreen { Icon::FullscreenExit } else { Icon::Fullscreen },
@@ -2851,6 +2889,18 @@ impl Render for PlayerView {
             .when(!has_media, |el| el.child(self.render_shell(window, cx)))
             .when_some(self.video.clone().filter(|_| has_media), |el, video| {
                 el.child(div().absolute().inset_0().child(video))
+            })
+            .when(has_media && self.video.is_none(), |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .bg(black(1.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon(Icon::Pip, 56., white(0.35))),
+                )
             })
             .when(has_media, |el| {
                 el.child(
