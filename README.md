@@ -173,3 +173,9 @@ and publishes the packages from GitHub.
 * [Server API](docs/API.md) — pairing, playback manifest, subtitles, catalog, and admin endpoints
 * [Sync](docs/SYNC.md) — optional cross-device sync of progress and lists, protocol, and self-hosting
 * [Testing](docs/TESTING.md) — CI checks, focused suites, and coverage rules
+
+See [Contributing](CONTRIBUTING.md) for guidance on reporting issues and opening pull requests.
+
+## License
+
+Flux's own code is licensed under the [GNU General Public License, version 3 or any later version](LICENSE) (`GPL-3.0-or-later`). Third-party components carry their own terms. See the [mobile license notices](licenses/README.md) and the [desktop mpv notice](licenses/mpv-NOTICE.txt).
