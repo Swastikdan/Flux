@@ -37,8 +37,6 @@ impl PlayerView {
             .progress(progress.fraction() as f32)
             .build_div()
             .h(px(HERO_ACTION))
-            .border_1()
-            .border_color(theme::accent())
     }
 
     /// Round icon action over artwork; `active` fills it white.
