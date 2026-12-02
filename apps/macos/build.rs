@@ -1,12 +1,14 @@
 //! Compiles the Objective-C++ libmpv bridge against the vendored mpv headers.
 fn main() {
     let headers = "include";
-    println!("cargo:rerun-if-changed=native/flux_mpv.mm");
-    println!("cargo:rerun-if-changed=native/flux_artwork.mm");
+    println!("cargo:rerun-if-changed=native");
     println!("cargo:rerun-if-changed={headers}/mpv");
     cc::Build::new()
         .cpp(true)
+        .file("native/mpv_api.mm")
         .file("native/flux_mpv.mm")
+        .file("native/flux_mpv_preview.mm")
+        .file("native/flux_window.mm")
         .file("native/flux_artwork.mm")
         .include(headers)
         .flag("-std=c++17")

@@ -1,8 +1,15 @@
+// Flux Server for Mac: a menu bar app that runs the bundled `flux-server`
+// binary as a child process, or reuses one already listening on the port.
+//
+// `scripts/package-server-macos.ts` compiles this single file with `swiftc`
+// into `Flux Server.app` (an `LSUIElement` agent with no Dock icon).
+
 import AppKit
 import Darwin
 import Foundation
 import ServiceManagement
 
+/// Owns the status item, the server process and its health checks.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let menu = NSMenu()
@@ -11,8 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var port = Int(ProcessInfo.processInfo.environment["FLUX_SERVER_PORT"] ?? "") ?? 8765
     private var running = false
     private var starting = false
+    /// A server was already listening, so this app neither started nor stops it.
     private var usingExisting = false
     private var healthTimer: Timer?
+    /// When a starting server is given up on.
     private var healthDeadline = Date.distantPast
     private var lastError: String?
 
@@ -20,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         URL(string: "http://127.0.0.1:\(port)")!
     }
 
+    /// `FLUX_DATA_DIR`, else `~/Library/Application Support/Flux`.
     private var dataDir: URL {
         envURL(
             "FLUX_DATA_DIR",
@@ -30,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+    /// `FLUX_LOG_DIR`, else `~/Library/Logs/Flux`.
     private var logDir: URL {
         envURL(
             "FLUX_LOG_DIR",
@@ -45,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return fallback
     }
 
+    /// The folder holding `flux-server` and `ffmpeg`: `FLUX_SERVER_RESOURCES`,
+    /// the app bundle, then `dist/server` for development.
     private var serverResources: URL? {
         if let value = ProcessInfo.processInfo.environment["FLUX_SERVER_RESOURCES"], !value.isEmpty {
             return URL(fileURLWithPath: value)
@@ -63,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return nil
     }
 
+    /// Appends a line to `server-app.log` in the log directory.
     private func debugLog(_ message: String) {
         let directory = logDir
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -105,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         stopServer()
     }
 
+    /// Reuses a Flux Server already on the port, else starts the bundled one.
     private func checkExistingServer() {
         probe(port: port) { [weak self] ready in
             guard let self else { return }
@@ -120,6 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Launches the bundled server on the first free port pair at or above
+    /// `port` (the server also uses `port + 1`), then waits for health.
     private func startServer() {
         guard !running, !starting, serverProcess == nil else { return }
         guard let serverDir = serverResources else {
@@ -193,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startHealthTimer()
     }
 
+    /// Stops a server this app started: closes its stdin, then terminates it.
     private func stopServer() {
         healthTimer?.invalidate()
         healthTimer = nil
@@ -213,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
+    /// Polls the server twice a second until it answers or `healthDeadline` passes.
     private func startHealthTimer() {
         healthTimer?.invalidate()
         var probing = false
@@ -245,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Whether a Flux Server answers `/api/server/status` on `port`.
     private func probe(port: Int, completion: @escaping (Bool) -> Void) {
         guard let url = URL(string: "http://127.0.0.1:\(port)/api/server/status") else {
             completion(false)
@@ -266,6 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.resume()
     }
 
+    /// Whether `port` can be bound on the loopback interface.
     private func portAvailable(_ port: Int) -> Bool {
         let descriptor = socket(AF_INET, SOCK_STREAM, 0)
         guard descriptor >= 0 else { return false }
@@ -309,6 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    /// Redraws the status menu and tooltip from the current state.
     private func rebuildMenu() {
         statusItem?.button?.toolTip = statusTitle
         menu.removeAllItems()
@@ -318,20 +340,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(status)
         menu.addItem(.separator())
 
-        let open = NSMenuItem(title: "Open Library", action: #selector(openLibrary), keyEquivalent: "o")
-        open.target = self
-        open.isEnabled = running
-        menu.addItem(open)
-
-        let setup = NSMenuItem(title: "Open Server Setup", action: #selector(openSetup), keyEquivalent: "")
-        setup.target = self
-        setup.isEnabled = running
-        menu.addItem(setup)
-
-        let copy = NSMenuItem(title: "Copy Server Address", action: #selector(copyAddress), keyEquivalent: "")
-        copy.target = self
-        copy.isEnabled = running
-        menu.addItem(copy)
+        for (title, action, key) in [
+            ("Open Library", #selector(openLibrary), "o"),
+            ("Open Server Setup", #selector(openSetup), ""),
+            ("Copy Server Address", #selector(copyAddress), ""),
+        ] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = self
+            item.isEnabled = running
+            menu.addItem(item)
+        }
         menu.addItem(.separator())
 
         if !usingExisting {

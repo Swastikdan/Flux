@@ -2,6 +2,7 @@
 //! The field names and defaults match the Bun server so the file is shared.
 
 use std::fs;
+use std::net::IpAddr;
 use std::path::PathBuf;
 
 use parking_lot::RwLock;
@@ -23,6 +24,8 @@ fn d_playback_cache() -> u32 { DEFAULT_PLAYBACK_CACHE_GB }
 fn d_probe() -> u32 { 4 }
 fn d_prefetch() -> u32 { 3 }
 fn d_prefetch_mb() -> u32 { 100 }
+fn d_profile() -> String { "balanced".into() }
+fn d_proxies() -> Vec<String> { vec!["127.0.0.1".into(), "::1".into()] }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +48,12 @@ pub struct Config {
     pub skip_segments_enabled: bool,
     #[serde(default)]
     pub prepare_before_playing: bool,
+    /// Encode on the GPU (VideoToolbox, NVENC or Quick Sync) when one is available.
+    #[serde(default = "d_true")]
+    pub hardware_acceleration: bool,
+    /// `efficiency`, `balanced` or `performance`: how much CPU/GPU encodes may spend.
+    #[serde(default = "d_profile")]
+    pub transcode_profile: String,
     #[serde(default = "d_playback_cache")]
     pub optimize_max_cache_gb: u32,
     #[serde(default = "d_true")]
@@ -59,6 +68,20 @@ pub struct Config {
     pub prefetch_max_concurrent: u32,
     #[serde(default = "d_prefetch_mb")]
     pub prefetch_max_cache_mb: u32,
+    /// LAN HTTPS port; 0 means `port + 1`. `FLUX_LAN_PORT` overrides it.
+    #[serde(default)]
+    pub https_port: u16,
+    /// Reverse proxies (IPs or CIDRs) whose X-Forwarded-* headers are believed.
+    #[serde(default = "d_proxies")]
+    pub trusted_proxies: Vec<String>,
+    /// The HTTPS origin remote clients use, e.g. `https://flux.example.com`.
+    #[serde(default)]
+    pub public_url: String,
+    /// Certificate and key for the HTTPS listener. `FLUX_TLS_CERT`/`FLUX_TLS_KEY` override them.
+    #[serde(default)]
+    pub tls_cert_path: String,
+    #[serde(default)]
+    pub tls_key_path: String,
 }
 
 impl Default for Config {
@@ -68,6 +91,61 @@ impl Default for Config {
 }
 
 static CONFIG: RwLock<Option<Config>> = RwLock::new(None);
+/// Parsed once per save: consulted on every request.
+static PROXIES: RwLock<Vec<Cidr>> = RwLock::new(Vec::new());
+
+fn store(cfg: &Config) {
+    *PROXIES.write() = cfg.trusted_proxies.iter().filter_map(|p| Cidr::parse(p)).collect();
+    *CONFIG.write() = Some(cfg.clone());
+}
+
+/// An IP address or CIDR range from `trustedProxies`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cidr {
+    ip: IpAddr,
+    prefix: u8,
+}
+
+impl Cidr {
+    pub fn parse(raw: &str) -> Option<Self> {
+        let raw = raw.trim();
+        let (ip, prefix) = match raw.split_once('/') {
+            Some((ip, prefix)) => (ip, Some(prefix.parse::<u8>().ok()?)),
+            None => (raw, None),
+        };
+        let ip = ip.parse::<IpAddr>().ok()?.to_canonical();
+        let max = if ip.is_ipv4() { 32 } else { 128 };
+        let prefix = prefix.unwrap_or(max);
+        (prefix <= max).then_some(Cidr { ip, prefix })
+    }
+
+    pub fn contains(&self, ip: IpAddr) -> bool {
+        let bits = |ip: IpAddr| match ip {
+            IpAddr::V4(v4) => (u128::from(u32::from(v4)), 32u32),
+            IpAddr::V6(v6) => (u128::from(v6), 128u32),
+        };
+        let ((a, width), (b, other)) = (bits(self.ip), bits(ip.to_canonical()));
+        if width != other {
+            return false;
+        }
+        let shift = width - u32::from(self.prefix);
+        shift >= width || (a >> shift) == (b >> shift)
+    }
+}
+
+pub fn is_trusted_proxy(ip: IpAddr) -> bool {
+    PROXIES.read().iter().any(|cidr| cidr.contains(ip))
+}
+
+/// `https://host[:port]` with no path, or `None` for anything else.
+pub fn normalize_public_url(raw: &str) -> Option<String> {
+    let url = raw.trim().trim_end_matches('/');
+    let host = url.strip_prefix("https://")?;
+    let valid = !host.is_empty()
+        && !host.contains(['/', '?', '#', '@', ' '])
+        && host.parse::<axum::http::uri::Authority>().is_ok();
+    valid.then(|| format!("https://{}", host.to_ascii_lowercase()))
+}
 
 fn file() -> PathBuf {
     paths::data_dir().join("config.json")
@@ -107,7 +185,7 @@ pub fn init() -> anyhow::Result<Config> {
     if needs_token {
         cfg.tmdb_token = env_token().unwrap_or_default();
     }
-    *CONFIG.write() = Some(cfg.clone());
+    store(&cfg);
     if needs_token {
         write(&cfg)?;
     }
@@ -142,7 +220,7 @@ pub fn save(patch: &Value) -> anyhow::Result<Config> {
         cfg.optimize_max_cache_gb = DEFAULT_PLAYBACK_CACHE_GB;
     }
     write(&cfg)?;
-    *CONFIG.write() = Some(cfg.clone());
+    store(&cfg);
     Ok(cfg)
 }
 
@@ -173,4 +251,9 @@ pub fn redacted(cfg: &Config) -> Value {
 
 pub fn try_redacted() -> Option<Value> {
     CONFIG.try_read()?.as_ref().map(redacted)
+}
+
+/// The configured public origin, read without cloning the whole config.
+pub fn public_url() -> Option<String> {
+    CONFIG.read().as_ref().map(|c| c.public_url.clone()).filter(|u| !u.is_empty())
 }

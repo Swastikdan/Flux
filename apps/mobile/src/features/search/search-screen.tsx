@@ -1,11 +1,8 @@
 import React, { useState } from "react";
-import { useIsFocused, useRouter } from "expo-router";
+import { useIsFocused } from "expo-router";
 import {
   FlatList,
-  Pressable,
-  ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useAppLayout } from "@/shared/hooks/use-app-layout";
@@ -16,23 +13,13 @@ import type { ItemCard } from "@/core/library/catalog-api";
 import { useResource } from "@/core/resources/use-resource";
 import { useOnline } from "@/shared/hooks/use-online";
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
-import { useColors } from "@/shared/theme";
-import { cn } from "@/shared/lib/cn";
 import {
   AlertCircle,
-  Check,
-  Globe,
   Search as SearchIcon,
   WifiOff,
-  X,
 } from "@/shared/ui/icons";
-import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/media-card";
 import { Notice } from "@/shared/ui/notice";
-import { PosterImage } from "@/shared/ui/poster-image";
-import { Tappable } from "@/shared/ui/tappable";
-import { LONG_PRESS_MS } from "@/shared/lib/press";
-import { rememberTitlePreview } from "@/core/library/title-prefetch";
 import { PageHeader } from "@/shared/ui/page-header";
 import { PageState } from "@/shared/ui/page-state";
 import { Reveal } from "@/shared/ui/reveal";
@@ -43,7 +30,6 @@ import {
   PendingCanvas,
 } from "@/shared/ui/skeleton";
 import { useLoadingPhase } from "@/shared/hooks/use-deferred-loading";
-import { CatalogRow } from "@/features/catalog/components/catalog-row";
 import { useTitleActions } from "@/features/catalog/hooks/use-title-actions";
 import { OpenTitle } from "@/features/catalog/types";
 import { useRemoteHome } from "@/features/remote/lib/use-remote-home";
@@ -62,102 +48,10 @@ import {
 import { toItemCard } from "@/features/remote/lib/view";
 import type { RemoteTitle } from "@/features/remote/lib/tmdb";
 
-type ResultRow =
-  | { kind: "header"; key: string; title: string }
-  | { kind: "result"; key: string; item: ItemCard }
-  | { kind: "pending"; key: string };
-
-/** One search hit: artwork beside its title, facts and overview. */
-function SearchResult({
-  item,
-  api,
-  online,
-  onPress,
-  onLongPress,
-}: {
-  item: ItemCard;
-  api: ReturnType<typeof useClient>["api"];
-  online: boolean;
-  onPress: () => void;
-  onLongPress: () => void;
-}) {
-  const colors = useColors();
-  const { preferences } = useClient();
-  const episode = item.kind === "episode";
-  const art = episode ? item.still ?? item.backdrop ?? item.poster : item.poster ?? item.backdrop;
-  const meta = episode
-    ? [item.parentTitle, item.seasonNumber != null && item.episodeNumber != null
-        ? `S${item.seasonNumber} E${item.episodeNumber}` : null]
-    : [item.certification, item.year ? String(item.year) : null, item.runtime ? `${item.runtime}min` : null];
-  const facts = meta.filter(Boolean).join(" • ");
-  return (
-    <Tappable
-      feedback="scale"
-      accessibilityRole="button"
-      accessibilityLabel={[item.name, facts].filter(Boolean).join(", ")}
-      onPress={() => {
-        rememberTitlePreview(item);
-        onPress();
-      }}
-      onLongPress={onLongPress}
-      delayLongPress={LONG_PRESS_MS}
-      className="flex-row gap-4 px-5 py-2"
-    >
-      <View
-        className="overflow-hidden rounded-lg bg-surface-secondary"
-        style={episode ? { width: 136, aspectRatio: 16 / 9 } : { width: 96, aspectRatio: 2 / 3 }}
-      >
-        <PosterImage source={art ? api.image(art) : undefined} />
-        {online && preferences.mode === "hybrid" && (
-          <View accessibilityLabel="Online title" className="absolute left-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-black/60">
-            <Globe size={13} color="#fff" strokeWidth={2.1} />
-          </View>
-        )}
-        {item.watch?.played && (
-          <View className="absolute right-1.5 top-1.5 h-6 w-6 items-center justify-center rounded-full bg-accent">
-            <Check size={14} color={colors.onBrand} strokeWidth={2.8} />
-          </View>
-        )}
-      </View>
-      <View className="flex-1 gap-1 pt-1">
-        <Text numberOfLines={2} className="font-archivo-bold text-[15px] leading-5 text-foreground">
-          {item.name}
-        </Text>
-        {!!facts && (
-          <Text numberOfLines={1} className="font-archivo-medium text-[12px] text-foreground/80">
-            {facts}
-          </Text>
-        )}
-        {!!item.overview && (
-          <Text numberOfLines={3} className="font-archivo-regular text-[12px] leading-[17px] text-muted">
-            {item.overview}
-          </Text>
-        )}
-      </View>
-    </Tappable>
-  );
-}
-
-function buildResultRows(
-  titles: ItemCard[],
-  episodes: ItemCard[],
-  pending: boolean,
-): ResultRow[] {
-  const rows: ResultRow[] = [];
-  const append = (title: string, items: ItemCard[]) => {
-    if (!items.length) return;
-    rows.push({ kind: "header", key: `header-${title}`, title });
-    for (const item of items) {
-      rows.push({ kind: "result", key: `result-${title}-${item.publicId}`, item });
-    }
-  };
-  append("Movies & Shows", titles);
-  // Online results merge into the title section, so their skeleton belongs
-  // there too — above episodes, exactly where the cards will appear.
-  if (pending) rows.push({ kind: "pending", key: "pending" });
-  append("Episodes", episodes);
-  return rows;
-}
+import { SearchField } from "./components/search-field";
+import { SearchLanding } from "./components/search-landing";
+import { SearchResult } from "./components/search-result";
+import { buildResultRows, type ResultRow } from "./lib/result-rows";
 
 export function SearchScreen({
   open,
@@ -166,16 +60,13 @@ export function SearchScreen({
   open: OpenTitle;
   play: (fileId: number) => void;
 }) {
-  const colors = useColors();
   const connected = useOnline();
   const { api, preferences } = useClient();
   const titleIntent = useTitleIntent();
-  const { navigate } = useRouter();
   const titleActions = useTitleActions();
   const { width } = useAppLayout();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [inputFocus, setInputFocus] = useState(false);
   const onlineMode = hasOnlineCatalog(preferences.mode, preferences.source);
   const remoteNavigation = useRemoteNavigation();
   const remoteActions = useRemoteTitleActions();
@@ -396,76 +287,22 @@ export function SearchScreen({
       );
     } else {
       content = (
-        <ScrollView
-          className="flex-1"
-          contentContainerStyle={{ paddingBottom: 32, gap: 22 }}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={false}
-        >
-          {continueRow && (
-            <CatalogRow
-              title="Continue Watching"
-              items={continueRow.items}
-              open={open}
-              onPlay={handlePlay}
-              isContinueWatching
-              onChanged={homeData.retry}
-            />
-          )}
-
-          {localTitles.length > 0 && (
-            <View className="gap-3">
-              <Text className="px-5 font-archivo-bold text-[18px] tracking-[-0.3px] text-foreground">
-                Your library
-              </Text>
-              <View className="flex-row flex-wrap gap-3 px-5">
-                {localTitles.slice(0, 20).map(renderLandingCard)}
-              </View>
-              {localTitles.length > 20 && (
-                <Button
-                  compact
-                  label="Browse all in Libraries"
-                  onPress={() => navigate("/libraries")}
-                  className="mx-5 self-start"
-                />
-              )}
-            </View>
-          )}
-
-          {onlineTrending.length > 0 && (
-            <View className="gap-3">
-              <Text className="px-5 font-archivo-bold text-[18px] tracking-[-0.3px] text-foreground">
-                {onlineTrendingRow?.title ?? "Trending today"}
-              </Text>
-              <View className="flex-row flex-wrap gap-3 px-5">
-                {onlineTrending.map(renderLandingCard)}
-              </View>
-            </View>
-          )}
-
-          {!!localHomeError && hasHomeContent && (
-            <View className="px-5">
-              <Notice message={localHomeError} retry={homeData.retry} />
-            </View>
-          )}
-          {!!onlineHomeError && hasHomeContent && (
-            <View className="px-5">
-              <Notice
-                message={onlineHomeError}
-                retry={onlineHome.data.retry}
-              />
-            </View>
-          )}
-          {onlineMode &&
-            !onlineTrending.length &&
-            !homeLoading &&
-            !onlineHomeError && (
-              <Text className="px-5 font-archivo-regular text-[14px] text-muted">
-                Nothing is trending right now. Try again in a moment.
-              </Text>
-            )}
-        </ScrollView>
+        <SearchLanding
+          continueRow={continueRow}
+          localTitles={localTitles}
+          onlineTrending={onlineTrending}
+          onlineTrendingTitle={onlineTrendingRow?.title}
+          renderLandingCard={renderLandingCard}
+          open={open}
+          handlePlay={handlePlay}
+          homeRetry={homeData.retry}
+          onlineHomeRetry={onlineHome.data.retry}
+          localHomeError={localHomeError}
+          onlineHomeError={onlineHomeError}
+          hasHomeContent={hasHomeContent}
+          onlineMode={onlineMode}
+          homeLoading={homeLoading}
+        />
       );
     }
   } else if (hasResults) {
@@ -585,49 +422,15 @@ export function SearchScreen({
     <View className="flex-1 gap-3.5">
       <PageHeader title="Search" />
 
-      {/* Compact search field with an explicit search affordance */}
-      <View
-        className={cn(
-          "mx-5 min-h-[52px] flex-row items-center gap-3 rounded-full border border-transparent bg-surface-secondary px-4",
-          inputFocus && "border-foreground/30",
-        )}
-      >
-        <SearchIcon
-          size={18}
-          color={inputFocus ? colors.ink : colors.muted}
-          strokeWidth={2.1}
-        />
-        <TextInput
-          testID="search-input"
-          className="flex-1 font-archivo-regular text-[15px] text-foreground py-2.5"
-          value={query}
-          onChangeText={setQuery}
-          placeholder={
-            onlineMode
-              ? "Your library or the online catalog"
-              : "Movies, shows and episodes"
-          }
-          placeholderTextColor={colors.muted}
-          returnKeyType="search"
-          autoCorrect={false}
-          onFocus={() => setInputFocus(true)}
-          onBlur={() => setInputFocus(false)}
-        />
-        {!!query && (
-          <Pressable
-            onPress={() => setQuery("")}
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-            hitSlop={10}
-            className={cn(
-              "w-6 h-6 rounded-full items-center justify-center bg-foreground/8",
-              "active:opacity-70",
-            )}
-          >
-            <X size={15} color={colors.muted} strokeWidth={2.4} />
-          </Pressable>
-        )}
-      </View>
+      <SearchField
+        query={query}
+        setQuery={setQuery}
+        placeholder={
+          onlineMode
+            ? "Your library or the online catalog"
+            : "Movies, shows and episodes"
+        }
+      />
 
       <Reveal phase={phase}>{content}</Reveal>
     </View>

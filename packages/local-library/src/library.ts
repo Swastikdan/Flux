@@ -1,4 +1,4 @@
-import type { ItemCard, SubtitleTrack, TitleDetail, Watch, SkipSegments } from "@flux/api-client/types";
+import type { ItemCard, TitleDetail, Watch, SkipSegments } from "@flux/api-client/types";
 import {
   MEDIA_RULES_VERSION,
   isVideoFile,
@@ -9,85 +9,32 @@ import {
   type ParsedMediaName,
 } from "@flux/media-core";
 
+import { buildCatalogSnapshot, catalogDetail, type CatalogSnapshot } from "./catalog-view";
+import {
+  defaultMetadataSettings,
+  type LocalFile,
+  type LocalIO,
+  type LocalRecord,
+  type LocalRoot,
+  type LocalState,
+  type MetadataSettings,
+  type UserStateChange,
+} from "./library-state";
+
 /** The shared @flux/media-core parser now owns filename identification. */
 export { parseMediaName as parseLocalName };
 export type { LibraryKind, ParsedMediaName };
 
-export interface LocalFile {
-  uri: string;
-  name: string;
-  relativePath: string;
-  directoryUri?: string;
-  size: number;
-  modified: number;
-}
-export interface LocalRoot { uri: string; name: string; kind: LibraryKind; singleFile?: boolean; unavailable?: boolean }
-export interface LocalRecord {
-  id: number;
-  root: string;
-  file: LocalFile;
-  card: ItemCard;
-  metadataAt: number;
-  skips?: SkipSegments;
-  skipsAt?: number;
-  tmdbId?: number;
-  discoveryVersion?: number;
-  collection?: { id: number; name: string } | null;
-  cast: TitleDetail["cast"];
-  metadataVersion?: number;
-  /** Filename-parser rules version this record was identified with. */
-  parserVersion?: number;
-  metadataError?: string;
-  logo?: string | null;
-  tagline?: string | null;
-  certification?: string | null;
-  trailer?: TitleDetail["trailer"];
-  seasons?: NonNullable<TitleDetail["seasons"]>;
-  seriesMetadata?: Partial<ItemCard>;
-  manualIdentity?: boolean;
-  identityRevision?: number;
-  externalSubtitles?: SubtitleTrack[];
-  isAnime?: boolean;
-  watchlist?: boolean;
-  /** When the watch state last changed (ms epoch), so sync can tell newer from older. */
-  watchAt?: number;
-  /** When the watchlist flag last changed (ms epoch). */
-  watchlistAt?: number;
-}
-/** A user edit that optional sync mirrors to other devices. */
-export interface UserStateChange {
-  type: "watch" | "watchlist";
-  records: LocalRecord[];
-}
-export interface MetadataSettings {
-  language: string; region: string; posterSize: string; markersEnabled: boolean;
-}
-export const defaultMetadataSettings: MetadataSettings = { language: "en-US", region: "US", posterSize: "w780", markersEnabled: true };
-export interface LocalState {
-  version: 1;
-  nextId: number;
-  roots: LocalRoot[];
-  records: LocalRecord[];
-  missingFiles?: LocalRecord[];
-  series: Record<string, number>;
-  excluded?: string[];
-  metadataSettings?: MetadataSettings;
-}
-export interface LocalIO {
-  load(): Promise<LocalState | null>;
-  save(state: LocalState): Promise<void>;
-  /**
-   * Optional faster save: the header (state without `records`) and each record
-   * already serialized, so the library is stringified once per save instead of
-   * deep-cloned and stringified again by the store.
-   */
-  saveSerialized?(header: string, records: Map<number, string>): Promise<void>;
-  /** Reject on any incomplete walk. A missing permission must never erase a library. */
-  walk(root: LocalRoot): Promise<LocalFile[]>;
-  metadata(record: LocalRecord): Promise<Partial<LocalRecord> | null>;
-  markers?(record: LocalRecord): Promise<SkipSegments | null>;
-  deleteFile?(uri: string): Promise<void>;
-}
+export {
+  defaultMetadataSettings,
+  type LocalFile,
+  type LocalIO,
+  type LocalRecord,
+  type LocalRoot,
+  type LocalState,
+  type MetadataSettings,
+  type UserStateChange,
+} from "./library-state";
 
 /** SAF can expose the same document through a picked file or a picked tree. */
 export function localFileKey(uri: string) {
@@ -126,12 +73,7 @@ export class LocalLibrary {
    * so one snapshot is shared until a mutation invalidates it.
    */
   private revision = 0;
-  private snapshot: {
-    cards?: ItemCard[];
-    byId?: Map<number, LocalRecord>;
-    children?: Map<number, LocalRecord[]>;
-    series?: Map<number, ItemCard>;
-  } = {};
+  private snapshot: CatalogSnapshot | null = null;
   constructor(private io: LocalIO) {}
   async restore() {
     const saved = await this.io.load();
@@ -140,7 +82,7 @@ export class LocalLibrary {
         throw new Error("The local library database could not be read.");
       this.state = saved;
       this.revision += 1;
-      this.snapshot = {};
+      this.snapshot = null;
       let migrated = false;
       for (const record of [...this.state.records, ...(this.state.missingFiles ?? [])]) {
         if (this.migrateRecord(record)) migrated = true;
@@ -217,7 +159,7 @@ export class LocalLibrary {
   get version() { return this.revision; }
   private invalidate() {
     this.revision += 1;
-    this.snapshot = {};
+    this.snapshot = null;
   }
   private changed() {
     this.invalidate();
@@ -629,71 +571,7 @@ export class LocalLibrary {
     } finally { this.scanning = false; this.scanProgress.phase = "Finished"; this.scanProgress.current = ""; this.changed(); }
   }
   private indices() {
-    let cards = this.snapshot.cards;
-    if (cards) {
-      return {
-        cards,
-        byId: this.snapshot.byId!,
-        children: this.snapshot.children!,
-        series: this.snapshot.series!,
-      };
-    }
-    const movies: ItemCard[] = [];
-    const byId = new Map<number, LocalRecord>();
-    const children = new Map<number, LocalRecord[]>();
-    for (const record of this.state.records) {
-      byId.set(record.id, record);
-      if (record.card.kind === "movie") {
-        movies.push({
-          ...record.card,
-          tmdbId: record.tmdbId ?? record.card.tmdbId ?? null,
-          logo: record.logo || record.card.logo || null,
-          isAnime: record.isAnime || record.card.isAnime,
-          watchlist: Boolean(record.watchlist),
-          certification:
-            record.certification ?? record.card.certification ?? null,
-        });
-      } else if (record.card.parentId != null) {
-        const group = children.get(record.card.parentId);
-        if (group) group.push(record);
-        else children.set(record.card.parentId, [record]);
-      }
-    }
-    const series: ItemCard[] = [];
-    const seriesById = new Map<number, ItemCard>();
-    for (const [id, records] of children) {
-      const first = records[0]!;
-      const card: ItemCard = {
-        ...first.card,
-        ...first.seriesMetadata,
-        id,
-        publicId: `local-${id}`,
-        kind: "series",
-        name: first.seriesMetadata?.name || first.card.parentTitle!,
-        fileId: null,
-        parentId: null,
-        parentPublicId: null,
-        parentTitle: null,
-        seasonNumber: null,
-        episodeNumber: null,
-        tmdbId: records.find((record) => record.tmdbId != null)?.tmdbId ?? first.card.tmdbId ?? null,
-        logo: first.logo || first.card.logo || null,
-        isAnime: records.some((record) => record.isAnime || record.card.isAnime),
-        watchlist: records.some((record) => Boolean(record.watchlist)),
-        certification:
-          records.find((record) => record.certification)?.certification ??
-          first.seriesMetadata?.certification ??
-          null,
-        watch: records.every((record) => record.card.watch?.played)
-          ? { position: 0, duration: null, played: true, percent: 100 }
-          : null,
-      };
-      series.push(card);
-      seriesById.set(id, card);
-    }
-    cards = [...movies, ...series];
-    this.snapshot = { cards, byId, children, series: seriesById };
-    return { cards, byId, children, series: seriesById };
+    return this.snapshot ??= buildCatalogSnapshot(this.state.records);
   }
 
   cards(): ItemCard[] {
@@ -712,43 +590,7 @@ export class LocalLibrary {
     return children.get(id) ?? [];
   }
   detail(id: number): TitleDetail {
-    const { byId, children, series } = this.indices();
-    const record = byId.get(id) ?? children.get(id)?.[0];
-    if (!record) throw new Error("This title is no longer in your library.");
-    const isSeries = record.card.parentId === id;
-    const episodeRecords = isSeries ? children.get(id) ?? [] : null;
-    const episodes = episodeRecords
-      ?.map((episode) => episode.card)
-      .sort((a, b) => (a.seasonNumber! - b.seasonNumber!) || (a.episodeNumber! - b.episodeNumber!)) ?? null;
-    const knownSeasons = new Map(record.seasons?.map((season) => [season.number, season]));
-    for (const episode of episodeRecords ?? []) {
-      const number = episode.card.seasonNumber ?? 1;
-      if (knownSeasons.has(number)) continue;
-      const season = episode.seasons?.find((entry) => entry.number === number);
-      if (season) knownSeasons.set(number, season);
-    }
-    const seasons = episodes
-      ? [...new Set(episodes.map((episode) => episode.seasonNumber ?? 1))]
-          .sort((a, b) => a - b)
-          .map((number) => knownSeasons.get(number) ?? {
-            id: number,
-            number,
-            name: number === 0 ? "Specials" : `Season ${number}`,
-          })
-      : null;
-    const card = isSeries
-      ? series.get(id)!
-      : { ...record.card, tmdbId: record.tmdbId ?? record.card.tmdbId ?? null, watchlist: Boolean(record.watchlist) };
-    return { item: card, logo: record.logo || null, metadata: { overview: card.overview, tagline: record.tagline || null,
-      runtime: card.runtime, rating: card.rating, certification: record.certification || null, genres: card.genres },
-      cast: record.cast, trailer: record.trailer || null,
-      seasons,
-      episodes, file: isSeries ? null : { fileId: record.id, itemId: record.id, size: record.file.size,
-        container: record.file.name.split(".").at(-1)!, duration: card.watch?.duration || null,
-        width: null, height: /(?:2160p|4k|uhd)/i.test(record.file.name) ? 2160 : /1080p/i.test(record.file.name) ? 1080 : /720p/i.test(record.file.name) ? 720 : null, videoCodec: null, videoProfile: null, fps: null, hdr: null,
-        audio: [], subtitleCount: 0, analysisStatus: "local", analysisError: null,
-        likelyPlayPath: "direct", likelyPlayReason: "Plays the original file on this device" },
-      tmdbType: record.card.kind === "episode" ? "tv" : "movie", unmatched: card.matchStatus !== "matched", matchReason: record.metadataError || null };
+    return catalogDetail(this.indices(), id);
   }
   async progress(id: number, position: number, duration: number | null, played = false) {
     if (!played && position === 0) {

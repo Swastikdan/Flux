@@ -1,4 +1,12 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+/**
+ * The Movy download engine: queues records one at a time, runs each through
+ * the native background service when available (else an in-app
+ * `DownloadTask`), and imports finished files into the local library.
+ *
+ * Records live in `download-records`, signed URLs in `download-urls`; both
+ * are re-exported here so callers keep a single entry point.
+ */
+
 import NetInfo from "@react-native-community/netinfo";
 import {
   DownloadTask,
@@ -6,23 +14,37 @@ import {
   type DownloadPauseState,
   type DownloadProgress,
 } from "expo-file-system";
-import { createStore } from "@/features/remote/lib/remote-state";
+import {
+  downloadsStore,
+  findDownloadById,
+  patchDownload,
+  removeDownload,
+} from "./download-records";
+import { downloadUrlKey, forgetUrl } from "./download-urls";
 import { importCompletedDownload, incompleteRoot } from "./library-import";
 import {
   nativeDownloads,
   type NativeDownloadJob,
 } from "./native-downloads";
-import type {
-  MovyDownloadRecord,
-  NativeDownloadProgress,
-  NativeDownloadResult,
-  NativeDownloadState,
-} from "./types";
+import type { MovyDownloadRecord } from "./types";
 
-const DOWNLOADS_KEY = "flux.movy.downloads";
-const URLS_KEY = "flux.movy.urls";
-
-export const downloadsStore = createStore<MovyDownloadRecord[]>([]);
+export {
+  downloadsStore,
+  findDownload,
+  findDownloadById,
+  loadDownloads,
+  patchDownload,
+  removeDownload,
+  replaceDownloads,
+} from "./download-records";
+export {
+  cacheUrl,
+  cachedUrl,
+  clearUrlCache,
+  downloadUrlKey,
+  loadUrlCache,
+  type CachedUrl,
+} from "./download-urls";
 
 export interface DownloadRuntime {
   background: boolean;
@@ -40,167 +62,6 @@ export function configureDownloads(next: Partial<DownloadRuntime>) {
   runtime = { ...runtime, ...next };
 }
 
-let writes: Promise<void> = Promise.resolve();
-function persist(records: MovyDownloadRecord[]) {
-  downloadsStore.set(records);
-  writes = writes
-    .catch(() => {})
-    .then(() => AsyncStorage.setItem(DOWNLOADS_KEY, JSON.stringify(records)))
-    .catch(() => {});
-  return writes;
-}
-
-export async function loadDownloads(): Promise<MovyDownloadRecord[]> {
-  try {
-    const raw = await AsyncStorage.getItem(DOWNLOADS_KEY);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    const valid = Array.isArray(parsed)
-      ? parsed.filter(
-          (entry): entry is MovyDownloadRecord =>
-            Boolean(entry) &&
-            typeof entry === "object" &&
-            typeof (entry as MovyDownloadRecord).id === "string" &&
-            typeof (entry as MovyDownloadRecord).tmdbId === "number",
-        )
-      : [];
-    const repaired = valid
-      // A "completed" record is only true while its library file exists; a
-      // file deleted elsewhere (or an import that never landed) must not keep
-      // the title marked as downloaded.
-      .filter((entry) => entry.status !== "completed" || fileExists(entry.libraryUri))
-      .map((entry) =>
-      entry.status === "downloading" || entry.status === "verifying"
-        ? {
-            ...entry,
-            status: "paused" as const,
-            error: "The download was interrupted. Resume it to continue.",
-          }
-        : entry,
-    );
-    downloadsStore.set(repaired);
-    if (repaired.length !== valid.length) void persist(repaired);
-    return repaired;
-  } catch {
-    downloadsStore.set([]);
-    return [];
-  }
-}
-
-function fileExists(uri: string | null) {
-  if (!uri) return false;
-  try {
-    return new File(uri).exists;
-  } catch {
-    return false;
-  }
-}
-
-export async function replaceDownloads(records: MovyDownloadRecord[]) {
-  await persist(records);
-}
-
-export async function patchDownload(
-  id: string,
-  patch: Partial<MovyDownloadRecord>,
-  persistChange = true,
-) {
-  const next = downloadsStore.get().map((record) =>
-    record.id === id ? { ...record, ...patch } : record,
-  );
-  if (persistChange) await persist(next);
-  else downloadsStore.set(next);
-}
-
-export async function removeDownload(id: string) {
-  const next = downloadsStore.get().filter((record) => record.id !== id);
-  await persist(next);
-}
-
-export function findDownload(
-  mediaType: MovyDownloadRecord["mediaType"],
-  tmdbId: number,
-  season?: number | null,
-  episode?: number | null,
-) {
-  return downloadsStore
-    .get()
-    .filter(
-      (record) =>
-        record.mediaType === mediaType &&
-        record.tmdbId === tmdbId &&
-        (record.season ?? null) === (season ?? null) &&
-        (record.episode ?? null) === (episode ?? null),
-    )
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
-}
-
-export function findDownloadById(id: string) {
-  return downloadsStore.get().find((record) => record.id === id);
-}
-
-export interface CachedUrl {
-  url: string;
-  filename: string;
-  quality: string;
-  expiresAt: number;
-}
-
-let urlCache = new Map<string, CachedUrl>();
-let urlCacheLoaded = false;
-
-export async function loadUrlCache() {
-  if (urlCacheLoaded) return;
-  urlCacheLoaded = true;
-  try {
-    const raw = await AsyncStorage.getItem(URLS_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, CachedUrl>) : {};
-    const now = Date.now();
-    for (const [key, value] of Object.entries(parsed)) {
-      if (value?.url && value.expiresAt > now) urlCache.set(key, value);
-    }
-  } catch {
-    // A broken cache only costs one extra credit.
-  }
-}
-
-export function cachedUrl(key: string) {
-  const value = urlCache.get(key);
-  if (!value) return null;
-  if (value.expiresAt <= Date.now()) {
-    urlCache.delete(key);
-    return null;
-  }
-  return value;
-}
-
-export function cacheUrl(key: string, value: Omit<CachedUrl, "expiresAt">, resetAt: string | null) {
-  const reset = resetAt ? Date.parse(resetAt) : Number.NaN;
-  const fallback = Date.now() + 6 * 60 * 60_000;
-  urlCache.set(key, {
-    ...value,
-    expiresAt:
-      Number.isFinite(reset) && reset > Date.now() ? reset : fallback,
-  });
-  const payload: Record<string, CachedUrl> = {};
-  for (const [entryKey, entry] of urlCache) payload[entryKey] = entry;
-  void AsyncStorage.setItem(URLS_KEY, JSON.stringify(payload)).catch(() => {});
-}
-
-export function clearUrlCache() {
-  urlCache = new Map();
-  void AsyncStorage.removeItem(URLS_KEY).catch(() => {});
-}
-
-export function downloadUrlKey(record: MovyDownloadRecord) {
-  return [
-    record.mediaType,
-    record.tmdbId,
-    record.season ?? 0,
-    record.episode ?? 0,
-    record.quality,
-  ].join(":");
-}
-
 export function tempFileFor(record: MovyDownloadRecord) {
   const filename = `${record.id.replace(/[^a-zA-Z0-9._-]/g, "-")}.part`;
   return new File(incompleteRoot(), filename);
@@ -208,7 +69,30 @@ export function tempFileFor(record: MovyDownloadRecord) {
 
 const foreground = new Map<string, DownloadTask>();
 const finishing = new Set<string>();
-const waitingForWifi = (message: string) => /wi-?fi|connect to wi/i.test(message);
+
+/** Whether an in-app (non-native) download task is running for `id`. */
+export function isForegroundDownload(id: string) {
+  return foreground.has(id);
+}
+/** True for errors that mean "paused until an unmetered connection returns". */
+export const waitingForWifi = (message: string) => /wi-?fi|connect to wi/i.test(message);
+
+function failMissingLink(id: string) {
+  return patchDownload(id, {
+    status: "failed",
+    error: "The download link is missing. Try again from the title.",
+  });
+}
+
+/** Pause a download that waits for Wi-Fi; fail any other and start the next. */
+async function pauseOrFail(id: string, message: string) {
+  const waiting = waitingForWifi(message);
+  await patchDownload(id, {
+    status: waiting ? "paused" : "failed",
+    error: message,
+  });
+  if (!waiting) void startQueue();
+}
 
 function progressPatch(
   record: MovyDownloadRecord,
@@ -232,7 +116,8 @@ function updateFromForeground(record: MovyDownloadRecord, event: DownloadProgres
   );
 }
 
-async function finish(record: MovyDownloadRecord, result: { fileUri: string; bytes: number }) {
+/** Verify and import a finished file into the library, then start the next queued download. */
+export async function finish(record: MovyDownloadRecord, result: { fileUri: string; bytes: number }) {
   if (record.status === "completed" || finishing.has(record.id)) return;
   finishing.add(record.id);
   await patchDownload(record.id, {
@@ -256,10 +141,7 @@ async function finish(record: MovyDownloadRecord, result: { fileUri: string; byt
       error: null,
     });
     // A completed file no longer needs its signed URL.
-    urlCache.delete(downloadUrlKey(record));
-    const payload: Record<string, CachedUrl> = {};
-    for (const [key, value] of urlCache) payload[key] = value;
-    void AsyncStorage.setItem(URLS_KEY, JSON.stringify(payload)).catch(() => {});
+    forgetUrl(downloadUrlKey(record));
   } catch (error) {
     await patchDownload(record.id, {
       status: "failed",
@@ -285,10 +167,7 @@ async function runForeground(record: MovyDownloadRecord) {
     }
   }
   if (!record.url) {
-    await patchDownload(record.id, {
-      status: "failed",
-      error: "The download link is missing. Try again from the title.",
-    });
+    await failMissingLink(record.id);
     return;
   }
   const file = tempFileFor(record);
@@ -332,23 +211,16 @@ async function runForeground(record: MovyDownloadRecord) {
     });
   } catch (error) {
     foreground.delete(record.id);
-    const message =
-      error instanceof Error ? error.message : "The download failed.";
-    const waiting = waitingForWifi(message);
-    await patchDownload(record.id, {
-      status: waiting ? "paused" : "failed",
-      error: message,
-    });
-    if (!waiting) void startQueue();
+    await pauseOrFail(
+      record.id,
+      error instanceof Error ? error.message : "The download failed.",
+    );
   }
 }
 
 async function startRecord(record: MovyDownloadRecord) {
   if (!record.url) {
-    await patchDownload(record.id, {
-      status: "failed",
-      error: "The download link is missing. Try again from the title.",
-    });
+    await failMissingLink(record.id);
     return;
   }
   if (runtime.background && nativeDownloads) {
@@ -386,14 +258,10 @@ async function startRecord(record: MovyDownloadRecord) {
   try {
     await runForeground(record);
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "The download could not start.";
-    const waiting = waitingForWifi(message);
-    await patchDownload(record.id, {
-      status: waiting ? "paused" : "failed",
-      error: message,
-    });
-    if (!waiting) void startQueue();
+    await pauseOrFail(
+      record.id,
+      error instanceof Error ? error.message : "The download could not start.",
+    );
   }
 }
 
@@ -486,120 +354,4 @@ export async function retryDownload(id: string) {
     error: null,
   });
   await startQueue();
-}
-
-let nativeListenersInstalled = false;
-
-export function initDownloadManager() {
-  if (!nativeDownloads || nativeListenersInstalled) return;
-  nativeListenersInstalled = true;
-  nativeDownloads.addListener("onProgress", (event: NativeDownloadProgress) => {
-    const record = findDownloadById(event.id);
-    if (!record) return;
-    void patchDownload(
-      event.id,
-      {
-        bytes: event.bytes,
-        expectedBytes: event.expectedBytes ?? record.expectedBytes,
-        progress: Math.min(0.999, event.progress),
-      },
-      false,
-    );
-  });
-  nativeDownloads.addListener("onCompleted", (event: NativeDownloadResult) => {
-    const record = findDownloadById(event.id);
-    if (!record) return;
-    void (async () => {
-      await finish(record, { fileUri: event.fileUri, bytes: event.bytes });
-      await nativeDownloads?.clearCompleted(event.id).catch(() => {});
-    })();
-  });
-  nativeDownloads.addListener("onState", (event) => {
-    const record = findDownloadById(event.id);
-    if (!record || record.status === "completed") return;
-    if (event.status === "cancelled") {
-      void removeDownload(event.id).then(() => startQueue());
-      return;
-    }
-    if (record.status === event.status) return;
-    void patchDownload(event.id, { status: event.status, error: null });
-  });
-  nativeDownloads.addListener("onFailed", (event: { id: string; error: string }) => {
-    const record = findDownloadById(event.id);
-    if (!record || record.status === "completed") return;
-    const waiting = waitingForWifi(event.error);
-    void patchDownload(event.id, {
-      status: waiting ? "paused" : "failed",
-      error: event.error,
-    });
-    if (!waiting) void startQueue();
-  });
-}
-
-let syncTimer: ReturnType<typeof setTimeout> | null = null;
-
-export async function syncNativeDownloads() {
-  if (!nativeDownloads) return;
-  try {
-    const states: NativeDownloadState[] = await nativeDownloads.state();
-    if (
-      states.some((state) => state.status === "downloading") &&
-      !syncTimer
-    ) {
-      syncTimer = setTimeout(() => {
-        syncTimer = null;
-        void syncNativeDownloads();
-      }, 20_000);
-    }
-    for (const state of states) {
-      const record = findDownloadById(state.id);
-      if (!record || record.status === "completed") continue;
-      if (state.status === "completed") continue;
-      if (state.status === "cancelled") {
-        // Cancelled from the notification while the app was closed.
-        await removeDownload(state.id);
-        continue;
-      }
-      const stale =
-        state.status === "downloading" &&
-        (!state.updatedAt || Date.now() - state.updatedAt > 15_000);
-      const wifiWait = waitingForWifi(state.error ?? "");
-      await patchDownload(state.id, {
-        status:
-          stale || wifiWait
-            ? "paused"
-            : state.status === "paused"
-              ? "paused"
-              : state.status === "failed"
-                ? "failed"
-                : "downloading",
-        bytes: state.bytes,
-        expectedBytes: state.expectedBytes ?? record.expectedBytes,
-        progress: Math.min(0.999, state.progress),
-        error: stale
-          ? "The background download was interrupted. Resume it to continue."
-          : state.error || null,
-      });
-    }
-    // A record the app still shows as downloading, but which the service no
-    // longer runs (process killed, cancelled elsewhere), must stop spinning.
-    for (const record of downloadsStore.get()) {
-      if (record.status !== "downloading") continue;
-      if (states.some((state) => state.id === record.id)) continue;
-      if (foreground.has(record.id)) continue;
-      await patchDownload(record.id, {
-        status: "paused",
-        error: "The download stopped. Resume it to continue.",
-      });
-    }
-    const completed = await nativeDownloads.completed();
-    for (const result of completed) {
-      const record = findDownloadById(result.id);
-      if (!record) continue;
-      await finish(record, { fileUri: result.fileUri, bytes: result.bytes });
-      await nativeDownloads.clearCompleted(result.id).catch(() => {});
-    }
-  } catch {
-    // The native service is optional; the foreground path still works.
-  }
 }

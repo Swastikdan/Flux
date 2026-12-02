@@ -6,7 +6,7 @@ never your media files, file paths or library contents.
 
 - **Protocol** — this document. Any backend that implements it works with every Flux client.
 - **Reference backend** — `services/sync`: one Cloudflare Worker + D1 database, Clerk sign-in. Runs on Cloudflare (one command) or anywhere with Docker (same code on SQLite). See its [README](../services/sync/README.md) to deploy your own.
-- **Flux Server** — every Flux Server also serves the protocol at `https://<server>/sync` for its own accounts (`apps/server/src/routes/sync.rs`). No Clerk or extra setup.
+- **Flux Server** — every Flux Server also serves the protocol at `https://<server>/sync` for its own accounts (`apps/server/src/routes/sync/`). No Clerk or extra setup.
 - **Client library** — `packages/sync-client` (`@flux/sync-client`): protocol types, title keys, HTTP client, and an offline-first sync engine. Used by the mobile app; usable by any TS client.
 
 ## What syncs

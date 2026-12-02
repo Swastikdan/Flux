@@ -6,6 +6,8 @@ use parking_lot::RwLock;
 pub struct Binding {
     pub bind: String,
     pub port: u16,
+    /// The HTTPS listener's port, 0 while it is off.
+    pub https_port: u16,
     pub lan_urls: Vec<String>,
 }
 

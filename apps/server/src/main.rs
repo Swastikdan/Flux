@@ -9,6 +9,7 @@ mod config;
 mod crash;
 mod db;
 mod discovery;
+mod encoder;
 mod episodes;
 mod http;
 mod hydrate;
@@ -55,7 +56,7 @@ fn print_cli(args: &[String]) -> bool {
     println!("Flux Server {APP_VERSION}");
     if help {
         println!(
-            "\nUsage: flux-server [options]\n\nOptions:\n  -v, --version   Print the Flux Server version and exit\n      --no-ui     Serve the API only; disable browser UI and static assets\n  -h, --help      Print this help and exit\n\nEnvironment:\n  FLUX_NO_UI             1 disables browser UI (same as --no-ui)\n  PORT                   Listen port (default 8765)\n  FLUX_DATA_DIR          Data and database directory\n  FLUX_LOG_LEVEL         debug | info | warn | error\n  FLUX_LOCAL_ONLY        Disable the LAN HTTPS listener\n  FLUX_LAN_PORT          LAN HTTPS port (default PORT + 1)\n  FLUX_TLS_CERT and FLUX_TLS_KEY  Paths to a supplied certificate and key (set both)\n  FLUX_ALLOWED_ORIGINS   Exact HTTPS client origins allowed to call the API"
+            "\nUsage: flux-server [options]\n\nOptions:\n  -v, --version   Print the Flux Server version and exit\n      --no-ui     Serve the API only; disable browser UI and static assets\n  -h, --help      Print this help and exit\n\nEnvironment:\n  FLUX_NO_UI             1 disables browser UI (same as --no-ui)\n  PORT                   Listen port (default 8765)\n  FLUX_DATA_DIR          Data and database directory\n  FLUX_LOG_LEVEL         debug | info | warn | error\n  FLUX_LOCAL_ONLY        Disable the LAN HTTPS listener\n  FLUX_LAN_PORT          LAN HTTPS port (default httpsPort setting, else PORT + 1)\n  FLUX_TLS_CERT and FLUX_TLS_KEY  Certificate and key paths (set both; override the certificate settings)\n  FLUX_ALLOWED_ORIGINS   Exact HTTPS client origins allowed to call the API"
         );
         #[cfg(feature = "dev-admin")]
         println!("\nDevelopment only: --dev-admin (or FLUX_DEV_ADMIN=1) prints a local sign-in link when FLUX_DEV=1 and the LAN listener is off.");
@@ -106,21 +107,25 @@ async fn main() -> anyhow::Result<()> {
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let mut lan_urls = Vec::new();
+    let mut https_port = 0;
     let mut advertisement = None;
     let lan_server = if lan {
         let lan_port = match std::env::var("FLUX_LAN_PORT") {
             Ok(value) => value.parse().context("Invalid FLUX_LAN_PORT")?,
+            Err(_) if cfg.https_port != 0 => cfg.https_port,
             Err(_) => port.checked_add(1).context("Set FLUX_LAN_PORT when PORT is 65535")?,
         };
         let lan_listener = TcpListener::bind(("0.0.0.0", lan_port))?;
         lan_listener.set_nonblocking(true)?;
         let lan_port = lan_listener.local_addr()?.port();
+        https_port = lan_port;
         let hostname = hostname::get()?.to_string_lossy().into_owned();
         let ips = tls::lan_ips()?;
         let tls_config = tls::load(&hostname, &ips).await?;
         let server = axum_server::from_tcp_rustls(lan_listener, tls_config)?;
         lan_urls = ips.iter().map(|ip| format!("https://{ip}:{lan_port}")).collect();
         println!("▸ LAN certificate SHA-256: {}", tls::fingerprint().unwrap_or_default());
+        tls::watch();
         if !ips.is_empty() {
             match discovery::Advertisement::start(&hostname, &ips, lan_port) {
                 Ok(service) => advertisement = Some(service),
@@ -138,6 +143,7 @@ async fn main() -> anyhow::Result<()> {
     runtime::set(runtime::Binding {
         bind: if lan { "0.0.0.0".into() } else { "127.0.0.1".into() },
         port,
+        https_port,
         lan_urls,
     });
 
