@@ -25,7 +25,7 @@ export function MediaCard({
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
-      layout={{ width, gap: 7 }}
+      layout={{ width, gap: 6 }}
       pressScale={0.96}
     >
       <Poster title={title} width={width} aspectRatio={2 / 3} progress={progress} />
@@ -54,7 +54,7 @@ export function GridCard({
 }) {
   const colors = useColors()
   return (
-    <Pressable onPress={onPress} layout={{ width: '31.5%', gap: 6 }} pressScale={0.96}>
+    <Pressable onPress={onPress} layout={{ width: '48.3%', gap: 6 }} pressScale={0.96}>
       <Poster title={title} aspectRatio={2 / 3} progress={progress} />
       <View layout={{ gap: 1 }}>
         <Text weight="bold" fontSize={12} lineHeight={16} numberOfLines={1} color={colors.ink}>
@@ -84,8 +84,8 @@ export function WideCard({
   const colors = useColors()
   const height = Math.round(width * (9 / 16))
   return (
-    <Pressable onPress={onPress} layout={{ width, gap: 7 }} pressScale={0.97}>
-      <Poster title={title} width={width} height={height} progress={progress} overlay />
+    <Pressable onPress={onPress} layout={{ width, gap: 6 }} pressScale={0.97}>
+      <Poster title={title} width={width} height={height} progress={progress} />
       <View layout={{ gap: 1 }}>
         <Text weight="bold" fontSize={13} lineHeight={17} numberOfLines={1} color={colors.ink}>
           {title.name}

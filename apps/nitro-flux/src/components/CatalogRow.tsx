@@ -118,7 +118,7 @@ export function CatalogRow({
   const height = variant === 'wide' ? 190 : 279
 
   return (
-    <View layout={{ marginBottom: 22, gap: 8 }}>
+    <View layout={{ marginBottom: 24, gap: 10 }}>
       <Pressable
         onPress={() => onSeeAll?.()}
         disabled={!onSeeAll}
@@ -128,7 +128,7 @@ export function CatalogRow({
           gap: 6,
           alignSelf: 'flex-start',
           paddingHorizontal: 20,
-          minHeight: 32,
+          minHeight: 24,
         }}
       >
         <Text weight="bold" fontSize={16} color={colors.ink}>{title}</Text>

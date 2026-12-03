@@ -23,38 +23,40 @@ export type AppColors = {
   backdrop: string
 }
 
+// Mirrors the HeroUI Native tokens used by apps/mobile (variables.css plus the
+// monochrome accent override in global.css), so both apps paint the same.
 const dark: AppColors = {
-  canvas: '#0A0A0A',
-  surface: '#171717',
-  elevated: '#202020',
-  hover: '#2A2A2A',
-  ink: '#FAFAFA',
-  muted: '#A1A1A1',
-  quiet: '#767676',
-  line: '#2A2A2A',
-  brand: '#FAFAFA',
-  onBrand: '#0A0A0A',
-  danger: '#F87171',
-  success: '#4ADE80',
-  amber: '#FBBF24',
-  backdrop: '#050505',
+  canvas: '#060607',
+  surface: '#18181B',
+  elevated: '#232325',
+  hover: '#27272A',
+  ink: '#FCFCFC',
+  muted: '#9F9FA9',
+  quiet: '#9F9FA9',
+  line: '#28282C',
+  brand: '#FCFCFC',
+  onBrand: '#18181B',
+  danger: '#DB3B3E',
+  success: '#17C964',
+  amber: '#F7B750',
+  backdrop: '#000000',
 }
 
 const light: AppColors = {
   canvas: '#F5F5F5',
   surface: '#FFFFFF',
-  elevated: '#FFFFFF',
-  hover: '#EDEDED',
-  ink: '#111111',
-  muted: '#737373',
-  quiet: '#A3A3A3',
-  line: '#E4E4E4',
-  brand: '#111111',
-  onBrand: '#FAFAFA',
-  danger: '#DC2626',
-  success: '#16A34A',
-  amber: '#D97706',
-  backdrop: '#E8E8E8',
+  elevated: '#EFEFF0',
+  hover: '#EAEAEA',
+  ink: '#18181B',
+  muted: '#71717A',
+  quiet: '#71717A',
+  line: '#DEDEE0',
+  brand: '#18181B',
+  onBrand: '#FCFCFC',
+  danger: '#FF383C',
+  success: '#17C964',
+  amber: '#F5A524',
+  backdrop: '#000000',
 }
 
 export function useColors(): AppColors {
@@ -69,6 +71,14 @@ export function rgba(hex: string, alpha: number): number {
   const g = (value >> 8) & 255
   const b = value & 255
   return ((r << 24) | (g << 16) | (b << 8) | Math.round(alpha * 255)) >>> 0
+}
+
+export function alphaColor(hex: string, alpha: number): string {
+  const value = parseInt(hex.replace('#', ''), 16)
+  const r = (value >> 16) & 255
+  const g = (value >> 8) & 255
+  const b = value & 255
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
 export function gradient(

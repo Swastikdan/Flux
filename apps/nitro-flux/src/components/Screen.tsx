@@ -6,6 +6,22 @@ import { Icon } from './Icon'
 import { Pressable } from './Pressable'
 import { Text } from './Text'
 
+function HeaderTitle({ title, subtitle }: { title: string; subtitle?: string }) {
+  const colors = useColors()
+  return (
+    <View layout={{ flex: 1, gap: 4 }}>
+      <Text weight="black" fontSize={30} lineHeight={36} numberOfLines={1} color={colors.ink}>
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text weight="regular" fontSize={13} lineHeight={18} numberOfLines={2} color={colors.muted}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
 export function PageHeader({
   title,
   subtitle,
@@ -24,30 +40,28 @@ export function PageHeader({
       layout={{
         flexDirection: 'row',
         alignItems: 'flex-start',
-        paddingTop: insets.top + 6,
-        paddingHorizontal: 12,
-        paddingBottom: 10,
-        gap: 4,
+        justifyContent: 'space-between',
+        paddingTop: insets.top + 18,
+        paddingHorizontal: 20,
+        paddingBottom: 12,
+        gap: 8,
       }}
       style={{ background: colors.canvas }}
     >
-      <Pressable
-        onPress={onBack}
-        layout={{ width: 44, height: 52, alignItems: 'center', justifyContent: 'center' }}
-      >
-        <Icon source={chevronLeft} size={26} color={colors.ink} />
-      </Pressable>
-      <View layout={{ flex: 1, paddingTop: 4, gap: 2 }}>
-        <Text weight="black" fontSize={30} lineHeight={34} numberOfLines={1} color={colors.ink}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text weight="regular" fontSize={13} numberOfLines={2} color={colors.muted}>
-            {subtitle}
-          </Text>
-        ) : null}
+      <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 2 }}>
+        <Pressable
+          onPress={onBack}
+          layout={{ width: 44, height: 36, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Icon source={chevronLeft} size={26} color={colors.ink} />
+        </Pressable>
+        <HeaderTitle title={title} subtitle={subtitle} />
       </View>
-      {right ? <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8 }}>{right}</View> : null}
+      {right ? (
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '45%' }}>
+          {right}
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -56,12 +70,12 @@ export function TabHeader({
   title,
   subtitle,
   right,
-  compact = false,
+  onBack,
 }: {
   title: string
   subtitle?: string
   right?: ReactNode
-  compact?: boolean
+  onBack?: () => void
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -69,25 +83,31 @@ export function TabHeader({
     <View
       layout={{
         flexDirection: 'row',
-        alignItems: 'flex-end',
+        alignItems: 'flex-start',
         justifyContent: 'space-between',
-        paddingTop: insets.top + (compact ? 8 : 18),
+        paddingTop: insets.top + 18,
         paddingHorizontal: 20,
-        paddingBottom: compact ? 6 : 12,
-        gap: 12,
+        paddingBottom: 12,
+        gap: 8,
       }}
+      style={{ background: colors.canvas }}
     >
-      <View layout={{ flex: 1, gap: 3 }}>
-        <Text weight="black" fontSize={34} lineHeight={38} color={colors.ink}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text weight="regular" fontSize={13} color={colors.muted} numberOfLines={2}>
-            {subtitle}
-          </Text>
+      <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 2 }}>
+        {onBack ? (
+          <Pressable
+            onPress={onBack}
+            layout={{ width: 44, height: 36, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Icon source={chevronLeft} size={26} color={colors.ink} />
+          </Pressable>
         ) : null}
+        <HeaderTitle title={title} subtitle={subtitle} />
       </View>
-      {right}
+      {right ? (
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '45%' }}>
+          {right}
+        </View>
+      ) : null}
     </View>
   )
 }

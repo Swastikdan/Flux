@@ -2,13 +2,14 @@ import { Linking } from 'nitro-ui-core'
 import { Image, ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useMemo, useState } from 'react'
-import bookmarkIcon from '../assets/icons/bookmark.svg'
 import chevronLeft from '../assets/icons/chevron-left.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
 import checkIcon from '../assets/icons/check.svg'
 import downloadIcon from '../assets/icons/download.svg'
+import minusIcon from '../assets/icons/minus.svg'
 import moreIcon from '../assets/icons/more.svg'
 import playIcon from '../assets/icons/play.svg'
+import plusIcon from '../assets/icons/plus.svg'
 import starIcon from '../assets/icons/star.svg'
 import { Chip, CircleButton, PrimaryButton } from '../components/Buttons'
 import { EmptyState } from '../components/EmptyState'
@@ -28,7 +29,7 @@ import {
 import type { RootStackParamList } from '../navigation'
 import { imageLoader, posterUrl } from '../remote-image'
 import { useApp } from '../state'
-import { gradient, rgba, useColors, minutesLabel } from '../theme'
+import { alphaColor, gradient, rgba, useColors, minutesLabel } from '../theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -91,60 +92,88 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     ? `Resume · ${Math.max(1, Math.ceil((entry.duration - entry.position) / 60))} min left`
     : title.kind === 'series' ? 'Start watching' : 'Play'
 
-  const meta = [
-    title.kind === 'series' ? 'TV Show' : 'Movie',
-    title.certification,
+  const facts = [
     String(title.year),
-    title.kind === 'series' ? `${title.seasons?.length ?? 0} seasons` : minutesLabel(title.runtime),
-  ].join(' • ')
+    title.certification,
+    title.kind === 'series'
+      ? `${title.seasons?.length ?? 0} ${title.seasons?.length === 1 ? 'Season' : 'Seasons'}`
+      : minutesLabel(title.runtime),
+  ].filter(Boolean)
+  const heroFade = Array.from({ length: 24 }, (_, index) => {
+    const t = index / 23
+    let alpha = 0
+    if (t >= 1) alpha = 1
+    else if (t > 0.52) {
+      const x = (t - 0.52) / 0.48
+      alpha = x * x * (3 - 2 * x)
+    }
+    return rgba(colors.canvas, alpha)
+  })
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingBottom: 112 }}>
-          <View layout={{ height: 492, overflow: 'hidden' }} style={{ background: colors.surface }}>
+          <View layout={{ height: 404 + insets.top, overflow: 'hidden' }} style={{ background: colors.surface }}>
             <Image image={imageLoader(posterUrl(title.posterPath, 'w780'))} resizeMode="cover" layout={fill} />
-            <View layout={fill} style={{ background: gradient([rgba('#000000', 0.05), rgba('#000000', 0.26), rgba(colors.canvas, 0.98)], { x: 0, y: 0 }, { x: 0, y: 1 }) }} />
+            <View layout={fill} style={{ background: gradient(heroFade) }} />
             <View
               layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 90 }}
               style={{ background: gradient([rgba(colors.canvas, 0.86), rgba(colors.canvas, 0)]) }}
             />
-            <View layout={{ position: 'absolute', bottom: 12, left: 24, right: 24, alignItems: 'center', gap: 8 }}>
-              <Text weight="black" fontSize={40} lineHeight={43} textAlign="center" numberOfLines={2} color={colors.ink}>{title.name}</Text>
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                <Icon source={starIcon} size={12} color={colors.ink} />
-                <Text weight="bold" fontSize={12} color={colors.ink}>{title.rating.toFixed(1)}</Text>
-                <Text weight="bold" fontSize={12} color={colors.muted}>{meta}</Text>
-              </View>
+            <View layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}>
+              <Text weight="black" fontSize={34} lineHeight={40} textAlign="center" numberOfLines={2} color={colors.ink}>{title.name}</Text>
             </View>
           </View>
 
-          <View layout={{ paddingHorizontal: 24, gap: 18, paddingTop: 16 }}>
-            <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+          <View layout={{ paddingHorizontal: 20, gap: 18, paddingTop: 16 }}>
+            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              {facts.map((fact) => (
+                <View
+                  key={fact}
+                  layout={{ minHeight: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}
+                  style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
+                >
+                  <Text weight="medium" fontSize={12} color={colors.ink}>{fact}</Text>
+                </View>
+              ))}
+              {title.genres.slice(0, 3).map((genre) => (
+                <View
+                  key={genre}
+                  layout={{ minHeight: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}
+                  style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
+                >
+                  <Text weight="medium" fontSize={12} color={colors.ink}>{genre}</Text>
+                </View>
+              ))}
+            </View>
+
+            <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 1 }}>
+                {Array.from({ length: 5 }, (_, index) => (
+                  <Icon
+                    key={index}
+                    source={starIcon}
+                    size={21}
+                    color={index < Math.round(title.rating / 2) ? colors.ink : alphaColor(colors.ink, 0.22)}
+                  />
+                ))}
+              </View>
               <Pressable
-                onPress={play}
-                layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 26 }}
-                style={{ background: colors.brand, cornerRadius: 999 }}
-              >
-                <Icon source={playIcon} size={18} color={colors.onBrand} />
-                <Text weight="bold" fontSize={14} color={colors.onBrand}>{resumeLabel}</Text>
-              </Pressable>
-              <CircleButton
-                icon={bookmarkIcon}
                 onPress={() => toggleWatchlist(title.id)}
-                size={52}
-                iconSize={21}
-                background={watchlisted ? colors.brand : colors.surface}
-                color={watchlisted ? colors.onBrand : colors.ink}
-              />
-              <CircleButton
-                icon={downloaded ? checkIcon : downloadIcon}
-                onPress={() => toggleDownload(title.id)}
-                size={52}
-                iconSize={21}
-                background={downloaded ? colors.brand : colors.surface}
-                color={downloaded ? colors.onBrand : colors.ink}
-              />
+                layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1 }}
+                style={{
+                  background: watchlisted ? colors.brand : colors.elevated,
+                  borderColor: watchlisted ? colors.brand : 'transparent',
+                  cornerRadius: 999,
+                }}
+              >
+                <Icon
+                  source={watchlisted ? minusIcon : plusIcon}
+                  size={17}
+                  color={watchlisted ? colors.onBrand : colors.ink}
+                />
+              </Pressable>
             </View>
 
             <View layout={{ gap: 6 }}>
@@ -154,16 +183,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 lineHeight={22}
                 textAlign="center"
                 numberOfLines={expanded ? 0 : 4}
-                color={colors.muted}
+                color={alphaColor(colors.ink, 0.8)}
               >
                 {title.overview}
               </Text>
               <Pressable onPress={() => setExpanded((value) => !value)} layout={{ alignSelf: 'center', paddingVertical: 8 }}>
-                <Text weight="bold" fontSize={13} color={colors.ink}>{expanded ? 'Less Details' : 'More Details'}</Text>
+                <Text weight="bold" fontSize={13} color={colors.brand}>{expanded ? 'Less Details' : 'More Details'}</Text>
               </Pressable>
             </View>
 
-            <View layout={{ flexDirection: 'row', gap: 6 }}>
+            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {title.kind === 'series' ? (
                 <TabButton label="Episodes" active={tab === 'episodes'} onPress={() => setTab('episodes')} />
               ) : null}
@@ -278,10 +307,26 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       </ScrollView>
 
       <View
-        layout={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}
+        layout={{ position: 'absolute', top: insets.top + 12, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}
       >
-        <CircleButton icon={chevronLeft} onPress={() => navigation.goBack()} size={40} iconSize={22} background="rgba(0,0,0,0.42)" color="#FFFFFF" />
-        <CircleButton icon={moreIcon} onPress={() => setMenuOpen((value) => !value)} size={40} iconSize={20} background="rgba(0,0,0,0.42)" color="#FFFFFF" />
+        <CircleButton
+          icon={chevronLeft}
+          onPress={() => navigation.goBack()}
+          size={44}
+          iconSize={22}
+          background={alphaColor(colors.surface, 0.9)}
+          color={colors.ink}
+          border={alphaColor(colors.ink, 0.15)}
+        />
+        <CircleButton
+          icon={moreIcon}
+          onPress={() => setMenuOpen((value) => !value)}
+          size={44}
+          iconSize={20}
+          background={alphaColor(colors.surface, 0.9)}
+          color={colors.ink}
+          border={alphaColor(colors.ink, 0.15)}
+        />
       </View>
 
       {menuOpen ? (
@@ -349,11 +394,10 @@ function TabButton({ label, active, onPress }: { label: string; active: boolean;
   return (
     <Pressable
       onPress={onPress}
-      layout={{ flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }}
-      style={{ background: active ? colors.surface : undefined, cornerRadius: 12 }}
+      layout={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 }}
+      style={{ background: active ? colors.brand : colors.elevated, cornerRadius: 999 }}
     >
-      <Text weight={active ? 'bold' : 'medium'} fontSize={12.5} color={active ? colors.ink : colors.muted} numberOfLines={1}>{label}</Text>
-      {active ? <View layout={{ position: 'absolute', bottom: 4, height: 2, width: 18 }} style={{ background: colors.brand, cornerRadius: 99 }} /> : null}
+      <Text weight="medium" fontSize={14} color={active ? colors.onBrand : colors.ink} numberOfLines={1}>{label}</Text>
     </Pressable>
   )
 }

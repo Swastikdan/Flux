@@ -11,5 +11,9 @@
     <item name="colorOnSecondary">@color/flux_on_accent</item>
     <item name="colorSecondaryContainer">@color/flux_accent</item>
     <item name="colorOnSecondaryContainer">@color/flux_on_accent</item>
+    <item name="colorSurface">@color/flux_canvas</item>
+    <item name="colorOnSurface">@color/flux_ink</item>
+    <item name="colorOnSurfaceVariant">@color/flux_muted</item>
+    <item name="colorOutline">@color/flux_line</item>
   </style>
 </resources>

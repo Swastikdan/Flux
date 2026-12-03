@@ -1,8 +1,10 @@
 import { Image, View } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
+import filmIcon from '../assets/icons/film.svg'
+import tvIcon from '../assets/icons/tv.svg'
 import { imageLoader, posterUrl } from '../remote-image'
 import { gradient, rgba, useColors } from '../theme'
-import { Text } from './Text'
+import { Icon } from './Icon'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -11,12 +13,12 @@ export function Poster({
   width,
   height,
   aspectRatio,
-  radius = 12,
+  radius = 8,
   progress,
   recyclingKey,
   overlay,
 }: {
-  title: { id: string; name: string; posterPath: string }
+  title: { id: string; name: string; posterPath: string; kind?: 'movie' | 'series' }
   width?: number
   height?: number
   aspectRatio?: number
@@ -35,15 +37,10 @@ export function Poster({
         aspectRatio: height ? undefined : (aspectRatio ?? 2 / 3),
         overflow: 'hidden',
       }}
-      style={{ background: colors.surface, cornerRadius: radius }}
+      style={{ background: colors.elevated, cornerRadius: radius }}
     >
-      <View
-        layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 14 }}
-        style={{ background: gradient([rgba('#26262e', 1), rgba('#0d0d10', 1)], { x: 0, y: 0 }, { x: 1, y: 1 }) }}
-      >
-        <Text weight="bold" fontSize={14} lineHeight={19} textAlign="center" numberOfLines={4} color="#E8E8E8">
-          {title.name}
-        </Text>
+      <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={40} color={colors.muted} />
       </View>
       <Image
         image={loader}
@@ -58,9 +55,9 @@ export function Poster({
         />
       ) : null}
       {progress !== undefined && progress > 0 ? (
-        <View layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 }} style={{ background: 'rgba(0,0,0,0.5)' }}>
+        <View layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} style={{ background: 'rgba(0,0,0,0.4)' }}>
           <View
-            layout={{ height: 4, width: `${Math.min(100, Math.max(2, progress * 100))}%` }}
+            layout={{ height: 1, width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
             style={{ background: colors.brand }}
           />
         </View>
