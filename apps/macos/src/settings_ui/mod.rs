@@ -143,6 +143,7 @@ impl PlayerView {
             SettingsSection::Playback => {
                 let subs_on = self.catalog.setting("subtitles_on").as_deref() != Some("no");
                 let autoplay = self.catalog.setting("autoplay").as_deref() == Some("on");
+                let online = self.catalog.setting("online_player").as_deref() == Some("on");
                 div()
                     .flex()
                     .flex_col()
@@ -161,6 +162,13 @@ impl PlayerView {
                         "Episodes",
                         vec![
                             Self::setting_row("Autoplay next episode", self.toggle("set-autoplay", autoplay, cx, move |this| this.catalog.set_setting("autoplay", if autoplay { "off" } else { "on" }))),
+                        ],
+                    ))
+                    .child(self.settings_card(
+                        Icon::Play,
+                        "Online",
+                        vec![
+                            Self::setting_row("Watch online with Vidy", self.toggle("set-online", online, cx, move |this| this.catalog.set_setting("online_player", if online { "off" } else { "on" }))),
                         ],
                     ))
                     .into_any_element()

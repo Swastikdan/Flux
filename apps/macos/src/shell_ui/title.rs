@@ -31,6 +31,12 @@ impl PlayerView {
         let tmdb = self.metas.get(key).cloned();
         let title = tmdb.as_ref().map(|meta| meta.name.as_str()).filter(|name| !name.is_empty()).unwrap_or(title);
         let scope = key.encode();
+        let online = self.catalog.setting("online_player").as_deref() == Some("on");
+        let online_url = tmdb.as_ref().filter(|m| online && m.tmdb_id > 0).map(|m| {
+            let item = play.as_ref().and_then(|(path, _)| self.items.iter().find(|i| &i.path == path));
+            crate::assets::vidy_embed_url(&m.kind, m.tmdb_id, item.and_then(|i| i.season), item.and_then(|i| i.episode))
+        });
+        let online_title = title.to_string();
         let mut copy: Vec<AnyElement> = Vec::new();
         if let Some(m) = &tmdb {
             if !m.genres.is_empty() {
@@ -93,6 +99,11 @@ impl PlayerView {
                                                 this.open_at(&restart, Some(0.0), window, cx)
                                             })))
                                         })
+                                    })
+                                    .when_some(online_url, |el, url| {
+                                        el.child(self.pill_button("title-online", Some(Icon::Play), "Watch online", false).on_click(move |_, _, _| {
+                                            crate::assets::open_web_player(&url, &online_title)
+                                        }))
                                     })
                                     .child(self.circle_button("title-watchlist", Icon::Bookmark, in_watchlist).on_click(cx.listener(move |this, _, _, cx| {
                                         this.catalog.toggle_mark(&watchlist_key, Mark::Watchlist);

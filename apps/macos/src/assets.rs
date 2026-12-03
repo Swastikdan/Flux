@@ -188,6 +188,23 @@ extern "C" {
     ) -> *mut u8;
     fn flux_artwork_free(pixels: *mut u8);
     fn flux_trash_path(path: *const std::os::raw::c_char) -> bool;
+    fn flux_open_web_player(url: *const std::os::raw::c_char, title: *const std::os::raw::c_char);
+}
+
+/// Vidy embed URL for a TMDB title, matching the TV and mobile online players.
+pub fn vidy_embed_url(kind: &str, tmdb_id: i64, season: Option<u32>, episode: Option<u32>) -> String {
+    if kind == "tv" {
+        let (s, e) = (season.filter(|s| *s > 0).unwrap_or(1), episode.filter(|e| *e > 0).unwrap_or(1));
+        format!("https://www.vidy.st/tv/{tmdb_id}/{s}/{e}?autoplay=true&color=DC2626&nextEpisode=true&episodeSelector=true")
+    } else {
+        format!("https://www.vidy.st/movie/{tmdb_id}?autoplay=true&color=DC2626")
+    }
+}
+
+/// Opens (or reuses) the online player window on `url`.
+pub fn open_web_player(url: &str, title: &str) {
+    let (Ok(url), Ok(title)) = (std::ffi::CString::new(url), std::ffi::CString::new(title)) else { return };
+    unsafe { flux_open_web_player(url.as_ptr(), title.as_ptr()) }
 }
 
 /// Moves `path` to the Finder Trash. A path that no longer exists counts as

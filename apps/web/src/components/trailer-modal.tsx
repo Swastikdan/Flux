@@ -13,11 +13,14 @@ export function TrailerModal({
   onOpenChange,
   trailerKey,
   title,
+  src: embedSrc,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trailerKey: string | null;
   title?: string;
+  /** Embed URL to play instead of the YouTube trailer. */
+  src?: string | null;
 }) {
   const surface = useRef<HTMLDivElement>(null);
 
@@ -29,7 +32,7 @@ export function TrailerModal({
   }, [onOpenChange]);
 
   useEffect(() => {
-    if (!open || !trailerKey) return;
+    if (!open || !(embedSrc || trailerKey)) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -53,25 +56,25 @@ export function TrailerModal({
       }
       previous?.focus();
     };
-  }, [close, open, trailerKey]);
+  }, [close, open, trailerKey, embedSrc]);
 
-  if (!open || !trailerKey) return null;
+  if (!open || !(embedSrc || trailerKey)) return null;
 
   const origin = typeof window === "undefined" ? "" : encodeURIComponent(window.location.origin);
-  const src = `https://www.youtube.com/embed/${encodeURIComponent(trailerKey)}?autoplay=1&rel=0&playsinline=1&modestbranding=1&fs=1&origin=${origin}`;
+  const src = embedSrc ?? `https://www.youtube.com/embed/${encodeURIComponent(trailerKey ?? "")}?autoplay=1&rel=0&playsinline=1&modestbranding=1&fs=1&origin=${origin}`;
 
   return createPortal(
     <div
       ref={surface}
       role="dialog"
       aria-modal="true"
-      aria-label={title ? `${title} trailer` : "Trailer"}
+      aria-label={embedSrc ? title : title ? `${title} trailer` : "Trailer"}
       tabIndex={-1}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black outline-none"
     >
       <iframe
         src={src}
-        title={title ? `${title} trailer` : "Trailer"}
+        title={embedSrc ? title : title ? `${title} trailer` : "Trailer"}
         referrerPolicy="strict-origin-when-cross-origin"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
         allowFullScreen
@@ -80,8 +83,8 @@ export function TrailerModal({
       <button
         type="button"
         onClick={close}
-        aria-label="Close trailer"
-        title="Close trailer"
+        aria-label="Close player"
+        title="Close player"
         className="absolute right-4 top-4 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white shadow-lg backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-black/80 active:scale-95"
       >
         <X size={22} />

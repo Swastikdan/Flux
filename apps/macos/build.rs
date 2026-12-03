@@ -10,12 +10,13 @@ fn main() {
         .file("native/flux_mpv_preview.mm")
         .file("native/flux_window.mm")
         .file("native/flux_artwork.mm")
+        .file("native/flux_web_player.mm")
         .include(headers)
         .flag("-std=c++17")
         .flag("-fobjc-arc")
         .flag("-Wno-deprecated-declarations")
         .compile("flux_mpv");
-    for framework in ["AppKit", "OpenGL", "QuartzCore", "Foundation", "CoreGraphics", "ImageIO"] {
+    for framework in ["AppKit", "OpenGL", "QuartzCore", "Foundation", "CoreGraphics", "ImageIO", "WebKit"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
     println!("cargo:rustc-link-lib=c++");
