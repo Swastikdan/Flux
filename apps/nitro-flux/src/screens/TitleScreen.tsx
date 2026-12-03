@@ -1,0 +1,378 @@
+import { Linking } from 'nitro-ui-core'
+import { Image, ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
+import { useMemo, useState } from 'react'
+import bookmarkIcon from '../assets/icons/bookmark.svg'
+import chevronLeft from '../assets/icons/chevron-left.svg'
+import chevronRight from '../assets/icons/chevron-right.svg'
+import checkIcon from '../assets/icons/check.svg'
+import downloadIcon from '../assets/icons/download.svg'
+import moreIcon from '../assets/icons/more.svg'
+import playIcon from '../assets/icons/play.svg'
+import starIcon from '../assets/icons/star.svg'
+import { Chip, CircleButton, PrimaryButton } from '../components/Buttons'
+import { EmptyState } from '../components/EmptyState'
+import { Icon } from '../components/Icon'
+import { GridCard } from '../components/MediaCard'
+import { Pressable } from '../components/Pressable'
+import { Text } from '../components/Text'
+import {
+  collectionsForTitle,
+  episodeName,
+  episodesFor,
+  getTitle,
+  relatedTitles,
+  totalEpisodes,
+  type Title,
+} from '../data/catalog'
+import type { RootStackParamList } from '../navigation'
+import { imageLoader, posterUrl } from '../remote-image'
+import { useApp } from '../state'
+import { gradient, rgba, useColors, minutesLabel } from '../theme'
+
+const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
+
+type Stack = StackNavigationProp<RootStackParamList>
+type DetailTab = 'episodes' | 'more' | 'details'
+
+export function TitleScreen({ route }: { route: { params: { id: string } } }) {
+  const title = getTitle(route.params.id)
+  const navigation = useNavigation<Stack>()
+  const colors = useColors()
+  const insets = useSafeAreaInsets()
+  const {
+    progressFor,
+    isWatchlisted,
+    toggleWatchlist,
+    isDownloaded,
+    toggleDownload,
+    isHidden,
+    toggleHidden,
+  } = useApp()
+  const entry = title ? progressFor(title.id) : undefined
+  const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'more')
+  const [season, setSeason] = useState(entry?.season ?? 1)
+  const [expanded, setExpanded] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [watched, setWatched] = useState<string[]>([])
+
+  const related = useMemo(() => title ? relatedTitles(title, 12) : [], [title])
+  const collection = title ? collectionsForTitle(title.id)[0] : undefined
+  const episodes = useMemo(() => title && title.kind === 'series' ? episodesFor(title, season) : [], [title, season])
+  const watchlisted = title ? isWatchlisted(title.id) : false
+  const downloaded = title ? isDownloaded(title.id) : false
+
+  if (!title) {
+    return (
+      <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+        <View layout={{ paddingTop: insets.top + 12, paddingHorizontal: 20 }}>
+          <CircleButton icon={chevronLeft} onPress={() => navigation.goBack()} />
+        </View>
+        <EmptyState title="Title not found" message="This title is no longer part of your library." />
+      </View>
+    )
+  }
+
+  const playEpisode = (seasonNumber: number, episodeNumber: number) => {
+    navigation.push('Player', { id: title.id, season: seasonNumber, episode: episodeNumber })
+  }
+
+  const play = () => {
+    if (title.kind === 'series') {
+      const nextSeason = entry?.season ?? season
+      const nextEpisode = entry?.episode ?? 1
+      playEpisode(nextSeason, nextEpisode)
+    } else {
+      navigation.push('Player', { id: title.id })
+    }
+  }
+
+  const resumeLabel = entry && entry.position / entry.duration < 0.95
+    ? `Resume · ${Math.max(1, Math.ceil((entry.duration - entry.position) / 60))} min left`
+    : title.kind === 'series' ? 'Start watching' : 'Play'
+
+  const meta = [
+    title.kind === 'series' ? 'TV Show' : 'Movie',
+    title.certification,
+    String(title.year),
+    title.kind === 'series' ? `${title.seasons?.length ?? 0} seasons` : minutesLabel(title.runtime),
+  ].join(' • ')
+
+  return (
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingBottom: 112 }}>
+          <View layout={{ height: 492, overflow: 'hidden' }} style={{ background: colors.surface }}>
+            <Image image={imageLoader(posterUrl(title.posterPath, 'w780'))} resizeMode="cover" layout={fill} />
+            <View layout={fill} style={{ background: gradient([rgba('#000000', 0.05), rgba('#000000', 0.26), rgba(colors.canvas, 0.98)], { x: 0, y: 0 }, { x: 0, y: 1 }) }} />
+            <View
+              layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 90 }}
+              style={{ background: gradient([rgba(colors.canvas, 0.86), rgba(colors.canvas, 0)]) }}
+            />
+            <View layout={{ position: 'absolute', bottom: 12, left: 24, right: 24, alignItems: 'center', gap: 8 }}>
+              <Text weight="black" fontSize={40} lineHeight={43} textAlign="center" numberOfLines={2} color={colors.ink}>{title.name}</Text>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                <Icon source={starIcon} size={12} color={colors.ink} />
+                <Text weight="bold" fontSize={12} color={colors.ink}>{title.rating.toFixed(1)}</Text>
+                <Text weight="bold" fontSize={12} color={colors.muted}>{meta}</Text>
+              </View>
+            </View>
+          </View>
+
+          <View layout={{ paddingHorizontal: 24, gap: 18, paddingTop: 16 }}>
+            <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+              <Pressable
+                onPress={play}
+                layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 26 }}
+                style={{ background: colors.brand, cornerRadius: 999 }}
+              >
+                <Icon source={playIcon} size={18} color={colors.onBrand} />
+                <Text weight="bold" fontSize={14} color={colors.onBrand}>{resumeLabel}</Text>
+              </Pressable>
+              <CircleButton
+                icon={bookmarkIcon}
+                onPress={() => toggleWatchlist(title.id)}
+                size={52}
+                iconSize={21}
+                background={watchlisted ? colors.brand : colors.surface}
+                color={watchlisted ? colors.onBrand : colors.ink}
+              />
+              <CircleButton
+                icon={downloaded ? checkIcon : downloadIcon}
+                onPress={() => toggleDownload(title.id)}
+                size={52}
+                iconSize={21}
+                background={downloaded ? colors.brand : colors.surface}
+                color={downloaded ? colors.onBrand : colors.ink}
+              />
+            </View>
+
+            <View layout={{ gap: 6 }}>
+              <Text
+                weight="regular"
+                fontSize={14}
+                lineHeight={22}
+                textAlign="center"
+                numberOfLines={expanded ? 0 : 4}
+                color={colors.muted}
+              >
+                {title.overview}
+              </Text>
+              <Pressable onPress={() => setExpanded((value) => !value)} layout={{ alignSelf: 'center', paddingVertical: 8 }}>
+                <Text weight="bold" fontSize={13} color={colors.ink}>{expanded ? 'Less Details' : 'More Details'}</Text>
+              </Pressable>
+            </View>
+
+            <View layout={{ flexDirection: 'row', gap: 6 }}>
+              {title.kind === 'series' ? (
+                <TabButton label="Episodes" active={tab === 'episodes'} onPress={() => setTab('episodes')} />
+              ) : null}
+              <TabButton label="More Like This" active={tab === 'more'} onPress={() => setTab('more')} />
+              <TabButton label="Details" active={tab === 'details'} onPress={() => setTab('details')} />
+            </View>
+
+            {tab === 'episodes' && title.kind === 'series' ? (
+              <View layout={{ gap: 16 }}>
+                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 2 }}>
+                  {(title.seasons ?? []).map((seasonInfo) => (
+                    <Chip
+                      key={seasonInfo.number}
+                      label={`Season ${seasonInfo.number}`}
+                      selected={season === seasonInfo.number}
+                      onPress={() => setSeason(seasonInfo.number)}
+                    />
+                  ))}
+                </View>
+                <View layout={{ gap: 14 }}>
+                  {episodes.map((episode) => {
+                    const current = entry?.season === episode.season && entry?.episode === episode.episode
+                    const progress = current && entry ? entry.position / entry.duration : 0
+                    const beforeCurrent = entry?.season === episode.season && entry.episode != null && episode.episode < entry.episode
+                    const isWatched = beforeCurrent || watched.includes(episode.id) || (current ? progress > 0.95 : false)
+                    return (
+                      <View key={episode.id} layout={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+                        <Pressable
+                          onPress={() => playEpisode(episode.season, episode.episode)}
+                          layout={{ flex: 1, flexDirection: 'row', gap: 12 }}
+                          pressScale={0.98}
+                        >
+                          <View layout={{ width: 128, height: 72, overflow: 'hidden' }} style={{ cornerRadius: 10, background: colors.surface }}>
+                            <Image image={imageLoader(posterUrl(episode.stillPath))} resizeMode="cover" layout={fill} />
+                            <View layout={fill} style={{ background: 'rgba(0,0,0,0.24)' }} />
+                            <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
+                              <View layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }} style={{ background: 'rgba(0,0,0,0.56)', cornerRadius: 999 }}>
+                                <Icon source={playIcon} size={14} color="#FFFFFF" />
+                              </View>
+                            </View>
+                            {progress > 0 ? (
+                              <View layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 }} style={{ background: 'rgba(0,0,0,0.5)' }}>
+                                <View layout={{ height: 3, width: `${progress * 100}%` }} style={{ background: colors.brand }} />
+                              </View>
+                            ) : null}
+                          </View>
+                          <View layout={{ flex: 1, gap: 4 }}>
+                            <Text weight="bold" fontSize={13} lineHeight={17} numberOfLines={1} color={colors.ink}>{episode.name}</Text>
+                            <Text weight="medium" fontSize={11} color={colors.muted}>{`S${episode.season} · E${episode.episode} · ${minutesLabel(episode.runtime)}`}</Text>
+                            <Text weight="regular" fontSize={12} lineHeight={17} numberOfLines={2} color={colors.muted}>{episode.overview}</Text>
+                          </View>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => setWatched((currentList) => currentList.includes(episode.id) ? currentList.filter((id) => id !== episode.id) : [...currentList, episode.id])}
+                          layout={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}
+                          style={{ background: isWatched ? colors.brand : colors.surface, cornerRadius: 999 }}
+                        >
+                          {isWatched ? <Icon source={checkIcon} size={15} color={colors.onBrand} /> : null}
+                        </Pressable>
+                      </View>
+                    )
+                  })}
+                </View>
+              </View>
+            ) : null}
+
+            {tab === 'more' ? (
+              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 }}>
+                {related.map((item) => (
+                  <GridCard key={item.id} title={item} onPress={() => navigation.push('Title', { id: item.id })} />
+                ))}
+              </View>
+            ) : null}
+
+            {tab === 'details' ? (
+              <View layout={{ gap: 18 }}>
+                <View layout={{ gap: 10 }}>
+                  <Fact label="Director" value={title.director} />
+                  <Fact label="Genres" value={title.genres.join(', ')} />
+                  <Fact label="Runtime" value={title.kind === 'series' ? `${title.runtime} min episodes` : minutesLabel(title.runtime)} />
+                  <Fact label="Country" value={title.country} />
+                  {title.kind === 'series' ? <Fact label="Episodes" value={`${totalEpisodes(title)} across ${title.seasons?.length ?? 0} seasons`} /> : null}
+                </View>
+                <View layout={{ gap: 8 }}>
+                  <Text weight="bold" fontSize={15} color={colors.ink}>Cast</Text>
+                  {title.cast.map((person) => (
+                    <View key={person} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <View layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.surface, cornerRadius: 999 }}>
+                        <Text weight="bold" fontSize={12} color={colors.muted}>{person.split(' ').map((part) => part[0]).join('').slice(0, 2)}</Text>
+                      </View>
+                      <Text weight="medium" fontSize={13} color={colors.ink}>{person}</Text>
+                    </View>
+                  ))}
+                </View>
+                {collection ? (
+                  <Pressable
+                    onPress={() => navigation.push('Collection', { id: collection.id })}
+                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
+                    style={{ background: colors.surface, cornerRadius: 16 }}
+                  >
+                    <View layout={{ flex: 1, gap: 2 }}>
+                      <Text weight="bold" fontSize={14} color={colors.ink}>{collection.name}</Text>
+                      <Text weight="regular" fontSize={12} color={colors.muted}>{`${collection.titleIds.length} titles in this collection`}</Text>
+                    </View>
+                    <Icon source={chevronRight} size={18} color={colors.muted} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        </ScrollViewContent>
+      </ScrollView>
+
+      <View
+        layout={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}
+      >
+        <CircleButton icon={chevronLeft} onPress={() => navigation.goBack()} size={40} iconSize={22} background="rgba(0,0,0,0.42)" color="#FFFFFF" />
+        <CircleButton icon={moreIcon} onPress={() => setMenuOpen((value) => !value)} size={40} iconSize={20} background="rgba(0,0,0,0.42)" color="#FFFFFF" />
+      </View>
+
+      {menuOpen ? (
+        <View layout={fill}>
+          <Pressable onPress={() => setMenuOpen(false)} layout={fill} />
+          <View
+            layout={{ position: 'absolute', top: insets.top + 56, right: 16, width: 220, paddingVertical: 6 }}
+            style={{ background: colors.elevated, cornerRadius: 14 }}
+          >
+            <MenuRow
+              label="Watch trailer"
+              onPress={() => {
+                setMenuOpen(false)
+                void Linking.openURL(`https://www.youtube.com/results?search_query=${encodeURIComponent(`${title.name} ${title.year} trailer`)}`).catch(() => {})
+              }}
+            />
+            <MenuRow label={watchlisted ? 'Remove from Watchlist' : 'Add to Watchlist'} onPress={() => { toggleWatchlist(title.id); setMenuOpen(false) }} />
+            <MenuRow label={downloaded ? 'Remove download' : 'Download'} onPress={() => { toggleDownload(title.id); setMenuOpen(false) }} />
+            <MenuRow
+              label={isHidden(title.id) ? 'Unhide title' : 'Hide title'}
+              onPress={() => {
+                const hiding = !isHidden(title.id)
+                toggleHidden(title.id)
+                setMenuOpen(false)
+                if (hiding) navigation.goBack()
+              }}
+            />
+          </View>
+        </View>
+      ) : null}
+
+      <View
+        layout={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          paddingHorizontal: 20,
+          paddingTop: 12,
+          paddingBottom: Math.max(insets.bottom, 14),
+          flexDirection: 'row',
+          gap: 10,
+          borderWidth: 0.5,
+        }}
+        style={{ background: colors.canvas, borderColor: colors.line }}
+      >
+        <View layout={{ flex: 1 }}>
+          <PrimaryButton label={resumeLabel} onPress={play} icon={playIcon} />
+        </View>
+        <CircleButton
+          icon={downloaded ? checkIcon : downloadIcon}
+          onPress={() => toggleDownload(title.id)}
+          size={52}
+          iconSize={21}
+          background={downloaded ? colors.brand : colors.surface}
+          color={downloaded ? colors.onBrand : colors.ink}
+        />
+      </View>
+    </View>
+  )
+}
+
+function TabButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const colors = useColors()
+  return (
+    <Pressable
+      onPress={onPress}
+      layout={{ flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }}
+      style={{ background: active ? colors.surface : undefined, cornerRadius: 12 }}
+    >
+      <Text weight={active ? 'bold' : 'medium'} fontSize={12.5} color={active ? colors.ink : colors.muted} numberOfLines={1}>{label}</Text>
+      {active ? <View layout={{ position: 'absolute', bottom: 4, height: 2, width: 18 }} style={{ background: colors.brand, cornerRadius: 99 }} /> : null}
+    </Pressable>
+  )
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  const colors = useColors()
+  return (
+    <View layout={{ flexDirection: 'row', gap: 12 }}>
+      <Text weight="medium" fontSize={12} color={colors.muted} layout={{ width: 84 }}>{label}</Text>
+      <Text weight="regular" fontSize={13} color={colors.ink} layout={{ flex: 1 }}>{value}</Text>
+    </View>
+  )
+}
+
+function MenuRow({ label, onPress }: { label: string; onPress: () => void }) {
+  const colors = useColors()
+  return (
+    <Pressable onPress={onPress} layout={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 }}>
+      <Text weight="medium" fontSize={14} color={colors.ink}>{label}</Text>
+    </Pressable>
+  )
+}

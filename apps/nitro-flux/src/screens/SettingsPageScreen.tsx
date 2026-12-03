@@ -1,0 +1,454 @@
+import { ScrollView, ScrollViewContent, TextInput, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
+import { useState } from 'react'
+import castIcon from '../assets/icons/cast.svg'
+import checkIcon from '../assets/icons/check.svg'
+import downloadIcon from '../assets/icons/download.svg'
+import eyeOffIcon from '../assets/icons/eye-off.svg'
+import filmIcon from '../assets/icons/film.svg'
+import folderIcon from '../assets/icons/folder.svg'
+import hardDriveIcon from '../assets/icons/hard-drive.svg'
+import infoIcon from '../assets/icons/info.svg'
+import refreshIcon from '../assets/icons/refresh.svg'
+import trashIcon from '../assets/icons/trash.svg'
+import { AppearanceSelector } from '../components/AppearanceSelector'
+import { Chip, CircleButton, PrimaryButton, SecondaryButton } from '../components/Buttons'
+import { FluxMark } from '../components/Brand'
+import { EmptyState } from '../components/EmptyState'
+import { Icon } from '../components/Icon'
+import { Notice } from '../components/Notice'
+import { Poster } from '../components/Poster'
+import { Pressable } from '../components/Pressable'
+import { PageHeader } from '../components/Screen'
+import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '../components/Settings'
+import { Text } from '../components/Text'
+import { Toggle } from '../components/Toggle'
+import {
+  demoFiles,
+  getTitle,
+  libraryFolders,
+  type Title,
+} from '../data/catalog'
+import type { RootStackParamList, SettingsPage } from '../navigation'
+import { useApp, type LibrarySource, type ThemePreference, type WatchingMode } from '../state'
+import { useColors } from '../theme'
+
+type Stack = StackNavigationProp<RootStackParamList>
+
+const titles: Record<SettingsPage, string> = {
+  'watching-mode': 'Watching mode',
+  appearance: 'Appearance',
+  playback: 'Playback',
+  server: 'Flux Server',
+  family: 'Kids & family',
+  hidden: 'Hidden titles',
+  folders: 'Media folders',
+  metadata: 'Metadata & markers',
+  updates: 'App updates',
+  sync: 'Sync',
+  downloads: 'Downloads',
+  licenses: 'Licenses',
+  about: 'About Flux',
+}
+
+const modeDescriptions: Record<WatchingMode, string> = {
+  local: 'Watch videos from your media folders. Keep online browsing and streaming out of the way.',
+  hybrid: 'Your media folders and the online catalog together. Add folders now or whenever you’re ready.',
+  online: 'Browse and watch online. No folders, library scans or local playback settings.',
+}
+
+function formatSize(bytes: number) {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`
+  return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+}
+
+export function SettingsPageScreen({ route }: { route: { params: { page: SettingsPage } } }) {
+  const page = route.params.page
+  const navigation = useNavigation<Stack>()
+  const colors = useColors()
+  return (
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+      <PageHeader title={titles[page]} onBack={() => navigation.goBack()} />
+      <PageBody page={page} />
+    </View>
+  )
+}
+
+function PageBody({ page }: { page: SettingsPage }) {
+  const colors = useColors()
+  const insets = useSafeAreaInsets()
+  const navigation = useNavigation<Stack>()
+  const { preferences, setPreference, hidden, toggleHidden, downloads, toggleDownload } = useApp()
+  const [url, setUrl] = useState(preferences.serverUrl)
+  const [checking, setChecking] = useState(false)
+  const [checked, setChecked] = useState(false)
+  const [folders, setFolders] = useState(libraryFolders)
+  const [message, setMessage] = useState('')
+
+  if (page === 'watching-mode') {
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
+          <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted} layout={{ paddingBottom: 4 }}>
+            Choose your Flux experience. You can change it later.
+          </Text>
+          {(['local', 'hybrid', 'online'] as WatchingMode[]).map((mode) => {
+            const active = preferences.mode === mode
+            return (
+              <Pressable
+                key={mode}
+                onPress={() => setPreference('mode', mode)}
+                layout={{ padding: 18, gap: 5, borderWidth: 2 }}
+                style={{ background: active ? colors.surface : colors.canvas, borderColor: active ? colors.brand : colors.line, cornerRadius: 18 }}
+              >
+                <Text weight="bold" fontSize={18} color={colors.ink}>
+                  {mode === 'local' ? 'Local only' : mode === 'hybrid' ? 'Hybrid' : 'Online'}
+                </Text>
+                <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted}>{modeDescriptions[mode]}</Text>
+              </Pressable>
+            )
+          })}
+          <SettingsSectionLabel>Library source</SettingsSectionLabel>
+          <SettingsGroup>
+            {(['all', 'device', 'server', 'online'] as LibrarySource[]).map((source, index) => (
+              <SettingsRow
+                key={source}
+                title={source === 'all' ? 'All sources' : source === 'device' ? 'This device' : source === 'server' ? 'Flux Server' : 'Online'}
+                selected={preferences.source === source}
+                onPress={() => setPreference('source', source)}
+                last={index === 3}
+              />
+            ))}
+          </SettingsGroup>
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'appearance') {
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 14 }}>
+          <AppearanceSelector value={preferences.theme} onChange={(value: ThemePreference) => setPreference('theme', value)} />
+          <SettingsGroup>
+            <SettingsRow title="System" selected={preferences.theme === 'system'} onPress={() => setPreference('theme', 'system')} />
+            <SettingsRow title="Light" selected={preferences.theme === 'light'} onPress={() => setPreference('theme', 'light')} />
+            <SettingsRow title="Dark" selected={preferences.theme === 'dark'} onPress={() => setPreference('theme', 'dark')} last />
+          </SettingsGroup>
+          <Notice message="Appearance follows the system until you pick Light or Dark. The player always uses a dark interface." />
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'playback') {
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
+          <SettingsSectionLabel>Seeking</SettingsSectionLabel>
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {[5, 10, 15, 20, 30, 60].map((value) => (
+              <Chip key={value} label={`${value}s`} selected={preferences.seekSeconds === value} onPress={() => setPreference('seekSeconds', value)} />
+            ))}
+          </View>
+          <SettingsSectionLabel>Audio and subtitles</SettingsSectionLabel>
+          <SettingsGroup>
+            <SettingsRow title="Preferred audio language" value={preferences.audioLanguage} onPress={() => setPreference('audioLanguage', preferences.audioLanguage === 'File default' ? 'English' : 'File default')} />
+            <SettingsRow title="Automatic subtitles">
+              <Toggle value={preferences.autoSubtitles} onValueChange={(value) => setPreference('autoSubtitles', value)} />
+            </SettingsRow>
+            <SettingsRow title="Preferred subtitle language" value={preferences.subtitleLanguage} onPress={() => setPreference('subtitleLanguage', preferences.subtitleLanguage === 'English' ? 'Spanish' : 'English')} last />
+          </SettingsGroup>
+          <SettingsSectionLabel>Playback behavior</SettingsSectionLabel>
+          <SettingsGroup>
+            <SettingsRow title="Automatically skip marked sections">
+              <Toggle value={preferences.autoSkip} onValueChange={(value) => setPreference('autoSkip', value)} />
+            </SettingsRow>
+            <SettingsRow title="Background play">
+              <Toggle value={preferences.backgroundPlay} onValueChange={(value) => setPreference('backgroundPlay', value)} />
+            </SettingsRow>
+            <SettingsRow title="Play next episode">
+              <Toggle value={preferences.autoNext} onValueChange={(value) => setPreference('autoNext', value)} />
+            </SettingsRow>
+            <SettingsRow title="Autoplay online">
+              <Toggle value={preferences.onlineAutoplay} onValueChange={(value) => setPreference('onlineAutoplay', value)} />
+            </SettingsRow>
+          </SettingsGroup>
+          <SettingsSectionLabel>Downloads</SettingsSectionLabel>
+          <View layout={{ flexDirection: 'row', gap: 8 }}>
+            {(['4K', '1080p', '720p'] as const).map((quality) => (
+              <Chip key={quality} label={quality} selected={preferences.downloadQuality === quality} onPress={() => setPreference('downloadQuality', quality)} />
+            ))}
+          </View>
+          <SettingsGroup>
+            <SettingsRow title="Wi-Fi only">
+              <Toggle value={preferences.downloadsOnWifiOnly} onValueChange={(value) => setPreference('downloadsOnWifiOnly', value)} />
+            </SettingsRow>
+          </SettingsGroup>
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'server') {
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 14 }}>
+          <View layout={{ alignItems: 'center', gap: 8, paddingVertical: 14 }}>
+            <View layout={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.surface, cornerRadius: 999 }}>
+              <FluxMark size={38} />
+            </View>
+            <Text weight="bold" fontSize={20} color={colors.ink}>{preferences.connected ? 'Connected' : 'Not connected'}</Text>
+            <Text weight="regular" fontSize={12} color={colors.muted}>{preferences.connected ? preferences.serverUrl : 'Enter the address of your Flux Server'}</Text>
+          </View>
+          <View layout={{ height: 50, justifyContent: 'center', paddingLeft: 14, paddingRight: 14 }} style={{ background: '#E9E9E9', cornerRadius: 14 }}>
+            <TextInput
+              defaultValue={url}
+              placeholder="https://server.local:8080"
+              onTextChanged={(change) => setUrl(change.text)}
+              layout={{ height: 50 }}
+            />
+          </View>
+          <PrimaryButton
+            label={preferences.connected ? 'Reconnect' : 'Connect'}
+            onPress={() => {
+              setPreference('serverUrl', url)
+              setPreference('connected', true)
+              setMessage('Connected to Flux Server.')
+            }}
+          />
+          {preferences.connected ? (
+            <SecondaryButton label="Disconnect" onPress={() => { setPreference('connected', false); setMessage('Disconnected.') }} />
+          ) : null}
+          {message ? <Notice message={message} /> : null}
+          <SettingsSectionLabel>Remote control</SettingsSectionLabel>
+          <SettingsGroup>
+            <SettingsRow title="Control another device" icon={castIcon} value="Living Room" onPress={() => navigation.push('Remote')} />
+            <SettingsRow title="Server version" icon={infoIcon} value="1.0.0" onPress={() => {}} last />
+          </SettingsGroup>
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'family') {
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
+          <Notice message="Titles above the limit are hidden and blocked. Changes are PIN-protected." />
+          <SettingsGroup>
+            {(['off', 'kids', 'teens'] as const).map((level, index) => (
+              <SettingsRow
+                key={level}
+                title={level === 'off' ? 'Off' : level === 'kids' ? 'Kids' : 'Teens'}
+                subtitle={level === 'off' ? 'Show everything in the library' : level === 'kids' ? 'G, PG, TV-PG and TV-Y only' : 'Everything below 18+'}
+                selected={preferences.familyLevel === level}
+                onPress={() => setPreference('familyLevel', level)}
+                last={index === 2}
+              />
+            ))}
+          </SettingsGroup>
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'hidden') {
+    const items = hidden.map(getTitle).filter((title): title is Title => Boolean(title))
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12, flexGrow: 1 }}>
+          {items.length ? items.map((title) => (
+            <View key={title.id} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }} style={{ background: colors.surface, cornerRadius: 16 }}>
+              <Poster title={title} width={46} height={69} radius={8} />
+              <View layout={{ flex: 1, gap: 2 }}>
+                <Text weight="bold" fontSize={14} color={colors.ink}>{title.name}</Text>
+                <Text weight="regular" fontSize={12} color={colors.muted}>{`${title.year} · ${title.kind === 'series' ? 'TV Show' : 'Movie'}`}</Text>
+              </View>
+              <CircleButton icon={eyeOffIcon} onPress={() => toggleHidden(title.id)} size={38} iconSize={18} />
+            </View>
+          )) : (
+            <EmptyState icon={eyeOffIcon} title="Nothing hidden" message="Titles you hide from your library will appear here. Open a title and use its menu to hide it." />
+          )}
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'folders') {
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
+          <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>Videos stay in their original folders. Flux reads them without moving or changing a file.</Text>
+          {folders.map((folder) => (
+            <View key={folder.id} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }} style={{ background: colors.surface, cornerRadius: 16 }}>
+              <Icon source={folderIcon} size={22} color={colors.muted} />
+              <View layout={{ flex: 1, gap: 2 }}>
+                <Text weight="bold" fontSize={14} color={colors.ink}>{folder.name}</Text>
+                <Text weight="regular" fontSize={11.5} color={colors.muted}>{`${folder.path} · ${folder.files} files · ${formatSize(folder.bytes)}`}</Text>
+              </View>
+              <Icon source={checkIcon} size={17} color={colors.success} />
+            </View>
+          ))}
+          <PrimaryButton
+            label="Add media folder"
+            onPress={() => {
+              const next = { id: `folder-${folders.length}`, name: 'New folder', path: '/Media/New folder', files: 0, bytes: 0, icon: 'film' }
+              setFolders((current) => [...current, next])
+              setMessage('Folder picker is not available in the Nitro demo.')
+            }}
+          />
+          {message ? <Notice message={message} /> : null}
+          <SettingsGroup>
+            <SettingsRow title="Scan library" icon={refreshIcon} onPress={() => setMessage('Library scan started.')} />
+            <SettingsRow title="Reconnect media" icon={hardDriveIcon} onPress={() => setMessage('Media roots look healthy.')} last />
+          </SettingsGroup>
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'metadata') {
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
+          <SettingsGroup>
+            <SettingsRow title="Fetch metadata online" icon={filmIcon}>
+              <Toggle value={preferences.metadataEnabled} onValueChange={(value) => setPreference('metadataEnabled', value)} />
+            </SettingsRow>
+            <SettingsRow title="Download artwork">
+              <Toggle value={preferences.artworkFetching} onValueChange={(value) => setPreference('artworkFetching', value)} />
+            </SettingsRow>
+            <SettingsRow title="Skip intros automatically">
+              <Toggle value={preferences.skipIntro} onValueChange={(value) => setPreference('skipIntro', value)} />
+            </SettingsRow>
+          </SettingsGroup>
+          <Notice message="Metadata is provided by TMDB. Artwork is cached on this device and refreshed when a title is scanned." />
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'updates') {
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 14 }}>
+          <View layout={{ alignItems: 'center', gap: 6, paddingVertical: 20 }}>
+            <FluxMark size={44} />
+            <Text weight="bold" fontSize={22} color={colors.ink}>Flux 1.0.0</Text>
+            <Text weight="regular" fontSize={12} color={colors.muted}>Nitro Edition · build 1</Text>
+          </View>
+          <SettingsGroup>
+            <SettingsRow title="Channel" value="Stable" />
+            <SettingsRow title="Last checked" value="Just now" last />
+          </SettingsGroup>
+          <PrimaryButton
+            label={checking ? 'Checking…' : checked ? 'Up to date' : 'Check for updates'}
+            onPress={() => {
+              if (checking) return
+              setChecking(true)
+              setTimeout(() => { setChecking(false); setChecked(true) }, 1400)
+            }}
+          />
+          <Notice message="App updates are delivered as compatible JavaScript bundles; native changes still require a new build." />
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'sync') {
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
+          <SettingsGroup>
+            <SettingsRow title="Sync watch progress">
+              <Toggle value={preferences.syncEnabled} onValueChange={(value) => setPreference('syncEnabled', value)} />
+            </SettingsRow>
+            <SettingsRow title="Sync watchlist">
+              <Toggle value={preferences.syncEnabled} onValueChange={(value) => setPreference('syncEnabled', value)} />
+            </SettingsRow>
+          </SettingsGroup>
+          <SettingsSectionLabel>Paired devices</SettingsSectionLabel>
+          <SettingsGroup>
+            <SettingsRow title="Pixel 9 Pro" subtitle="This device · synced just now" value="Active" />
+            <SettingsRow title="Living Room TV" subtitle="Last seen 2 hours ago" value="Idle" last />
+          </SettingsGroup>
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'downloads') {
+    const items = downloads.map(getTitle).filter((title): title is Title => Boolean(title))
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
+          <View layout={{ flexDirection: 'row', gap: 8 }}>
+            {(['4K', '1080p', '720p'] as const).map((quality) => (
+              <Chip key={quality} label={quality} selected={preferences.downloadQuality === quality} onPress={() => setPreference('downloadQuality', quality)} />
+            ))}
+          </View>
+          {items.length ? items.map((title) => {
+            const file = demoFiles.find((entry) => entry.titleId === title.id)
+            return (
+              <View key={title.id} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }} style={{ background: colors.surface, cornerRadius: 16 }}>
+                <Poster title={title} width={46} height={69} radius={8} />
+                <View layout={{ flex: 1, gap: 2 }}>
+                  <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{title.name}</Text>
+                  <Text weight="regular" fontSize={11.5} color={colors.muted}>{formatSize(file?.bytes ?? 4_000_000_000)} · {preferences.downloadQuality}</Text>
+                </View>
+                <CircleButton icon={trashIcon} onPress={() => toggleDownload(title.id)} size={38} iconSize={17} />
+              </View>
+            )
+          }) : (
+            <EmptyState icon={downloadIcon} title="No downloads" message="Download a title to watch it without a connection. Downloads stay on this device." />
+          )}
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  if (page === 'licenses') {
+    const packages = [
+      ['NitroUI', 'MIT · Margelo & Callstack'],
+      ['React', 'MIT · Meta'],
+      ['Archivo', 'OFL 1.1 · Omnibus-Type'],
+      ['TMDB artwork', 'The Movie Database'],
+      ['HeroUI Native tokens', 'MIT · HeroUI'],
+    ]
+    return (
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
+          {packages.map(([name, detail], index) => (
+            <View key={name} layout={{ padding: 14, gap: 3 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+              <Text weight="bold" fontSize={14} color={colors.ink}>{name}</Text>
+              <Text weight="regular" fontSize={12} color={colors.muted}>{detail}</Text>
+              {index === packages.length - 1 ? <Text weight="regular" fontSize={11} color={colors.quiet} layout={{ marginTop: 8 }}>This demo reimplements the Flux mobile interface with NitroUI.</Text> : null}
+            </View>
+          ))}
+        </ScrollViewContent>
+      </ScrollView>
+    )
+  }
+
+  return (
+    <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+      <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 14 }}>
+        <View layout={{ alignItems: 'center', gap: 8, paddingVertical: 18 }}>
+          <FluxMark size={54} />
+          <Text weight="black" fontSize={34} color={colors.ink}>Flux</Text>
+          <Text weight="medium" fontSize={12} color={colors.muted}>Version 1.0.0 · Nitro Edition</Text>
+        </View>
+        <Text weight="regular" fontSize={14} lineHeight={22} color={colors.muted} textAlign="center">
+          A native reimplementation of the Flux mobile app. Your library, watchlist and progress live on this device, and your server stays yours.
+        </Text>
+        <SettingsGroup>
+          <SettingsRow title="NitroUI" value="0.3.0" />
+          <SettingsRow title="Renderer" value="native" />
+          <SettingsRow title="Platform" value="iOS & Android" last />
+        </SettingsGroup>
+        <Notice message="This build uses demo data and remote TMDB artwork to present the complete interface without a media server." />
+      </ScrollViewContent>
+    </ScrollView>
+  )
+}

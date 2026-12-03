@@ -1,0 +1,167 @@
+import { View } from 'nitro-ui-renderer'
+import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
+import { useColors } from '../theme'
+import { Icon } from './Icon'
+import { Pressable } from './Pressable'
+import { Text } from './Text'
+
+export function PrimaryButton({
+  label,
+  onPress,
+  icon,
+  disabled = false,
+  full = true,
+}: {
+  label: string
+  onPress: () => void
+  icon?: ImageLoader
+  disabled?: boolean
+  full?: boolean
+}) {
+  const colors = useColors()
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      layout={{
+        minHeight: 52,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 9,
+        paddingHorizontal: 24,
+        alignSelf: full ? 'stretch' : 'flex-start',
+      }}
+      style={{ background: colors.brand, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
+    >
+      {icon ? <Icon source={icon} size={19} color={colors.onBrand} /> : null}
+      <Text weight="bold" fontSize={15} color={colors.onBrand}>{label}</Text>
+    </Pressable>
+  )
+}
+
+export function SecondaryButton({
+  label,
+  onPress,
+  icon,
+  disabled = false,
+}: {
+  label: string
+  onPress: () => void
+  icon?: ImageLoader
+  disabled?: boolean
+}) {
+  const colors = useColors()
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      layout={{
+        minHeight: 52,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 9,
+        paddingHorizontal: 24,
+      }}
+      style={{ background: colors.surface, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
+    >
+      {icon ? <Icon source={icon} size={19} color={colors.ink} /> : null}
+      <Text weight="bold" fontSize={15} color={colors.ink}>{label}</Text>
+    </Pressable>
+  )
+}
+
+export function CircleButton({
+  icon,
+  onPress,
+  size = 44,
+  iconSize = 20,
+  background,
+  color,
+  border,
+  disabled = false,
+}: {
+  icon: ImageLoader
+  onPress: () => void
+  size?: number
+  iconSize?: number
+  background?: string
+  color?: string
+  border?: string
+  disabled?: boolean
+}) {
+  const colors = useColors()
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', borderWidth: border ? 1 : undefined }}
+      style={{
+        background: background ?? colors.surface,
+        cornerRadius: 999,
+        borderColor: border,
+        opacity: disabled ? 0.45 : 1,
+      }}
+    >
+      <Icon source={icon} size={iconSize} color={color ?? colors.ink} />
+    </Pressable>
+  )
+}
+
+export function Chip({
+  label,
+  selected = false,
+  onPress,
+}: {
+  label: string
+  selected?: boolean
+  onPress: () => void
+}) {
+  const colors = useColors()
+  return (
+    <Pressable
+      onPress={onPress}
+      layout={{ paddingHorizontal: 14, paddingVertical: 8, minHeight: 36, justifyContent: 'center' }}
+      style={{ background: selected ? colors.brand : colors.surface, cornerRadius: 999 }}
+    >
+      <Text weight={selected ? 'bold' : 'medium'} fontSize={13} color={selected ? colors.onBrand : colors.ink}>
+        {label}
+      </Text>
+    </Pressable>
+  )
+}
+
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
+}) {
+  const colors = useColors()
+  return (
+    <View
+      layout={{ flexDirection: 'row', padding: 4, gap: 2 }}
+      style={{ background: colors.surface, cornerRadius: 999 }}
+    >
+      {options.map((option) => {
+        const active = option.value === value
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => onChange(option.value)}
+            layout={{ flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }}
+            style={{ background: active ? colors.elevated : undefined, cornerRadius: 999 }}
+          >
+            <Text weight={active ? 'bold' : 'medium'} fontSize={13} color={active ? colors.ink : colors.muted} numberOfLines={1}>
+              {option.label}
+            </Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}

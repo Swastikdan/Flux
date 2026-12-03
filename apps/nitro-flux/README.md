@@ -1,0 +1,64 @@
+# Flux for NitroUI
+
+A native reimplementation of the Flux mobile app built with
+[NitroUI](https://nitro-ui.com), React and TypeScript. It mirrors the current
+mobile UI: onboarding modes, a cinematic home carousel, continue watching,
+library browsing, search, title pages with seasons and episodes, a player
+surface, watchlist, collections, episode calendar, storage, remote control and
+the full settings tree.
+
+This app is standalone and excluded from the root Bun workspace so its
+NitroUI/React versions and generated native projects stay independent. It has
+its own `bun.lock` and `node_modules`.
+
+## Run
+
+```sh
+cd apps/nitro-flux
+bun install
+bun run start
+```
+
+Press `a` for Android or `i` for iOS. The native projects live in `android/`
+and `ios/` and are checked in. Android needs JDK 17, Android SDK 36, NDK
+29.0.14206865, CMake 3.22.1 and Ninja; iOS needs Xcode 27 on an Apple Silicon
+Mac.
+
+Build without a device:
+
+```sh
+ANDROID_HOME=/path/to/android-sdk \
+GRADLE_USER_HOME=/path/to/gradle-cache \
+bun run nitro-ui android --build-only --abi arm64-v8a
+```
+
+## Verify
+
+```sh
+bun run typecheck
+bun run nitro-ui bundle --output .build/app.js --platform android \
+  --android-assets-dir .build/android-assets
+```
+
+## Source map
+
+| Path | Purpose |
+| --- | --- |
+| `src/App.tsx` | Root stack, bottom tabs, native tab icons |
+| `src/state.tsx` | Preferences, watchlist, progress, downloads, hidden titles |
+| `src/data/catalog.ts` | Demo library, seasons, episodes, collections, air dates |
+| `src/theme.ts` | Archivo typography, light/dark palette, gradients |
+| `src/components` | Header, pressable, posters, rails, hero carousel, settings controls |
+| `src/screens` | Home, Libraries, Search, Settings, Title, Player and library tools |
+
+Artwork is loaded from TMDB's public image CDN with native `ImageLoader` and
+`fetch`. The catalog, progress and library records are demo data held in memory
+so the interface can be exercised without a media server.
+
+## Current scope
+
+- All primary tabs and detail flows are implemented and interactive.
+- Playback is a complete player interface with simulated progress and
+  next-episode handling; it does not decode local media files.
+- Library scanning, downloads, sync and server authentication are presented as
+  UI with local demo state rather than filesystem or network services.

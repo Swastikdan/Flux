@@ -1,0 +1,7 @@
+{
+  "name": "Flux Beta",
+  "modules": [
+    "Modules/*",
+    "node_modules/nitro-ui-glass"
+  ]
+}

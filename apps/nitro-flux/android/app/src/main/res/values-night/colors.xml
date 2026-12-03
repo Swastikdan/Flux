@@ -1,0 +1,5 @@
+<resources>
+  <color name="flux_canvas">#0A0A0A</color>
+  <color name="flux_accent">#FAFAFA</color>
+  <color name="flux_on_accent">#0A0A0A</color>
+</resources>

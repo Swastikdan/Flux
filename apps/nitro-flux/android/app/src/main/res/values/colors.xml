@@ -1,0 +1,9 @@
+<resources>
+  <color name="flux_canvas">#F5F5F5</color>
+  <color name="flux_accent">#111111</color>
+  <color name="flux_on_accent">#FAFAFA</color>
+  <color name="m3_sys_color_light_secondary_container">#E7E7E7</color>
+  <color name="m3_sys_color_light_on_secondary_container">#111111</color>
+  <color name="m3_sys_color_dark_secondary_container">#2A2A2A</color>
+  <color name="m3_sys_color_dark_on_secondary_container">#FAFAFA</color>
+</resources>
