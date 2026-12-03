@@ -1,0 +1,159 @@
+package app.flux.tv.core
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.flux.tv.BuildConfig
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import org.json.JSONObject
+
+/**
+ * Sideloaded TVs have no store, so Flux updates itself like the mobile app:
+ * read the `tv-update.json` release asset (not the rate-limited GitHub API),
+ * download a newer APK in the background, then hand it to the system installer,
+ * which asks the viewer to confirm.
+ */
+object Updater {
+    data class Release(val version: String, val code: Int, val url: String)
+
+    sealed interface State {
+        data object Idle : State
+        data object Checking : State
+        data object UpToDate : State
+        data class Downloading(val release: Release, val percent: Int) : State
+        data class Ready(val release: Release, val apk: File) : State
+        data class Failed(val message: String) : State
+    }
+
+    var state by mutableStateOf<State>(State.Idle)
+        private set
+
+    val ready get() = state as? State.Ready
+
+    private const val MANIFEST = "https://github.com/Swastikdan/Flux/releases/download/tv-latest/tv-update.json"
+    private const val INTERVAL = 6 * 60 * 60_000L
+    private const val ACTION = "app.flux.tv.INSTALL_STATUS"
+
+    /** Startup check, at most every few hours. */
+    suspend fun checkInBackground(context: Context, prefs: Prefs) {
+        if (System.currentTimeMillis() - prefs.lastUpdateCheck < INTERVAL) return
+        check(context, prefs)
+    }
+
+    suspend fun check(context: Context, prefs: Prefs) {
+        if (state is State.Checking || state is State.Downloading) return
+        state = State.Checking
+        state = runCatching {
+            val release = latest()
+            prefs.lastUpdateCheck = System.currentTimeMillis()
+            if (release == null || release.code <= BuildConfig.VERSION_CODE) State.UpToDate
+            else download(context, release)
+        }.getOrElse { State.Failed(it.message ?: "Could not check for updates.") }
+    }
+
+    private suspend fun latest(): Release? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(MANIFEST).header("Cache-Control", "no-cache").build()
+        Http.client.newCall(request).execute().use { response ->
+            if (response.code == 404) return@withContext null
+            if (!response.isSuccessful) throw IllegalStateException("Update check failed (HTTP ${response.code}).")
+            val json = JSONObject(response.body.string())
+            val version = json.getString("latestVersion")
+            val apk = json.optString("apkName").ifEmpty { "Flux-tv-$version.apk" }
+            Release(
+                version = version,
+                code = json.getInt("versionCode"),
+                url = json.optString("url").ifEmpty { "https://github.com/Swastikdan/Flux/releases/download/tv-v$version/$apk" },
+            )
+        }
+    }
+
+    private suspend fun download(context: Context, release: Release): State = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val apk = File(dir, "flux-tv-${release.code}.apk")
+        dir.listFiles()?.filter { it != apk }?.forEach { it.delete() }
+        if (apk.isFile && apk.length() > 0) return@withContext State.Ready(release, apk)
+        val partial = File(dir, "${apk.name}.part")
+        Http.client.newCall(Request.Builder().url(release.url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Update download failed (HTTP ${response.code}).")
+            val body = response.body
+            val total = body.contentLength()
+            body.byteStream().use { input ->
+                partial.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = 0L
+                    var shown = -1
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        val percent = if (total > 0) (done * 100 / total).toInt() else 0
+                        if (percent != shown) { shown = percent; state = State.Downloading(release, percent) }
+                    }
+                }
+            }
+        }
+        partial.renameTo(apk)
+        State.Ready(release, apk)
+    }
+
+    /** Streams the APK into a PackageInstaller session; the system then shows its confirm screen. */
+    fun install(context: Context) {
+        val ready = ready ?: return
+        val app = context.applicationContext
+        runCatching {
+            val installer = app.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                .apply { setAppPackageName(app.packageName) }
+            val id = installer.createSession(params)
+            installer.openSession(id).use { session ->
+                ready.apk.inputStream().use { input ->
+                    session.openWrite("flux-tv.apk", 0, ready.apk.length()).use { output ->
+                        input.copyTo(output)
+                        session.fsync(output)
+                    }
+                }
+                listen(app)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val intent = PendingIntent.getBroadcast(app, id, Intent(ACTION).setPackage(app.packageName), flags)
+                session.commit(intent.intentSender)
+            }
+        }.onFailure { state = State.Failed(it.message ?: "Could not start the installer.") }
+    }
+
+    private var listening = false
+
+    private fun listen(app: Context) {
+        if (listening) return
+        listening = true
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+                    PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                        @Suppress("DEPRECATION")
+                        val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                        context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    PackageInstaller.STATUS_SUCCESS -> Unit
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
+                    else -> state = State.Failed(
+                        intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "The update could not be installed.",
+                    )
+                }
+            }
+        }
+        ContextCompat.registerReceiver(app, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+}

@@ -1,0 +1,4 @@
+# Compile all Flux code ahead of time on install. Fire OS leaves sideloaded apps
+# uncompiled, which made D-pad focus lag for 0.5-1 s; libraries ship their own profiles.
+HSPLapp/flux/tv/**->**(**)**
+Lapp/flux/tv/**;
