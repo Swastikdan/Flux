@@ -7,6 +7,7 @@ name: Release
 # - When it is merged, the touched apps are built and published as one
 #   GitHub release:
 #     Android app       apps/mobile             -> Flux-mobile-*.apk
+#     TV app            apps/tv                 -> Flux-tv-*.apk (Android TV, Google TV, Fire TV)
 #     Rust macOS app    apps/macos              -> Flux-*-mac-arm64.dmg
 #     Backend (Rust)    apps/server + apps/web  -> flux-server-{linux-x64,macos-arm64}.tar.gz
 #                       apps/server-macos       -> Flux-Server-*-mac-arm64.dmg
@@ -47,6 +48,7 @@ jobs:
       macos: ${{ steps.targets.outputs.build_macos }}
       server: ${{ steps.targets.outputs.build_server }}
       mobile: ${{ steps.targets.outputs.build_mobile }}
+      tv: ${{ steps.targets.outputs.build_tv }}
       any: ${{ steps.targets.outputs.any_build }}
       publish: ${{ github.event.action == 'closed' && steps.targets.outputs.any_build == 'true' }}
     steps:
@@ -73,6 +75,7 @@ jobs:
           MACOS: ${{ steps.targets.outputs.build_macos }}
           SERVER: ${{ steps.targets.outputs.build_server }}
           MOBILE: ${{ steps.targets.outputs.build_mobile }}
+          TV: ${{ steps.targets.outputs.build_tv }}
           ACTION: ${{ github.event.action }}
         run: |
           mark() { [[ "$1" == true ]] && echo "✅ will release" || echo "— no changes"; }
@@ -84,6 +87,7 @@ jobs:
             echo "| App | Folder | Status |"
             echo "| --- | --- | --- |"
             echo "| Android app | \`apps/mobile\` | $(mark "$MOBILE") |"
+            echo "| TV app | \`apps/tv\` | $(mark "$TV") |"
             echo "| Rust macOS app | \`apps/macos\` | $(mark "$MACOS") |"
             echo "| Backend + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
             echo
@@ -261,6 +265,50 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  tv:
+    name: TV APK
+    needs: [plan, version]
+    if: needs.plan.outputs.tv == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/tv
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platforms;android-37.2 build-tools;37.0.0
+      - uses: gradle/actions/setup-gradle@v5
+      # The build number only grows, so every release can update the last one in place.
+      - name: Build APK
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          FLUX_TV_VERSION: ${{ needs.version.outputs.version }}
+          FLUX_TV_VERSION_CODE: ${{ needs.version.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease --console=plain
+          apk="Flux-tv-${FLUX_TV_VERSION}.apk"
+          mkdir -p ../../.build/tv
+          cp app/build/outputs/apk/release/app-release.apk "../../.build/tv/$apk"
+          jq -n --arg v "$FLUX_TV_VERSION" --argjson c "$FLUX_TV_VERSION_CODE" --arg a "$apk" \
+            '{latestVersion: $v, versionCode: $c, apkName: $a}' > ../../.build/tv/tv-update.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tv
+          path: |
+            .build/tv/Flux-tv-*.apk
+            .build/tv/tv-update.json
+          retention-days: 3
+          if-no-files-found: error
+
   backend-linux:
     name: Backend (linux-x64)
     needs: [plan, version]
@@ -326,11 +374,12 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [plan, version, android, backend-linux, macos]
+    needs: [plan, version, android, tv, backend-linux, macos]
     if: |
       always() && !cancelled() &&
       needs.version.result == 'success' &&
       (needs.plan.outputs.mobile != 'true' || needs.android.result == 'success') &&
+      (needs.plan.outputs.tv != 'true' || needs.tv.result == 'success') &&
       (needs.plan.outputs.server != 'true' || needs.backend-linux.result == 'success') &&
       ((needs.plan.outputs.server != 'true' && needs.plan.outputs.macos != 'true') ||
         needs.macos.result == 'success')
@@ -393,6 +442,26 @@ jobs:
           gh release view mobile-latest >/dev/null 2>&1 || \
             gh release create mobile-latest --title "Flux Mobile update policy" --notes "Stable mobile startup update policy." --latest=false
           gh release upload mobile-latest release/mobile-update.json --clobber
+      - name: Publish the TV update policy
+        run: |
+          set -euo pipefail
+          [ -f release/tv-update.json ] || exit 0
+          version="$(jq -r .latestVersion release/tv-update.json)"
+          apk="$(jq -r .apkName release/tv-update.json)"
+          tag="tv-v${version}"
+          # The TV app reads releases/download/tv-latest/tv-update.json and then downloads tv-v<version>/<apk>.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "release/$apk" release/tv-update.json --clobber
+          else
+            gh release create "$tag" "release/$apk" release/tv-update.json --target "$RELEASE_SHA" \
+              --latest=false --title "Flux TV ${version}" --notes "Flux for Android TV, Google TV and Fire TV."
+          fi
+          gh release view tv-latest >/dev/null 2>&1 || \
+            gh release create tv-latest --title "Flux TV update policy" --notes "Stable TV update policy." --latest=false
+          # A fixed download link for first installs (typed into Downloader on a TV).
+          cp "release/$apk" release/Flux-tv.apk
+          gh release upload tv-latest release/tv-update.json release/Flux-tv.apk --clobber
+          rm release/Flux-tv.apk
       - name: Create the release
         run: |
           set -euo pipefail

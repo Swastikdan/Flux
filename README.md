@@ -92,6 +92,37 @@ For access away from home, put Flux behind a reverse proxy such as Caddy, or giv
 
 See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for `Flux Server.app`, backups, migrations, headless services, and troubleshooting.
 
+## TV app (Android TV, Google TV, Fire TV)
+
+Flux for TV plays online titles, your Flux Servers, or both (**Settings → Source**: Online, Server or Hybrid). It isn't in an app store, so you install the APK once and it updates itself after that.
+
+**Fire TV (Fire TV Stick, Cube, Fire TV smart TVs)**
+
+1. On the Fire TV, open **Settings → My Fire TV → Developer options** and turn on **Install unknown apps** for **Downloader**. If Developer options is missing, open **Settings → My Fire TV → About** and press OK on the device name seven times.
+2. Install **Downloader** (by AFTVnews) from the Amazon Appstore.
+3. Open Downloader, enter `https://github.com/Swastikdan/Flux/releases/download/tv-latest/Flux-tv.apk` and press **Go**.
+4. Choose **Install** when the download finishes, then **Done**. Downloader offers to delete the APK file afterwards; you can.
+
+**Android TV and Google TV (Chromecast with Google TV, Sony, TCL, Nvidia Shield…)**
+
+1. Install **Downloader** (by AFTVnews) from the Play Store, or use any file manager that can open an APK.
+2. In Downloader, enter the same link as above and press **Go**.
+3. When asked, allow Downloader to install unknown apps, then choose **Install**.
+
+Flux appears in your apps row (on Fire TV, under **Your Apps & Channels**). The first time it opens, choose **Online** or **Server**; for a server, use a pairing code from **Settings → Devices** on the server and confirm its certificate fingerprint on the TV. You can add more servers later in **Settings → Servers**.
+
+**Updates:** Flux checks for a new version when it starts. When one has downloaded, a dot appears on the Settings icon. Open **Settings → Updates → Install** and confirm the system prompt. On Fire TV, also turn on **Install unknown apps** for **Flux** the first time.
+
+**Installing from a computer (adb):** turn on **ADB debugging** in the TV's developer options, then:
+
+```bash
+adb connect <tv-ip>:5555
+```
+
+```bash
+adb install -r Flux-tv-<version>.apk
+```
+
 ## Repository layout
 
 | Path | Description |
@@ -101,6 +132,7 @@ See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for `Flux Server.app`, backups,
 | `apps/macos` | Native macOS player and server client (Rust, GPUI + `libmpv`) |
 | `apps/server-macos` | macOS menu bar wrapper (`Flux Server.app`) |
 | `apps/mobile` | Expo / Android app with on-device SQLite library |
+| `apps/tv` | Android TV / Google TV / Fire TV app (Kotlin, Compose for TV) |
 | `packages/` | Shared workspaces (`api-client`, `local-library`, `media-text`, `sync-client`) |
 | `services/sync` | Optional sync backend (Cloudflare Worker + D1 or Docker + SQLite, Clerk sign-in) |
 

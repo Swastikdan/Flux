@@ -57,7 +57,7 @@ private enum class Step { ADDRESS, TRUST, SIGN_IN }
 fun ConnectScreen(onConnected: () -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf(Step.ADDRESS) }
-    var address by rememberSaveable { mutableStateOf(Flux.prefs.session?.address.orEmpty()) }
+    var address by rememberSaveable { mutableStateOf("") }
     var normalized by rememberSaveable { mutableStateOf("") }
     var fingerprint by rememberSaveable { mutableStateOf("") }
     var usePassword by rememberSaveable { mutableStateOf(false) }
@@ -180,7 +180,7 @@ fun ConnectScreen(onConnected: () -> Unit, onBack: () -> Unit) {
                         run {
                             val session = if (usePassword) ServerApi.pair(normalized, null, username, password)
                             else ServerApi.pair(normalized, code, null, null)
-                            Flux.useServer(session)
+                            Flux.addServer(session)
                             onConnected()
                         }
                     })

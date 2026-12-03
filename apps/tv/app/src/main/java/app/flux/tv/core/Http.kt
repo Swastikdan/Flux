@@ -33,7 +33,7 @@ object Http {
     private lateinit var prefs: Prefs
 
     private data class Authorization(val origin: HttpUrl, val token: String)
-    @Volatile private var authorization: Authorization? = null
+    @Volatile private var authorizations: List<Authorization> = emptyList()
 
     fun init(prefs: Prefs) {
         this.prefs = prefs
@@ -57,16 +57,16 @@ object Http {
     }
 
     internal fun withSessionAuthorization(request: Request): Request {
-        val auth = authorization ?: return request
         val url = request.url
-        if (url.scheme != auth.origin.scheme || url.host != auth.origin.host || url.port != auth.origin.port) {
-            return request
-        }
+        val auth = authorizations.firstOrNull {
+            url.scheme == it.origin.scheme && url.host == it.origin.host && url.port == it.origin.port
+        } ?: return request
         return request.newBuilder().header("Authorization", "Bearer ${auth.token}").build()
     }
 
-    fun session(session: ServerSession?) {
-        authorization = session?.let { active ->
+    /** Each paired server's token goes only to that server's origin. */
+    fun sessions(sessions: List<ServerSession>) {
+        authorizations = sessions.mapNotNull { active ->
             active.address.toHttpUrlOrNull()?.let { Authorization(it, active.token) }
         }
     }

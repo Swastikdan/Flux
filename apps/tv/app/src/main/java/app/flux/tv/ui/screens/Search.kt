@@ -34,6 +34,7 @@ fun SearchScreen(catalog: Catalog, nav: Nav) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val field = remember { FocusRequester() }
+    val firstResult = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
 
     LaunchedEffect(catalog, query) {
@@ -59,6 +60,7 @@ fun SearchScreen(catalog: Catalog, nav: Nav) {
             query, { query = it }, "Search",
             Modifier.padding(start = 12.dp, bottom = 12.dp).width(480.dp).focusRequester(field),
             imeAction = ImeAction.Search,
+            onSubmit = { if (!results.isNullOrEmpty()) runCatching { firstResult.requestFocus() } },
         )
         Box(Modifier.weight(1f)) {
             val list = results
@@ -66,7 +68,7 @@ fun SearchScreen(catalog: Catalog, nav: Nav) {
                 error != null -> Message(error!!)
                 loading && list == null -> PosterGridSkeleton()
                 list != null && list.isEmpty() -> Message("No results")
-                list != null -> PosterGrid(list, gridState, nav::open)
+                list != null -> PosterGrid(list, gridState, nav::open, firstModifier = Modifier.focusRequester(firstResult))
             }
         }
     }

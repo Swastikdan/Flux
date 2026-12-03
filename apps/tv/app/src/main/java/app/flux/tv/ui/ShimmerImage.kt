@@ -71,6 +71,8 @@ fun ShimmerImage(
     contentScale: ContentScale = ContentScale.Crop,
     alignment: Alignment = Alignment.Center,
     shimmer: Boolean = true,
+    /** Drawn instead when there is no artwork or it fails to load. */
+    fallback: (@Composable () -> Unit)? = null,
 ) {
     var state by remember(model) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
     val alpha = remember(model) { Animatable(0f) }
@@ -81,6 +83,10 @@ fun ShimmerImage(
     Box(modifier) {
         val loading = model != null && state !is AsyncImagePainter.State.Error
         if (shimmer && loading && alpha.value < 1f) ShimmerBox(Modifier.matchParentSize())
+        if (!loading && fallback != null) {
+            fallback()
+            return@Box
+        }
         AsyncImage(
             model = model,
             contentDescription = contentDescription,

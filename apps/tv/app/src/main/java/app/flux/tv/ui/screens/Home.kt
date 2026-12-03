@@ -57,6 +57,10 @@ import app.flux.tv.ui.RowHeader
 import app.flux.tv.ui.TitleArt
 import app.flux.tv.ui.rememberStartPivot
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -80,7 +84,7 @@ fun HomeScreen(catalog: Catalog, nav: Nav, onBrowse: () -> Unit) {
     val current = home
     when {
         current != null && current.rows.isEmpty() -> EmptyHome(onBrowse)
-        current != null -> HomeContent(current, nav)
+        current != null -> HomeContent(catalog, current, nav)
         error != null -> ErrorView(error!!, { error = null; attempt++ }, Modifier.padding(start = RailWidth))
         else -> HomeSkeleton()
     }
@@ -88,17 +92,32 @@ fun HomeScreen(catalog: Catalog, nav: Nav, onBrowse: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeContent(home: Home, nav: Nav) {
+private fun HomeContent(catalog: Catalog, home: Home, nav: Nav) {
     var focused by remember { mutableStateOf<Card?>(null) }
     var restoreKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val logos = remember { HashMap<String, Card>() }
     // Wait for the D-pad to settle before swapping the hero; each swap decodes a backdrop.
+    // List cards carry no title logo or synopsis, so the settled card is filled in from its detail.
     val hero by produceState(focused ?: home.featured, focused) {
         delay(if (value == null) 0 else 280)
-        value = focused ?: home.featured
+        val card = focused ?: home.featured
+        value = card?.let { logos[it.key] ?: withTimeoutOrNull(900) { enrich(catalog, it) }?.also { rich -> logos[it.key] = rich } ?: it }
     }
     val listState = rememberLazyListState()
     val initial = remember { FocusRequester() }
     val targetKey = restoreKey ?: home.rows.firstOrNull()?.items?.firstOrNull()?.key
+    val top = remember { FocusRequester() }
+    val firstRow = rememberLazyListState()
+    val firstKey = home.rows.firstOrNull()?.items?.firstOrNull()?.key
+    val scope = rememberCoroutineScope()
+    // Back from deep in Home returns to the first card; a second Back leaves the app.
+    BackHandler(enabled = focused != null && focused?.key != firstKey) {
+        scope.launch {
+            listState.scrollToItem(0)
+            firstRow.scrollToItem(0)
+            runCatching { top.requestFocus() }
+        }
+    }
     val pivot = rememberStartPivot(12.dp)
     // Focused card sits just under its row title, so the active row is always the top one.
     val rowPivot = rememberStartPivot(44.dp)
@@ -122,11 +141,12 @@ private fun HomeContent(home: Home, nav: Nav) {
                     contentPadding = PaddingValues(bottom = 200.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    itemsIndexed(home.rows, key = { _, row -> row.title }) { _, row ->
+                    itemsIndexed(home.rows, key = { _, row -> row.title }) { rowIndex, row ->
                         Column {
                             RowHeader(row.title, row.icon, Modifier.padding(start = 12.dp, bottom = 4.dp))
                             CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
                                 LazyRow(
+                                    state = if (rowIndex == 0) firstRow else rememberLazyListState(),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
@@ -137,7 +157,8 @@ private fun HomeContent(home: Home, nav: Nav) {
                                             width = if (row.wide) 216.dp else 112.dp,
                                             onClick = { nav.open(card) },
                                             onFocus = { focused = card; restoreKey = card.key },
-                                            modifier = if (card.key == targetKey) Modifier.focusRequester(initial) else Modifier,
+                                            modifier = (if (card.key == targetKey) Modifier.focusRequester(initial) else Modifier)
+                                                .then(if (card.key == firstKey) Modifier.focusRequester(top) else Modifier),
                                         )
                                     }
                                 }
@@ -149,6 +170,17 @@ private fun HomeContent(home: Home, nav: Nav) {
         }
     }
     LaunchedEffect(Unit) { runCatching { initial.requestFocus() } }
+}
+
+private suspend fun enrich(catalog: Catalog, card: Card): Card {
+    if (card.logo != null && card.overview != null) return card
+    val full = runCatching { catalog.detail(card).card }.getOrNull() ?: return card
+    return card.copy(
+        logo = card.logo ?: full.logo,
+        overview = card.overview ?: full.overview,
+        rating = card.rating ?: full.rating,
+        year = card.year ?: full.year,
+    )
 }
 
 private val HeroHeight = 248.dp

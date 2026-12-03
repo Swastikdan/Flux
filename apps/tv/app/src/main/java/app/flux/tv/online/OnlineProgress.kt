@@ -20,6 +20,9 @@ data class OnlineEntry(
     val fraction get() = if (duration > 0) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
 }
 
+/** A title saved to the on-device My List. */
+data class SavedTitle(val type: String, val tmdbId: Int, val title: String, val year: Int?, val poster: String?, val backdrop: String?)
+
 /** On-device resume points for online playback (the provider has no account). */
 class OnlineProgress(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("flux-online", Context.MODE_PRIVATE)
@@ -49,6 +52,48 @@ class OnlineProgress(context: Context) {
     @Synchronized
     fun latest(type: String, tmdbId: Int) =
         entries.values.filter { it.type == type && it.tmdbId == tmdbId }.maxByOrNull { it.updatedAt }
+
+    @Synchronized
+    fun remove(type: String, tmdbId: Int, season: Int?, episode: Int?) {
+        entries.remove(key(type, tmdbId, season, episode))
+        save()
+    }
+
+    @Synchronized
+    fun watchlist(): List<SavedTitle> = list.values.reversed()
+
+    @Synchronized
+    fun inWatchlist(type: String, tmdbId: Int) = "$type:$tmdbId" in list
+
+    @Synchronized
+    fun setWatchlist(type: String, tmdbId: Int, card: app.flux.tv.model.Card?) {
+        val id = "$type:$tmdbId"
+        if (card == null) list.remove(id)
+        else list[id] = SavedTitle(type, tmdbId, card.title, card.year, card.poster, card.backdrop)
+        val array = org.json.JSONArray()
+        list.values.forEach {
+            array.put(
+                JSONObject().put("type", it.type).put("tmdbId", it.tmdbId).put("title", it.title)
+                    .put("year", it.year ?: 0).put("poster", it.poster ?: "").put("backdrop", it.backdrop ?: ""),
+            )
+        }
+        prefs.edit().putString("watchlist", array.toString()).apply()
+    }
+
+    private val list: LinkedHashMap<String, SavedTitle> = LinkedHashMap<String, SavedTitle>().also { out ->
+        runCatching {
+            val array = org.json.JSONArray(prefs.getString("watchlist", null) ?: return@runCatching)
+            for (i in 0 until array.length()) {
+                val e = array.getJSONObject(i)
+                val saved = SavedTitle(
+                    e.getString("type"), e.getInt("tmdbId"), e.optString("title"),
+                    e.optInt("year").takeIf { it > 0 },
+                    e.optString("poster").ifEmpty { null }, e.optString("backdrop").ifEmpty { null },
+                )
+                out["${saved.type}:${saved.tmdbId}"] = saved
+            }
+        }
+    }
 
     private fun key(type: String, id: Int, season: Int?, episode: Int?) = "$type:$id:${season ?: 0}:${episode ?: 0}"
 

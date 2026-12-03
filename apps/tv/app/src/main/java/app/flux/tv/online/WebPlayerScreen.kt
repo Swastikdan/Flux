@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Message
 import android.view.KeyEvent
-import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -54,6 +53,9 @@ private class TvWebView(context: Context) : WebView(context) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBack()
             return true
         }
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in RevealKeys) {
+            evaluateJavascript(Vidy.REVEAL_CONTROLS, null)
+        }
         val mapped = when (event.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_SPACE
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_DPAD_RIGHT
@@ -63,6 +65,15 @@ private class TvWebView(context: Context) : WebView(context) {
         return super.dispatchKeyEvent(KeyEvent(event.downTime, event.eventTime, event.action, mapped, event.repeatCount))
     }
 }
+
+private val RevealKeys = setOf(
+    KeyEvent.KEYCODE_DPAD_UP,
+    KeyEvent.KEYCODE_DPAD_DOWN,
+    KeyEvent.KEYCODE_DPAD_LEFT,
+    KeyEvent.KEYCODE_DPAD_RIGHT,
+    KeyEvent.KEYCODE_DPAD_CENTER,
+    KeyEvent.KEYCODE_ENTER,
+)
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -114,7 +125,6 @@ fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(Color.BLACK)
             this.onBack = onClose
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isFocusable = true
             isFocusableInTouchMode = true
             settings.apply {
