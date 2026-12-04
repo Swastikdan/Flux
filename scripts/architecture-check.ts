@@ -18,8 +18,11 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 const root = resolve(import.meta.dir, "..");
 const json = process.argv.includes("--json");
 const workspaces = ["apps", "packages"] as const;
+// Nitro UI is a standalone project: it is excluded from the root Bun workspace
+// and uses Nitro's own bundler, which resolves relative imports rather than @/.
+const standaloneApps = new Set(["nitro-flux"]);
 const apps = readdirSync(join(root, "apps")).filter((name) =>
-  existsSync(join(root, "apps", name, "package.json")),
+  existsSync(join(root, "apps", name, "package.json")) && !standaloneApps.has(name),
 );
 const packages = readdirSync(join(root, "packages")).filter((name) =>
   existsSync(join(root, "packages", name, "package.json")),
