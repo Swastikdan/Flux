@@ -1,0 +1,23 @@
+<resources>
+  <color name="flux_canvas">#F5F5F5</color>
+  <color name="flux_ink">#18181B</color>
+  <color name="flux_muted">#71717A</color>
+  <color name="flux_line">#DEDEE0</color>
+  <color name="flux_accent">#18181B</color>
+  <color name="flux_on_accent">#FCFCFC</color>
+  <color name="m3_sys_color_light_surface">#F5F5F5</color>
+  <color name="m3_sys_color_light_surface_container">#F5F5F5</color>
+  <color name="m3_sys_color_light_on_surface">#18181B</color>
+  <color name="m3_sys_color_light_on_surface_variant">#71717A</color>
+  <color name="m3_sys_color_light_outline">#DEDEE0</color>
+  <color name="m3_sys_color_light_secondary_container">#18181B</color>
+  <color name="m3_sys_color_light_on_secondary_container">#FCFCFC</color>
+  <color name="m3_sys_color_dark_surface">#F5F5F5</color>
+  <color name="m3_sys_color_dark_surface_container">#F5F5F5</color>
+  <color name="m3_sys_color_dark_on_surface">#18181B</color>
+  <color name="m3_sys_color_dark_on_surface_variant">#71717A</color>
+  <color name="m3_sys_color_dark_outline">#DEDEE0</color>
+  <color name="m3_sys_color_dark_secondary_container">#18181B</color>
+  <color name="m3_sys_color_dark_on_secondary_container">#FCFCFC</color>
+  <color name="flux_beta_icon_bg">#2563EB</color>
+</resources>
