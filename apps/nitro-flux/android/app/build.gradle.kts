@@ -12,8 +12,8 @@ android {
     applicationId = "com.example.fluxnitro"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0-beta"
+    versionCode = System.getenv("FLUX_NITRO_VERSION_CODE")?.toIntOrNull() ?: 1
+    versionName = System.getenv("FLUX_NITRO_VERSION") ?: "1.0-beta"
   }
   signingConfigs {
     getByName("debug") {

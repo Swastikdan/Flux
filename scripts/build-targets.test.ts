@@ -13,6 +13,14 @@ test("mobile-only changes release only Android", () => {
   ])
     expect(selected([file])).toEqual(["mobile"]);
 });
+test("Nitro app changes release only the Nitro beta", () => {
+  for (const file of [
+    "apps/nitro-flux/src/App.tsx",
+    "apps/nitro-flux/scripts/build-android-release.sh",
+    "apps/nitro-flux/android/app/build.gradle.kts",
+  ])
+    expect(selected([file])).toEqual(["nitro"]);
+});
 test("TV app changes release only the TV app", () => {
   for (const file of ["apps/tv/app/src/main/java/app/flux/tv/Flux.kt", "apps/tv/app/build.gradle.kts"])
     expect(selected([file])).toEqual(["tv"]);
@@ -56,8 +64,8 @@ test("manual targets, shared inputs and documentation", () => {
   expect(selected([], "macos")).toEqual(["macos"]);
   expect(selected(["README.md", "docs/API.md"])).toEqual([]);
   for (const file of ["bun.lock", "turbo.json", ".github/workflows/release.yml"])
-    expect(selected([file])).toEqual(["macos", "server", "mobile", "tv"]);
-  expect(selected([], "all")).toEqual(["macos", "server", "mobile", "tv"]);
+    expect(selected([file])).toEqual(["macos", "server", "mobile", "tv", "nitro"]);
+  expect(selected([], "all")).toEqual(["macos", "server", "mobile", "tv", "nitro"]);
   expect(() => selected([], "desktop")).toThrow();
   expect(() => selected([], "web")).toThrow();
 });

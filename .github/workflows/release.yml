@@ -8,6 +8,7 @@ name: Release
 #   GitHub release:
 #     Android app       apps/mobile             -> Flux-mobile-*.apk
 #     TV app            apps/tv                 -> Flux-tv-*.apk (Android TV, Google TV, Fire TV)
+#     Nitro Beta app    apps/nitro-flux         -> Flux-Beta-*.apk (arm64-v8a)
 #     Rust macOS app    apps/macos              -> Flux-*-mac-arm64.dmg
 #     Backend (Rust)    apps/server + apps/web  -> flux-server-{linux-x64,macos-arm64}.tar.gz
 #                       apps/server-macos       -> Flux-Server-*-mac-arm64.dmg
@@ -49,6 +50,7 @@ jobs:
       server: ${{ steps.targets.outputs.build_server }}
       mobile: ${{ steps.targets.outputs.build_mobile }}
       tv: ${{ steps.targets.outputs.build_tv }}
+      nitro: ${{ steps.targets.outputs.build_nitro }}
       any: ${{ steps.targets.outputs.any_build }}
       publish: ${{ github.event.action == 'closed' && steps.targets.outputs.any_build == 'true' }}
     steps:
@@ -76,6 +78,7 @@ jobs:
           SERVER: ${{ steps.targets.outputs.build_server }}
           MOBILE: ${{ steps.targets.outputs.build_mobile }}
           TV: ${{ steps.targets.outputs.build_tv }}
+          NITRO: ${{ steps.targets.outputs.build_nitro }}
           ACTION: ${{ github.event.action }}
         run: |
           mark() { [[ "$1" == true ]] && echo "✅ will release" || echo "— no changes"; }
@@ -88,6 +91,7 @@ jobs:
             echo "| --- | --- | --- |"
             echo "| Android app | \`apps/mobile\` | $(mark "$MOBILE") |"
             echo "| TV app | \`apps/tv\` | $(mark "$TV") |"
+            echo "| Nitro Beta app | \`apps/nitro-flux\` | $(mark "$NITRO") |"
             echo "| Rust macOS app | \`apps/macos\` | $(mark "$MACOS") |"
             echo "| Backend + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
             echo
@@ -246,7 +250,18 @@ jobs:
           SKIP_FFMPEG: "true"
       - uses: gradle/actions/setup-gradle@v5
       - name: Build APK
-        run: bun run build:mobile
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if bun run build:mobile; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "::warning::Android build failed on attempt ${attempt}; retrying after a short delay."
+            sleep 20
+          done
         env:
           GH_TOKEN: ${{ github.token }}
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
@@ -306,6 +321,49 @@ jobs:
           path: |
             .build/tv/Flux-tv-*.apk
             .build/tv/tv-update.json
+          retention-days: 3
+          if-no-files-found: error
+
+  nitro:
+    name: Nitro Beta APK
+    needs: [plan, version]
+    if: needs.plan.outputs.nitro == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Install Nitro dependencies
+        working-directory: apps/nitro-flux
+        run: bun install --frozen-lockfile
+      - name: Build APK
+        working-directory: apps/nitro-flux
+        env:
+          FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          FLUX_NITRO_VERSION: ${{ needs.version.outputs.version }}
+          FLUX_NITRO_VERSION_CODE: ${{ needs.version.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          bun run build:android
+          mkdir -p ../../.build/nitro
+          cp android/app/build/outputs/apk/release/app-release.apk \
+            "../../.build/nitro/Flux-Beta-${FLUX_RELEASE_VERSION}.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nitro
+          path: .build/nitro/Flux-Beta-*.apk
           retention-days: 3
           if-no-files-found: error
 
@@ -374,12 +432,13 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [plan, version, android, tv, backend-linux, macos]
+    needs: [plan, version, android, tv, nitro, backend-linux, macos]
     if: |
       always() && !cancelled() &&
       needs.version.result == 'success' &&
       (needs.plan.outputs.mobile != 'true' || needs.android.result == 'success') &&
       (needs.plan.outputs.tv != 'true' || needs.tv.result == 'success') &&
+      (needs.plan.outputs.nitro != 'true' || needs.nitro.result == 'success') &&
       (needs.plan.outputs.server != 'true' || needs.backend-linux.result == 'success') &&
       ((needs.plan.outputs.server != 'true' && needs.plan.outputs.macos != 'true') ||
         needs.macos.result == 'success')
