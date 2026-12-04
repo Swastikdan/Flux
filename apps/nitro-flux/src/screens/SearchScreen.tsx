@@ -22,6 +22,7 @@ import {
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
 import { fetchOnlineHome, searchOnline } from '../online'
+import { searchServer } from '../server/catalog'
 import { useApp } from '../state'
 import { useTabSwitcher } from '../tab-context'
 import { useColors } from '../theme'
@@ -88,7 +89,7 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const { showTab } = useTabSwitcher()
-  const { preferences, rememberSearch, isHidden, progressFor, progress, localTitles } = useApp()
+  const { preferences, rememberSearch, isHidden, progressFor, progress, localTitles, serverTitles, serverSession } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
@@ -96,6 +97,7 @@ export function SearchScreen() {
   const [onlineResults, setOnlineResults] = useState<Title[]>([])
   const [onlineLoading, setOnlineLoading] = useState(false)
   const [onlineTrending, setOnlineTrending] = useState<Title[]>([])
+  const [serverEpisodes, setServerEpisodes] = useState<Array<{ title: Title; episode: Episode }>>([])
   const inputRef = useRef<TextInputRef>(null)
 
   useEffect(() => {
@@ -138,12 +140,35 @@ export function SearchScreen() {
     }
   }, [query, onlineEnabled])
 
+  useEffect(() => {
+    const trimmed = query.trim()
+    if (!serverSession || !trimmed) {
+      setServerEpisodes([])
+      return
+    }
+    let live = true
+    const timer = setTimeout(() => {
+      void searchServer(serverSession, trimmed)
+        .then((value) => {
+          if (live) setServerEpisodes(value.episodes)
+        })
+        .catch(() => {})
+    }, 300)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [query, serverSession])
+
   const localResults = useMemo(
     () => (localEnabled
-      ? [...searchTitles(query), ...localTitles.filter((title) => title.name.toLowerCase().includes(query.trim().toLowerCase()))]
-        .filter((title) => !isHidden(title.id))
+      ? [
+          ...searchTitles(query),
+          ...localTitles.filter((title) => title.name.toLowerCase().includes(query.trim().toLowerCase())),
+          ...serverTitles.filter((title) => title.name.toLowerCase().includes(query.trim().toLowerCase())),
+        ].filter((title) => !isHidden(title.id))
       : []),
-    [query, isHidden, localEnabled, localTitles],
+    [query, isHidden, localEnabled, localTitles, serverTitles],
   )
   const results = useMemo(() => {
     const seen = new Set(localResults.map((title) => `${title.kind}:${title.tmdbId}`))
@@ -157,11 +182,20 @@ export function SearchScreen() {
       }),
     ]
   }, [localResults, onlineResults, isHidden])
-  const episodeResults = useMemo(
-    () => (localEnabled ? searchEpisodes(query).filter((entry) => !isHidden(entry.title.id)) : []),
-    [query, isHidden, localEnabled],
+  const episodeResults = useMemo(() => {
+    const local = localEnabled ? searchEpisodes(query).filter((entry) => !isHidden(entry.title.id)) : []
+    const seen = new Set(local.map((entry) => entry.episode.id))
+    return [
+      ...local,
+      ...serverEpisodes
+        .filter((entry) => !isHidden(entry.title.id) && !seen.has(entry.episode.id))
+        .map((entry) => ({ title: entry.title, episode: entry.episode })),
+    ]
+  }, [query, isHidden, localEnabled, serverEpisodes])
+  const visible = useMemo(
+    () => [...catalog, ...localTitles, ...serverTitles].filter((title) => !isHidden(title.id)),
+    [isHidden, localTitles, serverTitles],
   )
-  const visible = useMemo(() => [...catalog, ...localTitles].filter((title) => !isHidden(title.id)), [isHidden, localTitles])
   const trending = useMemo(
     () => (onlineTrending.length
       ? onlineTrending

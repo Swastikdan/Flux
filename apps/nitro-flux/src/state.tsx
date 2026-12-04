@@ -8,9 +8,33 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react'
-import { initialDownloads, initialProgress, initialWatchlist, setScannedTitles, type Title } from './data/catalog'
+import {
+  getTitle,
+  initialDownloads,
+  initialProgress,
+  initialWatchlist,
+  setScannedTitles,
+  setServerTitles as setCatalogServerTitles,
+  type Title,
+} from './data/catalog'
 import { createScannedTitles, pickLibraryFolder, refreshLibraryFolder, type LibraryRoot } from './local-library'
 import { readJson, writeJson } from './storage'
+import {
+  loadServerHome,
+  loadServerTitles,
+  loadServerWatchlist,
+  setServerWatchlist,
+  type ServerHome,
+} from './server/catalog'
+import { getServerSession } from './server/session'
+import {
+  authenticateServer,
+  connectServerSession,
+  disconnectServerSession,
+  ServerUnauthorizedError,
+  type ServerAuth,
+  type ServerSession,
+} from './server/transport'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type WatchingMode = 'local' | 'hybrid' | 'online'
@@ -65,6 +89,14 @@ type AppState = {
   customCollections: CustomCollection[]
   libraryRoots: LibraryRoot[]
   localTitles: Title[]
+  serverSession: ServerSession | null
+  serverHome: ServerHome | null
+  serverTitles: Title[]
+  serverStatus: 'disconnected' | 'loading' | 'connected' | 'error'
+  serverError: string
+  connectServer: (address: string, auth: ServerAuth) => Promise<void>
+  disconnectServer: () => Promise<void>
+  refreshServer: () => Promise<void>
   setPreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void
   toggleWatchlist: (id: string) => void
   isWatchlisted: (id: string) => boolean
@@ -139,6 +171,13 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readJson(KEYS.searches, ['Severance', 'Dune']))
   const [customCollections, setCustomCollections] = useState<CustomCollection[]>(() => readJson(KEYS.collections, []))
   const [libraryRoots, setLibraryRoots] = useState<LibraryRoot[]>(() => readJson(KEYS.library, []))
+  const [serverSession, setServerSessionState] = useState<ServerSession | null>(() => getServerSession())
+  const [serverHome, setServerHome] = useState<ServerHome | null>(null)
+  const [serverTitles, setServerTitlesState] = useState<Title[]>([])
+  const [serverStatus, setServerStatus] = useState<'disconnected' | 'loading' | 'connected' | 'error'>(
+    () => (getServerSession() ? 'loading' : 'disconnected'),
+  )
+  const [serverError, setServerError] = useState('')
 
   useEffect(() => {
     Appearance.setColorScheme(preferences.theme === 'system' ? 'auto' : preferences.theme)
@@ -157,9 +196,115 @@ export function AppProvider({ children }: PropsWithChildren) {
     setPreferences((current) => ({ ...current, [key]: value }))
   }, [])
 
-  const toggleWatchlist = useCallback((id: string) => {
-    setWatchlist((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [id, ...current])
+  const applyServer = useCallback(async (session: ServerSession) => {
+    setServerStatus('loading')
+    setServerError('')
+    try {
+      const [home, titles, watchItems] = await Promise.all([
+        loadServerHome(session),
+        loadServerTitles(session),
+        loadServerWatchlist(session),
+      ])
+      const all: Title[] = []
+      const seen = new Set<string>()
+      for (const title of [
+        ...titles,
+        ...home.rows.flatMap((row) => row.items),
+        ...(home.featured ? [home.featured] : []),
+        ...watchItems,
+      ]) {
+        if (seen.has(title.id)) continue
+        seen.add(title.id)
+        all.push(title)
+      }
+      setServerHome(home)
+      setServerTitlesState(all)
+      if (watchItems.length) {
+        setWatchlist((current) => {
+          const next = [...current]
+          for (const title of watchItems) if (!next.includes(title.id)) next.unshift(title.id)
+          return next
+        })
+      }
+      const seeded: Record<string, Progress> = {}
+      for (const title of all) {
+        if (!title.serverWatch || title.serverWatch.duration <= 0) continue
+        seeded[title.id] = {
+          position: title.serverWatch.position,
+          duration: title.serverWatch.duration,
+        }
+      }
+      setProgressState((current) => ({ ...seeded, ...current }))
+      setServerStatus('connected')
+    } catch (error) {
+      if (error instanceof ServerUnauthorizedError) {
+        await disconnectServerSession()
+        setServerSessionState(null)
+        setServerHome(null)
+        setServerTitlesState([])
+        setServerStatus('disconnected')
+        setServerError('The server session expired. Sign in again to browse its library.')
+        setPreferences((current) => ({ ...current, connected: false }))
+        return
+      }
+      setServerStatus('error')
+      setServerError(error instanceof Error ? error.message : 'Could not load the server library.')
+    }
   }, [])
+
+  useEffect(() => {
+    const session = getServerSession()
+    if (!session) {
+      setPreferences((current) => current.connected ? { ...current, connected: false } : current)
+      return
+    }
+    setPreferences((current) => ({ ...current, connected: true, serverUrl: session.address }))
+    void applyServer(session)
+    // Restore the paired server once when the app starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const connectServer = useCallback(async (address: string, auth: ServerAuth) => {
+    setServerStatus('loading')
+    setServerError('')
+    try {
+      const session = await authenticateServer(address, auth)
+      await connectServerSession(session)
+      setServerSessionState(session)
+      setPreferences((current) => ({ ...current, connected: true, serverUrl: session.address }))
+      await applyServer(session)
+    } catch (error) {
+      setServerStatus('error')
+      setServerError(error instanceof Error ? error.message : 'Could not connect to the server.')
+      throw error
+    }
+  }, [applyServer])
+
+  const refreshServer = useCallback(async () => {
+    if (!serverSession) return
+    await applyServer(serverSession)
+  }, [serverSession, applyServer])
+
+  const disconnectServer = useCallback(async () => {
+    await disconnectServerSession()
+    setServerSessionState(null)
+    setServerHome(null)
+    setServerTitlesState([])
+    setServerStatus('disconnected')
+    setServerError('')
+    setPreferences((current) => ({ ...current, connected: false }))
+  }, [])
+
+  const toggleWatchlist = useCallback((id: string) => {
+    const next = !watchlist.includes(id)
+    setWatchlist((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [id, ...current])
+    const title = getTitle(id)
+    if (next && title?.source === 'server' && title.server && serverSession) {
+      void setServerWatchlist(serverSession, title.server.itemId, true).catch(() => {})
+    } else if (!next && title?.source === 'server' && title.server && serverSession) {
+      void setServerWatchlist(serverSession, title.server.itemId, false).catch(() => {})
+    }
+  }, [watchlist, serverSession])
 
   const isWatchlisted = useCallback((id: string) => watchlist.includes(id), [watchlist])
 
@@ -263,6 +408,14 @@ export function AppProvider({ children }: PropsWithChildren) {
     customCollections,
     libraryRoots,
     localTitles,
+    serverSession,
+    serverHome,
+    serverTitles,
+    serverStatus,
+    serverError,
+    connectServer,
+    disconnectServer,
+    refreshServer,
     setPreference,
     toggleWatchlist,
     isWatchlisted,
@@ -293,6 +446,14 @@ export function AppProvider({ children }: PropsWithChildren) {
     customCollections,
     libraryRoots,
     localTitles,
+    serverSession,
+    serverHome,
+    serverTitles,
+    serverStatus,
+    serverError,
+    connectServer,
+    disconnectServer,
+    refreshServer,
     setPreference,
     toggleWatchlist,
     isWatchlisted,

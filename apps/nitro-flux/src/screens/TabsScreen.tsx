@@ -54,8 +54,9 @@ export function TabsScreen() {
         {loaded.map((key) => (
           <View
             key={key}
-            layout={key === tab ? fill : { ...fill, left: -10000 }}
-            style={{ background: colors.canvas }}
+            layout={fill}
+            style={{ background: colors.canvas, opacity: key === tab ? 1 : 0 }}
+            isUserInteractionEnabled={key === tab}
           >
             {screenFor(key)}
           </View>

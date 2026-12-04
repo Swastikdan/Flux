@@ -9,8 +9,11 @@ export * from '#nitro/FluxVideo'
 @Android({ language: 'kotlin', implementation: { className: 'HybridFluxVideo' } })
 export declare class FluxVideo extends View {
   public constructor()
-  /** Load a local file path or remote URL and optionally resume at `startAt`. */
-  load(source: string, startAt: number, rate: number, muted: boolean, paused: boolean): void
+  /**
+   * Load a local file path or remote URL and optionally resume at `startAt`.
+   * `headersJson` is a JSON object of HTTP headers for authenticated server streams.
+   */
+  load(source: string, headersJson: string, startAt: number, rate: number, muted: boolean, paused: boolean): void
   play(): void
   pause(): void
   seekTo(seconds: number): void

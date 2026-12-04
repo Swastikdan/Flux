@@ -25,10 +25,11 @@ export function HomeScreen() {
   const navigation = useNavigation<Stack>()
   const insets = useSafeAreaInsets()
   const colors = useColors()
-  const { preferences, progress, progressFor, isHidden, isFamilyAllowed, watchlist, localTitles } = useApp()
+  const { preferences, progress, progressFor, isHidden, isFamilyAllowed, watchlist, localTitles, serverHome, serverTitles } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
+  const serverEnabled = preferences.mode !== 'online' && preferences.source !== 'online' && Boolean(serverHome)
   const [onlineRows, setOnlineRows] = useState<OnlineHomeRow[]>([])
   const [onlineFeatured, setOnlineFeatured] = useState<Title[]>([])
   useEffect(() => {
@@ -70,26 +71,34 @@ export function HomeScreen() {
 
   const heroItems = useMemo(() => {
     const localFeatured = localEnabled ? featured : []
-    if (!onlineFeatured.length) return localFeatured
-    if (!localFeatured.length) return onlineFeatured.slice(0, 5)
+    const serverFeatured = serverEnabled && serverHome?.featured ? [serverHome.featured] : []
+    const extras = [...serverFeatured, ...onlineFeatured]
+    if (!extras.length) return localFeatured
+    if (!localFeatured.length) return extras.slice(0, 5)
     const merged: Title[] = []
     let local = 0
-    let online = 0
-    while (merged.length < 5 && (local < localFeatured.length || online < onlineFeatured.length)) {
+    let extra = 0
+    while (merged.length < 5 && (local < localFeatured.length || extra < extras.length)) {
       if (local < localFeatured.length) merged.push(localFeatured[local++]!)
       if (merged.length >= 5) break
-      if (online < onlineFeatured.length) merged.push(onlineFeatured[online++]!)
+      if (extra < extras.length) merged.push(extras[extra++]!)
     }
     return merged
-  }, [featured, onlineFeatured, localEnabled])
+  }, [featured, onlineFeatured, localEnabled, serverEnabled, serverHome])
 
   const continueItems = useMemo<RailItem[]>(() => {
-    const order = ['dune-part-two', 'severance', 'the-bear', 'past-lives', 'the-last-of-us']
+    const ids = [
+      ...['dune-part-two', 'severance', 'the-bear', 'past-lives', 'the-last-of-us'],
+      ...Object.keys(progress),
+    ]
     const items: RailItem[] = []
-    for (const id of order) {
+    const seen = new Set<string>()
+    for (const id of ids) {
+      if (seen.has(id)) continue
+      seen.add(id)
       const title = getTitle(id)
       const entry = progress[id]
-      if (!title || !entry || entry.position <= 0 || entry.position / entry.duration >= 0.95) continue
+      if (!title || !entry || entry.position <= 0 || entry.duration <= 0 || entry.position / entry.duration >= 0.95) continue
       const label = title.kind === 'series' && entry.season && entry.episode
         ? `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`
         : `Movie · ${title.year}`
@@ -123,22 +132,25 @@ export function HomeScreen() {
     [watchlist, isHidden, isFamilyAllowed],
   )
 
+  const serverMovies = serverEnabled ? serverTitles.filter((title) => title.kind === 'movie') : []
+  const serverShows = serverEnabled ? serverTitles.filter((title) => title.kind === 'series') : []
+
   const recentMovies = useMemo<RailItem[]>(
-    () => [...movies, ...localTitles]
+    () => [...movies, ...localTitles, ...serverMovies]
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
       .sort((a, b) => b.addedAt - a.addedAt)
       .slice(0, 20)
       .map((title) => ({ title })),
-    [isHidden, isFamilyAllowed, localTitles],
+    [isHidden, isFamilyAllowed, localTitles, serverMovies],
   )
 
   const recentShows = useMemo<RailItem[]>(
-    () => [...shows]
+    () => [...shows, ...serverShows]
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
       .sort((a, b) => b.addedAt - a.addedAt)
       .slice(0, 20)
       .map((title) => ({ title })),
-    [isHidden, isFamilyAllowed],
+    [isHidden, isFamilyAllowed, serverShows],
   )
 
   return (
@@ -207,6 +219,17 @@ export function HomeScreen() {
           ) : null}
             </>
           ) : null}
+          {serverEnabled && serverHome ? serverHome.rows.map((row) => (
+            <CatalogRow
+              key={`server-${row.key}`}
+              title={row.title}
+              items={row.items
+                .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
+                .map((title) => ({ title }))}
+              onOpen={open}
+              onPlay={play}
+            />
+          )) : null}
           {onlineRows.map((row) => (
             <CatalogRow
               key={row.key}
@@ -218,7 +241,7 @@ export function HomeScreen() {
             />
           ))}
 
-          {!continueItems.length && !recentMovies.length && !recentShows.length && !onlineRows.length && !heroItems.length ? (
+          {!continueItems.length && !recentMovies.length && !recentShows.length && !onlineRows.length && !serverHome && !heroItems.length ? (
             <View layout={{ minHeight: 320, justifyContent: 'center', gap: 20, paddingHorizontal: 28, paddingVertical: 48 }}>
               <Text weight="bold" fontSize={30} lineHeight={36} color={colors.ink}>
                 Your next watch starts here.

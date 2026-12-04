@@ -63,8 +63,16 @@ a media server; preferences, progress and collections persist through the
 - All primary tabs, title pages, collections, calendar, storage, remote,
   settings pages, onboarding and server connection screens are implemented and
   interactive.
-- Hybrid and Fully online modes fetch the live TMDB catalog; local mode keeps
-  the bundled library.
+- A paired Flux Server contributes its real catalog: Home shelves, Libraries,
+  Search, title details, seasons and episodes. Pairing codes and account login
+  use the server's `/api/auth` endpoints, and the session persists through
+  `FluxStorage`.
+- Server titles stream from `/api/stream` with the paired bearer token. Watch
+  progress and watchlist changes are written back to the server. Direct
+  playback is attempted first; if the codec is unsupported, the player falls
+  back to the server's live 720p transcode.
+- Hybrid and Fully online modes also fetch the live TMDB catalog; local mode
+  keeps the bundled library.
 - Local titles play in a native AVPlayer / ExoPlayer surface with real
   progress, seeking, speed, locking, episode switching and landscape playback.
   `Add media folder` opens the native folder picker, recursively scans video
@@ -73,5 +81,5 @@ a media server; preferences, progress and collections persist through the
   H.264 sample until a folder is connected.
 - Online titles open the same Vidy iframe used by the mobile app in a native
   WKWebView / Android WebView.
-- Downloads, sync and server authentication are still presented as interactive
-  UI with local state rather than network services.
+- Downloads and device-to-device sync are still presented as interactive UI
+  with local state rather than network services.

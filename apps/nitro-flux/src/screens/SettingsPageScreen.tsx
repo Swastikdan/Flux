@@ -82,12 +82,33 @@ function PageBody({ page }: { page: SettingsPage }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<Stack>()
-  const { preferences, setPreference, hidden, toggleHidden, downloads, toggleDownload, libraryRoots, addLibraryFolder, refreshLibrary, removeLibraryFolder } = useApp()
+  const {
+    preferences,
+    setPreference,
+    hidden,
+    toggleHidden,
+    downloads,
+    toggleDownload,
+    libraryRoots,
+    addLibraryFolder,
+    refreshLibrary,
+    removeLibraryFolder,
+    serverSession,
+    serverStatus,
+    serverError,
+    connectServer,
+    disconnectServer,
+    refreshServer,
+  } = useApp()
   const [url, setUrl] = useState(preferences.serverUrl)
   const [checking, setChecking] = useState(false)
   const [checked, setChecked] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [serverAuth, setServerAuth] = useState<'pairing' | 'password'>('pairing')
+  const [pairCode, setPairCode] = useState('')
+  const [serverUser, setServerUser] = useState('')
+  const [serverPassword, setServerPassword] = useState('')
 
   if (page === 'watching-mode') {
     return (
@@ -208,6 +229,24 @@ function PageBody({ page }: { page: SettingsPage }) {
   }
 
   if (page === 'server') {
+    const connected = Boolean(serverSession)
+    const connect = async () => {
+      setBusy(true)
+      setMessage('')
+      try {
+        await connectServer(
+          url,
+          serverAuth === 'pairing'
+            ? { kind: 'pairing', code: pairCode }
+            : { kind: 'password', username: serverUser, password: serverPassword },
+        )
+        setMessage('Connected to Flux Server.')
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : 'Could not connect to the server.')
+      } finally {
+        setBusy(false)
+      }
+    }
     return (
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 14 }}>
@@ -215,33 +254,98 @@ function PageBody({ page }: { page: SettingsPage }) {
             <View layout={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.surface, cornerRadius: 999 }}>
               <FluxMark size={38} />
             </View>
-            <Text weight="bold" fontSize={20} color={colors.ink}>{preferences.connected ? 'Connected' : 'Not connected'}</Text>
-            <Text weight="regular" fontSize={12} color={colors.muted}>{preferences.connected ? preferences.serverUrl : 'Enter the address of your Flux Server'}</Text>
+            <Text weight="bold" fontSize={20} color={colors.ink}>{connected ? 'Connected' : 'Not connected'}</Text>
+            <Text weight="regular" fontSize={12} color={colors.muted}>
+              {connected && serverSession
+                ? `${serverSession.user.username} · ${serverSession.address.replace(/^https?:\/\//, '')}`
+                : 'Enter the address of your Flux Server'}
+            </Text>
           </View>
-          <View layout={{ height: 50, justifyContent: 'center', paddingLeft: 14, paddingRight: 14 }} style={{ background: '#E9E9E9', cornerRadius: 14 }}>
-            <TextInput
-              defaultValue={url}
-              placeholder="https://server.local:8080"
-              onTextChanged={(change) => setUrl(change.text)}
-              layout={{ height: 50 }}
-            />
-          </View>
-          <PrimaryButton
-            label={preferences.connected ? 'Reconnect' : 'Connect'}
-            onPress={() => {
-              setPreference('serverUrl', url)
-              setPreference('connected', true)
-              setMessage('Connected to Flux Server.')
-            }}
-          />
-          {preferences.connected ? (
-            <SecondaryButton label="Disconnect" onPress={() => { setPreference('connected', false); setMessage('Disconnected.') }} />
-          ) : null}
-          {message ? <Notice message={message} /> : null}
+
+          {connected ? (
+            <>
+              <View layout={{ flexDirection: 'row', gap: 8 }}>
+                <View layout={{ flex: 1 }}>
+                  <SecondaryButton label="Disconnect" onPress={async () => { await disconnectServer(); setMessage('Disconnected.') }} />
+                </View>
+                <View layout={{ flex: 1 }}>
+                  <PrimaryButton label={serverStatus === 'loading' ? 'Refreshing…' : 'Refresh library'} onPress={() => void refreshServer()} />
+                </View>
+              </View>
+              <Notice message="Hybrid mode combines this server with folders on this device. Titles stream from the server with your paired session." />
+            </>
+          ) : (
+            <>
+              <View layout={{ minHeight: 50, justifyContent: 'center', paddingLeft: 14, paddingRight: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+                <TextInput
+                  defaultValue={url || preferences.serverUrl}
+                  placeholder="https://192.168.1.20:8766"
+                  onTextChanged={(change) => setUrl(change.text)}
+                  layout={{ height: 50 }}
+                />
+              </View>
+              <View layout={{ height: 46, flexDirection: 'row', padding: 3, gap: 2 }} style={{ background: colors.surface, cornerRadius: 999 }}>
+                {([
+                  ['pairing', 'Pairing code'],
+                  ['password', 'Account'],
+                ] as const).map(([value, label]) => {
+                  const active = serverAuth === value
+                  return (
+                    <Pressable
+                      key={value}
+                      onPress={() => setServerAuth(value)}
+                      layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+                      style={{ background: active ? colors.ink : undefined, cornerRadius: 999 }}
+                    >
+                      <Text weight={active ? 'bold' : 'medium'} fontSize={13} color={active ? colors.canvas : colors.muted}>{label}</Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+              {serverAuth === 'pairing' ? (
+                <>
+                  <View layout={{ minHeight: 50, justifyContent: 'center', paddingLeft: 14, paddingRight: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+                    <TextInput
+                      defaultValue={pairCode}
+                      placeholder="Pairing code"
+                      onTextChanged={(change) => setPairCode(change.text)}
+                      layout={{ height: 50 }}
+                    />
+                  </View>
+                  <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>Create a code in the server’s Settings → Devices panel.</Text>
+                </>
+              ) : (
+                <>
+                  <View layout={{ minHeight: 50, justifyContent: 'center', paddingLeft: 14, paddingRight: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+                    <TextInput
+                      defaultValue={serverUser}
+                      placeholder="Username"
+                      onTextChanged={(change) => setServerUser(change.text)}
+                      layout={{ height: 50 }}
+                    />
+                  </View>
+                  <View layout={{ minHeight: 50, justifyContent: 'center', paddingLeft: 14, paddingRight: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+                    <TextInput
+                      defaultValue={serverPassword}
+                      placeholder="Password"
+                      onTextChanged={(change) => setServerPassword(change.text)}
+                      layout={{ height: 50 }}
+                    />
+                  </View>
+                </>
+              )}
+              <PrimaryButton
+                label={busy || serverStatus === 'loading' ? 'Connecting…' : 'Connect'}
+                disabled={busy || serverStatus === 'loading'}
+                onPress={() => void connect()}
+              />
+            </>
+          )}
+          {message || serverError ? <Notice message={message || serverError} /> : null}
           <SettingsSectionLabel>Remote control</SettingsSectionLabel>
           <SettingsGroup>
             <SettingsRow title="Control another device" icon={castIcon} value="Living Room" onPress={() => navigation.push('Remote')} />
-            <SettingsRow title="Server version" icon={infoIcon} value="1.0.0" onPress={() => {}} last />
+            <SettingsRow title="Server version" icon={infoIcon} value={connected ? '1.0.0' : '—'} onPress={() => {}} last />
           </SettingsGroup>
         </ScrollViewContent>
       </ScrollView>

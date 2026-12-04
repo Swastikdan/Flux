@@ -18,26 +18,30 @@ export function ServerConnectScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences, setPreference } = useApp()
-  const [address, setAddress] = useState(preferences.serverUrl || 'https://192.168.1.20:8766')
+  const { preferences, serverSession, serverStatus, serverError, connectServer, disconnectServer } = useApp()
+  const [address, setAddress] = useState(preferences.serverUrl)
   const [auth, setAuth] = useState<'pairing' | 'password'>('pairing')
   const [code, setCode] = useState('')
   const [username, setUsername] = useState('owner')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const connected = preferences.connected
+  const connected = Boolean(serverSession) && serverStatus !== 'disconnected'
 
-  const connect = () => {
+  const connect = async () => {
     if (!address.trim() || (auth === 'pairing' ? !code.trim() : !username.trim() || !password)) return
     setBusy(true)
     setMessage('')
-    setTimeout(() => {
-      setPreference('serverUrl', address.trim())
-      setPreference('connected', true)
-      setBusy(false)
+    try {
+      await connectServer(address, auth === 'pairing'
+        ? { kind: 'pairing', code }
+        : { kind: 'password', username, password })
       setMessage('Connected to Flux Server.')
-    }, 900)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not connect to the server.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -56,8 +60,8 @@ export function ServerConnectScreen() {
                   <Icon source={hardDriveIcon} size={19} color={colors.ink} />
                 </View>
                 <View layout={{ flex: 1, gap: 2 }}>
-                  <Text weight="bold" fontSize={16} color={colors.ink}>Flux Server</Text>
-                  <Text weight="regular" fontSize={13} color={colors.muted}>{address.replace(/^https?:\/\//, '')}</Text>
+                  <Text weight="bold" fontSize={16} color={colors.ink}>{serverSession?.user.username ?? 'Flux Server'}</Text>
+                  <Text weight="regular" fontSize={13} color={colors.muted}>{serverSession?.address.replace(/^https?:\/\//, '') ?? address.replace(/^https?:\/\//, '')}</Text>
                 </View>
                 <View layout={{ width: 10, height: 10 }} style={{ background: colors.success, cornerRadius: 999 }} />
               </View>
@@ -66,7 +70,7 @@ export function ServerConnectScreen() {
               </Text>
               <View layout={{ flexDirection: 'row', gap: 8 }}>
                 <View layout={{ flex: 1 }}>
-                  <SecondaryButton label="Disconnect" onPress={() => { setPreference('connected', false); setMessage('Disconnected.') }} />
+                  <SecondaryButton label="Disconnect" onPress={async () => { await disconnectServer(); setMessage('Disconnected.') }} />
                 </View>
               </View>
             </View>
@@ -74,15 +78,6 @@ export function ServerConnectScreen() {
 
           {!connected ? (
             <>
-              <Text weight="medium" fontSize={13} color={colors.muted}>On this network</Text>
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 2 }} style={{ background: colors.surface, borderColor: colors.ink, cornerRadius: 14 }}>
-                <Icon source={hardDriveIcon} size={18} color={colors.ink} />
-                <View layout={{ flex: 1 }}>
-                  <Text weight="bold" fontSize={15} color={colors.ink}>Flux Server</Text>
-                  <Text weight="regular" fontSize={12} color={colors.muted}>192.168.1.20:8766</Text>
-                </View>
-              </View>
-
               <Field label="Server address" placeholder="https://192.168.1.20:8766" value={address} onChange={setAddress} />
 
               <View layout={{ flexDirection: 'row', padding: 4, gap: 2 }} style={{ background: colors.surface, cornerRadius: 14 }}>
@@ -118,11 +113,11 @@ export function ServerConnectScreen() {
                 </>
               )}
 
-              {message ? <Notice message={message} /> : null}
+              {message || serverError ? <Notice message={message || serverError} /> : null}
               <PrimaryButton
-                label={busy ? 'Connecting…' : 'Connect'}
-                disabled={busy}
-                onPress={connect}
+                label={busy || serverStatus === 'loading' ? 'Connecting…' : 'Connect'}
+                disabled={busy || serverStatus === 'loading'}
+                onPress={() => void connect()}
               />
             </>
           ) : null}

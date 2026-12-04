@@ -30,13 +30,19 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     }
   }
 
-  func load(source: String, startAt: Double, rate: Double, muted: Bool, paused: Bool) throws {
+  func load(source: String, headersJson: String, startAt: Double, rate: Double, muted: Bool, paused: Bool) throws {
     guard let url = url(for: source) else { return }
+    let headers = (try? JSONSerialization.jsonObject(
+      with: Data(headersJson.utf8)
+    )) as? [String: String] ?? [:]
+    let asset = headers.isEmpty
+      ? AVURLAsset(url: url)
+      : AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
     if let endObserver {
       NotificationCenter.default.removeObserver(endObserver)
       self.endObserver = nil
     }
-    let item = AVPlayerItem(asset: AVURLAsset(url: url))
+    let item = AVPlayerItem(asset: asset)
     player.replaceCurrentItem(with: item)
     player.isMuted = muted
     lastRate = max(0.25, rate)

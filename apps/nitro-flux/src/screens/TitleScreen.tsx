@@ -36,6 +36,7 @@ import {
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
 import { fetchOnlineRecommendations, loadOnlineSeason, loadOnlineTitle } from '../online'
+import { loadServerDetail } from '../server/catalog'
 import { imageLoader, posterUrl } from '../remote-image'
 import { useApp } from '../state'
 import { alphaColor, gradient, rgba, useColors, minutesLabel } from '../theme'
@@ -60,6 +61,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     isHidden,
     toggleHidden,
     customCollections,
+    serverSession,
   } = useApp()
   const entry = title ? progressFor(title.id) : undefined
   const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'more')
@@ -85,6 +87,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       .catch(() => {})
     return () => { live = false }
   }, [route.params.id])
+
+  useEffect(() => {
+    const current = getTitle(route.params.id)
+    if (!current || current.source !== 'server' || !serverSession) return
+    let live = true
+    void loadServerDetail(serverSession, current)
+      .then((next) => {
+        if (live) setTitle({ ...next })
+      })
+      .catch(() => {})
+    return () => { live = false }
+  }, [route.params.id, serverSession])
 
   useEffect(() => {
     if (!title || title.source !== 'online' || title.kind !== 'series') return

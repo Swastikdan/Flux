@@ -20,6 +20,7 @@ import { Icon } from '../components/Icon'
 import { Pressable } from '../components/Pressable'
 import { Text } from '../components/Text'
 import { episodeName, episodesFor, getTitle, stillFor } from '../data/catalog'
+import { loadServerDetail, loadServerPlayback, reportServerProgress, serverTranscodeUrl } from '../server/catalog'
 import { playbackSource } from '../media-source'
 import type { RootStackParamList } from '../navigation'
 import { imageLoader, posterUrl } from '../remote-image'
@@ -37,7 +38,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   const title = getTitle(route.params.id)
   const navigation = useNavigation<Stack>()
   const insets = useSafeAreaInsets()
-  const { preferences, progressFor, setProgress } = useApp()
+  const { preferences, progressFor, setProgress, serverSession } = useApp()
   const entry = title ? progressFor(title.id) : undefined
   const [season, setSeason] = useState(route.params.season ?? entry?.season ?? 1)
   const [episode, setEpisode] = useState(route.params.episode ?? entry?.episode ?? 1)
@@ -62,7 +63,14 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   playingRef.current = playing
   const firstLoad = useRef(true)
   const video = useMemo(() => new FluxVideo(), [])
-  const source = playbackSource(title)
+  const [source, setSource] = useState<string | undefined>(
+    title?.source === 'server' ? undefined : playbackSource(title),
+  )
+  const [sourceHeaders, setSourceHeaders] = useState<Record<string, string>>({})
+  const [sourceError, setSourceError] = useState('')
+  const [serverItemId, setServerItemId] = useState<number | undefined>(title?.server?.itemId)
+  const [serverFileId, setServerFileId] = useState<number | undefined>(title?.server?.fileId ?? title?.server?.playFileId ?? undefined)
+  const [serverTranscoded, setServerTranscoded] = useState(false)
 
   const nextEpisode = useMemo(() => {
     if (!title || title.kind !== 'series') return null
@@ -75,10 +83,59 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   const advanceRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
+    if (!title) return
+    if (title.source !== 'server') {
+      setSource(playbackSource(title))
+      setSourceHeaders({})
+      setSourceError('')
+      setServerItemId(title.server?.itemId)
+      return
+    }
+    if (!serverSession) {
+      setSourceError('Connect to Flux Server to play this title.')
+      return
+    }
+    let live = true
+    setSource(undefined)
+    setSourceError('')
+    void (async () => {
+      let current = title
+      const entry = current.kind === 'series'
+        ? episodesFor(current, season).find((value) => value.episode === episode)
+        : undefined
+      if (current.kind === 'series' && !entry?.fileId) {
+        current = await loadServerDetail(serverSession, current)
+      }
+      const playback = await loadServerPlayback(serverSession, current, season, episode)
+      if (!live) return
+      setSource(playback.url)
+      setSourceHeaders(playback.headers)
+      setServerItemId(playback.itemId)
+      setServerFileId(playback.fileId)
+      setServerTranscoded(false)
+      if (playback.duration > 0) setDuration(playback.duration)
+    })().catch((error) => {
+      if (live) setSourceError(error instanceof Error ? error.message : 'This title could not be opened.')
+    })
+    return () => { live = false }
+  }, [title, season, episode, serverSession])
+
+  useEffect(() => {
+    if (!source || title?.source !== 'server' || serverTranscoded || !serverSession || !serverFileId) return
+    const timer = setTimeout(() => {
+      if (positionRef.current > 0.5) return
+      setServerTranscoded(true)
+      setSource(serverTranscodeUrl(serverSession, serverFileId, 720))
+      setSourceHeaders(serverSession ? { Authorization: `Bearer ${serverSession.token}` } : {})
+    }, 8_000)
+    return () => clearTimeout(timer)
+  }, [source, title, serverTranscoded, serverSession, serverFileId])
+
+  useEffect(() => {
     if (!source) return
     const start = firstLoad.current ? initial : 0
     firstLoad.current = false
-    video.load(source, start, speed, false, !playingRef.current)
+    video.load(source, JSON.stringify(sourceHeaders), start, speed, false, !playingRef.current)
     video.setResizeMode(fitMode)
     const orientation = setTimeout(() => video.setFullscreen(true), 450)
     return () => clearTimeout(orientation)
@@ -137,6 +194,15 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
       season: title.kind === 'series' ? season : undefined,
       episode: title.kind === 'series' ? episode : undefined,
     })
+    if (title.source === 'server' && serverSession && serverItemId) {
+      void reportServerProgress(
+        serverSession,
+        serverItemId,
+        positionRef.current,
+        durationRef.current,
+        durationRef.current > 0 && positionRef.current / durationRef.current >= 0.95,
+      ).catch(() => {})
+    }
   }
 
   useEffect(() => {
@@ -197,6 +263,12 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     <View layout={{ flex: 1 }} style={{ background: '#000000' }}>
       <FluxVideoHost video={video} layout={fill} />
       <View layout={fill} style={{ background: gradient([rgba('#000000', 0.34), rgba('#000000', 0.02), rgba('#000000', 0.62)], { x: 0, y: 0 }, { x: 0, y: 1 }) }} />
+      {sourceError ? (
+        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 }}>
+          <Text weight="bold" fontSize={17} color="#FFFFFF" textAlign="center">Playback unavailable</Text>
+          <Text weight="regular" fontSize={13} color="rgba(255,255,255,0.7)" textAlign="center">{sourceError}</Text>
+        </View>
+      ) : null}
 
       {!locked ? (
         <View layout={{ ...fill, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10 }}>

@@ -39,11 +39,19 @@ a fake online catalog:
   recursive video scan, persisted roots, and scanned titles merged into Home,
   Libraries and Search. Scanned `content://` / `file://` paths play directly in
   the native player (verified with a pushed MP4 on the emulator).
+- Wired the real Flux Server API: pairing-code and account login, persisted
+  bearer session, Home shelves, full library, search, seasons/episodes and
+  artwork through the server. Server titles stream with auth headers, sync
+  watch progress and watchlist changes, and fall back to the server's live
+  720p transcode when the device cannot decode the original codec.
+  Verified against a running server with a real HEVC series: paired on the
+  emulator, browsed the server title, played the transcoded stream, and saw the
+  progress row written back to the server database.
 - Verified with `bun run typecheck`, `bun run bundle`, Android debug/release
   builds, an iOS simulator build, and on-device screenshots in light and dark
   mode.
 - Release APK: `apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk`
-  (29 MB, arm64-v8a, SHA-256 `c7d3c5701f8df7ba004a952c1284feb83ea207033f233bf5d42c9e0c268aedee`).
+  (29 MB, arm64-v8a, SHA-256 `b1d1a0c918385af8fb148f521a4f113c09a47dc928f96858f6625fe54c47075e`).
 
 ## Update — 2026-12-03
 

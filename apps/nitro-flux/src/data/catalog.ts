@@ -31,9 +31,19 @@ export type Title = {
   addedAt: number
   collectionIds: string[]
   /** Online catalog entries carry their own artwork and detail state. */
-  source?: 'local' | 'online'
+  source?: 'local' | 'online' | 'server'
   /** Absolute local file path when a scanned library supplies one. */
   filePath?: string
+  /** Flux Server identity for titles streamed from a paired server. */
+  server?: {
+    publicId: string
+    itemId: number
+    fileId: number | null
+    playFileId: number | null
+    parentId: number | null
+  }
+  /** Progress reported by Flux Server for a server-backed title. */
+  serverWatch?: { position: number; duration: number; played: boolean }
   backdropPath?: string
   logoPath?: string
   trailer?: string
@@ -314,6 +324,7 @@ export const shows = catalog.filter((title) => title.kind === 'series')
 const byId = new Map(catalog.map((title) => [title.id, title]))
 const onlineById = new Map<string, Title>()
 const scannedById = new Map<string, Title>()
+const serverById = new Map<string, Title>()
 
 export function registerOnlineTitle(title: Title) {
   onlineById.set(title.id, title)
@@ -325,8 +336,19 @@ export function setScannedTitles(titles: Title[]) {
   for (const title of titles) scannedById.set(title.id, title)
 }
 
+export function setServerTitles(titles: Title[]) {
+  serverById.clear()
+  for (const title of titles) serverById.set(title.id, title)
+}
+
+export function registerServerTitle(title: Title) {
+  const existing = serverById.get(title.id)
+  serverById.set(title.id, existing ? { ...existing, ...title } : title)
+  return serverById.get(title.id)!
+}
+
 export function getTitle(id: string): Title | undefined {
-  return byId.get(id) ?? scannedById.get(id) ?? onlineById.get(id)
+  return byId.get(id) ?? scannedById.get(id) ?? onlineById.get(id) ?? serverById.get(id)
 }
 
 /** Landscape key art, title logos and trailer keys resolved from TMDB. */
@@ -472,6 +494,9 @@ export type Episode = {
   overview: string
   runtime: number
   stillPath: string
+  /** Flux Server file and item ids for direct playback and progress sync. */
+  fileId?: number | null
+  itemId?: number | null
 }
 
 const synopsisFragments = [
