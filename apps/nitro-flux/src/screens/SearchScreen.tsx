@@ -1,4 +1,4 @@
-import { ScrollView, ScrollViewContent, TextInput, View, useKeyboardInset, useSafeAreaInsets, type TextInputRef } from 'nitro-ui-renderer'
+import { Keyboard, ScrollView, ScrollViewContent, TextInput, View, useKeyboardInset, useSafeAreaInsets, type TextInputRef } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import closeIcon from '../assets/icons/close.svg'
@@ -217,10 +217,12 @@ export function SearchScreen() {
   }, [progress])
 
   const open = (title: Title) => {
+    void Keyboard.dismiss().catch(() => {})
     rememberSearch(query || title.name)
     navigation.navigate('Title', { id: title.id })
   }
   const play = (title: Title, season?: number, episode?: number) => {
+    void Keyboard.dismiss().catch(() => {})
     if (title.source === 'online') navigation.navigate('RemotePlayer', { id: title.id, season, episode })
     else navigation.navigate('Player', { id: title.id, season, episode })
   }

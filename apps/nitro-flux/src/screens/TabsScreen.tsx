@@ -1,4 +1,4 @@
-import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { Keyboard, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import homeFilledIcon from '../assets/icons/home-filled.svg'
 import homeIcon from '../assets/icons/home.svg'
@@ -43,6 +43,7 @@ export function TabsScreen() {
   const { hidden } = useApp()
   const bottom = Math.max(insets.bottom, 8)
   const showTab = (next: Tab) => {
+    void Keyboard.dismiss().catch(() => {})
     setLoaded((current) => current.includes(next) ? current : [...current, next])
     setTab(next)
   }

@@ -4,8 +4,6 @@ import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useMemo } from 'react'
 import chevronLeft from '../assets/icons/chevron-left.svg'
 import { CircleButton } from '../components/Buttons'
-import { Text } from '../components/Text'
-import { episodeName, getTitle } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
 import { vidyEmbedUrl } from '../vidy'
 
@@ -19,7 +17,6 @@ export function RemotePlayerScreen({
 }) {
   const navigation = useNavigation<Stack>()
   const insets = useSafeAreaInsets()
-  const title = getTitle(route.params.id)
   const season = route.params.season ?? 1
   const episode = route.params.episode ?? 1
   const webview = useMemo(() => new FluxWebView(), [])
@@ -57,15 +54,6 @@ export function RemotePlayerScreen({
           background="rgba(0,0,0,0.5)"
           color="#FFFFFF"
         />
-        <View layout={{ flex: 1, alignItems: 'center', gap: 1 }}>
-          <Text weight="bold" fontSize={15} numberOfLines={1} color="#FFFFFF">{title?.name ?? 'Online player'}</Text>
-          {title?.kind === 'series' ? (
-            <Text weight="regular" fontSize={11} numberOfLines={1} color="rgba(255,255,255,0.72)">
-              {`S${season} E${episode} · ${episodeName(title, season, episode)}`}
-            </Text>
-          ) : null}
-        </View>
-        <View layout={{ width: 48 }} />
       </View>
     </View>
   )

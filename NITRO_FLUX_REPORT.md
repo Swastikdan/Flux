@@ -49,9 +49,11 @@ a fake online catalog:
   progress row written back to the server database.
 - Verified with `bun run typecheck`, `bun run bundle`, Android debug/release
   builds, an iOS simulator build, and on-device screenshots in light and dark
-  mode.
+  mode. The online player now matches mobile's minimal chrome (back control
+  only); Vidy loaded its episode player in the native WebView, though the
+  emulator's sample source reported an HLS error.
 - Release APK: `apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk`
-  (29 MB, arm64-v8a, SHA-256 `b1d1a0c918385af8fb148f521a4f113c09a47dc928f96858f6625fe54c47075e`).
+  (29 MB, arm64-v8a, SHA-256 `c49d31579a593dfd86bfc54b36a8ade64eaa98616cec03f0b219682cda41af72`).
 
 ## Update — 2026-12-03
 
