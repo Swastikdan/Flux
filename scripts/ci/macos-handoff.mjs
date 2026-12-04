@@ -19,7 +19,7 @@ const workflowFile = "macos-runner.yml";
 // The dispatched workflow is read from `release`, so its check never lands on
 // the pull request's head commit.
 const ref = "release";
-const pickupLimit = 5 * 60_000;
+const pickupLimit = 30 * 60_000;
 const requestId = randomUUID();
 
 if (!/^[a-f0-9]{40}$/.test(RELEASE_SHA ?? "") || !["test", "package"].includes(task)) {
@@ -89,7 +89,7 @@ while (Date.now() - dispatchedAt < pickupLimit) {
   await delay(15_000);
 }
 if (!job) {
-  console.log("No GitHub-hosted macOS runner picked up the job within five minutes.");
+  console.log("No GitHub-hosted macOS runner picked up the job within thirty minutes.");
   await cancelRun();
   await handOff("circleci");
   process.exit(0);
