@@ -67,9 +67,11 @@ a media server; preferences, progress and collections persist through the
   the bundled library.
 - Local titles play in a native AVPlayer / ExoPlayer surface with real
   progress, seeking, speed, locking, episode switching and landscape playback.
-  Folders and downloaded media supply the file paths; demo titles fall back to
-  a public H.264 sample until a folder is connected.
+  `Add media folder` opens the native folder picker, recursively scans video
+  files (`FluxLibrary`), persists the folder and feeds the scanned paths into
+  Home, Libraries, Search and the player. Demo titles fall back to a public
+  H.264 sample until a folder is connected.
 - Online titles open the same Vidy iframe used by the mobile app in a native
   WKWebView / Android WebView.
-- Library scanning, downloads, sync and server authentication are presented as
-  interactive UI with local state rather than filesystem or network services.
+- Downloads, sync and server authentication are still presented as interactive
+  UI with local state rather than network services.

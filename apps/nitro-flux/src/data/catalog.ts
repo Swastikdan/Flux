@@ -313,14 +313,20 @@ export const shows = catalog.filter((title) => title.kind === 'series')
 
 const byId = new Map(catalog.map((title) => [title.id, title]))
 const onlineById = new Map<string, Title>()
+const scannedById = new Map<string, Title>()
 
 export function registerOnlineTitle(title: Title) {
   onlineById.set(title.id, title)
   return title
 }
 
+export function setScannedTitles(titles: Title[]) {
+  scannedById.clear()
+  for (const title of titles) scannedById.set(title.id, title)
+}
+
 export function getTitle(id: string): Title | undefined {
-  return byId.get(id) ?? onlineById.get(id)
+  return byId.get(id) ?? scannedById.get(id) ?? onlineById.get(id)
 }
 
 /** Landscape key art, title logos and trailer keys resolved from TMDB. */

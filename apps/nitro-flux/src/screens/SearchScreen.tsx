@@ -88,7 +88,7 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const { showTab } = useTabSwitcher()
-  const { preferences, rememberSearch, isHidden, progressFor, progress } = useApp()
+  const { preferences, rememberSearch, isHidden, progressFor, progress, localTitles } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
@@ -139,8 +139,11 @@ export function SearchScreen() {
   }, [query, onlineEnabled])
 
   const localResults = useMemo(
-    () => (localEnabled ? searchTitles(query).filter((title) => !isHidden(title.id)) : []),
-    [query, isHidden, localEnabled],
+    () => (localEnabled
+      ? [...searchTitles(query), ...localTitles.filter((title) => title.name.toLowerCase().includes(query.trim().toLowerCase()))]
+        .filter((title) => !isHidden(title.id))
+      : []),
+    [query, isHidden, localEnabled, localTitles],
   )
   const results = useMemo(() => {
     const seen = new Set(localResults.map((title) => `${title.kind}:${title.tmdbId}`))
@@ -158,7 +161,7 @@ export function SearchScreen() {
     () => (localEnabled ? searchEpisodes(query).filter((entry) => !isHidden(entry.title.id)) : []),
     [query, isHidden, localEnabled],
   )
-  const visible = useMemo(() => catalog.filter((title) => !isHidden(title.id)), [isHidden])
+  const visible = useMemo(() => [...catalog, ...localTitles].filter((title) => !isHidden(title.id)), [isHidden, localTitles])
   const trending = useMemo(
     () => (onlineTrending.length
       ? onlineTrending

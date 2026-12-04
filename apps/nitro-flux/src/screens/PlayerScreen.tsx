@@ -160,7 +160,9 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     )
   }
 
-  const episodeLabel = title.kind === 'series' ? `S${season} E${episode} · ${episodeName(title, season, episode)}` : String(title.year)
+  const episodeLabel = title.kind === 'series'
+    ? `S${season} E${episode} · ${episodeName(title, season, episode)}`
+    : (title.year ? String(title.year) : 'Scanned video')
   const subtitleLine = title.kind === 'series'
     ? episodesFor(title, season).find((entry) => entry.episode === episode)?.overview?.split('. ')[0]
     : undefined

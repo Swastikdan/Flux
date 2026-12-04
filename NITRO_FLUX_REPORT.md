@@ -35,11 +35,15 @@ a fake online catalog:
 - Episode lists gained sort, unwatched filter and multi-select
   (mark finished / delete), and the player uses a right-side drawer.
 - Replaced the hand-drawn icon set with the same Hugeicons used by mobile.
+- Added `FluxLibrary`: native system folder picker, persistable SAF access,
+  recursive video scan, persisted roots, and scanned titles merged into Home,
+  Libraries and Search. Scanned `content://` / `file://` paths play directly in
+  the native player (verified with a pushed MP4 on the emulator).
 - Verified with `bun run typecheck`, `bun run bundle`, Android debug/release
   builds, an iOS simulator build, and on-device screenshots in light and dark
   mode.
 - Release APK: `apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk`
-  (30 MB, arm64-v8a, SHA-256 `231ec5669e7187fa781458b834de11e3663acb817c35c8789215b195b730aaf2`).
+  (29 MB, arm64-v8a, SHA-256 `c7d3c5701f8df7ba004a952c1284feb83ea207033f233bf5d42c9e0c268aedee`).
 
 ## Update — 2026-12-03
 

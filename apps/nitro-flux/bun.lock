@@ -5,6 +5,7 @@
     "": {
       "name": "fluxnitro",
       "dependencies": {
+        "app-fluxlibrary": "workspace:*",
         "app-fluxstorage": "workspace:*",
         "app-fluxvideo": "workspace:*",
         "app-fluxwebview": "workspace:*",
@@ -18,6 +19,13 @@
       "devDependencies": {
         "@types/react": "19.3.0",
         "typescript": "7.0.2",
+      },
+    },
+    "Modules/FluxLibrary": {
+      "name": "app-fluxlibrary",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
       },
     },
     "Modules/FluxStorage": {
@@ -204,6 +212,8 @@
     "ansi-regex": ["ansi-regex@6.6.0", "", {}, "sha512-XZ5apbzreCbXSKwPjJstu8R0zOi247w3XYwWxtwBXgpZrCyc1Ka7p9/xY0A9/diMewmHbEKz+FIraWaEWjlN5g=="],
 
     "ansi-styles": ["ansi-styles@6.2.3", "", {}, "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="],
+
+    "app-fluxlibrary": ["app-fluxlibrary@workspace:Modules/FluxLibrary"],
 
     "app-fluxstorage": ["app-fluxstorage@workspace:Modules/FluxStorage"],
 

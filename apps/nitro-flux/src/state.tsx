@@ -8,7 +8,8 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react'
-import { initialDownloads, initialProgress, initialWatchlist, type Title } from './data/catalog'
+import { initialDownloads, initialProgress, initialWatchlist, setScannedTitles, type Title } from './data/catalog'
+import { createScannedTitles, pickLibraryFolder, refreshLibraryFolder, type LibraryRoot } from './local-library'
 import { readJson, writeJson } from './storage'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
@@ -62,6 +63,8 @@ type AppState = {
   hidden: string[]
   recentSearches: string[]
   customCollections: CustomCollection[]
+  libraryRoots: LibraryRoot[]
+  localTitles: Title[]
   setPreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void
   toggleWatchlist: (id: string) => void
   isWatchlisted: (id: string) => boolean
@@ -79,6 +82,9 @@ type AppState = {
   addToCollection: (id: string, titleId: string) => void
   removeFromCollection: (id: string, titleId: string) => void
   moveCollectionTitle: (id: string, titleId: string, direction: -1 | 1) => void
+  addLibraryFolder: () => Promise<void>
+  refreshLibrary: (uri?: string) => Promise<void>
+  removeLibraryFolder: (uri: string) => void
 }
 
 const defaultPreferences: Preferences = {
@@ -114,6 +120,7 @@ const KEYS = {
   hidden: 'flux.hidden.v1',
   searches: 'flux.searches.v1',
   collections: 'flux.collections.v1',
+  library: 'flux.library.v1',
 } as const
 
 const AppContext = createContext<AppState | null>(null)
@@ -131,6 +138,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [hidden, setHidden] = useState<string[]>(() => readJson(KEYS.hidden, []))
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readJson(KEYS.searches, ['Severance', 'Dune']))
   const [customCollections, setCustomCollections] = useState<CustomCollection[]>(() => readJson(KEYS.collections, []))
+  const [libraryRoots, setLibraryRoots] = useState<LibraryRoot[]>(() => readJson(KEYS.library, []))
 
   useEffect(() => {
     Appearance.setColorScheme(preferences.theme === 'system' ? 'auto' : preferences.theme)
@@ -143,6 +151,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   useEffect(() => { writeJson(KEYS.hidden, hidden) }, [hidden])
   useEffect(() => { writeJson(KEYS.searches, recentSearches) }, [recentSearches])
   useEffect(() => { writeJson(KEYS.collections, customCollections) }, [customCollections])
+  useEffect(() => { writeJson(KEYS.library, libraryRoots) }, [libraryRoots])
 
   const setPreference = useCallback(<K extends keyof Preferences>(key: K, value: Preferences[K]) => {
     setPreferences((current) => ({ ...current, [key]: value }))
@@ -212,6 +221,26 @@ export function AppProvider({ children }: PropsWithChildren) {
     ))
   }, [])
 
+  const localTitles = useMemo(() => createScannedTitles(libraryRoots), [libraryRoots])
+  useEffect(() => { setScannedTitles(localTitles) }, [localTitles])
+
+  const addLibraryFolder = useCallback(async () => {
+    const root = await pickLibraryFolder()
+    if (!root) return
+    setLibraryRoots((current) => [...current.filter((entry) => entry.uri !== root.uri), root])
+  }, [])
+
+  const refreshLibrary = useCallback(async (uri?: string) => {
+    const targets = uri ? libraryRoots.filter((entry) => entry.uri === uri) : libraryRoots
+    const refreshed = await Promise.all(targets.map((entry) => refreshLibraryFolder(entry.uri)))
+    const byUri = new Map(refreshed.filter((entry): entry is LibraryRoot => Boolean(entry)).map((entry) => [entry.uri, entry]))
+    setLibraryRoots((current) => current.map((entry) => byUri.get(entry.uri) ?? entry))
+  }, [libraryRoots])
+
+  const removeLibraryFolder = useCallback((uri: string) => {
+    setLibraryRoots((current) => current.filter((entry) => entry.uri !== uri))
+  }, [])
+
   const moveCollectionTitle = useCallback((id: string, titleId: string, direction: -1 | 1) => {
     setCustomCollections((current) => current.map((entry) => {
       if (entry.id !== id) return entry
@@ -232,6 +261,8 @@ export function AppProvider({ children }: PropsWithChildren) {
     hidden,
     recentSearches,
     customCollections,
+    libraryRoots,
+    localTitles,
     setPreference,
     toggleWatchlist,
     isWatchlisted,
@@ -249,6 +280,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     addToCollection,
     removeFromCollection,
     moveCollectionTitle,
+    addLibraryFolder,
+    refreshLibrary,
+    removeLibraryFolder,
   }), [
     preferences,
     progress,
@@ -257,6 +291,8 @@ export function AppProvider({ children }: PropsWithChildren) {
     hidden,
     recentSearches,
     customCollections,
+    libraryRoots,
+    localTitles,
     setPreference,
     toggleWatchlist,
     isWatchlisted,
@@ -274,6 +310,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     addToCollection,
     removeFromCollection,
     moveCollectionTitle,
+    addLibraryFolder,
+    refreshLibrary,
+    removeLibraryFolder,
   ])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

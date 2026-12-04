@@ -82,12 +82,12 @@ function PageBody({ page }: { page: SettingsPage }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<Stack>()
-  const { preferences, setPreference, hidden, toggleHidden, downloads, toggleDownload } = useApp()
+  const { preferences, setPreference, hidden, toggleHidden, downloads, toggleDownload, libraryRoots, addLibraryFolder, refreshLibrary, removeLibraryFolder } = useApp()
   const [url, setUrl] = useState(preferences.serverUrl)
   const [checking, setChecking] = useState(false)
   const [checked, setChecked] = useState(false)
-  const [folders, setFolders] = useState(libraryFolders)
   const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
 
   if (page === 'watching-mode') {
     return (
@@ -297,28 +297,41 @@ function PageBody({ page }: { page: SettingsPage }) {
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
           <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>Videos stay in their original folders. Flux reads them without moving or changing a file.</Text>
-          {folders.map((folder) => (
-            <View key={folder.id} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }} style={{ background: colors.surface, cornerRadius: 16 }}>
-              <Icon source={folderIcon} size={22} color={colors.muted} />
-              <View layout={{ flex: 1, gap: 2 }}>
-                <Text weight="bold" fontSize={14} color={colors.ink}>{folder.name}</Text>
-                <Text weight="regular" fontSize={11.5} color={colors.muted}>{`${folder.path} · ${folder.files} files · ${formatSize(folder.bytes)}`}</Text>
+          {libraryRoots.map((root) => {
+            const bytes = root.files.reduce((sum, file) => sum + (file.size || 0), 0)
+            return (
+              <View key={root.uri} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }} style={{ background: colors.surface, cornerRadius: 16 }}>
+                <Icon source={folderIcon} size={22} color={colors.muted} />
+                <View layout={{ flex: 1, gap: 2 }}>
+                  <Text weight="bold" fontSize={14} color={colors.ink}>{root.name}</Text>
+                  <Text weight="regular" fontSize={11.5} color={colors.muted}>
+                    {`${root.files.length} ${root.files.length === 1 ? 'video' : 'videos'}${bytes ? ` · ${formatSize(bytes)}` : ''}`}
+                  </Text>
+                </View>
+                <CircleButton icon={trashIcon} onPress={() => removeLibraryFolder(root.uri)} size={36} iconSize={16} background={colors.elevated} />
               </View>
-              <Icon source={checkIcon} size={17} color={colors.success} />
-            </View>
-          ))}
+            )
+          })}
           <PrimaryButton
-            label="Add media folder"
-            onPress={() => {
-              const next = { id: `folder-${folders.length}`, name: 'New folder', path: '/Media/New folder', files: 0, bytes: 0, icon: 'film' }
-              setFolders((current) => [...current, next])
-              setMessage('Folder added to your library.')
+            label={busy ? 'Opening folder picker…' : 'Add media folder'}
+            disabled={busy}
+            onPress={async () => {
+              setBusy(true)
+              setMessage('')
+              try {
+                await addLibraryFolder()
+                setMessage(libraryRoots.length ? 'Folder scanned and added.' : 'Folder scanned.')
+              } catch (error) {
+                setMessage(error instanceof Error ? error.message : 'Could not scan this folder.')
+              } finally {
+                setBusy(false)
+              }
             }}
           />
           {message ? <Notice message={message} /> : null}
           <SettingsGroup>
-            <SettingsRow title="Scan library" icon={refreshIcon} onPress={() => setMessage('Library scan started.')} />
-            <SettingsRow title="Reconnect media" icon={hardDriveIcon} onPress={() => setMessage('Media roots look healthy.')} last />
+            <SettingsRow title="Scan library" icon={refreshIcon} onPress={() => void refreshLibrary()} />
+            <SettingsRow title="Reconnect media" icon={hardDriveIcon} onPress={() => void refreshLibrary()} last />
           </SettingsGroup>
         </ScrollViewContent>
       </ScrollView>

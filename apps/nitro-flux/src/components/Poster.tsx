@@ -39,7 +39,7 @@ export function Poster({
 }) {
   const colors = useColors()
   const art = path ?? title.posterPath
-  const loader = useMemo(() => imageLoader(posterUrl(art)), [art])
+  const loader = useMemo(() => (art ? imageLoader(posterUrl(art)) : undefined), [art])
   return (
     <View
       layout={{
@@ -53,12 +53,14 @@ export function Poster({
       <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
         <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={40} color={colors.muted} />
       </View>
-      <Image
-        image={loader}
-        resizeMode="cover"
-        recyclingKey={recyclingKey ?? title.id}
-        layout={fill}
-      />
+      {loader ? (
+        <Image
+          image={loader}
+          resizeMode="cover"
+          recyclingKey={recyclingKey ?? title.id}
+          layout={fill}
+        />
+      ) : null}
       {overlay ? (
         <View
           layout={fill}

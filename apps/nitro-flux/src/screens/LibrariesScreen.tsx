@@ -57,7 +57,7 @@ export function LibrariesScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
-  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection } = useApp()
+  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, localTitles } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const [tab, setTab] = useState<LibraryTab>('all')
@@ -70,7 +70,11 @@ export function LibrariesScreen() {
   const [collectionName, setCollectionName] = useState('')
 
   const visible = useMemo(() => {
-    const base = tab === 'movies' ? movies : tab === 'shows' ? shows : allTitles
+    const base = tab === 'movies'
+      ? [...movies, ...localTitles]
+      : tab === 'shows'
+        ? shows
+        : [...allTitles, ...localTitles]
     const filtered = base
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
       .filter((title) => !genre || title.genres.includes(genre))
@@ -86,7 +90,7 @@ export function LibrariesScreen() {
       if (sort === 'rating') return b.rating - a.rating
       return b.addedAt - a.addedAt
     })
-  }, [tab, sort, unwatchedOnly, genre, maxRuntime, isHidden, isFamilyAllowed, progressFor])
+  }, [tab, sort, unwatchedOnly, genre, maxRuntime, isHidden, isFamilyAllowed, progressFor, localTitles])
 
   const open = (title: Title) => navigation.navigate('Title', { id: title.id })
   const sortLabel = sortOptions.find((option) => option.value === sort)?.short ?? 'Recent'

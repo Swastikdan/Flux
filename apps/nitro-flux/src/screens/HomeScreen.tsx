@@ -25,7 +25,7 @@ export function HomeScreen() {
   const navigation = useNavigation<Stack>()
   const insets = useSafeAreaInsets()
   const colors = useColors()
-  const { preferences, progress, progressFor, isHidden, isFamilyAllowed, watchlist } = useApp()
+  const { preferences, progress, progressFor, isHidden, isFamilyAllowed, watchlist, localTitles } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
@@ -124,12 +124,12 @@ export function HomeScreen() {
   )
 
   const recentMovies = useMemo<RailItem[]>(
-    () => [...movies]
+    () => [...movies, ...localTitles]
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
       .sort((a, b) => b.addedAt - a.addedAt)
       .slice(0, 20)
       .map((title) => ({ title })),
-    [isHidden, isFamilyAllowed],
+    [isHidden, isFamilyAllowed, localTitles],
   )
 
   const recentShows = useMemo<RailItem[]>(

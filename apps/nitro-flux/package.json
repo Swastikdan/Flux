@@ -8,7 +8,8 @@
     "react": "19.3.0",
     "app-fluxstorage": "workspace:*",
     "app-fluxvideo": "workspace:*",
-    "app-fluxwebview": "workspace:*"
+    "app-fluxwebview": "workspace:*",
+    "app-fluxlibrary": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

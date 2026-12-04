@@ -24,11 +24,12 @@ export function OnboardingScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences, setPreference } = useApp()
+  const { preferences, setPreference, libraryRoots, addLibraryFolder } = useApp()
   const [mode, setMode] = useState<WatchingMode>(preferences.mode)
   const [step, setStep] = useState<'mode' | 'setup'>('mode')
-  const [folders, setFolders] = useState<string[]>([])
-  const canFinish = mode !== 'local' || folders.length > 0
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const canFinish = mode !== 'local' || libraryRoots.length > 0
 
   const finish = () => {
     if (!canFinish) return
@@ -94,7 +95,7 @@ export function OnboardingScreen() {
                 })}
               </View>
               <PrimaryButton
-                label={mode === 'online' || folders.length ? 'Continue' : 'Configure'}
+                label={mode === 'online' || libraryRoots.length ? 'Continue' : 'Configure'}
                 onPress={() => setStep('setup')}
               />
             </>
@@ -115,22 +116,33 @@ export function OnboardingScreen() {
 
               {mode !== 'online' ? (
                 <>
-                  {folders.map((folder) => (
-                    <View key={folder} layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  {libraryRoots.map((folder) => (
+                    <View key={folder.uri} layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                         <Icon source={folderIcon} size={19} color={colors.muted} />
-                        <Text weight="medium" fontSize={15} color={colors.ink}>{folder}</Text>
+                        <Text weight="medium" fontSize={15} color={colors.ink}>{folder.name}</Text>
                       </View>
-                      <Text weight="medium" fontSize={12} color={colors.muted}>Connected</Text>
+                      <Text weight="medium" fontSize={12} color={colors.muted}>
+                        {`${folder.files.length} ${folder.files.length === 1 ? 'video' : 'videos'}`}
+                      </Text>
                     </View>
                   ))}
                   <SecondaryButton
-                    label="Add media folder"
-                    onPress={() => {
-                      if (!folders.length) setFolders(['Movies and TV Shows'])
-                      else navigation.push('SettingsPage', { page: 'folders' })
+                    label={busy ? 'Scanning folder…' : 'Add media folder'}
+                    disabled={busy}
+                    onPress={async () => {
+                      setBusy(true)
+                      setMessage('')
+                      try {
+                        await addLibraryFolder()
+                      } catch (error) {
+                        setMessage(error instanceof Error ? error.message : 'Could not scan this folder.')
+                      } finally {
+                        setBusy(false)
+                      }
                     }}
                   />
+                  {message ? <Notice message={message} /> : null}
                   {preferences.connected ? (
                     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                       <Icon source={castIcon} size={19} color={colors.muted} />
@@ -148,7 +160,7 @@ export function OnboardingScreen() {
 
               <View layout={{ flex: 1 }} />
               <PrimaryButton
-                label={mode === 'hybrid' && !folders.length ? 'Start without folders' : 'Start watching'}
+                label={mode === 'hybrid' && !libraryRoots.length ? 'Start without folders' : 'Start watching'}
                 disabled={!canFinish}
                 onPress={finish}
               />
