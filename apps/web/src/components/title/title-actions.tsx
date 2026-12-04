@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Circle,
   Download,
+  Globe,
   EyeOff,
   FolderHeart,
   MoreHorizontal,
@@ -40,6 +41,7 @@ export function TitleActions({
   clearWatchMutation,
   onRefresh,
   setTrailerOpen,
+  onWatchOnline,
   setFixMatchOpen,
   setCollectionOpen,
   setSubtitleOpen,
@@ -54,6 +56,7 @@ export function TitleActions({
   itemFlags: ReturnType<typeof useItemFlags>;
   onRefresh: () => void;
   setTrailerOpen: (open: boolean) => void;
+  onWatchOnline: (() => void) | null;
   setFixMatchOpen: (open: boolean) => void;
   setCollectionOpen: (open: boolean) => void;
   setSubtitleOpen: (open: boolean) => void;
@@ -86,6 +89,13 @@ export function TitleActions({
           {hasResume ? <Play size={18} fill="currentColor" aria-hidden /> : isPlayed ? <RotateCcw size={18} aria-hidden /> : <Play size={18} fill="currentColor" aria-hidden />}
           {hasResume ? "Resume" : isPlayed ? "Watch again" : "Play"}
         </button>
+
+        {onWatchOnline && (
+          <button type="button" onClick={onWatchOnline} className="hero-secondary">
+            <Globe size={18} aria-hidden />
+            Watch online
+          </button>
+        )}
 
         {trailer && (
           <button type="button" onClick={() => setTrailerOpen(true)} className="hero-secondary">

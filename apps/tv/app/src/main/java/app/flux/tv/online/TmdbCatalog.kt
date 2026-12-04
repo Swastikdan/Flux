@@ -21,6 +21,7 @@ import app.flux.tv.model.RowIcon
 import app.flux.tv.model.Season
 import app.flux.tv.model.Sort
 import app.flux.tv.model.metaLine
+import app.flux.tv.model.playLabel
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -58,11 +59,12 @@ class TmdbCatalog(private val progress: OnlineProgress) : Catalog {
             Triple("Top rated TV shows", "/tv/top_rated", "tv"),
         ).map { (title, path, type) -> async { title to list(path, type) } }.map { it.await() }
         val continueRow = progress.latestByTitle()
-            .filter { !it.played && it.position >= 15 }
             .take(20)
-            .map(::continueCard)
+            .map { entry -> async { continueEntry(entry)?.let(::continueCard) } }
+            .mapNotNull { it.await() }
         val rows = buildList {
             if (continueRow.isNotEmpty()) add(Row("Continue watching", continueRow, wide = true, icon = RowIcon.CONTINUE))
+            progress.watchlist().takeIf { it.isNotEmpty() }?.let { add(Row("My List", it.map(::listCard), false, RowIcon.NONE)) }
             sections.forEach { (title, items) -> if (items.isNotEmpty()) add(Row(title, items, false, RowIcon.NONE)) }
         }
         Home(sections.firstOrNull()?.second?.firstOrNull(), rows)
@@ -86,7 +88,7 @@ class TmdbCatalog(private val progress: OnlineProgress) : Catalog {
     override suspend fun detail(card: Card): Detail {
         val ref = card.ref as Ref.Online
         val type = ref.type
-        val append = if (type == "tv") "images,content_ratings" else "images,release_dates"
+        val append = if (type == "tv") "images,content_ratings,recommendations" else "images,release_dates,recommendations"
         val json = get("/$type/${ref.tmdbId}?append_to_response=$append&include_image_language=en,null")
         val base = card(json, type) ?: card
         val logo = json.obj("images")?.optJSONArray("logos")?.optJSONObject(0)?.str("file_path")
@@ -111,16 +113,19 @@ class TmdbCatalog(private val progress: OnlineProgress) : Catalog {
         }
         val play = if (type == "movie") {
             val saved = progress.get("movie", ref.tmdbId, null, null)
-            PlayAction(if (saved != null && !saved.played && saved.position >= 15) "Resume" else "Play", target(item, null, null))
+            PlayAction(playLabel(saved != null && !saved.played && saved.position >= 15), target(item, null, null))
         } else {
-            val last = progress.latest("tv", ref.tmdbId)
+            val last = progress.latest("tv", ref.tmdbId)?.let { continueEntry(it) }
             val season = ref.season ?: last?.season ?: seasons.firstOrNull()?.number ?: 1
             val episode = ref.episode ?: last?.episode ?: 1
-            PlayAction("S${season}E$episode", target(item, season, episode))
+            val saved = progress.get("tv", ref.tmdbId, season, episode)
+            PlayAction(playLabel(saved != null && !saved.played && saved.position >= 15, season, episode), target(item, season, episode))
         }
         val target = play.target as PlayTarget.Online
+        val watched = progress.get(type, ref.tmdbId, target.season, target.episode)?.played == true
         val focus = target.season?.let { "o:tv:${ref.tmdbId}:$it:${target.episode}" }
-        return Detail(item, item.metaLine(), seasons, play, focus, target.season, watched = null, watchlist = null)
+        val more = json.obj("recommendations")?.optJSONArray("results").mapObjects { card(it, it.str("media_type") ?: type) }.take(20)
+        return Detail(item, item.metaLine(), seasons, play, focus, target.season, watched = watched, watchlist = progress.inWatchlist(type, ref.tmdbId), more = more)
     }
 
     override suspend fun episodes(detail: Detail, season: Int): List<Card> {
@@ -159,13 +164,66 @@ class TmdbCatalog(private val progress: OnlineProgress) : Catalog {
         return if (card.kind == Kind.EPISODE) target(card, ref.season, ref.episode) else null
     }
 
-    override suspend fun setWatched(detail: Detail, watched: Boolean) = Unit
-    override suspend fun setWatchlist(detail: Detail, on: Boolean) = Unit
+    /** Marks the episode (or movie) the Play button points at; unmarking forgets it. */
+    override suspend fun setWatched(detail: Detail, watched: Boolean) {
+        val target = detail.play?.target as? PlayTarget.Online ?: return
+        if (!watched) return progress.remove(target.type, target.tmdbId, target.season, target.episode)
+        progress.record(
+            OnlineEntry(
+                target.type, target.tmdbId, target.season, target.episode,
+                position = 1.0, duration = 1.0, updatedAt = System.currentTimeMillis(),
+                title = target.title, poster = target.poster, backdrop = target.backdrop,
+            ),
+        )
+    }
+
+    override suspend fun setWatchlist(detail: Detail, on: Boolean) {
+        val ref = detail.card.ref as Ref.Online
+        progress.setWatchlist(ref.type, ref.tmdbId, if (on) detail.card.copy(progress = null, played = false) else null)
+    }
 
     private fun target(card: Card, season: Int?, episode: Int?): PlayTarget.Online {
         val ref = card.ref as Ref.Online
         return PlayTarget.Online(ref.type, ref.tmdbId, season, episode, card.title, card.poster, card.backdrop)
     }
+
+    /**
+     * What Continue watching should offer for a title: the unfinished entry itself,
+     * or for a finished episode the next aired one. Finished movies drop out.
+     */
+    private suspend fun continueEntry(entry: OnlineEntry): OnlineEntry? {
+        if (!entry.played) return entry.takeIf { it.position >= 15 }
+        if (entry.type != "tv") return null
+        val season = entry.season ?: return null
+        val episode = entry.episode ?: return null
+        val (nextSeason, nextEpisode) = nextEpisode(entry.tmdbId, season, episode) ?: return null
+        return progress.get("tv", entry.tmdbId, nextSeason, nextEpisode)?.takeIf { !it.played }
+            ?: entry.copy(season = nextSeason, episode = nextEpisode, position = 0.0, duration = 0.0)
+    }
+
+    private suspend fun nextEpisode(id: Int, season: Int, episode: Int): Pair<Int, Int>? {
+        val today = tmdbDate()
+        suspend fun aired(season: Int, number: Int) = runCatching { get("/tv/$id/season/$season") }.getOrNull()
+            ?.optJSONArray("episodes")
+            .mapObjects { e -> e.takeIf { it.int("episode_number") == number && (it.str("air_date") ?: "~") <= today } }
+            .isNotEmpty()
+        return when {
+            aired(season, episode + 1) -> season to episode + 1
+            aired(season + 1, 1) -> season + 1 to 1
+            else -> null
+        }
+    }
+
+    private fun listCard(saved: SavedTitle) = Card(
+        key = "o:${saved.type}:${saved.tmdbId}",
+        kind = if (saved.type == "tv") Kind.SERIES else Kind.MOVIE,
+        title = saved.title,
+        subtitle = saved.year?.toString(),
+        year = saved.year, overview = null, rating = null, runtime = null, certification = null,
+        poster = saved.poster, wide = saved.backdrop?.replace("/${backdropSize()}/", "/w780/"), backdrop = saved.backdrop,
+        logo = null, progress = null, played = false, season = null,
+        ref = Ref.Online(saved.type, saved.tmdbId, null, null),
+    )
 
     private fun continueCard(entry: OnlineEntry) = Card(
         key = "o:${entry.type}:${entry.tmdbId}:c",
@@ -177,7 +235,7 @@ class TmdbCatalog(private val progress: OnlineProgress) : Catalog {
         wide = entry.backdrop?.replace("/${backdropSize()}/", "/w780/"),
         backdrop = entry.backdrop,
         logo = null,
-        progress = entry.fraction,
+        progress = entry.fraction.takeIf { it > 0f },
         played = false,
         season = entry.season,
         ref = Ref.Online(entry.type, entry.tmdbId, entry.season, entry.episode),

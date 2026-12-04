@@ -13,7 +13,8 @@ openUnknownAppsSettings,
 type AppInfo,
 type UpdateInfo,
 } from "@/features/settings/lib/app-updater";
-const LATEST_RELEASE_URL = "https://github.com/Swastikdan/Flux/releases/latest";
+import { fetchMobilePolicy, manifestUpdate } from "@/features/settings/lib/mobile-update-manifest";
+export const LATEST_RELEASE_URL = "https://github.com/Swastikdan/Flux/releases/latest";
 
 export function Updates() {
   const showDialog = useAppDialog();
@@ -36,7 +37,12 @@ export function Updates() {
     try {
       const current = await getInstalledAppInfo();
       setInfo(current);
-      const latest = await checkForUpdate(current);
+      // Same source as the background check: the release manifest, with the
+      // rate-limited GitHub API only when no manifest is published.
+      const policy = await fetchMobilePolicy();
+      const latest = policy
+        ? manifestUpdate(policy, current.versionName, current.versionCode)
+        : await checkForUpdate(current);
       setUpdate(latest);
       if (!latest) setMessage("Your app is up to date.");
     } catch (e) {

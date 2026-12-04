@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 320x180dp launcher banner (Android TV and Fire TV). -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="320dp" android:height="180dp">
-    <item><color android:color="#FF000000" /></item>
-    <item android:gravity="center" android:width="96dp" android:height="96dp"
-        android:drawable="@drawable/banner_icon" />
-</layer-list>
+<!-- 320x180dp launcher banner (Android TV and Fire TV): full-bleed art so the tile matches other apps. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/banner_art" />

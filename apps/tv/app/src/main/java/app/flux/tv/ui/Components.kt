@@ -57,8 +57,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -121,15 +123,10 @@ fun MediaCard(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
+                    fallback = { NoArtwork(card, wide) },
                 )
-                if (!wide && card.poster == null) {
-                    Text(
-                        card.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.align(Alignment.Center).padding(8.dp),
-                    )
-                }
                 card.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart)) }
+                SourceBadge(card, Modifier.align(Alignment.TopStart).padding(5.dp))
             }
             if (wide) {
                 Text(
@@ -179,10 +176,14 @@ fun RowHeader(title: String, icon: RowIcon, modifier: Modifier = Modifier) {
     }
 }
 
-/** Full-screen artwork with the left and bottom scrims used on Home and Detail. */
+/**
+ * Full-screen artwork with the left and bottom scrims used on Home and Detail.
+ * The window already paints the background, and each scrim covers only the
+ * area it darkens: weak TV GPUs pay for every full-screen layer on each frame.
+ */
 @Composable
 fun Backdrop(url: String?) {
-    Box(Modifier.fillMaxSize().background(FluxColors.Background)) {
+    Box(Modifier.fillMaxSize()) {
         if (Device.lowRam) {
             ShimmerImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
@@ -191,13 +192,13 @@ fun Backdrop(url: String?) {
             }
         }
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(0f to FluxColors.scrim(0.95f), 0.45f to FluxColors.scrim(0.6f), 0.8f to Color.Transparent),
+            Modifier.fillMaxHeight().fillMaxWidth(0.8f).background(
+                Brush.horizontalGradient(0f to FluxColors.scrim(0.95f), 0.5625f to FluxColors.scrim(0.6f), 1f to Color.Transparent),
             ),
         )
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0.35f to Color.Transparent, 0.75f to FluxColors.scrim(0.8f), 1f to FluxColors.Background),
+            Modifier.fillMaxWidth().fillMaxHeight(0.65f).align(Alignment.BottomStart).background(
+                Brush.verticalGradient(0f to Color.Transparent, 0.615f to FluxColors.scrim(0.8f), 1f to FluxColors.Background),
             ),
         )
     }
@@ -286,6 +287,9 @@ fun TvTextField(
     onSubmit: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // A custom keyboard action replaces Compose's default, so hide the keyboard here.
+    val submit = { keyboard?.hide(); onSubmit() }
     val state = rememberTextFieldState(value)
     val onChange by rememberUpdatedState(onValueChange)
     val emitted = remember { arrayOf(value) }
@@ -323,7 +327,7 @@ fun TvTextField(
             textStyle = style,
             cursorBrush = SolidColor(FluxColors.Ink),
             keyboardOptions = options.copy(keyboardType = KeyboardType.Password),
-            onKeyboardAction = { onSubmit() },
+            onKeyboardAction = { submit() },
             decorator = decorator,
         )
     } else {
@@ -333,7 +337,7 @@ fun TvTextField(
             textStyle = style,
             cursorBrush = SolidColor(FluxColors.Ink),
             keyboardOptions = options,
-            onKeyboardAction = { onSubmit() },
+            onKeyboardAction = { submit() },
             lineLimits = TextFieldLineLimits.SingleLine,
             decorator = decorator,
         )
@@ -417,6 +421,61 @@ fun rememberStartPivot(leading: Dp): BringIntoViewSpec {
     return remember(px) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = offset - px
+        }
+    }
+}
+
+/** Where a card plays from when sources are mixed: "Online", a server, or "2 servers". */
+@Composable
+private fun SourceBadge(card: Card, modifier: Modifier) {
+    val servers = 1 + card.alternates.count { it.ref is app.flux.tv.model.Ref.Server }
+    val label = when {
+        card.ref is app.flux.tv.model.Ref.Server && servers > 1 -> "$servers servers"
+        else -> card.source
+    } ?: return
+    Text(
+        label,
+        style = MaterialTheme.typography.labelSmall,
+        color = Color.White,
+        maxLines = 1,
+        modifier = modifier.background(Color(0xB3000000), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
+/**
+ * Stand-in for titles without artwork: a quiet gradient tile with a film icon
+ * and the full title, so it reads as "no picture" rather than a broken image.
+ */
+@Composable
+private fun NoArtwork(card: Card, wide: Boolean) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.linearGradient(listOf(Color(0xFF2A2A2E), Color(0xFF151517))))
+            .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = if (wide) 8.dp else 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_play_circle),
+            contentDescription = null,
+            tint = Color(0x59FFFFFF),
+            modifier = Modifier.size(if (wide) 28.dp else 32.dp),
+        )
+        Spacer(Modifier.height(if (wide) 6.dp else 10.dp))
+        Text(
+            card.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xE6FFFFFF),
+            textAlign = TextAlign.Center,
+            maxLines = if (wide) 2 else 4,
+            overflow = TextOverflow.Ellipsis,
+        )
+        card.year?.takeIf { !wide }?.let {
+            Spacer(Modifier.height(4.dp))
+            Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = FluxColors.Muted)
         }
     }
 }

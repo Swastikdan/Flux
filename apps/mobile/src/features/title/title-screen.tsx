@@ -20,6 +20,7 @@ import { triggerHaptic } from "@/shared/lib/haptics";
 import { easings, motion } from "@/shared/theme";
 import { Notice } from "@/shared/ui/notice";
 import { useLoadingPhase } from "@/shared/hooks/use-deferred-loading";
+import { usePushSettled } from "@/shared/navigation/use-push-settled";
 import { TitleBrowser } from "@/features/catalog/components/title-browser";
 import { TopFade } from "@/features/catalog/components/top-fade";
 import { useTitleActions } from "@/features/catalog/hooks/use-title-actions";
@@ -104,6 +105,9 @@ export function TitleScreen({
     preferences,
   });
   const focused = useIsFocused();
+  // Episodes, recommendations and the pager mount after the slide, so the
+  // page starts moving as soon as the artwork and title are ready.
+  const pushSettled = usePushSettled();
   const remoteProgress = useRemoteProgress(focused);
   const { push } = useRouter();
   const online = useOnline();
@@ -385,7 +389,7 @@ export function TitleScreen({
             />
           )}
 
-          {singlePage ? (
+          {!pushSettled ? null : singlePage ? (
             renderTabPage(activeTab)
           ) : (
             <SwipePager

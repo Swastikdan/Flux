@@ -24,7 +24,7 @@ export default function SettingsLayout() {
       {/* Same push as the root stack, so a settings page and a title page
           enter the same way. */}
       <View className="flex-1 w-full self-center" style={{ maxWidth: columnWidth }}>
-        <Stack screenOptions={pushTransition(reducedMotion, colors.canvas, columnWidth)} />
+        <Stack screenOptions={pushTransition(reducedMotion, colors.canvas)} />
       </View>
     </SafeAreaView>
   );

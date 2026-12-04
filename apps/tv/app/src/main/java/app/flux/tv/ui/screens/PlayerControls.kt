@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -57,7 +59,7 @@ internal fun PlayerControls(
     playing: Boolean,
     position: Long,
     duration: Long,
-    playFocus: FocusRequester,
+    seekFocus: FocusRequester,
     onToggle: () -> Unit,
     onSeek: (Long) -> Unit,
     onPrevious: (() -> Unit)?,
@@ -65,8 +67,12 @@ internal fun PlayerControls(
     onAudio: () -> Unit,
     onSubtitles: () -> Unit,
     onZoom: () -> Unit,
+    sleep: String,
+    onSleep: () -> Unit,
+    skip: Pair<String, () -> Unit>?,
     onBack: () -> Unit,
 ) {
+    val playFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))))
         Box(
@@ -84,7 +90,7 @@ internal fun PlayerControls(
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(formatTime(position), style = MaterialTheme.typography.titleSmall)
-                SeekBar(position, duration, info, onSeek, Modifier.weight(1f).padding(horizontal = 14.dp))
+                SeekBar(position, duration, info, onSeek, onToggle, Modifier.focusRequester(seekFocus).focusProperties { down = playFocus }.weight(1f).padding(horizontal = 14.dp))
                 Text("-" + formatTime((duration - position).coerceAtLeast(0)), style = MaterialTheme.typography.titleSmall)
             }
             Spacer(Modifier.height(10.dp))
@@ -110,6 +116,8 @@ internal fun PlayerControls(
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                skip?.let { (label, action) -> TextButton(label, action) }
+                TextButton(sleep, onSleep)
                 ControlButton(R.drawable.ic_tune, "Audio", onAudio)
                 ControlButton(R.drawable.ic_subtitles, "Subtitles", onSubtitles)
                 ControlButton(R.drawable.ic_aspect, "Zoom", onZoom)
@@ -152,9 +160,28 @@ private fun ControlButton(
     }
 }
 
-/** Focusable timeline; left/right seek 10 s. Chapter boundaries split the track like the design. */
 @Composable
-private fun SeekBar(position: Long, duration: Long, info: PlayInfo, onSeek: (Long) -> Unit, modifier: Modifier) {
+private fun TextButton(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.height(40.dp),
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color(0x33FFFFFF),
+            contentColor = Color.White,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color.Black,
+        ),
+    ) {
+        Box(Modifier.fillMaxHeight().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
+    }
+}
+
+/** Focusable timeline; left/right seek 10 s, OK toggles playback. Chapter boundaries split the track like the design. */
+@Composable
+private fun SeekBar(position: Long, duration: Long, info: PlayInfo, onSeek: (Long) -> Unit, onToggle: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val total = duration / 1000.0
@@ -171,6 +198,7 @@ private fun SeekBar(position: Long, duration: Long, info: PlayInfo, onSeek: (Lon
                 when (event.key) {
                     Key.DirectionLeft -> { onSeek(-10_000); true }
                     Key.DirectionRight -> { onSeek(10_000); true }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { onToggle(); true }
                     else -> false
                 }
             }

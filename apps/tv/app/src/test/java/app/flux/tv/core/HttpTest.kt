@@ -9,32 +9,34 @@ import org.junit.Test
 class HttpTest {
     @After
     fun clearSession() {
-        Http.session(null)
+        Http.sessions(emptyList())
     }
 
     @Test
     fun attachesTheSessionTokenToRequestsToThePairedOrigin() {
-        Http.session(ServerSession("https://flux.example:8766", "first", "fixture-token", "viewer"))
+        Http.sessions(listOf(ServerSession("https://flux.example:8766", "first", "fixture-token", "viewer")))
         assertEquals("Bearer fixture-token", authorization("https://flux.example:8766/api/home"))
     }
 
     @Test
     fun leavesRequestsToOtherOriginsUnauthenticated() {
-        Http.session(ServerSession("https://flux.example:8766", "first", "fixture-token", "viewer"))
+        Http.sessions(listOf(ServerSession("https://flux.example:8766", "first", "fixture-token", "viewer")))
         for (url in listOf("https://other.example:8766", "http://flux.example:8766", "https://flux.example:8767")) {
             assertNull(authorization(url))
         }
     }
 
     @Test
-    fun switchingServersAndSigningOutClearThePreviousAuthorization() {
-        Http.session(ServerSession("https://first.example", "first", "first-token", "viewer"))
-        Http.session(ServerSession("https://second.example", "second", "second-token", "viewer"))
-        assertNull(authorization("https://first.example"))
+    fun eachServerGetsOnlyItsOwnTokenAndRemovingOneClearsIt() {
+        val first = ServerSession("https://first.example", "first", "first-token", "viewer")
+        val second = ServerSession("https://second.example", "second", "second-token", "viewer")
+        Http.sessions(listOf(first, second))
+        assertEquals("Bearer first-token", authorization("https://first.example"))
         assertEquals("Bearer second-token", authorization("https://second.example"))
 
-        Http.session(null)
-        assertNull(authorization("https://second.example"))
+        Http.sessions(listOf(second))
+        assertNull(authorization("https://first.example"))
+        assertEquals("Bearer second-token", authorization("https://second.example"))
     }
 
     private fun authorization(url: String): String? =

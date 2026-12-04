@@ -16,8 +16,7 @@ import { serverLabel } from "@/core/server/server-client";
 import { useServer } from "@/core/server/server-provider";
 import { useAppUpdates } from "@/features/settings/hooks/use-app-updates";
 import type { SettingsActions } from "@/features/settings/lib/settings-actions";
-import { selectUpdate } from "@/features/settings/lib/update-policy";
-import { fetchUpdateReleases } from "@/features/settings/lib/update-releases";
+import { fetchMobilePolicy } from "@/features/settings/lib/mobile-update-manifest";
 import { useSyncSnapshot } from "@/features/sync/sync-screen";
 import { useOnline } from "@/shared/hooks/use-online";
 import { cn } from "@/shared/lib/cn";
@@ -37,6 +36,7 @@ import {
   Tv,
 } from "@/shared/ui/icons";
 import { Notice } from "@/shared/ui/notice";
+import { LATEST_RELEASE_URL } from "./app-updates";
 import { AppearanceModeSelector } from "./appearance-mode-selector";
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from "./settings-row";
 
@@ -81,6 +81,7 @@ export function SettingsOverview({ busy, action, setPicker }: SettingsActions) {
     handleDownloadAndInstall,
     offerOta,
     otaPending,
+    policy,
   } = useAppUpdates(online);
   const hasAppUpdate = offerOta || Boolean(availableUpdate);
   let appUpdateLabel = updateChecking ? "Checking…" : "Check";
@@ -88,17 +89,11 @@ export function SettingsOverview({ busy, action, setPicker }: SettingsActions) {
   if (updateDownloading) appUpdateLabel = updateProgress === 100 ? "Install…" : "Updating…";
   const downloadFromGitHub = () =>
     action(async () => {
-      // A floor version keeps the newest published APK eligible even when the
-      // installed app is already current, including build-less mobile-v tags.
-      const latest = selectUpdate(
-        await fetchUpdateReleases(),
-        "mobile",
-        0,
-        "0.0.0",
-      );
-      if (!latest)
-        throw new Error("No Android download is available on GitHub yet.");
-      await Linking.openURL(latest.apkUrl);
+      // The release manifest is a plain file download. GitHub's REST API
+      // allows 60 anonymous requests an hour per IP, which phones behind a
+      // shared carrier address exhaust and then get HTTP 403.
+      const fresh = await fetchMobilePolicy().catch(() => null);
+      await Linking.openURL(fresh?.apkUrl ?? policy?.apkUrl ?? LATEST_RELEASE_URL);
     });
   const { reviewCount: review } = api.libraryStatus();
   return (

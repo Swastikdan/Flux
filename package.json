@@ -6,6 +6,7 @@
   "type": "module",
   "workspaces": [
     "apps/*",
+    "!apps/nitro-flux",
     "packages/*"
   ],
   "scripts": {

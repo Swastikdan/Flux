@@ -4,11 +4,12 @@
  * - `server`: the Rust backend (`apps/server`) with the embedded web UI, as
  *   Linux/macOS archives and the `Flux Server.app` menu bar app
  * - `mobile`: the Android app
+ * - `tv`: the Android TV / Fire TV app in `apps/tv`
  */
 export function buildTargets(files: string[], target = "", fullBuild = false) {
-  const flags = { macos: false, server: false, mobile: false };
+  const flags = { macos: false, server: false, mobile: false, tv: false };
   const all = () => {
-    flags.macos = flags.server = flags.mobile = true;
+    flags.macos = flags.server = flags.mobile = flags.tv = true;
   };
   if (target && target !== "all") {
     const key = ({ backend: "server" } as Record<string, string>)[target] ?? target;
@@ -41,6 +42,7 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
         )
       )
         flags.macos = true;
+      if (file.startsWith("apps/tv/")) flags.tv = true;
       if (file.startsWith("packages/media-core/")) {
         flags.macos = true;
         flags.server = true;

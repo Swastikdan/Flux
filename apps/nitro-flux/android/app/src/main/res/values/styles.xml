@@ -1,0 +1,19 @@
+<resources>
+  <style name="NitroUITheme" parent="Theme.Material3.DayNight.NoActionBar">
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+    <item name="android:windowBackground">@color/flux_canvas</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="colorPrimary">@color/flux_accent</item>
+    <item name="colorOnPrimary">@color/flux_on_accent</item>
+    <item name="colorSecondary">@color/flux_accent</item>
+    <item name="colorOnSecondary">@color/flux_on_accent</item>
+    <item name="colorSecondaryContainer">@color/flux_accent</item>
+    <item name="colorOnSecondaryContainer">@color/flux_on_accent</item>
+    <item name="colorSurface">@color/flux_canvas</item>
+    <item name="colorOnSurface">@color/flux_ink</item>
+    <item name="colorOnSurfaceVariant">@color/flux_muted</item>
+    <item name="colorOutline">@color/flux_line</item>
+  </style>
+</resources>

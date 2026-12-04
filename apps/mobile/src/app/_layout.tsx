@@ -2,7 +2,6 @@ import { UpdateProvider } from "@/features/updates/update-provider";
 import { AppDialogProvider } from "@/shared/ui/app-dialog";
 import Stack from "expo-router/js-stack";
 import { useEffect } from "react";
-import { useWindowDimensions } from "react-native";
 import { HeroUINativeProvider } from "heroui-native/provider";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
@@ -17,7 +16,6 @@ export const unstable_settings = { initialRouteName: "(tabs)" };
 export default function RootLayout() {
   const colors = useColors();
   const reducedMotion = useReducedMotion();
-  const { width } = useWindowDimensions();
   // Phones keep a portrait shell; tablets rotate freely (players still lock
   // to landscape while open).
   useEffect(() => restoreShellOrientation(), []);
@@ -30,7 +28,7 @@ export default function RootLayout() {
           <RemoteProvider>
           <MovyProvider>
           <Stack
-            screenOptions={pushTransition(reducedMotion, colors.canvas, width)}
+            screenOptions={pushTransition(reducedMotion, colors.canvas)}
           >
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="item/[id]" />
