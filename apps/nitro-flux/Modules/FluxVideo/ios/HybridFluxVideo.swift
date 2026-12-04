@@ -1,0 +1,173 @@
+internal import AVFoundation
+internal import Foundation
+internal import NitroModules
+internal import NitroUIRenderer
+internal import UIKit
+
+final class HybridFluxVideo: HybridFluxVideoSpec {
+  typealias AllowedChildrenType = Never
+
+  let view = FluxVideoSurfaceView()
+  let layoutNode = LayoutNode()
+  var parentReference: (any HybridViewSpec)?
+  var gestureRecognizers: [any HybridGestureRecognizerSpec] = []
+
+  private let player = AVPlayer()
+  private var timeObserver: Any?
+  private var endObserver: NSObjectProtocol?
+  private var lastRate = 1.0
+  private var progressListeners: [UUID: any Callback<(Double, Double), Void>] = [:]
+  private var endedListeners: [UUID: any Callback<(), Void>] = [:]
+
+  override init() throws {
+    try super.init()
+    view.playerLayer.player = player
+    timeObserver = player.addPeriodicTimeObserver(
+      forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+      queue: .main
+    ) { [weak self] time in
+      self?.reportProgress(time)
+    }
+  }
+
+  func load(source: String, startAt: Double, rate: Double, muted: Bool, paused: Bool) throws {
+    guard let url = url(for: source) else { return }
+    if let endObserver {
+      NotificationCenter.default.removeObserver(endObserver)
+      self.endObserver = nil
+    }
+    let item = AVPlayerItem(asset: AVURLAsset(url: url))
+    player.replaceCurrentItem(with: item)
+    player.isMuted = muted
+    lastRate = max(0.25, rate)
+    if startAt > 0 {
+      player.seek(
+        to: CMTime(seconds: startAt, preferredTimescale: 600),
+        toleranceBefore: .zero,
+        toleranceAfter: .zero
+      )
+    }
+    endObserver = NotificationCenter.default.addObserver(
+      forName: .AVPlayerItemDidPlayToEndTime,
+      object: item,
+      queue: .main
+    ) { [weak self] _ in
+      guard let self else { return }
+      for listener in self.endedListeners.values {
+        try? listener.callSync()
+      }
+    }
+    if paused {
+      player.pause()
+    } else {
+      player.play()
+      player.rate = Float(lastRate)
+    }
+  }
+
+  func play() throws {
+    player.play()
+    player.rate = Float(lastRate)
+  }
+
+  func pause() throws {
+    player.pause()
+  }
+
+  func seekTo(seconds: Double) throws {
+    guard seconds.isFinite else { return }
+    player.seek(
+      to: CMTime(seconds: max(0, seconds), preferredTimescale: 600),
+      toleranceBefore: .zero,
+      toleranceAfter: .zero
+    )
+  }
+
+  func setRate(rate: Double) throws {
+    lastRate = max(0.25, min(4, rate))
+    if player.rate > 0 {
+      player.rate = Float(lastRate)
+    }
+  }
+
+  func setMuted(muted: Bool) throws {
+    player.isMuted = muted
+  }
+
+  func setFullscreen(landscape: Bool) throws {
+    let mask: UIInterfaceOrientationMask = landscape ? .landscapeRight : .portrait
+    if #available(iOS 16.0, *) {
+      view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
+    } else {
+      let orientation: UIInterfaceOrientation = landscape ? .landscapeRight : .portrait
+      UIDevice.current.setValue(orientation.rawValue, forKey: "orientation")
+    }
+  }
+
+  func setResizeMode(mode: String) throws {
+    switch mode {
+    case "cover":
+      view.playerLayer.videoGravity = .resizeAspectFill
+    case "fill":
+      view.playerLayer.videoGravity = .resize
+    default:
+      view.playerLayer.videoGravity = .resizeAspect
+    }
+  }
+
+  func addOnProgressListener(
+    listener: any Callback<(Double, Double), Void>
+  ) throws -> ListenerSubscription {
+    let id = UUID()
+    progressListeners[id] = listener
+    let remove: any Callback<(), Void> = .native { [weak self] in
+      self?.progressListeners.removeValue(forKey: id)
+    }
+    return ListenerSubscription(remove: remove)
+  }
+
+  func addOnEndedListener(listener: any Callback<(), Void>) throws -> ListenerSubscription {
+    let id = UUID()
+    endedListeners[id] = listener
+    let remove: any Callback<(), Void> = .native { [weak self] in
+      self?.endedListeners.removeValue(forKey: id)
+    }
+    return ListenerSubscription(remove: remove)
+  }
+
+  func dispose() {
+    if let timeObserver {
+      player.removeTimeObserver(timeObserver)
+      self.timeObserver = nil
+    }
+    if let endObserver {
+      NotificationCenter.default.removeObserver(endObserver)
+      self.endObserver = nil
+    }
+    player.pause()
+    player.replaceCurrentItem(with: nil)
+    progressListeners.removeAll()
+    endedListeners.removeAll()
+  }
+
+  private func reportProgress(_ time: CMTime) {
+    guard !progressListeners.isEmpty else { return }
+    let position = time.seconds.isFinite ? max(0, time.seconds) : 0
+    let itemDuration = player.currentItem?.duration.seconds ?? 0
+    let duration = itemDuration.isFinite ? max(0, itemDuration) : 0
+    for listener in progressListeners.values {
+      try? listener.callSync(position, duration)
+    }
+  }
+
+  private func url(for source: String) -> URL? {
+    if source.hasPrefix("/") {
+      return URL(fileURLWithPath: source)
+    }
+    if source.hasPrefix("asset://") {
+      let name = String(source.dropFirst("asset://".count))
+      return Bundle.main.url(forResource: name, withExtension: nil)
+    }
+    return URL(string: source)
+  }
+}

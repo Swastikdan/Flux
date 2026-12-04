@@ -31,13 +31,17 @@ export function BottomSheet({
           position: 'absolute',
           left: 0,
           right: 0,
-          bottom: 0,
+          bottom: -24,
           paddingTop: 8,
           paddingHorizontal: 12,
-          paddingBottom: Math.max(insets.bottom, 12),
+          paddingBottom: Math.max(insets.bottom, 12) + 24,
           borderWidth: 0.33,
         }}
-        style={{ background: colors.elevated, borderColor: colors.line, cornerRadius: 24 }}
+        style={{
+          background: colors.elevated,
+          borderColor: colors.line,
+          cornerRadius: 24,
+        }}
       >
         <View layout={{ width: 40, height: 4, alignSelf: 'center', marginBottom: 10 }} style={{ background: colors.hover, cornerRadius: 2 }} />
         <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 12 }}>

@@ -10,6 +10,7 @@ import { GridCard } from '../components/MediaCard'
 import { Poster } from '../components/Poster'
 import { Pressable } from '../components/Pressable'
 import { TabHeader } from '../components/Screen'
+import { SearchRowsSkeleton } from '../components/Skeleton'
 import { Text } from '../components/Text'
 import {
   catalog,
@@ -93,6 +94,7 @@ export function SearchScreen() {
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
   const [query, setQuery] = useState('')
   const [onlineResults, setOnlineResults] = useState<Title[]>([])
+  const [onlineLoading, setOnlineLoading] = useState(false)
   const [onlineTrending, setOnlineTrending] = useState<Title[]>([])
   const inputRef = useRef<TextInputRef>(null)
 
@@ -114,9 +116,11 @@ export function SearchScreen() {
     const trimmed = query.trim()
     if (!onlineEnabled || !trimmed) {
       setOnlineResults([])
+      setOnlineLoading(false)
       return
     }
     setOnlineResults([])
+    setOnlineLoading(true)
     let live = true
     const timer = setTimeout(() => {
       void searchOnline(trimmed)
@@ -124,6 +128,9 @@ export function SearchScreen() {
           if (live) setOnlineResults(titles)
         })
         .catch(() => {})
+        .finally(() => {
+          if (live) setOnlineLoading(false)
+        })
     }, 300)
     return () => {
       live = false
@@ -177,7 +184,8 @@ export function SearchScreen() {
     navigation.navigate('Title', { id: title.id })
   }
   const play = (title: Title, season?: number, episode?: number) => {
-    navigation.navigate('Player', { id: title.id, season, episode })
+    if (title.source === 'online') navigation.navigate('RemotePlayer', { id: title.id, season, episode })
+    else navigation.navigate('Player', { id: title.id, season, episode })
   }
   const searching = query.trim().length > 0
   const goHome = () => showTab('home')
@@ -231,7 +239,9 @@ export function SearchScreen() {
           </View>
 
           {searching ? (
-            results.length || episodeResults.length ? (
+            onlineLoading && !results.length && !episodeResults.length ? (
+              <SearchRowsSkeleton rows={3} />
+            ) : results.length || episodeResults.length ? (
               <View layout={{ gap: 2, paddingTop: 4 }}>
                 {results.length ? (
                   <View layout={{ gap: 2 }}>

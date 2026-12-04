@@ -8,6 +8,7 @@ import { LibraryRecoveryScreen } from './screens/LibraryRecoveryScreen'
 import { OnlineListScreen } from './screens/OnlineListScreen'
 import { OnboardingScreen } from './screens/OnboardingScreen'
 import { PlayerScreen } from './screens/PlayerScreen'
+import { RemotePlayerScreen } from './screens/RemotePlayerScreen'
 import { RemoteScreen } from './screens/RemoteScreen'
 import { ServerConnectScreen } from './screens/ServerConnectScreen'
 import { SettingsPageScreen } from './screens/SettingsPageScreen'
@@ -31,6 +32,7 @@ function Root() {
         <Stack.Screen name="Tabs" component={TabsScreen} />
         <Stack.Screen name="Title" component={TitleScreen} />
         <Stack.Screen name="Player" component={PlayerScreen} />
+        <Stack.Screen name="RemotePlayer" component={RemotePlayerScreen} />
         <Stack.Screen name="Watchlist" component={WatchlistScreen} />
         <Stack.Screen name="Collections" component={CollectionsScreen} />
         <Stack.Screen name="Collection" component={CollectionScreen} />

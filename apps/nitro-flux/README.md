@@ -65,7 +65,11 @@ a media server; preferences, progress and collections persist through the
   interactive.
 - Hybrid and Fully online modes fetch the live TMDB catalog; local mode keeps
   the bundled library.
-- Playback is a complete player interface with simulated progress and
-  next-episode handling; it does not decode local media files.
+- Local titles play in a native AVPlayer / ExoPlayer surface with real
+  progress, seeking, speed, locking, episode switching and landscape playback.
+  Folders and downloaded media supply the file paths; demo titles fall back to
+  a public H.264 sample until a folder is connected.
+- Online titles open the same Vidy iframe used by the mobile app in a native
+  WKWebView / Android WebView.
 - Library scanning, downloads, sync and server authentication are presented as
   interactive UI with local state rather than filesystem or network services.

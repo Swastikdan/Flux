@@ -5,11 +5,13 @@ import arrowUpDownIcon from '../assets/icons/arrow-up-down.svg'
 import calendarIcon from '../assets/icons/calendar.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
 import collectionsIcon from '../assets/icons/collections.svg'
+import filmIcon from '../assets/icons/film.svg'
 import folderIcon from '../assets/icons/folder.svg'
 import plusIcon from '../assets/icons/plus.svg'
 import slidersIcon from '../assets/icons/sliders.svg'
 import { BottomSheet, SheetRow } from '../components/BottomSheet'
 import { PrimaryButton } from '../components/Buttons'
+import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
 import { GridCard } from '../components/MediaCard'
 import { Poster } from '../components/Poster'
@@ -264,9 +266,23 @@ export function LibrariesScreen() {
                 />
               ))}
               {!visible.length ? (
-                <View layout={{ width: '100%', paddingVertical: 40, alignItems: 'center', gap: 8 }}>
-                  <Text weight="bold" fontSize={22} color={colors.ink}>No titles match this filter.</Text>
-                  <Text weight="regular" fontSize={14} color={colors.muted}>Clear the filters or add media folders.</Text>
+                <View layout={{ width: '100%', height: 390 }}>
+                  <EmptyState
+                    icon={filmIcon}
+                    title={filterCount ? 'No titles match this filter' : 'Your library is empty'}
+                    message={filterCount
+                      ? 'Clear the filters to see every title again.'
+                      : 'Add a media folder and Flux will bring your movies and shows together here.'}
+                    action={{ label: filterCount ? 'Clear filters' : 'Add media folder', onPress: () => {
+                      if (filterCount) {
+                        setGenre(undefined)
+                        setMaxRuntime(undefined)
+                        setUnwatchedOnly(false)
+                      } else {
+                        navigation.navigate('SettingsPage', { page: 'folders' })
+                      }
+                    } }}
+                  />
                 </View>
               ) : null}
             </View>

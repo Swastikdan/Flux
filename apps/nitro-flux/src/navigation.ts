@@ -32,6 +32,7 @@ export type RootStackParamList = {
   Tabs: undefined
   Title: { id: string }
   Player: { id: string; season?: number; episode?: number }
+  RemotePlayer: { id: string; season?: number; episode?: number }
   Watchlist: undefined
   Collections: undefined
   Collection: { id: string }

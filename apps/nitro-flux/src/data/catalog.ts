@@ -32,6 +32,8 @@ export type Title = {
   collectionIds: string[]
   /** Online catalog entries carry their own artwork and detail state. */
   source?: 'local' | 'online'
+  /** Absolute local file path when a scanned library supplies one. */
+  filePath?: string
   backdropPath?: string
   logoPath?: string
   trailer?: string

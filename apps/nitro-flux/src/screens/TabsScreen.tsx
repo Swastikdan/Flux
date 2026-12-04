@@ -25,22 +25,41 @@ const tabs: { key: Tab; title: string; icon: typeof homeIcon }[] = [
   { key: 'settings', title: 'Settings', icon: settingsIcon },
 ]
 
+const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
+
+function screenFor(tab: Tab) {
+  if (tab === 'home') return <HomeScreen />
+  if (tab === 'libraries') return <LibrariesScreen />
+  if (tab === 'search') return <SearchScreen />
+  return <SettingsScreen />
+}
+
 /** The four primary tabs with the same custom bar as the mobile app. */
 export function TabsScreen() {
   const [tab, setTab] = useState<Tab>('home')
+  const [loaded, setLoaded] = useState<Tab[]>(['home'])
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { hidden } = useApp()
   const bottom = Math.max(insets.bottom, 8)
+  const showTab = (next: Tab) => {
+    setLoaded((current) => current.includes(next) ? current : [...current, next])
+    setTab(next)
+  }
 
   return (
-    <TabSwitcherContext.Provider value={{ showTab: setTab }}>
+    <TabSwitcherContext.Provider value={{ showTab }}>
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View layout={{ flex: 1 }}>
-        {tab === 'home' ? <HomeScreen /> : null}
-        {tab === 'libraries' ? <LibrariesScreen /> : null}
-        {tab === 'search' ? <SearchScreen /> : null}
-        {tab === 'settings' ? <SettingsScreen /> : null}
+        {loaded.map((key) => (
+          <View
+            key={key}
+            layout={key === tab ? fill : { ...fill, left: -10000 }}
+            style={{ background: colors.canvas }}
+          >
+            {screenFor(key)}
+          </View>
+        ))}
       </View>
       <View
         layout={{
@@ -59,7 +78,7 @@ export function TabsScreen() {
           return (
             <Pressable
               key={entry.key}
-              onPress={() => setTab(entry.key)}
+              onPress={() => showTab(entry.key)}
               layout={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 3 }}
             >
               <View layout={{ width: 64, height: 32, alignItems: 'center', justifyContent: 'center' }} style={{ opacity: active ? 1 : 0.6 }}>

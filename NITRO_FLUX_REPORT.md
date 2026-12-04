@@ -27,10 +27,19 @@ a fake online catalog:
   Android, UserDefaults on iOS).
 - Text inputs now follow the system light/dark appearance
   (`nitro-ui-renderer` patch).
-- Verified with `bun run typecheck`, `bun run bundle`, Android debug and release
-  builds, and on-device screenshots in light and dark mode.
+- Added native `FluxVideo` (AVPlayer / ExoPlayer) and `FluxWebView`
+  (WKWebView / Android WebView) modules. Local titles play real video in a
+  landscape player; online titles open the Vidy iframe.
+- Title facts now show year, score ("4.3 out of 5"), certification and season
+  count; watchlist moved into the ⋯ menu.
+- Episode lists gained sort, unwatched filter and multi-select
+  (mark finished / delete), and the player uses a right-side drawer.
+- Replaced the hand-drawn icon set with the same Hugeicons used by mobile.
+- Verified with `bun run typecheck`, `bun run bundle`, Android debug/release
+  builds, an iOS simulator build, and on-device screenshots in light and dark
+  mode.
 - Release APK: `apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk`
-  (28 MB, arm64-v8a, SHA-256 `977c2d11cdc6d822c1d9cba5fcdfa2ac6a2c7627f699502318838261f2ea359b`).
+  (30 MB, arm64-v8a, SHA-256 `231ec5669e7187fa781458b834de11e3663acb817c35c8789215b195b730aaf2`).
 
 ## Update — 2026-12-03
 

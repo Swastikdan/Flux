@@ -51,11 +51,13 @@ export function HomeScreen() {
   const open = (title: Title) => navigation.navigate('Title', { id: title.id })
   const play = (title: Title, season?: number, episode?: number) => {
     const entry = progressFor(title.id)
-    navigation.navigate('Player', {
+    const params = {
       id: title.id,
       season: season ?? entry?.season,
       episode: episode ?? entry?.episode,
-    })
+    }
+    if (title.source === 'online') navigation.navigate('RemotePlayer', params)
+    else navigation.navigate('Player', params)
   }
 
   const featured = useMemo(

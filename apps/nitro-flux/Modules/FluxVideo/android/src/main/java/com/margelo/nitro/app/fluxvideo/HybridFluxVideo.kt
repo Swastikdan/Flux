@@ -1,0 +1,163 @@
+package com.margelo.nitro.app.fluxvideo
+
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.margelo.nitro.core.Callback
+import com.margelo.nitro.core.callOnUI
+import com.margelo.nitro.renderer.AndroidHost
+import com.margelo.nitro.renderer.NativeView
+import com.margelo.nitro.renderer.ViewOperations
+import com.margelo.nitro.renderer.ViewState
+import java.io.File
+
+class HybridFluxVideo
+private constructor(
+  private val playerView: PlayerView,
+  private val player: ExoPlayer,
+  override val nativeState: ViewState,
+) : HybridFluxVideoSpec(), NativeView, ViewOperations by nativeState {
+  private val handler = Handler(Looper.getMainLooper())
+  private val progressListeners = mutableSetOf<Callback<(Double, Double) -> Unit>>()
+  private val endedListeners = mutableSetOf<Callback<() -> Unit>>()
+  private var lastRate = 1.0
+
+  private val tick = object : Runnable {
+    override fun run() {
+      if (progressListeners.isNotEmpty()) {
+        val position = if (player.currentPosition > 0) player.currentPosition / 1000.0 else 0.0
+        val duration = if (player.duration > 0) player.duration / 1000.0 else 0.0
+        for (listener in progressListeners.toList()) {
+          listener.callOnUI(position, duration)
+        }
+      }
+      handler.postDelayed(this, 250)
+    }
+  }
+
+  private val playerListener = object : Player.Listener {
+    override fun onPlaybackStateChanged(playbackState: Int) {
+      if (playbackState == Player.STATE_ENDED) {
+        for (listener in endedListeners.toList()) listener.callOnUI()
+      }
+    }
+  }
+
+  init {
+    nativeState.bind(this)
+    player.addListener(playerListener)
+    handler.post(tick)
+  }
+
+  override fun load(source: String, startAt: Double, rate: Double, muted: Boolean, paused: Boolean) {
+    val uri = if (source.startsWith("/")) Uri.fromFile(File(source)) else Uri.parse(source)
+    player.setMediaItem(MediaItem.fromUri(uri))
+    lastRate = rate.coerceIn(0.25, 4.0)
+    player.setPlaybackSpeed(lastRate.toFloat())
+    player.volume = if (muted) 0f else 1f
+    player.prepare()
+    if (startAt > 0) player.seekTo((startAt * 1000).toLong())
+    player.playWhenReady = !paused
+  }
+
+  override fun play() {
+    player.playWhenReady = true
+    player.setPlaybackSpeed(lastRate.toFloat())
+  }
+
+  override fun pause() {
+    player.playWhenReady = false
+  }
+
+  override fun seekTo(seconds: Double) {
+    val duration = player.duration
+    val target = if (duration > 0) {
+      (seconds.coerceIn(0.0, duration / 1000.0) * 1000).toLong()
+    } else {
+      (maxOf(0.0, seconds) * 1000).toLong()
+    }
+    player.seekTo(target)
+  }
+
+  override fun setRate(rate: Double) {
+    lastRate = rate.coerceIn(0.25, 4.0)
+    player.setPlaybackSpeed(lastRate.toFloat())
+  }
+
+  override fun setMuted(muted: Boolean) {
+    player.volume = if (muted) 0f else 1f
+  }
+
+  override fun setFullscreen(landscape: Boolean) {
+    val activity = AndroidHost.activity
+    activity.requestedOrientation = if (landscape) {
+      ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    } else {
+      ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+    val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+    if (landscape) {
+      controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      controller.hide(WindowInsetsCompat.Type.systemBars())
+    } else {
+      controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+  }
+
+  override fun setResizeMode(mode: String) {
+    playerView.resizeMode = when (mode) {
+      "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+      "fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+      else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+    }
+  }
+
+  override fun addOnProgressListener(
+    listener: Callback<(Double, Double) -> Unit>
+  ): ListenerSubscription {
+    progressListeners.add(listener)
+    val remove: Callback<() -> Unit> = Callback.native {
+      progressListeners.remove(listener)
+      Unit
+    }
+    return ListenerSubscription(remove)
+  }
+
+  override fun addOnEndedListener(listener: Callback<() -> Unit>): ListenerSubscription {
+    endedListeners.add(listener)
+    val remove: Callback<() -> Unit> = Callback.native {
+      endedListeners.remove(listener)
+      Unit
+    }
+    return ListenerSubscription(remove)
+  }
+
+  override fun dispose() {
+    handler.removeCallbacks(tick)
+    progressListeners.clear()
+    endedListeners.clear()
+    player.removeListener(playerListener)
+    player.release()
+  }
+
+  companion object : HybridFluxVideoSpec.Companion {
+    override fun constructor(): HybridFluxVideo {
+      val context = AndroidHost.context
+      val player = ExoPlayer.Builder(context).build()
+      val view = PlayerView(context)
+      view.useController = false
+      view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+      view.player = player
+      return HybridFluxVideo(view, player, ViewState(view))
+    }
+  }
+}

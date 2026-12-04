@@ -1,0 +1,13 @@
+diff --git a/android/build.gradle.kts b/android/build.gradle.kts
+index b76908c5ba4a83238bfbb17730b04c8e48015f91..eb8a2b027d52ecf219b1e7763333c6816b090d31 100644
+--- a/android/build.gradle.kts
++++ b/android/build.gradle.kts
+@@ -151,6 +151,8 @@ dependencies {
+   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+   compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+   implementation("org.chromium.net:cronet-embedded:143.7445.0")
++  implementation("androidx.media3:media3-exoplayer:1.4.1")
++  implementation("androidx.media3:media3-ui:1.4.1")
+ }
+ 
+ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

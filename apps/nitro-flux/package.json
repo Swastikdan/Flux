@@ -6,7 +6,9 @@
     "nitro-ui-glass": "0.3.0",
     "nitro-ui-cli": "0.3.0",
     "react": "19.3.0",
-    "app-fluxstorage": "workspace:*"
+    "app-fluxstorage": "workspace:*",
+    "app-fluxvideo": "workspace:*",
+    "app-fluxwebview": "workspace:*"
   },
   "workspaces": [
     "Modules/*"
@@ -27,6 +29,7 @@
     "typescript": "7.0.2"
   },
   "patchedDependencies": {
-    "nitro-ui-renderer@0.3.0": "patches/nitro-ui-renderer@0.3.0.patch"
+    "nitro-ui-renderer@0.3.0": "patches/nitro-ui-renderer@0.3.0.patch",
+    "nitro-ui-runtime@0.3.0": "patches/nitro-ui-runtime@0.3.0.patch"
   }
 }

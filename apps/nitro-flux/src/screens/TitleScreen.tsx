@@ -5,13 +5,14 @@ import { useEffect, useMemo, useState } from 'react'
 import checkIcon from '../assets/icons/check.svg'
 import chevronLeft from '../assets/icons/chevron-left.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
+import closeIcon from '../assets/icons/close.svg'
 import downloadIcon from '../assets/icons/download.svg'
+import trashIcon from '../assets/icons/trash.svg'
 import filmIcon from '../assets/icons/film.svg'
 import moreIcon from '../assets/icons/more.svg'
 import minusIcon from '../assets/icons/minus.svg'
 import playIcon from '../assets/icons/play.svg'
 import plusIcon from '../assets/icons/plus.svg'
-import starIcon from '../assets/icons/star.svg'
 import { Chip, CircleButton, PrimaryButton } from '../components/Buttons'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
@@ -66,6 +67,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [watched, setWatched] = useState<string[]>([])
+  const [episodeSort, setEpisodeSort] = useState<'oldest' | 'newest'>('oldest')
+  const [episodeFilter, setEpisodeFilter] = useState<'all' | 'unwatched'>('all')
+  const [selecting, setSelecting] = useState(false)
+  const [selectedEpisodes, setSelectedEpisodes] = useState<string[]>([])
+  const [deletedEpisodes, setDeletedEpisodes] = useState<string[]>([])
   const [onlineRelated, setOnlineRelated] = useState<Title[]>([])
 
   useEffect(() => {
@@ -108,8 +114,25 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     () => (title?.source === 'online' && onlineRelated.length ? onlineRelated : title ? relatedTitles(title, 12) : []),
     [title, onlineRelated],
   )
-  const collection = title ? collectionsForTitle(title.id)[0] : undefined
+
+  const isEpisodeWatched = (episodeId: string, seasonNumber: number, episodeNumber: number) => {
+    const current = entry?.season === seasonNumber && entry?.episode === episodeNumber
+    const progressValue = current && entry ? entry.position / entry.duration : 0
+    const beforeCurrent = entry?.season === seasonNumber && entry.episode != null && episodeNumber < entry.episode
+    return beforeCurrent || watched.includes(episodeId) || (current ? progressValue > 0.95 : false)
+  }
+
   const episodes = useMemo(() => title && title.kind === 'series' ? episodesFor(title, season) : [], [title, season])
+
+  const visibleEpisodes = useMemo(() => {
+    let list = episodes.filter((episode) => !deletedEpisodes.includes(episode.id))
+    if (episodeFilter === 'unwatched') {
+      list = list.filter((episode) => !isEpisodeWatched(episode.id, episode.season, episode.episode))
+    }
+    return episodeSort === 'newest' ? [...list].reverse() : list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [episodes, episodeFilter, episodeSort, deletedEpisodes, watched, entry])
+  const collection = title ? collectionsForTitle(title.id)[0] : undefined
   const watchlisted = title ? isWatchlisted(title.id) : false
   const downloaded = title ? isDownloaded(title.id) : false
   const cast = title ? castFor(title.id) : []
@@ -126,6 +149,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
 
   const playEpisode = (seasonNumber: number, episodeNumber: number) => {
+    if (title.source === 'online') {
+      navigation.push('RemotePlayer', { id: title.id, season: seasonNumber, episode: episodeNumber })
+      return
+    }
     navigation.push('Player', { id: title.id, season: seasonNumber, episode: episodeNumber })
   }
 
@@ -135,7 +162,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       const nextEpisode = entry?.episode ?? 1
       playEpisode(nextSeason, nextEpisode)
     } else {
-      navigation.push('Player', { id: title.id })
+      playEpisode(1, 1)
     }
   }
 
@@ -143,15 +170,19 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     ? `${Math.max(1, Math.ceil((entry.duration - entry.position) / 60))} min left`
     : title.kind === 'series' ? 'Start watching' : 'Play'
 
+  const score = Math.max(0, Math.min(5, title.rating / 2))
+  const ratingLabel = title.rating > 0
+    ? `${Number.isInteger(score) ? score.toFixed(0) : score.toFixed(1)} out of 5`
+    : ''
   const facts = [
     title.year ? String(title.year) : '',
+    ratingLabel,
     title.certification,
     title.kind === 'series'
       ? (title.seasons?.length ? `${title.seasons.length} ${title.seasons.length === 1 ? 'Season' : 'Seasons'}` : '')
       : (title.runtime ? `${title.runtime}min` : ''),
   ].filter(Boolean)
   const genres = title.genres.slice(0, 3)
-  const score = Math.max(0, Math.min(5, title.rating / 2))
   const heroFade = Array.from({ length: 24 }, (_, index) => {
     const t = index / 23
     let alpha = 0
@@ -185,6 +216,42 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       season: episode.season,
       episode: episode.episode,
     })
+  }
+  const toggleSelected = (id: string) => {
+    setSelectedEpisodes((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id])
+  }
+  const startSelection = (id?: string) => {
+    setSelecting(true)
+    setSelectedEpisodes(id ? [id] : [])
+  }
+  const allVisibleSelected = visibleEpisodes.length > 0 && visibleEpisodes.every((episode) => selectedEpisodes.includes(episode.id))
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedEpisodes((current) => current.filter((id) => !visibleEpisodes.some((episode) => episode.id === id)))
+    } else {
+      setSelectedEpisodes((current) => [...new Set([...current, ...visibleEpisodes.map((episode) => episode.id)])])
+    }
+  }
+  const finishSelected = () => {
+    if (!selectedEpisodes.length) return
+    setWatched((current) => [...new Set([...current, ...selectedEpisodes])])
+    const last = visibleEpisodes.filter((episode) => selectedEpisodes.includes(episode.id)).at(-1)
+    if (last) {
+      setProgress(title.id, {
+        position: title.runtime * 60,
+        duration: title.runtime * 60,
+        season: last.season,
+        episode: last.episode,
+      })
+    }
+    setSelecting(false)
+    setSelectedEpisodes([])
+  }
+  const deleteSelected = () => {
+    if (!selectedEpisodes.length) return
+    setDeletedEpisodes((current) => [...new Set([...current, ...selectedEpisodes])])
+    setSelecting(false)
+    setSelectedEpisodes([])
   }
 
   return (
@@ -232,38 +299,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               ) : null}
             </View>
 
-            <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-              <View layout={{ width: 105, height: 21 }}>
-                <View layout={{ flexDirection: 'row' }}>
-                  {Array.from({ length: 5 }, (_, index) => (
-                    <Icon key={index} source={starIcon} size={21} color={alphaColor(colors.ink, 0.22)} />
-                  ))}
-                </View>
-                <View layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${(score / 5) * 100}%`, overflow: 'hidden' }}>
-                  <View layout={{ flexDirection: 'row' }}>
-                    {Array.from({ length: 5 }, (_, index) => (
-                      <Icon key={index} source={starIcon} size={21} color={colors.ink} />
-                    ))}
-                  </View>
-                </View>
-              </View>
-              <Pressable
-                onPress={() => toggleWatchlist(title.id)}
-                layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1 }}
-                style={{
-                  background: watchlisted ? colors.brand : colors.elevated,
-                  borderColor: watchlisted ? colors.brand : 'transparent',
-                  cornerRadius: 999,
-                }}
-              >
-                <Icon
-                  source={watchlisted ? minusIcon : plusIcon}
-                  size={17}
-                  color={watchlisted ? colors.onBrand : colors.ink}
-                />
-              </Pressable>
-            </View>
-
             <View layout={{ gap: 8 }}>
               <Text
                 weight="regular"
@@ -298,20 +333,45 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       key={seasonInfo.number}
                       label={`Season ${seasonInfo.number}`}
                       selected={season === seasonInfo.number}
-                      onPress={() => setSeason(seasonInfo.number)}
+                      onPress={() => {
+                        setSeason(seasonInfo.number)
+                        setSelectedEpisodes([])
+                      }}
                     />
                   ))}
                 </View>
+                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Chip
+                    label={episodeSort === 'oldest' ? 'Oldest first' : 'Newest first'}
+                    onPress={() => setEpisodeSort((value) => value === 'oldest' ? 'newest' : 'oldest')}
+                  />
+                  <Chip
+                    label={episodeFilter === 'all' ? 'All episodes' : 'Unwatched'}
+                    onPress={() => setEpisodeFilter((value) => value === 'all' ? 'unwatched' : 'all')}
+                  />
+                  <Chip
+                    label={selecting ? 'Cancel' : 'Select'}
+                    selected={selecting}
+                    onPress={() => selecting ? (setSelecting(false), setSelectedEpisodes([])) : startSelection()}
+                  />
+                </View>
                 <View layout={{ gap: 14 }}>
-                  {episodes.map((episode) => {
+                  {visibleEpisodes.map((episode) => {
                     const current = entry?.season === episode.season && entry?.episode === episode.episode
                     const progressValue = current && entry ? entry.position / entry.duration : 0
-                    const beforeCurrent = entry?.season === episode.season && entry.episode != null && episode.episode < entry.episode
-                    const isWatched = beforeCurrent || watched.includes(episode.id) || (current ? progressValue > 0.95 : false)
+                    const isWatched = isEpisodeWatched(episode.id, episode.season, episode.episode)
+                    const isSelected = selectedEpisodes.includes(episode.id)
                     return (
                       <View key={episode.id} layout={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                         <Pressable
-                          onPress={() => playEpisode(episode.season, episode.episode)}
+                          onPress={() => {
+                            if (selecting) toggleSelected(episode.id)
+                            else playEpisode(episode.season, episode.episode)
+                          }}
+                          onLongPress={() => {
+                            if (!selecting) startSelection(episode.id)
+                            else toggleSelected(episode.id)
+                          }}
                           layout={{ flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center' }}
                           pressScale={0.98}
                         >
@@ -336,15 +396,24 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                           </View>
                         </Pressable>
                         <Pressable
-                          onPress={() => markEpisode(episode)}
-                          layout={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}
-                          style={{ background: isWatched ? colors.brand : colors.surface, cornerRadius: 999 }}
+                          onPress={() => selecting ? toggleSelected(episode.id) : markEpisode(episode)}
+                          layout={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderWidth: selecting ? 1 : 0 }}
+                          style={{
+                            background: (selecting ? isSelected : isWatched) ? colors.brand : colors.surface,
+                            borderColor: colors.ink,
+                            cornerRadius: 999,
+                          }}
                         >
-                          {isWatched ? <Icon source={checkIcon} size={15} color={colors.onBrand} /> : null}
+                          {(selecting ? isSelected : isWatched) ? <Icon source={checkIcon} size={15} color={colors.onBrand} /> : null}
                         </Pressable>
                       </View>
                     )
                   })}
+                  {!visibleEpisodes.length ? (
+                    <Text weight="regular" fontSize={13} color={colors.muted} layout={{ paddingVertical: 10 }}>
+                      {episodeFilter === 'unwatched' ? 'Every episode in this season is watched.' : 'No episodes available.'}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             ) : null}
@@ -460,6 +529,50 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         </View>
       ) : null}
 
+      {selecting ? (
+        <View
+          layout={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            paddingHorizontal: 20,
+            paddingTop: 12,
+            paddingBottom: Math.max(insets.bottom, 14),
+            gap: 10,
+            borderWidth: 0.5,
+          }}
+          style={{ background: colors.canvas, borderColor: colors.line }}
+        >
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <CircleButton icon={closeIcon} onPress={() => { setSelecting(false); setSelectedEpisodes([]) }} size={44} iconSize={18} />
+            <Text weight="bold" fontSize={15} color={colors.ink} textAlign="center" layout={{ flex: 1 }}>
+              {selectedEpisodes.length ? `${selectedEpisodes.length} selected` : 'Select episodes'}
+            </Text>
+            <Pressable
+              onPress={toggleSelectAll}
+              layout={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}
+              style={{ background: colors.surface, cornerRadius: 999 }}
+            >
+              <Text weight="bold" fontSize={12} color={colors.ink}>{allVisibleSelected ? 'Clear' : 'Select all'}</Text>
+            </Pressable>
+          </View>
+          <View layout={{ flexDirection: 'row', gap: 10 }}>
+            <View layout={{ flex: 1 }}>
+              <PrimaryButton label="Mark as finished" onPress={finishSelected} disabled={!selectedEpisodes.length} />
+            </View>
+            <Pressable
+              onPress={deleteSelected}
+              disabled={!selectedEpisodes.length}
+              layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 20 }}
+              style={{ background: alphaColor(colors.danger, 0.15), cornerRadius: 999, opacity: selectedEpisodes.length ? 1 : 0.4 }}
+            >
+              <Icon source={trashIcon} size={18} color={colors.danger} />
+              <Text weight="bold" fontSize={15} color={colors.danger}>Delete</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
       <View
         layout={{
           position: 'absolute',
@@ -495,6 +608,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           color={downloaded ? colors.onBrand : colors.ink}
         />
       </View>
+      )}
     </View>
   )
 }

@@ -1,0 +1,26 @@
+import { Android, iOS } from 'nitro-core'
+import type { ListenerSubscription } from 'nitro-ui-renderer'
+import type { View } from 'nitro-ui-renderer/hybrids'
+
+export * from '#nitro/FluxVideo'
+
+/** A native AVPlayer / ExoPlayer surface driven from the JS player chrome. */
+@iOS({ language: 'swift', implementation: { className: 'HybridFluxVideo' } })
+@Android({ language: 'kotlin', implementation: { className: 'HybridFluxVideo' } })
+export declare class FluxVideo extends View {
+  public constructor()
+  /** Load a local file path or remote URL and optionally resume at `startAt`. */
+  load(source: string, startAt: number, rate: number, muted: boolean, paused: boolean): void
+  play(): void
+  pause(): void
+  seekTo(seconds: number): void
+  setRate(rate: number): void
+  setMuted(muted: boolean): void
+  /** Locks the host window to landscape while the player is open, then restores it. */
+  setFullscreen(landscape: boolean): void
+  /** `cover`, `contain` or `fill`. */
+  setResizeMode(mode: string): void
+  /** Reports the current position and duration roughly four times per second. */
+  addOnProgressListener(listener: (position: number, duration: number) => void): ListenerSubscription
+  addOnEndedListener(listener: () => void): ListenerSubscription
+}
