@@ -47,13 +47,19 @@ a fake online catalog:
   Verified against a running server with a real HEVC series: paired on the
   emulator, browsed the server title, played the transcoded stream, and saw the
   progress row written back to the server database.
+- Removed the hero swipe gesture, so tabs can only be changed by tapping.
+- Tab switches now crossfade and shift 12 px over 180 ms without remounting.
+- Tightened the Archivo Black heading face to match mobile's negative tracking;
+  skeleton groups now pulse natively and mirror the real result/grid layouts.
+- Bottom sheets now slide up from the bottom edge with a scrim fade and square
+  bottom corners instead of mounting at their final position.
 - Verified with `bun run typecheck`, `bun run bundle`, Android debug/release
   builds, an iOS simulator build, and on-device screenshots in light and dark
   mode. The online player now matches mobile's minimal chrome (back control
   only); Vidy loaded its episode player in the native WebView, though the
   emulator's sample source reported an HLS error.
 - Release APK: `apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk`
-  (29 MB, arm64-v8a, SHA-256 `c49d31579a593dfd86bfc54b36a8ade64eaa98616cec03f0b219682cda41af72`).
+  (29 MB, arm64-v8a, SHA-256 `f860f48fe24220ca7c78c20fe1636765614550b60fb4f98b202c79f12660cb14`).
 
 ## Update — 2026-12-03
 

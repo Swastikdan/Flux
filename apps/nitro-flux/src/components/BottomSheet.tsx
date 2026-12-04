@@ -1,5 +1,5 @@
-import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
-import type { ReactNode } from 'react'
+import { AnimationCurve, View, useSafeAreaInsets, type ViewRef } from 'nitro-ui-renderer'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import closeIcon from '../assets/icons/close.svg'
 import { useColors } from '../theme'
 import { Icon } from './Icon'
@@ -22,25 +22,88 @@ export function BottomSheet({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  if (!open) return null
+  const [visible, setVisible] = useState(open)
+  const scrim = useRef<ViewRef>(null)
+  const sheet = useRef<ViewRef>(null)
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useLayoutEffect(() => {
+    if (!open || !visible) return
+    const background = scrim.current
+    const panel = sheet.current
+    if (!background || !panel) return
+    background.opacity = 0
+    panel.setTranslation(0, panel.getFrame().height || 600, 0)
+  }, [open, visible])
+
+  useEffect(() => {
+    if (open) {
+      if (closeTimer.current) {
+        clearTimeout(closeTimer.current)
+        closeTimer.current = null
+      }
+      if (!visible) {
+        setVisible(true)
+        return
+      }
+      const timer = setTimeout(() => {
+        const background = scrim.current
+        const panel = sheet.current
+        if (!background || !panel) return
+        background.animate(0.2, AnimationCurve.EaseOut, () => {
+          background.opacity = 1
+        }).startAnimation()
+        panel.animate(0.3, AnimationCurve.EaseOut, () => {
+          panel.setTranslation(0, 0, 0)
+        }).startAnimation()
+      }, 0)
+      return () => clearTimeout(timer)
+    }
+    if (!visible) return
+    const background = scrim.current
+    const panel = sheet.current
+    const height = panel?.getFrame().height || 600
+    background?.animate(0.16, AnimationCurve.EaseOut, () => {
+      background.opacity = 0
+    }).startAnimation()
+    panel?.animate(0.22, AnimationCurve.EaseOut, () => {
+      panel.setTranslation(0, height, 0)
+    }).startAnimation()
+    closeTimer.current = setTimeout(() => {
+      setVisible(false)
+      closeTimer.current = null
+    }, 240)
+    return () => {
+      if (closeTimer.current) {
+        clearTimeout(closeTimer.current)
+        closeTimer.current = null
+      }
+    }
+  }, [open, visible])
+
+  if (!visible) return null
   return (
     <View layout={fill}>
-      <Pressable onPress={onClose} layout={fill} pressScale={1} style={{ background: 'rgba(0,0,0,0.66)' }} />
+      <View ref={scrim} layout={fill} style={{ background: 'rgba(0,0,0,0.66)' }}>
+        <Pressable onPress={onClose} layout={fill} pressScale={1} />
+      </View>
       <View
+        ref={sheet}
         layout={{
           position: 'absolute',
           left: 0,
           right: 0,
-          bottom: -24,
+          bottom: 0,
           paddingTop: 8,
           paddingHorizontal: 12,
-          paddingBottom: Math.max(insets.bottom, 12) + 24,
+          paddingBottom: Math.max(insets.bottom, 12),
           borderWidth: 0.33,
         }}
         style={{
           background: colors.elevated,
           borderColor: colors.line,
           cornerRadius: 24,
+          maskedCorners: ['topLeft', 'topRight'],
         }}
       >
         <View layout={{ width: 40, height: 4, alignSelf: 'center', marginBottom: 10 }} style={{ background: colors.hover, cornerRadius: 2 }} />

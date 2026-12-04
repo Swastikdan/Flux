@@ -2,7 +2,7 @@ import { useColorScheme } from 'nitro-ui-renderer'
 import regular from './assets/fonts/Archivo_400Regular.ttf'
 import medium from './assets/fonts/Archivo_500Medium.ttf'
 import bold from './assets/fonts/Archivo_700Bold.ttf'
-import black from './assets/fonts/Archivo_900Black.ttf'
+import black from './assets/fonts/Archivo_900Black_Tight.ttf'
 
 export const fonts = { regular, medium, bold, black }
 

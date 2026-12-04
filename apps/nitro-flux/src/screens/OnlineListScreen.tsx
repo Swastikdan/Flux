@@ -3,6 +3,7 @@ import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useState } from 'react'
 import { EmptyState } from '../components/EmptyState'
 import { GridCard } from '../components/MediaCard'
+import { LibraryGridSkeleton } from '../components/Skeleton'
 import { PageHeader } from '../components/Screen'
 import type { Title } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
@@ -55,7 +56,9 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
       ) : loaded ? (
         <EmptyState title="Nothing here yet" message="Online titles will show up here when the catalog is available." />
       ) : (
-        <View layout={{ flex: 1 }} />
+        <View layout={{ flex: 1 }}>
+          <LibraryGridSkeleton count={6} />
+        </View>
       )}
     </View>
   )

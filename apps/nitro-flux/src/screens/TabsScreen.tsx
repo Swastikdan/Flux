@@ -1,5 +1,5 @@
-import { Keyboard, View, useSafeAreaInsets } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { AnimationCurve, Keyboard, View, useSafeAreaInsets, type ViewRef } from 'nitro-ui-renderer'
+import { useEffect, useRef, useState } from 'react'
 import homeFilledIcon from '../assets/icons/home-filled.svg'
 import homeIcon from '../assets/icons/home.svg'
 import libraryIcon from '../assets/icons/library.svg'
@@ -37,16 +37,56 @@ function screenFor(tab: Tab) {
 /** The four primary tabs with the same custom bar as the mobile app. */
 export function TabsScreen() {
   const [tab, setTab] = useState<Tab>('home')
+  const [shown, setShown] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>(['home'])
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { hidden } = useApp()
   const bottom = Math.max(insets.bottom, 8)
+  const screens = useRef<Partial<Record<Tab, ViewRef | null>>>({})
+  const visibleTab = useRef<Tab>('home')
+  const transitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const showTab = (next: Tab) => {
     void Keyboard.dismiss().catch(() => {})
     setLoaded((current) => current.includes(next) ? current : [...current, next])
     setTab(next)
   }
+
+  useEffect(() => {
+    const from = visibleTab.current
+    if (from === tab) return
+    if (transitionTimer.current) clearTimeout(transitionTimer.current)
+    const fromView = screens.current[from]
+    const toView = screens.current[tab]
+    visibleTab.current = tab
+    if (!toView) {
+      setShown(tab)
+      return
+    }
+    const direction = tabs.findIndex((entry) => entry.key === tab) > tabs.findIndex((entry) => entry.key === from) ? 1 : -1
+    toView.opacity = 0
+    toView.setTranslation(direction * 12, 0, 0)
+    if (fromView) {
+      fromView.animate(0.14, AnimationCurve.EaseOut, () => {
+        fromView.opacity = 0
+        fromView.setTranslation(0, 0, 0)
+      }).startAnimation()
+    }
+    toView.animate(0.18, AnimationCurve.EaseOut, () => {
+      toView.opacity = 1
+      toView.setTranslation(0, 0, 0)
+    }).startAnimation()
+    transitionTimer.current = setTimeout(() => {
+      setShown(tab)
+      transitionTimer.current = null
+    }, 190)
+  }, [tab])
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimer.current) clearTimeout(transitionTimer.current)
+    }
+  }, [])
 
   return (
     <TabSwitcherContext.Provider value={{ showTab }}>
@@ -55,8 +95,9 @@ export function TabsScreen() {
         {loaded.map((key) => (
           <View
             key={key}
+            ref={(value) => { screens.current[key] = value }}
             layout={fill}
-            style={{ background: colors.canvas, opacity: key === tab ? 1 : 0 }}
+            style={{ background: colors.canvas, opacity: key === shown ? 1 : 0 }}
             isUserInteractionEnabled={key === tab}
           >
             {screenFor(key)}

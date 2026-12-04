@@ -1,10 +1,4 @@
-import {
-  GestureRecognizerState,
-  Image,
-  PanGestureRecognizer,
-  View,
-  useSafeAreaInsets,
-} from 'nitro-ui-renderer'
+import { Image, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useState } from 'react'
 import globeIcon from '../assets/icons/globe.svg'
 import infoIcon from '../assets/icons/info.svg'
@@ -75,22 +69,6 @@ export function HeroCarousel({
     if (index >= items.length) setIndex(0)
   }, [index, items.length])
 
-  const swipe = useMemo(() => {
-    const gesture = new PanGestureRecognizer()
-    gesture.minimumNumberOfTouches = 1
-    gesture.gestureRecognizerShouldBegin = (recognizer, view) => {
-      const { x, y } = recognizer.translation(view)
-      return Math.abs(x) > Math.abs(y)
-    }
-    gesture.onPan = (recognizer, view) => {
-      if (recognizer.state !== GestureRecognizerState.Ended) return
-      const { x } = recognizer.translation(view)
-      if (Math.abs(x) < 48) return
-      setIndex((value) => (value + (x < 0 ? 1 : items.length - 1)) % items.length)
-    }
-    return gesture
-  }, [items.length])
-
   if (!current) return null
 
   const meta = [
@@ -115,7 +93,6 @@ export function HeroCarousel({
     <View
       layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}
       style={{ background: colors.canvas }}
-      gestureRecognizers={[swipe]}
     >
       {loader ? <Image image={loader} resizeMode="cover" layout={fill} /> : null}
       <View layout={fill} style={{ background: gradient(canvasFade(colors.canvas)) }} />

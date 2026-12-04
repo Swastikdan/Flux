@@ -81,5 +81,9 @@ a media server; preferences, progress and collections persist through the
   H.264 sample until a folder is connected.
 - Online titles open the same Vidy iframe used by the mobile app in a native
   WKWebView / Android WebView.
+- Tabs switch with a short shift/fade instead of a hard cut, with no swipe
+  gesture between them. Page headers use the tightened Archivo Black face,
+  skeleton groups pulse natively, and bottom sheets slide up from the bottom
+  edge.
 - Downloads and device-to-device sync are still presented as interactive UI
   with local state rather than network services.
