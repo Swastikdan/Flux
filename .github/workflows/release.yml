@@ -345,6 +345,10 @@ jobs:
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
       - uses: gradle/actions/setup-gradle@v5
+      - name: Install workspace tooling
+        run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
       - name: Install Nitro dependencies
         working-directory: apps/nitro-flux
         run: bun install --frozen-lockfile
