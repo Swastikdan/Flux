@@ -6,6 +6,32 @@
 **Report generated:** 2026-12-03
 **Status:** ✅ Recovered, rebuilt, and pushed. The app source was reconstructed from session history, the Android build now succeeds, and a beta APK is available.
 
+## Update — 2026-12-04
+
+The Nitro app now matches the mobile shell more closely and no longer relies on
+a fake online catalog:
+
+- Custom four-tab bar (filled Home icon, muted inactive tabs, Settings badge)
+  replaces the native Material tab bar.
+- Home, Libraries, Search, Title, Player, Storage, Calendar, Watchlist,
+  Collections and every Settings page were restyled to the mobile layout.
+- Live TMDB online catalog: Home shelves, search, details, seasons,
+  recommendations, logos/backdrops and trailers. Local mode keeps the bundled
+  library.
+- Title pages now use backdrops, grouped genre pills, fractional star ratings,
+  cast photos, real episode stills and the mobile bottom action bar.
+- Library sort/filter sheets, custom collections, library report, scan page,
+  download accounts, server connection and media recovery pages were added.
+- Preferences, progress, watchlist, downloads, hidden titles and collections
+  persist through a new `FluxStorage` Nitro module (SharedPreferences on
+  Android, UserDefaults on iOS).
+- Text inputs now follow the system light/dark appearance
+  (`nitro-ui-renderer` patch).
+- Verified with `bun run typecheck`, `bun run bundle`, Android debug and release
+  builds, and on-device screenshots in light and dark mode.
+- Release APK: `apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk`
+  (28 MB, arm64-v8a, SHA-256 `e3cc105afcb89df4f435b1e58c79b585aa2dab0d163b18a360dd851ded31aa3e`).
+
 ## Update — 2026-12-03
 
 - Recovered every source file and edit from OpenCode's local session database and recreated the `create-nitro-ui` scaffold.

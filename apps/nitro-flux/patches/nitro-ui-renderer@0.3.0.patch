@@ -1,0 +1,41 @@
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+index edebe69e2cb526c9875b52378b84704e6a03b10b..1ba0c796d0a144d05855d8c22dbcb5ce13dd6475 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+@@ -27,7 +27,9 @@ final class HybridTextInput<InputView: UIView & NativeTextInput>: HybridTextInpu
+     layoutNode = view.makeMeasuredLayoutNode()
+     lastChange = Self.getChange(for: view)
+     try super.init()
+-    view.font = .systemFont(ofSize: 17)
++    view.font = .systemFont(ofSize: 15)
++    view.textColor = .label
++    view.tintColor = .label
+     view.backgroundColor = .clear
+     view.onBeforeTextChange = { [weak self] range, replacement in
+       return self?.shouldChangeText(in: range, replacement: replacement) ?? true
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+index 2fce484c7c009b127135e2fa33ce62a3fbb423a4..074f07c2b68e36d36adc263d1d1662fb52e04f33 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+@@ -1,5 +1,6 @@
+ package com.margelo.nitro.renderer
+ 
++import android.content.res.Configuration
+ import android.graphics.Color
+ import android.text.InputType
+ import android.view.Gravity
+@@ -162,9 +163,11 @@ private constructor(
+   companion object : HybridTextInputSpec.Companion {
+     fun create(multiline: Boolean): HybridTextInput {
+       val editor = NativeTextInputView(AndroidHost.context)
+-      editor.setTextColor(Color.BLACK)
+-      editor.setHintTextColor(Color.GRAY)
+-      editor.textSize = 17f
++      val night = (AndroidHost.context.resources.configuration.uiMode and
++        Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
++      editor.setTextColor(if (night) Color.WHITE else Color.BLACK)
++      editor.setHintTextColor(if (night) Color.GRAY else Color.DKGRAY)
++      editor.textSize = 15f
+       editor.includeFontPadding = false
+       editor.minWidth = 0
+       editor.minHeight = 0

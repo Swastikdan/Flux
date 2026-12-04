@@ -60,7 +60,7 @@ export function CalendarScreen() {
               return (
                 <View key={date} layout={{ gap: 8, paddingTop: 16 }}>
                   <View layout={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-                    <Text weight="bold" fontSize={17} color={colors.ink}>{label.name}</Text>
+                    <Text weight="bold" fontSize={17} color={label.past ? colors.muted : colors.ink}>{label.name}</Text>
                     <Text weight="medium" fontSize={13} color={colors.muted}>{label.date}</Text>
                   </View>
                   {entries.map((entry) => (
@@ -68,7 +68,7 @@ export function CalendarScreen() {
                       key={entry.id}
                       onPress={() => navigation.push('Title', { id: entry.title.id })}
                       layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 }}
-                      style={{ background: colors.surface, cornerRadius: 16 }}
+                      style={{ background: colors.surface, cornerRadius: 16, opacity: label.past ? 0.7 : 1 }}
                     >
                       <Poster title={entry.title} width={44} height={66} radius={8} />
                       <View layout={{ flex: 1, gap: 5 }}>

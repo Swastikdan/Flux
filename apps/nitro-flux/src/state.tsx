@@ -9,6 +9,7 @@ import {
   type PropsWithChildren,
 } from 'react'
 import { initialDownloads, initialProgress, initialWatchlist, type Title } from './data/catalog'
+import { readJson, writeJson } from './storage'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type WatchingMode = 'local' | 'hybrid' | 'online'
@@ -47,6 +48,12 @@ export type Progress = {
   episode?: number
 }
 
+export type CustomCollection = {
+  id: string
+  name: string
+  titleIds: string[]
+}
+
 type AppState = {
   preferences: Preferences
   progress: Record<string, Progress>
@@ -54,6 +61,7 @@ type AppState = {
   downloads: string[]
   hidden: string[]
   recentSearches: string[]
+  customCollections: CustomCollection[]
   setPreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void
   toggleWatchlist: (id: string) => void
   isWatchlisted: (id: string) => boolean
@@ -65,6 +73,12 @@ type AppState = {
   isHidden: (id: string) => boolean
   rememberSearch: (query: string) => void
   isFamilyAllowed: (title: Title) => boolean
+  createCollection: (name: string, titleIds?: string[]) => string
+  renameCollection: (id: string, name: string) => void
+  deleteCollection: (id: string) => void
+  addToCollection: (id: string, titleId: string) => void
+  removeFromCollection: (id: string, titleId: string) => void
+  moveCollectionTitle: (id: string, titleId: string, direction: -1 | 1) => void
 }
 
 const defaultPreferences: Preferences = {
@@ -87,24 +101,48 @@ const defaultPreferences: Preferences = {
   artworkFetching: true,
   skipIntro: true,
   syncEnabled: false,
-  serverUrl: 'https://demo.flux.local',
-  connected: true,
+  serverUrl: '',
+  connected: false,
   onboardingCompleted: false,
 }
+
+const KEYS = {
+  preferences: 'flux.preferences.v1',
+  progress: 'flux.progress.v1',
+  watchlist: 'flux.watchlist.v1',
+  downloads: 'flux.downloads.v1',
+  hidden: 'flux.hidden.v1',
+  searches: 'flux.searches.v1',
+  collections: 'flux.collections.v1',
+} as const
 
 const AppContext = createContext<AppState | null>(null)
 
 export function AppProvider({ children }: PropsWithChildren) {
-  const [preferences, setPreferences] = useState<Preferences>(defaultPreferences)
-  const [progress, setProgressState] = useState<Record<string, Progress>>(() => ({ ...initialProgress }))
-  const [watchlist, setWatchlist] = useState<string[]>(initialWatchlist)
-  const [downloads, setDownloads] = useState<string[]>(initialDownloads)
-  const [hidden, setHidden] = useState<string[]>([])
-  const [recentSearches, setRecentSearches] = useState<string[]>(['Severance', 'Dune'])
+  const [preferences, setPreferences] = useState<Preferences>(() => ({
+    ...defaultPreferences,
+    ...readJson<Partial<Preferences>>(KEYS.preferences, {}),
+  }))
+  const [progress, setProgressState] = useState<Record<string, Progress>>(() =>
+    readJson<Record<string, Progress>>(KEYS.progress, { ...initialProgress }),
+  )
+  const [watchlist, setWatchlist] = useState<string[]>(() => readJson(KEYS.watchlist, initialWatchlist))
+  const [downloads, setDownloads] = useState<string[]>(() => readJson(KEYS.downloads, initialDownloads))
+  const [hidden, setHidden] = useState<string[]>(() => readJson(KEYS.hidden, []))
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readJson(KEYS.searches, ['Severance', 'Dune']))
+  const [customCollections, setCustomCollections] = useState<CustomCollection[]>(() => readJson(KEYS.collections, []))
 
   useEffect(() => {
     Appearance.setColorScheme(preferences.theme === 'system' ? 'auto' : preferences.theme)
   }, [preferences.theme])
+
+  useEffect(() => { writeJson(KEYS.preferences, preferences) }, [preferences])
+  useEffect(() => { writeJson(KEYS.progress, progress) }, [progress])
+  useEffect(() => { writeJson(KEYS.watchlist, watchlist) }, [watchlist])
+  useEffect(() => { writeJson(KEYS.downloads, downloads) }, [downloads])
+  useEffect(() => { writeJson(KEYS.hidden, hidden) }, [hidden])
+  useEffect(() => { writeJson(KEYS.searches, recentSearches) }, [recentSearches])
+  useEffect(() => { writeJson(KEYS.collections, customCollections) }, [customCollections])
 
   const setPreference = useCallback(<K extends keyof Preferences>(key: K, value: Preferences[K]) => {
     setPreferences((current) => ({ ...current, [key]: value }))
@@ -146,6 +184,46 @@ export function AppProvider({ children }: PropsWithChildren) {
     return title.certification !== 'R' && title.certification !== 'TV-MA'
   }, [preferences.familyLevel])
 
+  const createCollection = useCallback((name: string, titleIds: string[] = []) => {
+    const id = `collection-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    setCustomCollections((current) => [...current, { id, name, titleIds }])
+    return id
+  }, [])
+
+  const renameCollection = useCallback((id: string, name: string) => {
+    setCustomCollections((current) => current.map((entry) => entry.id === id ? { ...entry, name } : entry))
+  }, [])
+
+  const deleteCollection = useCallback((id: string) => {
+    setCustomCollections((current) => current.filter((entry) => entry.id !== id))
+  }, [])
+
+  const addToCollection = useCallback((id: string, titleId: string) => {
+    setCustomCollections((current) => current.map((entry) =>
+      entry.id === id && !entry.titleIds.includes(titleId)
+        ? { ...entry, titleIds: [...entry.titleIds, titleId] }
+        : entry,
+    ))
+  }, [])
+
+  const removeFromCollection = useCallback((id: string, titleId: string) => {
+    setCustomCollections((current) => current.map((entry) =>
+      entry.id === id ? { ...entry, titleIds: entry.titleIds.filter((value) => value !== titleId) } : entry,
+    ))
+  }, [])
+
+  const moveCollectionTitle = useCallback((id: string, titleId: string, direction: -1 | 1) => {
+    setCustomCollections((current) => current.map((entry) => {
+      if (entry.id !== id) return entry
+      const titleIds = [...entry.titleIds]
+      const from = titleIds.indexOf(titleId)
+      const to = from + direction
+      if (from < 0 || to < 0 || to >= titleIds.length) return entry
+      ;[titleIds[from], titleIds[to]] = [titleIds[to]!, titleIds[from]!]
+      return { ...entry, titleIds }
+    }))
+  }, [])
+
   const value = useMemo<AppState>(() => ({
     preferences,
     progress,
@@ -153,6 +231,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     downloads,
     hidden,
     recentSearches,
+    customCollections,
     setPreference,
     toggleWatchlist,
     isWatchlisted,
@@ -164,6 +243,12 @@ export function AppProvider({ children }: PropsWithChildren) {
     isHidden,
     rememberSearch,
     isFamilyAllowed,
+    createCollection,
+    renameCollection,
+    deleteCollection,
+    addToCollection,
+    removeFromCollection,
+    moveCollectionTitle,
   }), [
     preferences,
     progress,
@@ -171,6 +256,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     downloads,
     hidden,
     recentSearches,
+    customCollections,
     setPreference,
     toggleWatchlist,
     isWatchlisted,
@@ -182,6 +268,12 @@ export function AppProvider({ children }: PropsWithChildren) {
     isHidden,
     rememberSearch,
     isFamilyAllowed,
+    createCollection,
+    renameCollection,
+    deleteCollection,
+    addToCollection,
+    removeFromCollection,
+    moveCollectionTitle,
   ])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

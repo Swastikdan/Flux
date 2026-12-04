@@ -1,5 +1,5 @@
 import { View } from 'nitro-ui-renderer'
-import type { Title } from '../data/catalog'
+import { backdropPath, type Title } from '../data/catalog'
 import { useColors } from '../theme'
 import { Poster } from './Poster'
 import { Pressable } from './Pressable'
@@ -12,6 +12,8 @@ export function MediaCard({
   onPress,
   onLongPress,
   subtitle,
+  online,
+  watched,
 }: {
   title: Title
   width: number
@@ -19,6 +21,8 @@ export function MediaCard({
   onPress: () => void
   onLongPress?: () => void
   subtitle?: string
+  online?: boolean
+  watched?: boolean
 }) {
   const colors = useColors()
   return (
@@ -28,13 +32,20 @@ export function MediaCard({
       layout={{ width, gap: 6 }}
       pressScale={0.96}
     >
-      <Poster title={title} width={width} aspectRatio={2 / 3} progress={progress} />
+      <Poster
+        title={title}
+        width={width}
+        aspectRatio={2 / 3}
+        progress={progress}
+        online={online}
+        watched={watched}
+      />
       <View layout={{ gap: 1 }}>
         <Text weight="bold" fontSize={12} lineHeight={16} numberOfLines={1} color={colors.ink}>
           {title.name}
         </Text>
         <Text weight="regular" fontSize={11} lineHeight={15} numberOfLines={1} color={colors.muted}>
-          {subtitle ?? `${title.year} · ${title.kind === 'series' ? 'TV Show' : 'Movie'}`}
+          {subtitle ?? [title.year ? String(title.year) : '', title.kind === 'series' ? 'TV Show' : 'Movie'].filter(Boolean).join(' · ')}
         </Text>
       </View>
     </Pressable>
@@ -46,46 +57,67 @@ export function GridCard({
   progress,
   onPress,
   subtitle,
+  online,
+  watched,
 }: {
   title: Title
   progress?: number
   onPress: () => void
   subtitle?: string
+  online?: boolean
+  watched?: boolean
 }) {
   const colors = useColors()
   return (
     <Pressable onPress={onPress} layout={{ width: '48.3%', gap: 6 }} pressScale={0.96}>
-      <Poster title={title} aspectRatio={2 / 3} progress={progress} />
+      <Poster title={title} aspectRatio={2 / 3} progress={progress} online={online} watched={watched} />
       <View layout={{ gap: 1 }}>
         <Text weight="bold" fontSize={12} lineHeight={16} numberOfLines={1} color={colors.ink}>
           {title.name}
         </Text>
         <Text weight="regular" fontSize={10.5} lineHeight={14} numberOfLines={1} color={colors.muted}>
-          {subtitle ?? `${title.year}`}
+          {subtitle ?? (title.year ? String(title.year) : '')}
         </Text>
       </View>
     </Pressable>
   )
 }
 
+/** 16:9 card for Continue Watching and Next Up rows. */
 export function WideCard({
   title,
   width,
   label,
   progress,
   onPress,
+  episode,
+  online,
+  watched,
 }: {
   title: Title
   width: number
   label?: string
   progress?: number
   onPress: () => void
+  /** Episode titles use a still; continue cards use the title backdrop. */
+  episode?: { stillPath: string }
+  online?: boolean
+  watched?: boolean
 }) {
   const colors = useColors()
   const height = Math.round(width * (9 / 16))
+  const path = episode?.stillPath ?? title.backdropPath ?? backdropPath(title.id) ?? title.posterPath
   return (
     <Pressable onPress={onPress} layout={{ width, gap: 6 }} pressScale={0.97}>
-      <Poster title={title} width={width} height={height} progress={progress} />
+      <Poster
+        title={title}
+        path={path}
+        width={width}
+        height={height}
+        progress={progress}
+        online={online}
+        watched={watched}
+      />
       <View layout={{ gap: 1 }}>
         <Text weight="bold" fontSize={13} lineHeight={17} numberOfLines={1} color={colors.ink}>
           {title.name}

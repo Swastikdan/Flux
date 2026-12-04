@@ -15,7 +15,7 @@ import { CircleButton } from '../components/Buttons'
 import { Icon } from '../components/Icon'
 import { Pressable } from '../components/Pressable'
 import { Text } from '../components/Text'
-import { episodeName, episodesFor, getTitle } from '../data/catalog'
+import { backdropPath, episodeName, episodesFor, getTitle, stillFor } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
 import { imageLoader, posterUrl } from '../remote-image'
 import { useApp } from '../state'
@@ -110,6 +110,9 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   }
 
   const episodeLabel = title.kind === 'series' ? `S${season} E${episode} · ${episodeName(title, season, episode)}` : String(title.year)
+  const subtitleLine = title.kind === 'series'
+    ? episodesFor(title, season).find((entry) => entry.episode === episode)?.overview?.split('. ')[0]
+    : undefined
   const remaining = Math.max(0, duration - position)
   const fraction = duration > 0 ? position / duration : 0
   const close = () => {
@@ -138,7 +141,17 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
 
   return (
     <View layout={{ flex: 1 }} style={{ background: '#000000' }}>
-      <Image image={imageLoader(posterUrl(title.posterPath, 'w780'))} resizeMode="cover" layout={fill} />
+      <Image
+        image={imageLoader(posterUrl(
+          (title.kind === 'series' ? stillFor(title.id, season, episode) : undefined)
+            ?? title.backdropPath
+            ?? backdropPath(title.id)
+            ?? title.posterPath,
+          'w780',
+        ))}
+        resizeMode="cover"
+        layout={fill}
+      />
       <View layout={fill} style={{ background: gradient([rgba('#000000', 0.18), rgba('#000000', 0.48), rgba('#000000', 0.94)], { x: 0, y: 0 }, { x: 0, y: 1 }) }} />
 
       {!locked ? (
@@ -149,7 +162,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
               <Text weight="bold" fontSize={14} color="#FFFFFF" numberOfLines={1}>{title.name}</Text>
               <Text weight="regular" fontSize={11} color="rgba(255,255,255,0.68)" numberOfLines={1}>{episodeLabel}</Text>
             </View>
-            <CircleButton icon={moreIcon} onPress={() => {}} size={40} iconSize={20} background="rgba(0,0,0,0.42)" color="#FFFFFF" />
+            <CircleButton icon={moreIcon} onPress={() => navigation.push('Title', { id: title.id })} size={40} iconSize={20} background="rgba(0,0,0,0.42)" color="#FFFFFF" />
           </View>
 
           <View layout={{ flex: 1 }} />
@@ -169,11 +182,11 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
 
           <View layout={{ flex: 1 }} />
 
-          {subtitles ? (
+          {subtitles && subtitleLine ? (
             <View layout={{ alignItems: 'center', paddingBottom: 14 }}>
               <View layout={{ paddingHorizontal: 12, paddingVertical: 5, maxWidth: '86%' }} style={{ background: 'rgba(0,0,0,0.5)', cornerRadius: 6 }}>
-                <Text weight="medium" fontSize={13} textAlign="center" color="#FFFFFF">
-                  “The work is mysterious and important.”
+                <Text weight="medium" fontSize={13} textAlign="center" numberOfLines={2} color="#FFFFFF">
+                  {subtitleLine}
                 </Text>
               </View>
             </View>

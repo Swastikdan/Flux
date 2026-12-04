@@ -14,15 +14,20 @@ import refreshIcon from '../assets/icons/refresh.svg'
 import slidersIcon from '../assets/icons/sliders.svg'
 import tvIcon from '../assets/icons/tv.svg'
 import { AppearanceSelector } from '../components/AppearanceSelector'
+import { BottomSheet, SheetRow } from '../components/BottomSheet'
+import { SecondaryButton } from '../components/Buttons'
+import { Icon } from '../components/Icon'
 import { TabHeader } from '../components/Screen'
+import { Text } from '../components/Text'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '../components/Settings'
 import type { RootStackParamList, SettingsPage } from '../navigation'
 import { useApp } from '../state'
+import { useTabSwitcher } from '../tab-context'
 import { useColors } from '../theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
-const modeLabels = { local: 'Local only', hybrid: 'Hybrid', online: 'Online' }
+const modeLabels = { local: 'Local only', hybrid: 'Hybrid', online: 'Fully online' }
 const familyLabels = { off: 'Off', kids: 'Kids', teens: 'Teens' }
 const sourceLabels = {
   all: 'All',
@@ -35,8 +40,11 @@ export function SettingsScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const { showTab } = useTabSwitcher()
   const { preferences, setPreference, watchlist, hidden } = useApp()
   const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done'>('idle')
+  const [updateChecking, setUpdateChecking] = useState(false)
+  const [sourceSheet, setSourceSheet] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => () => {
@@ -44,7 +52,7 @@ export function SettingsScreen() {
   }, [])
 
   const push = (page: SettingsPage) => navigation.navigate('SettingsPage', { page })
-  const goHome = () => (navigation as unknown as { navigate: (name: string) => void }).navigate('Home')
+  const goHome = () => showTab('home')
 
   const scan = () => {
     if (scanState === 'scanning') return
@@ -76,14 +84,14 @@ export function SettingsScreen() {
               icon={hardDriveIcon}
               value={preferences.connected ? preferences.serverUrl.replace(/^https?:\/\//, '') : 'Not connected'}
               navigation
-              onPress={() => push('server')}
+              onPress={() => navigation.navigate('ServerConnect')}
             />
             <SettingsRow
               title="Library source"
               icon={libraryIcon}
               value={sourceLabels[preferences.source]}
               navigation
-              onPress={() => push('watching-mode')}
+              onPress={() => setSourceSheet(true)}
             />
           </SettingsGroup>
 
@@ -131,7 +139,7 @@ export function SettingsScreen() {
               icon={libraryIcon}
               value="3 to review"
               navigation
-              onPress={() => push('metadata')}
+              onPress={() => push('report')}
             />
             <SettingsRow
               title="Metadata & markers"
@@ -155,7 +163,7 @@ export function SettingsScreen() {
               title="Reconnect media"
               icon={refreshIcon}
               navigation
-              onPress={() => push('folders')}
+              onPress={() => navigation.navigate('LibraryRecovery')}
             />
           </SettingsGroup>
 
@@ -171,14 +179,34 @@ export function SettingsScreen() {
 
           <SettingsSectionLabel>About</SettingsSectionLabel>
           <SettingsGroup>
-            <SettingsRow
-              title="App update"
-              subtitle="Version 1.0.0-beta"
-              value="Up to date"
-              icon={downloadIcon}
-              navigation
-              onPress={() => push('updates')}
-            />
+            <View layout={{ gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
+              <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14 }}>
+                <View layout={{ width: 24, alignItems: 'center' }}>
+                  <Icon source={downloadIcon} size={20} color={colors.muted} />
+                </View>
+                <View layout={{ flex: 1, gap: 4 }}>
+                  <Text weight="medium" fontSize={15} color={colors.ink}>App update</Text>
+                  <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
+                    {updateChecking ? 'Checking…' : 'Version 1.0.0-beta'}
+                  </Text>
+                </View>
+              </View>
+              <View layout={{ flexDirection: 'row', gap: 12 }}>
+                <View layout={{ flex: 1 }}>
+                  <SecondaryButton
+                    label={updateChecking ? 'Checking…' : 'Check'}
+                    disabled={updateChecking}
+                    onPress={() => {
+                      setUpdateChecking(true)
+                      setTimeout(() => setUpdateChecking(false), 1200)
+                    }}
+                  />
+                </View>
+                <View layout={{ flex: 1 }}>
+                  <SecondaryButton label="Get from GitHub" onPress={() => push('updates')} />
+                </View>
+              </View>
+            </View>
             <SettingsRow
               title="Open Source Licenses"
               icon={infoIcon}
@@ -188,6 +216,23 @@ export function SettingsScreen() {
           </SettingsGroup>
         </ScrollViewContent>
       </ScrollView>
+      <BottomSheet open={sourceSheet} title="Library source" onClose={() => setSourceSheet(false)}>
+        {(preferences.mode === 'online'
+          ? (['online'] as const)
+          : (['all', 'device', 'server', ...(preferences.mode === 'local' ? [] : ['online'] as const)] as const)
+        ).map((source) => (
+          <SheetRow
+            key={source}
+            label={sourceLabels[source]}
+            role="radio"
+            active={preferences.source === source}
+            onPress={() => {
+              setPreference('source', source)
+              setSourceSheet(false)
+            }}
+          />
+        ))}
+      </BottomSheet>
     </View>
   )
 }

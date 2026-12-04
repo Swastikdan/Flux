@@ -20,7 +20,7 @@ export function WatchlistScreen() {
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader title="Watchlist" subtitle={`${items.length} saved ${items.length === 1 ? 'title' : 'titles'}`} onBack={() => navigation.goBack()} />
+      <PageHeader title="Watchlist" onBack={() => navigation.goBack()} />
       {items.length ? (
         <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
           <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: insets.bottom + 28, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 }}>

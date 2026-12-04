@@ -1,13 +1,14 @@
 import { Linking } from 'nitro-ui-core'
 import { Image, ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import checkIcon from '../assets/icons/check.svg'
 import chevronLeft from '../assets/icons/chevron-left.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
-import checkIcon from '../assets/icons/check.svg'
 import downloadIcon from '../assets/icons/download.svg'
-import minusIcon from '../assets/icons/minus.svg'
+import filmIcon from '../assets/icons/film.svg'
 import moreIcon from '../assets/icons/more.svg'
+import minusIcon from '../assets/icons/minus.svg'
 import playIcon from '../assets/icons/play.svg'
 import plusIcon from '../assets/icons/plus.svg'
 import starIcon from '../assets/icons/star.svg'
@@ -17,16 +18,23 @@ import { Icon } from '../components/Icon'
 import { GridCard } from '../components/MediaCard'
 import { Pressable } from '../components/Pressable'
 import { Text } from '../components/Text'
+import { TopFade } from '../components/TopFade'
 import {
+  backdropPath,
+  castFor,
   collectionsForTitle,
   episodeName,
   episodesFor,
   getTitle,
+  logoPath,
   relatedTitles,
+  stillFor,
   totalEpisodes,
+  trailerKey,
   type Title,
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
+import { fetchOnlineRecommendations, loadOnlineSeason, loadOnlineTitle } from '../online'
 import { imageLoader, posterUrl } from '../remote-image'
 import { useApp } from '../state'
 import { alphaColor, gradient, rgba, useColors, minutesLabel } from '../theme'
@@ -37,18 +45,20 @@ type Stack = StackNavigationProp<RootStackParamList>
 type DetailTab = 'episodes' | 'more' | 'details'
 
 export function TitleScreen({ route }: { route: { params: { id: string } } }) {
-  const title = getTitle(route.params.id)
+  const [title, setTitle] = useState(() => getTitle(route.params.id))
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const {
     progressFor,
+    setProgress,
     isWatchlisted,
     toggleWatchlist,
     isDownloaded,
     toggleDownload,
     isHidden,
     toggleHidden,
+    customCollections,
   } = useApp()
   const entry = title ? progressFor(title.id) : undefined
   const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'more')
@@ -56,12 +66,53 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [watched, setWatched] = useState<string[]>([])
+  const [onlineRelated, setOnlineRelated] = useState<Title[]>([])
 
-  const related = useMemo(() => title ? relatedTitles(title, 12) : [], [title])
+  useEffect(() => {
+    const current = getTitle(route.params.id)
+    if (current?.source !== 'online') return
+    let live = true
+    void loadOnlineTitle(current.id)
+      .then((next) => {
+        if (live && next) setTitle({ ...next })
+      })
+      .catch(() => {})
+    return () => { live = false }
+  }, [route.params.id])
+
+  useEffect(() => {
+    if (!title || title.source !== 'online' || title.kind !== 'series') return
+    if (title.onlineSeasonsLoaded?.includes(season)) return
+    let live = true
+    void loadOnlineSeason(title, season)
+      .then(() => {
+        const next = getTitle(title.id)
+        if (live && next) setTitle({ ...next })
+      })
+      .catch(() => {})
+    return () => { live = false }
+  }, [title, season])
+
+  useEffect(() => {
+    if (!title || title.source !== 'online') return
+    let live = true
+    void fetchOnlineRecommendations(title)
+      .then((items) => {
+        if (live) setOnlineRelated(items)
+      })
+      .catch(() => {})
+    return () => { live = false }
+  }, [title?.id])
+
+  const related = useMemo(
+    () => (title?.source === 'online' && onlineRelated.length ? onlineRelated : title ? relatedTitles(title, 12) : []),
+    [title, onlineRelated],
+  )
   const collection = title ? collectionsForTitle(title.id)[0] : undefined
   const episodes = useMemo(() => title && title.kind === 'series' ? episodesFor(title, season) : [], [title, season])
   const watchlisted = title ? isWatchlisted(title.id) : false
   const downloaded = title ? isDownloaded(title.id) : false
+  const cast = title ? castFor(title.id) : []
 
   if (!title) {
     return (
@@ -89,16 +140,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
 
   const resumeLabel = entry && entry.position / entry.duration < 0.95
-    ? `Resume · ${Math.max(1, Math.ceil((entry.duration - entry.position) / 60))} min left`
+    ? `${Math.max(1, Math.ceil((entry.duration - entry.position) / 60))} min left`
     : title.kind === 'series' ? 'Start watching' : 'Play'
 
   const facts = [
-    String(title.year),
+    title.year ? String(title.year) : '',
     title.certification,
     title.kind === 'series'
-      ? `${title.seasons?.length ?? 0} ${title.seasons?.length === 1 ? 'Season' : 'Seasons'}`
-      : minutesLabel(title.runtime),
+      ? (title.seasons?.length ? `${title.seasons.length} ${title.seasons.length === 1 ? 'Season' : 'Seasons'}` : '')
+      : (title.runtime ? `${title.runtime}min` : ''),
   ].filter(Boolean)
+  const genres = title.genres.slice(0, 3)
+  const score = Math.max(0, Math.min(5, title.rating / 2))
   const heroFade = Array.from({ length: 24 }, (_, index) => {
     const t = index / 23
     let alpha = 0
@@ -109,55 +162,90 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     }
     return rgba(colors.canvas, alpha)
   })
+  const art = title.backdropPath ?? backdropPath(title.id) ?? title.posterPath
+  const logo = title.logoPath ?? logoPath(title.id)
+  const trailer = title.trailer ?? trailerKey(title.id)
+  const openTrailer = () => {
+    setMenuOpen(false)
+    const url = trailer
+      ? `https://www.youtube.com/watch?v=${trailer}`
+      : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${title.name} ${title.year} trailer`)}`
+    void Linking.openURL(url).catch(() => {})
+  }
+  const markEpisode = (episode: { id: string; season: number; episode: number }) => {
+    const isWatched = watched.includes(episode.id)
+    if (isWatched) {
+      setWatched((current) => current.filter((id) => id !== episode.id))
+      return
+    }
+    setWatched((current) => [...current, episode.id])
+    setProgress(title.id, {
+      position: title.runtime * 60,
+      duration: title.runtime * 60,
+      season: episode.season,
+      episode: episode.episode,
+    })
+  }
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+      <TopFade />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-        <ScrollViewContent layout={{ paddingBottom: 112 }}>
-          <View layout={{ height: 404 + insets.top, overflow: 'hidden' }} style={{ background: colors.surface }}>
-            <Image image={imageLoader(posterUrl(title.posterPath, 'w780'))} resizeMode="cover" layout={fill} />
+        <ScrollViewContent layout={{ paddingBottom: 116 }}>
+          <View layout={{ height: 440 + insets.top, overflow: 'hidden' }} style={{ background: colors.surface }}>
+            <Image image={imageLoader(posterUrl(art, 'w780'))} resizeMode="cover" layout={fill} />
             <View layout={fill} style={{ background: gradient(heroFade) }} />
             <View
               layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 90 }}
               style={{ background: gradient([rgba(colors.canvas, 0.86), rgba(colors.canvas, 0)]) }}
             />
             <View layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}>
-              <Text weight="black" fontSize={34} lineHeight={40} textAlign="center" numberOfLines={2} color={colors.ink}>{title.name}</Text>
+              {logo ? (
+                <View layout={{ width: '78%', maxWidth: 520, height: 92 }}>
+                  <Image image={imageLoader(posterUrl(logo, 'w500'))} resizeMode="contain" layout={fill} />
+                </View>
+              ) : (
+                <Text weight="black" fontSize={34} lineHeight={40} textAlign="center" numberOfLines={2} color={colors.ink}>{title.name}</Text>
+              )}
             </View>
           </View>
 
           <View layout={{ paddingHorizontal: 20, gap: 18, paddingTop: 16 }}>
             <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
               {facts.map((fact) => (
+                <FactChip key={fact} label={fact} />
+              ))}
+              {genres.length ? (
                 <View
-                  key={fact}
-                  layout={{ minHeight: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}
+                  layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}
                   style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
                 >
-                  <Text weight="medium" fontSize={12} color={colors.ink}>{fact}</Text>
+                  {genres.map((genre, index) => (
+                    <View key={genre} layout={{ flexDirection: 'row', alignItems: 'center' }}>
+                      {index > 0 ? (
+                        <View layout={{ width: 1, height: 12, marginHorizontal: 10 }} style={{ background: alphaColor(colors.ink, 0.28) }} />
+                      ) : null}
+                      <Text weight="medium" fontSize={12} color={colors.ink}>{genre}</Text>
+                    </View>
+                  ))}
                 </View>
-              ))}
-              {title.genres.slice(0, 3).map((genre) => (
-                <View
-                  key={genre}
-                  layout={{ minHeight: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}
-                  style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
-                >
-                  <Text weight="medium" fontSize={12} color={colors.ink}>{genre}</Text>
-                </View>
-              ))}
+              ) : null}
             </View>
 
             <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 1 }}>
-                {Array.from({ length: 5 }, (_, index) => (
-                  <Icon
-                    key={index}
-                    source={starIcon}
-                    size={21}
-                    color={index < Math.round(title.rating / 2) ? colors.ink : alphaColor(colors.ink, 0.22)}
-                  />
-                ))}
+              <View layout={{ width: 105, height: 21 }}>
+                <View layout={{ flexDirection: 'row' }}>
+                  {Array.from({ length: 5 }, (_, index) => (
+                    <Icon key={index} source={starIcon} size={21} color={alphaColor(colors.ink, 0.22)} />
+                  ))}
+                </View>
+                <View layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${(score / 5) * 100}%`, overflow: 'hidden' }}>
+                  <View layout={{ flexDirection: 'row' }}>
+                    {Array.from({ length: 5 }, (_, index) => (
+                      <Icon key={index} source={starIcon} size={21} color={colors.ink} />
+                    ))}
+                  </View>
+                </View>
               </View>
               <Pressable
                 onPress={() => toggleWatchlist(title.id)}
@@ -176,7 +264,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               </Pressable>
             </View>
 
-            <View layout={{ gap: 6 }}>
+            <View layout={{ gap: 8 }}>
               <Text
                 weight="regular"
                 fontSize={14}
@@ -185,11 +273,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 numberOfLines={expanded ? 0 : 4}
                 color={alphaColor(colors.ink, 0.8)}
               >
-                {title.overview}
+                {title.overview || 'No synopsis is available.'}
               </Text>
-              <Pressable onPress={() => setExpanded((value) => !value)} layout={{ alignSelf: 'center', paddingVertical: 8 }}>
-                <Text weight="bold" fontSize={13} color={colors.brand}>{expanded ? 'Less Details' : 'More Details'}</Text>
-              </Pressable>
+              {title.overview.length > 180 ? (
+                <Pressable onPress={() => setExpanded((value) => !value)} layout={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }}>
+                  <Text weight="bold" fontSize={13} color={colors.brand}>{expanded ? 'Less Details' : 'More Details'}</Text>
+                </Pressable>
+              ) : null}
             </View>
 
             <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -215,27 +305,27 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 <View layout={{ gap: 14 }}>
                   {episodes.map((episode) => {
                     const current = entry?.season === episode.season && entry?.episode === episode.episode
-                    const progress = current && entry ? entry.position / entry.duration : 0
+                    const progressValue = current && entry ? entry.position / entry.duration : 0
                     const beforeCurrent = entry?.season === episode.season && entry.episode != null && episode.episode < entry.episode
-                    const isWatched = beforeCurrent || watched.includes(episode.id) || (current ? progress > 0.95 : false)
+                    const isWatched = beforeCurrent || watched.includes(episode.id) || (current ? progressValue > 0.95 : false)
                     return (
-                      <View key={episode.id} layout={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+                      <View key={episode.id} layout={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                         <Pressable
                           onPress={() => playEpisode(episode.season, episode.episode)}
-                          layout={{ flex: 1, flexDirection: 'row', gap: 12 }}
+                          layout={{ flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center' }}
                           pressScale={0.98}
                         >
-                          <View layout={{ width: 128, height: 72, overflow: 'hidden' }} style={{ cornerRadius: 10, background: colors.surface }}>
-                            <Image image={imageLoader(posterUrl(episode.stillPath))} resizeMode="cover" layout={fill} />
-                            <View layout={fill} style={{ background: 'rgba(0,0,0,0.24)' }} />
+                          <View layout={{ width: 136, height: 76, overflow: 'hidden' }} style={{ cornerRadius: 8, background: colors.surface }}>
+                            <Image image={imageLoader(posterUrl(stillFor(title.id, episode.season, episode.episode) ?? episode.stillPath, 'w300'))} resizeMode="cover" layout={fill} />
+                            <View layout={fill} style={{ background: 'rgba(0,0,0,0.18)' }} />
                             <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
                               <View layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }} style={{ background: 'rgba(0,0,0,0.56)', cornerRadius: 999 }}>
                                 <Icon source={playIcon} size={14} color="#FFFFFF" />
                               </View>
                             </View>
-                            {progress > 0 ? (
-                              <View layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 }} style={{ background: 'rgba(0,0,0,0.5)' }}>
-                                <View layout={{ height: 3, width: `${progress * 100}%` }} style={{ background: colors.brand }} />
+                            {progressValue > 0 ? (
+                              <View layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 }} style={{ background: 'rgba(0,0,0,0.5)' }}>
+                                <View layout={{ height: 4, width: `${progressValue * 100}%` }} style={{ background: colors.brand }} />
                               </View>
                             ) : null}
                           </View>
@@ -246,7 +336,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                           </View>
                         </Pressable>
                         <Pressable
-                          onPress={() => setWatched((currentList) => currentList.includes(episode.id) ? currentList.filter((id) => id !== episode.id) : [...currentList, episode.id])}
+                          onPress={() => markEpisode(episode)}
                           layout={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}
                           style={{ background: isWatched ? colors.brand : colors.surface, cornerRadius: 999 }}
                         >
@@ -276,14 +366,21 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   <Fact label="Country" value={title.country} />
                   {title.kind === 'series' ? <Fact label="Episodes" value={`${totalEpisodes(title)} across ${title.seasons?.length ?? 0} seasons`} /> : null}
                 </View>
-                <View layout={{ gap: 8 }}>
+                <View layout={{ gap: 10 }}>
                   <Text weight="bold" fontSize={15} color={colors.ink}>Cast</Text>
-                  {title.cast.map((person) => (
-                    <View key={person} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <View layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.surface, cornerRadius: 999 }}>
-                        <Text weight="bold" fontSize={12} color={colors.muted}>{person.split(' ').map((part) => part[0]).join('').slice(0, 2)}</Text>
+                  {(cast.length ? cast : title.cast.map((name) => ({ name, character: '', profile: null }))).slice(0, 12).map((person) => (
+                    <View key={person.name} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <View layout={{ width: 38, height: 38, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.surface, cornerRadius: 999 }}>
+                        {person.profile ? (
+                          <Image image={imageLoader(posterUrl(person.profile, 'w185'))} resizeMode="cover" layout={fill} />
+                        ) : (
+                          <Text weight="bold" fontSize={12} color={colors.muted}>{person.name.split(' ').map((part) => part[0]).join('').slice(0, 2)}</Text>
+                        )}
                       </View>
-                      <Text weight="medium" fontSize={13} color={colors.ink}>{person}</Text>
+                      <View layout={{ flex: 1, gap: 1 }}>
+                        <Text weight="medium" fontSize={13} color={colors.ink}>{person.name}</Text>
+                        {person.character ? <Text weight="regular" fontSize={11} color={colors.muted}>{person.character}</Text> : null}
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -333,17 +430,22 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View layout={fill}>
           <Pressable onPress={() => setMenuOpen(false)} layout={fill} />
           <View
-            layout={{ position: 'absolute', top: insets.top + 56, right: 16, width: 220, paddingVertical: 6 }}
+            layout={{ position: 'absolute', top: insets.top + 56, right: 16, width: 228, paddingVertical: 6 }}
             style={{ background: colors.elevated, cornerRadius: 14 }}
           >
+            <MenuRow label="Watch trailer" onPress={openTrailer} />
+            <MenuRow label={watchlisted ? 'Remove from Watchlist' : 'Add to Watchlist'} onPress={() => { toggleWatchlist(title.id); setMenuOpen(false) }} />
             <MenuRow
-              label="Watch trailer"
+              label="Add to collection"
               onPress={() => {
                 setMenuOpen(false)
-                void Linking.openURL(`https://www.youtube.com/results?search_query=${encodeURIComponent(`${title.name} ${title.year} trailer`)}`).catch(() => {})
+                if (customCollections.length) {
+                  navigation.navigate('CustomCollection', { add: title.id })
+                } else {
+                  navigation.navigate('CustomCollection', { create: true, add: title.id })
+                }
               }}
             />
-            <MenuRow label={watchlisted ? 'Remove from Watchlist' : 'Add to Watchlist'} onPress={() => { toggleWatchlist(title.id); setMenuOpen(false) }} />
             <MenuRow label={downloaded ? 'Remove download' : 'Download'} onPress={() => { toggleDownload(title.id); setMenuOpen(false) }} />
             <MenuRow
               label={isHidden(title.id) ? 'Unhide title' : 'Hide title'}
@@ -377,6 +479,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           <PrimaryButton label={resumeLabel} onPress={play} icon={playIcon} />
         </View>
         <CircleButton
+          icon={filmIcon}
+          onPress={openTrailer}
+          size={52}
+          iconSize={21}
+          background={colors.surface}
+          color={colors.ink}
+        />
+        <CircleButton
           icon={downloaded ? checkIcon : downloadIcon}
           onPress={() => toggleDownload(title.id)}
           size={52}
@@ -385,6 +495,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           color={downloaded ? colors.onBrand : colors.ink}
         />
       </View>
+    </View>
+  )
+}
+
+function FactChip({ label }: { label: string }) {
+  const colors = useColors()
+  return (
+    <View
+      layout={{ minHeight: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}
+      style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
+    >
+      <Text weight="medium" fontSize={12} color={colors.ink}>{label}</Text>
     </View>
   )
 }

@@ -64,7 +64,7 @@ export function SecondaryButton({
         gap: 9,
         paddingHorizontal: 24,
       }}
-      style={{ background: colors.surface, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
+      style={{ background: colors.elevated, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
     >
       {icon ? <Icon source={icon} size={19} color={colors.ink} /> : null}
       <Text weight="bold" fontSize={15} color={colors.ink}>{label}</Text>

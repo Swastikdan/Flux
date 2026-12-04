@@ -52,13 +52,20 @@ bun run nitro-ui bundle --output .build/app.js --platform android \
 | `src/screens` | Home, Libraries, Search, Settings, Title, Player and library tools |
 
 Artwork is loaded from TMDB's public image CDN with native `ImageLoader` and
-`fetch`. The catalog, progress and library records are demo data held in memory
-so the interface can be exercised without a media server.
+`fetch`. Online mode uses the live TMDB catalog (Home shelves, search, title
+details, seasons and recommendations). The bundled library, progress and
+watchlist records are local demo data so the interface can be exercised without
+a media server; preferences, progress and collections persist through the
+`FluxStorage` Nitro module (SharedPreferences / UserDefaults).
 
 ## Current scope
 
-- All primary tabs and detail flows are implemented and interactive.
+- All primary tabs, title pages, collections, calendar, storage, remote,
+  settings pages, onboarding and server connection screens are implemented and
+  interactive.
+- Hybrid and Fully online modes fetch the live TMDB catalog; local mode keeps
+  the bundled library.
 - Playback is a complete player interface with simulated progress and
   next-episode handling; it does not decode local media files.
 - Library scanning, downloads, sync and server authentication are presented as
-  UI with local demo state rather than filesystem or network services.
+  interactive UI with local state rather than filesystem or network services.

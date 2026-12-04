@@ -1,76 +1,23 @@
-import { Platform } from 'nitro-ui-core'
-import {
-  createBottomTabNavigator,
-  createStackNavigator,
-  NavigationContainer,
-} from 'nitro-ui-navigation'
-import homeIcon from './assets/icons/home.svg'
-import libraryIcon from './assets/icons/library.svg'
-import searchIcon from './assets/icons/search.svg'
-import settingsIcon from './assets/icons/settings.svg'
+import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import type { RootStackParamList } from './navigation'
 import { BrowseScreen } from './screens/BrowseScreen'
 import { CalendarScreen } from './screens/CalendarScreen'
 import { CollectionScreen, CollectionsScreen } from './screens/CollectionsScreen'
-import { HomeScreen } from './screens/HomeScreen'
-import { LibrariesScreen } from './screens/LibrariesScreen'
+import { CustomCollectionScreen } from './screens/CustomCollectionScreen'
+import { LibraryRecoveryScreen } from './screens/LibraryRecoveryScreen'
+import { OnlineListScreen } from './screens/OnlineListScreen'
 import { OnboardingScreen } from './screens/OnboardingScreen'
 import { PlayerScreen } from './screens/PlayerScreen'
 import { RemoteScreen } from './screens/RemoteScreen'
-import { SearchScreen } from './screens/SearchScreen'
+import { ServerConnectScreen } from './screens/ServerConnectScreen'
 import { SettingsPageScreen } from './screens/SettingsPageScreen'
-import { SettingsScreen } from './screens/SettingsScreen'
 import { StorageScreen } from './screens/StorageScreen'
+import { TabsScreen } from './screens/TabsScreen'
 import { TitleScreen } from './screens/TitleScreen'
 import { WatchlistScreen } from './screens/WatchlistScreen'
 import { AppProvider, useApp } from './state'
 
 const Stack = createStackNavigator<RootStackParamList>()
-const Tab = createBottomTabNavigator<{
-  Home: undefined
-  Libraries: undefined
-  Search: undefined
-  Settings: undefined
-}>()
-
-function Tabs() {
-  return (
-    <Tab.Navigator initialRouteName="Home">
-      <Tab.Screen
-        name="Home"
-        component={HomeScreen}
-        options={{
-          title: 'Home',
-          tabBarIcon: Platform.select({ ios: { sfSymbol: 'house' }, android: homeIcon }),
-        }}
-      />
-      <Tab.Screen
-        name="Libraries"
-        component={LibrariesScreen}
-        options={{
-          title: 'Libraries',
-          tabBarIcon: Platform.select({ ios: { sfSymbol: 'books.vertical' }, android: libraryIcon }),
-        }}
-      />
-      <Tab.Screen
-        name="Search"
-        component={SearchScreen}
-        options={{
-          title: 'Search',
-          tabBarIcon: Platform.select({ ios: { sfSymbol: 'magnifyingglass' }, android: searchIcon }),
-        }}
-      />
-      <Tab.Screen
-        name="Settings"
-        component={SettingsScreen}
-        options={{
-          title: 'Settings',
-          tabBarIcon: Platform.select({ ios: { sfSymbol: 'gearshape' }, android: settingsIcon }),
-        }}
-      />
-    </Tab.Navigator>
-  )
-}
 
 function Root() {
   const { preferences } = useApp()
@@ -81,16 +28,20 @@ function Root() {
         screenOptions={{ headerShown: false }}
       >
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />
-        <Stack.Screen name="Tabs" component={Tabs} />
+        <Stack.Screen name="Tabs" component={TabsScreen} />
         <Stack.Screen name="Title" component={TitleScreen} />
         <Stack.Screen name="Player" component={PlayerScreen} />
         <Stack.Screen name="Watchlist" component={WatchlistScreen} />
         <Stack.Screen name="Collections" component={CollectionsScreen} />
         <Stack.Screen name="Collection" component={CollectionScreen} />
+        <Stack.Screen name="CustomCollection" component={CustomCollectionScreen} />
         <Stack.Screen name="Calendar" component={CalendarScreen} />
         <Stack.Screen name="Storage" component={StorageScreen} />
         <Stack.Screen name="Remote" component={RemoteScreen} />
+        <Stack.Screen name="LibraryRecovery" component={LibraryRecoveryScreen} />
+        <Stack.Screen name="ServerConnect" component={ServerConnectScreen} />
         <Stack.Screen name="Browse" component={BrowseScreen} />
+        <Stack.Screen name="OnlineList" component={OnlineListScreen} />
         <Stack.Screen name="SettingsPage" component={SettingsPageScreen} />
       </Stack.Navigator>
     </NavigationContainer>

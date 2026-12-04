@@ -1,0 +1,89 @@
+import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { useState } from 'react'
+import homeFilledIcon from '../assets/icons/home-filled.svg'
+import homeIcon from '../assets/icons/home.svg'
+import libraryIcon from '../assets/icons/library.svg'
+import searchIcon from '../assets/icons/search.svg'
+import settingsIcon from '../assets/icons/settings.svg'
+import { Icon } from '../components/Icon'
+import { Pressable } from '../components/Pressable'
+import { Text } from '../components/Text'
+import { useApp } from '../state'
+import { TabSwitcherContext, type AppTab } from '../tab-context'
+import { useColors } from '../theme'
+import { HomeScreen } from './HomeScreen'
+import { LibrariesScreen } from './LibrariesScreen'
+import { SearchScreen } from './SearchScreen'
+import { SettingsScreen } from './SettingsScreen'
+
+type Tab = AppTab
+
+const tabs: { key: Tab; title: string; icon: typeof homeIcon }[] = [
+  { key: 'home', title: 'Home', icon: homeIcon },
+  { key: 'libraries', title: 'Libraries', icon: libraryIcon },
+  { key: 'search', title: 'Search', icon: searchIcon },
+  { key: 'settings', title: 'Settings', icon: settingsIcon },
+]
+
+/** The four primary tabs with the same custom bar as the mobile app. */
+export function TabsScreen() {
+  const [tab, setTab] = useState<Tab>('home')
+  const colors = useColors()
+  const insets = useSafeAreaInsets()
+  const { hidden } = useApp()
+  const bottom = Math.max(insets.bottom, 8)
+
+  return (
+    <TabSwitcherContext.Provider value={{ showTab: setTab }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+      <View layout={{ flex: 1 }}>
+        {tab === 'home' ? <HomeScreen /> : null}
+        {tab === 'libraries' ? <LibrariesScreen /> : null}
+        {tab === 'search' ? <SearchScreen /> : null}
+        {tab === 'settings' ? <SettingsScreen /> : null}
+      </View>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-around',
+          paddingTop: 4,
+          paddingHorizontal: 12,
+          height: 68 + bottom,
+          paddingBottom: bottom,
+        }}
+        style={{ background: colors.canvas }}
+      >
+        {tabs.map((entry) => {
+          const active = tab === entry.key
+          return (
+            <Pressable
+              key={entry.key}
+              onPress={() => setTab(entry.key)}
+              layout={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 3 }}
+            >
+              <View layout={{ width: 64, height: 32, alignItems: 'center', justifyContent: 'center' }} style={{ opacity: active ? 1 : 0.6 }}>
+                <Icon source={active && entry.key === 'home' ? homeFilledIcon : entry.icon} size={24} color={colors.ink} />
+                {entry.key === 'settings' && hidden.length ? (
+                  <View
+                    layout={{ position: 'absolute', top: 1, right: 17, width: 7, height: 7 }}
+                    style={{ background: colors.amber, cornerRadius: 999 }}
+                  />
+                ) : null}
+              </View>
+              <Text
+                weight={active ? 'medium' : 'regular'}
+                fontSize={11}
+                numberOfLines={1}
+                color={active ? colors.ink : colors.muted}
+              >
+                {entry.title}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+    </View>
+    </TabSwitcherContext.Provider>
+  )
+}

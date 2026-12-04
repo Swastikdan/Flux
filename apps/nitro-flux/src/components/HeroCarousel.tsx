@@ -6,10 +6,11 @@ import {
   useSafeAreaInsets,
 } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useState } from 'react'
+import globeIcon from '../assets/icons/globe.svg'
 import infoIcon from '../assets/icons/info.svg'
 import pauseIcon from '../assets/icons/pause.svg'
 import playIcon from '../assets/icons/play.svg'
-import type { Title } from '../data/catalog'
+import { logoPath, type Title } from '../data/catalog'
 import { imageLoader, posterUrl } from '../remote-image'
 import { alphaColor, gradient, rgba, useColors } from '../theme'
 import { Icon } from './Icon'
@@ -58,6 +59,11 @@ export function HeroCarousel({
     () => (current ? imageLoader(posterUrl(current.posterPath, 'w780')) : undefined),
     [current?.posterPath],
   )
+  const logo = current ? (current.logoPath ?? logoPath(current.id)) : undefined
+  const logoLoader = useMemo(
+    () => (logo ? imageLoader(posterUrl(logo, 'w500')) : undefined),
+    [logo],
+  )
 
   useEffect(() => {
     if (paused || items.length < 2) return
@@ -90,8 +96,8 @@ export function HeroCarousel({
   const meta = [
     current.kind === 'series' ? 'TV Show' : 'Movie',
     current.certification,
-    String(current.year),
-  ].join(' • ')
+    current.year ? String(current.year) : '',
+  ].filter(Boolean).join(' • ')
 
   const entry = progressFor?.(current)
   const ratio = entry && entry.duration > 0 ? Math.min(1, entry.position / entry.duration) : 0
@@ -113,6 +119,7 @@ export function HeroCarousel({
     >
       {loader ? <Image image={loader} resizeMode="cover" layout={fill} /> : null}
       <View layout={fill} style={{ background: gradient(canvasFade(colors.canvas)) }} />
+      <Pressable onPress={() => onOpen(current)} layout={fill} pressScale={1} />
 
       <View
         layout={{
@@ -125,21 +132,32 @@ export function HeroCarousel({
           gap: 12,
         }}
       >
-        <Text
-          weight="black"
-          fontSize={28}
-          lineHeight={32}
-          textAlign="center"
-          numberOfLines={2}
-          color={colors.ink}
-        >
-          {current.name}
-        </Text>
-        {!!meta && (
-          <Text weight="bold" fontSize={13} textAlign="center" color={colors.ink}>
-            {meta}
+        {logoLoader ? (
+          <View layout={{ width: '88%', maxWidth: 520, height: 96 }}>
+            <Image image={logoLoader} resizeMode="contain" layout={fill} />
+          </View>
+        ) : (
+          <Text
+            weight="black"
+            fontSize={28}
+            lineHeight={32}
+            textAlign="center"
+            numberOfLines={2}
+            color={colors.ink}
+          >
+            {current.name}
           </Text>
         )}
+        {!!meta || current.source === 'online' ? (
+          <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%' }}>
+            {!!meta && (
+              <Text weight="bold" fontSize={13} textAlign="center" color={colors.ink}>
+                {meta}
+              </Text>
+            )}
+            {current.source === 'online' ? <Icon source={globeIcon} size={13} color={colors.ink} /> : null}
+          </View>
+        ) : null}
       </View>
 
       <View

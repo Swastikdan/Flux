@@ -22,7 +22,10 @@ type Stack = StackNavigationProp<RootStackParamList>
 const labels: Record<BrowseKey, { title: string; subtitle: string }> = {
   movies: { title: 'Movies', subtitle: 'Every film in your library' },
   shows: { title: 'TV Shows', subtitle: 'Every series in your library' },
-  trending: { title: 'Trending Now', subtitle: 'What everyone is watching this week' },
+  trending: { title: 'Trending today', subtitle: 'What everyone is watching this week' },
+  popular: { title: 'Popular', subtitle: 'The titles everyone is talking about' },
+  'top-rated': { title: 'Top rated', subtitle: 'The best of the catalog' },
+  airing: { title: 'Airing now', subtitle: 'Shows with new episodes this week' },
   new: { title: 'Recently Added', subtitle: 'The newest arrivals in your library' },
   continue: { title: 'Continue Watching', subtitle: 'Pick up where you left off' },
   next: { title: 'Next Up', subtitle: 'The next episode of every show you started' },
@@ -40,6 +43,9 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
     if (key === 'movies') return movies
     if (key === 'shows') return shows
     if (key === 'trending') return [...allTitles].sort((a, b) => b.rating - a.rating)
+    if (key === 'popular') return [...allTitles].sort((a, b) => b.addedAt - a.addedAt)
+    if (key === 'top-rated') return [...allTitles].sort((a, b) => b.rating - a.rating)
+    if (key === 'airing') return shows
     if (key === 'new') return [...allTitles].sort((a, b) => b.addedAt - a.addedAt)
     if (key === 'next') return nextUpSeed.map((entry) => getTitle(entry.titleId)).filter((title): title is Title => Boolean(title))
     return Object.entries(progress)

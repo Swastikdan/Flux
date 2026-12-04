@@ -1,3 +1,13 @@
+import {
+  backdrops,
+  cast as artworkCast,
+  episodeMeta,
+  logos,
+  stills,
+  trailers,
+  type ArtworkCast,
+} from './tmdb-artwork'
+
 export type MediaKind = 'movie' | 'series'
 
 export type SeasonInfo = { number: number; episodes: number; year: number }
@@ -20,6 +30,14 @@ export type Title = {
   seasons?: SeasonInfo[]
   addedAt: number
   collectionIds: string[]
+  /** Online catalog entries carry their own artwork and detail state. */
+  source?: 'local' | 'online'
+  backdropPath?: string
+  logoPath?: string
+  trailer?: string
+  releaseDate?: string
+  onlineEpisodes?: Record<number, Episode[]>
+  onlineSeasonsLoaded?: number[]
 }
 
 export type Collection = {
@@ -292,9 +310,40 @@ export const movies = catalog.filter((title) => title.kind === 'movie')
 export const shows = catalog.filter((title) => title.kind === 'series')
 
 const byId = new Map(catalog.map((title) => [title.id, title]))
+const onlineById = new Map<string, Title>()
+
+export function registerOnlineTitle(title: Title) {
+  onlineById.set(title.id, title)
+  return title
+}
 
 export function getTitle(id: string): Title | undefined {
-  return byId.get(id)
+  return byId.get(id) ?? onlineById.get(id)
+}
+
+/** Landscape key art, title logos and trailer keys resolved from TMDB. */
+export function backdropPath(id: string): string | undefined {
+  return backdrops[id]
+}
+
+export function logoPath(id: string): string | undefined {
+  return logos[id]
+}
+
+export function trailerKey(id: string): string | undefined {
+  return trailers[id]
+}
+
+export function castFor(id: string): ArtworkCast[] {
+  return artworkCast[id] ?? []
+}
+
+export function stillPath(episodeId: string): string | undefined {
+  return stills[episodeId]
+}
+
+export function stillFor(titleId: string, season: number, episode: number) {
+  return stills[`${titleId}-s${season}e${episode}`]
 }
 
 export const featuredIds = ['dune-part-two', 'severance', 'the-batman', 'shogun', 'past-lives']
@@ -426,26 +475,32 @@ const synopsisFragments = [
 ]
 
 export function episodesFor(title: Title, seasonNumber: number): Episode[] {
+  const online = title.onlineEpisodes?.[seasonNumber]
+  if (online?.length) return online
   const season = title.seasons?.find((entry) => entry.number === seasonNumber)
   if (!season) return []
   const names = episodeTitles[title.id]?.[seasonNumber]
   return Array.from({ length: season.episodes }, (_, index) => {
     const episode = index + 1
+    const id = `${title.id}-s${seasonNumber}e${episode}`
+    const meta = episodeMeta[id]
     return {
-      id: `${title.id}-s${seasonNumber}e${episode}`,
+      id,
       titleId: title.id,
       season: seasonNumber,
       episode,
-      name: names?.[index] ?? `Episode ${episode}`,
-      overview: synopsisFragments[(title.tmdbId + seasonNumber + episode) % synopsisFragments.length]!,
-      runtime: title.runtime,
-      stillPath: title.posterPath,
+      name: meta?.name || names?.[index] || `Episode ${episode}`,
+      overview: meta?.overview || synopsisFragments[(title.tmdbId + seasonNumber + episode) % synopsisFragments.length]!,
+      runtime: meta?.runtime || title.runtime,
+      stillPath: stills[id] ?? title.posterPath,
     }
   })
 }
 
 export function episodeName(title: Title, season: number, episode: number) {
-  return episodeTitles[title.id]?.[season]?.[episode - 1] ?? `Episode ${episode}`
+  return title.onlineEpisodes?.[season]?.find((entry) => entry.episode === episode)?.name
+    ?? episodeTitles[title.id]?.[season]?.[episode - 1]
+    ?? `Episode ${episode}`
 }
 
 export function seasonCount(title: Title) {
@@ -471,6 +526,29 @@ export function relatedTitles(title: Title, limit = 12): Title[] {
     .map((entry) => entry.entry)
 }
 
+export function searchEpisodes(query: string): { title: Title; episode: Episode }[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return []
+  const hits: { title: Title; episode: Episode }[] = []
+  for (const title of catalog) {
+    if (title.kind !== 'series') continue
+    const titleMatches = title.name.toLowerCase().includes(needle)
+    for (const season of title.seasons ?? []) {
+      for (const episode of episodesFor(title, season.number)) {
+        if (
+          titleMatches ||
+          episode.name.toLowerCase().includes(needle) ||
+          episode.overview.toLowerCase().includes(needle)
+        ) {
+          hits.push({ title, episode })
+          if (hits.length >= 24) return hits
+        }
+      }
+    }
+  }
+  return hits
+}
+
 export function searchTitles(query: string): Title[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return []
@@ -485,6 +563,8 @@ export function searchTitles(query: string): Title[] {
 export const trendingSearches = ['Severance', 'Dune', 'Shōgun', 'The Bear', 'Oppenheimer', 'Past Lives', 'Succession']
 
 export const upcomingEpisodes = [
+  { titleId: 'the-bear', season: 3, episode: 4, offset: -2 },
+  { titleId: 'succession', season: 4, episode: 9, offset: -1 },
   { titleId: 'severance', season: 2, episode: 9, offset: 1 },
   { titleId: 'the-bear', season: 3, episode: 6, offset: 1 },
   { titleId: 'the-last-of-us', season: 2, episode: 3, offset: 2 },

@@ -1,21 +1,22 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  catalog,
   episodeName,
   featuredIds,
   getTitle,
   movies,
   nextUpSeed,
-  relatedTitles,
   shows,
   type Title,
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
+import { fetchOnlineHome, type OnlineHomeRow } from '../online'
 import { useApp } from '../state'
 import { CatalogRow, type RailItem } from '../components/CatalogRow'
 import { HeroCarousel } from '../components/HeroCarousel'
+import { Text } from '../components/Text'
+import { TopFade } from '../components/TopFade'
 import { useColors } from '../theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -24,7 +25,28 @@ export function HomeScreen() {
   const navigation = useNavigation<Stack>()
   const insets = useSafeAreaInsets()
   const colors = useColors()
-  const { progress, progressFor, isHidden, isFamilyAllowed } = useApp()
+  const { preferences, progress, progressFor, isHidden, isFamilyAllowed, watchlist } = useApp()
+  const onlineEnabled = preferences.mode !== 'local' &&
+    (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
+  const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
+  const [onlineRows, setOnlineRows] = useState<OnlineHomeRow[]>([])
+  const [onlineFeatured, setOnlineFeatured] = useState<Title[]>([])
+  useEffect(() => {
+    if (!onlineEnabled) {
+      setOnlineRows([])
+      setOnlineFeatured([])
+      return
+    }
+    let live = true
+    void fetchOnlineHome()
+      .then((home) => {
+        if (!live) return
+        setOnlineRows(home.rows)
+        setOnlineFeatured(home.featured)
+      })
+      .catch(() => {})
+    return () => { live = false }
+  }, [onlineEnabled])
 
   const open = (title: Title) => navigation.navigate('Title', { id: title.id })
   const play = (title: Title, season?: number, episode?: number) => {
@@ -36,15 +58,28 @@ export function HomeScreen() {
     })
   }
 
-  const visible = useMemo(
-    () => catalog.filter((title) => !isHidden(title.id) && isFamilyAllowed(title)),
+  const featured = useMemo(
+    () => featuredIds
+      .map(getTitle)
+      .filter((title): title is Title => Boolean(title))
+      .filter((title) => !isHidden(title.id) && isFamilyAllowed(title)),
     [isHidden, isFamilyAllowed],
   )
 
-  const featured = useMemo(
-    () => featuredIds.map(getTitle).filter((title): title is Title => Boolean(title)),
-    [],
-  )
+  const heroItems = useMemo(() => {
+    const localFeatured = localEnabled ? featured : []
+    if (!onlineFeatured.length) return localFeatured
+    if (!localFeatured.length) return onlineFeatured.slice(0, 5)
+    const merged: Title[] = []
+    let local = 0
+    let online = 0
+    while (merged.length < 5 && (local < localFeatured.length || online < onlineFeatured.length)) {
+      if (local < localFeatured.length) merged.push(localFeatured[local++]!)
+      if (merged.length >= 5) break
+      if (online < onlineFeatured.length) merged.push(onlineFeatured[online++]!)
+    }
+    return merged
+  }, [featured, onlineFeatured, localEnabled])
 
   const continueItems = useMemo<RailItem[]>(() => {
     const order = ['dune-part-two', 'severance', 'the-bear', 'past-lives', 'the-last-of-us']
@@ -65,7 +100,7 @@ export function HomeScreen() {
     const items: RailItem[] = []
     for (const entry of nextUpSeed) {
       const title = getTitle(entry.titleId)
-      if (!title) continue
+      if (!title || isHidden(title.id) || !isFamilyAllowed(title)) continue
       items.push({
         title,
         label: `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`,
@@ -75,55 +110,122 @@ export function HomeScreen() {
       })
     }
     return items
-  }, [])
+  }, [isHidden, isFamilyAllowed])
 
-  const movieItems = useMemo<RailItem[]>(() => movies.map((title) => ({ title })), [])
-  const showItems = useMemo<RailItem[]>(() => shows.map((title) => ({ title })), [])
-  const trending = useMemo<RailItem[]>(
-    () => [...visible].sort((a, b) => b.rating - a.rating || b.year - a.year).slice(0, 12).map((title) => ({ title })),
-    [visible],
+  const watchlistItems = useMemo<RailItem[]>(
+    () => watchlist
+      .map(getTitle)
+      .filter((title): title is Title => Boolean(title))
+      .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
+      .map((title) => ({ title })),
+    [watchlist, isHidden, isFamilyAllowed],
   )
-  const recentlyAdded = useMemo<RailItem[]>(
-    () => [...visible].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12).map((title) => ({ title })),
-    [visible],
+
+  const recentMovies = useMemo<RailItem[]>(
+    () => [...movies]
+      .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
+      .sort((a, b) => b.addedAt - a.addedAt)
+      .slice(0, 20)
+      .map((title) => ({ title })),
+    [isHidden, isFamilyAllowed],
   )
-  const forYou = useMemo<RailItem[]>(() => {
-    const severance = getTitle('severance')
-    return severance ? relatedTitles(severance, 12).map((title) => ({ title })) : []
-  }, [])
-  const newMovies = useMemo<RailItem[]>(
-    () => [...movies].sort((a, b) => b.year - a.year).slice(0, 12).map((title) => ({ title })),
-    [],
+
+  const recentShows = useMemo<RailItem[]>(
+    () => [...shows]
+      .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
+      .sort((a, b) => b.addedAt - a.addedAt)
+      .slice(0, 20)
+      .map((title) => ({ title })),
+    [isHidden, isFamilyAllowed],
   )
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+      <TopFade />
       <ScrollView
         layout={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
       >
-        <ScrollViewContent layout={{ paddingBottom: 30 }}>
-          <HeroCarousel items={featured} onOpen={open} onPlay={play} progressFor={(title) => progressFor(title.id)} />
-          {continueItems.length > 0 ? (
-            <View layout={{ paddingTop: 4 }}>
-              <CatalogRow
-                title="Continue Watching"
-                items={continueItems}
-                variant="wide"
-                onOpen={open}
-                onPlay={play}
-                onSeeAll={() => navigation.navigate('Browse', { key: 'continue' })}
-              />
+        <ScrollViewContent layout={{ paddingBottom: 28 }}>
+          {heroItems.length ? (
+            <HeroCarousel
+              items={heroItems}
+              onOpen={open}
+              onPlay={play}
+              progressFor={(title) => progressFor(title.id)}
+            />
+          ) : (
+            <View layout={{ height: insets.top + 24 }} />
+          )}
+
+          {localEnabled ? (
+            <>
+          {continueItems.length ? (
+            <CatalogRow
+              title="Continue watching"
+              items={continueItems}
+              variant="continue"
+              continueWatching
+              onOpen={open}
+              onPlay={play}
+            />
+          ) : null}
+          {nextItems.length ? (
+            <CatalogRow
+              title="Next up"
+              items={nextItems}
+              onOpen={open}
+              onPlay={play}
+            />
+          ) : null}
+          {watchlistItems.length ? (
+            <CatalogRow
+              title="Watchlist"
+              items={watchlistItems}
+              onOpen={open}
+              onPlay={play}
+            />
+          ) : null}
+          {recentMovies.length ? (
+            <CatalogRow
+              title="Recently added movies"
+              items={recentMovies}
+              onOpen={open}
+              onPlay={play}
+            />
+          ) : null}
+          {recentShows.length ? (
+            <CatalogRow
+              title="Recently added shows"
+              items={recentShows}
+              onOpen={open}
+              onPlay={play}
+            />
+          ) : null}
+            </>
+          ) : null}
+          {onlineRows.map((row) => (
+            <CatalogRow
+              key={row.key}
+              title={row.title}
+              items={row.items.map((title) => ({ title }))}
+              onOpen={open}
+              onPlay={play}
+              onSeeAll={() => navigation.navigate('OnlineList', { key: row.key })}
+            />
+          ))}
+
+          {!continueItems.length && !recentMovies.length && !recentShows.length && !onlineRows.length && !heroItems.length ? (
+            <View layout={{ minHeight: 320, justifyContent: 'center', gap: 20, paddingHorizontal: 28, paddingVertical: 48 }}>
+              <Text weight="bold" fontSize={30} lineHeight={36} color={colors.ink}>
+                Your next watch starts here.
+              </Text>
+              <Text weight="regular" fontSize={16} lineHeight={24} color={colors.muted}>
+                Add a media folder and Flux will bring your movies and shows together here.
+              </Text>
             </View>
           ) : null}
-          <CatalogRow title="Next Up" items={nextItems} variant="wide" onOpen={open} onPlay={play} />
-          <CatalogRow title="Movies" items={movieItems} onOpen={open} onSeeAll={() => navigation.navigate('Browse', { key: 'movies' })} />
-          <CatalogRow title="TV Shows" items={showItems} onOpen={open} onSeeAll={() => navigation.navigate('Browse', { key: 'shows' })} />
-          <CatalogRow title="Trending Now" items={trending} onOpen={open} onSeeAll={() => navigation.navigate('Browse', { key: 'trending' })} />
-          <CatalogRow title="Because You Watched Severance" items={forYou} onOpen={open} />
-          <CatalogRow title="Recently Added" items={recentlyAdded} onOpen={open} onSeeAll={() => navigation.navigate('Browse', { key: 'new' })} />
-          <CatalogRow title="New Releases" items={newMovies} onOpen={open} />
           <View layout={{ height: insets.bottom + 14 }} />
         </ScrollViewContent>
       </ScrollView>

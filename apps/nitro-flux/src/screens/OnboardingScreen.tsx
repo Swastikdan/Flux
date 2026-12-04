@@ -27,8 +27,11 @@ export function OnboardingScreen() {
   const { preferences, setPreference } = useApp()
   const [mode, setMode] = useState<WatchingMode>(preferences.mode)
   const [step, setStep] = useState<'mode' | 'setup'>('mode')
+  const [folders, setFolders] = useState<string[]>([])
+  const canFinish = mode !== 'local' || folders.length > 0
 
   const finish = () => {
+    if (!canFinish) return
     setPreference('mode', mode)
     setPreference('source', mode === 'online' ? 'online' : mode === 'hybrid' ? 'all' : 'device')
     setPreference('onboardingCompleted', true)
@@ -90,7 +93,10 @@ export function OnboardingScreen() {
                   )
                 })}
               </View>
-              <PrimaryButton label="Continue" onPress={() => setStep('setup')} />
+              <PrimaryButton
+                label={mode === 'online' || folders.length ? 'Continue' : 'Configure'}
+                onPress={() => setStep('setup')}
+              />
             </>
           ) : (
             <>
@@ -109,19 +115,30 @@ export function OnboardingScreen() {
 
               {mode !== 'online' ? (
                 <>
-                  <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                      <Icon source={folderIcon} size={19} color={colors.muted} />
-                      <Text weight="medium" fontSize={15} color={colors.ink}>Movies and TV Shows</Text>
+                  {folders.map((folder) => (
+                    <View key={folder} layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                        <Icon source={folderIcon} size={19} color={colors.muted} />
+                        <Text weight="medium" fontSize={15} color={colors.ink}>{folder}</Text>
+                      </View>
+                      <Text weight="medium" fontSize={12} color={colors.muted}>Connected</Text>
                     </View>
-                    <Text weight="medium" fontSize={12} color={colors.muted}>Connected</Text>
-                  </View>
-                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <Icon source={castIcon} size={19} color={colors.muted} />
-                    <Text weight="regular" fontSize={13} color={colors.muted} layout={{ flex: 1 }}>
-                      Flux Server · {preferences.serverUrl.replace(/^https?:\/\//, '')}
-                    </Text>
-                  </View>
+                  ))}
+                  <SecondaryButton
+                    label="Add media folder"
+                    onPress={() => {
+                      if (!folders.length) setFolders(['Movies and TV Shows'])
+                      else navigation.push('SettingsPage', { page: 'folders' })
+                    }}
+                  />
+                  {preferences.connected ? (
+                    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Icon source={castIcon} size={19} color={colors.muted} />
+                      <Text weight="regular" fontSize={13} color={colors.muted} layout={{ flex: 1 }}>
+                        Flux Server · {preferences.serverUrl.replace(/^https?:\/\//, '')}
+                      </Text>
+                    </View>
+                  ) : null}
                 </>
               ) : null}
 
@@ -130,7 +147,11 @@ export function OnboardingScreen() {
               ) : null}
 
               <View layout={{ flex: 1 }} />
-              <PrimaryButton label="Start watching" onPress={finish} />
+              <PrimaryButton
+                label={mode === 'hybrid' && !folders.length ? 'Start without folders' : 'Start watching'}
+                disabled={!canFinish}
+                onPress={finish}
+              />
               <SecondaryButton label="Change mode" onPress={() => setStep('mode')} />
             </>
           )}
