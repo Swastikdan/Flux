@@ -26,17 +26,19 @@ export function BottomSheet({
   const scrim = useRef<ViewRef>(null)
   const sheet = useRef<ViewRef>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useLayoutEffect(() => {
     if (!open || !visible) return
-    const background = scrim.current
-    const panel = sheet.current
-    if (!background || !panel) return
-    background.opacity = 0
-    panel.setTranslation(0, panel.getFrame().height || 600, 0)
+    if (scrim.current) scrim.current.opacity = 0
+    if (sheet.current) sheet.current.opacity = 0
   }, [open, visible])
 
   useEffect(() => {
+    if (openTimer.current) {
+      clearTimeout(openTimer.current)
+      openTimer.current = null
+    }
     if (open) {
       if (closeTimer.current) {
         clearTimeout(closeTimer.current)
@@ -46,18 +48,34 @@ export function BottomSheet({
         setVisible(true)
         return
       }
-      const timer = setTimeout(() => {
+      const start = (attempt: number) => {
         const background = scrim.current
         const panel = sheet.current
         if (!background || !panel) return
+        const height = panel.getFrame().height
+        if (height <= 0 && attempt < 12) {
+          openTimer.current = setTimeout(() => start(attempt + 1), 16)
+          return
+        }
+        // Put the whole sheet below the bottom edge before making it visible.
+        panel.setTranslation(0, height > 0 ? height : 600, 0)
+        panel.opacity = 1
+        background.opacity = 0
         background.animate(0.2, AnimationCurve.EaseOut, () => {
           background.opacity = 1
         }).startAnimation()
         panel.animate(0.3, AnimationCurve.EaseOut, () => {
           panel.setTranslation(0, 0, 0)
         }).startAnimation()
-      }, 0)
-      return () => clearTimeout(timer)
+        openTimer.current = null
+      }
+      openTimer.current = setTimeout(() => start(0), 16)
+      return () => {
+        if (openTimer.current) {
+          clearTimeout(openTimer.current)
+          openTimer.current = null
+        }
+      }
     }
     if (!visible) return
     const background = scrim.current
@@ -68,6 +86,7 @@ export function BottomSheet({
     }).startAnimation()
     panel?.animate(0.22, AnimationCurve.EaseOut, () => {
       panel.setTranslation(0, height, 0)
+      panel.opacity = 0
     }).startAnimation()
     closeTimer.current = setTimeout(() => {
       setVisible(false)

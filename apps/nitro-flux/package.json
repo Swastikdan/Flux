@@ -23,6 +23,8 @@
     "ios": "nitro-ui ios",
     "android": "nitro-ui android",
     "bundle": "nitro-ui bundle --output .build/app.js --platform android --android-assets-dir .build/android-assets",
+    "icons": "bash scripts/generate-app-icons.sh",
+    "build:android": "bash scripts/build-android-release.sh",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

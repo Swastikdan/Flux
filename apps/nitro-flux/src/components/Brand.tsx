@@ -8,7 +8,7 @@ export function FluxMark({ size = 24 }: { size?: number }) {
     <Image
       image={logo}
       resizeMode="contain"
-      layout={{ width: size, height: size * (48 / 47) }}
+      layout={{ width: size, height: size }}
     />
   )
 }

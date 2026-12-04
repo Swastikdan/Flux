@@ -85,5 +85,8 @@ a media server; preferences, progress and collections persist through the
   gesture between them. Page headers use the tightened Archivo Black face,
   skeleton groups pulse natively, and bottom sheets slide up from the bottom
   edge.
+- `bun run build:android` produces the release APK and prints its SHA-256.
+  `bun run icons` regenerates the full, adaptive and monochrome Flux Beta icons
+  from `src/assets/brand`. The installed app is named **Flux Beta**.
 - Downloads and device-to-device sync are still presented as interactive UI
   with local state rather than network services.

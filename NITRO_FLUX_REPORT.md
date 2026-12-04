@@ -52,14 +52,24 @@ a fake online catalog:
 - Tightened the Archivo Black heading face to match mobile's negative tracking;
   skeleton groups now pulse natively and mirror the real result/grid layouts.
 - Bottom sheets now slide up from the bottom edge with a scrim fade and square
-  bottom corners instead of mounting at their final position.
+  bottom corners instead of mounting at their final position. The panel is
+  measured before it becomes visible, so it never flashes at the top or slides
+  past the bottom edge.
+- The Flux Beta icon set is now generated from source SVGs: full mark for the
+  launcher/iOS, transparent circles for the adaptive foreground, and the
+  monochrome variant for Android themed icons. The display name stays
+  **Flux Beta**.
+- Added `bun run build:android`, which typechecks, bundles, builds the arm64
+  release APK and prints its SHA-256. `bun run icons` regenerates every Android
+  density (including adaptive foreground and monochrome) and the iOS icon from
+  the SVGs in `src/assets/brand`.
 - Verified with `bun run typecheck`, `bun run bundle`, Android debug/release
   builds, an iOS simulator build, and on-device screenshots in light and dark
   mode. The online player now matches mobile's minimal chrome (back control
   only); Vidy loaded its episode player in the native WebView, though the
   emulator's sample source reported an HLS error.
 - Release APK: `apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk`
-  (29 MB, arm64-v8a, SHA-256 `f860f48fe24220ca7c78c20fe1636765614550b60fb4f98b202c79f12660cb14`).
+  (29 MB, arm64-v8a, SHA-256 `fabe49759542c0d780286ffc2cb4c9efe245a602beadf1fc636b0e49285cee3d`).
 
 ## Update — 2026-12-03
 

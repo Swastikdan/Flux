@@ -19,4 +19,5 @@
   <color name="m3_sys_color_dark_outline">#DEDEE0</color>
   <color name="m3_sys_color_dark_secondary_container">#18181B</color>
   <color name="m3_sys_color_dark_on_secondary_container">#FCFCFC</color>
+  <color name="flux_beta_icon_bg">#2563EB</color>
 </resources>
