@@ -14,6 +14,9 @@ data class SubtitleTrack(val id: String, val url: String, val label: String, val
 
 data class Chapter(val start: Double, val end: Double)
 
+/** A skippable window from the server's skip markers ("intro" or "recap"). */
+data class Segment(val kind: String, val start: Double, val end: Double)
+
 data class PlayInfo(
     val fileId: Int,
     val itemId: Int?,
@@ -26,6 +29,7 @@ data class PlayInfo(
     val chapters: List<Chapter>,
     val nextFileId: Int?,
     val previousFileId: Int?,
+    val segments: List<Segment> = emptyList(),
 )
 
 object Playback {
@@ -60,8 +64,20 @@ object Playback {
             },
             nextFileId = json.obj("next")?.int("fileId") ?: json.int("nextFileId"),
             previousFileId = if (index > 0) episodes[index - 1] else null,
+            segments = segments(session, id),
         )
     }
+
+    /** Skip markers are optional (disabled on the server, or none found): failures mean none. */
+    private suspend fun segments(session: ServerSession, fileId: Int): List<Segment> = runCatching {
+        val json = ServerApi.get(session, "/api/skip-segments/$fileId")
+        listOf("recap", "intro").mapNotNull { kind ->
+            val window = json.obj(kind) ?: return@mapNotNull null
+            val start = window.double("start") ?: return@mapNotNull null
+            val end = window.double("end")?.takeIf { it > start + 1 } ?: return@mapNotNull null
+            Segment(kind, start, end)
+        }
+    }.getOrDefault(emptyList())
 
     /** Returns true when the server owner stopped this session. */
     suspend fun report(session: ServerSession, itemId: Int, position: Double, duration: Double?, paused: Boolean, played: Boolean): Boolean {

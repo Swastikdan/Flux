@@ -29,7 +29,8 @@ android {
         applicationId = "app.flux.tv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
+        // Release builds set both; the in-app updater compares versionCode.
+        versionCode = System.getenv("FLUX_TV_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("FLUX_TV_VERSION") ?: "0.1.0"
         buildConfigField("String", "TMDB_TOKEN", "\"${tmdbToken.replace("\"", "")}\"")
     }

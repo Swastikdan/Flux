@@ -13,6 +13,10 @@ test("mobile-only changes release only Android", () => {
   ])
     expect(selected([file])).toEqual(["mobile"]);
 });
+test("TV app changes release only the TV app", () => {
+  for (const file of ["apps/tv/app/src/main/java/app/flux/tv/Flux.kt", "apps/tv/app/build.gradle.kts"])
+    expect(selected([file])).toEqual(["tv"]);
+});
 test("backend and web UI changes release the server", () => {
   for (const file of [
     "apps/server/src/auth.rs",
@@ -52,8 +56,8 @@ test("manual targets, shared inputs and documentation", () => {
   expect(selected([], "macos")).toEqual(["macos"]);
   expect(selected(["README.md", "docs/API.md"])).toEqual([]);
   for (const file of ["bun.lock", "turbo.json", ".github/workflows/release.yml"])
-    expect(selected([file])).toEqual(["macos", "server", "mobile"]);
-  expect(selected([], "all")).toEqual(["macos", "server", "mobile"]);
+    expect(selected([file])).toEqual(["macos", "server", "mobile", "tv"]);
+  expect(selected([], "all")).toEqual(["macos", "server", "mobile", "tv"]);
   expect(() => selected([], "desktop")).toThrow();
   expect(() => selected([], "web")).toThrow();
 });

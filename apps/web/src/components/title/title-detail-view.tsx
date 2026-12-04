@@ -12,6 +12,8 @@ import { CollectionPicker } from "@/components/collection-picker";
 import { SubtitleSearchModal } from "@/components/subtitle-search-modal";
 import { Row } from "@/components/row";
 import { useItemFlags } from "@/lib/use-item-flags";
+import { getPlaybackPreferences } from "@/lib/playback-preferences";
+import { vidyEmbedUrl } from "@/lib/vidy";
 import { TitleActions } from "./title-actions";
 import { TitleCastDetails } from "./title-cast-details";
 import { TitleEpisodes } from "./title-episodes";
@@ -37,6 +39,7 @@ export function TitleDetailView({
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [subtitleOpen, setSubtitleOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [onlineOpen, setOnlineOpen] = useState(false);
   const similar = useQuery(queries.similar(item.id));
 
   const seasonList = seasons && seasons.length > 0
@@ -90,6 +93,15 @@ export function TitleDetailView({
     }
   };
 
+  const onlineSrc = getPlaybackPreferences().online && item.tmdbId && item.kind !== "episode"
+    ? vidyEmbedUrl({
+        kind: item.kind === "series" ? "tv" : "movie",
+        tmdbId: item.tmdbId,
+        season: activeEpisode?.seasonNumber,
+        episode: activeEpisode?.episodeNumber,
+      })
+    : null;
+
   return (
     <div className="space-y-8">
       <TitleHero
@@ -110,6 +122,7 @@ export function TitleDetailView({
             clearWatchMutation={clearWatchMutation}
             onRefresh={onRefresh}
             setTrailerOpen={setTrailerOpen}
+            onWatchOnline={onlineSrc ? () => setOnlineOpen(true) : null}
             setFixMatchOpen={setFixMatchOpen}
             setCollectionOpen={setCollectionOpen}
             setSubtitleOpen={setSubtitleOpen}
@@ -183,6 +196,14 @@ export function TitleDetailView({
         }}
         trailerKey={extraVideo?.key ?? trailer?.key ?? null}
         title={extraVideo?.name ?? item.name}
+      />
+
+      <TrailerModal
+        open={onlineOpen}
+        onOpenChange={setOnlineOpen}
+        trailerKey={null}
+        src={onlineSrc}
+        title={item.name}
       />
 
       <CollectionPicker

@@ -21,10 +21,11 @@ import app.flux.tv.model.RowIcon
 import app.flux.tv.model.Season
 import app.flux.tv.model.Sort
 import app.flux.tv.model.metaLine
+import app.flux.tv.model.playLabel
 import java.net.URLEncoder
 import org.json.JSONObject
 
-class ServerCatalog(private val session: ServerSession) : Catalog {
+class ServerCatalog(val session: ServerSession) : Catalog {
     /** Episodes of the last few opened series, keyed by detail card key. */
     private val episodeCache = object : LinkedHashMap<String, List<Card>>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Card>>?) = size > 4
@@ -90,12 +91,14 @@ class ServerCatalog(private val session: ServerSession) : Catalog {
         val watch = itemJson.obj("watch")
         val play = when (item.kind) {
             Kind.SERIES -> {
-                val fileId = itemRef.playFileId
-                    ?: (episodes.firstOrNull { !it.played } ?: episodes.firstOrNull())?.let { (it.ref as Ref.Server).fileId }
-                fileId?.let { PlayAction(episodeLabel(itemRef.playSubtitle) ?: "Play", PlayTarget.Server(it)) }
+                val next = itemRef.playFileId?.let { id -> episodes.firstOrNull { (it.ref as Ref.Server).fileId == id } }
+                    ?: episodes.firstOrNull { !it.played } ?: episodes.firstOrNull()
+                val fileId = itemRef.playFileId ?: next?.let { (it.ref as Ref.Server).fileId }
+                val (season, episode) = episodeNumbers(next?.subtitle ?: itemRef.playSubtitle)
+                fileId?.let { PlayAction(playLabel((next?.progress ?: 0f) > 0f, season, episode), PlayTarget.Server(session.serverId, it)) }
             }
             else -> (body.obj("file")?.int("fileId") ?: itemRef.fileId)?.let {
-                PlayAction(if ((item.progress ?: 0f) > 0f) "Resume" else "Play", PlayTarget.Server(it))
+                PlayAction(playLabel((item.progress ?: 0f) > 0f), PlayTarget.Server(session.serverId, it))
             }
         }
         val focusCard = if (card.kind == Kind.EPISODE) episodes.firstOrNull { it.key == card.key }
@@ -118,7 +121,7 @@ class ServerCatalog(private val session: ServerSession) : Catalog {
         episodeCache[detail.card.key].orEmpty().filter { it.season == season }
 
     override fun playTarget(card: Card): PlayTarget? =
-        (card.ref as? Ref.Server)?.fileId?.takeIf { card.kind == Kind.EPISODE }?.let(PlayTarget::Server)
+        (card.ref as? Ref.Server)?.fileId?.takeIf { card.kind == Kind.EPISODE }?.let { PlayTarget.Server(session.serverId, it) }
 
     override suspend fun setWatched(detail: Detail, watched: Boolean) {
         val id = (detail.card.ref as Ref.Server).id
@@ -146,7 +149,7 @@ class ServerCatalog(private val session: ServerSession) : Catalog {
         val duration = watch?.double("duration") ?: 0.0
         val played = watch?.bool("played") ?: false
         return Card(
-            key = "s:$id",
+            key = "s:${session.serverId}:$id",
             kind = kind,
             title = if (kind == Kind.EPISODE) json.str("parentTitle") ?: name else name,
             subtitle = if (kind == Kind.EPISODE) {
@@ -168,7 +171,9 @@ class ServerCatalog(private val session: ServerSession) : Catalog {
             played = played,
             season = season,
             ref = Ref.Server(
+                server = session.serverId,
                 id = id,
+                tmdbId = json.int("tmdbId"),
                 publicId = json.str("publicId"),
                 fileId = json.int("fileId"),
                 parentPublicId = json.str("parentPublicId") ?: json.int("parentId")?.toString(),
@@ -187,9 +192,9 @@ class ServerCatalog(private val session: ServerSession) : Catalog {
         return session.address + base + "?" + (query + "w=$width").joinToString("&")
     }
 
-    private fun episodeLabel(value: String?): String? {
-        val match = Regex("""S(\d+)E(\d+)""", RegexOption.IGNORE_CASE).find(value ?: return null) ?: return value
-        return "S${match.groupValues[1].toInt()}E${match.groupValues[2].toInt()}"
+    private fun episodeNumbers(value: String?): Pair<Int?, Int?> {
+        val match = Regex("""S(\d+)\s*E(\d+)""", RegexOption.IGNORE_CASE).find(value ?: return null to null) ?: return null to null
+        return match.groupValues[1].toInt() to match.groupValues[2].toInt()
     }
 
     companion object {

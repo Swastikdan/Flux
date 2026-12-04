@@ -21,7 +21,8 @@ class UntrustedServer(val fingerprint: String) : Exception("Untrusted server cer
 private val JSON = "application/json".toMediaType()
 
 object ServerApi {
-    var onUnauthorized: () -> Unit = {}
+    /** Called with the serverId whose token was rejected. */
+    var onUnauthorized: (String) -> Unit = {}
 
     fun normalize(raw: String): String {
         val value = raw.trim().trimEnd('/')
@@ -71,7 +72,7 @@ object ServerApi {
         }
 
     suspend fun get(session: ServerSession, path: String): JSONObject = withContext(Dispatchers.IO) {
-        call(Request.Builder().url(session.address + path).build())
+        call(Request.Builder().url(session.address + path).build(), session.serverId)
     }
 
     suspend fun send(session: ServerSession, method: String, path: String, body: JSONObject?): JSONObject =
@@ -79,14 +80,14 @@ object ServerApi {
             val request = Request.Builder().url(session.address + path)
                 .method(method, body?.toString()?.toRequestBody(JSON))
                 .build()
-            call(request)
+            call(request, session.serverId)
         }
 
-    private fun call(request: Request): JSONObject {
+    private fun call(request: Request, serverId: String? = null): JSONObject {
         Http.client.newCall(request.newBuilder().header("Accept", "application/json").build()).execute().use { response ->
             val text = response.body.string()
             if (response.code == 401 && !request.url.encodedPath.startsWith("/api/auth/")) {
-                onUnauthorized()
+                serverId?.let(onUnauthorized)
                 throw ServerError("The server session is no longer valid.", 401)
             }
             if (!response.isSuccessful) {

@@ -63,6 +63,7 @@ import androidx.tv.material3.Text
 import app.flux.tv.Flux
 import app.flux.tv.core.Device
 import app.flux.tv.core.Http
+import app.flux.tv.core.ServerSession
 import app.flux.tv.server.PlayInfo
 import app.flux.tv.server.Playback
 import app.flux.tv.ui.Archivo
@@ -76,8 +77,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun PlayerScreen(fileId: Int, onClose: () -> Unit, onPlay: (Int) -> Unit) {
-    val session = Flux.session ?: return
+fun PlayerScreen(serverId: String, fileId: Int, onClose: () -> Unit, onPlay: (Int) -> Unit) {
+    val session = Flux.server(serverId) ?: return
     var attempt by remember { mutableIntStateOf(0) }
     val result by produceState<Result<PlayInfo>?>(null, fileId, attempt) {
         value = runCatching { Playback.load(session, fileId) }
@@ -87,7 +88,7 @@ fun PlayerScreen(fileId: Int, onClose: () -> Unit, onPlay: (Int) -> Unit) {
     when {
         info == null -> Loading()
         info.isFailure -> ErrorView(info.exceptionOrNull()?.message ?: "Could not start playback.", { attempt++ })
-        else -> VideoPlayer(info.getOrThrow(), onClose, onPlay)
+        else -> VideoPlayer(session, info.getOrThrow(), onClose, onPlay)
     }
 }
 
@@ -95,9 +96,8 @@ private enum class Panel { AUDIO, SUBTITLES }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Unit) {
+private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Unit) {
     val context = LocalContext.current
-    val session = Flux.session ?: return
     val scope = rememberCoroutineScope()
 
     val player = remember(info.fileId) {
@@ -129,6 +129,16 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
             .setHandleAudioBecomingNoisy(true)
             .build()
             .apply {
+                // The last audio and subtitle language picked here carries over to every title.
+                val prefs = Flux.prefs
+                trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
+                    prefs.audioLanguage?.let { setPreferredAudioLanguage(it) }
+                    when (val text = prefs.subtitleLanguage) {
+                        null -> Unit
+                        "" -> setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        else -> setPreferredTextLanguage(text)
+                    }
+                }.build()
                 setMediaItem(
                     MediaItem.Builder().setUri(info.streamUrl).setSubtitleConfigurations(subtitles).build(),
                     (info.resumeSeconds * 1000).toLong(),
@@ -152,7 +162,7 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
     var panel by remember { mutableStateOf<Panel?>(null) }
     var lastInput by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var reportedPlayed by remember { mutableStateOf(false) }
-    val playFocus = remember { FocusRequester() }
+    val seekFocus = remember { FocusRequester() }
     val panelFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
 
@@ -180,7 +190,9 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
                 if (player.duration > 0) duration = player.duration
                 if (state == Player.STATE_ENDED) {
                     report(paused = true)
-                    info.nextFileId?.let(onPlay) ?: onClose()
+                    val next = info.nextFileId?.takeIf { SleepTimer.mode != SleepTimer.Mode.END_OF_EPISODE }
+                    if (SleepTimer.mode == SleepTimer.Mode.END_OF_EPISODE) SleepTimer.set(SleepTimer.Mode.OFF)
+                    next?.let(onPlay) ?: onClose()
                 }
             }
 
@@ -228,12 +240,17 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
                 report(paused = false)
             }
             if (controls && panel == null && player.isPlaying && System.currentTimeMillis() - lastInput > 5_000) controls = false
+            if (SleepTimer.expired() && player.isPlaying) {
+                SleepTimer.set(SleepTimer.Mode.OFF)
+                player.pause()
+                controls = true
+            }
         }
     }
 
     // With controls hidden the root holds focus so D-pad keys still reach the player.
     LaunchedEffect(controls, panel) {
-        if (panel == null) runCatching { (if (controls) playFocus else rootFocus).requestFocus() }
+        if (panel == null) runCatching { (if (controls) seekFocus else rootFocus).requestFocus() }
     }
     LaunchedEffect(panel) { if (panel != null) runCatching { panelFocus.requestFocus() } }
 
@@ -244,6 +261,8 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
             else -> onClose()
         }
     }
+
+    val segment = info.segments.firstOrNull { position / 1000.0 >= it.start && position / 1000.0 < it.end - 1 }
 
     fun seekBy(ms: Long) {
         player.seekTo((player.currentPosition + ms).coerceIn(0, player.duration.coerceAtLeast(0)))
@@ -266,6 +285,11 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
                     Key.MediaNext -> { info.nextFileId?.let(onPlay); true }
                     Key.MediaPrevious -> { info.previousFileId?.let(onPlay); true }
                     else -> if (!controls && panel == null) {
+                        if (segment != null && event.key in SkipKeys) {
+                            player.seekTo((segment.end * 1000).toLong())
+                            position = player.currentPosition
+                            return@onPreviewKeyEvent true
+                        }
                         when (event.key) {
                             Key.DirectionLeft -> seekBy(-10_000)
                             Key.DirectionRight -> seekBy(10_000)
@@ -314,6 +338,18 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
 
         if (buffering && error == null) Loading()
 
+        if (segment != null && !controls && panel == null) {
+            Text(
+                "Press OK to skip ${segment.kind}",
+                style = TextStyle(color = Color.Black, fontFamily = Archivo, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 40.dp, bottom = 40.dp)
+                    .background(Color.White, RoundedCornerShape(50))
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+        }
+
         if (error != null || stopped) {
             Box(Modifier.fillMaxSize().background(Color(0xCC000000))) {
                 ErrorView(
@@ -332,7 +368,7 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
                 playing = playing,
                 position = position,
                 duration = duration,
-                playFocus = playFocus,
+                seekFocus = seekFocus,
                 onToggle = { if (player.isPlaying) player.pause() else player.play() },
                 onSeek = ::seekBy,
                 onPrevious = info.previousFileId?.let { { onPlay(it) } },
@@ -340,6 +376,9 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
                 onAudio = { panel = Panel.AUDIO },
                 onSubtitles = { panel = Panel.SUBTITLES },
                 onZoom = { zoom = !zoom },
+                sleep = SleepTimer.label(),
+                onSleep = { SleepTimer.next(); lastInput = System.currentTimeMillis() },
+                skip = segment?.let { window -> "Skip ${window.kind}" to { player.seekTo((window.end * 1000).toLong()) } },
                 onBack = onClose,
             )
         }
@@ -360,9 +399,38 @@ private fun VideoPlayer(info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Un
                             .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
                     }
                     player.trackSelectionParameters = builder.build()
+                    val language = option.group?.getTrackFormat(option.index)?.language
+                    if (current == Panel.AUDIO) language?.let { Flux.prefs.audioLanguage = it }
+                    else Flux.prefs.subtitleLanguage = if (option.group == null) "" else language ?: Flux.prefs.subtitleLanguage
                     panel = null
                 },
             )
         }
+    }
+}
+
+private val SkipKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
+/** Survives moving to the next episode, so "60 min" keeps counting across a binge. */
+internal object SleepTimer {
+    enum class Mode(val minutes: Int) { OFF(0), M15(15), M30(30), M60(60), M90(90), END_OF_EPISODE(0) }
+
+    var mode by mutableStateOf(Mode.OFF)
+        private set
+    private var until = 0L
+
+    fun set(value: Mode) {
+        mode = value
+        until = if (value.minutes > 0) System.currentTimeMillis() + value.minutes * 60_000L else 0L
+    }
+
+    fun next() = set(Mode.entries[(mode.ordinal + 1) % Mode.entries.size])
+
+    fun expired() = until > 0 && System.currentTimeMillis() >= until
+
+    fun label(): String = when (mode) {
+        Mode.OFF -> "Sleep off"
+        Mode.END_OF_EPISODE -> "Sleep: end of episode"
+        else -> "Sleep: ${((until - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min"
     }
 }

@@ -70,7 +70,7 @@ sealed interface Route {
     data object Connect : Route { override val key = "connect" }
     data object Main : Route { override val key = "main" }
     data class Detail(val card: Card) : Route { override val key = "detail:${card.key}" }
-    data class Player(val fileId: Int) : Route { override val key = "player:$fileId" }
+    data class Player(val server: String, val fileId: Int) : Route { override val key = "player:$server:$fileId" }
     data class Web(val target: PlayTarget.Online) : Route {
         override val key = "web:${target.tmdbId}:${target.season}:${target.episode}"
     }
@@ -83,7 +83,7 @@ class Nav(private val stack: MutableList<Route>) {
     fun open(card: Card) = push(Route.Detail(card))
     fun play(target: PlayTarget) = push(
         when (target) {
-            is PlayTarget.Server -> Route.Player(target.fileId)
+            is PlayTarget.Server -> Route.Player(target.server, target.fileId)
             is PlayTarget.Online -> Route.Web(target)
         },
     )
@@ -95,7 +95,7 @@ class Nav(private val stack: MutableList<Route>) {
 
 private fun startRoute(): Route = when {
     Flux.mode == null -> Route.Onboarding
-    Flux.mode == AppMode.SERVER && Flux.session == null -> Route.Connect
+    Flux.needsServer -> Route.Connect
     else -> Route.Main
 }
 
@@ -106,7 +106,7 @@ fun App() {
     val holder = rememberSaveableStateHolder()
 
     // Signing out (or a revoked token) sends the user back to the right start screen.
-    LaunchedEffect(Flux.mode, Flux.session) {
+    LaunchedEffect(Flux.mode, Flux.servers) {
         val start = startRoute()
         if (start != Route.Main && stack.firstOrNull() != start) nav.reset(start)
     }
@@ -126,16 +126,20 @@ fun App() {
     holder.SaveableStateProvider(route.key) {
         when (route) {
             Route.Onboarding -> OnboardingScreen(
-                onServer = { Flux.useServer(null); nav.reset(Route.Connect) },
-                onOnline = { Flux.useOnline(); nav.reset(Route.Main) },
+                onServer = { Flux.chooseMode(AppMode.SERVER); nav.reset(Route.Connect) },
+                onOnline = { Flux.chooseMode(AppMode.ONLINE); nav.reset(Route.Main) },
             )
             Route.Connect -> ConnectScreen(
                 onConnected = { nav.reset(Route.Main) },
-                onBack = { Flux.resetMode(); nav.reset(Route.Onboarding) },
+                // Adding another server from Settings returns there; a first pairing goes back to the source choice.
+                onBack = {
+                    if (Flux.servers.isNotEmpty()) nav.reset(Route.Main)
+                    else { Flux.chooseMode(null); nav.reset(Route.Onboarding) }
+                },
             )
             Route.Main -> MainScreen(nav)
             is Route.Detail -> DetailScreen(route.card, nav)
-            is Route.Player -> PlayerScreen(route.fileId, onClose = nav::closePlayer, onPlay = { nav.pop(); nav.push(Route.Player(it)) })
+            is Route.Player -> PlayerScreen(route.server, route.fileId, onClose = nav::closePlayer, onPlay = { nav.pop(); nav.push(Route.Player(route.server, it)) })
             is Route.Web -> WebPlayerScreen(route.target, onClose = nav::closePlayer)
         }
     }
@@ -157,6 +161,8 @@ fun MainScreen(nav: Nav) {
     var railFocused by remember { mutableStateOf(false) }
     val selected = remember { FocusRequester() }
     if (tab != Tab.HOME) BackHandler { tab = Tab.HOME }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { app.flux.tv.core.Updater.checkInBackground(context, Flux.prefs) }
 
     // The rail widens with labels while it has focus, over a scrim, like Google TV.
     val width by animateDpAsState(if (railFocused) 216.dp else RailWidth, tween(Motion.enter, easing = Motion.EaseOut), label = "rail")
@@ -193,6 +199,7 @@ fun MainScreen(nav: Nav) {
                     label = item.label,
                     selected = item == tab,
                     expanded = railFocused,
+                    badge = item == Tab.SETTINGS && app.flux.tv.core.Updater.ready != null,
                     modifier = if (item == tab) Modifier.focusRequester(selected) else Modifier,
                     onClick = { tab = item },
                 )
@@ -204,7 +211,7 @@ fun MainScreen(nav: Nav) {
 val RailWidth = 72.dp
 
 @Composable
-private fun RailItem(icon: Int, label: String, selected: Boolean, expanded: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun RailItem(icon: Int, label: String, selected: Boolean, expanded: Boolean, badge: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = modifier.padding(start = 14.dp, end = 14.dp).height(44.dp).fillMaxWidth(),
@@ -220,7 +227,11 @@ private fun RailItem(icon: Int, label: String, selected: Boolean, expanded: Bool
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.96f),
     ) {
         Row(Modifier.fillMaxSize().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(icon), label, Modifier.size(24.dp))
+            Box {
+                Icon(painterResource(icon), label, Modifier.size(24.dp))
+                // An update is downloaded and waiting in Settings.
+                if (badge) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(FluxColors.Danger, CircleShape))
+            }
             AnimatedVisibility(expanded, enter = fadeIn(tween(Motion.enter)), exit = fadeOut(tween(Motion.exit))) {
                 Text(
                     label,

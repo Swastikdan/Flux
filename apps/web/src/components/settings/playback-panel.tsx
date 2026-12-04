@@ -75,6 +75,18 @@ export function PlaybackPanel({ admin }: { admin: boolean }) {
         {saveError && <SettingsNote tone="danger">{saveError}</SettingsNote>}
       </SettingsSection>
 
+      <SettingsSection title="Online">
+        <SettingsCard>
+          <SettingsRow label="Online player" description="Adds Watch online to titles, streamed from Vidy.">
+            <SettingsSwitch
+              label="Online player"
+              isSelected={prefs.online}
+              onChange={(selected) => update({ online: selected })}
+            />
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
+
       <SettingsSection title="Diagnostics">
         <SettingsCard>
           <SettingsRow

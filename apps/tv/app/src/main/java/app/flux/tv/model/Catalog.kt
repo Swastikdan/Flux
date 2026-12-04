@@ -5,7 +5,10 @@ enum class Kind { MOVIE, SERIES, EPISODE }
 /** Where a card came from; screens never look inside, the owning catalog does. */
 sealed interface Ref {
     data class Server(
+        /** serverId of the paired server that owns this card. */
+        val server: String,
         val id: Int,
+        val tmdbId: Int?,
         val publicId: String?,
         val fileId: Int?,
         val parentPublicId: String?,
@@ -38,7 +41,18 @@ data class Card(
     /** Season number for episode cards. */
     val season: Int?,
     val ref: Ref,
+    /** Badge for mixed sources: "Online", or a server name when several are paired. */
+    val source: String? = null,
+    /** The same title on other sources, server copies first. */
+    val alternates: List<Card> = emptyList(),
 )
+
+/** Cross-source identity: same TMDB title on any server or online. */
+val Card.identity: String
+    get() = when (val ref = ref) {
+        is Ref.Server -> ref.tmdbId?.takeIf { kind != Kind.EPISODE }?.let { "${kind}:$it" } ?: key
+        is Ref.Online -> if (kind == Kind.EPISODE) key else "${kind}:${ref.tmdbId}"
+    }
 
 data class Row(val title: String, val items: List<Card>, val wide: Boolean, val icon: RowIcon)
 
@@ -49,7 +63,7 @@ data class Home(val featured: Card?, val rows: List<Row>)
 data class Season(val number: Int, val name: String)
 
 sealed interface PlayTarget {
-    data class Server(val fileId: Int) : PlayTarget
+    data class Server(val server: String, val fileId: Int) : PlayTarget
     data class Online(
         val type: String,
         val tmdbId: Int,
@@ -73,6 +87,8 @@ data class Detail(
     val focusSeason: Int?,
     val watched: Boolean?,
     val watchlist: Boolean?,
+    /** Similar titles shown under the seasons. */
+    val more: List<Card> = emptyList(),
 )
 
 data class Sort(val label: String, val value: String)
@@ -107,3 +123,9 @@ fun Card.metaLine(): List<String> = buildList {
 
 fun formatRuntime(minutes: Int): String =
     if (minutes >= 60) "${minutes / 60}h ${minutes % 60}min" else "${minutes}min"
+
+/** "Play", "Resume", "Play S1 E1", "Resume S2 E3". */
+fun playLabel(resume: Boolean, season: Int? = null, episode: Int? = null): String {
+    val verb = if (resume) "Resume" else "Play"
+    return if (season != null && episode != null) "$verb S$season E$episode" else verb
+}
