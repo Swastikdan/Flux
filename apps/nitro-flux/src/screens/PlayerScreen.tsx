@@ -1,7 +1,8 @@
-import { Image, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { Image, ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import chevronLeft from '../assets/icons/chevron-left.svg'
+import closeIcon from '../assets/icons/close.svg'
 import listVideo from '../assets/icons/list-video.svg'
 import lockIcon from '../assets/icons/lock.svg'
 import moreIcon from '../assets/icons/more.svg'
@@ -11,7 +12,7 @@ import skipBackIcon from '../assets/icons/skip-back.svg'
 import skipForwardIcon from '../assets/icons/skip-forward.svg'
 import speedIcon from '../assets/icons/speed.svg'
 import subtitlesIcon from '../assets/icons/subtitles.svg'
-import { CircleButton } from '../components/Buttons'
+import { Chip, CircleButton } from '../components/Buttons'
 import { Icon } from '../components/Icon'
 import { Pressable } from '../components/Pressable'
 import { Text } from '../components/Text'
@@ -45,6 +46,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   const [speed, setSpeed] = useState(1)
   const [locked, setLocked] = useState(false)
   const [subtitles, setSubtitles] = useState(true)
+  const [drawer, setDrawer] = useState<'episodes' | 'settings' | null>(null)
   const positionRef = useRef(position)
   positionRef.current = position
 
@@ -125,6 +127,19 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     navigation.goBack()
   }
   const skip = (delta: number) => setPosition((value) => Math.min(duration, Math.max(0, value + delta)))
+  const startEpisode = (nextSeason: number, nextNumber: number) => {
+    setProgress(title.id, {
+      position: positionRef.current,
+      duration,
+      season,
+      episode,
+    })
+    setSeason(nextSeason)
+    setEpisode(nextNumber)
+    setPosition(0)
+    setPlaying(true)
+    setDrawer(null)
+  }
   const advance = () => {
     if (!nextEpisode) return
     setProgress(title.id, {
@@ -213,10 +228,12 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
           </View>
 
           <View layout={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 18, paddingBottom: 6 }}>
-            <PlayerAction icon={speedIcon} label={`${speed}x`} onPress={() => setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length] ?? 1)} />
+            <PlayerAction icon={speedIcon} label={`${speed}x`} onPress={() => setDrawer('settings')} />
             <PlayerAction icon={lockIcon} label="Lock" onPress={() => setLocked(true)} />
-            <PlayerAction icon={listVideo} label="Episodes" onPress={() => navigation.push('Title', { id: title.id })} />
-            <PlayerAction icon={subtitlesIcon} label="Audio & Subtitles" onPress={() => setSubtitles((value) => !value)} active={subtitles} />
+            {title.kind === 'series' ? (
+              <PlayerAction icon={listVideo} label="Episodes" onPress={() => setDrawer('episodes')} />
+            ) : null}
+            <PlayerAction icon={subtitlesIcon} label="Audio & Subtitles" onPress={() => setDrawer('settings')} active={subtitles} />
             <PlayerAction
               icon={skipForwardIcon}
               label="Next Episode"
@@ -230,6 +247,104 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
           <CircleButton icon={lockIcon} onPress={() => setLocked(false)} size={44} iconSize={20} background="rgba(0,0,0,0.5)" color="#FFFFFF" />
         </View>
       )}
+
+      {drawer ? (
+        <View layout={fill}>
+          <Pressable onPress={() => setDrawer(null)} layout={fill} pressScale={1} style={{ background: 'rgba(0,0,0,0.5)' }} />
+          <View
+            layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingHorizontal: 12, paddingBottom: Math.max(insets.bottom, 12) }}
+            style={{ background: '#18181B', cornerRadius: 24 }}
+          >
+            <View layout={{ width: 40, height: 4, alignSelf: 'center', marginBottom: 10 }} style={{ background: '#3A3A3D', cornerRadius: 2 }} />
+            <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 12 }}>
+              <Text weight="bold" fontSize={22} color="#FCFCFC" layout={{ flex: 1 }}>
+                {drawer === 'episodes' ? 'Episodes' : 'Playback'}
+              </Text>
+              <CircleButton icon={closeIcon} onPress={() => setDrawer(null)} size={44} iconSize={20} background="#232325" color="#FCFCFC" />
+            </View>
+
+            {drawer === 'episodes' ? (
+              <View layout={{ gap: 12 }}>
+                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8 }}>
+                  {(title.seasons?.length ? title.seasons : [{ number: 1, episodes: 0, year: title.year }]).map((seasonInfo) => (
+                    <Chip
+                      key={seasonInfo.number}
+                      label={`Season ${seasonInfo.number}`}
+                      selected={season === seasonInfo.number}
+                      onPress={() => setSeason(seasonInfo.number)}
+                    />
+                  ))}
+                </View>
+                <View layout={{ height: 360 }}>
+                  <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+                    <ScrollViewContent layout={{ gap: 10, paddingBottom: 8 }}>
+                      {episodesFor(title, season).map((entry) => {
+                        const active = entry.season === season && entry.episode === episode
+                        return (
+                          <Pressable
+                            key={entry.id}
+                            onPress={() => startEpisode(entry.season, entry.episode)}
+                            layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8, borderWidth: 1 }}
+                            style={{
+                              background: active ? 'rgba(252,252,252,0.10)' : 'transparent',
+                              borderColor: active ? 'rgba(252,252,252,0.25)' : 'transparent',
+                              cornerRadius: 12,
+                            }}
+                          >
+                            <View layout={{ width: 112, height: 63, overflow: 'hidden' }} style={{ background: '#232325', cornerRadius: 8 }}>
+                              <Image
+                                image={imageLoader(posterUrl(stillFor(title.id, entry.season, entry.episode) ?? entry.stillPath, 'w300'))}
+                                resizeMode="cover"
+                                layout={fill}
+                              />
+                            </View>
+                            <View layout={{ flex: 1, gap: 2 }}>
+                              <Text weight="bold" fontSize={13} numberOfLines={1} color="#FCFCFC">{entry.name}</Text>
+                              <Text weight="regular" fontSize={11} color="#9F9FA9">{`S${entry.season} E${entry.episode} · ${entry.runtime} min`}</Text>
+                            </View>
+                            {active ? <Icon source={playIcon} size={16} color="#FCFCFC" /> : null}
+                          </Pressable>
+                        )
+                      })}
+                      {!episodesFor(title, season).length ? (
+                        <Text weight="regular" fontSize={13} color="#9F9FA9" layout={{ padding: 12 }}>
+                          Episodes are still loading.
+                        </Text>
+                      ) : null}
+                    </ScrollViewContent>
+                  </ScrollView>
+                </View>
+              </View>
+            ) : (
+              <View layout={{ gap: 16, paddingHorizontal: 8, paddingBottom: 8 }}>
+                <View layout={{ gap: 8 }}>
+                  <Text weight="medium" fontSize={13} color="#9F9FA9">Speed</Text>
+                  <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {speeds.map((value) => (
+                      <Chip key={value} label={`${value}x`} selected={speed === value} onPress={() => setSpeed(value)} />
+                    ))}
+                  </View>
+                </View>
+                <View layout={{ gap: 8 }}>
+                  <Text weight="medium" fontSize={13} color="#9F9FA9">Audio</Text>
+                  <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {['File default', 'English', 'Spanish'].map((value) => (
+                      <Chip key={value} label={value} selected={value === 'File default'} onPress={() => {}} />
+                    ))}
+                  </View>
+                </View>
+                <View layout={{ gap: 8 }}>
+                  <Text weight="medium" fontSize={13} color="#9F9FA9">Subtitles</Text>
+                  <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    <Chip label="Off" selected={!subtitles} onPress={() => setSubtitles(false)} />
+                    <Chip label="English" selected={subtitles} onPress={() => setSubtitles(true)} />
+                  </View>
+                </View>
+              </View>
+            )}
+          </View>
+        </View>
+      ) : null}
     </View>
   )
 }

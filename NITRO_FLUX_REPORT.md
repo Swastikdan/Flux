@@ -30,7 +30,7 @@ a fake online catalog:
 - Verified with `bun run typecheck`, `bun run bundle`, Android debug and release
   builds, and on-device screenshots in light and dark mode.
 - Release APK: `apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk`
-  (28 MB, arm64-v8a, SHA-256 `e3cc105afcb89df4f435b1e58c79b585aa2dab0d163b18a360dd851ded31aa3e`).
+  (28 MB, arm64-v8a, SHA-256 `977c2d11cdc6d822c1d9cba5fcdfa2ac6a2c7627f699502318838261f2ea359b`).
 
 ## Update — 2026-12-03
 
