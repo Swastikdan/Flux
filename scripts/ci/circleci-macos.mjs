@@ -61,7 +61,9 @@ async function waitForWorkflow() {
   const start = Date.now();
   const deadline = start + 80 * 60_000;
   while (Date.now() < deadline) {
-    const allowNotFound = Date.now() - start < 120_000;
+    // CircleCI can take several minutes to materialize a pipeline and its
+    // workflow. Only treat 404 as a hard failure after ten minutes.
+    const allowNotFound = Date.now() - start < 10 * 60_000;
     const result = await circle(`/pipeline/${id}/workflow`, undefined, allowNotFound);
     const workflow = result?.items.find(({ name }) => name === "macos-fallback");
     if (workflow?.status === "success") return workflow.id;
