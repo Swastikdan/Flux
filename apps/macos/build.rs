@@ -16,7 +16,7 @@ fn main() {
         .flag("-fobjc-arc")
         .flag("-Wno-deprecated-declarations")
         .compile("flux_mpv");
-    for framework in ["AppKit", "OpenGL", "QuartzCore", "Foundation", "CoreGraphics", "ImageIO", "WebKit"] {
+    for framework in ["AppKit", "OpenGL", "QuartzCore", "Foundation", "CoreGraphics", "ImageIO", "WebKit", "IOKit"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
     println!("cargo:rustc-link-lib=c++");

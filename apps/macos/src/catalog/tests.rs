@@ -5,6 +5,58 @@ use std::collections::BTreeSet;
 use super::{shows, Catalog, LibraryKind, Mark, TitleKey};
 
 #[test]
+fn saved_episode_drops_out_of_continue_watching_at_credits() {
+    let dir = tempfile::tempdir().unwrap();
+    let media_dir = dir.path().join("TV");
+    std::fs::create_dir(&media_dir).unwrap();
+    let episode = media_dir.join("Test.Show.S01E01.mkv");
+    std::fs::write(&episode, b"episode").unwrap();
+    let catalog = Catalog::open_in(dir.path().join("data")).unwrap();
+    catalog.add_library(LibraryKind::Shows, &media_dir).unwrap();
+    catalog.scan(None, false);
+    while catalog.status.lock().running {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    catalog.record_progress(&episode, 1044.0, 1200.0);
+    assert!(catalog.items()[0].progress.unwrap().resumable());
+    let credits = super::SegmentWindow { start: 1030.0, end: 1200.0, confidence: None, submission_count: None };
+    let segments = super::SkipSegments { outro: Some(credits), ..Default::default() };
+    catalog.store_segments(&episode, "tt1234567", &segments, "introdb").unwrap();
+
+    let progress = catalog.snapshot().unwrap().items[0].progress.unwrap();
+    assert_eq!(progress.position, 1044.0, "preserve the watch position");
+    assert!(!progress.resumable(), "156 seconds left, but credits have started");
+    assert!(!catalog.progress(&episode).unwrap().resumable());
+
+    let manual = super::SegmentWindow { start: 1080.0, ..credits };
+    catalog.save_manual_segment(&episode, super::SegmentKind::Outro, Some(manual)).unwrap();
+    assert!(catalog.items()[0].progress.unwrap().resumable(), "manual credits override community credits");
+    catalog.record_progress(&episode, manual.start, 1200.0);
+    assert!(!catalog.items()[0].progress.unwrap().resumable(), "the exact credits start counts");
+}
+
+#[test]
+fn marker_refresh_includes_fresh_negative_lookups() {
+    let dir = tempfile::tempdir().unwrap();
+    let catalog = Catalog::open_in(dir.path().join("data")).unwrap();
+    let movie = dir.path().join("Arrival (2016).mkv");
+    std::fs::write(&movie, b"movie").unwrap();
+    catalog.add_library(LibraryKind::Movies, dir.path()).unwrap();
+    catalog.scan(None, false);
+    while catalog.status.lock().running {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    catalog.db.lock().execute(
+        "INSERT INTO title_metadata(title_key, tmdb_id, kind, name, genres, cast_json, imdb_id, fetched_at)
+         VALUES (?1, 329865, 'movie', 'Arrival', '[]', '[]', 'tt2543164', 1)",
+        [TitleKey::Movie(movie.clone()).encode()],
+    ).unwrap();
+    catalog.record_skip_lookup(&movie, "none", Some("tt2543164"), 3600);
+    assert_eq!(catalog.marker_lookup_paths(), vec![(movie, "tt2543164".into(), None, None, true)]);
+}
+
+#[test]
 fn reset_rolls_back_database_on_failure_and_reports_cache_cleanup_errors() {
     let dir = tempfile::tempdir().unwrap();
     let catalog = Catalog::open_in(dir.path().to_path_buf()).unwrap();

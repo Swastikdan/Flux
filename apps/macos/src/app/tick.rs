@@ -19,7 +19,7 @@ impl PlayerView {
     pub fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let previous_revision = self.state.revision;
         let mut overlay_changed = false;
-        // The Picture in Picture window was closed or double-clicked.
+        // The Picture in Picture window was closed or returned to the player.
         if self.video.is_none() && self.libmpv.is_some() && !self.player.pip_active() {
             self.restore_video(window, cx);
         }
@@ -35,10 +35,8 @@ impl PlayerView {
             overlay_changed |= previous_skip != self.skip_action();
             if self.state.loaded {
                 let paused_now = self.state.paused || self.state.ended;
-                let position = if self.state.ended { self.state.duration } else { self.state.position };
                 if just_ended || (paused_now && !self.was_paused)
-                    || (self.last_saved_position != Some(position)
-                        && self.last_saved.elapsed() > Duration::from_secs(5))
+                    || self.last_saved.elapsed() > Duration::from_secs(5)
                 {
                     self.save_progress();
                 }

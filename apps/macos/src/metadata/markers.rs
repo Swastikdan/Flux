@@ -26,23 +26,20 @@ pub fn refresh_marker_file(
 ) -> Result<SkipSegments> {
     let result = fetch_markers(tmdb, imdb, season, episode, is_movie);
     match &result {
-        Ok(segments) => catalog.store_segments(path, imdb, segments, "introdb"),
+        Ok(segments) => catalog.store_segments(path, imdb, segments, "introdb")?,
         Err(_) => catalog.record_skip_lookup(path, "error", Some(imdb), 3600),
     }
     result
 }
 
-/// Looks up markers for every file missing them. Returns (checked, found,
-/// failed); stops early when skip markers are turned off.
-pub fn refresh_missing_markers(catalog: &Catalog) -> (usize, usize, usize) {
+/// Explicit refresh bypasses the per-file lookup cache.
+/// Returns (checked, found, failed).
+pub fn refresh_markers(catalog: &Catalog) -> (usize, usize, usize) {
     let tmdb = Tmdb::new(catalog);
     let mut checked = 0;
     let mut found = 0;
     let mut failed = 0;
-    for (path, imdb, season, episode, movie) in catalog.paths_missing_markers() {
-        if catalog.setting("skip_markers").as_deref() == Some("off") {
-            break;
-        }
+    for (path, imdb, season, episode, movie) in catalog.marker_lookup_paths() {
         checked += 1;
         match refresh_marker_file(catalog, &tmdb, &path, &imdb, season, episode, movie) {
             Ok(markers) if markers != SkipSegments::default() => found += 1,
@@ -50,6 +47,9 @@ pub fn refresh_missing_markers(catalog: &Catalog) -> (usize, usize, usize) {
             Err(_) => failed += 1,
         }
         std::thread::sleep(Duration::from_millis(MIN_GAP_MS));
+    }
+    if checked > failed {
+        catalog.bump_metadata_epoch();
     }
     (checked, found, failed)
 }

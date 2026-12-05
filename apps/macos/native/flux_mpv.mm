@@ -1,11 +1,13 @@
 /// AppKit playback surface and C ABI for the Rust player. The OpenGL view
 /// sits underneath GPUI's Metal view so controls paint over the video.
 #import <AppKit/AppKit.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 #import <OpenGL/OpenGL.h>
 #import <OpenGL/gl3.h>
 #import <QuartzCore/QuartzCore.h>
 #include <dlfcn.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -49,6 +51,13 @@ struct FrameSignal {
   NSPanel *pip = nil;
 };
 
+static bool mpvFlag(mpv_handle *mpv, const char *name) {
+  char *value = gApi.mpv_get_property_string(mpv, name);
+  bool flag = value && strcmp(value, "yes") == 0;
+  if (value) gApi.mpv_free(value);
+  return flag;
+}
+
 struct FluxPlayer {
   mpv_handle *mpv = nullptr;
   mpv_render_context *render = nullptr;
@@ -58,6 +67,11 @@ struct FluxPlayer {
   std::atomic<bool> running{false};
   std::atomic<bool> stopping{false};
   std::shared_ptr<FrameSignal> frameSignal = std::make_shared<FrameSignal>();
+
+  // Owned by the event thread until it has been joined.
+  bool fileLoaded = false;
+  IOPMAssertionID displayAssertion = kIOPMNullAssertionID;
+  IOPMAssertionID wakeAssertion = kIOPMNullAssertionID;
 
   NSView *view = nil;
   std::mutex renderMutex;
@@ -91,6 +105,7 @@ struct FluxPlayer {
   /// Takes the video view out of the Picture in Picture panel. `closing` is
   /// set when the panel is already closing itself.
   void exitPip(bool closing = false);
+  void updateDisplayPower();
   void handleEvent(mpv_event *event);
   void createRenderContext(CGLContextObj context);
   void destroyRenderContext();
@@ -208,6 +223,12 @@ struct FluxPlayer {
 /// The panel's content: drag anywhere to move, double-click to return the
 /// video to the player window.
 @interface FluxPipContent : NSView
+@property(nonatomic, strong) NSButton *closeButton;
+@property(nonatomic, strong) NSButton *returnButton;
+@property(nonatomic, strong) NSButton *playPauseButton;
+@property(nonatomic, strong) NSButton *backButton;
+@property(nonatomic, strong) NSButton *forwardButton;
+@property(nonatomic, strong) NSView *timeline;
 @end
 
 @implementation FluxPipContent
@@ -216,10 +237,57 @@ struct FluxPlayer {
 }
 - (void)mouseDown:(NSEvent *)event {
   if (event.clickCount == 2) {
-    [self.window performClose:nil];
+    [self.window close];
   } else {
     [self.window performWindowDragWithEvent:event];
   }
+}
+- (void)layout {
+  [super layout];
+  CGFloat width = NSWidth(self.bounds), height = NSHeight(self.bounds);
+  CGFloat unit = std::min({width / 200.0, height / 116.0, 1.0});
+  CGFloat inset = 8 * unit;
+  CGFloat corner = 30 * unit;
+  CGFloat transport = std::clamp(std::min(width / 6.5, height / 3.8), 28.0, 60.0) * unit;
+  CGFloat skip = std::round(transport * 0.78);
+  CGFloat gap = 14 * unit;
+  CGFloat centerX = width / 2, centerY = height / 2;
+  self.closeButton.frame = NSMakeRect(inset, inset, corner, corner);
+  self.returnButton.frame = NSMakeRect(width - corner - inset, inset, corner, corner);
+  self.playPauseButton.frame = NSMakeRect(centerX - transport / 2, centerY - transport / 2, transport, transport);
+  self.backButton.frame = NSMakeRect(centerX - transport / 2 - gap - skip, centerY - skip / 2, skip, skip);
+  self.forwardButton.frame = NSMakeRect(centerX + transport / 2 + gap, centerY - skip / 2, skip, skip);
+  CGFloat timelineHeight = 30 * unit;
+  self.timeline.frame = NSMakeRect(inset, height - inset - timelineHeight, width - 2 * inset, timelineHeight);
+}
+@end
+
+@interface FluxPipButton : NSButton
+@end
+
+@implementation FluxPipButton
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+  return YES;
+}
+- (void)highlight:(BOOL)flag {
+  [super highlight:flag];
+  self.layer.backgroundColor = [NSColor colorWithWhite:(flag ? 0.30 : 0.12) alpha:0.92].CGColor;
+}
+@end
+
+@interface FluxPipSlider : NSSlider
+@property(nonatomic, readonly) BOOL scrubbing;
+@end
+
+@implementation FluxPipSlider
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+  return YES;
+}
+- (void)mouseDown:(NSEvent *)event {
+  _scrubbing = YES;
+  [super mouseDown:event];
+  _scrubbing = NO;
+  [self sendAction:self.action to:self.target];
 }
 @end
 
@@ -227,7 +295,51 @@ struct FluxPlayer {
 /// that shows the playing core's video view. Closing it hands the view back.
 @interface FluxPipPanel : NSPanel <NSWindowDelegate>
 @property(nonatomic, assign) FluxPlayer *owner;
+@property(nonatomic, weak) NSWindow *playerWindow;
+@property(nonatomic, strong) FluxPipSlider *scrubber;
+@property(nonatomic, strong) NSTextField *elapsedLabel;
+@property(nonatomic, strong) NSTextField *remainingLabel;
+@property(nonatomic, strong) NSTimer *timelineTimer;
+- (void)installControls:(FluxPipContent *)content;
+- (void)updatePlaybackButton;
 @end
+
+static double mpvNumber(mpv_handle *mpv, const char *name) {
+  char *value = gApi.mpv_get_property_string(mpv, name);
+  double number = value ? atof(value) : 0;
+  if (value) gApi.mpv_free(value);
+  return std::isfinite(number) ? number : 0;
+}
+
+static NSString *pipTime(double seconds) {
+  NSInteger total = (NSInteger)std::max(0.0, seconds);
+  if (total >= 3600) {
+    return [NSString stringWithFormat:@"%ld:%02ld:%02ld", total / 3600, total / 60 % 60, total % 60];
+  }
+  return [NSString stringWithFormat:@"%ld:%02ld", total / 60, total % 60];
+}
+
+static void pipButtonImage(NSButton *button, NSString *name, NSString *label, CGFloat size) {
+  NSImageSymbolConfiguration *config = [NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightSemibold];
+  button.image = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:label] imageWithSymbolConfiguration:config];
+  button.toolTip = label;
+  button.accessibilityLabel = label;
+}
+
+static NSButton *pipButton(id target, SEL action, NSString *symbol, NSString *label, CGFloat size, CGFloat radius) {
+  NSButton *button = [FluxPipButton buttonWithTitle:@"" target:target action:action];
+  button.bordered = NO;
+  button.imagePosition = NSImageOnly;
+  button.imageScaling = NSImageScaleProportionallyDown;
+  button.contentTintColor = NSColor.whiteColor;
+  button.wantsLayer = YES;
+  button.layer.cornerRadius = radius;
+  button.layer.borderWidth = 1;
+  button.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.17].CGColor;
+  [button highlight:NO];
+  pipButtonImage(button, symbol, label, size);
+  return button;
+}
 
 @implementation FluxPipPanel
 - (BOOL)canBecomeKeyWindow {
@@ -239,13 +351,129 @@ struct FluxPlayer {
 - (void)windowWillClose:(NSNotification *)notification {
   if (self.owner) self.owner->exitPip(true);
 }
+- (void)installControls:(FluxPipContent *)content {
+  content.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  content.closeButton = pipButton(self, @selector(closePip:), @"xmark", @"Close Picture in Picture", 13, 9);
+  content.returnButton = pipButton(self, @selector(returnToPlayer:), @"pip.exit", @"Return to Player", 15, 9);
+  content.playPauseButton = pipButton(self, @selector(togglePlayback:), @"pause.fill", @"Pause", 24, 16);
+  content.backButton = pipButton(self, @selector(skipBackward:), @"gobackward.10", @"Back 10 seconds", 18, 12);
+  content.forwardButton = pipButton(self, @selector(skipForward:), @"goforward.10", @"Forward 10 seconds", 18, 12);
+  for (NSButton *button in @[content.closeButton, content.returnButton, content.backButton, content.playPauseButton, content.forwardButton]) {
+    [content addSubview:button];
+  }
+
+  self.elapsedLabel = [NSTextField labelWithString:@"0:00"];
+  self.remainingLabel = [NSTextField labelWithString:@"−0:00"];
+  for (NSTextField *label in @[self.elapsedLabel, self.remainingLabel]) {
+    label.font = [NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightMedium];
+    label.textColor = [NSColor colorWithWhite:0.88 alpha:1];
+    [label setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+  }
+  self.scrubber = [[FluxPipSlider alloc] initWithFrame:NSZeroRect];
+  self.scrubber.vertical = NO;
+  self.scrubber.controlSize = NSControlSizeSmall;
+  self.scrubber.minValue = 0;
+  self.scrubber.maxValue = 1;
+  self.scrubber.continuous = YES;
+  self.scrubber.target = self;
+  self.scrubber.action = @selector(scrub:);
+  self.scrubber.accessibilityLabel = @"Playback position";
+  self.scrubber.trackFillColor = NSColor.whiteColor;
+  [self.scrubber setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+  NSStackView *timeline = [NSStackView stackViewWithViews:@[self.elapsedLabel, self.scrubber, self.remainingLabel]];
+  timeline.translatesAutoresizingMaskIntoConstraints = YES;
+  timeline.distribution = NSStackViewDistributionFill;
+  timeline.alignment = NSLayoutAttributeCenterY;
+  timeline.edgeInsets = NSEdgeInsetsMake(0, 10, 0, 10);
+  timeline.spacing = 8;
+  timeline.wantsLayer = YES;
+  timeline.layer.cornerRadius = 10;
+  timeline.layer.backgroundColor = [NSColor colorWithWhite:0.10 alpha:0.92].CGColor;
+  timeline.layer.borderWidth = 1;
+  timeline.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.17].CGColor;
+  content.timeline = timeline;
+  [content addSubview:timeline];
+  [content setNeedsLayout:YES];
+
+  [self updatePlaybackButton];
+  [self updateTimeline];
+  __weak FluxPipPanel *weakPanel = self;
+  self.timelineTimer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *) {
+    [weakPanel updateTimeline];
+  }];
+}
+- (void)updatePlaybackButton {
+  if (!self.owner) return;
+  auto *mpv = self.owner->mpv;
+  bool playing = !mpvFlag(mpv, "pause") && !mpvFlag(mpv, "eof-reached");
+  FluxPipContent *content = (FluxPipContent *)self.contentView;
+  pipButtonImage(content.playPauseButton, playing ? @"pause.fill" : @"play.fill", playing ? @"Pause" : @"Play", 24);
+}
+- (void)updateTimeLabels:(double)position duration:(double)duration {
+  NSString *elapsed = pipTime(position);
+  NSString *remaining = [@"−" stringByAppendingString:pipTime(duration - position)];
+  if (![self.elapsedLabel.stringValue isEqualToString:elapsed]) self.elapsedLabel.stringValue = elapsed;
+  if (![self.remainingLabel.stringValue isEqualToString:remaining]) self.remainingLabel.stringValue = remaining;
+}
+- (void)updateTimeline {
+  if (!self.owner || self.scrubber.scrubbing) return;
+  auto *mpv = self.owner->mpv;
+  double duration = std::max(0.0, mpvNumber(mpv, "duration"));
+  double position = std::clamp(mpvNumber(mpv, "time-pos"), 0.0, duration);
+  self.scrubber.enabled = duration > 0 && mpvFlag(mpv, "seekable");
+  self.scrubber.maxValue = duration > 0 ? duration : 1;
+  self.scrubber.doubleValue = position;
+  [self updateTimeLabels:position duration:duration];
+}
+- (void)scrub:(FluxPipSlider *)slider {
+  if (!self.owner || !slider.enabled) return;
+  [self updateTimeLabels:slider.doubleValue duration:slider.maxValue];
+  if (slider.scrubbing) return;
+  auto seconds = std::to_string(slider.doubleValue);
+  const char *command[] = {"seek", seconds.c_str(), "absolute+exact", nullptr};
+  gApi.mpv_command(self.owner->mpv, command);
+}
+- (void)skipBackward:(id)sender {
+  if (!self.owner) return;
+  const char *command[] = {"seek", "-10", "relative+exact", nullptr};
+  gApi.mpv_command(self.owner->mpv, command);
+}
+- (void)skipForward:(id)sender {
+  if (!self.owner) return;
+  const char *command[] = {"seek", "10", "relative+exact", nullptr};
+  gApi.mpv_command(self.owner->mpv, command);
+}
+- (void)closePip:(id)sender {
+  [self close];
+}
+- (void)togglePlayback:(id)sender {
+  if (!self.owner) return;
+  auto *mpv = self.owner->mpv;
+  if (mpvFlag(mpv, "eof-reached")) {
+    const char *command[] = {"seek", "0", "absolute+exact", nullptr};
+    if (gApi.mpv_command(mpv, command) >= 0) gApi.mpv_set_property_string(mpv, "pause", "no");
+  } else {
+    const char *command[] = {"cycle", "pause", nullptr};
+    gApi.mpv_command(mpv, command);
+  }
+}
+- (void)returnToPlayer:(id)sender {
+  NSWindow *window = self.playerWindow;
+  [self close];
+  [NSApp activate];
+  if (window.isMiniaturized) [window deminiaturize:nil];
+  [window makeKeyAndOrderFront:nil];
+}
 @end
 
 void FluxPlayer::exitPip(bool closing) {
-  NSPanel *panel = frameSignal->pip;
+  FluxPipPanel *panel = (FluxPipPanel *)frameSignal->pip;
   if (!panel) return;
   frameSignal->pip = nil;
-  ((FluxPipPanel *)panel).owner = nullptr;
+  [panel.timelineTimer invalidate];
+  panel.timelineTimer = nil;
+  panel.owner = nullptr;
   [view removeFromSuperview];
   view.autoresizingMask = NSViewNotSizable;
   if (!closing) [panel close];
@@ -289,6 +517,30 @@ void FluxPlayer::destroyRenderContext() {
   }
 }
 
+void FluxPlayer::updateDisplayPower() {
+  bool playingVideo = fileLoaded && !mpvFlag(mpv, "pause") && !mpvFlag(mpv, "eof-reached")
+                      && videoSize().width > 0 && !mpvFlag(mpv, "current-tracks/video/albumart");
+  if (playingVideo) {
+    if (displayAssertion != kIOPMNullAssertionID) return;
+    constexpr IOPMAssertionLevel level = kIOPMAssertionLevelOn;
+    if (IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep, level,
+                                   CFSTR("Flux video playback"), &displayAssertion) == kIOReturnSuccess) {
+      // Keeping an idle display awake and waking an already idle display are
+      // separate requests. Wake once per start or resume.
+      IOPMAssertionDeclareUserActivity(CFSTR("Flux started video playback"), kIOPMUserActiveLocal, &wakeAssertion);
+    }
+    return;
+  }
+  if (displayAssertion != kIOPMNullAssertionID) {
+    IOPMAssertionRelease(displayAssertion);
+    displayAssertion = kIOPMNullAssertionID;
+  }
+  if (wakeAssertion != kIOPMNullAssertionID) {
+    IOPMAssertionRelease(wakeAssertion);
+    wakeAssertion = kIOPMNullAssertionID;
+  }
+}
+
 void FluxPlayer::handleEvent(mpv_event *event) {
   switch (event->event_id) {
     case MPV_EVENT_LOG_MESSAGE: {
@@ -299,9 +551,12 @@ void FluxPlayer::handleEvent(mpv_event *event) {
       break;
     }
     case MPV_EVENT_FILE_LOADED:
+      fileLoaded = true;
+      updateDisplayPower();
       emit(kPayloadEvent, "loaded", "", 0);
       break;
     case MPV_EVENT_VIDEO_RECONFIG: {
+      updateDisplayPower();
       emit(kPayloadEvent, "video-reconfig", "", 0);
       auto signal = frameSignal;
       NSSize size = videoSize();
@@ -311,9 +566,12 @@ void FluxPlayer::handleEvent(mpv_event *event) {
       break;
     }
     case MPV_EVENT_PLAYBACK_RESTART:
+      updateDisplayPower();
       emit(kPayloadEvent, "playback-restart", "", 0);
       break;
     case MPV_EVENT_END_FILE: {
+      fileLoaded = false;
+      updateDisplayPower();
       auto *end = (mpv_event_end_file *)event->data;
       if (!end) break;
       if (end->reason == MPV_END_FILE_REASON_EOF) {
@@ -340,6 +598,13 @@ void FluxPlayer::handleEvent(mpv_event *event) {
           break;
         case MPV_FORMAT_FLAG:
           emit(kPayloadPropertyFlag, property->name, "", *(int *)property->data != 0 ? 1 : 0);
+          if (strcmp(property->name, "pause") == 0 || strcmp(property->name, "eof-reached") == 0) {
+            updateDisplayPower();
+            auto signal = frameSignal;
+            dispatch_async(dispatch_get_main_queue(), ^{
+              [(FluxPipPanel *)signal->pip updatePlaybackButton];
+            });
+          }
           break;
         case MPV_FORMAT_INT64:
           emit(kPayloadPropertyInt, property->name, "", (double)*(int64_t *)property->data);
@@ -355,6 +620,8 @@ void FluxPlayer::handleEvent(mpv_event *event) {
       break;
     }
     case MPV_EVENT_SHUTDOWN:
+      fileLoaded = false;
+      updateDisplayPower();
       running.store(false);
       break;
     default:
@@ -367,6 +634,8 @@ void FluxPlayer::destroy() {
   running.store(false);
   if (mpv) gApi.mpv_wakeup(mpv);
   if (eventThread.joinable()) eventThread.join();
+  fileLoaded = false;
+  updateDisplayPower();
   callback = nullptr;
 
   auto teardown = ^{
@@ -561,10 +830,12 @@ int flux_pip_enter(FluxPlayer *player, void *nearView) {
                   backing:NSBackingStoreBuffered
                     defer:NO];
   panel.owner = player;
+  panel.playerWindow = main;
   panel.delegate = panel;
   panel.title = @"Picture in Picture";
   panel.titleVisibility = NSWindowTitleHidden;
   panel.titlebarAppearsTransparent = YES;
+  [panel standardWindowButton:NSWindowCloseButton].hidden = YES;
   [panel standardWindowButton:NSWindowMiniaturizeButton].hidden = YES;
   [panel standardWindowButton:NSWindowZoomButton].hidden = YES;
   panel.releasedWhenClosed = NO;
@@ -582,6 +853,7 @@ int flux_pip_enter(FluxPlayer *player, void *nearView) {
   player->view.frame = content.bounds;
   player->view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [content addSubview:player->view];
+  [panel installControls:content];
   player->frameSignal->pip = panel;
   [panel orderFrontRegardless];
   player->scheduleFrame();

@@ -16,16 +16,18 @@ impl Catalog {
     // MARK: Watch state
 
     pub fn progress(&self, path: &Path) -> Option<Progress> {
-        self.db
+        let mut progress = self.db
             .lock()
             .query_row(
                 "SELECT position, duration, updated FROM progress WHERE key = ?1",
                 params![progress_key(path)],
-                |row| Ok(Progress { position: row.get(0)?, duration: row.get(1)?, updated: row.get::<_, i64>(2)? as u64 }),
+                |row| Ok(Progress { position: row.get(0)?, duration: row.get(1)?, updated: row.get::<_, i64>(2)? as u64, ..Default::default() }),
             )
             .optional()
             .ok()
-            .flatten()
+            .flatten()?;
+        progress.credits_start = self.credits_start(path, progress.duration);
+        Some(progress)
     }
 
     pub fn record_progress(&self, path: &Path, position: f64, duration: f64) {
@@ -33,7 +35,7 @@ impl Catalog {
             return;
         }
         let was_watched = self.progress(path).is_some_and(|p| p.watched());
-        let now_watched = Progress { position, duration, updated: 0 }.watched();
+        let now_watched = Progress { position, duration, credits_start: self.credits_start(path, duration), ..Default::default() }.watched();
         if now_watched && !was_watched {
             self.add_history(path);
         }
@@ -173,8 +175,7 @@ impl Catalog {
     // MARK: Items
 
     pub fn items(&self) -> Vec<Item> {
-        let db = self.db.lock();
-        db.prepare(
+        let mut items: Vec<Item> = self.db.lock().prepare(
             "SELECT i.id, i.library_id, i.path, i.title, i.year, i.season, i.episode, i.episode_title, i.poster, i.added_at, i.missing,
                     p.position, p.duration, p.updated, i.backdrop
              FROM items i LEFT JOIN progress p ON p.key = i.path || '#' || i.size
@@ -200,6 +201,7 @@ impl Catalog {
                         position,
                         duration: row.get::<_, f64>(12).unwrap_or(0.0),
                         updated: row.get::<_, i64>(13).unwrap_or(0) as u64,
+                        ..Default::default()
                     }),
                     kind: ItemKind::Playable,
                     source: ItemSource::Local,
@@ -207,7 +209,13 @@ impl Catalog {
             })?
             .collect()
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+        for item in &mut items {
+            if let Some(progress) = &mut item.progress {
+                progress.credits_start = self.credits_start(&item.path, progress.duration);
+            }
+        }
+        items
     }
 
     /// Ids of the TV libraries.
