@@ -3,9 +3,9 @@
  * (updatedAt, deviceId); rejected writes get the winning record back.
  */
 import { KIND_PATTERN, LIMITS, invalidRecord, type SyncRecord, type SyncResponse } from "../../../packages/sync-client/src/protocol";
-import type { Principal } from "./auth";
-import type { Env } from "./env";
-import { ensureUser, HttpError, json, limit, readJson } from "./http";
+import type { Principal } from "@/auth";
+import type { Env } from "@/env";
+import { ensureUser, HttpError, json, limit, readJson } from "@/http";
 
 /** Future timestamps are clamped so one device with a fast clock cannot win forever. */
 const MAX_FUTURE = 5 * 60_000;

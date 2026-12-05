@@ -10,7 +10,7 @@ import {
   CatalogError,
   type RemoteMediaType,
   type RemoteTitle,
-} from "./tmdb-types";
+} from "@/features/remote/lib/tmdb-types";
 
 const BASE = "https://api.themoviedb.org/3";
 const IMAGE = "https://image.tmdb.org/t/p";

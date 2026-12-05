@@ -6,10 +6,10 @@ import React, { useEffect, useRef } from "react";
 import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
-import { routeTree } from "./routeTree.gen";
-import { registerAppShellServiceWorker } from "./lib/app-shell-sw";
-import { queries } from "./queries";
-import "./styles.css";
+import { routeTree } from "@/routeTree.gen";
+import { registerAppShellServiceWorker } from "@/lib/app-shell-sw";
+import { queries } from "@/queries";
+import "@/styles.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {

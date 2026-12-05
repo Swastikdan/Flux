@@ -4,13 +4,13 @@ import {
   type Episode,
   type SeasonInfo,
   type Title,
-} from '../data/catalog'
+} from '@/data/catalog'
 import {
   serverAuthHeaders,
   serverJson,
   serverMediaUrl,
   type ServerSession,
-} from './transport'
+} from '@/server/transport'
 
 export type ServerHomeRow = {
   key: string
@@ -56,6 +56,7 @@ type ApiDetail = {
   logo: string | null
   metadata: {
     overview: string | null
+    tagline?: string | null
     runtime: number | null
     rating: number | null
     certification: string | null
@@ -196,6 +197,24 @@ export async function loadServerTitles(session: ServerSession): Promise<Title[]>
   return payload.items.filter(isTopLevel).map((card) => register(titleFromCard(session, card)))
 }
 
+export type ServerTmdbCollection = { id: string; name: string; count: number; poster?: string }
+
+export async function loadServerTmdbCollections(session: ServerSession): Promise<ServerTmdbCollection[]> {
+  const { collections } = await serverJson<{ collections: { id: number; name: string; count: number; poster: string | null }[] }>(
+    session, '/api/collections',
+  )
+  return collections.filter((entry) => entry.id < 0 && entry.count > 0).map((entry) => ({
+    ...entry, id: `server-tmdb-${-entry.id}`, poster: media(session, entry.poster) || undefined,
+  }))
+}
+
+export async function loadServerTmdbTitles(session: ServerSession, collectionId: string): Promise<Title[]> {
+  const id = /^server-tmdb-(\d+)$/.exec(collectionId)?.[1]
+  if (!id) return []
+  const { items } = await serverJson<{ items: ApiCard[] }>(session, `/api/collections/-${id}`)
+  return items.filter(isTopLevel).map((card) => register(titleFromCard(session, card)))
+}
+
 export async function loadServerDetail(
   session: ServerSession,
   title: Title,
@@ -233,6 +252,7 @@ export async function loadServerDetail(
     runtime: Math.max(0, Math.round(metadata?.runtime ?? base.runtime)),
     genres: metadata?.genres?.length ? metadata.genres : base.genres,
     overview: metadata?.overview ?? base.overview,
+    tagline: metadata?.tagline?.trim() || base.tagline,
     posterPath: media(session, raw.item.poster) || base.posterPath,
     backdropPath: media(session, raw.item.backdrop) || base.backdropPath,
     logoPath: media(session, raw.logo ?? raw.item.logo) || base.logoPath,

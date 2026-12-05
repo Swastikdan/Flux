@@ -1,4 +1,4 @@
-import type { MovyQualityOption } from "./types";
+import type { MovyQualityOption } from "@/features/movy/lib/types";
 
 /**
  * The provider returns free-form labels such as

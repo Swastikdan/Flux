@@ -2,7 +2,7 @@
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "@/lib/use-theme";
 import { cx } from "@/lib/cx";
-import { SettingsPage, SettingsSection } from "./section";
+import { SettingsPage, SettingsSection } from "@/components/settings/section";
 import type { ThemePreference } from "@/theme";
 
 const THEME_CHOICES: Array<{

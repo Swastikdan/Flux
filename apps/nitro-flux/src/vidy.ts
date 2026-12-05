@@ -64,7 +64,7 @@ export function vidyEmbedUrl(
 export function vidyEmbedHtml(url: string, viewportHeight?: number): string {
   const height = viewportHeight && Number.isFinite(viewportHeight) && viewportHeight > 0
     ? `${Math.round(viewportHeight)}px`
-    : "100vh";
+    : "100%";
   const safeUrl = url
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
@@ -74,7 +74,7 @@ export function vidyEmbedHtml(url: string, viewportHeight?: number): string {
 <head>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <style>
-    html, body { margin: 0; height: ${height}; background: #000; overflow: hidden; }
+    html, body { margin: 0; width: 100%; height: ${height}; background: #000; overflow: hidden; }
     iframe { display: block; width: 100%; height: ${height}; border: 0; }
   </style>
 </head>

@@ -1,6 +1,6 @@
 import { View } from 'nitro-ui-renderer'
 import type { ComponentType, ReactNode } from 'react'
-import { useColors } from '../theme'
+import { useColors } from '@/theme'
 
 /**
  * Pushed pages are animated by the native stack: a card slides in from the

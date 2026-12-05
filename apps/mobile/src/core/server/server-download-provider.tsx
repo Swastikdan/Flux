@@ -9,8 +9,8 @@ import React, {
 } from "react";
 import type { ItemCard } from "@/core/library/catalog-api";
 import type { DownloadButtonState } from "@/core/downloads/state";
-import { useServer } from "./server-provider";
-import { serverSourceId } from "./server-catalog";
+import { useServer } from "@/core/server/server-provider";
+import { serverSourceId } from "@/core/server/server-catalog";
 import {
   downloadServerItem,
   findServerDownloadFor,
@@ -21,7 +21,7 @@ import {
   serverDownloadsSnapshot,
   subscribeServerDownloads,
   type ServerDownloadRecord,
-} from "./server-downloads";
+} from "@/core/server/server-downloads";
 
 interface ServerDownloadContext {
   ready: boolean;

@@ -6,18 +6,18 @@ import {
   getRemoteProgress,
   getRemoteTitleProgress,
 } from "@/features/remote/lib/remote-progress";
-import { validateContainerBytes } from "./containers";
+import { validateContainerBytes } from "@/features/movy/lib/containers";
 import {
   episodeRelativePath,
   fileUriKey,
   movieRelativePath,
-} from "./paths";
-import type { MovyDownloadRecord } from "./types";
+} from "@/features/movy/lib/paths";
+import type { MovyDownloadRecord } from "@/features/movy/lib/types";
 
 const DOWNLOADS_NAME = "Flux Downloads";
 const INCOMPLETE_NAME = ".incomplete";
 
-export { episodeRelativePath, movieRelativePath } from "./paths";
+export { episodeRelativePath, movieRelativePath } from "@/features/movy/lib/paths";
 
 export function downloadsRoot(): Directory {
   return new Directory(Paths.document, DOWNLOADS_NAME);

@@ -1,5 +1,5 @@
 import type { ItemCard, Watch } from "@/core/library/catalog-api";
-import type { RemoteMediaType, RemoteTitle } from "./tmdb";
+import type { RemoteMediaType, RemoteTitle } from "@/features/remote/lib/tmdb";
 
 /**
  * The local screens render `ItemCard`s. Online titles are mapped into the

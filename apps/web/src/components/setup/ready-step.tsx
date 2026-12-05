@@ -4,7 +4,7 @@ import { ArrowRight, Check, Copy, FolderPlus, Globe, Server, ShieldCheck } from 
 import { accountRequest } from "@/auth";
 import { type ServerStatus } from "@/client";
 import { Button } from "@heroui/react";
-import { StepPanel } from "./setup-frame";
+import { StepPanel } from "@/components/setup/setup-frame";
 
 export function ReadyStep({
   status,

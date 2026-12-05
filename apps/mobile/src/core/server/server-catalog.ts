@@ -19,13 +19,13 @@ import {
   type TitleDetail,
   type TitleIdentity,
 } from "@/core/library/catalog-api";
-import { serverFileId, serverItemId } from "./ids";
+import { serverFileId, serverItemId } from "@/core/server/ids";
 import {
   detailId,
   localId,
   mapServerDetail,
   mapServerPlayability,
-} from "./server-mapping";
+} from "@/core/server/server-mapping";
 import {
   serverAuthHeaders,
   serverJson,
@@ -33,7 +33,7 @@ import {
   serverText,
   ServerUnauthorizedError,
   type ServerSession,
-} from "./transport";
+} from "@/core/server/transport";
 
 export {
   SERVER_ID_OFFSET,
@@ -41,7 +41,7 @@ export {
   serverFileId,
   serverItemId,
   serverSourceId,
-} from "./ids";
+} from "@/core/server/ids";
 
 /** A description page fetched from the server, cached for repeat visits. */
 interface CachedDetail {

@@ -5,7 +5,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { PlayPath } from "@flux/api-client";
 import { api, type Playability } from "@/client";
 import { attachLiveMediaSource, webKitMediaSource } from "@/components/player/live-media-source";
-import { diagnosticPlaybackPath } from "./watch-helpers";
+import { diagnosticPlaybackPath } from "@/components/player/watch-helpers";
 
 type SeekTarget = { fileId: number; seconds: number };
 

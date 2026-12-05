@@ -1,17 +1,19 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
-import folderIcon from '../assets/icons/folder.svg'
-import { PrimaryButton, SecondaryButton } from '../components/Buttons'
-import { Icon } from '../components/Icon'
-import { Notice } from '../components/Notice'
-import { PageHeader } from '../components/Screen'
-import { Pressable } from '../components/Pressable'
-import { FluxLogo } from '../components/Brand'
-import { Text } from '../components/Text'
-import type { RootStackParamList } from '../navigation'
-import { useApp, type WatchingMode } from '../state'
-import { useColors } from '../theme'
+import folderIcon from '@/assets/icons/folder.svg'
+import { BottomSheet, SheetRow } from '@/components/BottomSheet'
+import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { Icon } from '@/components/Icon'
+import { Notice } from '@/components/Notice'
+import { PageHeader } from '@/components/Screen'
+import { Pressable } from '@/components/Pressable'
+import { FluxLogo } from '@/components/Brand'
+import { Text } from '@/components/Text'
+import type { RootStackParamList } from '@/navigation'
+import { useApp, type WatchingMode } from '@/state'
+import type { LibraryFolderKind } from '@/local-library'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -33,7 +35,20 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
   const [mode, setMode] = useState<WatchingMode>(preferences.mode)
   const [step, setStep] = useState<'mode' | 'setup'>('mode')
   const [busy, setBusy] = useState(false)
+  const [kindSheet, setKindSheet] = useState(false)
   const [message, setMessage] = useState('')
+  const addFolder = async (kind: LibraryFolderKind) => {
+    setKindSheet(false)
+    setBusy(true)
+    setMessage('')
+    try {
+      await addLibraryFolder(kind)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not scan this folder.')
+    } finally {
+      setBusy(false)
+    }
+  }
   const canFinish = mode !== 'local' || libraryRoots.length > 0 || preferences.connected
 
   const finish = () => {
@@ -137,17 +152,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
                   <SecondaryButton
                     label={busy ? 'Adding folder…' : 'Add media folder'}
                     disabled={busy}
-                    onPress={async () => {
-                      setBusy(true)
-                      setMessage('')
-                      try {
-                        await addLibraryFolder()
-                      } catch (error) {
-                        setMessage(error instanceof Error ? error.message : 'Could not scan this folder.')
-                      } finally {
-                        setBusy(false)
-                      }
-                    }}
+                    onPress={() => setKindSheet(true)}
                   />
                   {message ? <Notice message={message} /> : null}
                 </>
@@ -168,6 +173,15 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
           )}
         </ScrollViewContent>
       </ScrollView>
+      <BottomSheet open={kindSheet} title="Add media folder" onClose={() => setKindSheet(false)}>
+        <View layout={{ paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
+          <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ paddingHorizontal: 6, paddingBottom: 4 }}>
+            Choose what kind of videos are in this folder.
+          </Text>
+          <SheetRow label="Movies" onPress={() => void addFolder('movies')} />
+          <SheetRow label="TV shows" onPress={() => void addFolder('tv')} />
+        </View>
+      </BottomSheet>
     </View>
   )
 }

@@ -6,7 +6,7 @@ import { Button, Input, ListBox, Select } from "@heroui/react";
 import { Plus, Trash2 } from "lucide-react";
 import type { AccountUser } from "@/auth";
 import { queries } from "@/queries";
-import { ERROR_TEXT } from "./shared";
+import { ERROR_TEXT } from "@/components/users/shared";
 
 export type Rule = {
   scope: "library" | "folder" | "item";

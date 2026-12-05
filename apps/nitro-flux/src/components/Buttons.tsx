@@ -1,9 +1,9 @@
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
-import { useColors } from '../theme'
-import { Icon } from './Icon'
-import { Pressable } from './Pressable'
-import { Text } from './Text'
+import { useColors } from '@/theme'
+import { Icon } from '@/components/Icon'
+import { Pressable } from '@/components/Pressable'
+import { Text } from '@/components/Text'
 
 export function PrimaryButton({
   label,
@@ -75,7 +75,7 @@ export function SecondaryButton({
 export function CircleButton({
   icon,
   onPress,
-  size = 44,
+  size = 48,
   iconSize = 20,
   background,
   color,
@@ -96,6 +96,7 @@ export function CircleButton({
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      pressScale={0.92}
       layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', borderWidth: border ? 1 : undefined }}
       style={{
         background: background ?? colors.surface,
@@ -122,7 +123,8 @@ export function Chip({
   return (
     <Pressable
       onPress={onPress}
-      layout={{ paddingHorizontal: 14, paddingVertical: 8, minHeight: 36, justifyContent: 'center' }}
+      pressScale={0.95}
+      layout={{ paddingHorizontal: 15, paddingVertical: 8, minHeight: 42, justifyContent: 'center' }}
       style={{ background: selected ? colors.brand : colors.surface, cornerRadius: 999 }}
     >
       <Text weight={selected ? 'bold' : 'medium'} fontSize={13} color={selected ? colors.onBrand : colors.ink}>
@@ -153,7 +155,8 @@ export function SegmentedControl<T extends string>({
           <Pressable
             key={option.value}
             onPress={() => onChange(option.value)}
-            layout={{ flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }}
+            pressScale={0.96}
+            layout={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }}
             style={{ background: active ? colors.elevated : undefined, cornerRadius: 999 }}
           >
             <Text weight={active ? 'bold' : 'medium'} fontSize={13} color={active ? colors.ink : colors.muted} numberOfLines={1}>

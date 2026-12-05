@@ -1,25 +1,25 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useState } from 'react'
-import calendarIcon from '../assets/icons/calendar.svg'
-import chevronRight from '../assets/icons/chevron-right.svg'
-import { EmptyState } from '../components/EmptyState'
-import { Icon } from '../components/Icon'
-import { Notice } from '../components/Notice'
-import { Poster } from '../components/Poster'
-import { Pressable } from '../components/Pressable'
-import { PageHeader } from '../components/Screen'
-import { Text } from '../components/Text'
+import calendarIcon from '@/assets/icons/calendar.svg'
+import chevronRight from '@/assets/icons/chevron-right.svg'
+import { EmptyState } from '@/components/EmptyState'
+import { Icon } from '@/components/Icon'
+import { Notice } from '@/components/Notice'
+import { Poster } from '@/components/Poster'
+import { Pressable } from '@/components/Pressable'
+import { PageHeader } from '@/components/Screen'
+import { Text } from '@/components/Text'
 import {
   dateFromOffset,
   dayLabel,
   getTitle,
   type Title,
-} from '../data/catalog'
-import type { RootStackParamList } from '../navigation'
-import { fetchEpisodeCalendar, loadOnlineTitle, onlineId } from '../online'
-import { useApp } from '../state'
-import { useColors } from '../theme'
+} from '@/data/catalog'
+import type { RootStackParamList } from '@/navigation'
+import { fetchEpisodeCalendar, loadOnlineTitle, onlineId } from '@/online'
+import { useApp } from '@/state'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 

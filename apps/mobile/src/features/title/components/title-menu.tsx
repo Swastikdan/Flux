@@ -12,7 +12,7 @@ import { useColors } from "@/shared/theme";
 import { useAppDialog } from "@/shared/ui/app-dialog";
 import { Eye, EyeOff, Globe, Info, Minus, MoreHorizontal, Plus, Trash2 } from "@/shared/ui/icons";
 import { Tappable } from "@/shared/ui/tappable";
-import { TitleMenuAction } from "./title-menu-action";
+import { TitleMenuAction } from "@/features/title/components/title-menu-action";
 
 export function TitleMenu({
   open,

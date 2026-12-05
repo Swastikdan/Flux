@@ -3,8 +3,8 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { useClient } from "@/core/client/client-provider";
 import type { Playability } from "@/core/library/catalog-api";
 import type { usePlaybackTracks } from "@/features/player/hooks/use-playback-tracks";
-import { AudioPanel } from "./audio-panel";
-import { SubtitleSearch } from "./subtitle-search";
+import { AudioPanel } from "@/features/player/components/audio-panel";
+import { SubtitleSearch } from "@/features/player/components/subtitle-search";
 
 /** Track selection and subtitle imports for the current playback session. */
 export function PlaybackTrackPanels({

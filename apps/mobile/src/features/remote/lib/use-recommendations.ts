@@ -6,16 +6,16 @@ import { useHiddenTitles } from "@/core/content/hidden-titles";
 import { isReleased } from "@/core/content/release";
 import type { ItemCard, LocalCatalog } from "@/core/library/catalog-api";
 import { useResource } from "@/core/resources/use-resource";
-import { remoteWatch, useRemoteProgress } from "./remote-progress";
-import { prefetchImages } from "./prefetch";
+import { remoteWatch, useRemoteProgress } from "@/features/remote/lib/remote-progress";
+import { prefetchImages } from "@/features/remote/lib/prefetch";
 import {
   fetchRecommendations,
   remoteOptionsKey,
   type RemoteCatalogOptions,
   type RemoteMediaType,
   type RemoteTitle,
-} from "./tmdb";
-import { remotePublicId, toItemCard } from "./view";
+} from "@/features/remote/lib/tmdb";
+import { remotePublicId, toItemCard } from "@/features/remote/lib/view";
 
 /**
  * TMDB recommendations for a title. Online mode shows every recommendation;

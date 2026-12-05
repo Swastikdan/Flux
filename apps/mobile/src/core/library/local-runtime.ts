@@ -12,21 +12,21 @@ import { invalidateLocalResources } from "@/core/resources/use-resource";
 import { clearLocalDetailCache } from "@/core/library/title-prefetch";
 import { subtitleFilenameLanguage } from "@/shared/lib/media-language";
 import { connectivity } from "@/shared/lib/connectivity";
-import { readChapters } from "./chapters";
-import { loadLibrary,saveLibrary,saveSerializedLibrary } from "./library-database";
-import { LocalApi } from "./local-api";
-import { deleteFile, walk } from "./local-files";
+import { readChapters } from "@/core/library/chapters";
+import { loadLibrary,saveLibrary,saveSerializedLibrary } from "@/core/library/library-database";
+import { LocalApi } from "@/core/library/local-api";
+import { deleteFile, walk } from "@/core/library/local-files";
 import {
   clearTmdbRequests,
   metadata,
   searchTitles,
   tmdb,
   token,
-} from "./local-metadata";
-import { markers } from "./skip-markers";
+} from "@/core/library/local-metadata";
+import { markers } from "@/core/library/skip-markers";
 
-export { displayName } from "./local-files";
-export { bundledMetadata } from "./local-metadata";
+export { displayName } from "@/core/library/local-files";
+export { bundledMetadata } from "@/core/library/local-metadata";
 
 export const localLibrary: LocalLibrary = new LocalLibrary({
   load: loadLibrary,

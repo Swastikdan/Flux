@@ -1,6 +1,6 @@
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
 import { useCallback,useEffect,useId,useState } from "react";
-import { resourceKey } from "./resource-key";
+import { resourceKey } from "@/core/resources/resource-key";
 
 const resourceCache = new Map<string, unknown>();
 

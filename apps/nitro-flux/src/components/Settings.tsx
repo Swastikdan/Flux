@@ -1,12 +1,12 @@
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { ReactNode } from 'react'
-import checkIcon from '../assets/icons/check.svg'
-import chevronRight from '../assets/icons/chevron-right.svg'
-import { alphaColor, useColors } from '../theme'
-import { Icon } from './Icon'
-import { Pressable } from './Pressable'
-import { Text } from './Text'
+import checkIcon from '@/assets/icons/check.svg'
+import chevronRight from '@/assets/icons/chevron-right.svg'
+import { alphaColor, useColors } from '@/theme'
+import { Icon } from '@/components/Icon'
+import { Pressable } from '@/components/Pressable'
+import { Text } from '@/components/Text'
 
 export function SettingsSectionLabel({ children }: { children: string }) {
   const colors = useColors()

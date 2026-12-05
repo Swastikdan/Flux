@@ -1,12 +1,11 @@
 export type SettingsPage =
   | 'watching-mode'
-  | 'appearance'
   | 'playback'
   | 'family'
   | 'hidden'
   | 'folders'
   | 'metadata'
-  | 'sync'
+  | 'pebbly'
   | 'downloads'
   | 'download-accounts'
   | 'report'
@@ -29,6 +28,7 @@ export type RootStackParamList = {
   Onboarding: undefined
   Tabs: undefined
   Title: { id: string }
+  DownloadTitle: { id: string; season?: number; episode?: number }
   Player: { id: string; season?: number; episode?: number }
   RemotePlayer: { id: string; season?: number; episode?: number }
   Watchlist: undefined
@@ -38,6 +38,7 @@ export type RootStackParamList = {
   Calendar: undefined
   Storage: undefined
   LibraryRecovery: undefined
+  IdentifyTitle: { id: string }
   ServerConnect: undefined
   Browse: { key: BrowseKey }
   OnlineList: { key: string }

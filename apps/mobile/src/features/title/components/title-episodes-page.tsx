@@ -13,8 +13,8 @@ import type { TitleDownloads } from "@/features/title/hooks/use-title-downloads"
 import type { useTitlePlayback } from "@/features/title/hooks/use-title-playback";
 import type { TitleSeasons } from "@/features/title/hooks/use-title-seasons";
 import type { useTitleWatched } from "@/features/title/hooks/use-title-watched";
-import { SeasonEpisodes } from "./season-episodes";
-import { SeasonPicker } from "./season-picker";
+import { SeasonEpisodes } from "@/features/title/components/season-episodes";
+import { SeasonPicker } from "@/features/title/components/season-picker";
 
 export function TitleEpisodesPage({
   api,

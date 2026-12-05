@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
-import { getRemoteTitleProgress } from "./remote-progress";
-import type { RemoteTitle } from "./tmdb";
+import { getRemoteTitleProgress } from "@/features/remote/lib/remote-progress";
+import type { RemoteTitle } from "@/features/remote/lib/tmdb";
 
 export function useRemoteNavigation() {
   const router = useRouter();

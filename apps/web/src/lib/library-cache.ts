@@ -16,7 +16,7 @@
 /// and performs no server-side work. It never runs while the player is open.
 import type { HomePayload, ItemCard, PersonDetail, SearchResponse, TitleDetail } from "@flux/api-client";
 import { api } from "@/client";
-import { cacheAssetUrls } from "./asset-prefetch";
+import { cacheAssetUrls } from "@/lib/asset-prefetch";
 
 const DB_NAME = "flux-library";
 const DB_VERSION = 1;

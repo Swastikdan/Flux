@@ -1,13 +1,13 @@
 import { View } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
-import { posterUrl } from '../remote-image'
-import { useColors } from '../theme'
-import { ArtworkImage } from './ArtworkImage'
+import { posterUrl } from '@/remote-image'
+import { useColors } from '@/theme'
+import { ArtworkImage } from '@/components/ArtworkImage'
 
 /** A TMDB image path painted edge to edge, with a quiet surface behind it. */
 export function Artwork({
   path,
-  size = 'w780',
+  size = 'original',
   radius = 0,
   children,
 }: {

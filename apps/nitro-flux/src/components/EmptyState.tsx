@@ -1,9 +1,9 @@
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
-import { alphaColor, useColors } from '../theme'
-import { PrimaryButton, SecondaryButton } from './Buttons'
-import { Icon } from './Icon'
-import { Text } from './Text'
+import { alphaColor, useColors } from '@/theme'
+import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { Icon } from '@/components/Icon'
+import { Text } from '@/components/Text'
 
 export function EmptyState({
   icon,

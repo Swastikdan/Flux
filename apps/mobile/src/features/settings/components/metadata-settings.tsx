@@ -13,7 +13,7 @@ import {
 import type { SettingsActions } from "@/features/settings/lib/settings-actions";
 import { useOnline } from "@/shared/hooks/use-online";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
-import { SettingsGroup, SettingsRow, SettingsSectionLabel } from "./settings-row";
+import { SettingsGroup, SettingsRow, SettingsSectionLabel } from "@/features/settings/components/settings-row";
 
 const languages: [string, string][] = [
   ["en-US", "English (US)"],

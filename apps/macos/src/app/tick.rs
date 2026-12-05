@@ -13,11 +13,70 @@ use crate::preview;
 
 use super::{near_episode_end, Menu, Osd, PlayerView, AUTOPLAY_COUNTDOWN, BACKGROUND_TICK, HIDE_AFTER};
 
+/// Subset of [`mpv::PlaybackState`] that can visibly change the player chrome.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct VisiblePlayback {
+    loaded: bool,
+    paused: bool,
+    buffering: bool,
+    ended: bool,
+    position_sec: u64,
+    duration_sec: u64,
+    progress_px: i32,
+    buffered_px: i32,
+    volume_q: i64,
+    muted: bool,
+    speed_q: i64,
+    audio_id: Option<i64>,
+    subtitle_id: Option<i64>,
+    sub_delay_q: i64,
+    sub_pos_q: i64,
+    title: Option<String>,
+    tracks_ptr: usize,
+    chapters_ptr: usize,
+    chapter_index: Option<usize>,
+    error: Option<String>,
+}
+
 impl PlayerView {
-    /// Called ~30 times a second: pull playback state, animate the chrome,
+    pub(crate) fn visible_playback(&self) -> VisiblePlayback {
+        let state = &self.state;
+        let duration = state.duration.max(0.0);
+        let bar_width = f32::from(self.seek_bounds.get().size.width).max(320.0);
+        let px_of = |seconds: f64| {
+            if duration > 0.0 {
+                ((seconds / duration).clamp(0.0, 1.0) as f32 * bar_width).round() as i32
+            } else {
+                0
+            }
+        };
+        VisiblePlayback {
+            loaded: state.loaded,
+            paused: state.paused,
+            buffering: state.buffering,
+            ended: state.ended,
+            position_sec: if state.position.is_finite() { state.position.max(0.0).floor() as u64 } else { 0 },
+            duration_sec: if duration.is_finite() { duration.floor() as u64 } else { 0 },
+            progress_px: px_of(state.position),
+            buffered_px: px_of(state.buffered),
+            volume_q: state.volume.round() as i64,
+            muted: state.muted,
+            speed_q: (state.speed * 100.0).round() as i64,
+            audio_id: state.audio_id,
+            subtitle_id: state.subtitle_id,
+            sub_delay_q: (state.subtitle_delay * 10.0).round() as i64,
+            sub_pos_q: state.subtitle_position.round() as i64,
+            title: state.title.clone(),
+            tracks_ptr: Arc::as_ptr(&state.tracks) as *const () as usize,
+            chapters_ptr: Arc::as_ptr(&state.chapters) as *const () as usize,
+            chapter_index: state.chapters.iter().rposition(|c| c.time <= state.position + 0.25),
+            error: state.error.clone(),
+        }
+    }
+
+    /// Called periodically: pull playback state, animate the chrome,
     /// resolve preview frames.
     pub fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let previous_revision = self.state.revision;
         let mut overlay_changed = false;
         // The Picture in Picture window was closed or returned to the player.
         if self.video.is_none() && self.libmpv.is_some() && !self.player.pip_active() {
@@ -158,10 +217,19 @@ impl PlayerView {
         for image in self.retired_images.drain(..) {
             window.drop_image(image).ok();
         }
-        // Input handlers redraw directly. The timer only redraws for visible
-        // playback changes, animation, or background work that changed the UI.
-        let playback_changed = self.media.is_some()
-            && (visibility_changed || (visible && previous_revision != self.state.revision));
+        // Input handlers redraw directly. The timer only redraws when controls
+        // are visible and their displayed values changed, or when background work
+        // changed the UI.
+        let visible_changed = if self.media.is_some() && visible {
+            let current = self.visible_playback();
+            let changed = self.last_visible_playback.as_ref() != Some(&current);
+            self.last_visible_playback = Some(current);
+            changed
+        } else {
+            self.last_visible_playback = None;
+            false
+        };
+        let playback_changed = self.media.is_some() && (visibility_changed || visible_changed);
         if playback_changed || overlay_changed || scan_changed || hero_changed
             || meta_changed || token_changed || matches_loaded || autoplay_tick
         {
@@ -193,7 +261,7 @@ impl PlayerView {
     /// How often the UI timer needs to wake. Smooth progress, fade-outs and
     /// preview decoding want ~30 Hz; steady playback with hidden chrome only
     /// needs a few wakeups a second to save progress and notice the ending.
-    pub(super) fn tick_interval(&self, window: &Window) -> Duration {
+    pub(crate) fn tick_interval(&self, window: &Window) -> Duration {
         let playing = self.media.is_some() && !self.state.paused && !self.state.ended;
         // In the background with nothing playing, only slow work (scans,
         // sync, metadata) needs noticing; activation ticks immediately.
@@ -210,13 +278,18 @@ impl PlayerView {
             || self.dragging_volume
             || self.volume_hover
             || self.sub_was_busy
-            || self.state.buffering
-            || (playing && self.controls_wanted());
+            || self.state.buffering;
         if animating {
-            Duration::from_millis(33)
-        } else {
-            Duration::from_millis(250)
+            return Duration::from_millis(33);
         }
+        let base = Duration::from_millis(250);
+        if playing && self.controls_wanted() {
+            let remaining = HIDE_AFTER.saturating_sub(self.last_activity.elapsed());
+            if remaining > Duration::ZERO && remaining < base {
+                return remaining.max(Duration::from_millis(16));
+            }
+        }
+        base
     }
 
     pub(super) fn poke(&mut self) {

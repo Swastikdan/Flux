@@ -6,8 +6,8 @@ import { Button, ListBox, Select, buttonVariants } from "@heroui/react";
 import type { SettingsResponse } from "@/client";
 import { getApiBase, getConfiguredServerBase, hasServerOverride, serverCandidateKind } from "@/server-config";
 import { SettingsCard, SettingsEmpty, SettingsItem, SettingsRow, SettingsSection } from "@/components/settings/section";
-import { RemoteAccessSection } from "./remote-access";
-import type { ServerPreferences } from "./use-server-preferences";
+import { RemoteAccessSection } from "@/components/server/remote-access";
+import type { ServerPreferences } from "@/components/server/use-server-preferences";
 
 /** Network sharing, logging, connected-server, and playback-issue settings. */
 export function NetworkPreferences({ prefs, data }: { prefs: ServerPreferences; data: SettingsResponse }) {

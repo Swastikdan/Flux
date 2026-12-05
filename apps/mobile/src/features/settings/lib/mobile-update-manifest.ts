@@ -1,7 +1,7 @@
 import { encodeVersionCode } from "@/shared/lib/build-version";
-import { compareSemver } from "./update-policy";
-import type { UpdateInfo } from "./app-updater";
-import { fetchUpdateJson } from "./update-request";
+import { compareSemver } from "@/features/settings/lib/update-policy";
+import type { UpdateInfo } from "@/features/settings/lib/app-updater";
+import { fetchUpdateJson } from "@/features/settings/lib/update-request";
 
 export type UpdateType = "optional" | "feature" | "necessary";
 export const MOBILE_POLICY_URL = "https://github.com/Swastikdan/Flux/releases/download/mobile-latest/mobile-update.json";

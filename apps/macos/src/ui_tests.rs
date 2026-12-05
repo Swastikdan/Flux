@@ -334,3 +334,40 @@ fn available_update_exposes_the_install_button(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn playback_redraw_key_ignores_subsecond_churn_and_throttles_idle_controls(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    let _guard = crate::catalog::test_support::lock();
+    let dir = tempfile::tempdir().unwrap();
+    let (handle, view) = open_settings(cx, dir.path(), SettingsSection::Overview);
+
+    cx.update_window(handle, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.media = Some("/tmp/sample.mkv".into());
+            view.state.loaded = true;
+            view.state.paused = false;
+            view.state.duration = 7200.0;
+            view.state.position = 10.10;
+            view.state.revision = 1;
+            view.pin_controls = true;
+
+            assert_eq!(view.tick_interval(window), Duration::from_millis(250));
+
+            let key_a = view.visible_playback();
+            view.state.position = 10.25;
+            view.state.revision = 2;
+            let key_b = view.visible_playback();
+            assert!(key_a == key_b, "sub-second / sub-pixel time-pos updates should not redraw controls");
+
+            view.state.position = 11.05;
+            let key_c = view.visible_playback();
+            assert!(key_a != key_c, "crossing a displayed second must redraw controls");
+
+            view.scrub_fraction = Some(0.5);
+            assert_eq!(view.tick_interval(window), Duration::from_millis(33));
+        });
+    })
+    .unwrap();
+}

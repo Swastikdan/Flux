@@ -12,7 +12,7 @@ import type { HybridEpisode } from "@/features/remote/lib/hybrid-episodes";
 import { isRemotePlayed, remoteEpisodeWatch } from "@/features/remote/lib/remote-progress";
 import type { RemoteMediaType } from "@/features/remote/lib/tmdb";
 import { Button } from "@/shared/ui/button";
-import { HybridEpisodeCard } from "./hybrid-episode-card";
+import { HybridEpisodeCard } from "@/features/title/components/hybrid-episode-card";
 
 const EPISODE_PAGE_SIZE = 30;
 

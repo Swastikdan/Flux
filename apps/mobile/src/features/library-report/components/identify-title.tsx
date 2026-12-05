@@ -13,7 +13,7 @@ import { useOnline } from "@/shared/hooks/use-online";
 import { cn } from "@/shared/lib/cn";
 import { useColors } from "@/shared/theme";
 import { Notice } from "@/shared/ui/notice";
-import { ReportAction } from "./report-action";
+import { ReportAction } from "@/features/library-report/components/report-action";
 import { PosterImage } from "@/shared/ui/poster-image";
 
 export function IdentifyTitle({

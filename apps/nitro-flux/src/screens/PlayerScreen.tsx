@@ -1,68 +1,317 @@
+import { validatedSkipMarkers, type SkipMarkerKind, type SkipMarkers } from '@flux/media-core'
+import { loadSkipMarkers } from '@/skip-markers'
 import { FluxVideo, FluxVideoHost } from 'app-fluxvideo'
-import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import checkIcon from '../assets/icons/check.svg'
-import chevronLeft from '../assets/icons/chevron-left.svg'
-import closeIcon from '../assets/icons/close.svg'
-import fullscreenIcon from '../assets/icons/fullscreen.svg'
-import listVideo from '../assets/icons/list-video.svg'
-import lockIcon from '../assets/icons/lock.svg'
-import pauseIcon from '../assets/icons/pause.svg'
-import playIcon from '../assets/icons/play.svg'
-import skipBackIcon from '../assets/icons/skip-back.svg'
-import skipForwardIcon from '../assets/icons/skip-forward.svg'
-import slidersIcon from '../assets/icons/sliders.svg'
-import speedIcon from '../assets/icons/speed.svg'
-import subtitlesIcon from '../assets/icons/subtitles.svg'
-import { Chip, CircleButton } from '../components/Buttons'
-import { ArtworkImage } from '../components/ArtworkImage'
-import { Icon } from '../components/Icon'
-import { Pressable } from '../components/Pressable'
-import { Text } from '../components/Text'
-import { episodeName, episodesFor, getTitle, nextLibraryEpisode } from '../data/catalog'
-import { loadServerDetail, loadServerPlayback, reportServerProgress, serverTranscodeUrl } from '../server/catalog'
-import { playbackSource } from '../media-source'
-import { usePlayerLayout } from '../player-layout'
-import { posterUrl } from '../remote-image'
-import { useApp } from '../state'
-import { gradient, rgba, timeLabel } from '../theme'
+import {
+  AnimationCurve,
+  GestureRecognizerState,
+  List,
+  LongPressGestureRecognizer,
+  PanGestureRecognizer,
+  ScrollView,
+  ScrollViewContent,
+  TapGestureRecognizer,
+  View,
+  ViewControllerContext,
+  createListDataSource,
+  useSafeAreaInsets,
+  type Animator,
+  type ListItem,
+  type ListRenderers,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import chevronLeft from '@/assets/icons/chevron-left.svg'
+import closeIcon from '@/assets/icons/close.svg'
+import eyeIcon from '@/assets/icons/eye.svg'
+import filmIcon from '@/assets/icons/film.svg'
+import fullscreenIcon from '@/assets/icons/fullscreen.svg'
+import listVideo from '@/assets/icons/list-video.svg'
+import lockIcon from '@/assets/icons/lock.svg'
+import pauseIcon from '@/assets/icons/pause.svg'
+import playIcon from '@/assets/icons/play.svg'
+import skipBackIcon from '@/assets/icons/skip-back.svg'
+import skipForwardIcon from '@/assets/icons/skip-forward.svg'
+import slidersIcon from '@/assets/icons/sliders.svg'
+import speedIcon from '@/assets/icons/speed.svg'
+import subtitlesIcon from '@/assets/icons/subtitles.svg'
+import { ArtworkImage } from '@/components/ArtworkImage'
+import { Chip, CircleButton } from '@/components/Buttons'
+import { Icon } from '@/components/Icon'
+import {
+  AudioPanel,
+  BoostBadge,
+  BrightnessHud,
+  FitToast,
+  LockedOverlay,
+  PlaybackEndActions,
+  ResumePrompt,
+  ScrubPreview,
+  SeekSideOverlay,
+  SpeedPanel,
+  SPEED_RATES,
+  type TrackOption,
+} from '@/components/PlayerOverlays'
+import { PlayerTimeline, type PlayerTimelineHandle, type ScrubState } from '@/components/PlayerTimeline'
+import { Pressable } from '@/components/Pressable'
+import { Text } from '@/components/Text'
+import { Toggle } from '@/components/Toggle'
+import { episodeName, episodesFor, getTitle, nextLibraryEpisode } from '@/data/catalog'
+import { playbackSource } from '@/media-source'
+import { usePlayerLayout } from '@/player-layout'
+import { posterUrl } from '@/remote-image'
+import { loadServerDetail, loadServerPlayback, reportServerProgress, serverTranscodeUrl } from '@/server/catalog'
+import { useApp } from '@/state'
+import { gradient, rgba, timeLabel } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const speeds = [0.5, 1, 1.25, 1.5, 2]
-const fitModes = ['cover', 'contain', 'fill'] as const
+const fitModes = ['contain', 'cover', 'fill'] as const
+const DOUBLE_TAP_MS = 300
+const SEEK_BURST_MS = 1200
+const AUTO_HIDE_MS = 5000
 
+const SLEEP_CHOICES = [
+  ['off', 'Off'],
+  [15, '15 min'],
+  [30, '30 min'],
+  [60, '60 min'],
+  ['end', 'End of video'],
+] as const
+
+type SleepChoice = (typeof SLEEP_CHOICES)[number][0]
 type Drawer = 'episodes' | 'settings' | null
-type Track = { label: string; selected: boolean }
-type Tracks = { audio?: Track[]; text?: Track[] }
+type Tracks = { audio?: TrackOption[]; text?: TrackOption[] }
+
+function formatChromeTitle(titleName: string, kind: 'movie' | 'series', season: number, episode: number, epName: string) {
+  if (kind !== 'series') return titleName || 'Flux'
+  const cleaned = epName
+    .replace(/^(?:S\d+[\s._-]*E\d+|Season\s*\d+\s*Episode\s*\d+|Episode\s*\d+)\s*[:·._-]?\s*/i, '')
+    .trim()
+  return `S${season}:E${episode}${cleaned ? ` "${cleaned}"` : ''}`
+}
+
+type DrawerCellTypes = {
+  seasons: {
+    seasons: { number: number }[]
+    selected: number
+    onSelect: (season: number) => void
+  }
+  episode: {
+    id: string
+    name: string
+    season: number
+    episode: number
+    runtime: number
+    stillPath: string
+    active: boolean
+    isWatched: boolean
+    onPlay: () => void
+    onToggleWatched: () => void
+  }
+  empty: { message: string }
+}
+
+const drawerRenderers: ListRenderers<DrawerCellTypes> = {
+  seasons: ({ item }) => (
+    <View
+      layout={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 16,
+        paddingTop: 4,
+        paddingBottom: 12,
+      }}
+    >
+      {item.data.seasons.map((seasonInfo) => (
+        <Chip
+          key={seasonInfo.number}
+          label={`Season ${seasonInfo.number}`}
+          selected={item.data.selected === seasonInfo.number}
+          onPress={() => item.data.onSelect(seasonInfo.number)}
+        />
+      ))}
+    </View>
+  ),
+  episode: ({ item }) => {
+    const entry = item.data
+    return (
+      <View
+        layout={{
+          height: 74,
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: 16,
+          borderWidth: 0.33,
+        }}
+        style={{
+          background: entry.active ? 'rgba(252,252,252,0.08)' : 'transparent',
+          borderColor: 'rgba(255,255,255,0.08)',
+        }}
+      >
+        <Pressable
+          onPress={entry.onPlay}
+          layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+        >
+          <View
+            layout={{ width: 88, height: 50, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}
+            style={{ background: 'rgba(255,255,255,0.06)', cornerRadius: 6 }}
+          >
+            {entry.stillPath ? (
+              <ArtworkImage url={posterUrl(entry.stillPath, 'w300')} />
+            ) : (
+              <Icon source={filmIcon} size={18} color="#9F9FA9" />
+            )}
+          </View>
+          <View layout={{ flex: 1, gap: 2 }}>
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text weight="bold" fontSize={12} color={entry.active ? '#FCFCFC' : 'rgba(252,252,252,0.6)'}>
+                {`S${entry.season} · E${entry.episode}`}
+              </Text>
+              {entry.active ? (
+                <View layout={{ paddingHorizontal: 5, paddingVertical: 2 }} style={{ background: '#FCFCFC', cornerRadius: 4 }}>
+                  <Text weight="bold" fontSize={9} color="#18181B">NOW PLAYING</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text weight={entry.active ? 'bold' : 'medium'} fontSize={14} numberOfLines={1} color={entry.active ? '#FCFCFC' : 'rgba(252,252,252,0.9)'}>
+              {entry.name}
+            </Text>
+            {entry.runtime > 0 ? (
+              <Text weight="regular" fontSize={11} color="rgba(252,252,252,0.45)">
+                {timeLabel(entry.runtime * 60)}
+              </Text>
+            ) : null}
+          </View>
+        </Pressable>
+        <Pressable
+          onPress={entry.onToggleWatched}
+          layout={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center', marginLeft: 6 }}
+          style={{ background: 'rgba(255,255,255,0.08)', cornerRadius: 999 }}
+        >
+          <Icon source={eyeIcon} size={16} color={entry.isWatched || entry.active ? '#FCFCFC' : '#9F9FA9'} />
+        </Pressable>
+      </View>
+    )
+  },
+  empty: ({ item }) => (
+    <Text weight="regular" fontSize={13} color="#9F9FA9" layout={{ paddingHorizontal: 20, paddingVertical: 14 }}>
+      {item.data.message}
+    </Text>
+  ),
+}
+
+function createDrawerSource() {
+  return createListDataSource<DrawerCellTypes>({
+    isContentEqualByType: {
+      seasons: (a, b) =>
+        a.data.selected === b.data.selected &&
+        a.data.seasons.length === b.data.seasons.length &&
+        a.data.seasons.every((s, idx) => s.number === b.data.seasons[idx]?.number),
+      episode: (a, b) =>
+        a.data.id === b.data.id &&
+        a.data.name === b.data.name &&
+        a.data.season === b.data.season &&
+        a.data.episode === b.data.episode &&
+        a.data.runtime === b.data.runtime &&
+        a.data.stillPath === b.data.stillPath &&
+        a.data.active === b.data.active &&
+        a.data.isWatched === b.data.isWatched,
+      empty: (a, b) => a.data.message === b.data.message,
+    },
+  })
+}
 
 export function PlayerScreen({ route }: { route: { params: { id: string; season?: number; episode?: number } } }) {
   const [title, setTitle] = useState(() => getTitle(route.params.id))
+  const controller = useContext(ViewControllerContext)
   const insets = useSafeAreaInsets()
   const { preferences, setPreference, progressFor, setProgress, serverSession } = useApp()
   const entry = title ? progressFor(title.id) : undefined
-  const [season, setSeason] = useState(route.params.season ?? entry?.season ?? 1)
-  const [episode, setEpisode] = useState(route.params.episode ?? entry?.episode ?? 1)
+  const initialSeason = route.params.season ?? entry?.season ?? title?.seasons?.[0]?.number ?? 1
+  const initialEp = route.params.episode ?? entry?.episode ?? (title ? episodesFor(title, initialSeason)[0]?.episode : undefined) ?? 1
+  const [season, setSeason] = useState(initialSeason)
+  const [episode, setEpisode] = useState(initialEp)
   const resumable = entry && entry.duration > 0 && entry.position / entry.duration < 0.95
-  const [initial] = useState(() => resumable && (title?.kind === 'movie' || (entry.season === season && entry.episode === episode))
+  const [initial] = useState(() => resumable && (title?.kind === 'movie' || (entry.season === initialSeason && entry.episode === initialEp))
     ? Math.min(entry.position, entry.duration)
     : 0)
-  const [position, setPosition] = useState(initial)
   const [duration, setDuration] = useState((title?.runtime ?? 0) * 60)
-  const [resumePrompt, setResumePrompt] = useState(initial > 5)
-  const [playing, setPlaying] = useState(initial <= 5)
+  const [resumePrompt, setResumePrompt] = useState(initial > 15)
+  const [playing, setPlaying] = useState(initial <= 15)
   const [speed, setSpeedState] = useState(preferences.playbackRate || 1)
-  const setSpeed = (value: number) => {
+  const speedRef = useRef(speed)
+  speedRef.current = speed
+  const setSpeed = useCallback((value: number) => {
     setSpeedState(value)
     setPreference('playbackRate', value)
-  }
+  }, [setPreference])
+
+  const [controlsVisible, setControlsVisible] = useState(true)
+  const controlsVisibleRef = useRef(controlsVisible)
+  controlsVisibleRef.current = controlsVisible
+  const lastInteractionRef = useRef(Date.now())
+
   const [locked, setLocked] = useState(false)
+  const [unlockHint, setUnlockHint] = useState(false)
+  const unlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const [drawer, setDrawer] = useState<Drawer>(null)
-  const [fitMode, setFitMode] = useState<typeof fitModes[number]>('cover')
+  const [mountedDrawer, setMountedDrawer] = useState<Drawer>(null)
+  const [speedPanel, setSpeedPanel] = useState(false)
+  const [audioPanel, setAudioPanel] = useState(false)
+
+  const [fitMode, setFitMode] = useState<typeof fitModes[number]>('contain')
+  const [fitToast, setFitToast] = useState<string | null>(null)
+  const fitToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const showFitToast = useCallback((label: string) => {
+    setFitToast(label)
+    if (fitToastTimerRef.current) clearTimeout(fitToastTimerRef.current)
+    fitToastTimerRef.current = setTimeout(() => setFitToast(null), 1800)
+  }, [])
+
+  const [boosting, setBoosting] = useState(false)
+  const [seekNotice, setSeekNotice] = useState<number | null>(null)
+  const seekNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const seekBurstAccumRef = useRef(0)
+
+  const [brightness, setBrightness] = useState(1)
+  const brightnessRef = useRef(1)
+  const startBrightnessRef = useRef(1)
+  const [adjustingBrightness, setAdjustingBrightness] = useState(false)
+
+  const [scrubState, setScrubState] = useState<ScrubState | null>(null)
+  const [ended, setEnded] = useState(false)
+  const [countdown, setCountdown] = useState(10)
+  const [autoNextCancelled, setAutoNextCancelled] = useState(false)
+  const [sleepChoice, setSleepChoice] = useState<SleepChoice>('off')
+  const [noticeMessage, setNoticeMessage] = useState('')
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const [viewportWidth, setViewportWidth] = useState(() => controller?.view.getFrame().width || 800)
+  const [viewportHeight, setViewportHeight] = useState(() => controller?.view.getFrame().height || 400)
+
+  const drawerScrim = useRef<ViewRef>(null)
+  const drawerPanel = useRef<ViewRef>(null)
+  const drawerScrimAnim = useRef<Animator | null>(null)
+  const drawerPanelAnim = useRef<Animator | null>(null)
+  const drawerTokenRef = useRef(0)
+  const drawerCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const drawerFrameRef = useRef<number | null>(null)
+  const drawerWasMounted = useRef(false)
+  const drawerWidth = Math.min(560, Math.max(360, Math.round(viewportWidth * 0.46)))
+
   const [watched, setWatched] = useState<string[]>([])
-  const positionRef = useRef(position)
+  const [drawerSource] = useState(createDrawerSource)
+  const drawerActionsRef = useRef({
+    selectSeason: (_s: number) => {},
+    startEpisode: (_s: number, _e: number) => {},
+    toggleWatched: (_id: string) => {},
+  })
+  const timelineRef = useRef<PlayerTimelineHandle>(null)
+  const positionRef = useRef(initial)
   const durationRef = useRef(duration)
   const playingRef = useRef(playing)
-  positionRef.current = position
   durationRef.current = duration
   playingRef.current = playing
   const startAt = useRef(initial)
@@ -82,6 +331,30 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   const [serverItemId, setServerItemId] = useState<number | undefined>(title?.server?.itemId)
   const [serverFileId, setServerFileId] = useState<number | undefined>(title?.server?.fileId ?? title?.server?.playFileId ?? undefined)
   const [serverTranscoded, setServerTranscoded] = useState(false)
+  const [mediaReady, setMediaReady] = useState(false)
+  const [skipMarkers, setSkipMarkers] = useState<SkipMarkers | null>(null)
+  const [activeSkip, setActiveSkip] = useState<SkipMarkerKind | null>(null)
+  const checkedMarkers = useMemo(() => validatedSkipMarkers(skipMarkers, mediaReady ? duration : null), [skipMarkers, mediaReady, duration])
+  const skippedRef = useRef(new Set<SkipMarkerKind>())
+
+  const isServerTitle = title?.source === 'server'
+  const markerKind = title?.kind
+  const markerTmdbId = title?.tmdbId
+  const markerFileId = markerKind === 'series'
+    ? title?.onlineEpisodes?.[season]?.find((item) => item.episode === episode)?.fileId ?? undefined
+    : serverFileId
+  useEffect(() => {
+    let active = true
+    skippedRef.current.clear()
+    setActiveSkip(null)
+    setSkipMarkers(null)
+    if (preferences.skipMarkers !== 'off' && markerKind) {
+      void loadSkipMarkers(markerKind, markerTmdbId ?? 0, season, episode, isServerTitle ? serverSession : null, isServerTitle ? markerFileId : undefined)
+        .then((markers) => { if (active) setSkipMarkers(markers) })
+        .catch(() => {})
+    }
+    return () => { active = false }
+  }, [preferences.skipMarkers, markerKind, markerTmdbId, season, episode, isServerTitle, serverSession, markerFileId])
 
   const loadedTitle = useRef(title)
   const nextEpisode = useMemo(() => {
@@ -90,12 +363,67 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   }, [title, season, episode])
   const advanceRef = useRef<(() => void) | null>(null)
 
+  const showStatusNotice = useCallback((msg: string) => {
+    setNoticeMessage(msg)
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current)
+    noticeTimerRef.current = setTimeout(() => setNoticeMessage(''), 4000)
+  }, [])
+
+  const touchControls = useCallback(() => {
+    lastInteractionRef.current = Date.now()
+  }, [])
+
+  const revealControls = useCallback(() => {
+    lastInteractionRef.current = Date.now()
+    setControlsVisible(true)
+  }, [])
+
+  const toggleControls = useCallback(() => {
+    lastInteractionRef.current = Date.now()
+    setControlsVisible((current) => !current)
+  }, [])
+
+  useEffect(() => {
+    if (!controller) return
+    const syncSize = () => {
+      const frame = controller.view.getFrame()
+      if (frame.width > 0) setViewportWidth(frame.width)
+      if (frame.height > 0) setViewportHeight(frame.height)
+    }
+    syncSize()
+    const sub = controller.addOnSizeChangedListener((next) => {
+      if (next.width > 0) setViewportWidth(next.width)
+      if (next.height > 0) setViewportHeight(next.height)
+    })
+    return () => sub.remove()
+  }, [controller])
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (
+        playing &&
+        mediaReady &&
+        !resumePrompt &&
+        !drawer &&
+        !speedPanel &&
+        !audioPanel &&
+        !scrubState &&
+        !ended &&
+        !sourceError &&
+        Date.now() - lastInteractionRef.current > AUTO_HIDE_MS
+      ) {
+        setControlsVisible(false)
+      }
+    }, 500)
+    return () => clearInterval(timer)
+  }, [playing, mediaReady, resumePrompt, drawer, speedPanel, audioPanel, scrubState, ended, sourceError])
+
   const inputTitle = useRef(title).current
   useEffect(() => {
     const title = inputTitle
     if (!title) return
     if (title.source !== 'server') {
-      const url = playbackSource(title)
+      const url = playbackSource(title, season, episode)
       setStream(url ? { url, headers: {}, startAt: startAt.current } : undefined)
       setSourceError(url ? '' : 'This video file is unavailable.')
       setServerItemId(title.server?.itemId)
@@ -148,50 +476,99 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   }, [inputTitle, season, episode, serverSession])
 
   useEffect(() => {
-    if (!playerLayout.ready || !stream || title?.source !== 'server' || serverTranscoded || !serverSession || !serverFileId) return
+    if (!stream || title?.source !== 'server' || serverTranscoded || !serverSession || !serverFileId) return
     const timer = setTimeout(() => {
       if (positionRef.current > stream.startAt + 0.5) return
       setServerTranscoded(true)
       setStream({ url: serverTranscodeUrl(serverSession, serverFileId, 720), headers: stream.headers, startAt: Math.max(positionRef.current, stream.startAt) })
     }, 8_000)
     return () => clearTimeout(timer)
-  }, [playerLayout.ready, stream, title, serverTranscoded, serverSession, serverFileId])
+  }, [stream, title, serverTranscoded, serverSession, serverFileId])
 
   useEffect(() => {
-    if (!stream || !playerLayout.ready) return
-    video.load(stream.url, JSON.stringify(stream.headers), stream.startAt, speed, false, !playingRef.current)
+    if (!stream) return
+    setMediaReady(false)
+    setEnded(false)
+    setAutoNextCancelled(false)
+    setCountdown(10)
+    video.load(stream.url, JSON.stringify(stream.headers), stream.startAt, speedRef.current, false, !playingRef.current)
     video.setResizeMode(fitMode)
     pendingTrackDefaults.current = true
-    // The source changes only when the selected episode changes.
+    // The source changes only when the selected stream changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [video, stream, playerLayout.ready])
+  }, [video, stream])
+
+  const sleepChoiceRef = useRef(sleepChoice)
+  sleepChoiceRef.current = sleepChoice
 
   useEffect(() => {
     const progressSub = video.addOnProgressListener((next, total) => {
-      setPosition(next)
-      if (total > 0) setDuration(total)
+      positionRef.current = next
+      if (total > 0) {
+        setMediaReady(true)
+        if (Math.abs(total - durationRef.current) > 0.5) {
+          durationRef.current = total
+          setDuration(total)
+        }
+      }
+      timelineRef.current?.syncPosition(next, total > 0 ? total : durationRef.current)
+      const kind = total > 0 && preferences.skipMarkers !== 'off'
+        ? (['recap', 'intro', 'outro'] as const).find((entry) => {
+          const marker = checkedMarkers[entry]
+          return marker && next >= marker.start && next < marker.end && marker.end <= total
+        })
+        : undefined
+      setActiveSkip(kind ?? null)
       if (!pendingTrackDefaults.current || total <= 0) return
-      const tracks: Tracks = JSON.parse(video.getTracks())
-      if (!tracks.audio?.length && !tracks.text?.length) return
+      const loaded: Tracks = JSON.parse(video.getTracks())
+      if (!loaded.audio?.length && !loaded.text?.length) return
       pendingTrackDefaults.current = false
-      const audio = tracks.audio?.findIndex((track) => track.label.toLowerCase().includes(preferences.audioLanguage.toLowerCase())) ?? -1
+      const audio = loaded.audio?.findIndex((track) => track.label.toLowerCase().includes(preferences.audioLanguage.toLowerCase())) ?? -1
       if (preferences.audioLanguage !== 'File default' && audio >= 0) video.selectTrack('audio', audio)
       if (!preferences.autoSubtitles) {
         video.selectTrack('text', -1)
       } else {
-        const text = tracks.text?.findIndex((track) => track.label.toLowerCase().includes(preferences.subtitleLanguage.toLowerCase())) ?? -1
+        const text = loaded.text?.findIndex((track) => track.label.toLowerCase().includes(preferences.subtitleLanguage.toLowerCase())) ?? -1
         video.selectTrack('text', text >= 0 ? text : -1)
       }
     })
     const endedSub = video.addOnEndedListener(() => {
-      if (preferences.autoNext && advanceRef.current) advanceRef.current()
-      else setPlaying(false)
+      setPlaying(false)
+      if (sleepChoiceRef.current === 'end') {
+        setSleepChoice('off')
+        setAutoNextCancelled(true)
+        setEnded(true)
+        showStatusNotice('Sleep timer ended.')
+        return
+      }
+      setCountdown(10)
+      setEnded(true)
     })
     return () => {
       progressSub.remove()
       endedSub.remove()
     }
-  }, [video, preferences.autoNext, preferences.audioLanguage, preferences.autoSubtitles, preferences.subtitleLanguage])
+  }, [video, preferences.audioLanguage, preferences.autoSubtitles, preferences.subtitleLanguage, showStatusNotice, preferences.skipMarkers, checkedMarkers])
+
+  useEffect(() => {
+    if (!ended || !preferences.autoNext || autoNextCancelled || sleepChoice === 'end' || !nextEpisode) return
+    const timer = setTimeout(() => {
+      if (countdown <= 1) advanceRef.current?.()
+      else setCountdown((value) => value - 1)
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [ended, preferences.autoNext, autoNextCancelled, sleepChoice, nextEpisode, countdown])
+
+  useEffect(() => {
+    if (typeof sleepChoice !== 'number') return
+    const timer = setTimeout(() => {
+      setPlaying(false)
+      setAutoNextCancelled(true)
+      setSleepChoice('off')
+      showStatusNotice('Sleep timer ended.')
+    }, sleepChoice * 60_000)
+    return () => clearTimeout(timer)
+  }, [sleepChoice, showStatusNotice])
 
   useEffect(() => {
     if (playing) void video.play()
@@ -199,8 +576,8 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   }, [video, playing])
 
   useEffect(() => {
-    void video.setRate(speed)
-  }, [video, speed])
+    void video.setRate(boosting ? 2 : speed)
+  }, [video, speed, boosting])
 
   useEffect(() => {
     void video.setResizeMode(fitMode)
@@ -252,12 +629,313 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   }, [video])
 
   useEffect(() => {
-    if (drawer !== 'settings') return
+    if (drawer !== 'settings' && !audioPanel) return
     const refresh = () => setTracks(JSON.parse(video.getTracks()))
     refresh()
     const interval = setInterval(refresh, 500)
     return () => clearInterval(interval)
-  }, [drawer, video])
+  }, [drawer, audioPanel, video])
+
+  useEffect(() => {
+    const token = ++drawerTokenRef.current
+    drawerScrimAnim.current?.stopAnimation(true)
+    drawerScrimAnim.current = null
+    drawerPanelAnim.current?.stopAnimation(true)
+    drawerPanelAnim.current = null
+    if (drawerCloseTimerRef.current !== null) {
+      clearTimeout(drawerCloseTimerRef.current)
+      drawerCloseTimerRef.current = null
+    }
+    if (drawerFrameRef.current !== null) {
+      cancelAnimationFrame(drawerFrameRef.current)
+      drawerFrameRef.current = null
+    }
+
+    if (drawer) {
+      if (mountedDrawer !== drawer) {
+        if (!mountedDrawer) drawerWasMounted.current = false
+        setMountedDrawer(drawer)
+        if (!mountedDrawer) return
+      }
+      const scrim = drawerScrim.current
+      const panel = drawerPanel.current
+      if (!scrim || !panel) return
+
+      const animateIn = () => {
+        if (drawerTokenRef.current !== token) return
+        if (!drawerWasMounted.current) {
+          drawerWasMounted.current = true
+          scrim.opacity = 0
+          panel.setTranslation(drawerWidth, 0, 0)
+          panel.opacity = 1
+        }
+        const nextScrim = scrim.animate(0.16, AnimationCurve.EaseOut, () => {
+          scrim.opacity = 1
+        })
+        const nextPanel = panel.animate(0.22, AnimationCurve.EaseOut, () => {
+          panel.setTranslation(0, 0, 0)
+          panel.opacity = 1
+        })
+        drawerScrimAnim.current = nextScrim
+        drawerPanelAnim.current = nextPanel
+        nextScrim.startAnimation()
+        nextPanel.startAnimation()
+      }
+
+      if (drawerWasMounted.current) {
+        animateIn()
+      } else {
+        scrim.opacity = 0
+        panel.opacity = 0
+        drawerFrameRef.current = requestAnimationFrame(animateIn)
+      }
+      return
+    }
+
+    if (!mountedDrawer) {
+      drawerWasMounted.current = false
+      return
+    }
+    const scrim = drawerScrim.current
+    const panel = drawerPanel.current
+    if (scrim) {
+      const nextScrim = scrim.animate(0.16, AnimationCurve.EaseOut, () => {
+        scrim.opacity = 0
+      })
+      drawerScrimAnim.current = nextScrim
+      nextScrim.startAnimation()
+    }
+    if (panel) {
+      const nextPanel = panel.animate(0.2, AnimationCurve.EaseOut, () => {
+        panel.setTranslation(drawerWidth, 0, 0)
+      })
+      drawerPanelAnim.current = nextPanel
+      nextPanel.startAnimation()
+    }
+    drawerCloseTimerRef.current = setTimeout(() => {
+      if (drawerTokenRef.current !== token) return
+      drawerCloseTimerRef.current = null
+      drawerWasMounted.current = false
+      setMountedDrawer(null)
+    }, 210)
+  }, [drawer, mountedDrawer, drawerWidth])
+
+  useEffect(() => () => {
+    drawerTokenRef.current += 1
+    drawerScrimAnim.current?.stopAnimation(true)
+    drawerPanelAnim.current?.stopAnimation(true)
+    if (drawerCloseTimerRef.current !== null) clearTimeout(drawerCloseTimerRef.current)
+    if (drawerFrameRef.current !== null) cancelAnimationFrame(drawerFrameRef.current)
+    if (fitToastTimerRef.current !== null) clearTimeout(fitToastTimerRef.current)
+    if (seekNoticeTimerRef.current !== null) clearTimeout(seekNoticeTimerRef.current)
+    if (unlockTimerRef.current !== null) clearTimeout(unlockTimerRef.current)
+    if (noticeTimerRef.current !== null) clearTimeout(noticeTimerRef.current)
+    drawerSource.release()
+  }, [drawerSource])
+
+  const seek = useCallback((value: number) => {
+    const total = durationRef.current
+    const next = Math.min(total, Math.max(0, value))
+    positionRef.current = next
+    timelineRef.current?.syncPosition(next, total)
+    setEnded(false)
+    void video.seekTo(next)
+  }, [video])
+
+  useEffect(() => {
+    if (preferences.skipMarkers !== 'automatic' || !activeSkip || !playing || resumePrompt || scrubState || skippedRef.current.has(activeSkip)) return
+    const marker = checkedMarkers[activeSkip]
+    if (!marker || positionRef.current < marker.start || positionRef.current >= marker.end) return
+    skippedRef.current.add(activeSkip)
+    setActiveSkip(null)
+    seek(marker.end)
+  }, [activeSkip, checkedMarkers, playing, preferences.skipMarkers, resumePrompt, scrubState, seek])
+
+  const seekWithFeedback = useCallback((delta: number) => {
+    touchControls()
+    seek(positionRef.current + delta)
+    seekBurstAccumRef.current = (seekBurstAccumRef.current * delta > 0)
+      ? seekBurstAccumRef.current + delta
+      : delta
+    setSeekNotice(seekBurstAccumRef.current)
+    if (seekNoticeTimerRef.current) clearTimeout(seekNoticeTimerRef.current)
+    seekNoticeTimerRef.current = setTimeout(() => {
+      seekBurstAccumRef.current = 0
+      setSeekNotice(null)
+    }, 900)
+  }, [seek, touchControls])
+
+  const seekByRef = useRef(seekWithFeedback)
+  seekByRef.current = seekWithFeedback
+  const seekSecondsRef = useRef(preferences.seekSeconds)
+  seekSecondsRef.current = preferences.seekSeconds
+
+  const tapStateRef = useRef<{
+    previous: { time: number; side: 'left' | 'right' } | null
+    timer: ReturnType<typeof setTimeout> | null
+    pendingToggle: boolean
+    burst: boolean
+  }>({ previous: null, timer: null, pendingToggle: false, burst: false })
+
+  const handleVideoTap = useCallback((side: 'left' | 'right') => {
+    if (locked || resumePrompt || drawer || speedPanel || audioPanel) return
+    const now = Date.now()
+    const state = tapStateRef.current
+    const step = seekSecondsRef.current || 10
+    const resetTap = () => {
+      if (state.timer) clearTimeout(state.timer)
+      state.timer = null
+      state.previous = null
+      state.pendingToggle = false
+      state.burst = false
+    }
+    const keepBurst = () => {
+      if (state.timer) clearTimeout(state.timer)
+      state.burst = true
+      state.pendingToggle = false
+      state.timer = setTimeout(resetTap, SEEK_BURST_MS)
+    }
+    if (state.burst && state.previous?.side === side && now - state.previous.time <= SEEK_BURST_MS) {
+      state.previous = { time: now, side }
+      keepBurst()
+      seekByRef.current(side === 'left' ? -step : step)
+      return
+    }
+    if (state.previous && state.previous.side === side && now - state.previous.time <= DOUBLE_TAP_MS) {
+      state.previous = { time: now, side }
+      keepBurst()
+      seekByRef.current(side === 'left' ? -step : step)
+      return
+    }
+    const flush = state.pendingToggle
+    resetTap()
+    if (flush) toggleControls()
+    state.previous = { time: now, side }
+    if (!controlsVisibleRef.current) {
+      revealControls()
+    } else {
+      state.pendingToggle = true
+    }
+    state.timer = setTimeout(() => {
+      const shouldToggle = state.pendingToggle
+      resetTap()
+      if (shouldToggle) toggleControls()
+    }, DOUBLE_TAP_MS)
+  }, [locked, resumePrompt, drawer, speedPanel, audioPanel, toggleControls, revealControls])
+
+  const tapHandlerRef = useRef(handleVideoTap)
+  tapHandlerRef.current = handleVideoTap
+
+  const makeSideGestures = useCallback((side: 'left' | 'right') => {
+    const tap = new TapGestureRecognizer()
+    tap.numberOfTapsRequired = 1
+    tap.onTap = () => {
+      tapHandlerRef.current(side)
+    }
+
+    const longPress = new LongPressGestureRecognizer()
+    longPress.minimumPressDuration = 0.25
+    longPress.allowableMovement = 14
+    longPress.onLongPress = ({ state }) => {
+      if (state === GestureRecognizerState.Began) {
+        if (!ended) setBoosting(true)
+        return
+      }
+      if (state === GestureRecognizerState.Ended || state === GestureRecognizerState.Cancelled || state === GestureRecognizerState.Failed) {
+        setBoosting(false)
+      }
+    }
+
+    if (side === 'right') return [tap, longPress]
+
+    const brightnessPan = new PanGestureRecognizer()
+    brightnessPan.minimumNumberOfTouches = 1
+    brightnessPan.maximumNumberOfTouches = 1
+    brightnessPan.gestureRecognizerShouldBegin = (recognizer, view) => {
+      const velocity = recognizer.velocity(view)
+      return Math.abs(velocity.y) > Math.abs(velocity.x) * 1.25 && Math.abs(velocity.y) > 25
+    }
+    brightnessPan.onPan = (recognizer, view) => {
+      const state = recognizer.state
+      if (state === GestureRecognizerState.Began) {
+        startBrightnessRef.current = brightnessRef.current
+        setAdjustingBrightness(true)
+        return
+      }
+      if (state === GestureRecognizerState.Changed) {
+        const { y } = recognizer.translation(view)
+        const scale = Math.max(180, viewportHeight * 0.65)
+        const next = Math.max(0.2, Math.min(1, startBrightnessRef.current - (y / scale) * 0.8))
+        brightnessRef.current = next
+        setBrightness(next)
+        return
+      }
+      if (state === GestureRecognizerState.Ended || state === GestureRecognizerState.Cancelled || state === GestureRecognizerState.Failed) {
+        setAdjustingBrightness(false)
+      }
+    }
+    return [tap, longPress, brightnessPan]
+  }, [ended, viewportHeight])
+
+  const leftGestures = useMemo(() => makeSideGestures('left'), [makeSideGestures])
+  const rightGestures = useMemo(() => makeSideGestures('right'), [makeSideGestures])
+
+  useEffect(() => () => {
+    for (const gesture of leftGestures) gesture.dispose()
+    for (const gesture of rightGestures) gesture.dispose()
+    if (tapStateRef.current.timer) clearTimeout(tapStateRef.current.timer)
+  }, [leftGestures, rightGestures])
+
+  const drawerEpisodes = useMemo(
+    () => (title ? episodesFor(title, drawerSeason) : []),
+    [title, drawerSeason],
+  )
+  const drawerItems = useMemo<ListItem<DrawerCellTypes>[]>(() => {
+    if (!title || mountedDrawer !== 'episodes') return []
+    const seasons = title.seasons?.length ? title.seasons : [{ number: 1, episodes: 0, year: title.year }]
+    const rows: ListItem<DrawerCellTypes>[] = [{
+      key: 'seasons',
+      type: 'seasons',
+      data: {
+        seasons,
+        selected: drawerSeason,
+        onSelect: (number) => drawerActionsRef.current.selectSeason(number),
+      },
+    }]
+    const seen = new Set<string>()
+    for (const entry of drawerEpisodes) {
+      if (seen.has(entry.id)) continue
+      seen.add(entry.id)
+      rows.push({
+        key: entry.id,
+        type: 'episode',
+        data: {
+          id: entry.id,
+          name: entry.name,
+          season: entry.season,
+          episode: entry.episode,
+          runtime: entry.runtime,
+          stillPath: entry.stillPath,
+          active: entry.season === season && entry.episode === episode,
+          isWatched: watched.includes(entry.id),
+          onPlay: () => drawerActionsRef.current.startEpisode(entry.season, entry.episode),
+          onToggleWatched: () => drawerActionsRef.current.toggleWatched(entry.id),
+        },
+      })
+    }
+    if (!drawerEpisodes.length) {
+      rows.push({
+        key: 'empty',
+        type: 'empty',
+        data: { message: 'Episodes are still loading.' },
+      })
+    }
+    return rows
+  }, [title, mountedDrawer, drawerSeason, drawerEpisodes, season, episode, watched])
+
+  useEffect(() => {
+    drawerSource.replaceData(drawerItems)
+  }, [drawerItems, drawerSource])
 
   if (!title) {
     return (
@@ -270,261 +948,567 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     )
   }
 
-  const episodeLabel = title.kind === 'series'
-    ? `S${season} E${episode} · ${episodeName(title, season, episode)}`
-    : (title.year ? String(title.year) : 'Scanned video')
-  const remaining = Math.max(0, duration - position)
-  const fraction = duration > 0 ? Math.min(1, position / duration) : 0
-  const seek = (value: number) => {
-    const next = Math.min(duration, Math.max(0, value))
-    setPosition(next)
-    void video.seekTo(next)
-  }
-  const skip = (delta: number) => seek(positionRef.current + delta)
+  const chromeTitle = formatChromeTitle(
+    title.name,
+    title.kind,
+    season,
+    episode,
+    episodeName(title, season, episode),
+  )
+
   const startEpisode = (nextSeason: number, nextNumber: number) => {
-    if (nextSeason === season && nextNumber === episode) { setDrawer(null); return }
+    if (nextSeason === season && nextNumber === episode) {
+      setDrawer(null)
+      return
+    }
     saveProgress()
     startAt.current = 0
     video.pause()
+    const nextEp = episodesFor(title, nextSeason).find((item) => item.episode === nextNumber)
+    const nextDuration = Math.max(nextEp?.runtime ?? 0, title.runtime, 0) * 60
     setSeason(nextSeason)
     setEpisode(nextNumber)
-    setPosition(0)
-    setDuration(title.runtime * 60)
+    positionRef.current = 0
+    durationRef.current = nextDuration
+    timelineRef.current?.syncPosition(0, nextDuration)
+    setDuration(nextDuration)
+    setEnded(false)
+    setAutoNextCancelled(false)
     setPlaying(true)
     setDrawer(null)
+    revealControls()
   }
+
   const advance = () => {
     if (!nextEpisode) return
     startEpisode(nextEpisode.season, nextEpisode.episode)
   }
   advanceRef.current = nextEpisode ? advance : null
+  drawerActionsRef.current = {
+    selectSeason: setDrawerSeason,
+    startEpisode,
+    toggleWatched: (id: string) =>
+      setWatched((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]),
+  }
+
+  const cycleFitMode = () => {
+    touchControls()
+    const next = fitModes[(fitModes.indexOf(fitMode) + 1) % fitModes.length]!
+    setFitMode(next)
+    showFitToast(next === 'contain' ? 'Best fit' : next === 'cover' ? 'Crop to fill' : 'Stretch to fill')
+  }
+
+  const lockScreen = () => {
+    setDrawer(null)
+    setSpeedPanel(false)
+    setAudioPanel(false)
+    setControlsVisible(false)
+    setUnlockHint(false)
+    setLocked(true)
+  }
+
+  const showUnlockHint = () => {
+    if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current)
+    setUnlockHint(true)
+    unlockTimerRef.current = setTimeout(() => setUnlockHint(false), 2600)
+  }
+
+  const unlockScreen = () => {
+    if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current)
+    setLocked(false)
+    setUnlockHint(false)
+    revealControls()
+  }
+
+  const showChrome = !resumePrompt && !locked && (controlsVisible || Boolean(drawer) || speedPanel || audioPanel || ended || Boolean(sourceError))
+  const openingVideo = !mediaReady && !resumePrompt && !sourceError
+  const bottomBase = Math.max(insets.bottom, 8)
+  const topBase = Math.max(insets.top, 10)
 
   return (
     <View ref={playerLayout.frame} layout={{ flex: 1 }} style={{ background: '#000000' }}>
       <FluxVideoHost video={video} layout={fill} />
+      <View
+        layout={fill}
+        style={{ background: '#000000', opacity: 0.9 * (1 - brightness) }}
+      />
+
       {!playerLayout.ready ? <View layout={fill} style={{ background: '#000000' }} /> : <>
-      <View layout={fill} style={{ background: gradient([rgba('#000000', 0.34), rgba('#000000', 0.02), rgba('#000000', 0.62)], { x: 0, y: 0 }, { x: 0, y: 1 }) }} />
-      {sourceError ? (
-        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 }}>
-          <Text weight="bold" fontSize={17} color="#FFFFFF" textAlign="center">Playback unavailable</Text>
-          <Text weight="regular" fontSize={13} color="rgba(255,255,255,0.7)" textAlign="center">{sourceError}</Text>
-        </View>
-      ) : null}
-
-      {resumePrompt && !sourceError ? (
-        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <View layout={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-            <Pressable
-              onPress={() => {
-                setResumePrompt(false)
-                setPlaying(true)
-              }}
-              layout={{ paddingHorizontal: 20, paddingVertical: 16 }}
-              style={{ background: '#FFFFFF', cornerRadius: 14 }}
-            >
-              <Text weight="bold" fontSize={15} color="#000000">{`Continue watching (${timeLabel(initial)})`}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setPosition(0)
-                void video.seekTo(0)
-                setResumePrompt(false)
-                setPlaying(true)
-              }}
-              layout={{ paddingHorizontal: 20, paddingVertical: 16, borderWidth: 1 }}
-              style={{ background: 'rgba(255,255,255,0.2)', borderColor: 'rgba(255,255,255,0.4)', cornerRadius: 14 }}
-            >
-              <Text weight="medium" fontSize={15} color="#FFFFFF">Start from beginning</Text>
-            </Pressable>
+        {!locked && !resumePrompt ? (
+          <View layout={{ ...fill, flexDirection: 'row' }}>
+            <View layout={{ flex: 1 }} gestureRecognizers={leftGestures} />
+            <View layout={{ flex: 1 }} gestureRecognizers={rightGestures} />
           </View>
-        </View>
-      ) : null}
+        ) : null}
 
-      {!locked ? (
-        <View layout={{ ...fill, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10, paddingLeft: insets.left, paddingRight: insets.right }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 }}>
-            <CircleButton icon={chevronLeft} onPress={close} size={48} iconSize={22} background="rgba(0,0,0,0.4)" color="#FFFFFF" />
-            <View layout={{ flex: 1, alignItems: 'center', gap: 1 }}>
-              <Text weight="bold" fontSize={15} color="#FFFFFF" numberOfLines={1}>{title.name}</Text>
-              <Text weight="regular" fontSize={11} color="rgba(255,255,255,0.7)" numberOfLines={1}>{episodeLabel}</Text>
+        {openingVideo ? (
+          <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+            <View layout={{ paddingHorizontal: 14, paddingVertical: 8 }} style={{ background: 'rgba(0,0,0,0.65)', cornerRadius: 999 }}>
+              <Text weight="medium" fontSize={13} color="rgba(255,255,255,0.85)">Loading playback…</Text>
             </View>
-            <CircleButton
-              icon={fullscreenIcon}
-              onPress={() => setFitMode(fitModes[(fitModes.indexOf(fitMode) + 1) % fitModes.length]!)}
-              size={48}
-              iconSize={21}
-              background="rgba(0,0,0,0.4)"
-              color="#FFFFFF"
-            />
-            <CircleButton icon={slidersIcon} onPress={() => setDrawer('settings')} size={48} iconSize={20} background="rgba(0,0,0,0.4)" color="#FFFFFF" />
           </View>
+        ) : null}
 
-          <View layout={{ flex: 1 }} />
-
-          <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 40 }}>
-            <Pressable onPress={() => skip(-preferences.seekSeconds)} layout={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon source={skipBackIcon} size={30} color="#FFFFFF" />
-            </Pressable>
-            <Pressable onPress={() => setPlaying((value) => !value)} layout={{ width: 76, height: 76, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon source={playing ? pauseIcon : playIcon} size={46} color="#FFFFFF" />
-            </Pressable>
-            <Pressable onPress={() => skip(preferences.seekSeconds)} layout={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon source={skipForwardIcon} size={30} color="#FFFFFF" />
-            </Pressable>
+        {sourceError ? (
+          <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 }}>
+            <Text weight="bold" fontSize={17} color="#FFFFFF" textAlign="center">Playback unavailable</Text>
+            <Text weight="regular" fontSize={13} color="rgba(255,255,255,0.7)" textAlign="center">{sourceError}</Text>
           </View>
+        ) : null}
 
-          <View layout={{ flex: 1 }} />
+        {!locked ? <SeekSideOverlay seconds={seekNotice} /> : null}
+        {boosting && !locked ? <BoostBadge /> : null}
+        {!openingVideo && !ended && !locked ? (
+          <BrightnessHud level={brightness} active={adjustingBrightness} />
+        ) : null}
+        <FitToast label={fitToast} />
 
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 22 }}>
-            <Text weight="medium" fontSize={12} color="rgba(255,255,255,0.85)" layout={{ width: 52 }}>{timeLabel(position)}</Text>
-            <View layout={{ flex: 1, height: 4, justifyContent: 'center' }}>
-              <View layout={{ height: 4, width: '100%' }} style={{ background: 'rgba(255,255,255,0.22)', cornerRadius: 999 }}>
-                <View layout={{ height: 4, width: `${fraction * 100}%` }} style={{ background: '#FFFFFF', cornerRadius: 999 }} />
-              </View>
+        {showChrome ? (
+          <View layout={fill}>
+            {!openingVideo && !ended ? (
               <View
-                layout={{ position: 'absolute', top: -5, left: `${fraction * 100}%`, width: 14, height: 14, marginLeft: -7 }}
-                style={{ background: '#FFFFFF', cornerRadius: 999 }}
+                layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 170 }}
+                style={{ background: gradient([rgba('#000000', 0), rgba('#000000', 0.88)], { x: 0, y: 0 }, { x: 0, y: 1 }) }}
               />
-              {Array.from({ length: 20 }, (_, index) => (
-                <Pressable
-                  key={index}
-                  onPress={() => seek(((index + 0.5) / 20) * duration)}
-                  layout={{ position: 'absolute', left: `${(index / 20) * 100}%`, width: '5%', height: 32, top: -14 }}
-                  pressScale={1}
+            ) : null}
+
+            {!openingVideo && !ended ? (
+              <View
+                layout={{
+                  position: 'absolute',
+                  top: topBase + 16,
+                  left: 0,
+                  right: 0,
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  weight="bold"
+                  fontSize={15}
+                  color="rgba(255,255,255,0.95)"
+                  textAlign="center"
+                  numberOfLines={1}
+                  layout={{ maxWidth: '55%' }}
                 >
-                  <View />
-                </Pressable>
-              ))}
-            </View>
-            <Pressable onPress={() => seek(duration - 30)} layout={{ width: 52, alignItems: 'flex-end' }}>
-              <Text weight="medium" fontSize={12} color="rgba(255,255,255,0.85)">-{timeLabel(remaining)}</Text>
-            </Pressable>
-          </View>
-
-          <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingTop: 10, paddingHorizontal: 14, flexWrap: 'wrap' }}>
-            <ToolButton icon={speedIcon} label={`Speed (${speed}×)`} onPress={() => setDrawer('settings')} />
-            <ToolButton icon={lockIcon} label="Lock" onPress={() => setLocked(true)} />
-            {title.kind === 'series' ? <ToolButton icon={listVideo} label="Episodes" onPress={() => { setDrawerSeason(season); setDrawer('episodes') }} /> : null}
-            <ToolButton icon={subtitlesIcon} label="Audio & Subtitles" onPress={() => setDrawer('settings')} />
-            {nextEpisode ? <ToolButton icon={skipForwardIcon} label="Next Ep." onPress={advance} /> : null}
-          </View>
-        </View>
-      ) : (
-        <View layout={{ flex: 1, paddingTop: insets.top + 12, paddingRight: 18 + insets.right, alignItems: 'flex-end' }}>
-          <CircleButton icon={lockIcon} onPress={() => setLocked(false)} size={48} iconSize={20} background="rgba(0,0,0,0.55)" color="#FFFFFF" />
-        </View>
-      )}
-
-      {drawer ? (
-        <View layout={fill}>
-          <Pressable onPress={() => setDrawer(null)} layout={fill} pressScale={1} style={{ background: 'rgba(0,0,0,0.56)' }} />
-          <View
-            layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 400, borderWidth: 0.5 }}
-            style={{ background: '#111113', borderColor: 'rgba(255,255,255,0.12)' }}
-          >
-            <View layout={{ flex: 1, paddingTop: Math.max(insets.top, 12) }}>
-              <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12, borderWidth: 0.5 }} style={{ borderColor: 'rgba(255,255,255,0.10)' }}>
-                <Text weight="bold" fontSize={17} color="#FFFFFF" layout={{ flex: 1 }}>
-                  {drawer === 'episodes' ? `Episodes (${episodesFor(title, drawerSeason).length})` : 'Player settings'}
+                  {chromeTitle}
                 </Text>
-                <CircleButton icon={closeIcon} onPress={() => setDrawer(null)} size={44} iconSize={18} background="rgba(255,255,255,0.12)" color="#FFFFFF" />
               </View>
+            ) : null}
 
-              {drawer === 'episodes' ? (
-                <View layout={{ flex: 1 }}>
-                  <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-                    <ScrollViewContent layout={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 20), gap: 12 }}>
-                      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                        {(title.seasons?.length ? title.seasons : [{ number: 1, episodes: 0, year: title.year }]).map((seasonInfo) => (
-                          <Chip
-                            key={seasonInfo.number}
-                            label={`Season ${seasonInfo.number}`}
-                            selected={drawerSeason === seasonInfo.number}
-                            onPress={() => setDrawerSeason(seasonInfo.number)}
-                          />
-                        ))}
-                      </View>
-                      {episodesFor(title, drawerSeason).map((entry) => {
-                        const active = entry.season === season && entry.episode === episode
-                        const isWatched = watched.includes(entry.id)
-                        return (
-                          <View key={entry.id} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                            <Pressable
-                              onPress={() => startEpisode(entry.season, entry.episode)}
-                              layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8, borderWidth: 1 }}
-                              style={{
-                                background: active ? 'rgba(252,252,252,0.10)' : 'transparent',
-                                borderColor: active ? 'rgba(252,252,252,0.22)' : 'transparent',
-                                cornerRadius: 10,
-                              }}
-                            >
-                              <View layout={{ width: 112, height: 63, overflow: 'hidden' }} style={{ background: '#232325', cornerRadius: 8 }}>
-                                <ArtworkImage url={posterUrl(entry.stillPath, 'w300')} />
-                              </View>
-                              <View layout={{ flex: 1, gap: 2 }}>
-                                <Text weight="bold" fontSize={13} numberOfLines={1} color="#FCFCFC">{entry.name}</Text>
-                                <Text weight="regular" fontSize={11} color="#9F9FA9">{`S${entry.season} E${entry.episode} · ${entry.runtime} min`}</Text>
-                              </View>
-                            </Pressable>
-                            <Pressable
-                              onPress={() => setWatched((current) => current.includes(entry.id) ? current.filter((id) => id !== entry.id) : [...current, entry.id])}
-                              layout={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}
-                              style={{ background: isWatched || active ? '#FCFCFC' : 'rgba(255,255,255,0.12)', cornerRadius: 999 }}
-                            >
-                              {isWatched || active ? <Icon source={checkIcon} size={15} color="#18181B" /> : null}
-                            </Pressable>
-                          </View>
-                        )
-                      })}
-                      {!episodesFor(title, drawerSeason).length ? (
-                        <Text weight="regular" fontSize={13} color="#9F9FA9" layout={{ padding: 12 }}>Episodes are still loading.</Text>
-                      ) : null}
-                    </ScrollViewContent>
-                  </ScrollView>
+            <View
+              layout={{
+                position: 'absolute',
+                left: Math.max(insets.left, 10) + 12,
+                top: topBase + 8,
+              }}
+            >
+              <CircleButton icon={chevronLeft} onPress={close} size={48} iconSize={20} background="rgba(0,0,0,0.4)" color="#FFFFFF" />
+            </View>
+
+            <View
+              layout={{
+                position: 'absolute',
+                right: Math.max(insets.right, 10) + 12,
+                top: topBase + 8,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <CircleButton
+                icon={fullscreenIcon}
+                onPress={cycleFitMode}
+                size={48}
+                iconSize={21}
+                background="rgba(0,0,0,0.4)"
+                color="#FFFFFF"
+              />
+              <CircleButton
+                icon={slidersIcon}
+                onPress={() => {
+                  touchControls()
+                  setDrawer('settings')
+                }}
+                size={48}
+                iconSize={20}
+                background={drawer === 'settings' ? '#FFFFFF' : 'rgba(0,0,0,0.4)'}
+                color={drawer === 'settings' ? '#000000' : '#FFFFFF'}
+              />
+            </View>
+
+            {!openingVideo && !ended ? (
+              <View
+                layout={{
+                  position: 'absolute',
+                  top: '50%',
+                  left: 0,
+                  right: 0,
+                  marginTop: -38,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 40,
+                }}
+              >
+                <Pressable
+                  onPress={() => seekWithFeedback(-(preferences.seekSeconds || 10))}
+                  layout={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Icon source={skipBackIcon} size={28} color="#FFFFFF" />
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    touchControls()
+                    if (ended) seek(0)
+                    setPlaying((value) => !value)
+                  }}
+                  layout={{ width: 76, height: 76, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Icon source={playing ? pauseIcon : playIcon} size={44} color="#FFFFFF" />
+                </Pressable>
+                <Pressable
+                  onPress={() => seekWithFeedback(preferences.seekSeconds || 10)}
+                  layout={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Icon source={skipForwardIcon} size={28} color="#FFFFFF" />
+                </Pressable>
+              </View>
+            ) : null}
+
+            {!openingVideo && !ended ? (
+              <PlayerTimeline
+                ref={timelineRef}
+                positionRef={positionRef}
+                duration={duration}
+                initialPosition={initial}
+                bottom={bottomBase + 52}
+                onSeek={(seconds) => {
+                  touchControls()
+                  seek(seconds)
+                }}
+                onScrubState={(nextScrub) => {
+                  touchControls()
+                  setScrubState(nextScrub)
+                }}
+                onTouch={touchControls}
+              />
+            ) : null}
+
+            {!openingVideo && scrubState && !ended ? (
+              <ScrubPreview
+                time={scrubState.time}
+                fraction={scrubState.fraction}
+                cancelling={scrubState.cancelling}
+                trackWidth={scrubState.trackWidth}
+                viewportWidth={viewportWidth}
+                bottom={bottomBase + 100}
+              />
+            ) : null}
+
+            {!openingVideo && !ended ? (
+              <View
+                layout={{
+                  position: 'absolute',
+                  left: 16,
+                  right: 16,
+                  bottom: bottomBase + 10,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                }}
+              >
+                <ToolButton
+                  icon={speedIcon}
+                  label={`Speed (${speed}×)`}
+                  onPress={() => {
+                    touchControls()
+                    setSpeedPanel(true)
+                  }}
+                />
+                <ToolButton icon={lockIcon} label="Lock" onPress={lockScreen} />
+                {title.kind === 'series' ? (
+                  <ToolButton
+                    icon={listVideo}
+                    label="Episodes"
+                    onPress={() => {
+                      touchControls()
+                      setDrawerSeason(season)
+                      setDrawer('episodes')
+                    }}
+                  />
+                ) : null}
+                <ToolButton
+                  icon={subtitlesIcon}
+                  label="Audio & Subtitles"
+                  onPress={() => {
+                    touchControls()
+                    setAudioPanel(true)
+                  }}
+                />
+                {nextEpisode ? (
+                  <ToolButton
+                    icon={skipForwardIcon}
+                    label="Next Ep."
+                    onPress={advance}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+
+            {noticeMessage ? (
+              <View
+                layout={{
+                  position: 'absolute',
+                  left: 64,
+                  right: 64,
+                  bottom: bottomBase + 116,
+                  alignItems: 'center',
+                }}
+              >
+                <Text weight="medium" fontSize={13} color="rgba(255,255,255,0.85)" textAlign="center">
+                  {noticeMessage}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {ended && !sourceError ? (
+          <PlaybackEndActions
+            insets={insets}
+            hasNextEpisode={Boolean(nextEpisode)}
+            autoNextArmed={Boolean(preferences.autoNext && !autoNextCancelled && nextEpisode && sleepChoice !== 'end')}
+            countdown={countdown}
+            onReplay={() => {
+              seek(0)
+              setPlaying(true)
+              revealControls()
+            }}
+            onCancelAutoNext={() => setAutoNextCancelled(true)}
+            onNext={advance}
+          />
+        ) : null}
+
+        {locked ? (
+          <LockedOverlay
+            unlockHint={unlockHint}
+            onShowHint={showUnlockHint}
+            onUnlock={unlockScreen}
+            insets={insets}
+          />
+        ) : null}
+
+        {resumePrompt && !sourceError ? (
+          <ResumePrompt
+            resumeAt={initial}
+            onContinue={() => {
+              setResumePrompt(false)
+              setPlaying(true)
+              revealControls()
+            }}
+            onRestart={() => {
+              positionRef.current = 0
+              timelineRef.current?.syncPosition(0, durationRef.current)
+              void video.seekTo(0)
+              setResumePrompt(false)
+              setPlaying(true)
+              revealControls()
+            }}
+          />
+        ) : null}
+
+        <SpeedPanel
+          visible={speedPanel && !locked}
+          rate={speed}
+          onClose={() => {
+            setSpeedPanel(false)
+            revealControls()
+          }}
+          onSelect={(rate) => {
+            setSpeed(rate)
+            setSpeedPanel(false)
+            revealControls()
+            showFitToast(`${rate}× speed`)
+          }}
+        />
+
+        <AudioPanel
+          visible={audioPanel && !locked}
+          audioTracks={tracks.audio ?? []}
+          subtitleTracks={tracks.text ?? []}
+          onClose={() => {
+            setAudioPanel(false)
+            revealControls()
+          }}
+          onSelectAudio={(index) => {
+            video.selectTrack('audio', index)
+            setTracks(JSON.parse(video.getTracks()))
+            setAudioPanel(false)
+            revealControls()
+          }}
+          onSelectSubtitle={(index) => {
+            video.selectTrack('text', index)
+            setTracks(JSON.parse(video.getTracks()))
+            setAudioPanel(false)
+            revealControls()
+          }}
+        />
+
+        {mountedDrawer ? (
+          <View layout={fill}>
+            <View ref={drawerScrim} layout={fill} style={{ background: 'rgba(0,0,0,0.6)', opacity: 0 }}>
+              <Pressable
+                onPress={() => {
+                  setDrawer(null)
+                  revealControls()
+                }}
+                layout={fill}
+                pressScale={1}
+              />
+            </View>
+            <View
+              ref={drawerPanel}
+              layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: drawerWidth, borderWidth: 0.5 }}
+              style={{ background: '#111113', borderColor: 'rgba(255,255,255,0.12)', opacity: 0 }}
+            >
+              <View layout={{ flex: 1, paddingTop: Math.max(insets.top, 8) }}>
+                <View
+                  layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12, borderWidth: 0.33 }}
+                  style={{ borderColor: 'rgba(255,255,255,0.10)' }}
+                >
+                  <Text weight="bold" fontSize={17} color="#FFFFFF" layout={{ flex: 1 }}>
+                    {mountedDrawer === 'episodes' ? `Episodes (${drawerEpisodes.length})` : 'Player settings'}
+                  </Text>
+                  <CircleButton
+                    icon={closeIcon}
+                    onPress={() => {
+                      setDrawer(null)
+                      revealControls()
+                    }}
+                    size={44}
+                    iconSize={18}
+                    background="rgba(255,255,255,0.12)"
+                    color="#FFFFFF"
+                  />
                 </View>
-              ) : (
-                <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-                  <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: Math.max(insets.bottom, 20), gap: 20 }}>
-                    <View layout={{ gap: 8 }}>
-                      <Text weight="medium" fontSize={13} color="#9F9FA9">Speed</Text>
-                      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                        {speeds.map((value) => (
-                          <Chip key={value} label={`${value}×`} selected={speed === value} onPress={() => setSpeed(value)} />
-                        ))}
+
+                {mountedDrawer === 'episodes' ? (
+                  <View layout={{ flex: 1 }}>
+                    <List
+                      layout={{ flex: 1 }}
+                      estimatedItemSize={74}
+                      dataSource={drawerSource}
+                      renderers={drawerRenderers}
+                      contentPadding={{ top: 8, bottom: Math.max(insets.bottom, 20) }}
+                      showsVerticalScrollIndicator={false}
+                    />
+                  </View>
+                ) : (
+                  <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+                    <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: Math.max(insets.bottom, 20), gap: 18 }}>
+                      <View layout={{ gap: 8 }}>
+                        <Text weight="bold" fontSize={11} color="#9F9FA9">PLAYBACK</Text>
+                        <View
+                          layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1 }}
+                          style={{ background: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.1)', cornerRadius: 12 }}
+                        >
+                          <View layout={{ flex: 1, gap: 2 }}>
+                            <Text weight="bold" fontSize={14} color="#FFFFFF">Background play</Text>
+                            <Text weight="regular" fontSize={12} color="rgba(255,255,255,0.45)">Keep audio when you leave the app</Text>
+                          </View>
+                          <Toggle
+                            value={preferences.backgroundPlay}
+                            onValueChange={(value) => setPreference('backgroundPlay', value)}
+                          />
+                        </View>
                       </View>
-                    </View>
-                    {(['audio', 'text'] as const).map((kind) => tracks[kind]?.length ? (
-                      <View key={kind} layout={{ gap: 8 }}>
-                        <Text weight="medium" fontSize={13} color="#9F9FA9">{kind === 'audio' ? 'Audio' : 'Subtitles'}</Text>
+
+                      {title.source === 'server' && serverSession && serverFileId ? (
+                        <View layout={{ gap: 8 }}>
+                          <Text weight="medium" fontSize={13} color="#9F9FA9">Quality</Text>
+                          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                            <Chip
+                              label="Original"
+                              selected={!serverTranscoded}
+                              onPress={() => {
+                                if (!serverTranscoded) return
+                                void loadServerPlayback(serverSession, title, season, episode).then((playback) => {
+                                  setServerTranscoded(false)
+                                  setStream({ url: playback.url, headers: playback.headers, startAt: positionRef.current })
+                                }).catch(() => {})
+                              }}
+                            />
+                            <Chip
+                              label="720p"
+                              selected={serverTranscoded}
+                              onPress={() => {
+                                if (serverTranscoded) return
+                                setServerTranscoded(true)
+                                setStream({
+                                  url: serverTranscodeUrl(serverSession, serverFileId, 720),
+                                  headers: stream?.headers ?? {},
+                                  startAt: positionRef.current,
+                                })
+                              }}
+                            />
+                          </View>
+                        </View>
+                      ) : null}
+
+                      <View layout={{ gap: 8 }}>
+                        <Text weight="medium" fontSize={13} color="#9F9FA9">Speed</Text>
                         <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                          {kind === 'text' ? (
-                            <Chip label="Off" selected={!tracks.text?.some((track) => track.selected)} onPress={() => {
-                              video.selectTrack('text', -1)
-                              setTracks(JSON.parse(video.getTracks()))
-                            }} />
-                          ) : null}
-                          {tracks[kind]?.map((track, index) => (
-                            <Chip key={index} label={track.label} selected={track.selected} onPress={() => {
-                              video.selectTrack(kind, index)
-                              setTracks(JSON.parse(video.getTracks()))
-                            }} />
+                          {SPEED_RATES.map((value) => (
+                            <Chip key={value} label={`${value}×`} selected={Math.abs(speed - value) < 0.001} onPress={() => setSpeed(value)} />
                           ))}
                         </View>
                       </View>
-                    ) : null)}
-                    <View layout={{ gap: 8 }}>
-                      <Text weight="medium" fontSize={13} color="#9F9FA9">Video quality</Text>
-                      <Text weight="regular" fontSize={13} lineHeight={20} color="#FCFCFC">{serverTranscoded ? '720p · Server transcode' : 'Original quality'}</Text>
-                    </View>
-                  </ScrollViewContent>
-                </ScrollView>
-              )}
+
+                      <View layout={{ gap: 8 }}>
+                        <Text weight="medium" fontSize={13} color="#9F9FA9">Sleep timer</Text>
+                        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                          {SLEEP_CHOICES.map(([choice, label]) => (
+                            <Chip
+                              key={String(choice)}
+                              label={label}
+                              selected={sleepChoice === choice}
+                              onPress={() => {
+                                setSleepChoice(choice)
+                                showFitToast(choice === 'off' ? 'Sleep timer off' : `Sleep timer: ${label}`)
+                              }}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                    </ScrollViewContent>
+                  </ScrollView>
+                )}
+              </View>
             </View>
           </View>
-        </View>
-      ) : null}
+        ) : null}
+        {mediaReady && activeSkip && preferences.skipMarkers === 'button' && !locked && !resumePrompt && !drawer && !scrubState && !ended ? (
+          <View layout={{ position: 'absolute', right: Math.max(insets.right, 16) + 12, bottom: bottomBase + 116 }}>
+            <CircleSkipButton kind={activeSkip} onPress={() => {
+              const marker = checkedMarkers[activeSkip]
+              if (marker && positionRef.current >= marker.start && positionRef.current < marker.end) seek(marker.end)
+              setActiveSkip(null)
+            }} />
+          </View>
+        ) : null}
       </>}
     </View>
+  )
+}
+
+function CircleSkipButton({ kind, onPress }: { kind: SkipMarkerKind; onPress: () => void }) {
+  const label = { intro: 'Skip intro', recap: 'Skip recap', outro: 'Skip credits' }[kind]
+  return (
+    <Pressable onPress={onPress} layout={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center' }}
+      style={{ background: '#FCFCFC', cornerRadius: 999 }}>
+      <Text weight="bold" fontSize={14} color="#18181B">{label}</Text>
+    </Pressable>
   )
 }
 
@@ -542,7 +1526,8 @@ function ToolButton({
   return (
     <Pressable
       onPress={onPress}
-      layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 }}
+      pressScale={0.95}
+      layout={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 8 }}
       style={{ background: active ? 'rgba(255,255,255,0.14)' : 'transparent', cornerRadius: 999 }}
     >
       <Icon source={icon} size={20} color="#FFFFFF" />

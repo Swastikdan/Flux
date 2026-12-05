@@ -11,9 +11,9 @@
  * and script are served from this origin (`/__clerk/*`).
  */
 
-import { FLUX_MARK_SVG } from "./brand";
-import { script } from "./link-page/script";
-import { styles } from "./link-page/styles";
+import { FLUX_MARK_SVG } from "@/brand";
+import { script } from "@/link-page/script";
+import { styles } from "@/link-page/styles";
 
 function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);

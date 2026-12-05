@@ -5,15 +5,15 @@ import {
   type ListItem,
   type ListRenderers,
 } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useState } from 'react'
-import chevronRight from '../assets/icons/chevron-right.svg'
-import playIcon from '../assets/icons/play.svg'
-import type { Episode, Title } from '../data/catalog'
-import { useColors } from '../theme'
-import { Icon } from './Icon'
-import { MediaCard, WideCard } from './MediaCard'
-import { Pressable } from './Pressable'
-import { Text } from './Text'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import chevronRight from '@/assets/icons/chevron-right.svg'
+import playIcon from '@/assets/icons/play.svg'
+import type { Episode, Title } from '@/data/catalog'
+import { useColors } from '@/theme'
+import { Icon } from '@/components/Icon'
+import { MediaCard, WideCard } from '@/components/MediaCard'
+import { Pressable } from '@/components/Pressable'
+import { Text } from '@/components/Text'
 
 export type RailItem = {
   title: Title
@@ -25,7 +25,9 @@ export type RailItem = {
   episodeInfo?: Episode
 }
 
-type CellItem = RailItem & { onPress: () => void }
+type CellItem = RailItem & {
+  onPress: () => void
+}
 
 type RowTypes = {
   poster: CellItem
@@ -84,11 +86,27 @@ const renderers: ListRenderers<RowTypes> = {
   continue: ({ item }) => <ContinueCell item={item.data} />,
 }
 
-const equal = (before: { data: CellItem }, after: { data: CellItem }) =>
-  before.data.title.id === after.data.title.id &&
-  before.data.progress === after.data.progress &&
-  before.data.label === after.data.label &&
-  before.data.episodeInfo?.id === after.data.episodeInfo?.id
+const equal = (before: { data: CellItem }, after: { data: CellItem }) => {
+  const a = before.data
+  const b = after.data
+  return (
+    a.title.id === b.title.id &&
+    a.title.name === b.title.name &&
+    a.title.year === b.title.year &&
+    a.title.kind === b.title.kind &&
+    a.title.posterPath === b.title.posterPath &&
+    a.title.backdropPath === b.title.backdropPath &&
+    a.title.source === b.title.source &&
+    a.title.genres[0] === b.title.genres[0] &&
+    a.progress === b.progress &&
+    a.label === b.label &&
+    a.action === b.action &&
+    a.season === b.season &&
+    a.episode === b.episode &&
+    a.episodeInfo?.id === b.episodeInfo?.id &&
+    a.episodeInfo?.stillPath === b.episodeInfo?.stillPath
+  )
+}
 
 function createSource() {
   return createListDataSource<RowTypes>({
@@ -115,19 +133,35 @@ export function CatalogRow({
 }) {
   const colors = useColors()
   const [source] = useState(createSource)
-  const key = `${variant}:${items.map((item) => `${item.title.id}:${item.label ?? ''}:${item.progress ?? ''}:${item.action ?? 'open'}:${item.season ?? ''}:${item.episode ?? ''}`).join('|')}`
+  const onOpenRef = useRef(onOpen)
+  onOpenRef.current = onOpen
+  const onPlayRef = useRef(onPlay)
+  onPlayRef.current = onPlay
 
-  const data = useMemo<ListItem<RowTypes>[]>(() => items.map((item) => ({
-    key: `${variant}-${item.title.id}-${item.label ?? ''}`,
-    type: variant,
-    data: {
-      ...item,
-      onPress: () => {
-        if (item.action === 'play' && onPlay) onPlay(item.title, item.season, item.episode)
-        else onOpen(item.title)
-      },
-    },
-  })), [key, variant, onOpen, onPlay])
+  const data = useMemo<ListItem<RowTypes>[]>(() => {
+    const seen = new Set<string>()
+    const result: ListItem<RowTypes>[] = []
+    for (const item of items) {
+      const key = `${variant}-${item.title.id}-${item.episodeInfo?.id ?? ''}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      result.push({
+        key,
+        type: variant,
+        data: {
+          ...item,
+          onPress: () => {
+            if (item.action === 'play' && onPlayRef.current) {
+              onPlayRef.current(item.title, item.season, item.episode)
+            } else {
+              onOpenRef.current(item.title)
+            }
+          },
+        },
+      })
+    }
+    return result
+  }, [items, variant])
 
   useEffect(() => {
     source.replaceData(data)
@@ -148,8 +182,8 @@ export function CatalogRow({
           gap: 8,
           alignSelf: 'flex-start',
           paddingHorizontal: 20,
-          minHeight: 24,
-          marginBottom: 4,
+          paddingVertical: 6,
+          minHeight: 40,
         }}
       >
         {continueWatching ? (

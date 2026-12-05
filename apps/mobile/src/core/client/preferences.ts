@@ -1,5 +1,5 @@
 import type { FamilyLevel } from "@/core/content/audience";
-import type { AppMode } from "./watching-mode";
+import type { AppMode } from "@/core/client/watching-mode";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 export async function readJson<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -11,7 +11,7 @@ export async function readJson<T>(key: string, fallback: T): Promise<T> {
 }
 export const writeJson = (key: string, value: unknown) =>
   AsyncStorage.setItem(key, JSON.stringify(value));
-export { modeLabels, modePreferences, type AppMode } from "./watching-mode";
+export { modeLabels, modePreferences, type AppMode } from "@/core/client/watching-mode";
 export interface ShowTrackPreferences {
   audioLanguage?: string;
   /** Null explicitly turns subtitles off for the show. */

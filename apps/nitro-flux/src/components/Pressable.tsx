@@ -4,6 +4,7 @@ import {
   GestureRecognizerState,
   LongPressGestureRecognizer,
   View,
+  type Animator,
   type ViewProps,
 } from 'nitro-ui-renderer'
 
@@ -14,6 +15,7 @@ type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   onLongPress?: () => void
   disabled?: boolean
   pressScale?: number
+  pressOpacity?: number
 }
 
 export function Pressable({
@@ -23,27 +25,37 @@ export function Pressable({
   onLongPress,
   disabled = false,
   pressScale = 0.97,
+  pressOpacity = 0.85,
+  style,
   ...props
 }: PressableProps) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const animatorRef = useRef<Animator | null>(null)
   const longFired = useRef(false)
+  const restOpacity = style?.opacity ?? 1
+  const stateRef = useRef({ onPress, onPressIn, onLongPress, pressScale, pressOpacity, restOpacity })
+  stateRef.current = { onPress, onPressIn, onLongPress, pressScale, pressOpacity, restOpacity }
 
   const recognizer = useMemo(() => {
     const gesture = new LongPressGestureRecognizer()
     gesture.minimumPressDuration = 0
     gesture.onLongPress = ({ state }, view) => {
       if (disabled) return
+      const current = stateRef.current
       if (state === GestureRecognizerState.Began) {
-        onPressIn?.()
+        current.onPressIn?.()
         longFired.current = false
-        const shrink = view.animate(0.12, AnimationCurve.EaseOut, () => {
-          view.setScale(pressScale, pressScale, pressScale)
+        animatorRef.current?.stopAnimation(true)
+        const shrink = view.animate(0.09, AnimationCurve.EaseOut, () => {
+          view.setScale(current.pressScale, current.pressScale, current.pressScale)
+          view.opacity = current.restOpacity * current.pressOpacity
         })
+        animatorRef.current = shrink
         shrink.startAnimation()
-        if (onLongPress) {
+        if (current.onLongPress) {
           timer.current = setTimeout(() => {
             longFired.current = true
-            onLongPress()
+            stateRef.current.onLongPress?.()
           }, 520)
         }
         return
@@ -53,24 +65,30 @@ export function Pressable({
         clearTimeout(timer.current)
         timer.current = null
       }
-      const restore = view.animate(0.16, AnimationCurve.EaseOut, () => {
+      animatorRef.current?.stopAnimation(true)
+      const restore = view.animateSpring(0.32, 0.64, () => {
         view.setScale(1, 1, 1)
+        view.opacity = current.restOpacity
       })
+      animatorRef.current = restore
       restore.startAnimation()
-      if (state === GestureRecognizerState.Ended && !longFired.current) onPress?.()
+      if (state === GestureRecognizerState.Ended && !longFired.current) current.onPress?.()
       longFired.current = false
     }
     return gesture
-  }, [disabled, onLongPress, onPress, onPressIn, pressScale])
+  }, [disabled])
 
   useEffect(() => {
     return () => {
       if (timer.current) clearTimeout(timer.current)
+      animatorRef.current?.stopAnimation(true)
+      animatorRef.current = null
+      recognizer.dispose()
     }
-  }, [])
+  }, [recognizer])
 
   return (
-    <View {...props} gestureRecognizers={disabled ? undefined : [recognizer]}>
+    <View {...props} style={style} gestureRecognizers={disabled ? undefined : [recognizer]}>
       {children}
     </View>
   )

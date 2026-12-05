@@ -5,8 +5,8 @@
  */
 
 import { familyCertificateList } from "@/core/content/audience";
-import { readRemoteCache, writeRemoteCache } from "./remote-cache";
-import { get, isListable, listMediaType, toTitle, type TmdbMedia } from "./tmdb-client";
+import { readRemoteCache, writeRemoteCache } from "@/features/remote/lib/remote-cache";
+import { get, isListable, listMediaType, toTitle, type TmdbMedia } from "@/features/remote/lib/tmdb-client";
 import {
   CatalogError,
   remoteCatalogOptions,
@@ -14,7 +14,7 @@ import {
   type RemoteCatalogOptions,
   type RemoteHome,
   type RemoteTitle,
-} from "./tmdb-types";
+} from "@/features/remote/lib/tmdb-types";
 
 let homeCache: { key: string; value: RemoteHome } | null = null;
 

@@ -2,9 +2,9 @@
  * Device link (RFC 8628 style): a device starts a code, a person approves it
  * on `/link` after a fresh Clerk sign-in, and the device polls for its token.
  */
-import { authMethods, randomToken, sha256, verifyClerkToken } from "./auth";
-import type { Env } from "./env";
-import { clientIp, ensureUser, HttpError, json, limit, readJson } from "./http";
+import { authMethods, randomToken, sha256, verifyClerkToken } from "@/auth";
+import type { Env } from "@/env";
+import { clientIp, ensureUser, HttpError, json, limit, readJson } from "@/http";
 
 const CODE_TTL = 10 * 60_000;
 const POLL_INTERVAL = 5;

@@ -36,9 +36,9 @@ import {
   Tv,
 } from "@/shared/ui/icons";
 import { Notice } from "@/shared/ui/notice";
-import { LATEST_RELEASE_URL } from "./app-updates";
-import { AppearanceModeSelector } from "./appearance-mode-selector";
-import { SettingsGroup, SettingsRow, SettingsSectionLabel } from "./settings-row";
+import { LATEST_RELEASE_URL } from "@/features/settings/components/app-updates";
+import { AppearanceModeSelector } from "@/features/settings/components/appearance-mode-selector";
+import { SettingsGroup, SettingsRow, SettingsSectionLabel } from "@/features/settings/components/settings-row";
 
 export function SettingsOverview({ busy, action, setPicker }: SettingsActions) {
   const colors = useColors();

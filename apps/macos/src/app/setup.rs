@@ -152,6 +152,7 @@ impl PlayerView {
             sub_was_busy: false,
             autoplay_enabled: false,
             observed_segments: Default::default(),
+            last_visible_playback: None,
         };
         view.reload_catalog(cx);
         #[cfg(not(test))]

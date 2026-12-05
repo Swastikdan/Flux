@@ -1,14 +1,14 @@
 import { File } from "expo-file-system";
 import * as Crypto from "expo-crypto";
-import type { UpdateType } from "./mobile-update-manifest";
-import { fetchUpdateReleases } from "./update-releases";
+import type { UpdateType } from "@/features/settings/lib/mobile-update-manifest";
+import { fetchUpdateReleases } from "@/features/settings/lib/update-releases";
 import * as Application from "expo-application";
 import * as FileSystem from "expo-file-system/legacy";
 import * as IntentLauncher from "expo-intent-launcher";
-import { isCompleteApk, validateApkDownload } from "./update-package";
+import { isCompleteApk, validateApkDownload } from "@/features/settings/lib/update-package";
 import { Platform } from "react-native";
 import { decodeVersionCode } from "@/shared/lib/build-version";
-import { selectUpdate } from "./update-policy";
+import { selectUpdate } from "@/features/settings/lib/update-policy";
 export interface GitHubAsset {
   name: string;
   size: number;

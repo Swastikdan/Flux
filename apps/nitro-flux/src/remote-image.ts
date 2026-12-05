@@ -1,15 +1,25 @@
+import { Platform } from 'nitro-ui-core'
+import { nativeLibrary } from '@/local-library'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
-import { serverHeadersForUrl } from './server/transport'
+import { serverHeadersForUrl } from '@/server/transport'
 
-type Artwork = { loader: ImageLoader; load: () => Promise<ArrayBuffer> }
+type Artwork = {
+  loader: ImageLoader
+  load: () => Promise<ArrayBuffer>
+  bytes: number
+  ready: boolean
+}
+
 const artwork = new Map<string, Artwork>()
-const MAX_ARTWORK = 96
+const MAX_ARTWORK = 128
+const MAX_ARTWORK_BYTES = 48 * 1024 * 1024
+let cachedBytes = 0
 
 export const TMDB_BASE = 'https://image.tmdb.org/t/p'
 
-let defaultPosterSize = 'w500'
+let defaultPosterSize = 'original'
 
-/** Applies Settings → Metadata & markers → Poster image size. */
+/** Applies Settings → Metadata → Poster image size. */
 export function setPosterSize(size: 'w342' | 'w500' | 'w780' | 'original') {
   defaultPosterSize = size
 }
@@ -17,6 +27,29 @@ export function setPosterSize(size: 'w342' | 'w500' | 'w780' | 'original') {
 export function posterUrl(path: string, size = defaultPosterSize) {
   if (/^https?:\/\//i.test(path)) return path
   return `${TMDB_BASE}/${size}${path}`
+}
+
+export function backdropUrl(path: string) {
+  return posterUrl(path, 'original')
+}
+
+function ambientSourceUrl(pathOrUrl: string) {
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl
+  return `${TMDB_BASE}/w185${pathOrUrl}`
+}
+
+function evictOverflow(protectedUrl: string) {
+  while (artwork.size > MAX_ARTWORK || cachedBytes > MAX_ARTWORK_BYTES) {
+    let evicted = false
+    for (const [key, entry] of artwork) {
+      if (key === protectedUrl) continue
+      artwork.delete(key)
+      cachedBytes = Math.max(0, cachedBytes - entry.bytes)
+      evicted = true
+      break
+    }
+    if (!evicted) break
+  }
 }
 
 function artworkFor(url: string): Artwork {
@@ -28,31 +61,47 @@ function artworkFor(url: string): Artwork {
   }
 
   const headers = serverHeadersForUrl(url)
-  let bytes: Promise<ArrayBuffer> | undefined
-  const load = () => bytes ??= (async () => {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 8000)
-    try {
-      const response = await fetch(url, {
-        headers: headers ?? { Accept: 'image/jpeg,image/png,image/*' },
-        signal: controller.signal,
-      })
-      if (!response.ok) throw new Error(`Image request failed (${response.status})`)
-      return await response.arrayBuffer()
-    } catch (error) {
-      bytes = undefined
-      throw error
-    } finally {
-      clearTimeout(timeout)
-    }
-  })()
-
-  const entry = { loader: new ImageLoader(load), load }
-  artwork.set(url, entry)
-  if (artwork.size > MAX_ARTWORK) {
-    const oldest = artwork.keys().next().value
-    if (oldest) artwork.delete(oldest)
+  let bytesPromise: Promise<ArrayBuffer> | undefined
+  const entry: Artwork = {
+    loader: null as unknown as ImageLoader,
+    load: () => {
+      if (bytesPromise) return bytesPromise
+      bytesPromise = (async () => {
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), 8000)
+        try {
+          const buffer = Platform.OS === 'android' && headers
+            ? await nativeLibrary().requestServerArtwork(url, headers.Authorization.slice('Bearer '.length))
+            : await fetch(url, {
+                headers: headers ?? { Accept: 'image/jpeg,image/png,image/*' },
+                signal: controller.signal,
+              }).then(async (response) => {
+                if (!response.ok) throw new Error(`Image request failed (${response.status})`)
+                return response.arrayBuffer()
+              })
+          entry.ready = true
+          if (artwork.get(url) === entry && entry.bytes !== buffer.byteLength) {
+            cachedBytes += buffer.byteLength - entry.bytes
+            entry.bytes = buffer.byteLength
+            evictOverflow(url)
+          }
+          return buffer
+        } catch (error) {
+          bytesPromise = undefined
+          throw error
+        } finally {
+          clearTimeout(timeout)
+        }
+      })()
+      return bytesPromise
+    },
+    bytes: 0,
+    ready: false,
   }
+
+  entry.loader = new ImageLoader(entry.load)
+  artwork.set(url, entry)
+  evictOverflow(url)
   return entry
 }
 
@@ -64,6 +113,9 @@ export function warmArtwork(url: string): Promise<ArrayBuffer> {
   return artworkFor(url).load()
 }
 
+export function isArtworkCached(url: string): boolean {
+  return Boolean(artwork.get(url)?.ready)
+}
 
 export function mixHex(a: string, b: string, amountOfB: number): string {
   const parse = (hex: string) => {
@@ -77,13 +129,19 @@ export function mixHex(a: string, b: string, amountOfB: number): string {
 }
 
 const ambientCache = new Map<string, string>()
+const MAX_AMBIENT = 128
 
-/** Average artwork color, used as the ambient background behind heroes. */
-export async function artworkColor(url: string): Promise<string | null> {
-  const cached = ambientCache.get(url)
-  if (cached) return cached
+/** Average artwork color from a small thumbnail, used as the ambient background behind heroes. */
+export async function artworkColor(pathOrUrl: string): Promise<string | null> {
+  const sourceUrl = ambientSourceUrl(pathOrUrl)
+  const cached = ambientCache.get(sourceUrl)
+  if (cached) {
+    ambientCache.delete(sourceUrl)
+    ambientCache.set(sourceUrl, cached)
+    return cached
+  }
   try {
-    const original = await imageLoader(url).loadImage()
+    const original = await imageLoader(sourceUrl).loadImage()
     const image = await original.resizeAsync(24, 24)
     const raw = await image.toRawPixelDataAsync()
     const bytes = new Uint8Array(raw.buffer)
@@ -108,7 +166,11 @@ export async function artworkColor(url: string): Promise<string | null> {
     }
     if (!count) return null
     const hex = `#${[r, g, b].map((value) => Math.round(value / count).toString(16).padStart(2, '0')).join('')}`
-    ambientCache.set(url, hex)
+    ambientCache.set(sourceUrl, hex)
+    if (ambientCache.size > MAX_AMBIENT) {
+      const oldest = ambientCache.keys().next().value
+      if (oldest) ambientCache.delete(oldest)
+    }
     return hex
   } catch {
     return null

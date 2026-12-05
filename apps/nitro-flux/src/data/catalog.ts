@@ -1,4 +1,4 @@
-import type { ArtworkCast } from './tmdb-artwork'
+import type { ArtworkCast } from '@/data/tmdb-artwork'
 
 export type MediaKind = 'movie' | 'series'
 
@@ -15,6 +15,7 @@ export type Title = {
   runtime: number
   genres: string[]
   overview: string
+  tagline?: string
   posterPath: string
   director: string
   cast: string[]
@@ -23,10 +24,13 @@ export type Title = {
   seasons?: SeasonInfo[]
   addedAt: number
   collectionIds: string[]
+  tmdbCollection?: { id: number; name: string } | null
   /** Online catalog entries carry their own artwork and detail state. */
   source?: 'local' | 'online' | 'server'
   /** Absolute local file path when a scanned library supplies one. */
   filePath?: string
+  /** Source folder coordinates for grouped local titles. */
+  localFolder?: { rootUri: string; directory: string }
   /** Flux Server identity for titles streamed from a paired server. */
   server?: {
     publicId: string
@@ -96,6 +100,8 @@ export type Episode = {
   /** Flux Server file and item ids for direct playback and progress sync. */
   fileId?: number | null
   itemId?: number | null
+  /** Local video URI for episodes scanned from a device folder. */
+  filePath?: string
 }
 
 export function episodesFor(title: Title, seasonNumber: number): Episode[] {

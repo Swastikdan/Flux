@@ -1,4 +1,4 @@
-import { matchesLibraryFilters, type LibraryFilters } from "./library-filters";
+import { matchesLibraryFilters, type LibraryFilters } from "@/core/library/library-filters";
 import type { Chapter } from "@flux/api-client/types";
 import { LocalLibrary, type LocalRecord } from "@flux/local-library/library";
 import {
@@ -9,22 +9,22 @@ import {
     hiddenTitleVersion,
     isTitleHidden,
 } from "@/core/content/hidden-titles";
-import { LocalCatalog, type Playability, type TitleIdentity } from "./catalog-api";
+import { LocalCatalog, type Playability, type TitleIdentity } from "@/core/library/catalog-api";
 /** Implements the existing UI contract in process, without a network listener. */
 export class LocalApi extends LocalCatalog {
     /** Derived catalog views shared by Home, Library, Search and title pages. */
-    private cardsRef: import("./catalog-api").ItemCard[] | null = null;
-    private byTmdb = new Map<string, import("./catalog-api").ItemCard>();
-    private people = new Map<string, import("./catalog-api").ItemCard[]>();
-    private peopleSource: import("./catalog-api").ItemCard[] | null = null;
+    private cardsRef: import("@/core/library/catalog-api").ItemCard[] | null = null;
+    private byTmdb = new Map<string, import("@/core/library/catalog-api").ItemCard>();
+    private people = new Map<string, import("@/core/library/catalog-api").ItemCard[]>();
+    private peopleSource: import("@/core/library/catalog-api").ItemCard[] | null = null;
     private countsCache = { movie: 0, series: 0 };
     private collectionsCache: ReturnType<LocalApi["buildCollections"]> = [];
-    private itemsCache = new Map<string, import("./catalog-api").ItemCard[]>();
+    private itemsCache = new Map<string, import("@/core/library/catalog-api").ItemCard[]>();
     private policyVersion = "";
     private policyKey() {
         return `${audienceVersion()}:${hiddenTitleVersion()}`;
     }
-    private allowed(card: import("./catalog-api").ItemCard) {
+    private allowed(card: import("@/core/library/catalog-api").ItemCard) {
         return (audienceAllows(card.certification) &&
             !isTitleHidden(card.publicId) &&
             !isTitleHidden(card.parentPublicId));
@@ -66,7 +66,7 @@ export class LocalApi extends LocalCatalog {
         this.peopleSource = cards;
         this.people.clear();
         const byId = new Map(cards.map((card) => [card.id, card]));
-        const groups = new Map<string, Map<number, import("./catalog-api").ItemCard>>();
+        const groups = new Map<string, Map<number, import("@/core/library/catalog-api").ItemCard>>();
         for (const record of this.library.state.records) {
             const card = byId.get(record.card.parentId ?? record.id);
             if (!card || !this.allowed(card)) continue;

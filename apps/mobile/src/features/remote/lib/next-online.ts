@@ -1,4 +1,4 @@
-import { fetchSeason } from "./tmdb";
+import { fetchSeason } from "@/features/remote/lib/tmdb";
 
 export interface OnlineNextEpisode {
   season: number;

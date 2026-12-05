@@ -12,7 +12,7 @@ import { useServerDownloads } from "@/core/server/server-download-provider";
 import { DownloadButton, type DownloadButtonState } from "@/features/movy/components/download-button";
 import { control, useColors } from "@/shared/theme";
 import { EyeOff, Film, Globe } from "@/shared/ui/icons";
-import { TitleActionBar } from "./title-action-bar";
+import { TitleActionBar } from "@/features/title/components/title-action-bar";
 
 /**
  * Icon controls beside the play action: YouTube trailer, online movie

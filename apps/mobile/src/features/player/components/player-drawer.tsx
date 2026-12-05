@@ -12,8 +12,8 @@ import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
 import type { PlayerMenu } from "@/features/player/hooks/use-player-controls";
 import { useClient } from "@/core/client/client-provider";
 import type { ItemCard, Playability } from "@/core/library/catalog-api";
-import { PlayerDrawerEpisodes } from "./player-drawer-episodes";
-import { PlayerDrawerSettings, type PlayerDrawerSettingsProps } from "./player-drawer-settings";
+import { PlayerDrawerEpisodes } from "@/features/player/components/player-drawer-episodes";
+import { PlayerDrawerSettings, type PlayerDrawerSettingsProps } from "@/features/player/components/player-drawer-settings";
 
 interface PlayerDrawerProps extends PlayerDrawerSettingsProps {
   menu: PlayerMenu;

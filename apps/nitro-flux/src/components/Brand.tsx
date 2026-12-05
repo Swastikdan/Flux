@@ -1,7 +1,7 @@
 import { Image, View } from 'nitro-ui-renderer'
-import logo from '../assets/brand/flux-beta-mark.svg'
-import { useColors } from '../theme'
-import { Text } from './Text'
+import logo from '@/assets/brand/flux-beta-mark.svg'
+import { useColors } from '@/theme'
+import { Text } from '@/components/Text'
 
 export function FluxMark({ size = 24 }: { size?: number }) {
   return (

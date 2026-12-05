@@ -13,7 +13,7 @@ import type { SettingsActions } from "@/features/settings/lib/settings-actions";
 import { useAppDialog } from "@/shared/ui/app-dialog";
 import { Button } from "@/shared/ui/button";
 import { Play } from "@/shared/ui/icons";
-import { SettingsGroup, SettingsRow } from "./settings-row";
+import { SettingsGroup, SettingsRow } from "@/features/settings/components/settings-row";
 
 export function FolderSettings({
   busy,

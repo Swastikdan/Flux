@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SQLite from "expo-sqlite";
 import type { LocalState } from "@flux/local-library/library";
-import { serializeRecords } from "./serialize-records";
+import { serializeRecords } from "@/core/library/serialize-records";
 const database = SQLite.openDatabaseAsync("flux-library.db").then(
   async (db) => {
     await db.execAsync(`PRAGMA journal_mode = WAL;

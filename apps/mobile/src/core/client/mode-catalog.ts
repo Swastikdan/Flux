@@ -1,5 +1,5 @@
 import type { LocalCatalog } from "@/core/library/catalog-api";
-import type { AppMode } from "./preferences";
+import type { AppMode } from "@/core/client/preferences";
 
 /** Online-only browsing must not expose retained local media after a mode switch. */
 export function catalogForMode(catalog: LocalCatalog, mode: AppMode): LocalCatalog {

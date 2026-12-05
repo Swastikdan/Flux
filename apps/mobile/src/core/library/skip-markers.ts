@@ -5,7 +5,7 @@
 
 import { localSegments, type LocalRecord } from "@flux/local-library/library";
 import { connectivity } from "@/shared/lib/connectivity";
-import { tmdb, token } from "./local-metadata";
+import { tmdb, token } from "@/core/library/local-metadata";
 
 interface AnimeSkipTimes {
   found?: boolean;

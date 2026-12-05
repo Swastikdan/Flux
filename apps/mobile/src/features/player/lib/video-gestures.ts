@@ -1,7 +1,7 @@
 import { Gesture } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { MIN_ZOOM, MAX_ZOOM } from "./player-interactions";
+import { MIN_ZOOM, MAX_ZOOM } from "@/features/player/lib/player-interactions";
 
 interface GestureOptions {
   enabled: boolean;

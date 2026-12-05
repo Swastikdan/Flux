@@ -11,7 +11,7 @@ import type { Playability } from "@/core/library/catalog-api";
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
 import { findLanguageTrack, languageTag, mediaLanguageName } from "@/shared/lib/media-language";
 import { updateNativePlayer } from "@/features/player/lib/native-player";
-import { usePlayerSubtitles } from "./use-player-subtitles";
+import { usePlayerSubtitles } from "@/features/player/hooks/use-player-subtitles";
 
 export function usePlaybackTracks({
   initial,

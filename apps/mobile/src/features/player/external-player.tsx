@@ -11,8 +11,8 @@ import { localLibrary } from "@/core/library/local-runtime";
 import { nativeMedia, type ExternalVideo } from "@/core/native-media/bridge";
 import { PageHeader } from "@/shared/ui/page-header";
 import { useAppDialog } from "@/shared/ui/app-dialog";
-import { PlaybackScreen } from "./playback-screen";
-import { usePlayerOrientation } from "./hooks/use-player-orientation";
+import { PlaybackScreen } from "@/features/player/playback-screen";
+import { usePlayerOrientation } from "@/features/player/hooks/use-player-orientation";
 
 export function ExternalPlayerRoute() {
   const { preferences } = useClient();

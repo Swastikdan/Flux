@@ -1,5 +1,5 @@
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
-import { gradient, rgba, useColors } from '../theme'
+import { gradient, rgba, useColors } from '@/theme'
 
 /** The soft scrim that keeps status-bar content readable over artwork. */
 export function TopFade({ color }: { color?: string } = {}) {

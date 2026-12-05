@@ -1,14 +1,14 @@
 import { FluxWebView, FluxWebViewHost } from 'app-fluxwebview'
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import chevronLeft from '../assets/icons/chevron-left.svg'
-import { CircleButton, PrimaryButton } from '../components/Buttons'
-import { Text } from '../components/Text'
-import { getTitle } from '../data/catalog'
-import { parseOnlineId } from '../online'
-import { usePlayerLayout } from '../player-layout'
-import { useApp } from '../state'
-import { parseVidyBridgeMessage, vidyEmbedHtml, vidyEmbedUrl } from '../vidy'
+import chevronLeft from '@/assets/icons/chevron-left.svg'
+import { CircleButton, PrimaryButton } from '@/components/Buttons'
+import { Text } from '@/components/Text'
+import { getTitle } from '@/data/catalog'
+import { parseOnlineId } from '@/online'
+import { usePlayerLayout } from '@/player-layout'
+import { useApp } from '@/state'
+import { parseVidyBridgeMessage, vidyEmbedHtml, vidyEmbedUrl } from '@/vidy'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -43,10 +43,9 @@ export function RemotePlayerScreen({
   })
 
   useEffect(() => {
-    if (!ready || !url || !identity) return
+    if (!url || !identity) return
     let active = true
-    const viewport = frame.current?.getFrame()
-    webview.load(vidyEmbedHtml(url, viewport?.height), url, (message) => {
+    webview.load(vidyEmbedHtml(url), url, (message) => {
       if (!active) return
       if (message === 'load-error') {
         setError('Vidy could not load. Check your connection and retry.')
@@ -68,7 +67,7 @@ export function RemotePlayerScreen({
       active = false
       if (last.current) setProgress(id, last.current)
     }
-  }, [ready, retry, webview, url, frame, identity, id, season, episode, setProgress])
+  }, [retry, webview, url, identity, id, season, episode, setProgress])
 
   useEffect(() => () => webview.releasePlayback(), [webview])
 

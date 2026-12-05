@@ -7,7 +7,7 @@
 ///
 /// Media and API traffic is never intercepted (see `sw.js`), and registration
 /// is production-only so `bun run dev` never serves a cached shell.
-import { PREFETCH_CACHE_NAME } from "./asset-prefetch";
+import { PREFETCH_CACHE_NAME } from "@/lib/asset-prefetch";
 
 let requested = false;
 

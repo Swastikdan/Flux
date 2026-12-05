@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { triggerHaptic } from "@/shared/lib/haptics";
 import { useColors } from "@/shared/theme";
-import { X } from "./icons";
+import { X } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/cn";
 
 type DialogAction = {

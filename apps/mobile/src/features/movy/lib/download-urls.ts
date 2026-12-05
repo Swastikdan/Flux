@@ -4,7 +4,7 @@
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { MovyDownloadRecord } from "./types";
+import type { MovyDownloadRecord } from "@/features/movy/lib/types";
 
 const URLS_KEY = "flux.movy.urls";
 

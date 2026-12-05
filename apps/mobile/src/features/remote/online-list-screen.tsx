@@ -15,16 +15,16 @@ import { Screen } from "@/shared/ui/screen";
 import { PosterGridSkeleton, PendingCanvas } from "@/shared/ui/skeleton";
 import { useLoadingPhase } from "@/shared/hooks/use-deferred-loading";
 import { prefetchTitleCards, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";
-import { prefetchImages } from "./lib/prefetch";
-import { remoteWatch } from "./lib/remote-progress";
+import { prefetchImages } from "@/features/remote/lib/prefetch";
+import { remoteWatch } from "@/features/remote/lib/remote-progress";
 import {
   fetchHomeRowPage,
   homeRowDefinition,
   type RemoteCatalogOptions,
   type RemoteTitle,
-} from "./lib/tmdb";
-import { useRemoteNavigation } from "./lib/use-remote-navigation";
-import { remotePublicId, toItemCard } from "./lib/view";
+} from "@/features/remote/lib/tmdb";
+import { useRemoteNavigation } from "@/features/remote/lib/use-remote-navigation";
+import { remotePublicId, toItemCard } from "@/features/remote/lib/view";
 
 const GAP = 10;
 const PADDING = 20;

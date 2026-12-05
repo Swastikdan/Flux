@@ -1,8 +1,8 @@
 import { View } from 'nitro-ui-renderer'
-import alertIcon from '../assets/icons/alert-triangle.svg'
-import { useColors } from '../theme'
-import { Icon } from './Icon'
-import { Text } from './Text'
+import alertIcon from '@/assets/icons/alert-triangle.svg'
+import { useColors } from '@/theme'
+import { Icon } from '@/components/Icon'
+import { Text } from '@/components/Text'
 
 export function Notice({
   message,

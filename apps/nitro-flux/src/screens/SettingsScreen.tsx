@@ -1,30 +1,29 @@
-import { Linking } from 'nitro-ui-core'
+import { nativeLibrary } from '@/local-library'
+import { Linking, Platform } from 'nitro-ui-core'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
-import downloadIcon from '../assets/icons/download.svg'
-import eyeOffIcon from '../assets/icons/eye-off.svg'
-import filmIcon from '../assets/icons/film.svg'
-import folderIcon from '../assets/icons/folder.svg'
-import hardDriveIcon from '../assets/icons/hard-drive.svg'
-import libraryIcon from '../assets/icons/library.svg'
-import listVideoIcon from '../assets/icons/list-video.svg'
-import lockIcon from '../assets/icons/lock.svg'
-import refreshIcon from '../assets/icons/refresh.svg'
-import speedIcon from '../assets/icons/speed.svg'
-import tvIcon from '../assets/icons/tv.svg'
-import { familyLevelLabels } from '../family'
-import { AppearanceSelector } from '../components/AppearanceSelector'
-import { BottomSheet, SheetRow } from '../components/BottomSheet'
-import { SecondaryButton } from '../components/Buttons'
-import { Notice } from '../components/Notice'
-import { TabHeader } from '../components/Screen'
-import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '../components/Settings'
-import type { RootStackParamList, SettingsPage } from '../navigation'
-import { useApp } from '../state'
-import { useSyncSnapshot } from '../sync'
-import { useTabSwitcher } from '../tab-context'
-import { useColors } from '../theme'
+import downloadIcon from '@/assets/icons/download.svg'
+import eyeOffIcon from '@/assets/icons/eye-off.svg'
+import filmIcon from '@/assets/icons/film.svg'
+import folderIcon from '@/assets/icons/folder.svg'
+import hardDriveIcon from '@/assets/icons/hard-drive.svg'
+import libraryIcon from '@/assets/icons/library.svg'
+import listVideoIcon from '@/assets/icons/list-video.svg'
+import lockIcon from '@/assets/icons/lock.svg'
+import refreshIcon from '@/assets/icons/refresh.svg'
+import speedIcon from '@/assets/icons/speed.svg'
+import tvIcon from '@/assets/icons/tv.svg'
+import { familyLevelLabels } from '@/family'
+import { BottomSheet, SheetRow } from '@/components/BottomSheet'
+import { SecondaryButton } from '@/components/Buttons'
+import { Notice } from '@/components/Notice'
+import { TabHeader } from '@/components/Screen'
+import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import type { RootStackParamList, SettingsPage } from '@/navigation'
+import { useApp } from '@/state'
+import { useTabSwitcher } from '@/tab-context'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -42,11 +41,11 @@ export function SettingsScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { account } = useSyncSnapshot()
   const { showTab } = useTabSwitcher()
-  const { preferences, setPreference, localTitles, hidden, refreshLibrary, serverStatus } = useApp()
-  const [update, setUpdate] = useState<{ status: string; url?: string }>()
+  const { preferences, setPreference, localTitles, hidden, refreshLibrary, serverStatus, pebbly } = useApp()
+  const [update, setUpdate] = useState<{ status: string; url?: string; apk?: { url: string; digest: string } }>()
   const [checking, setChecking] = useState(false)
+  const [installing, setInstalling] = useState(false)
   const checkUpdate = async () => {
     setChecking(true)
     const controller = new AbortController()
@@ -60,11 +59,20 @@ export function SettingsScreen() {
       const release = await response.json() as {
         tag_name: string
         html_url: string
-        assets: { name: string }[]
+        assets: { name: string; browser_download_url: string; digest?: string }[]
       }
       const beta = release.assets.find((asset) => /^Flux-Beta-.+\.apk$/.test(asset.name))
+      const build = Number(/-build\.(\d+)$/.exec(release.tag_name)?.[1])
+      const digest = /^sha256:([a-f0-9]{64})$/.exec(beta?.digest ?? '')?.[1]
+      const current = Platform.OS === 'android' ? nativeLibrary().installedBuild() : 0
       setUpdate(beta
-        ? { status: `Latest Beta ${release.tag_name}`, url: release.html_url }
+        ? {
+          status: build <= current ? 'Flux Beta is up to date' : `Latest Beta ${release.tag_name}`,
+          url: release.html_url,
+          apk: Platform.OS === 'android' && build > current && digest
+            ? { url: beta.browser_download_url, digest }
+            : undefined,
+        }
         : { status: 'No Beta APK in the latest release' })
     } catch {
       setUpdate({ status: 'Could not check for updates' })
@@ -73,10 +81,23 @@ export function SettingsScreen() {
       setChecking(false)
     }
   }
+  const install = async () => {
+    if (!update?.apk || installing) return
+    setInstalling(true)
+    setMessage('')
+    try {
+      const result = await nativeLibrary().installUpdate(update.apk.url, update.apk.digest)
+      setMessage(result === 'permission' ? 'Allow installs from Flux Beta in Android settings, then tap Install update again.' : 'Confirm the update in the Android installer.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'The update could not be installed.')
+    } finally {
+      setInstalling(false)
+    }
+  }
   const [scanning, setScanning] = useState(false)
   const [message, setMessage] = useState('')
   const [sourceSheet, setSourceSheet] = useState(false)
-  const reviewCount = localTitles.filter((title) => !title.tmdbId).length
+  const reviewCount = localTitles.filter((title) => !title.tmdbId && !hidden.includes(title.id)).length
   const push = (page: SettingsPage) => navigation.push('SettingsPage', { page })
   const goHome = () => showTab('home')
 
@@ -86,7 +107,6 @@ export function SettingsScreen() {
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 36, gap: 14 }}>
           <SettingsSectionLabel>Mode</SettingsSectionLabel>
-          <AppearanceSelector value={preferences.theme} onChange={(value) => setPreference('theme', value)} />
           <SettingsGroup>
             <SettingsRow
               title="Watching mode"
@@ -129,11 +149,11 @@ export function SettingsScreen() {
               onPress={() => push('family')}
             />
             <SettingsRow
-              title="Sync"
+              title="Pebbly sync"
               icon={refreshIcon}
-              value={account ? 'On' : 'Off'}
+              value={pebbly.token ? 'On' : 'Off'}
               navigation
-              onPress={() => push('sync')}
+              onPress={() => push('pebbly')}
             />
             <SettingsRow
               title="Hidden titles"
@@ -167,7 +187,7 @@ export function SettingsScreen() {
                 onPress={() => push('report')}
               />
               <SettingsRow
-                title="Metadata & markers"
+                title="Metadata"
                 icon={filmIcon}
                 navigation
                 onPress={() => push('metadata')}
@@ -219,11 +239,13 @@ export function SettingsScreen() {
               <View layout={{ flex: 1 }}>
                 <SecondaryButton label={checking ? 'Checking…' : 'Check'} disabled={checking} onPress={() => void checkUpdate()} />
               </View>
-              <View layout={{ flex: 1 }}>
+              {update?.apk ? <View layout={{ flex: 1 }}>
+                <SecondaryButton label={installing ? 'Downloading…' : 'Install update'} disabled={installing} onPress={() => void install()} />
+              </View> : <View layout={{ flex: 1 }}>
                 <SecondaryButton label="Get from GitHub" onPress={() => {
                   void Linking.openURL(update?.url ?? RELEASES).catch(() => setMessage('Could not open GitHub.'))
                 }} />
-              </View>
+              </View>}
             </View>
             <SettingsRow
               title="Open Source Licenses"

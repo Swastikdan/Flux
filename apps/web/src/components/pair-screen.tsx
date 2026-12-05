@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Input } from "@heroui/react";
-import { PasswordInput } from "./password-input";
+import { PasswordInput } from "@/components/password-input";
 import { login, pairDevice } from "@/auth";
 import { cx } from "@/lib/cx";
 

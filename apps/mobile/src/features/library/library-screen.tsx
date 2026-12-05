@@ -26,12 +26,12 @@ import { useRemote } from "@/features/remote/remote-provider";
 import { triggerHaptic } from "@/shared/lib/haptics";
 import { PageHeader } from "@/shared/ui/page-header";
 import { SwipePager } from "@/shared/ui/swipe-pager";
-import { CollectionList } from "./components/collection-list";
-import { LibraryHeaderActions } from "./components/library-header-actions";
-import { LibraryOptionsSheet, SORT_OPTIONS } from "./components/library-options-sheet";
-import { LibraryTabBar, type LibraryTab } from "./components/library-tab-bar";
-import { LibraryTitles } from "./components/library-titles";
-import type { CollectionRow } from "./lib/collection-rows";
+import { CollectionList } from "@/features/library/components/collection-list";
+import { LibraryHeaderActions } from "@/features/library/components/library-header-actions";
+import { LibraryOptionsSheet, SORT_OPTIONS } from "@/features/library/components/library-options-sheet";
+import { LibraryTabBar, type LibraryTab } from "@/features/library/components/library-tab-bar";
+import { LibraryTitles } from "@/features/library/components/library-titles";
+import type { CollectionRow } from "@/features/library/lib/collection-rows";
 
 export function LibraryScreen({
   open,

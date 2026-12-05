@@ -20,7 +20,7 @@ import { PageState } from "@/shared/ui/page-state";
 import { useAppDialog } from "@/shared/ui/app-dialog";
 import { ChevronRight, Folder, Plus } from "@/shared/ui/icons";
 import { useColors } from "@/shared/theme";
-import { editCollections, useCollections } from "./collections-store";
+import { editCollections, useCollections } from "@/features/collections/collections-store";
 
 export function CollectionsScreen() {
   const { add, create, id: routeId } = useLocalSearchParams<{

@@ -11,16 +11,16 @@ import { localLibrary } from "@/core/library/local-runtime";
 import { Notice } from "@/shared/ui/notice";
 import { PageHeader } from "@/shared/ui/page-header";
 import { ScreenContent } from "@/shared/ui/screen";
-import { Updates } from "./components/app-updates";
-import { FamilySettings } from "./components/family-settings";
-import { FolderSettings } from "./components/folder-settings";
-import { HiddenTitlesSettings } from "./components/hidden-titles-settings";
-import { MetadataSettings } from "./components/metadata-settings";
-import { OptionPicker, type OptionPickerState } from "./components/option-picker";
-import { PlaybackSettings } from "./components/playback-settings";
-import { SettingsOverview } from "./components/settings-overview";
-import { useFolderBrowser } from "./hooks/use-folder-browser";
-import type { SettingsActions } from "./lib/settings-actions";
+import { Updates } from "@/features/settings/components/app-updates";
+import { FamilySettings } from "@/features/settings/components/family-settings";
+import { FolderSettings } from "@/features/settings/components/folder-settings";
+import { HiddenTitlesSettings } from "@/features/settings/components/hidden-titles-settings";
+import { MetadataSettings } from "@/features/settings/components/metadata-settings";
+import { OptionPicker, type OptionPickerState } from "@/features/settings/components/option-picker";
+import { PlaybackSettings } from "@/features/settings/components/playback-settings";
+import { SettingsOverview } from "@/features/settings/components/settings-overview";
+import { useFolderBrowser } from "@/features/settings/hooks/use-folder-browser";
+import type { SettingsActions } from "@/features/settings/lib/settings-actions";
 
 const PAGE_TITLES = {
   settings: "Settings",

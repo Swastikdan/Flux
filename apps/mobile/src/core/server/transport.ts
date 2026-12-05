@@ -1,4 +1,4 @@
-import { normalizeServerAddress } from "./address";
+import { normalizeServerAddress } from "@/core/server/address";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -39,7 +39,7 @@ export class ServerRequestError extends Error {
   }
 }
 
-export { normalizeServerAddress, serverLabel } from "./address";
+export { normalizeServerAddress, serverLabel } from "@/core/server/address";
 
 function timeoutSignal(ms = REQUEST_TIMEOUT_MS, parent?: AbortSignal | null) {
   const controller = new AbortController();

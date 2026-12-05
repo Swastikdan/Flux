@@ -8,7 +8,7 @@ import { Button, buttonVariants } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";
 import { accountRequest, logout, type AccountUser, type AuthDevice } from "@/auth";
 import { ProfilePhotoEditor } from "@/components/profile-photo";
-import { SettingsCard, SettingsNote, SettingsPage, SettingsPair, SettingsRow, SettingsSection } from "./section";
+import { SettingsCard, SettingsNote, SettingsPage, SettingsPair, SettingsRow, SettingsSection } from "@/components/settings/section";
 
 export interface MeResponse {
   user: AccountUser;

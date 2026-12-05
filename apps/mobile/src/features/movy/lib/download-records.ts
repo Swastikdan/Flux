@@ -6,7 +6,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { File } from "expo-file-system";
 import { createStore } from "@/features/remote/lib/remote-state";
-import type { MovyDownloadRecord } from "./types";
+import type { MovyDownloadRecord } from "@/features/movy/lib/types";
 
 const DOWNLOADS_KEY = "flux.movy.downloads";
 

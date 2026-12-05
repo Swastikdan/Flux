@@ -5,7 +5,7 @@
 /// to see.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Poster } from "./poster";
+import { Poster } from "@/components/poster";
 import { cx } from "@/lib/cx";
 import type { ItemCard } from "@/client";
 

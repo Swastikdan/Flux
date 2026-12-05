@@ -1,4 +1,6 @@
-import { clearServerSession, getServerSession, saveServerSession, setServerSession } from './session'
+import { Platform } from 'nitro-ui-core'
+import { nativeLibrary } from '@/local-library'
+import { clearServerSession, getServerSession, saveServerSession, setServerSession } from '@/server/session'
 
 const REQUEST_TIMEOUT_MS = 12_000
 
@@ -91,13 +93,23 @@ async function readError(response: HttpResponse) {
   return `The server returned HTTP ${response.status}.`
 }
 
+async function requestServer(url: string, init: HttpInit): Promise<HttpResponse> {
+  if (Platform.OS !== 'android') return fetch(url, init as Parameters<typeof fetch>[1]) as Promise<HttpResponse>
+  if (init.signal?.aborted) throw new Error('Request cancelled.')
+  const result = JSON.parse(await nativeLibrary().requestServer(url, JSON.stringify({
+    method: init.method, headers: init.headers, body: init.body,
+  }))) as { status: number; body: string }
+  if (init.signal?.aborted) throw new Error('Request cancelled.')
+  return { ok: result.status >= 200 && result.status < 300, status: result.status, json: async () => JSON.parse(result.body) }
+}
+
 export async function probeServer(address: string): Promise<ServerStatus> {
   const normalized = normalizeServerAddress(address)
   const { signal, clear } = timeoutSignal(8_000)
   try {
     let response: HttpResponse
     try {
-      response = await fetch(`${normalized}/api/server/status`, {
+      response = await requestServer(`${normalized}/api/server/status`, {
         headers: { Accept: 'application/json' },
         signal,
       }) as HttpResponse
@@ -134,7 +146,7 @@ export async function authenticateServer(address: string, auth: ServerAuth): Pro
       : { username: auth.username.trim(), password: auth.password, name: deviceName }
   const { signal, clear } = timeoutSignal(15_000)
   try {
-    const response = await fetch(`${normalized}${path}`, {
+    const response = await requestServer(`${normalized}${path}`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -186,11 +198,11 @@ export async function serverResponse(
       ...(init.headers ?? {}),
       Authorization: `Bearer ${session.token}`,
     }
-    const response = (await fetch(`${session.address}${path.startsWith('/') ? path : `/${path}`}`, {
+    const response = await requestServer(`${session.address}${path.startsWith('/') ? path : `/${path}`}`, {
       ...init,
       headers,
       signal,
-    } as never)) as unknown as HttpResponse
+    })
     if (response.status === 401) throw new ServerUnauthorizedError()
     return response
   } finally {

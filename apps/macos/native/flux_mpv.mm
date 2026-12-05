@@ -1,5 +1,5 @@
-/// AppKit playback surface and C ABI for the Rust player. The OpenGL view
-/// sits underneath GPUI's Metal view so controls paint over the video.
+/// AppKit playback surface and C ABI for the Rust player. The CAOpenGLLayer
+/// view sits underneath GPUI's Metal view so controls paint over the video.
 #import <AppKit/AppKit.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
 #import <OpenGL/OpenGL.h>
@@ -48,6 +48,7 @@ enum PayloadKind {
 struct FrameSignal {
   std::atomic<bool> pending{false};
   NSView *view = nil;
+  CALayer *layer = nil;
   NSPanel *pip = nil;
 };
 
@@ -74,6 +75,9 @@ struct FluxPlayer {
   IOPMAssertionID wakeAssertion = kIOPMNullAssertionID;
 
   NSView *view = nil;
+  CALayer *layer = nil;
+  CGLPixelFormatObj pixelFormat = nullptr;
+  CGLContextObj cglContext = nullptr;
   std::mutex renderMutex;
 
   void emit(int kind, const char *name, const char *text, double number) {
@@ -86,7 +90,8 @@ struct FluxPlayer {
     dispatch_async(dispatch_get_main_queue(), ^{
       signal->pending.store(false);
       NSView *target = signal->view;
-      if (target && !target.hidden) [target setNeedsDisplay:YES];
+      CALayer *renderLayer = signal->layer;
+      if (target && renderLayer && !target.hidden) [renderLayer setNeedsDisplay];
     });
   }
 
@@ -112,30 +117,115 @@ struct FluxPlayer {
   void destroy();
 };
 
-@interface FluxGLView : NSOpenGLView
+@interface FluxGLLayer : CAOpenGLLayer
+@property(nonatomic, assign) FluxPlayer *owner;
+@property(nonatomic, assign) CGLPixelFormatObj sharedPixelFormat;
+@property(nonatomic, assign) CGLContextObj sharedContext;
+@end
+
+@implementation FluxGLLayer
+
+- (instancetype)init {
+  self = [super init];
+  if (self) {
+    self.asynchronous = NO;
+    self.opaque = YES;
+    self.needsDisplayOnBoundsChange = YES;
+  }
+  return self;
+}
+
+- (void)dealloc {
+  if (_sharedContext) {
+    CGLReleaseContext(_sharedContext);
+    _sharedContext = nullptr;
+  }
+  if (_sharedPixelFormat) {
+    CGLReleasePixelFormat(_sharedPixelFormat);
+    _sharedPixelFormat = nullptr;
+  }
+}
+
+- (CGLPixelFormatObj)copyCGLPixelFormatForDisplayMask:(uint32_t)mask {
+  if (_sharedPixelFormat) return CGLRetainPixelFormat(_sharedPixelFormat);
+  return [super copyCGLPixelFormatForDisplayMask:mask];
+}
+
+- (void)releaseCGLPixelFormat:(CGLPixelFormatObj)pixelFormat {
+  if (pixelFormat) CGLReleasePixelFormat(pixelFormat);
+}
+
+- (CGLContextObj)copyCGLContextForPixelFormat:(CGLPixelFormatObj)pixelFormat {
+  if (_sharedContext) return CGLRetainContext(_sharedContext);
+  return [super copyCGLContextForPixelFormat:pixelFormat];
+}
+
+- (void)releaseCGLContext:(CGLContextObj)glContext {
+  if (glContext) CGLReleaseContext(glContext);
+}
+
+- (BOOL)canDrawInCGLContext:(CGLContextObj)ctx
+                pixelFormat:(CGLPixelFormatObj)pf
+               forLayerTime:(CFTimeInterval)t
+                displayTime:(const CVTimeStamp *)ts {
+  FluxPlayer *owner = self.owner;
+  return owner && owner->render != nullptr;
+}
+
+- (void)drawInCGLContext:(CGLContextObj)ctx
+             pixelFormat:(CGLPixelFormatObj)pf
+            forLayerTime:(CFTimeInterval)t
+             displayTime:(const CVTimeStamp *)ts {
+  FluxPlayer *owner = self.owner;
+  if (!owner) return;
+  mpv_render_context *render = owner->render;
+  if (!render) return;
+
+  gApi.mpv_render_context_update(render);
+
+  GLint viewport[4] = {0, 0, 0, 0};
+  glGetIntegerv(GL_VIEWPORT, viewport);
+  int width = viewport[2];
+  int height = viewport[3];
+  if (width <= 0 || height <= 0) {
+    width = (int)llround(self.bounds.size.width * self.contentsScale);
+    height = (int)llround(self.bounds.size.height * self.contentsScale);
+  }
+  if (width <= 0 || height <= 0) return;
+
+  GLint framebuffer = 0;
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+  mpv_opengl_fbo fbo = {(int)framebuffer, width, height, 0};
+  int flip = 1;
+  int block = 0;
+  mpv_render_param params[] = {
+      {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
+      {MPV_RENDER_PARAM_FLIP_Y, &flip},
+      {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block},
+      {MPV_RENDER_PARAM_INVALID, nullptr},
+  };
+  gApi.mpv_render_context_render(render, params);
+}
+
+@end
+
+@interface FluxVideoView : NSView
 @property(nonatomic, assign) FluxPlayer *owner;
 - (instancetype)initWithFrame:(NSRect)frame owner:(FluxPlayer *)owner;
 @end
 
-@implementation FluxGLView
+@implementation FluxVideoView
+
+- (CALayer *)makeBackingLayer {
+  return [[FluxGLLayer alloc] init];
+}
 
 - (instancetype)initWithFrame:(NSRect)frame owner:(FluxPlayer *)owner {
-  NSOpenGLPixelFormatAttribute attributes[] = {
-      NSOpenGLPFAAccelerated,
-      NSOpenGLPFADoubleBuffer,
-      NSOpenGLPFAOpenGLProfile,
-      (NSOpenGLPixelFormatAttribute)NSOpenGLProfileVersion3_2Core,
-      NSOpenGLPFAColorSize,
-      (NSOpenGLPixelFormatAttribute)24,
-      NSOpenGLPFAAlphaSize,
-      (NSOpenGLPixelFormatAttribute)8,
-      (NSOpenGLPixelFormatAttribute)0,
-  };
-  NSOpenGLPixelFormat *format = [[NSOpenGLPixelFormat alloc] initWithAttributes:attributes];
-  self = [super initWithFrame:frame pixelFormat:format];
+  self = [super initWithFrame:frame];
   if (self) {
     _owner = owner;
-    self.wantsBestResolutionOpenGLSurface = YES;
+    self.wantsLayer = YES;
+    self.layerContentsRedrawPolicy = NSViewLayerContentsRedrawDuringViewResize;
   }
   return self;
 }
@@ -153,67 +243,22 @@ struct FluxPlayer {
   return NO;
 }
 
-// Picture in Picture moves this view between windows; the GL context must
-// follow it to the new window's surface.
+// Picture in Picture moves this view between windows; keep the layer scale
+// matched to the current screen and trigger a redraw.
 - (void)viewDidMoveToWindow {
   [super viewDidMoveToWindow];
   if (self.window) {
-    [[self openGLContext] setView:self];
-    [[self openGLContext] update];
-    [self setNeedsDisplay:YES];
+    self.layer.contentsScale = self.window.backingScaleFactor;
+    [self.layer setNeedsDisplay];
   }
 }
 
-- (void)prepareOpenGL {
-  [super prepareOpenGL];
-  NSOpenGLContext *context = [self openGLContext];
-  [context makeCurrentContext];
-  GLint swapInterval = 1;
-  [context setValues:&swapInterval forParameter:NSOpenGLContextParameterSwapInterval];
-  if (self.owner) self.owner->createRenderContext([context CGLContextObj]);
-}
-
-- (void)reshape {
-  [super reshape];
-  [[self openGLContext] update];
-  [self setNeedsDisplay:YES];
-}
-
-- (void)drawRect:(NSRect)dirtyRect {
-  FluxPlayer *owner = self.owner;
-  if (!owner) return;
-  NSOpenGLContext *context = [self openGLContext];
-  [context makeCurrentContext];
-  CGLContextObj cgl = [context CGLContextObj];
-  CGLLockContext(cgl);
-
-  NSRect backing = [self convertRectToBacking:self.bounds];
-  int width = (int)llround(backing.size.width);
-  int height = (int)llround(backing.size.height);
-  if (width <= 0 || height <= 0) {
-    CGLUnlockContext(cgl);
-    return;
+- (void)viewDidChangeBackingProperties {
+  [super viewDidChangeBackingProperties];
+  if (self.window) {
+    self.layer.contentsScale = self.window.backingScaleFactor;
+    [self.layer setNeedsDisplay];
   }
-
-  glViewport(0, 0, width, height);
-  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-  glClear(GL_COLOR_BUFFER_BIT);
-
-  mpv_render_context *render = owner->render;
-  if (render) {
-    GLint framebuffer = 0;
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
-    mpv_opengl_fbo fbo = {(int)framebuffer, width, height, 0};
-    int flip = 1;
-    mpv_render_param params[] = {
-        {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
-        {MPV_RENDER_PARAM_FLIP_Y, &flip},
-        {MPV_RENDER_PARAM_INVALID, nullptr},
-    };
-    gApi.mpv_render_context_render(render, params);
-  }
-  CGLFlushDrawable(cgl);
-  CGLUnlockContext(cgl);
 }
 
 @end
@@ -479,12 +524,52 @@ void FluxPlayer::exitPip(bool closing) {
   if (!closing) [panel close];
 }
 
+static void noopGenQueries(GLsizei n, GLuint *ids) {
+  if (!ids) return;
+  for (GLsizei i = 0; i < n; ++i) ids[i] = (GLuint)(i + 1);
+}
+static void noopDeleteQueries(GLsizei, const GLuint *) {}
+static void noopBeginQuery(GLenum, GLuint) {}
+static void noopEndQuery(GLenum) {}
+static void noopQueryCounter(GLuint, GLenum) {}
+static void noopGetQueryObjectiv(GLuint, GLenum pname, GLint *params) {
+  if (params) *params = (pname == GL_QUERY_RESULT_AVAILABLE) ? GL_TRUE : 0;
+}
+static void noopGetQueryObjectuiv(GLuint, GLenum pname, GLuint *params) {
+  if (params) *params = (pname == GL_QUERY_RESULT_AVAILABLE) ? GL_TRUE : 0;
+}
+static void noopGetQueryObjecti64v(GLuint, GLenum pname, GLint64 *params) {
+  if (params) *params = (pname == GL_QUERY_RESULT_AVAILABLE) ? GL_TRUE : 0;
+}
+static void noopGetQueryObjectui64v(GLuint, GLenum pname, GLuint64 *params) {
+  if (params) *params = (pname == GL_QUERY_RESULT_AVAILABLE) ? GL_TRUE : 0;
+}
+
 void FluxPlayer::createRenderContext(CGLContextObj) {
   std::lock_guard<std::mutex> lock(renderMutex);
   if (render || !mpv) return;
 
   mpv_opengl_init_params glInit = {
-      [](void *, const char *name) -> void * { return (void *)dlsym(RTLD_DEFAULT, name); },
+      [](void *, const char *name) -> void * {
+        // Stub GL timer queries to no-ops so libmpv's gl_timer_start/stop never
+        // triggers synchronous AppleMetalOpenGLRenderer Metal flushes per frame.
+        if (name) {
+          if (strcmp(name, "glGenQueries") == 0) return (void *)noopGenQueries;
+          if (strcmp(name, "glDeleteQueries") == 0) return (void *)noopDeleteQueries;
+          if (strcmp(name, "glBeginQuery") == 0) return (void *)noopBeginQuery;
+          if (strcmp(name, "glEndQuery") == 0) return (void *)noopEndQuery;
+          if (strcmp(name, "glQueryCounter") == 0) return (void *)noopQueryCounter;
+          if (strcmp(name, "glGetQueryObjectiv") == 0) return (void *)noopGetQueryObjectiv;
+          if (strcmp(name, "glGetQueryObjectuiv") == 0) return (void *)noopGetQueryObjectuiv;
+          if (strcmp(name, "glGetQueryObjecti64v") == 0 || strcmp(name, "glGetQueryObjecti64vEXT") == 0) {
+            return (void *)noopGetQueryObjecti64v;
+          }
+          if (strcmp(name, "glGetQueryObjectui64v") == 0 || strcmp(name, "glGetQueryObjectui64vEXT") == 0) {
+            return (void *)noopGetQueryObjectui64v;
+          }
+        }
+        return (void *)dlsym(RTLD_DEFAULT, name);
+      },
       nullptr,
   };
   mpv_render_param params[] = {
@@ -508,12 +593,19 @@ void FluxPlayer::createRenderContext(CGLContextObj) {
 void FluxPlayer::destroyRenderContext() {
   std::lock_guard<std::mutex> lock(renderMutex);
   if (render) {
-    FluxGLView *glView = [view isKindOfClass:[FluxGLView class]] ? (FluxGLView *)view : nil;
-    if (glView) [[glView openGLContext] makeCurrentContext];
+    if (cglContext) CGLSetCurrentContext(cglContext);
     gApi.mpv_render_context_set_update_callback(render, nullptr, nullptr);
     gApi.mpv_render_context_free(render);
-    [NSOpenGLContext clearCurrentContext];
+    CGLSetCurrentContext(nullptr);
     render = nullptr;
+  }
+  if (cglContext) {
+    CGLReleaseContext(cglContext);
+    cglContext = nullptr;
+  }
+  if (pixelFormat) {
+    CGLReleasePixelFormat(pixelFormat);
+    pixelFormat = nullptr;
   }
 }
 
@@ -641,12 +733,19 @@ void FluxPlayer::destroy() {
   auto teardown = ^{
     exitPip();
     frameSignal->view = nil;
+    frameSignal->layer = nil;
+    if ([view isKindOfClass:[FluxVideoView class]]) {
+      ((FluxVideoView *)view).owner = nullptr;
+    }
+    if ([layer isKindOfClass:[FluxGLLayer class]]) {
+      ((FluxGLLayer *)layer).owner = nullptr;
+    }
     destroyRenderContext();
     if (view) {
-      [(FluxGLView *)view setOwner:nullptr];
       [view removeFromSuperview];
       view = nil;
     }
+    layer = nil;
   };
   if ([NSThread isMainThread]) teardown();
   else dispatch_sync(dispatch_get_main_queue(), teardown);
@@ -753,17 +852,46 @@ FluxPlayer *flux_player_create(const char *libmpvPath, flux_event_fn callback, v
 int flux_player_attach(FluxPlayer *player, void **outView) {
   if (!player || !outView) return -1;
   if (![NSThread isMainThread]) return -2;
-  FluxGLView *video = [[FluxGLView alloc] initWithFrame:NSMakeRect(0, 0, 640, 360) owner:player];
-  NSOpenGLContext *context = [video openGLContext];
-  if (!context) return -4;
+  CGLPixelFormatAttribute attributes[] = {
+      kCGLPFAAccelerated,
+      kCGLPFADoubleBuffer,
+      kCGLPFAOpenGLProfile,
+      (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core,
+      kCGLPFAColorSize,
+      (CGLPixelFormatAttribute)24,
+      kCGLPFAAlphaSize,
+      (CGLPixelFormatAttribute)8,
+      kCGLPFAAllowOfflineRenderers,
+      kCGLPFASupportsAutomaticGraphicsSwitching,
+      (CGLPixelFormatAttribute)0,
+  };
+  CGLPixelFormatObj pixelFormat = nullptr;
+  GLint count = 0;
+  if (CGLChoosePixelFormat(attributes, &pixelFormat, &count) != kCGLNoError || !pixelFormat) return -4;
+  CGLContextObj context = nullptr;
+  if (CGLCreateContext(pixelFormat, nullptr, &context) != kCGLNoError || !context) {
+    CGLReleasePixelFormat(pixelFormat);
+    return -4;
+  }
+
+  FluxVideoView *video = [[FluxVideoView alloc] initWithFrame:NSMakeRect(0, 0, 640, 360) owner:player];
+  FluxGLLayer *layer = (FluxGLLayer *)video.layer;
+  layer.owner = player;
+  layer.sharedPixelFormat = CGLRetainPixelFormat(pixelFormat);
+  layer.sharedContext = CGLRetainContext(context);
+  layer.contentsScale = NSScreen.mainScreen ? NSScreen.mainScreen.backingScaleFactor : 2.0;
+
+  player->pixelFormat = pixelFormat;
+  player->cglContext = context;
   player->view = video;
+  player->layer = layer;
   player->frameSignal->view = video;
+  player->frameSignal->layer = layer;
   *outView = (__bridge void *)video;
-  // AppKit may defer prepareOpenGL until the first draw, but libmpv must
-  // already have a render context when the caller starts loading a video.
-  [context makeCurrentContext];
-  player->createRenderContext([context CGLContextObj]);
-  [NSOpenGLContext clearCurrentContext];
+
+  CGLSetCurrentContext(context);
+  player->createRenderContext(context);
+  CGLSetCurrentContext(nullptr);
   return player->render ? 0 : -5;
 }
 

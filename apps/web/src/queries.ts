@@ -5,7 +5,7 @@
 /// only live pieces.
 import { queryOptions, keepPreviousData } from "@tanstack/react-query";
 import type { ItemCard } from "@flux/api-client";
-import { api } from "./client";
+import { api } from "@/client";
 import {
   cacheKeys,
   cachePersonArtwork,
@@ -14,7 +14,7 @@ import {
   readCached,
   searchCachedItems,
   writeCached,
-} from "./lib/library-cache";
+} from "@/lib/library-cache";
 
 function isOffline(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;

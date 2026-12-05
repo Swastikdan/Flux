@@ -1,6 +1,6 @@
-import { useCastPlayback } from "./hooks/use-cast-playback";
-import { useSleepTimer, type PlaybackSleepTimer } from "./hooks/use-sleep-timer";
-import { updateNativePlayer } from "./lib/native-player";
+import { useCastPlayback } from "@/features/player/hooks/use-cast-playback";
+import { useSleepTimer, type PlaybackSleepTimer } from "@/features/player/hooks/use-sleep-timer";
+import { updateNativePlayer } from "@/features/player/lib/native-player";
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
 import React, { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react";
 import Reanimated from "react-native-reanimated";
@@ -33,32 +33,32 @@ import type { Playability } from "@/core/library/catalog-api";
 import { useReducedMotion } from "@/shared/hooks/use-reduced-motion";
 import { easings } from "@/shared/theme";
 import { Notice } from "@/shared/ui/notice";
-import { PlaybackTrackPanels } from "./components/playback-track-panels";
-import { BottomToolbar } from "./components/bottom-toolbar";
-import { PlayerDrawer } from "./components/player-drawer";
-import { PlayerGestureHud } from "./components/player-gesture-hud";
-import { PlayerLoading } from "./components/player-loading";
-import { SeekSideOverlay } from "./components/seek-side-overlay";
-import { SpeedPanel } from "./components/speed-panel";
-import { TimelineBar } from "./components/timeline-bar";
-import { usePlayerControls } from "./hooks/use-player-controls";
-import { usePlayerGestures } from "./hooks/use-player-gestures";
-import { bufferOptionsForDuration } from "./lib/player-buffer";
+import { PlaybackTrackPanels } from "@/features/player/components/playback-track-panels";
+import { BottomToolbar } from "@/features/player/components/bottom-toolbar";
+import { PlayerDrawer } from "@/features/player/components/player-drawer";
+import { PlayerGestureHud } from "@/features/player/components/player-gesture-hud";
+import { PlayerLoading } from "@/features/player/components/player-loading";
+import { SeekSideOverlay } from "@/features/player/components/seek-side-overlay";
+import { SpeedPanel } from "@/features/player/components/speed-panel";
+import { TimelineBar } from "@/features/player/components/timeline-bar";
+import { usePlayerControls } from "@/features/player/hooks/use-player-controls";
+import { usePlayerGestures } from "@/features/player/hooks/use-player-gestures";
+import { bufferOptionsForDuration } from "@/features/player/lib/player-buffer";
 import {
   HOLD_TO_BOOST_MS,
   SEEK_BURST_MS,
   seekLanded,
   shouldShowPlayerLoading,
-} from "./lib/player-interactions";
-import { PlaybackCornerControls, PlaybackTitle, PlaybackTransport, ScrubPreview } from "./components/playback-chrome";
-import { PlaybackEndActions, SkipSegmentButton } from "./components/playback-pills";
-import { BoostBadge, FitToast, LockedOverlay, OptimizedBadge, SubtitleText } from "./components/playback-video-overlays";
-import { ResumePrompt } from "./components/resume-prompt";
-import { usePlaybackBoost } from "./hooks/use-playback-boost";
-import { usePlaybackEpisodes } from "./hooks/use-playback-episodes";
-import { usePlaybackSkipResource, usePlaybackSkips } from "./hooks/use-playback-skips";
-import { usePlaybackTracks } from "./hooks/use-playback-tracks";
-import { playbackChromeTitle, type SourceChoice } from "./lib/playback-source";
+} from "@/features/player/lib/player-interactions";
+import { PlaybackCornerControls, PlaybackTitle, PlaybackTransport, ScrubPreview } from "@/features/player/components/playback-chrome";
+import { PlaybackEndActions, SkipSegmentButton } from "@/features/player/components/playback-pills";
+import { BoostBadge, FitToast, LockedOverlay, OptimizedBadge, SubtitleText } from "@/features/player/components/playback-video-overlays";
+import { ResumePrompt } from "@/features/player/components/resume-prompt";
+import { usePlaybackBoost } from "@/features/player/hooks/use-playback-boost";
+import { usePlaybackEpisodes } from "@/features/player/hooks/use-playback-episodes";
+import { usePlaybackSkipResource, usePlaybackSkips } from "@/features/player/hooks/use-playback-skips";
+import { usePlaybackTracks } from "@/features/player/hooks/use-playback-tracks";
+import { playbackChromeTitle, type SourceChoice } from "@/features/player/lib/playback-source";
 
 export function PlaybackScreen({
   initial,

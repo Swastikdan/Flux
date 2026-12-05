@@ -1,5 +1,5 @@
-import { fetchUpdateJson } from "./update-request";
-import type { GitHubRelease } from "./app-updater";
+import { fetchUpdateJson } from "@/features/settings/lib/update-request";
+import type { GitHubRelease } from "@/features/settings/lib/app-updater";
 
 const RELEASES_URL = "https://api.github.com/repos/Swastikdan/Flux/releases";
 

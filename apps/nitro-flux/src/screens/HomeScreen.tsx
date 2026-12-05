@@ -6,20 +6,21 @@ import {
   getTitle,
   nextLibraryEpisode,
   type Title,
-} from '../data/catalog'
-import type { RootStackParamList } from '../navigation'
-import { cachedOnlineHome, fetchOnlineHome, loadOnlineTitle, type OnlineHomeRow } from '../online'
-import { posterUrl, warmArtwork } from '../remote-image'
-import { useApp } from '../state'
-import filmIcon from '../assets/icons/film.svg'
-import { CatalogRow, type RailItem } from '../components/CatalogRow'
-import { Icon } from '../components/Icon'
-import { HomeSkeleton } from '../components/Skeleton'
-import { HeroCarousel } from '../components/HeroCarousel'
-import { PrimaryButton } from '../components/Buttons'
-import { Text } from '../components/Text'
-import { TopFade } from '../components/TopFade'
-import { useColors } from '../theme'
+} from '@/data/catalog'
+import type { RootStackParamList } from '@/navigation'
+import { cachedOnlineHome, fetchOnlineHome, loadOnlineTitle, type OnlineHomeRow } from '@/online'
+import { warmTitleArt } from '@/components/MediaCard'
+import { useApp } from '@/state'
+import { useTabSwitcher } from '@/tab-context'
+import filmIcon from '@/assets/icons/film.svg'
+import { CatalogRow, type RailItem } from '@/components/CatalogRow'
+import { Icon } from '@/components/Icon'
+import { HomeSkeleton } from '@/components/Skeleton'
+import { HeroCarousel } from '@/components/HeroCarousel'
+import { PrimaryButton } from '@/components/Buttons'
+import { Text } from '@/components/Text'
+import { TopFade } from '@/components/TopFade'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -27,6 +28,7 @@ export function HomeScreen() {
   const navigation = useNavigation<Stack>()
   const insets = useSafeAreaInsets()
   const colors = useColors()
+  const { activeTab } = useTabSwitcher()
   const { preferences, progress, progressFor, isHidden, isFamilyAllowed, watchlist, localTitles, serverHome, serverStatus, libraryTitles, onlineCatalogRevision } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
@@ -48,7 +50,11 @@ export function HomeScreen() {
     setOnlineLoading(true)
     setOnlineError('')
     let live = true
-    void fetchOnlineHome()
+    void fetchOnlineHome((partial) => {
+      if (!live) return
+      setOnlineRows(partial.rows)
+      setOnlineFeatured(partial.featured)
+    })
       .then((home) => {
         if (!live) return
         setOnlineRows(home.rows)
@@ -60,10 +66,7 @@ export function HomeScreen() {
   }, [onlineEnabled, retry])
 
   const open = (title: Title) => {
-    const artwork = title.backdropPath || title.posterPath
-    if (artwork) void warmArtwork(posterUrl(artwork, 'w780')).catch(() => {})
-    if (title.posterPath) void warmArtwork(posterUrl(title.posterPath, 'w500')).catch(() => {})
-    if (title.logoPath) void warmArtwork(posterUrl(title.logoPath, 'w500')).catch(() => {})
+    warmTitleArt(title)
     navigation.push('Title', { id: title.id })
   }
   const play = (title: Title, season?: number, episode?: number) => {
@@ -153,6 +156,7 @@ export function HomeScreen() {
           {awaitingCatalog ? <HomeSkeleton top={insets.top} /> : heroItems.length ? (
             <HeroCarousel
               items={heroItems}
+              active={activeTab === 'home'}
               onOpen={open}
               onPlay={play}
               progressFor={(title) => progressFor(title.id)}

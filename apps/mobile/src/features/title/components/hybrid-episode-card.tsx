@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { LocalCatalog } from "@/core/library/catalog-api";
 import type { HybridEpisode } from "@/features/remote/lib/hybrid-episodes";
 import type { DownloadButtonState } from "@/features/movy/components/download-button";
-import { EpisodeCardView } from "./episode-card-view";
+import { EpisodeCardView } from "@/features/title/components/episode-card-view";
 
 /**
  * One row in a hybrid season: downloaded episodes keep the local play,

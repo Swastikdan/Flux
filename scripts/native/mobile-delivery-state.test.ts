@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isAndroidBundleCurrent, needsMobileApk, otaMessage, readMobileDeliveryState } from "./mobile-delivery-state";
+import { isAndroidBundleCurrent, needsMobileApk, otaMessage, readMobileDeliveryState } from "@scripts/native/mobile-delivery-state";
 
 const baseline = {
   nativeFingerprint: "a".repeat(64),

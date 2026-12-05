@@ -14,4 +14,18 @@ export declare class FluxLibrary extends HybridObject {
    * `{ uri, name, relativePath, size, modifiedAt }` video files.
    */
   scanFolder(uri: string): Promise<string>
+  deleteVideo(rootUri: string, fileUri: string): Promise<string>
+  discoverServers(): Promise<string>
+  serverCertificate(address: string): Promise<string>
+  trustServer(address: string, fingerprint: string): Promise<string>
+  requestServer(address: string, options: string): Promise<string>
+  requestServerArtwork(address: string, token: string): Promise<ArrayBuffer>
+  installedBuild(): number
+  installUpdate(url: string, sha256: string): Promise<string>
+  movyCredentials(): Promise<string>
+  checkDownloadFolder(uri: string): Promise<string>
+  enqueueVideo(url: string, name: string, wifiOnly: boolean): Promise<string>
+  videoDownloadStatus(id: string): Promise<string>
+  saveVideoDownload(id: string, folderUri: string, relativePath: string): Promise<string>
+  removeVideoDownload(id: string): Promise<string>
 }

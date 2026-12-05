@@ -14,8 +14,8 @@ import {
 } from "@/core/content/family-pin";
 import { useAppDialog } from "@/shared/ui/app-dialog";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
-import { SettingsRow } from "./settings-row";
-import { PinDialog } from "./pin-dialog";
+import { SettingsRow } from "@/features/settings/components/settings-row";
+import { PinDialog } from "@/features/settings/components/pin-dialog";
 
 type FamilyChange = Pick<Preferences, "familyLevel" | "familyRegion" | "familyBlockUnrated">;
 type PinRequest = { mode: "set" | "verify"; change: Partial<FamilyChange> };

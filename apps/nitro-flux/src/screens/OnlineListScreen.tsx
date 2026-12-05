@@ -1,15 +1,15 @@
-import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useState } from 'react'
-import { EmptyState } from '../components/EmptyState'
-import { GridCard } from '../components/MediaCard'
-import { LibraryGridSkeleton } from '../components/Skeleton'
-import { PageHeader } from '../components/Screen'
-import type { Title } from '../data/catalog'
-import type { RootStackParamList } from '../navigation'
-import { fetchOnlineHome } from '../online'
-import { useApp } from '../state'
-import { useColors } from '../theme'
+import { useEffect, useMemo, useState } from 'react'
+import { EmptyState } from '@/components/EmptyState'
+import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
+import { LibraryGridSkeleton } from '@/components/Skeleton'
+import { PageHeader } from '@/components/Screen'
+import type { Title } from '@/data/catalog'
+import type { RootStackParamList } from '@/navigation'
+import { cachedOnlineHome, fetchOnlineHome } from '@/online'
+import { useApp } from '@/state'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -18,13 +18,22 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { progressFor } = useApp()
-  const [title, setTitle] = useState('')
-  const [items, setItems] = useState<Title[]>([])
-  const [loaded, setLoaded] = useState(false)
+  const initialRow = cachedOnlineHome()?.rows.find((entry) => entry.key === route.params.key)
+  const [title, setTitle] = useState(initialRow?.title ?? '')
+  const [items, setItems] = useState<Title[]>(initialRow?.items ?? [])
+  const [loaded, setLoaded] = useState(Boolean(initialRow))
 
   useEffect(() => {
     let live = true
-    void fetchOnlineHome()
+    void fetchOnlineHome((partial) => {
+      if (!live) return
+      const row = partial.rows.find((entry) => entry.key === route.params.key)
+      if (row) {
+        setTitle(row.title)
+        setItems(row.items)
+        setLoaded(true)
+      }
+    })
       .then((home) => {
         if (!live) return
         const row = home.rows.find((entry) => entry.key === route.params.key)
@@ -36,23 +45,25 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
     return () => { live = false }
   }, [route.params.key])
 
+  const gridItems = useMemo<PosterGridItem[]>(() => items.map((item) => {
+    const entry = progressFor(item.id)
+    return {
+      title: item,
+      progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
+      online: item.source === 'online',
+    }
+  }), [items, progressFor])
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title={title || 'Online titles'} onBack={() => navigation.goBack()} />
-      {items.length ? (
-        <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-          <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: insets.bottom + 28, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 }}>
-            {items.map((item) => (
-              <GridCard
-                key={item.id}
-                title={item}
-                progress={progressFor(item.id) ? progressFor(item.id)!.position / progressFor(item.id)!.duration : undefined}
-                online={item.source === 'online'}
-                onPress={() => navigation.push('Title', { id: item.id })}
-              />
-            ))}
-          </ScrollViewContent>
-        </ScrollView>
+      {gridItems.length ? (
+        <PosterGridList
+          items={gridItems}
+          topPadding={8}
+          bottomPadding={insets.bottom + 28}
+          onPress={(item) => navigation.push('Title', { id: item.id })}
+        />
       ) : loaded ? (
         <EmptyState title="Nothing here yet" message="Online titles will show up here when the catalog is available." />
       ) : (

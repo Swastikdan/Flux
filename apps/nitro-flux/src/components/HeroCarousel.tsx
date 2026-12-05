@@ -1,17 +1,27 @@
-import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
-import { useEffect, useState } from 'react'
-import globeIcon from '../assets/icons/globe.svg'
-import infoIcon from '../assets/icons/info.svg'
-import pauseIcon from '../assets/icons/pause.svg'
-import playIcon from '../assets/icons/play.svg'
-import { type Title } from '../data/catalog'
-import { artworkColor, mixHex, posterUrl, warmArtwork } from '../remote-image'
-import { useApp } from '../state'
-import { alphaColor, gradient, rgba, useColors } from '../theme'
-import { ArtworkImage, TitleLogo } from './ArtworkImage'
-import { Icon } from './Icon'
-import { Pressable } from './Pressable'
-import { Text } from './Text'
+import {
+  AnimationCurve,
+  GestureRecognizerState,
+  Image,
+  PanGestureRecognizer,
+  TapGestureRecognizer,
+  View,
+  useSafeAreaInsets,
+  type Animator,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import globeIcon from '@/assets/icons/globe.svg'
+import infoIcon from '@/assets/icons/info.svg'
+import pauseIcon from '@/assets/icons/pause.svg'
+import playIcon from '@/assets/icons/play.svg'
+import { type Title } from '@/data/catalog'
+import { artworkColor, backdropUrl, imageLoader, isArtworkCached, mixHex, posterUrl, warmArtwork } from '@/remote-image'
+import { useApp } from '@/state'
+import { alphaColor, gradient, rgba, useColors } from '@/theme'
+import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
+import { Icon } from '@/components/Icon'
+import { Pressable } from '@/components/Pressable'
+import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 // Matches the mobile hero: 600dp of key art, a 164dp action overlay and a
@@ -41,12 +51,15 @@ export function HeroCarousel({
   onPlay,
   progressFor,
   onAmbient,
+  active = true,
 }: {
   items: Title[]
   onOpen: (title: Title) => void
   onPlay: (title: Title) => void
   progressFor?: (title: Title) => { position: number; duration: number } | undefined
   onAmbient?: (color: string) => void
+  /** Pauses rotation while another tab is visible. */
+  active?: boolean
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -54,8 +67,30 @@ export function HeroCarousel({
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const [ambient, setAmbient] = useState<string | null>(null)
+  const [interacting, setInteracting] = useState(false)
+  const [outgoingArt, setOutgoingArt] = useState<{ id: string; url: string } | null>(null)
+  const incomingArt = useRef<ViewRef>(null)
+  const contentRef = useRef<ViewRef>(null)
+  const crossfadeAnimRef = useRef<Animator | null>(null)
+  const contentAnimRef = useRef<Animator | null>(null)
+  const crossfadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const switchTokenRef = useRef(0)
+  const skipCrossfadeRef = useRef(false)
   const current = items[index]
+  const currentRef = useRef(current)
+  currentRef.current = current
+  const indexRef = useRef(index)
+  indexRef.current = index
+  const countRef = useRef(items.length)
+  countRef.current = items.length
+  const swipeEndedAt = useRef(0)
+  const onOpenRef = useRef(onOpen)
+  onOpenRef.current = onOpen
   const art = current?.backdropPath || current?.posterPath
+  const artUrl = current?.backdropPath ? backdropUrl(current.backdropPath) : current?.posterPath ? posterUrl(current.posterPath) : undefined
+  const artUrlRef = useRef(artUrl)
+  artUrlRef.current = artUrl
+  const switchSlideRef = useRef<(index: number, waitForArt?: boolean) => void>(() => {})
   const heroTint = ambient ? mixHex(ambient, colors.canvas, 0.82) : colors.canvas
 
   useEffect(() => {
@@ -64,7 +99,7 @@ export function HeroCarousel({
       return
     }
     let live = true
-    void artworkColor(posterUrl(art)).then((color) => {
+    void artworkColor(art).then((color) => {
       if (live) setAmbient(color)
     })
     return () => { live = false }
@@ -75,18 +110,130 @@ export function HeroCarousel({
   }, [heroTint, onAmbient])
   const nextIndex = (index + 1) % Math.max(1, items.length)
   const next = items[nextIndex]
-  const nextArt = next?.backdropPath || next?.posterPath
+  const nextArtUrl = next?.backdropPath ? backdropUrl(next.backdropPath) : next?.posterPath ? posterUrl(next.posterPath) : undefined
+
+  const switchSlide = useCallback((targetIndex: number, waitForArt = true) => {
+    const targetItem = items[targetIndex]
+    if (!targetItem) return
+    const targetUrl = targetItem.backdropPath
+      ? backdropUrl(targetItem.backdropPath)
+      : targetItem.posterPath
+        ? posterUrl(targetItem.posterPath)
+        : undefined
+    const token = ++switchTokenRef.current
+
+    const commit = () => {
+      if (switchTokenRef.current !== token) return
+      const prevTitle = currentRef.current
+      const prevUrl = artUrlRef.current
+      if (prevTitle && prevUrl && prevTitle.id !== targetItem.id) {
+        setOutgoingArt({ id: prevTitle.id, url: prevUrl })
+      }
+      skipCrossfadeRef.current = false
+      setIndex(targetIndex)
+    }
+
+    if (!waitForArt || !targetUrl || isArtworkCached(targetUrl)) {
+      commit()
+      return
+    }
+    void warmArtwork(targetUrl).catch(() => undefined).then(commit)
+  }, [items])
+  switchSlideRef.current = switchSlide
+
+  useLayoutEffect(() => {
+    const node = incomingArt.current
+    if (!node || !artUrl) return
+    crossfadeAnimRef.current?.stopAnimation(true)
+    crossfadeAnimRef.current = null
+    if (crossfadeTimerRef.current) {
+      clearTimeout(crossfadeTimerRef.current)
+      crossfadeTimerRef.current = null
+    }
+    if (skipCrossfadeRef.current || !outgoingArt) {
+      skipCrossfadeRef.current = false
+      node.opacity = 1
+      return
+    }
+    node.opacity = 0
+    const animator = node.animate(0.18, AnimationCurve.EaseOut, () => {
+      node.opacity = 1
+    })
+    crossfadeAnimRef.current = animator
+    animator.startAnimation()
+    const expectedId = outgoingArt.id
+    crossfadeTimerRef.current = setTimeout(() => {
+      crossfadeTimerRef.current = null
+      setOutgoingArt((value) => (value?.id === expectedId ? null : value))
+    }, 190)
+  }, [artUrl, current?.id, outgoingArt])
+
+  // The title card fades in on each slide so a swipe never slides the artwork
+  // and copy as one block.
+  useLayoutEffect(() => {
+    const node = contentRef.current
+    if (!node) return
+    contentAnimRef.current?.stopAnimation(true)
+    node.opacity = 0
+    const animator = node.animate(0.26, AnimationCurve.EaseOut, () => {
+      node.opacity = 1
+    })
+    contentAnimRef.current = animator
+    animator.startAnimation()
+  }, [current?.id])
 
   useEffect(() => {
     if (items.length < 2) return
-    const artwork = nextArt ? warmArtwork(posterUrl(nextArt)).catch(() => undefined) : Promise.resolve()
-    if (paused) return
+    if (nextArtUrl) void warmArtwork(nextArtUrl).catch(() => undefined)
+    if (paused || interacting || !active) return
     let live = true
     const timer = setTimeout(() => {
-      void artwork.then(() => { if (live) setIndex(nextIndex) })
+      if (live) switchSlide(nextIndex, true)
     }, ADVANCE_MS)
     return () => { live = false; clearTimeout(timer) }
-  }, [index, items.length, nextArt, nextIndex, paused])
+  }, [index, items.length, nextArtUrl, nextIndex, paused, interacting, active, switchSlide])
+
+  const gestures = useMemo(() => {
+    const tap = new TapGestureRecognizer()
+    tap.onTap = () => {
+      if (Date.now() - swipeEndedAt.current < 320) return
+      const title = currentRef.current
+      if (title) onOpenRef.current(title)
+    }
+
+    const pan = new PanGestureRecognizer()
+    pan.gestureRecognizerShouldBegin = (recognizer, view) => {
+      const velocity = recognizer.velocity(view)
+      return Math.abs(velocity.x) > Math.abs(velocity.y) * 1.15 && Math.abs(velocity.x) > 55
+    }
+    pan.onPan = (recognizer, view) => {
+      const state = recognizer.state
+      if (state === GestureRecognizerState.Began) {
+        setInteracting(true)
+        return
+      }
+      if (state !== GestureRecognizerState.Ended && state !== GestureRecognizerState.Cancelled) return
+      setInteracting(false)
+      if (state !== GestureRecognizerState.Ended) return
+      const { x } = recognizer.translation(view)
+      const velocity = recognizer.velocity(view)
+      const count = countRef.current
+      if (count < 2) return
+      if (Math.abs(x) < 48 && Math.abs(velocity.x) < 480) return
+      swipeEndedAt.current = Date.now()
+      const direction = x !== 0 ? x : velocity.x
+      const step = direction < 0 ? 1 : -1
+      switchSlideRef.current((indexRef.current + step + count) % count, true)
+    }
+    return [tap, pan]
+  }, [])
+
+  useEffect(() => () => {
+    for (const gesture of gestures) gesture.dispose()
+    crossfadeAnimRef.current?.stopAnimation(true)
+    contentAnimRef.current?.stopAnimation(true)
+    if (crossfadeTimerRef.current) clearTimeout(crossfadeTimerRef.current)
+  }, [gestures])
 
   useEffect(() => {
     if (index >= items.length) setIndex(0)
@@ -116,38 +263,54 @@ export function HeroCarousel({
       layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}
       style={{ background: heroTint }}
     >
-      {art ? (
-        <ArtworkImage
-          url={posterUrl(art)}
-          recyclingKey={current.id}
-        />
-      ) : null}
-      <View layout={fill} style={{ background: gradient(canvasFade(heroTint)) }} />
-      <Pressable onPress={() => onOpen(current)} layout={fill} pressScale={1} />
-
-      <View
-        layout={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: OVERLAY_HEIGHT + 12,
-          paddingHorizontal: 20,
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <TitleLogo path={current.logoPath} name={current.name} width="88%" height={96} fontSize={28} lineHeight={32} />
-        {!!meta || showOnlineBadge ? (
-          <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%' }}>
-            {!!meta && (
-              <Text weight="bold" fontSize={13} textAlign="center" color={colors.ink}>
-                {meta}
-              </Text>
-            )}
-            {showOnlineBadge ? <Icon source={globeIcon} size={13} color={colors.ink} /> : null}
+      <View layout={fill}>
+        {outgoingArt ? (
+          <View layout={fill}>
+            <Image
+              image={imageLoader(outgoingArt.url)}
+              decodeSize="view"
+              resizeMode="cover"
+              recyclingKey={`${outgoingArt.id}:${outgoingArt.url}`}
+              layout={fill}
+            />
           </View>
         ) : null}
+        {artUrl ? (
+          <View ref={incomingArt} layout={fill}>
+            <ArtworkImage
+              url={artUrl}
+              recyclingKey={current.id}
+            />
+          </View>
+        ) : null}
+        <View layout={fill} style={{ background: gradient(canvasFade(heroTint)) }} />
+
+        <View
+          ref={contentRef}
+          layout={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: OVERLAY_HEIGHT + 12,
+            paddingHorizontal: 20,
+            alignItems: 'center',
+            gap: 12,
+          }}
+        >
+          <TitleLogo path={current.logoPath} name={current.name} width="88%" height={96} fontSize={28} lineHeight={32} />
+          {!!meta || showOnlineBadge ? (
+            <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%' }}>
+              {!!meta && (
+                <Text weight="bold" fontSize={13} textAlign="center" color={colors.ink}>
+                  {meta}
+                </Text>
+              )}
+              {showOnlineBadge ? <Icon source={globeIcon} size={13} color={colors.ink} /> : null}
+            </View>
+          ) : null}
+        </View>
       </View>
+      <View layout={fill} gestureRecognizers={gestures} />
 
       <View
         layout={{
@@ -219,7 +382,8 @@ export function HeroCarousel({
           <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
             <Pressable
               onPress={() => setPaused((value) => !value)}
-              layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 4 }}
+              pressScale={0.9}
+              layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
             >
               <Icon source={paused ? playIcon : pauseIcon} size={paused ? 14 : 16} color={colors.ink} />
             </Pressable>
@@ -231,10 +395,11 @@ export function HeroCarousel({
                 <Pressable
                   key={item.id}
                   onPress={() => {
-                    setIndex(dotIndex)
+                    switchSlide(dotIndex, true)
                     setPaused(false)
                   }}
-                  layout={{ height: 36, justifyContent: 'center', paddingHorizontal: 4 }}
+                  pressScale={0.9}
+                  layout={{ height: 44, justifyContent: 'center', paddingHorizontal: 6 }}
                 >
                   <View
                     layout={{ height: active ? 8 : size, width: active ? 24 : size }}

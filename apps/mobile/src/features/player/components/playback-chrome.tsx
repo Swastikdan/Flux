@@ -20,9 +20,9 @@ import {
   Play,
   SlidersHorizontal,
 } from "@/shared/ui/icons";
-import { LocalThumbnail } from "./local-thumbnail";
-import { PlayerControl } from "./player-control";
-import { IconSeekBack, IconSeekForward } from "./player-icons";
+import { LocalThumbnail } from "@/features/player/components/local-thumbnail";
+import { PlayerControl } from "@/features/player/components/player-control";
+import { IconSeekBack, IconSeekForward } from "@/features/player/components/player-icons";
 
 /** Frame thumbnail and time/chapter label that follow the scrub thumb. */
 export function ScrubPreview({

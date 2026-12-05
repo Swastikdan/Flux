@@ -1,7 +1,7 @@
 /// Step 1 of the library wizard: pick Movies or TV shows.
 import { ChevronRight } from "lucide-react";
 import { cx } from "@/lib/cx";
-import { MEDIA_TYPES, type MediaType } from "./options";
+import { MEDIA_TYPES, type MediaType } from "@/components/library-form/options";
 
 export function MediaTypeStep({
   type,

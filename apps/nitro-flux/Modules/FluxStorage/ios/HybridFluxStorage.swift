@@ -3,13 +3,13 @@ internal import NitroModules
 internal import Security
 
 final class HybridFluxStorage: HybridFluxStorageSpec {
-  private static let syncSessionKey = "flux.sync.session.v1"
+  private static let secureKeys = Set(["flux.sync.session.v1", "flux.movy.accounts.v1", "flux.movy.queue.v1"])
 
-  private static var syncCredential: [String: Any] {
+  private static func credential(_ key: String) -> [String: Any] {
     [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Flux Beta",
-      kSecAttrAccount as String: syncSessionKey,
+      kSecAttrAccount as String: key,
     ]
   }
 
@@ -18,8 +18,8 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
   }
 
   static func read(key: String) throws -> String {
-    guard key == syncSessionKey else { return UserDefaults.standard.string(forKey: key) ?? "" }
-    var query = syncCredential
+    guard secureKeys.contains(key) else { return UserDefaults.standard.string(forKey: key) ?? "" }
+    var query = credential(key)
     query[kSecReturnData as String] = true
     var result: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &result)
@@ -29,14 +29,14 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
   }
 
   static func write(key: String, value: String) throws {
-    guard key == syncSessionKey else {
+    guard secureKeys.contains(key) else {
       UserDefaults.standard.set(value, forKey: key)
       return
     }
     let fields = [kSecValueData as String: Data(value.utf8)]
-    let status = SecItemUpdate(syncCredential as CFDictionary, fields as CFDictionary)
+    let status = SecItemUpdate(credential(key) as CFDictionary, fields as CFDictionary)
     if status == errSecItemNotFound {
-      var item = syncCredential.merging(fields) { _, value in value }
+      var item = credential(key).merging(fields) { _, value in value }
       item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
       try check(SecItemAdd(item as CFDictionary, nil))
     } else {
@@ -45,11 +45,11 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
   }
 
   static func remove(key: String) throws {
-    guard key == syncSessionKey else {
+    guard secureKeys.contains(key) else {
       UserDefaults.standard.removeObject(forKey: key)
       return
     }
-    let status = SecItemDelete(syncCredential as CFDictionary)
+    let status = SecItemDelete(credential(key) as CFDictionary)
     if status != errSecItemNotFound { try check(status) }
   }
 }

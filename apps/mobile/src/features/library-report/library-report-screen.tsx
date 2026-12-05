@@ -20,8 +20,8 @@ import { useColors } from "@/shared/theme";
 import { Film, Tv } from "@/shared/ui/icons";
 import { Notice } from "@/shared/ui/notice";
 import { addLocalFiles } from "@/features/library/lib/import-local-files";
-import { IdentifyTitle } from "./components/identify-title";
-import { ReportAction } from "./components/report-action";
+import { IdentifyTitle } from "@/features/library-report/components/identify-title";
+import { ReportAction } from "@/features/library-report/components/report-action";
 import { PosterImage } from "@/shared/ui/poster-image";
 
 export function LibraryReportScreen() {

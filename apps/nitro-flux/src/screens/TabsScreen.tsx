@@ -1,30 +1,31 @@
-import { AnimationCurve, Keyboard, View, useSafeAreaInsets, type ViewRef } from 'nitro-ui-renderer'
-import { useLayoutEffect, useRef, useState } from 'react'
-import homeFilledIcon from '../assets/icons/home-filled.svg'
-import homeIcon from '../assets/icons/home.svg'
-import libraryIcon from '../assets/icons/library.svg'
-import searchIcon from '../assets/icons/search.svg'
-import settingsIcon from '../assets/icons/settings.svg'
-import { Icon } from '../components/Icon'
-import { Pressable } from '../components/Pressable'
-import { Text } from '../components/Text'
-import { TabSwitcherContext, type AppTab } from '../tab-context'
-import { useColors } from '../theme'
-import { HomeScreen } from './HomeScreen'
-import { LibrariesScreen } from './LibrariesScreen'
-import { SearchScreen } from './SearchScreen'
-import { SettingsScreen } from './SettingsScreen'
+import { AnimationCurve, Keyboard, View, useRootContext, useSafeAreaInsets, type Animator, type ViewRef } from 'nitro-ui-renderer'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import homeFilledIcon from '@/assets/icons/home-filled.svg'
+import homeIcon from '@/assets/icons/home.svg'
+import libraryIcon from '@/assets/icons/library.svg'
+import searchIcon from '@/assets/icons/search.svg'
+import settingsIcon from '@/assets/icons/settings.svg'
+import { Icon } from '@/components/Icon'
+import { Pressable } from '@/components/Pressable'
+import { TabSwitcherContext, type AppTab } from '@/tab-context'
+import { alphaColor, useColors } from '@/theme'
+import { HomeScreen } from '@/screens/HomeScreen'
+import { LibrariesScreen } from '@/screens/LibrariesScreen'
+import { SearchScreen } from '@/screens/SearchScreen'
+import { SettingsScreen } from '@/screens/SettingsScreen'
 
 type Tab = AppTab
 
-const tabs: { key: Tab; title: string; icon: typeof homeIcon }[] = [
-  { key: 'home', title: 'Home', icon: homeIcon },
-  { key: 'libraries', title: 'Libraries', icon: libraryIcon },
-  { key: 'search', title: 'Search', icon: searchIcon },
-  { key: 'settings', title: 'Settings', icon: settingsIcon },
+const tabs: { key: Tab; icon: typeof homeIcon }[] = [
+  { key: 'home', icon: homeIcon },
+  { key: 'libraries', icon: libraryIcon },
+  { key: 'search', icon: searchIcon },
+  { key: 'settings', icon: settingsIcon },
 ]
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
+const tabBarPadding = 4
+const tabBarHeight = 64
 
 function screenFor(tab: Tab) {
   if (tab === 'home') return <HomeScreen />
@@ -33,46 +34,108 @@ function screenFor(tab: Tab) {
   return <SettingsScreen />
 }
 
-/** The four primary tabs with the same custom bar as the mobile app. */
+/** The four primary tabs with full-span touch targets and crisp active pill feedback. */
 export function TabsScreen() {
   const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>(['home'])
   const pages = useRef<Partial<Record<Tab, ViewRef>>>({})
+  const pill = useRef<ViewRef>(null)
+  const animators = useRef<Partial<Record<Tab, Animator>>>({})
+  const pillAnimator = useRef<Animator | null>(null)
   const step = useRef(0)
   const colors = useColors()
+  const controller = useRootContext()
   const insets = useSafeAreaInsets()
   const bottom = Math.max(insets.bottom, 8)
-  const showTab = (next: Tab) => {
-    if (next === tab) return
-    void Keyboard.dismiss().catch(() => {})
-    const order = tabs.map((entry) => entry.key)
-    step.current = order.indexOf(next) > order.indexOf(tab) ? 1 : -1
-    setLoaded((current) => current.includes(next) ? current : [...current, next])
-    setTab(next)
-  }
+  const activeIndex = tabs.findIndex((entry) => entry.key === tab)
+  const showTab = useCallback((next: Tab) => {
+    setTab((currentTab) => {
+      if (next === currentTab) return currentTab
+      void Keyboard.dismiss().catch(() => {})
+      const order = tabs.map((entry) => entry.key)
+      step.current = order.indexOf(next) > order.indexOf(currentTab) ? 1 : -1
+      setLoaded((current) => current.includes(next) ? current : [...current, next])
+      return next
+    })
+  }, [])
 
-  // Sibling tabs shift a little toward the tapped side while they fade in, as the mobile app does.
+  // Sibling tabs shift a little toward the tapped side while they fade in, cancelling any in-flight tab transition.
   useLayoutEffect(() => {
     for (const key of loaded) {
-      if (key !== tab && pages.current[key]) pages.current[key].opacity = 0
+      animators.current[key]?.stopAnimation(true)
+      animators.current[key] = undefined
+      if (key !== tab && pages.current[key]) {
+        pages.current[key].opacity = 0
+        pages.current[key].setTranslation(0, 0, 0)
+      }
     }
     const node = pages.current[tab]
-    if (!node) return
-    if (step.current === 0) {
-      node.opacity = 1
-      return
+    if (node) {
+      if (step.current === 0) {
+        node.setTranslation(0, 0, 0)
+        node.opacity = 1
+      } else {
+        node.setTranslation(step.current * 14, 0, 0)
+        node.opacity = 0
+        const animator = node.animate(0.18, AnimationCurve.EaseOut, () => {
+          node.setTranslation(0, 0, 0)
+          node.opacity = 1
+        })
+        animators.current[tab] = animator
+        animator.startAnimation()
+        step.current = 0
+      }
     }
-    node.setTranslation(step.current * 16, 0, 0)
-    node.opacity = 0
-    node.animate(0.2, AnimationCurve.EaseOut, () => {
-      node.setTranslation(0, 0, 0)
-      node.opacity = 1
-    }).startAnimation()
-    step.current = 0
   }, [tab, loaded])
 
+  useLayoutEffect(() => {
+    const node = pill.current
+    const slot = node?.parent
+    if (!node || !slot) return
+
+    let width = controller.view.getFrame().width
+    const offset = () => activeIndex * Math.max(0, width - 2 * tabBarPadding) / tabs.length
+    // Read the visible position before stopping so a quick tap can redirect the slide.
+    const pillFrame = node.getFrameInWindow()
+    const slotFrame = slot.getFrameInWindow()
+    const current = pillFrame.x + (pillFrame.width - slotFrame.width) / 2 - slotFrame.x
+    pillAnimator.current?.stopAnimation(true)
+    pillAnimator.current = null
+    const target = offset()
+    if (width > 0 && Math.abs(current - target) > 0.5) {
+      node.setTranslation(current, 0, 0)
+      const animator = node.animate(0.2, AnimationCurve.EaseInOut, () => {
+        node.setTranslation(target, 0, 0)
+      })
+      pillAnimator.current = animator
+      animator.startAnimation()
+    } else {
+      node.setTranslation(target, 0, 0)
+    }
+
+    const subscription = controller.addOnSizeChangedListener((size) => {
+      if (size.width === width) return
+      width = size.width
+      pillAnimator.current?.stopAnimation(true)
+      pillAnimator.current = null
+      node.setTranslation(offset(), 0, 0)
+    })
+    return () => subscription.remove()
+  }, [activeIndex, controller])
+
+  useEffect(() => () => {
+    for (const animator of Object.values(animators.current)) {
+      animator?.stopAnimation(true)
+    }
+    pillAnimator.current?.stopAnimation(true)
+    animators.current = {}
+    pillAnimator.current = null
+  }, [])
+
+  const contextValue = useMemo(() => ({ activeTab: tab, showTab }), [tab, showTab])
+
   return (
-    <TabSwitcherContext.Provider value={{ showTab }}>
+    <TabSwitcherContext.Provider value={contextValue}>
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View layout={{ flex: 1 }}>
         {loaded.map((key) => (
@@ -91,38 +154,46 @@ export function TabsScreen() {
       </View>
       <View
         layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-around',
-          paddingTop: 4,
-          paddingHorizontal: 12,
-          height: 68 + bottom,
+          paddingHorizontal: tabBarPadding,
+          height: tabBarHeight + bottom,
           paddingBottom: bottom,
         }}
         style={{ background: colors.canvas }}
       >
-        {tabs.map((entry) => {
-          const active = tab === entry.key
-          return (
-            <Pressable
-              key={entry.key}
-              onPress={() => showTab(entry.key)}
-              layout={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 3 }}
-            >
-              <View layout={{ width: 64, height: 32, alignItems: 'center', justifyContent: 'center' }} style={{ opacity: active ? 1 : 0.6 }}>
-                <Icon source={active && entry.key === 'home' ? homeFilledIcon : entry.icon} size={24} color={colors.ink} />
-              </View>
-              <Text
-                weight={active ? 'medium' : 'regular'}
-                fontSize={11}
-                numberOfLines={1}
-                color={active ? colors.ink : colors.muted}
+        <View
+          layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: 0.5 }}
+          style={{ background: colors.line }}
+        />
+        <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
+          <View
+            layout={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '25%', alignItems: 'center', justifyContent: 'center' }}
+            isUserInteractionEnabled={false}
+          >
+            <View
+              ref={pill}
+              layout={{ width: '94%', maxWidth: 92, height: 50 }}
+              style={{ background: alphaColor(colors.ink, 0.12), cornerRadius: 999 }}
+            />
+          </View>
+          {tabs.map((entry) => {
+            const active = tab === entry.key
+            return (
+              <Pressable
+                key={entry.key}
+                onPress={() => showTab(entry.key)}
+                pressScale={0.94}
+                pressOpacity={0.76}
+                layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
               >
-                {entry.title}
-              </Text>
-            </Pressable>
-          )
-        })}
+                <Icon
+                  source={active && entry.key === 'home' ? homeFilledIcon : entry.icon}
+                  size={27}
+                  color={active ? colors.ink : alphaColor(colors.ink, 0.72)}
+                />
+              </Pressable>
+            )
+          })}
+        </View>
       </View>
     </View>
     </TabSwitcherContext.Provider>

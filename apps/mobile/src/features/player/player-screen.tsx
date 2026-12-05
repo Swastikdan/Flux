@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { SleepTimer } from "./hooks/use-sleep-timer";
-import { usePlayerOrientation, markPlayerHandoff } from "./hooks/use-player-orientation";
+import type { SleepTimer } from "@/features/player/hooks/use-sleep-timer";
+import { usePlayerOrientation, markPlayerHandoff } from "@/features/player/hooks/use-player-orientation";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { useClient } from "@/core/client/client-provider";
@@ -10,8 +10,8 @@ import { Button } from "@/shared/ui/button";
 import { Notice } from "@/shared/ui/notice";
 import { localNextIsImmediate } from "@/features/remote/lib/episode-sequence";
 import { findNextOnlineEpisode } from "@/features/remote/lib/next-online";
-import { PlayerLoading } from "./components/player-loading";
-import { PlaybackScreen } from "./playback-screen";
+import { PlayerLoading } from "@/features/player/components/player-loading";
+import { PlaybackScreen } from "@/features/player/playback-screen";
 
 export function PlayerScreen({
   fileId,

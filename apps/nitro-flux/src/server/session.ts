@@ -1,5 +1,5 @@
 import { FluxStorage } from 'app-fluxstorage'
-import type { ServerSession } from './transport'
+import type { ServerSession } from '@/server/transport'
 
 const SESSION_KEY = 'flux.server.session.v1'
 let current: ServerSession | null = null

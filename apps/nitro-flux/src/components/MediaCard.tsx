@@ -1,15 +1,15 @@
 import { View } from 'nitro-ui-renderer'
-import { type Title } from '../data/catalog'
-import { posterUrl, warmArtwork } from '../remote-image'
-import { useColors } from '../theme'
-import { Poster } from './Poster'
-import { Pressable } from './Pressable'
-import { Text } from './Text'
+import { type Title } from '@/data/catalog'
+import { backdropUrl, posterUrl, warmArtwork } from '@/remote-image'
+import { useColors } from '@/theme'
+import { Poster } from '@/components/Poster'
+import { Pressable } from '@/components/Pressable'
+import { Text } from '@/components/Text'
 
-function warmTitleArt(title: Title) {
-  const path = title.backdropPath || title.posterPath
-  if (path) void warmArtwork(posterUrl(path, 'w780')).catch(() => {})
-  if (title.posterPath) void warmArtwork(posterUrl(title.posterPath, 'w500')).catch(() => {})
+export function warmTitleArt(title: Title) {
+  const artwork = title.backdropPath || title.posterPath
+  if (artwork) void warmArtwork(title.backdropPath ? backdropUrl(artwork) : posterUrl(artwork)).catch(() => {})
+  if (title.posterPath) void warmArtwork(posterUrl(title.posterPath)).catch(() => {})
   if (title.logoPath) void warmArtwork(posterUrl(title.logoPath, 'w500')).catch(() => {})
 }
 

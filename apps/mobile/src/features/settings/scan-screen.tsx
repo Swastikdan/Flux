@@ -7,7 +7,7 @@ import { PageHeader } from "@/shared/ui/page-header";
 import { RefreshCw } from "@/shared/ui/icons";
 import { useColors } from "@/shared/theme";
 import { Notice } from "@/shared/ui/notice";
-import { SettingsRow } from "./components/settings-row";
+import { SettingsRow } from "@/features/settings/components/settings-row";
 
 export function ScanScreen() {
   const { runtime } = useClient();

@@ -1,4 +1,4 @@
-import { getSignedInUser } from "./auth";
+import { getSignedInUser } from "@/auth";
 /// Typed client runtime configuration
 /// (docs/MOBILE_AND_DISTRIBUTION_DETAILED_PLAN.md, workstream B).
 ///
@@ -9,7 +9,7 @@ import {
   getApiBase,
   isLoopbackServerUrl,
   normalizeServerUrl,
-} from "./server-config";
+} from "@/server-config";
 
 /** Delivery format declared by the build (`VITE_CLIENT_MODE`). */
 export type DeclaredClientMode = "bundled" | "remote";

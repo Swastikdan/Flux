@@ -4,14 +4,14 @@
  * results and repairs records after the app was closed or killed.
  */
 
-import { downloadsStore, findDownloadById, patchDownload, removeDownload } from "./download-records";
-import { finish, isForegroundDownload, startQueue, waitingForWifi } from "./downloads";
-import { nativeDownloads } from "./native-downloads";
+import { downloadsStore, findDownloadById, patchDownload, removeDownload } from "@/features/movy/lib/download-records";
+import { finish, isForegroundDownload, startQueue, waitingForWifi } from "@/features/movy/lib/downloads";
+import { nativeDownloads } from "@/features/movy/lib/native-downloads";
 import type {
   NativeDownloadProgress,
   NativeDownloadResult,
   NativeDownloadState,
-} from "./types";
+} from "@/features/movy/lib/types";
 
 let nativeListenersInstalled = false;
 

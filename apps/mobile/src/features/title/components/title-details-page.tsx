@@ -6,8 +6,8 @@ import { Text, View } from "react-native";
 import type { LocalCatalog, TitleDetail } from "@/core/library/catalog-api";
 import { cn } from "@/shared/lib/cn";
 import { CastRowSkeleton } from "@/shared/ui/skeleton";
-import { CastRow } from "./cast-row";
-import { TitleRating } from "./title-facts";
+import { CastRow } from "@/features/title/components/cast-row";
+import { TitleRating } from "@/features/title/components/title-facts";
 
 /** Rating on the 0–10 scale, preferring the card over the metadata. */
 export function titleRating(detail: TitleDetail) {

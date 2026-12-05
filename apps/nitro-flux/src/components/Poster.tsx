@@ -1,12 +1,12 @@
 import { View } from 'nitro-ui-renderer'
-import checkIcon from '../assets/icons/check.svg'
-import filmIcon from '../assets/icons/film.svg'
-import globeIcon from '../assets/icons/globe.svg'
-import tvIcon from '../assets/icons/tv.svg'
-import { posterUrl } from '../remote-image'
-import { gradient, rgba, useColors } from '../theme'
-import { ArtworkImage } from './ArtworkImage'
-import { Icon } from './Icon'
+import checkIcon from '@/assets/icons/check.svg'
+import filmIcon from '@/assets/icons/film.svg'
+import globeIcon from '@/assets/icons/globe.svg'
+import tvIcon from '@/assets/icons/tv.svg'
+import { posterUrl } from '@/remote-image'
+import { gradient, rgba, useColors } from '@/theme'
+import { ArtworkImage } from '@/components/ArtworkImage'
+import { Icon } from '@/components/Icon'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 

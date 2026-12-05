@@ -1,38 +1,44 @@
+import { tmdbCollections } from '@/local-library'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo } from 'react'
-import collectionsIcon from '../assets/icons/collections.svg'
-import { EmptyState } from '../components/EmptyState'
-import { GridCard } from '../components/MediaCard'
-import { Poster } from '../components/Poster'
-import { Pressable } from '../components/Pressable'
-import { PageHeader } from '../components/Screen'
-import { Text } from '../components/Text'
+import { useEffect, useMemo, useState } from 'react'
+import { loadServerTmdbTitles } from '@/server/catalog'
+import { Notice } from '@/components/Notice'
+import collectionsIcon from '@/assets/icons/collections.svg'
+import { EmptyState } from '@/components/EmptyState'
+import { GridCard } from '@/components/MediaCard'
+import { Poster } from '@/components/Poster'
+import { Pressable } from '@/components/Pressable'
+import { PageHeader } from '@/components/Screen'
+import { Text } from '@/components/Text'
 import {
   getTitle,
   type Collection,
-} from '../data/catalog'
-import type { RootStackParamList } from '../navigation'
-import { ArtworkImage } from '../components/ArtworkImage'
-import { posterUrl } from '../remote-image'
-import { useApp } from '../state'
-import { gradient, rgba, useColors } from '../theme'
+  type Title,
+} from '@/data/catalog'
+import type { RootStackParamList } from '@/navigation'
+import { ArtworkImage } from '@/components/ArtworkImage'
+import { posterUrl } from '@/remote-image'
+import { useApp } from '@/state'
+import { gradient, rgba, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
-function CollectionCover({ collection }: { collection: Pick<Collection, 'id' | 'name' | 'titleIds'> }) {
+type Listing = Pick<Collection, 'id' | 'name' | 'titleIds'> & { poster?: string; count?: number }
+
+function CollectionCover({ collection }: { collection: Listing }) {
   const titles = collection.titleIds.map(getTitle).filter((title) => title != null)
   const cover = titles[0]
-  if (!cover) return null
+  const url = collection.poster ?? (cover?.posterPath ? posterUrl(cover.posterPath) : undefined)
   return (
     <View layout={{ width: '100%', aspectRatio: 1.4, overflow: 'hidden' }} style={{ cornerRadius: 16, background: '#1A1A1A' }}>
-      <ArtworkImage url={posterUrl(cover.posterPath, 'w500')} />
+      {url ? <ArtworkImage url={url} /> : null}
       <View layout={fill} style={{ background: gradient([rgba('#000000', 0.05), rgba('#000000', 0.78)]) }} />
       <View layout={{ ...fill, justifyContent: 'flex-end', padding: 12, gap: 2 }}>
         <Text weight="bold" fontSize={15} lineHeight={19} numberOfLines={2} color="#FFFFFF">{collection.name}</Text>
-        <Text weight="medium" fontSize={11} color="rgba(255,255,255,0.7)">{`${titles.length} titles`}</Text>
+        <Text weight="medium" fontSize={11} color="rgba(255,255,255,0.7)">{`${collection.count ?? titles.length} titles`}</Text>
       </View>
     </View>
   )
@@ -42,8 +48,8 @@ export function CollectionsScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { customCollections } = useApp()
-  const sorted = useMemo(() => [...customCollections].sort((a, b) => a.name.localeCompare(b.name)), [customCollections])
+  const { customCollections, libraryTitles, isHidden, isFamilyAllowed, serverTmdbCollections } = useApp()
+  const sorted = useMemo<Listing[]>(() => [...tmdbCollections(libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))), ...customCollections, ...serverTmdbCollections.map((entry) => ({ ...entry, overview: '', titleIds: [] }))].sort((a, b) => a.name.localeCompare(b.name)), [customCollections, libraryTitles, isHidden, isFamilyAllowed, serverTmdbCollections])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -74,11 +80,25 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { progressFor, customCollections } = useApp()
-  const collection = customCollections.find((entry) => entry.id === route.params.id)
-  const titles = collection?.titleIds.map(getTitle).filter((title) => title != null) ?? []
+  const { progressFor, customCollections, libraryTitles, isHidden, isFamilyAllowed, serverTmdbCollections, serverSession } = useApp()
+  const server = serverTmdbCollections.find((entry) => entry.id === route.params.id)
+  const [remote, setRemote] = useState<{ id: string; titles: Title[]; error?: string }>()
+  useEffect(() => {
+    if (!server || !serverSession) return
+    let active = true
+    void loadServerTmdbTitles(serverSession, server.id).then((titles) => {
+      if (active) setRemote({ id: server.id, titles })
+    }).catch(() => {
+      if (active) setRemote({ id: server.id, titles: [], error: 'Could not load the server collection.' })
+    })
+    return () => { active = false }
+  }, [server, serverSession])
+  const collection = [...tmdbCollections(libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))), ...customCollections].find((entry) => entry.id === route.params.id)
+  const titles = server && remote?.id === server.id
+    ? remote.titles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
+    : collection?.titleIds.map(getTitle).filter((title) => title != null) ?? []
 
-  if (!collection) {
+  if (!collection && !server) {
     return (
       <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
         <PageHeader title="Collection" onBack={() => navigation.goBack()} />
@@ -89,9 +109,11 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader title={collection.name} subtitle={''} onBack={() => navigation.goBack()} />
+      <PageHeader title={server?.name ?? collection?.name ?? 'Collection'} onBack={() => navigation.goBack()} />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 18 }}>
+          {server && remote?.id !== server.id ? <Notice message="Loading collection…" /> : null}
+          {server && remote?.error ? <Notice message={remote.error} /> : null}
           {titles[0] ? <Poster title={titles[0]} height={196} radius={16} overlay /> : null}
           <View layout={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 }}>
             {titles.map((title) => (

@@ -6,7 +6,7 @@ import { AlertCircle, ArrowUp, Check, ChevronRight, Folder, FolderPlus, Plus } f
 import { Button, Input } from "@heroui/react";
 import type { api } from "@/client";
 import { cx } from "@/lib/cx";
-import { SHORTCUTS, pathCrumbs } from "./options";
+import { SHORTCUTS, pathCrumbs } from "@/components/library-form/options";
 
 /** Browses `path` on the server and adds or removes folders from `picked`. */
 export function FolderBrowser({

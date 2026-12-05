@@ -19,14 +19,14 @@ import {
   findDownloadById,
   patchDownload,
   removeDownload,
-} from "./download-records";
-import { downloadUrlKey, forgetUrl } from "./download-urls";
-import { importCompletedDownload, incompleteRoot } from "./library-import";
+} from "@/features/movy/lib/download-records";
+import { downloadUrlKey, forgetUrl } from "@/features/movy/lib/download-urls";
+import { importCompletedDownload, incompleteRoot } from "@/features/movy/lib/library-import";
 import {
   nativeDownloads,
   type NativeDownloadJob,
-} from "./native-downloads";
-import type { MovyDownloadRecord } from "./types";
+} from "@/features/movy/lib/native-downloads";
+import type { MovyDownloadRecord } from "@/features/movy/lib/types";
 
 export {
   downloadsStore,
@@ -36,7 +36,7 @@ export {
   patchDownload,
   removeDownload,
   replaceDownloads,
-} from "./download-records";
+} from "@/features/movy/lib/download-records";
 export {
   cacheUrl,
   cachedUrl,
@@ -44,7 +44,7 @@ export {
   downloadUrlKey,
   loadUrlCache,
   type CachedUrl,
-} from "./download-urls";
+} from "@/features/movy/lib/download-urls";
 
 export interface DownloadRuntime {
   background: boolean;

@@ -1,10 +1,10 @@
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
-import chevronLeft from '../assets/icons/chevron-left.svg'
-import { useColors } from '../theme'
-import { Icon } from './Icon'
-import { Pressable } from './Pressable'
-import { Text } from './Text'
+import chevronLeft from '@/assets/icons/chevron-left.svg'
+import { useColors } from '@/theme'
+import { Icon } from '@/components/Icon'
+import { Pressable } from '@/components/Pressable'
+import { Text } from '@/components/Text'
 
 function HeaderTitle({ title, subtitle }: { title: string; subtitle?: string }) {
   const colors = useColors()
@@ -52,7 +52,16 @@ export function PageHeader({
       <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 2 }}>
         <Pressable
           onPress={onBack}
-          layout={{ width: 44, height: 36, alignItems: 'center', justifyContent: 'center' }}
+          pressScale={0.9}
+          pressOpacity={0.72}
+          layout={{
+            width: 48,
+            height: 48,
+            marginLeft: -10,
+            marginTop: -6,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
         >
           <Icon source={chevronLeft} size={26} color={colors.ink} />
         </Pressable>
@@ -97,7 +106,16 @@ export function TabHeader({
         {onBack ? (
           <Pressable
             onPress={onBack}
-            layout={{ width: 44, height: 36, alignItems: 'center', justifyContent: 'center' }}
+            pressScale={0.9}
+            pressOpacity={0.72}
+            layout={{
+              width: 48,
+              height: 48,
+              marginLeft: -10,
+              marginTop: -6,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
             <Icon source={chevronLeft} size={26} color={colors.ink} />
           </Pressable>

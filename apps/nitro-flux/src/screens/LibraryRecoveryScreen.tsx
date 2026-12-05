@@ -1,15 +1,16 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
-import folderIcon from '../assets/icons/folder.svg'
-import { PrimaryButton } from '../components/Buttons'
-import { Icon } from '../components/Icon'
-import { Notice } from '../components/Notice'
-import { PageHeader } from '../components/Screen'
-import { Text } from '../components/Text'
-import { useApp } from '../state'
-import type { RootStackParamList } from '../navigation'
-import { useColors } from '../theme'
+import folderIcon from '@/assets/icons/folder.svg'
+import { PrimaryButton } from '@/components/Buttons'
+import { Icon } from '@/components/Icon'
+import { Notice } from '@/components/Notice'
+import { PageHeader } from '@/components/Screen'
+import { Text } from '@/components/Text'
+import type { LibraryRoot } from '@/local-library'
+import { useApp } from '@/state'
+import type { RootStackParamList } from '@/navigation'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -21,14 +22,14 @@ export function LibraryRecoveryScreen() {
   const { libraryRoots, refreshLibrary, addLibraryFolder } = useApp()
   const [busy, setBusy] = useState(false)
   const [unavailable, setUnavailable] = useState<string[]>([])
-  const run = async (uri?: string) => {
+  const run = async (folder?: LibraryRoot) => {
     if (busy) return
     setBusy(true)
     setMessage('')
     try {
-      if (uri) {
-        if (await addLibraryFolder(uri)) {
-          setUnavailable((current) => current.filter((value) => value !== uri))
+      if (folder) {
+        if (await addLibraryFolder(folder.kind ?? 'movies', folder.uri)) {
+          setUnavailable((current) => current.filter((value) => value !== folder.uri))
           setMessage('Folder reconnected.')
         }
       } else {
@@ -67,7 +68,7 @@ export function LibraryRecoveryScreen() {
                 <Text weight="medium" fontSize={14} color={colors.ink} numberOfLines={2}>{folder.name}</Text>
                 <Text weight="regular" fontSize={11} color={unavailable.includes(folder.uri) ? colors.amber : colors.muted}>{unavailable.includes(folder.uri) ? 'Unavailable' : `${folder.files.length} videos`}</Text>
               </View>
-              <PrimaryButton label="Reconnect" onPress={() => run(folder.uri)} disabled={busy} full={false} />
+              <PrimaryButton label="Reconnect" onPress={() => run(folder)} disabled={busy} full={false} />
             </View>
           ))}
 

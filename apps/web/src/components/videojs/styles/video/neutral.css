@@ -1,2 +1,2 @@
 @import "@/components/videojs/styles/themes/neutral.css";
-@import "./base.css";
+@import "@/components/videojs/styles/video/base.css";

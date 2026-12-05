@@ -77,8 +77,9 @@ a media server; preferences, progress and collections persist through the
   progress, seeking, speed, locking, episode switching and landscape playback.
   `Add media folder` opens the native folder picker, recursively scans video
   files (`FluxLibrary`), persists the folder and feeds the scanned paths into
-  Home, Libraries, Search and the player. Demo titles fall back to a public
-  H.264 sample until a folder is connected.
+  Home, Libraries, Search and the player. When metadata is enabled, scans match
+  recognizable titles against TMDB and group matching movies into collections.
+  Storage can delete individual videos after confirmation.
 - Online titles open the same Vidy iframe used by the mobile app in a native
   WKWebView / Android WebView.
 - Tabs switch with a short shift/fade instead of a hard cut, with no swipe
@@ -88,5 +89,8 @@ a media server; preferences, progress and collections persist through the
 - `bun run build:android` produces the release APK and prints its SHA-256.
   `bun run icons` regenerates the full, adaptive and monochrome Flux Beta icons
   from `src/assets/brand`. The installed app is named **Flux Beta**.
-- Downloads and device-to-device sync are still presented as interactive UI
-  with local state rather than network services.
+- Android can discover Flux servers over NSD and pair with a self-signed
+  server after fingerprint confirmation. Native playback can show skip buttons
+  or automatically skip available intro, recap and credits markers.
+- The Android beta supports Movy account sign-in and creation, native transfers
+  into selected movie and TV folders, and GitHub APK updates through Android’s installer.

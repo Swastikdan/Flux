@@ -39,6 +39,71 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     }
   }
 
+  func deleteVideo(rootUri: String, fileUri: String) throws -> any Promise<String> {
+    Promise_swift__String.parallel(.global(qos: .userInitiated)) {
+      guard let root = URL(string: rootUri), root.isFileURL, let file = URL(string: fileUri), file.isFileURL,
+            file.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/"),
+            Self.isVideo(file.lastPathComponent),
+            try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+        throw RuntimeError("This file cannot be deleted.")
+      }
+      try FileManager.default.removeItem(at: file)
+      return fileUri
+    }
+  }
+
+  func discoverServers() throws -> any Promise<String> {
+    Promise_swift__String.parallel(.global()) { "[]" }
+  }
+
+  func serverCertificate(address: String) throws -> any Promise<String> {
+    throw RuntimeError("Server certificate confirmation is available on Android.")
+  }
+
+  func trustServer(address: String, fingerprint: String) throws -> any Promise<String> {
+    throw RuntimeError("Server certificate confirmation is available on Android.")
+  }
+
+  func requestServer(address: String, options: String) throws -> any Promise<String> {
+    throw RuntimeError("The Android server transport is unavailable.")
+  }
+
+  func requestServerArtwork(address: String, token: String) throws -> any Promise<ArrayBuffer> {
+    throw RuntimeError("The Android server transport is unavailable.")
+  }
+
+  func installedBuild() throws -> Double {
+    Double(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+  }
+
+  func installUpdate(url: String, sha256: String) throws -> any Promise<String> {
+    throw RuntimeError("APK updates require Android.")
+  }
+
+  func movyCredentials() throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func checkDownloadFolder(uri: String) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func enqueueVideo(url: String, name: String, wifiOnly: Bool) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func videoDownloadStatus(id: String) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func saveVideoDownload(id: String, folderUri: String, relativePath: String) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func removeVideoDownload(id: String) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
   private static func scan(uri: String) -> String {
     guard let root = URL(string: uri), root.isFileURL else { return "{}" }
     if root.startAccessingSecurityScopedResource() && !activeScopes.contains(root) {

@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { accountRequest } from "@/auth";
 import { Button, Input } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";
-import { SetupFrame, StepPanel } from "./setup-frame";
+import { SetupFrame, StepPanel } from "@/components/setup/setup-frame";
 
 export function OwnerStep() {
   const [username, setUsername] = useState("");

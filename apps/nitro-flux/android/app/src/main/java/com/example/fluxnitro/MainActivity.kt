@@ -22,6 +22,7 @@ class MainActivity : NitroActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    HybridFluxLibrary.installLan(applicationContext)
     super.onCreate(savedInstanceState)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       splashScreen.setOnExitAnimationListener { splash -> splash.remove() }

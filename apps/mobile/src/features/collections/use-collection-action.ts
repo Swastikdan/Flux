@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useAppDialog } from "@/shared/ui/app-dialog";
-import { editCollections, useCollections } from "./collections-store";
+import { editCollections, useCollections } from "@/features/collections/collections-store";
 
 export function useCollectionAction() {
   const collections = useCollections();

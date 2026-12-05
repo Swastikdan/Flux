@@ -17,8 +17,8 @@ import {
   type ServerAuth,
   type ServerSession,
   type ServerStatus,
-} from "./server-client";
-import { ServerCatalog } from "./server-catalog";
+} from "@/core/server/server-client";
+import { ServerCatalog } from "@/core/server/server-catalog";
 
 export type ServerConnectionStatus =
   | "loading"

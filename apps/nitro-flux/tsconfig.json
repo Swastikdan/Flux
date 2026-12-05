@@ -5,8 +5,9 @@
   ],
   "compilerOptions": {
     "paths": {
-      "@flux/sync-client/*": [
-        "../../packages/sync-client/src/*"
+      "@/*": ["./src/*"],
+      "@flux/media-core": [
+        "../../packages/media-core/src/index.ts"
       ]
     }
   }

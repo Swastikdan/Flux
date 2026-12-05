@@ -8,7 +8,7 @@ import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';
 import { RadioItem } from '@/components/videojs/ui/radio-item';
 import { cn, resolveClassName } from '@/lib/resolve-class-name';
 import { languageName } from '@/lib/language';
-import type { ServerAudioTrack } from './audio-track-menu';
+import type { ServerAudioTrack } from '@/components/videojs/ui/audio-track-menu';
 
 export interface AudioTrackButtonProps {
   tracks?: ServerAudioTrack[];

@@ -3,7 +3,7 @@
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useColors } from "@/shared/theme";
 import { X } from "@/shared/ui/icons";
-import { SettingsRow } from "./settings-row";
+import { SettingsRow } from "@/features/settings/components/settings-row";
 
 export interface OptionPickerState {
   title: string;

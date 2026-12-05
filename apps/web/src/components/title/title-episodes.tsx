@@ -6,7 +6,7 @@ import { ListBox, Select } from "@heroui/react";
 import type { TitleDetail } from "@/client";
 import { ArtworkImage } from "@/components/artwork-image";
 import { cx } from "@/lib/cx";
-import type { TitleWatchMutations } from "./use-title-watch";
+import type { TitleWatchMutations } from "@/components/title/use-title-watch";
 
 type Episode = NonNullable<TitleDetail["episodes"]>[number];
 

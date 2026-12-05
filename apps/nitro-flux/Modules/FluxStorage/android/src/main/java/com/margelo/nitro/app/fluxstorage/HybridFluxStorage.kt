@@ -17,6 +17,7 @@ import org.json.JSONObject
 class HybridFluxStorage : HybridFluxStorageSpec() {
   companion object : HybridFluxStorageSpec.Companion {
     private const val SYNC_SESSION_KEY = "flux.sync.session.v1"
+    private val secureKeys = setOf(SYNC_SESSION_KEY, "flux.movy.accounts.v1", "flux.movy.queue.v1")
     private const val APPEARANCE_KEY = "flux.preferences.v1"
 
     private fun theme(raw: String): String =
@@ -60,7 +61,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
 
     override fun read(key: String): String {
       val value = preferences.getString(key, "") ?: ""
-      if (key != SYNC_SESSION_KEY || value.isEmpty()) return value
+      if (key !in secureKeys || value.isEmpty()) return value
       val (iv, payload) = value.split('.', limit = 2)
       val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
         init(Cipher.DECRYPT_MODE, syncKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
@@ -69,7 +70,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     }
 
     override fun write(key: String, value: String) {
-      if (key == SYNC_SESSION_KEY) {
+      if (key in secureKeys) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
           init(Cipher.ENCRYPT_MODE, syncKey())
         }
@@ -87,7 +88,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     }
 
     override fun remove(key: String) {
-      if (key == SYNC_SESSION_KEY) {
+      if (key in secureKeys) {
         check(preferences.edit().remove(key).commit()) { "Could not remove the sync session." }
       } else {
         preferences.edit().remove(key).apply()

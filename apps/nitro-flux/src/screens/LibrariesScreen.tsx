@@ -1,31 +1,33 @@
+import { tmdbCollections } from '@/local-library'
+import { ArtworkImage } from '@/components/ArtworkImage'
 import { ScrollView, ScrollViewContent, TextInput, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useMemo, useState } from 'react'
-import arrowUpDownIcon from '../assets/icons/arrow-up-down.svg'
-import calendarIcon from '../assets/icons/calendar.svg'
-import chevronRight from '../assets/icons/chevron-right.svg'
-import collectionsIcon from '../assets/icons/collections.svg'
-import filmIcon from '../assets/icons/film.svg'
-import folderIcon from '../assets/icons/folder.svg'
-import plusIcon from '../assets/icons/plus.svg'
-import slidersIcon from '../assets/icons/sliders.svg'
-import { BottomSheet, SheetRow } from '../components/BottomSheet'
-import { Chip, PrimaryButton } from '../components/Buttons'
-import { EmptyState } from '../components/EmptyState'
-import { Icon } from '../components/Icon'
-import { GridCard } from '../components/MediaCard'
-import { Poster } from '../components/Poster'
-import { Pressable } from '../components/Pressable'
-import { PageHeader } from '../components/Screen'
-import { Text } from '../components/Text'
+import arrowUpDownIcon from '@/assets/icons/arrow-up-down.svg'
+import calendarIcon from '@/assets/icons/calendar.svg'
+import chevronRight from '@/assets/icons/chevron-right.svg'
+import collectionsIcon from '@/assets/icons/collections.svg'
+import filmIcon from '@/assets/icons/film.svg'
+import folderIcon from '@/assets/icons/folder.svg'
+import plusIcon from '@/assets/icons/plus.svg'
+import slidersIcon from '@/assets/icons/sliders.svg'
+import { BottomSheet, SheetRow } from '@/components/BottomSheet'
+import { Chip, PrimaryButton } from '@/components/Buttons'
+import { EmptyState } from '@/components/EmptyState'
+import { Icon } from '@/components/Icon'
+import { GridCard } from '@/components/MediaCard'
+import { Poster } from '@/components/Poster'
+import { Pressable } from '@/components/Pressable'
+import { PageHeader } from '@/components/Screen'
+import { Text } from '@/components/Text'
 import {
   getTitle,
   type Title,
-} from '../data/catalog'
-import type { RootStackParamList } from '../navigation'
-import { useApp } from '../state'
-import { useTabSwitcher } from '../tab-context'
-import { useColors } from '../theme'
+} from '@/data/catalog'
+import type { RootStackParamList } from '@/navigation'
+import { useApp } from '@/state'
+import { useTabSwitcher } from '@/tab-context'
+import { useColors } from '@/theme'
 
 type LibraryTab = 'all' | 'movies' | 'shows' | 'collections'
 type SortMode = 'recent' | 'name' | 'year' | 'rating'
@@ -51,7 +53,7 @@ export function LibrariesScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
-  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, libraryTitles } = useApp()
+  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, libraryTitles, serverTmdbCollections } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const [tab, setTab] = useState<LibraryTab>('all')
@@ -90,12 +92,17 @@ export function LibrariesScreen() {
   const sortLabel = sortOptions.find((option) => option.value === sort)?.short ?? 'Recent'
   const filterCount = [genre, maxRuntime, unwatchedOnly, offlineOnly].filter(Boolean).length
   const goHome = () => showTab('home')
-  const custom = customCollections.map((entry) => ({
+  const automatic = useMemo(() => tmdbCollections(libraryTitles.filter((item) => !isHidden(item.id) && isFamilyAllowed(item))), [libraryTitles, isHidden, isFamilyAllowed])
+  const custom = [...automatic, ...customCollections].map((entry) => ({
+    automatic: entry.id.startsWith('tmdb-'),
     id: entry.id,
     name: entry.name,
-    titleIds: entry.titleIds,
+    count: entry.titleIds.length,
     cover: entry.titleIds.map(getTitle).find((title): title is Title => Boolean(title)),
-  }))
+    poster: undefined as string | undefined,
+  })).concat(serverTmdbCollections.map((entry) => ({
+    ...entry, automatic: true, cover: undefined, poster: entry.poster,
+  })))
   const create = () => {
     const name = collectionName.trim()
     if (!name) return
@@ -111,24 +118,26 @@ export function LibrariesScreen() {
         title="Libraries"
         onBack={goHome}
         right={(
-          <View layout={{ height: 38, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View layout={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {onlineEnabled ? (
               <Pressable
                 onPress={() => navigation.navigate('Calendar')}
-                layout={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: 1 }}
+                pressScale={0.92}
+                layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1 }}
                 style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
               >
-                <Icon source={calendarIcon} size={17} color={colors.ink} />
+                <Icon source={calendarIcon} size={18} color={colors.ink} />
               </Pressable>
             ) : null}
             {tab !== 'collections' ? (
               <View
-                layout={{ height: 38, flexDirection: 'row', alignItems: 'center', borderWidth: 1 }}
+                layout={{ height: 44, flexDirection: 'row', alignItems: 'center', borderWidth: 1 }}
                 style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
               >
                 <Pressable
                   onPress={() => setSheet('sort')}
-                  layout={{ height: 38, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 12, paddingRight: 10 }}
+                  pressScale={0.96}
+                  layout={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 14, paddingRight: 12 }}
                 >
                   <Icon source={arrowUpDownIcon} size={14} color={colors.ink} />
                   <Text weight="medium" fontSize={12.5} color={colors.ink}>{sortLabel}</Text>
@@ -136,7 +145,8 @@ export function LibrariesScreen() {
                 <View layout={{ width: 1, height: 18 }} style={{ background: colors.line }} />
                 <Pressable
                   onPress={() => setSheet('filter')}
-                  layout={{ height: 38, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 10, paddingRight: 12 }}
+                  pressScale={0.96}
+                  layout={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 12, paddingRight: 14 }}
                 >
                   <Icon source={slidersIcon} size={15} color={colors.ink} />
                   {filterCount ? (
@@ -188,12 +198,16 @@ export function LibrariesScreen() {
               {custom.map((entry) => (
                 <Pressable
                   key={entry.id}
-                  onPress={() => navigation.navigate('CustomCollection', { id: entry.id })}
+                  onPress={() => entry.automatic ? navigation.navigate('Collection', { id: entry.id }) : navigation.navigate('CustomCollection', { id: entry.id })}
                   layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
                   style={{ background: colors.surface, cornerRadius: 18 }}
                 >
                   {entry.cover ? (
                     <Poster title={entry.cover} width={44} height={64} radius={8} />
+                  ) : entry.poster ? (
+                    <View layout={{ width: 44, height: 64, overflow: 'hidden' }} style={{ cornerRadius: 8 }}>
+                      <ArtworkImage url={entry.poster} />
+                    </View>
                   ) : (
                     <View layout={{ width: 44, height: 64, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 8 }}>
                       <Icon source={folderIcon} size={20} color={colors.muted} />
@@ -202,7 +216,7 @@ export function LibrariesScreen() {
                   <View layout={{ flex: 1, gap: 2 }}>
                     <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{entry.name}</Text>
                     <Text weight="regular" fontSize={12} color={colors.muted}>
-                      {entry.titleIds.length === 1 ? '1 title · Custom' : `${entry.titleIds.length} titles · Custom`}
+                      {`${entry.count} ${entry.count === 1 ? 'title' : 'titles'} · ${entry.automatic ? 'TMDB' : 'Custom'}`}
                     </Text>
                   </View>
                   <Icon source={chevronRight} size={18} color={colors.muted} />

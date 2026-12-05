@@ -7,8 +7,8 @@ import {
   type SkipSegments,
   type TitleIdentity,
 } from "@/core/library/catalog-api";
-import { isServerId } from "./ids";
-import type { ServerCatalog } from "./server-catalog";
+import { isServerId } from "@/core/server/ids";
+import type { ServerCatalog } from "@/core/server/server-catalog";
 
 function titleKey(item: ItemCard) {
   if (item.tmdbId != null)

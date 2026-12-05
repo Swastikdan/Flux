@@ -8,8 +8,8 @@ import {
 import { useRouter } from "expo-router";
 import { useColors } from "@/shared/theme";
 import { cn } from "@/shared/lib/cn";
-import { ChevronLeft } from "./icons";
-import { Tappable } from "./tappable";
+import { ChevronLeft } from "@/shared/ui/icons";
+import { Tappable } from "@/shared/ui/tappable";
 
 export function PageHeader({
   title,

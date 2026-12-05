@@ -15,11 +15,11 @@ import { Notice } from "@/shared/ui/notice";
 import {
 ClientProvider,
 useClient,
-} from "./client/client-provider";
-import { ServerProvider } from "./server/server-provider";
-import { ServerDownloadProvider } from "./server/server-download-provider";
-import { localRuntime } from "./library/local-runtime";
-import { syncRuntime } from "./sync/sync-runtime";
+} from "@/core/client/client-provider";
+import { ServerProvider } from "@/core/server/server-provider";
+import { ServerDownloadProvider } from "@/core/server/server-download-provider";
+import { localRuntime } from "@/core/library/local-runtime";
+import { syncRuntime } from "@/core/sync/sync-runtime";
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 function Ready({ children }: React.PropsWithChildren) {
   const { ready, storageError } = useClient();

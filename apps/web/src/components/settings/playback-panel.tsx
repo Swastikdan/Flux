@@ -7,7 +7,7 @@ import { api } from "@/client";
 import { queries } from "@/queries";
 import { isPlaybackDiagnosticsEnabled, setPlaybackDiagnosticsEnabled } from "@/lib/playback-diagnostics-consent";
 import { getPlaybackPreferences, savePlaybackPreferences, type PlaybackPreferences } from "@/lib/playback-preferences";
-import { SettingsCard, SettingsNote, SettingsPage, SettingsRow, SettingsSection, SettingsSwitch } from "./section";
+import { SettingsCard, SettingsNote, SettingsPage, SettingsRow, SettingsSection, SettingsSwitch } from "@/components/settings/section";
 
 const LANGUAGE_OPTIONS = [
   { value: "en", label: "English" },

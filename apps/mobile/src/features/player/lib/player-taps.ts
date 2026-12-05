@@ -4,7 +4,7 @@ import {
   SEEK_SECONDS,
   doubleTapSeek,
   type PlayerTap,
-} from "./player-interactions";
+} from "@/features/player/lib/player-interactions";
 
 /**
  * A single tap is a click: it reveals hidden controls immediately, otherwise

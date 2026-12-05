@@ -15,15 +15,15 @@ import React, {
 } from "react";
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 import { useClient } from "@/core/client/client-provider";
-import { useMovyAccounts } from "./hooks/use-movy-accounts";
-import type { MovyDownloadOptions } from "./lib/api";
-import { activeAccount, loadAccounts, quotaLabel } from "./lib/account";
+import { useMovyAccounts } from "@/features/movy/hooks/use-movy-accounts";
+import type { MovyDownloadOptions } from "@/features/movy/lib/api";
+import { activeAccount, loadAccounts, quotaLabel } from "@/features/movy/lib/account";
 import {
   downloadRecord,
   errorMessage,
   requestDownload,
   type DownloadMeta,
-} from "./lib/download-request";
+} from "@/features/movy/lib/download-request";
 import {
   cacheUrl,
   configureDownloads,
@@ -38,16 +38,16 @@ import {
   retryDownload,
   startQueue,
   cancelDownload,
-} from "./lib/downloads";
-import { initDownloadManager, syncNativeDownloads } from "./lib/native-download-sync";
-import { localCopy } from "./lib/library-import";
+} from "@/features/movy/lib/downloads";
+import { initDownloadManager, syncNativeDownloads } from "@/features/movy/lib/native-download-sync";
+import { localCopy } from "@/features/movy/lib/library-import";
 import {
   MovyError,
   type MovyAccountRecord,
   type MovyDownloadRecord,
   type MovyQualityOption,
   type MovyTitleRef,
-} from "./lib/types";
+} from "@/features/movy/lib/types";
 
 interface MovyContext {
   ready: boolean;

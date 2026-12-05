@@ -6,7 +6,7 @@ import {
   type MovyQualityOption,
   type MovyQuota,
   type MovyTitleRef,
-} from "./types";
+} from "@/features/movy/lib/types";
 
 /// Client for the online download source (`backend.movy.sx`).
 ///

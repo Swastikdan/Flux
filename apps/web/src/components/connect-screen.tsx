@@ -12,7 +12,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { Button, Input } from "@heroui/react";
-import { BackButton } from "./back-button";
+import { BackButton } from "@/components/back-button";
 import { cx } from "@/lib/cx";
 import {
   activateServerUrl,

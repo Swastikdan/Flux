@@ -1,26 +1,8 @@
 import { View } from 'nitro-ui-renderer'
-import { HERO_HEIGHT } from './HeroCarousel'
-import { useColors } from '../theme'
+import { HERO_HEIGHT } from '@/components/HeroCarousel'
+import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
 
-export function SkeletonBlock({
-  width,
-  height,
-  aspectRatio,
-  radius = 8,
-}: {
-  width?: number | `${number}%`
-  height?: number
-  aspectRatio?: number
-  radius?: number
-}) {
-  const colors = useColors()
-  return (
-    <View
-      layout={{ width: width ?? '100%', height, aspectRatio }}
-      style={{ background: colors.hover, cornerRadius: radius }}
-    />
-  )
-}
+export { SkeletonBlock }
 
 /** Shape of the Home shelves while the catalog is still arriving. */
 export function HomeSkeleton({ top }: { top: number }) {
