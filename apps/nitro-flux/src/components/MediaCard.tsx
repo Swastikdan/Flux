@@ -1,9 +1,17 @@
 import { View } from 'nitro-ui-renderer'
 import { type Title } from '../data/catalog'
+import { posterUrl, warmArtwork } from '../remote-image'
 import { useColors } from '../theme'
 import { Poster } from './Poster'
 import { Pressable } from './Pressable'
 import { Text } from './Text'
+
+function warmTitleArt(title: Title) {
+  const path = title.backdropPath || title.posterPath
+  if (path) void warmArtwork(posterUrl(path, 'w780')).catch(() => {})
+  if (title.posterPath) void warmArtwork(posterUrl(title.posterPath, 'w500')).catch(() => {})
+  if (title.logoPath) void warmArtwork(posterUrl(title.logoPath, 'w500')).catch(() => {})
+}
 
 export function MediaCard({
   title,
@@ -28,6 +36,7 @@ export function MediaCard({
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => warmTitleArt(title)}
       onLongPress={onLongPress}
       layout={{ width, gap: 6 }}
       pressScale={0.96}
@@ -59,6 +68,7 @@ export function GridCard({
   subtitle,
   online,
   watched,
+  width = '48.3%',
 }: {
   title: Title
   progress?: number
@@ -66,10 +76,11 @@ export function GridCard({
   subtitle?: string
   online?: boolean
   watched?: boolean
+  width?: `${number}%`
 }) {
   const colors = useColors()
   return (
-    <Pressable onPress={onPress} layout={{ width: '48.3%', gap: 6 }} pressScale={0.96}>
+    <Pressable onPress={onPress} onPressIn={() => warmTitleArt(title)} layout={{ width, gap: 6 }} pressScale={0.96}>
       <Poster title={title} aspectRatio={2 / 3} progress={progress} online={online} watched={watched} />
       <View layout={{ gap: 1 }}>
         <Text weight="bold" fontSize={12} lineHeight={16} numberOfLines={1} color={colors.ink}>
@@ -108,7 +119,7 @@ export function WideCard({
   const height = Math.round(width * (9 / 16))
   const path = episode?.stillPath ?? title.backdropPath ?? title.posterPath
   return (
-    <Pressable onPress={onPress} layout={{ width, gap: 6 }} pressScale={0.97}>
+    <Pressable onPress={onPress} onPressIn={() => warmTitleArt(title)} layout={{ width, gap: 6 }} pressScale={0.97}>
       <Poster
         title={title}
         path={path}

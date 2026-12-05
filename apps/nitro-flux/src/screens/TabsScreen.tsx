@@ -8,7 +8,6 @@ import settingsIcon from '../assets/icons/settings.svg'
 import { Icon } from '../components/Icon'
 import { Pressable } from '../components/Pressable'
 import { Text } from '../components/Text'
-import { useApp } from '../state'
 import { TabSwitcherContext, type AppTab } from '../tab-context'
 import { useColors } from '../theme'
 import { HomeScreen } from './HomeScreen'
@@ -42,7 +41,6 @@ export function TabsScreen() {
   const step = useRef(0)
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { hidden } = useApp()
   const bottom = Math.max(insets.bottom, 8)
   const showTab = (next: Tab) => {
     if (next === tab) return
@@ -113,12 +111,6 @@ export function TabsScreen() {
             >
               <View layout={{ width: 64, height: 32, alignItems: 'center', justifyContent: 'center' }} style={{ opacity: active ? 1 : 0.6 }}>
                 <Icon source={active && entry.key === 'home' ? homeFilledIcon : entry.icon} size={24} color={colors.ink} />
-                {entry.key === 'settings' && hidden.length ? (
-                  <View
-                    layout={{ position: 'absolute', top: 1, right: 17, width: 7, height: 7 }}
-                    style={{ background: colors.amber, cornerRadius: 999 }}
-                  />
-                ) : null}
               </View>
               <Text
                 weight={active ? 'medium' : 'regular'}

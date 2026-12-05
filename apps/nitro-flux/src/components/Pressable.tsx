@@ -10,6 +10,7 @@ import {
 type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   children?: ReactNode
   onPress?: () => void
+  onPressIn?: () => void
   onLongPress?: () => void
   disabled?: boolean
   pressScale?: number
@@ -18,6 +19,7 @@ type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
 export function Pressable({
   children,
   onPress,
+  onPressIn,
   onLongPress,
   disabled = false,
   pressScale = 0.97,
@@ -32,6 +34,7 @@ export function Pressable({
     gesture.onLongPress = ({ state }, view) => {
       if (disabled) return
       if (state === GestureRecognizerState.Began) {
+        onPressIn?.()
         longFired.current = false
         const shrink = view.animate(0.12, AnimationCurve.EaseOut, () => {
           view.setScale(pressScale, pressScale, pressScale)
@@ -58,7 +61,7 @@ export function Pressable({
       longFired.current = false
     }
     return gesture
-  }, [disabled, onLongPress, onPress, pressScale])
+  }, [disabled, onLongPress, onPress, onPressIn, pressScale])
 
   useEffect(() => {
     return () => {

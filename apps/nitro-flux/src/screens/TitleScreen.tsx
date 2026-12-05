@@ -20,9 +20,10 @@ import plusIcon from '../assets/icons/plus.svg'
 import { CircleButton, PrimaryButton } from '../components/Buttons'
 import { EmptyState } from '../components/EmptyState'
 import { anchorOf, FloatingMenu, FloatingMenuItem, type MenuAnchor } from '../components/FloatingMenu'
-import { ArtworkImage } from '../components/ArtworkImage'
+import { ArtworkImage, TitleLogo } from '../components/ArtworkImage'
 import { Icon } from '../components/Icon'
 import { GridCard } from '../components/MediaCard'
+import { SkeletonBlock } from '../components/Skeleton'
 import { Pressable } from '../components/Pressable'
 import { Text } from '../components/Text'
 import { TopFade } from '../components/TopFade'
@@ -35,9 +36,9 @@ import {
   type Title,
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
-import { fetchOnlineRecommendations, loadOnlineSeason, loadOnlineTitle } from '../online'
+import { fetchOnlineRecommendations, loadOnlineSeason, loadOnlineTitle, parseOnlineId } from '../online'
 import { loadServerDetail } from '../server/catalog'
-import { posterUrl } from '../remote-image'
+import { artworkColor, mixHex, posterUrl } from '../remote-image'
 import { useApp } from '../state'
 import { alphaColor, gradient, rgba, useColors, minutesLabel } from '../theme'
 
@@ -58,6 +59,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     toggleWatchlist,
     isHidden,
     toggleHidden,
+    isFamilyAllowed,
     customCollections,
     serverSession,
     libraryTitles,
@@ -75,44 +77,65 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const actionsTrigger = useRef<ViewRef>(null)
   const [selecting, setSelecting] = useState(false)
   const [selectedEpisodes, setSelectedEpisodes] = useState<string[]>([])
-  const [onlineRelated, setOnlineRelated] = useState<Title[]>([])
+  const [onlineRelated, setOnlineRelated] = useState<Title[] | null>(null)
+  const [seasonFailure, setSeasonFailure] = useState<number | null>(null)
+  const [seasonRetry, setSeasonRetry] = useState(0)
+  const [titleLoading, setTitleLoading] = useState(() => !title && Boolean(parseOnlineId(route.params.id)))
+  const [detailsLoading, setDetailsLoading] = useState(() =>
+    Boolean(title && (title.source === 'online' || title.source === 'server')),
+  )
+  const [ambient, setAmbient] = useState<string | null>(null)
 
   useEffect(() => {
     const current = getTitle(route.params.id)
-    if (current?.source !== 'online') return
+    if (!parseOnlineId(route.params.id)) return
     let live = true
-    void loadOnlineTitle(current.id)
+    void loadOnlineTitle(route.params.id)
       .then((next) => {
-        if (live && next) setTitle({ ...next })
+        if (live && next) {
+          setTitle({ ...next })
+          if (!current) setTab(next.kind === 'series' ? 'episodes' : 'more')
+        }
       })
       .catch(() => {})
+      .finally(() => {
+        if (live) {
+          setTitleLoading(false)
+          setDetailsLoading(false)
+        }
+      })
     return () => { live = false }
   }, [route.params.id])
 
   useEffect(() => {
     const current = getTitle(route.params.id)
-    if (!current || current.source !== 'server' || !serverSession) return
+    if (!current || current.source !== 'server' || !serverSession) {
+      setDetailsLoading(false)
+      return
+    }
     let live = true
     void loadServerDetail(serverSession, current)
       .then((next) => {
         if (live) setTitle({ ...next })
       })
       .catch(() => {})
+      .finally(() => { if (live) setDetailsLoading(false) })
     return () => { live = false }
   }, [route.params.id, serverSession])
 
   useEffect(() => {
     if (!title || title.source !== 'online' || title.kind !== 'series') return
     if (title.onlineSeasonsLoaded?.includes(season)) return
+    setSeasonFailure(null)
     let live = true
     void loadOnlineSeason(title, season)
       .then(() => {
         const next = getTitle(title.id)
         if (live && next) setTitle({ ...next })
       })
-      .catch(() => {})
+      .catch(() => { if (live) setSeasonFailure(season) })
     return () => { live = false }
-  }, [title, season])
+  }, [title?.id, title?.onlineSeasonsLoaded, season, seasonRetry])
 
   useEffect(() => {
     if (!title || title.source !== 'online') return
@@ -121,12 +144,26 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       .then((items) => {
         if (live) setOnlineRelated(items)
       })
-      .catch(() => {})
+      .catch(() => { if (live) setOnlineRelated([]) })
     return () => { live = false }
   }, [title?.id])
 
+  const ambientPath = title?.backdropPath || title?.posterPath
+  useEffect(() => {
+    if (!ambientPath) {
+      setAmbient(null)
+      return
+    }
+    let live = true
+    void artworkColor(posterUrl(ambientPath)).then((color) => {
+      if (live) setAmbient(color)
+    })
+    return () => { live = false }
+  }, [ambientPath])
+
+  const pageTint = ambient ? mixHex(ambient, colors.canvas, 0.80) : colors.canvas
   const related = useMemo(
-    () => (title?.source === 'online' && onlineRelated.length ? onlineRelated : title ? relatedTitles(title, libraryTitles) : []),
+    () => (title?.source === 'online' && onlineRelated?.length ? onlineRelated : title ? relatedTitles(title, libraryTitles) : []),
     [title, onlineRelated, libraryTitles],
   )
 
@@ -160,6 +197,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const collection = title ? customCollections.find((entry) => entry.titleIds.includes(title.id)) : undefined
   const watchlisted = title ? isWatchlisted(title.id) : false
   const cast = title?.castArtwork ?? []
+  const blockedMessage = title
+    ? !isFamilyAllowed(title)
+      ? 'Kids & Family mode restricts this title. Change the mode in Settings → Kids & family.'
+      : isHidden(title.id)
+        ? 'This title is hidden. Restore it from Settings → Hidden titles.'
+        : null
+    : null
 
   if (!title) {
     return (
@@ -167,7 +211,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View layout={{ paddingTop: insets.top + 12, paddingHorizontal: 20 }}>
           <CircleButton icon={chevronLeft} onPress={() => navigation.goBack()} />
         </View>
-        <EmptyState title="Title not found" message="This title is no longer part of your library." />
+        {titleLoading ? (
+          <View layout={{ alignItems: 'center', gap: 20, paddingTop: 248 }}>
+            <SkeletonBlock width="64%" height={42} />
+            <SkeletonBlock width="36%" height={22} />
+            <SkeletonBlock width="82%" height={65} />
+          </View>
+        ) : <EmptyState title="Title unavailable" />}
       </View>
     )
   }
@@ -186,6 +236,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
 
   const play = () => {
+    if (blockedMessage) return
     if (title.kind === 'series') playEpisode(resumeSeason, resumeEpisode)
     else playEpisode(1, 1)
   }
@@ -209,9 +260,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       const x = (t - 0.52) / 0.48
       alpha = x * x * (3 - 2 * x)
     }
-    return rgba(colors.canvas, alpha)
+    return rgba(pageTint, alpha)
   })
-  const art = title.backdropPath ?? title.posterPath
+  const art = title.backdropPath || title.posterPath
   const logo = title.logoPath
   const trailer = title.trailer
   const openTrailer = () => {
@@ -267,53 +318,64 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     setSelectedEpisodes([])
   }
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <TopFade />
+    <View layout={{ flex: 1 }} style={{ background: pageTint }}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingBottom: 116 }}>
-          <View layout={{ height: 440 + insets.top, overflow: 'hidden' }} style={{ background: colors.surface }}>
-            <ArtworkImage url={posterUrl(art, 'w780')} preview={posterUrl(art, 'w92')} />
+          <View layout={{ height: 440 + insets.top, overflow: 'hidden' }} style={{ background: pageTint }}>
+            {art ? (
+              <ArtworkImage
+                url={posterUrl(art)}
+                fallback={title.posterPath ? <ArtworkImage url={posterUrl(title.posterPath)} /> : undefined}
+              />
+            ) : null}
             <View layout={fill} style={{ background: gradient(heroFade) }} />
             <View
               layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 90 }}
-              style={{ background: gradient([rgba(colors.canvas, 0.86), rgba(colors.canvas, 0)]) }}
+              style={{ background: gradient([rgba(pageTint, 0.86), rgba(pageTint, 0)]) }}
             />
             <View layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}>
-              {logo ? (
-                <View layout={{ width: '78%', maxWidth: 520, height: 92 }}>
-                  <ArtworkImage url={posterUrl(logo, 'w500')} resizeMode="contain" />
-                </View>
-              ) : (
-                <Text weight="black" fontSize={34} lineHeight={40} textAlign="center" numberOfLines={2} color={colors.ink}>{title.name}</Text>
-              )}
+              <TitleLogo path={logo} name={title.name} width="78%" height={92} fontSize={34} lineHeight={40} />
             </View>
           </View>
 
           <View layout={{ paddingHorizontal: 20, gap: 18, paddingTop: 16 }}>
-            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-              {title.source === 'online' ? <FactChip icon={globeIcon} /> : null}
-              {facts.map((fact) => (
-                <FactChip key={fact} label={fact} />
-              ))}
-              {genres.length ? (
-                <View
-                  layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}
-                  style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
-                >
-                  {genres.map((genre, index) => (
-                    <View key={genre} layout={{ flexDirection: 'row', alignItems: 'center' }}>
-                      {index > 0 ? (
-                        <View layout={{ width: 1, height: 12, marginHorizontal: 10 }} style={{ background: alphaColor(colors.ink, 0.28) }} />
-                      ) : null}
-                      <Text weight="medium" fontSize={12} color={colors.ink}>{genre}</Text>
-                    </View>
+            {detailsLoading ? (
+              <View layout={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                  <SkeletonBlock width={64} height={28} />
+                  <SkeletonBlock width={52} height={28} />
+                  <SkeletonBlock width={112} height={28} />
+                </View>
+                <SkeletonBlock width={180} height={28} />
+              </View>
+            ) : (
+              <View layout={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                  {title.source === 'online' ? <FactChip icon={globeIcon} /> : null}
+                  {facts.map((fact) => (
+                    <FactChip key={fact} label={fact} />
                   ))}
                 </View>
-              ) : null}
-            </View>
+                {genres.length ? (
+                  <View
+                    layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}
+                    style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
+                  >
+                    {genres.map((genre, index) => (
+                      <View key={genre} layout={{ flexDirection: 'row', alignItems: 'center' }}>
+                        {index > 0 ? (
+                          <View layout={{ width: 1, height: 12, marginHorizontal: 10 }} style={{ background: alphaColor(colors.ink, 0.28) }} />
+                        ) : null}
+                        <Text weight="medium" fontSize={12} color={colors.ink}>{genre}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            )}
 
-            <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-              {title.rating > 0 ? <StarRating score={score} /> : null}
+            <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, minHeight: 44 }}>
+              {detailsLoading ? <SkeletonBlock width={105} height={21} /> : title.rating > 0 ? <StarRating score={score} /> : <View layout={{ width: 105, height: 21 }} />}
               <Pressable
                 onPress={() => toggleWatchlist(title.id)}
                 layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
@@ -323,22 +385,36 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               </Pressable>
             </View>
 
-            <View layout={{ gap: 8 }}>
-              <Text
-                weight="regular"
-                fontSize={14}
-                lineHeight={22}
-                textAlign="center"
-                numberOfLines={expanded ? 0 : 4}
-                color={alphaColor(colors.ink, 0.8)}
-              >
-                {title.overview || 'No synopsis is available.'}
-              </Text>
-              {title.overview.length > 180 ? (
-                <Pressable onPress={() => setExpanded((value) => !value)} layout={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }}>
-                  <Text weight="bold" fontSize={13} color={colors.brand}>{expanded ? 'Less Details' : 'More Details'}</Text>
-                </Pressable>
-              ) : null}
+            <View layout={{ gap: 8, minHeight: 132 }}>
+              {detailsLoading ? (
+                <>
+                  <View layout={{ gap: 6 }}>
+                    <SkeletonBlock width="100%" height={14} />
+                    <SkeletonBlock width="94%" height={14} />
+                    <SkeletonBlock width="88%" height={14} />
+                    <SkeletonBlock width="56%" height={14} />
+                  </View>
+                  <SkeletonBlock width={92} height={16} />
+                </>
+              ) : (
+                <>
+                  <Text
+                    weight="regular"
+                    fontSize={14}
+                    lineHeight={22}
+                    textAlign="center"
+                    numberOfLines={expanded ? 0 : 4}
+                    color={alphaColor(colors.ink, 0.8)}
+                  >
+                    {title.overview || 'No synopsis is available.'}
+                  </Text>
+                  {title.overview.length > 180 ? (
+                    <Pressable onPress={() => setExpanded((value) => !value)} layout={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }}>
+                      <Text weight="bold" fontSize={13} color={colors.brand}>{expanded ? 'Less Details' : 'More Details'}</Text>
+                    </Pressable>
+                  ) : null}
+                </>
+              )}
             </View>
 
             <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -448,20 +524,38 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       </View>
                     )
                   })}
-                  {!visibleEpisodes.length ? (
-                    <Text weight="regular" fontSize={13} color={colors.muted} layout={{ paddingVertical: 10 }}>
-                      'No episodes available.'
-                    </Text>
+                  {visibleEpisodes.length === 0 && title.source === 'online' && !title.onlineSeasonsLoaded?.includes(season) ? (
+                    seasonFailure === season ? (
+                      <PrimaryButton label="Retry loading episodes" onPress={() => {
+                        setSeasonFailure(null)
+                        setSeasonRetry((value) => value + 1)
+                      }} />
+                    ) : (
+                      [0, 1, 2].map((index) => (
+                        <View key={index} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                          <SkeletonBlock width={148} aspectRatio={16 / 9} />
+                          <View layout={{ flex: 1, gap: 8 }}>
+                            <SkeletonBlock width="74%" height={14} />
+                            <SkeletonBlock width="90%" height={11} />
+                            <SkeletonBlock width="55%" height={11} />
+                          </View>
+                        </View>
+                      ))
+                    )
+                  ) : visibleEpisodes.length === 0 ? (
+                    <Text fontSize={13} color={colors.muted} layout={{ paddingVertical: 10 }}>No episodes available.</Text>
                   ) : null}
                 </View>
               </View>
             ) : null}
 
             {tab === 'more' ? (
-              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 }}>
-                {related.map((item) => (
-                  <GridCard key={item.id} title={item} onPress={() => navigation.push('Title', { id: item.id })} />
-                ))}
+              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: '3%', rowGap: 18 }}>
+                {related.length ? related.map((item) => (
+                  <GridCard key={item.id} title={item} width="31.3%" online={item.source === 'online'} onPress={() => navigation.push('Title', { id: item.id })} />
+                )) : title.source === 'online' && onlineRelated === null ? (
+                  [0, 1, 2].map((index) => <SkeletonBlock key={index} width="31.3%" aspectRatio={2 / 3} />)
+                ) : <Text fontSize={13} color={colors.muted}>Nothing similar yet</Text>}
               </View>
             ) : null}
 
@@ -510,6 +604,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           </View>
         </ScrollViewContent>
       </ScrollView>
+      <TopFade />
 
       <View
         layout={{ position: 'absolute', top: insets.top + 12, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}
@@ -598,7 +693,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               }}
             />
             <MenuRow
-              label={isHidden(title.id) ? 'Unhide title' : 'Hide title'}
+              label={isHidden(title.id) ? 'Restore' : 'Remove this title'}
               onPress={() => {
                 const hiding = !isHidden(title.id)
                 toggleHidden(title.id)
@@ -623,7 +718,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             gap: 10,
             borderWidth: 0.5,
           }}
-          style={{ background: colors.canvas, borderColor: colors.line }}
+          style={{ background: pageTint, borderColor: colors.line }}
         >
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <CircleButton icon={closeIcon} onPress={() => { setSelecting(false); setSelectedEpisodes([]) }} size={44} iconSize={18} />
@@ -644,6 +739,30 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             </View>
           </View>
         </View>
+      ) : blockedMessage ? (
+        <View
+          layout={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            paddingHorizontal: 20,
+            paddingTop: 12,
+            paddingBottom: Math.max(insets.bottom, 14),
+            borderWidth: 0.5,
+          }}
+          style={{ background: pageTint, borderColor: colors.line }}
+        >
+          <View
+            layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}
+            style={{ background: colors.surface, cornerRadius: 16 }}
+          >
+            <Icon source={eyeOffIcon} size={20} color={colors.muted} />
+            <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ flex: 1 }}>
+              {blockedMessage}
+            </Text>
+          </View>
+        </View>
       ) : (
       <View
         layout={{
@@ -658,7 +777,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           gap: 10,
           borderWidth: 0.5,
         }}
-        style={{ background: colors.canvas, borderColor: colors.line }}
+        style={{ background: pageTint, borderColor: colors.line }}
       >
         <View layout={{ flex: 1 }}>
           <PrimaryButton label={playLabel} onPress={play} icon={playIcon} />

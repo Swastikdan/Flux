@@ -53,7 +53,9 @@ export function LibraryRecoveryScreen() {
           <PrimaryButton label="Check library locations" disabled={busy || !libraryRoots.length} onPress={() => run()} />
           {message ? <Notice message={message} /> : null}
 
-          <Text weight="bold" fontSize={15} color={colors.ink} layout={{ paddingTop: 8 }}>Library locations</Text>
+          {libraryRoots.length ? (
+            <Text weight="bold" fontSize={15} color={colors.ink} layout={{ paddingTop: 8 }}>Library locations</Text>
+          ) : <Text fontSize={13} tone="muted">No library locations to reconnect.</Text>}
           {libraryRoots.map((folder) => (
             <View
               key={folder.uri}
@@ -63,7 +65,7 @@ export function LibraryRecoveryScreen() {
               <Icon source={folderIcon} size={20} color={colors.muted} />
               <View layout={{ flex: 1, gap: 2 }}>
                 <Text weight="medium" fontSize={14} color={colors.ink} numberOfLines={2}>{folder.name}</Text>
-                <Text weight="regular" fontSize={11} color={colors.muted}>{unavailable.includes(folder.uri) ? 'Access unavailable' : `${folder.files.length} videos`}</Text>
+                <Text weight="regular" fontSize={11} color={unavailable.includes(folder.uri) ? colors.amber : colors.muted}>{unavailable.includes(folder.uri) ? 'Unavailable' : `${folder.files.length} videos`}</Text>
               </View>
               <PrimaryButton label="Reconnect" onPress={() => run(folder.uri)} disabled={busy} full={false} />
             </View>

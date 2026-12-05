@@ -18,7 +18,7 @@ export function ServerConnectScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences, serverSession, serverStatus, serverError, connectServer, disconnectServer } = useApp()
+  const { preferences, serverSession, serverStatus, serverError, connectServer, disconnectServer, refreshServer } = useApp()
   const [address, setAddress] = useState(preferences.serverUrl)
   const [auth, setAuth] = useState<'pairing' | 'password'>('pairing')
   const [code, setCode] = useState('')
@@ -60,8 +60,10 @@ export function ServerConnectScreen() {
                   <Icon source={hardDriveIcon} size={19} color={colors.ink} />
                 </View>
                 <View layout={{ flex: 1, gap: 2 }}>
-                  <Text weight="bold" fontSize={16} color={colors.ink}>{serverSession?.user.username ?? 'Flux Server'}</Text>
-                  <Text weight="regular" fontSize={13} color={colors.muted}>{serverSession?.address.replace(/^https?:\/\//, '') ?? address.replace(/^https?:\/\//, '')}</Text>
+                  <Text weight="bold" fontSize={16} color={colors.ink}>
+                    {(serverSession?.address ?? address).replace(/^https?:\/\//, '')}
+                  </Text>
+                  <Text weight="regular" fontSize={13} color={colors.muted}>{serverSession?.user.username ?? 'Flux Server'}</Text>
                 </View>
                 <View layout={{ width: 10, height: 10 }} style={{ background: colors.success, cornerRadius: 999 }} />
               </View>
@@ -69,6 +71,15 @@ export function ServerConnectScreen() {
                 Hybrid mode combines this server with folders on this device. The device copy is shown when a title exists in both places.
               </Text>
               <View layout={{ flexDirection: 'row', gap: 8 }}>
+                {serverStatus !== 'connected' ? (
+                  <View layout={{ flex: 1 }}>
+                    <SecondaryButton
+                      label={serverStatus === 'loading' ? 'Checking…' : 'Retry'}
+                      disabled={serverStatus === 'loading'}
+                      onPress={() => void refreshServer()}
+                    />
+                  </View>
+                ) : null}
                 <View layout={{ flex: 1 }}>
                   <SecondaryButton label="Disconnect" onPress={async () => { await disconnectServer(); setMessage('Disconnected.') }} />
                 </View>
@@ -80,7 +91,7 @@ export function ServerConnectScreen() {
             <>
               <Field label="Server address" placeholder="https://192.168.1.20:8766" value={address} onChange={setAddress} />
 
-              <View layout={{ flexDirection: 'row', padding: 4, gap: 2 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+              <View layout={{ flexDirection: 'row', padding: 4, gap: 2 }} style={{ background: colors.surface, cornerRadius: 999 }}>
                 {([
                   ['pairing', 'Pairing code'],
                   ['password', 'Account'],
@@ -91,9 +102,9 @@ export function ServerConnectScreen() {
                       key={value}
                       onPress={() => setAuth(value)}
                       layout={{ flex: 1, minHeight: 34, alignItems: 'center', justifyContent: 'center' }}
-                      style={{ background: active ? colors.canvas : undefined, cornerRadius: 11 }}
+                      style={{ background: active ? colors.brand : undefined, cornerRadius: 999 }}
                     >
-                      <Text weight="medium" fontSize={13} color={active ? colors.ink : colors.muted}>{label}</Text>
+                      <Text weight="medium" fontSize={13} color={active ? colors.onBrand : colors.muted}>{label}</Text>
                     </Pressable>
                   )
                 })}
@@ -109,11 +120,10 @@ export function ServerConnectScreen() {
               ) : (
                 <>
                   <Field label="Username" placeholder="owner" value={username} onChange={setUsername} />
-                  <Field label="Password" placeholder="Password" value={password} onChange={setPassword} secure />
+                  <Field label="Password" placeholder="Password" value={password} onChange={setPassword} />
                 </>
               )}
 
-              {message || serverError ? <Notice message={message || serverError} /> : null}
               <PrimaryButton
                 label={busy || serverStatus === 'loading' ? 'Connecting…' : 'Connect'}
                 disabled={busy || serverStatus === 'loading'}
@@ -121,6 +131,7 @@ export function ServerConnectScreen() {
               />
             </>
           ) : null}
+          {message || serverError ? <Notice message={message || serverError} /> : null}
         </ScrollViewContent>
       </ScrollView>
     </View>
@@ -132,18 +143,16 @@ function Field({
   placeholder,
   value,
   onChange,
-  secure = false,
 }: {
-  label: string
+  label?: string
   placeholder: string
   value: string
   onChange: (value: string) => void
-  secure?: boolean
 }) {
   const colors = useColors()
   return (
     <View layout={{ gap: 6 }}>
-      <Text weight="medium" fontSize={13} color={colors.muted}>{label}</Text>
+      {label ? <Text weight="medium" fontSize={13} color={colors.muted}>{label}</Text> : null}
       <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
         <TextInput
           defaultValue={value}

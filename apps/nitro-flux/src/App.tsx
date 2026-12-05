@@ -10,7 +10,6 @@ import { OnlineListScreen } from './screens/OnlineListScreen'
 import { OnboardingScreen } from './screens/OnboardingScreen'
 import { PlayerScreen } from './screens/PlayerScreen'
 import { RemotePlayerScreen } from './screens/RemotePlayerScreen'
-import { RemoteScreen } from './screens/RemoteScreen'
 import { ServerConnectScreen } from './screens/ServerConnectScreen'
 import { SettingsPageScreen } from './screens/SettingsPageScreen'
 import { StorageScreen } from './screens/StorageScreen'
@@ -28,7 +27,6 @@ const PushedCollectionScreen = withPageEnter(CollectionScreen)
 const PushedCustomCollectionScreen = withPageEnter(CustomCollectionScreen)
 const PushedCalendarScreen = withPageEnter(CalendarScreen)
 const PushedStorageScreen = withPageEnter(StorageScreen)
-const PushedRemoteScreen = withPageEnter(RemoteScreen)
 const PushedLibraryRecoveryScreen = withPageEnter(LibraryRecoveryScreen)
 const PushedServerConnectScreen = withPageEnter(ServerConnectScreen)
 const PushedBrowseScreen = withPageEnter(BrowseScreen)
@@ -54,7 +52,6 @@ function Root() {
         <Stack.Screen name="CustomCollection" component={PushedCustomCollectionScreen} />
         <Stack.Screen name="Calendar" component={PushedCalendarScreen} />
         <Stack.Screen name="Storage" component={PushedStorageScreen} />
-        <Stack.Screen name="Remote" component={PushedRemoteScreen} />
         <Stack.Screen name="LibraryRecovery" component={PushedLibraryRecoveryScreen} />
         <Stack.Screen name="ServerConnect" component={PushedServerConnectScreen} />
         <Stack.Screen name="Browse" component={PushedBrowseScreen} />

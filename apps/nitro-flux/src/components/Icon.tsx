@@ -14,6 +14,7 @@ export function Icon({
     <Image
       image={source}
       resizeMode="contain"
+      decodeSize="original"
       layout={{ width: size, height: size }}
       style={{ tintColor: color }}
     />

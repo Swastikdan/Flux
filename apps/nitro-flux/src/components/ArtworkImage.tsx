@@ -1,78 +1,52 @@
-import { AnimationCurve, Image, View, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { artworkLoaded, imageLoader } from '../remote-image'
-import { useColors } from '../theme'
-import { usePulse } from './Skeleton'
+import { Image, View } from 'nitro-ui-renderer'
+import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { imageLoader, posterUrl } from '../remote-image'
+import { Text } from './Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
-/**
- * Artwork that settles in three steps, as the web app does: a pulsing placeholder,
- * a tiny preview of the same picture, then the full image fading in once it arrives.
- * When the image fails, `fallback` shows through instead.
- */
-export function ArtworkImage({
-  url,
-  preview,
-  recyclingKey,
-  resizeMode = 'cover',
-  fallback,
-}: {
+export function ArtworkImage({ url, recyclingKey, resizeMode = 'cover', fallback }: {
   url: string
-  /** A small rendition of the same image, shown first while the full one loads. */
-  preview?: string
   recyclingKey?: string
   resizeMode?: 'cover' | 'contain'
   fallback?: ReactNode
 }) {
-  const colors = useColors()
-  const placeholder = useRef<ViewRef>(null)
-  const full = useRef<ViewRef>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const loader = useMemo(() => imageLoader(url), [url])
-  const previewLoader = useMemo(() => (preview ? imageLoader(preview) : undefined), [preview])
+  return (
+    <View layout={fill}>
+      {fallback}
+      <Image image={loader} resizeMode={resizeMode} recyclingKey={recyclingKey ?? url} layout={fill} />
+    </View>
+  )
+}
 
+export function TitleLogo({ path, name, width, height, fontSize, lineHeight }: {
+  path?: string
+  name: string
+  width: `${number}%`
+  height: number
+  fontSize: number
+  lineHeight: number
+}) {
+  const url = path ? posterUrl(path, 'w500') : undefined
+  const [loaded, setLoaded] = useState<{ url: string; image: NativeImage }>()
   useEffect(() => {
+    if (!url) return
     let live = true
-    setStatus('loading')
-    void artworkLoaded(url).then((ok) => {
-      if (live) setStatus(ok ? 'ready' : 'failed')
-    })
-    return () => {
-      live = false
-    }
+    void imageLoader(url).loadImage().then((image) => {
+      if (live) setLoaded({ url, image })
+    }).catch(() => {})
+    return () => { live = false }
   }, [url])
 
-  usePulse(placeholder, status === 'loading')
-
-  useLayoutEffect(() => {
-    const node = full.current
-    const base = placeholder.current
-    if (status === 'ready') {
-      node?.animate(0.4, AnimationCurve.EaseOut, () => {
-        if (node) node.opacity = 1
-      }).startAnimation()
-      base?.animate(0.4, AnimationCurve.EaseOut, () => {
-        if (base) base.opacity = 0
-      }).startAnimation()
-      return
-    }
-    if (node) node.opacity = 0
-    if (base) base.opacity = status === 'failed' ? 0 : base.opacity
-  }, [status])
-
   return (
-    <View layout={{ ...fill }}>
-      {status === 'failed' ? fallback : null}
-      <View ref={placeholder} layout={fill} style={{ background: colors.hover }} />
-      {previewLoader && status !== 'failed' ? (
-        <Image image={previewLoader} resizeMode={resizeMode} recyclingKey={recyclingKey} layout={fill} />
-      ) : null}
-      {status !== 'failed' ? (
-        <View ref={full} layout={fill}>
-          <Image image={loader} resizeMode={resizeMode} recyclingKey={recyclingKey} layout={fill} />
-        </View>
-      ) : null}
+    <View layout={{ width, height, maxWidth: 520, alignItems: 'center', justifyContent: 'flex-end' }}>
+      {loaded && loaded.url === url ? (
+        <Image image={loaded.image} resizeMode="contain" recyclingKey={url} layout={fill} />
+      ) : (
+        <Text weight="black" fontSize={fontSize} lineHeight={lineHeight} textAlign="center" numberOfLines={2}>{name}</Text>
+      )}
     </View>
   )
 }

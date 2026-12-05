@@ -8,9 +8,12 @@ import {
   type Title,
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
-import { fetchOnlineHome, type OnlineHomeRow } from '../online'
+import { cachedOnlineHome, fetchOnlineHome, loadOnlineTitle, type OnlineHomeRow } from '../online'
+import { posterUrl, warmArtwork } from '../remote-image'
 import { useApp } from '../state'
+import filmIcon from '../assets/icons/film.svg'
 import { CatalogRow, type RailItem } from '../components/CatalogRow'
+import { Icon } from '../components/Icon'
 import { HomeSkeleton } from '../components/Skeleton'
 import { HeroCarousel } from '../components/HeroCarousel'
 import { PrimaryButton } from '../components/Buttons'
@@ -29,16 +32,18 @@ export function HomeScreen() {
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online' && preferences.source !== 'server'
   const serverEnabled = preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source) && Boolean(serverHome)
-  const [onlineRows, setOnlineRows] = useState<OnlineHomeRow[]>([])
-  const [onlineFeatured, setOnlineFeatured] = useState<Title[]>([])
+  const [onlineRows, setOnlineRows] = useState<OnlineHomeRow[]>(() => onlineEnabled ? cachedOnlineHome()?.rows ?? [] : [])
+  const [onlineFeatured, setOnlineFeatured] = useState<Title[]>(() => onlineEnabled ? cachedOnlineHome()?.featured ?? [] : [])
   const [onlineError, setOnlineError] = useState('')
   const [onlineLoading, setOnlineLoading] = useState(onlineEnabled)
   const [retry, setRetry] = useState(0)
+  const [heroTint, setHeroTint] = useState<string>()
   useEffect(() => {
-    if (!onlineEnabled) {
-      setOnlineRows([])
-      setOnlineFeatured([])
-      return
+    if (!onlineEnabled) return
+    const saved = cachedOnlineHome()
+    if (saved) {
+      setOnlineRows(saved.rows)
+      setOnlineFeatured(saved.featured)
     }
     setOnlineLoading(true)
     setOnlineError('')
@@ -54,7 +59,13 @@ export function HomeScreen() {
     return () => { live = false }
   }, [onlineEnabled, retry])
 
-  const open = (title: Title) => navigation.navigate('Title', { id: title.id })
+  const open = (title: Title) => {
+    const artwork = title.backdropPath || title.posterPath
+    if (artwork) void warmArtwork(posterUrl(artwork, 'w780')).catch(() => {})
+    if (title.posterPath) void warmArtwork(posterUrl(title.posterPath, 'w500')).catch(() => {})
+    if (title.logoPath) void warmArtwork(posterUrl(title.logoPath, 'w500')).catch(() => {})
+    navigation.push('Title', { id: title.id })
+  }
   const play = (title: Title, season?: number, episode?: number) => {
     const entry = progressFor(title.id)
     const params = {
@@ -69,9 +80,22 @@ export function HomeScreen() {
   const visibleTitle = (title: Title) => !isHidden(title.id) && isFamilyAllowed(title)
   const heroItems = [
     ...(serverEnabled && serverHome?.featured ? [serverHome.featured] : []),
-    ...(onlineEnabled ? onlineFeatured : []),
+    ...(onlineEnabled ? onlineFeatured.map((title) => getTitle(title.id) ?? title) : []),
     ...(localEnabled ? localTitles.filter((title) => title.backdropPath) : []),
   ].filter(visibleTitle).slice(0, 5)
+
+  const featuredIds = onlineEnabled ? onlineFeatured.map((title) => title.id).join(',') : ''
+  useEffect(() => {
+    if (!featuredIds) return
+    let live = true
+    for (const id of featuredIds.split(',')) {
+      void loadOnlineTitle(id).then((detail) => {
+        if (!live || !detail) return
+        setOnlineFeatured((items) => items.map((item) => item.id === id ? detail : item))
+      }).catch(() => {})
+    }
+    return () => { live = false }
+  }, [featuredIds])
 
   const continueItems = useMemo<RailItem[]>(() => {
     const ids = Object.keys(progress).reverse()
@@ -111,36 +135,28 @@ export function HomeScreen() {
     [watchlist, isHidden, isFamilyAllowed, onlineCatalogRevision, libraryTitles],
   )
 
-  const recentMovies = (localEnabled ? localTitles : []).filter(visibleTitle)
+  const localShelf = (localEnabled ? localTitles : []).filter(visibleTitle)
     .sort((a, b) => b.addedAt - a.addedAt).slice(0, 20).map((title) => ({ title }))
 
   const awaitingCatalog = !heroItems.length && !libraryTitles.length && !onlineRows.length && !onlineError &&
     ((onlineEnabled && onlineLoading) ||
       (serverStatus === 'loading' && !serverHome && preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)))
-  if (awaitingCatalog) {
-    return (
-      <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-        <TopFade />
-        <HomeSkeleton top={insets.top + 24} />
-      </View>
-    )
-  }
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <TopFade />
+    <View layout={{ flex: 1 }} style={{ background: heroTint ?? colors.canvas }}>
       <ScrollView
         layout={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
       >
         <ScrollViewContent layout={{ paddingBottom: 28 }}>
-          {heroItems.length ? (
+          {awaitingCatalog ? <HomeSkeleton top={insets.top} /> : heroItems.length ? (
             <HeroCarousel
               items={heroItems}
               onOpen={open}
               onPlay={play}
               progressFor={(title) => progressFor(title.id)}
+              onAmbient={setHeroTint}
             />
           ) : (
             <View layout={{ height: insets.top + 24 }} />
@@ -148,7 +164,7 @@ export function HomeScreen() {
 
           {continueItems.length ? (
             <CatalogRow
-              title="Continue watching"
+              title="Continue Watching"
               items={continueItems}
               variant="continue"
               continueWatching
@@ -158,7 +174,7 @@ export function HomeScreen() {
           ) : null}
           {nextItems.length ? (
             <CatalogRow
-              title="Next up"
+              title="Next Up"
               items={nextItems}
               onOpen={open}
               onPlay={play}
@@ -172,10 +188,10 @@ export function HomeScreen() {
               onPlay={play}
             />
           ) : null}
-          {recentMovies.length ? (
+          {localShelf.length ? (
             <CatalogRow
-              title="Recently added movies"
-              items={recentMovies}
+              title="Local Movies & Shows"
+              items={localShelf}
               onOpen={open}
               onPlay={play}
             />
@@ -207,14 +223,29 @@ export function HomeScreen() {
               <Text weight="medium" fontSize={16}>{onlineError}</Text>
               <PrimaryButton label="Retry" onPress={() => setRetry((value) => value + 1)} />
             </View>
-          ) : !heroItems.length && !libraryTitles.length && !onlineRows.length ? (
-            <View layout={{ padding: 24 }}>
-              <Text weight="medium" fontSize={16}>No titles available</Text>
+          ) : !awaitingCatalog && !heroItems.length && !libraryTitles.length && !onlineRows.length ? (
+            <View layout={{ minHeight: 320, justifyContent: 'center', gap: 18, paddingHorizontal: 28, paddingVertical: 48 }}>
+              <Icon source={filmIcon} size={36} color={colors.muted} />
+              <Text weight="bold" fontSize={30} lineHeight={36} color={colors.ink}>
+                {preferences.familyLevel !== 'off' ? 'No titles for this family setting.' : 'Your next watch starts here.'}
+              </Text>
+              <Text weight="regular" fontSize={16} lineHeight={24} color={colors.muted}>
+                {preferences.familyLevel !== 'off'
+                  ? 'Everything in this library is above the Kids & family limit or has no age rating.'
+                  : 'Connect a media folder to bring your movies and shows into Flux.'}
+              </Text>
+              <View layout={{ alignSelf: 'flex-start', minWidth: 170 }}>
+                <PrimaryButton
+                  label={preferences.familyLevel !== 'off' ? 'Kids & family settings' : 'Add media folders'}
+                  onPress={() => navigation.push('SettingsPage', { page: preferences.familyLevel !== 'off' ? 'family' : 'folders' })}
+                />
+              </View>
             </View>
           ) : null}
           <View layout={{ height: insets.bottom + 14 }} />
         </ScrollViewContent>
       </ScrollView>
+      <TopFade color={heroTint} />
     </View>
   )
 }

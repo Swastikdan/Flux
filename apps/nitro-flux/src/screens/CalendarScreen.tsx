@@ -5,18 +5,20 @@ import calendarIcon from '../assets/icons/calendar.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
+import { Notice } from '../components/Notice'
 import { Poster } from '../components/Poster'
 import { Pressable } from '../components/Pressable'
 import { PageHeader } from '../components/Screen'
 import { Text } from '../components/Text'
 import {
+  dateFromOffset,
   dayLabel,
+  getTitle,
   type Title,
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
-import { loadOnlineTitle, onlineId } from '../online'
+import { fetchEpisodeCalendar, loadOnlineTitle, onlineId } from '../online'
 import { useApp } from '../state'
-import { getTitle } from '../data/catalog'
 import { useColors } from '../theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -35,32 +37,66 @@ export function CalendarScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
 
-  const { libraryTitles, watchlist, progress } = useApp()
+  const { libraryTitles, watchlist, progress, isHidden, isFamilyAllowed } = useApp()
   const [entries, setEntries] = useState<Entry[]>([])
+  const [failures, setFailures] = useState(0)
   useEffect(() => {
     let active = true
     const ids = [...new Set([
       ...watchlist, ...Object.keys(progress),
       ...libraryTitles.filter((title) => title.kind === 'series').map((title) => title.id),
     ])]
-    void Promise.allSettled(ids.map(async (id) => {
-      const title = getTitle(id)
-      const online = id.startsWith('online-tv-') ? await loadOnlineTitle(id) :
-        title?.kind === 'series' && title.tmdbId > 0 ? await loadOnlineTitle(onlineId('tv', title.tmdbId)) : null
-      return online?.nextEpisode ? { id, title: title ?? online, ...online.nextEpisode } : null
-    })).then((results) => {
-      if (active) setEntries(results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []))
+    const from = dateFromOffset(-7)
+    const to = dateFromOffset(90)
+    const queue = [...ids]
+    const collected: Entry[] = []
+    let failed = 0
+    void Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
+      while (queue.length) {
+        const id = queue.shift()
+        if (!id) return
+        const title = getTitle(id)
+        const online = id.startsWith('online-tv-') ? await loadOnlineTitle(id) :
+          title?.kind === 'series' && title.tmdbId > 0 ? await loadOnlineTitle(onlineId('tv', title.tmdbId)) : null
+        const show = title ?? online
+        if (!show) continue
+        try {
+          const calendar = await fetchEpisodeCalendar(show, from, to)
+          for (const episode of calendar) {
+            collected.push({
+              id: `${id}:${episode.season}:${episode.episode}`,
+              title: show,
+              season: episode.season,
+              episode: episode.episode,
+              date: episode.airDate,
+              name: episode.name,
+            })
+          }
+        } catch {
+          failed += 1
+        }
+      }
+    })).then(() => {
+      if (!active) return
+      setEntries(collected)
+      setFailures(failed)
     })
     return () => { active = false }
   }, [watchlist, progress, libraryTitles])
 
+  const visible = entries.filter((entry) => !isHidden(entry.title.id) && isFamilyAllowed(entry.title))
   const grouped = new Map<string, Entry[]>()
-  for (const entry of entries) grouped.set(entry.date, [...(grouped.get(entry.date) ?? []), entry])
+  for (const entry of visible) grouped.set(entry.date, [...(grouped.get(entry.date) ?? []), entry])
   const sections = [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b))
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title="Episode calendar" subtitle="New episodes from your saved shows" onBack={() => navigation.goBack()} />
+      {failures ? (
+        <View layout={{ paddingHorizontal: 20 }}>
+          <Notice message="Some air dates couldn’t be loaded." />
+        </View>
+      ) : null}
       {sections.length ? (
         <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
           <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30 }}>

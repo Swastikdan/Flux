@@ -91,6 +91,8 @@ export type Episode = {
   overview: string
   runtime: number
   stillPath: string
+  /** Release date reported by TMDB, `YYYY-MM-DD`. */
+  airDate?: string
   /** Flux Server file and item ids for direct playback and progress sync. */
   fileId?: number | null
   itemId?: number | null

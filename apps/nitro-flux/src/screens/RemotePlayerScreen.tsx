@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import chevronLeft from '../assets/icons/chevron-left.svg'
 import { CircleButton, PrimaryButton } from '../components/Buttons'
 import { Text } from '../components/Text'
+import { getTitle } from '../data/catalog'
 import { parseOnlineId } from '../online'
 import { usePlayerLayout } from '../player-layout'
 import { useApp } from '../state'
@@ -17,8 +18,13 @@ export function RemotePlayerScreen({
   route: { params: { id: string; season?: number; episode?: number } }
 }) {
   const insets = useSafeAreaInsets()
-  const { preferences, progressFor, setProgress } = useApp()
+  const { preferences, progressFor, setProgress, isHidden, isFamilyAllowed } = useApp()
   const { id, season = 1, episode = 1 } = route.params
+  const title = getTitle(id)
+  const blocked = title ? isHidden(id) || !isFamilyAllowed(title) : false
+  const blockedMessage = title && isHidden(id)
+    ? 'This title is hidden. Restore it from Settings → Hidden titles.'
+    : 'Kids & Family mode restricts this title. Change the mode in Settings → Kids & family.'
   const webview = useMemo(() => new FluxWebView(), [])
   const { close, ready, frame } = usePlayerLayout(webview)
   const [error, setError] = useState('')
@@ -27,12 +33,12 @@ export function RemotePlayerScreen({
   const last = useRef<Parameters<typeof setProgress>[1] | undefined>(undefined)
   const [identity] = useState(() => parseOnlineId(id))
   const [url] = useState(() => {
-    if (!identity) return null
+    if (!identity || blocked) return null
     const saved = progressFor(id)
     const sameVideo = identity.kind === 'movie' || (saved?.season === season && saved.episode === episode)
     const progress = sameVideo && saved && saved.position < saved.duration * 0.95 ? saved.position : 0
     return vidyEmbedUrl({ mediaType: identity.kind, tmdbId: identity.tmdbId, season, episode }, {
-      autoplay: preferences.onlineAutoplay, autoNext: preferences.autoNext, progress, color: 'FCFCFC',
+      autoplay: preferences.onlineAutoplay, episodeSelector: preferences.onlineEpisodeSelector, autoNext: preferences.autoNext, progress, color: 'FCFCFC',
     })
   })
 
@@ -70,10 +76,16 @@ export function RemotePlayerScreen({
     <View ref={frame} layout={{ flex: 1 }} style={{ background: '#000000' }}>
       <FluxWebViewHost webview={webview} layout={fill} />
       {!ready ? <View layout={fill} style={{ background: '#000000' }} /> : null}
-      {ready && (error || !url) ? (
+      {ready && (blocked || error || !url) ? (
         <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }} style={{ background: '#000000' }}>
-          <Text weight="bold" fontSize={16} color="#FFFFFF">{error || 'Online playback is unavailable for this title.'}</Text>
-          {url ? <PrimaryButton label="Retry" full={false} onPress={() => { setError(''); setRetry((value) => value + 1) }} /> : null}
+          <Text weight="bold" fontSize={16} color="#FFFFFF" textAlign="center">{blocked ? blockedMessage : error || 'Online playback is unavailable for this title.'}</Text>
+          {blocked ? (
+            <PrimaryButton label="Back" full={false} onPress={close} />
+          ) : url ? (
+            <PrimaryButton label="Retry" full={false} onPress={() => { setError(''); setRetry((value) => value + 1) }} />
+          ) : (
+            <PrimaryButton label="Back" full={false} onPress={close} />
+          )}
         </View>
       ) : null}
       {ready ? (

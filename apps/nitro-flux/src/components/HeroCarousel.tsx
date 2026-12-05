@@ -5,9 +5,10 @@ import infoIcon from '../assets/icons/info.svg'
 import pauseIcon from '../assets/icons/pause.svg'
 import playIcon from '../assets/icons/play.svg'
 import { type Title } from '../data/catalog'
-import { posterUrl } from '../remote-image'
+import { artworkColor, mixHex, posterUrl, warmArtwork } from '../remote-image'
+import { useApp } from '../state'
 import { alphaColor, gradient, rgba, useColors } from '../theme'
-import { ArtworkImage } from './ArtworkImage'
+import { ArtworkImage, TitleLogo } from './ArtworkImage'
 import { Icon } from './Icon'
 import { Pressable } from './Pressable'
 import { Text } from './Text'
@@ -15,7 +16,7 @@ import { Text } from './Text'
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 // Matches the mobile hero: 600dp of key art, a 164dp action overlay and a
 // 5-second rotation.
-const HERO_HEIGHT = 600
+export const HERO_HEIGHT = 600
 const OVERLAY_HEIGHT = 164
 const ADVANCE_MS = 5000
 
@@ -39,24 +40,53 @@ export function HeroCarousel({
   onOpen,
   onPlay,
   progressFor,
+  onAmbient,
 }: {
   items: Title[]
   onOpen: (title: Title) => void
   onPlay: (title: Title) => void
   progressFor?: (title: Title) => { position: number; duration: number } | undefined
+  onAmbient?: (color: string) => void
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const { preferences } = useApp()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
+  const [ambient, setAmbient] = useState<string | null>(null)
   const current = items[index]
-  const logo = current ? (current.logoPath) : undefined
+  const art = current?.backdropPath || current?.posterPath
+  const heroTint = ambient ? mixHex(ambient, colors.canvas, 0.82) : colors.canvas
 
   useEffect(() => {
-    if (paused || items.length < 2) return
-    const timer = setTimeout(() => setIndex((value) => (value + 1) % items.length), ADVANCE_MS)
-    return () => clearTimeout(timer)
-  }, [index, items.length, paused])
+    if (!art) {
+      setAmbient(null)
+      return
+    }
+    let live = true
+    void artworkColor(posterUrl(art)).then((color) => {
+      if (live) setAmbient(color)
+    })
+    return () => { live = false }
+  }, [art])
+
+  useEffect(() => {
+    onAmbient?.(heroTint)
+  }, [heroTint, onAmbient])
+  const nextIndex = (index + 1) % Math.max(1, items.length)
+  const next = items[nextIndex]
+  const nextArt = next?.backdropPath || next?.posterPath
+
+  useEffect(() => {
+    if (items.length < 2) return
+    const artwork = nextArt ? warmArtwork(posterUrl(nextArt)).catch(() => undefined) : Promise.resolve()
+    if (paused) return
+    let live = true
+    const timer = setTimeout(() => {
+      void artwork.then(() => { if (live) setIndex(nextIndex) })
+    }, ADVANCE_MS)
+    return () => { live = false; clearTimeout(timer) }
+  }, [index, items.length, nextArt, nextIndex, paused])
 
   useEffect(() => {
     if (index >= items.length) setIndex(0)
@@ -76,25 +106,23 @@ export function HeroCarousel({
   const minutesLeft = entry
     ? Math.max(1, Math.ceil((entry.duration - entry.position) / 60))
     : 0
-  const actionLabel = resuming
-    ? `${minutesLeft} min left`
-    : current.kind === 'series'
-      ? 'Start watching'
-      : 'Play'
+  const actionLabel = ratio >= 0.95
+    ? 'Watch again'
+    : resuming ? current.source === 'online' ? 'Continue watching' : `${minutesLeft} min left` : 'Start watching'
+  const showOnlineBadge = current.source === 'online' && preferences.mode === 'hybrid'
 
   return (
     <View
       layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}
-      style={{ background: colors.canvas }}
+      style={{ background: heroTint }}
     >
-      {current.posterPath ? (
+      {art ? (
         <ArtworkImage
-          url={posterUrl(current.posterPath, 'w780')}
-          preview={posterUrl(current.posterPath, 'w92')}
+          url={posterUrl(art)}
           recyclingKey={current.id}
         />
       ) : null}
-      <View layout={fill} style={{ background: gradient(canvasFade(colors.canvas)) }} />
+      <View layout={fill} style={{ background: gradient(canvasFade(heroTint)) }} />
       <Pressable onPress={() => onOpen(current)} layout={fill} pressScale={1} />
 
       <View
@@ -108,30 +136,15 @@ export function HeroCarousel({
           gap: 12,
         }}
       >
-        {logo ? (
-          <View layout={{ width: '88%', maxWidth: 520, height: 96 }}>
-            <ArtworkImage url={posterUrl(logo, 'w500')} resizeMode="contain" />
-          </View>
-        ) : (
-          <Text
-            weight="black"
-            fontSize={28}
-            lineHeight={32}
-            textAlign="center"
-            numberOfLines={2}
-            color={colors.ink}
-          >
-            {current.name}
-          </Text>
-        )}
-        {!!meta || current.source === 'online' ? (
+        <TitleLogo path={current.logoPath} name={current.name} width="88%" height={96} fontSize={28} lineHeight={32} />
+        {!!meta || showOnlineBadge ? (
           <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%' }}>
             {!!meta && (
               <Text weight="bold" fontSize={13} textAlign="center" color={colors.ink}>
                 {meta}
               </Text>
             )}
-            {current.source === 'online' ? <Icon source={globeIcon} size={13} color={colors.ink} /> : null}
+            {showOnlineBadge ? <Icon source={globeIcon} size={13} color={colors.ink} /> : null}
           </View>
         ) : null}
       </View>

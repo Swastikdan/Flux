@@ -2,11 +2,13 @@ import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { gradient, rgba, useColors } from '../theme'
 
 /** The soft scrim that keeps status-bar content readable over artwork. */
-export function TopFade() {
+export function TopFade({ color }: { color?: string } = {}) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const scrim = color ?? colors.canvas
   return (
     <View
+      isUserInteractionEnabled={false}
       layout={{
         position: 'absolute',
         top: 0,
@@ -17,9 +19,9 @@ export function TopFade() {
       style={{
         background: gradient(
           [
-            rgba(colors.canvas, 0.88),
-            rgba(colors.canvas, 0.32),
-            rgba(colors.canvas, 0),
+            rgba(scrim, 0.88),
+            rgba(scrim, 0.32),
+            rgba(scrim, 0),
           ],
           { x: 0, y: 0 },
           { x: 0, y: 1 },

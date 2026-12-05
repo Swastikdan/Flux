@@ -1,0 +1,27 @@
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
+--- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
++++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
+@@ -453,8 +453,21 @@
+       } else {
+         null
+       }
+-    if (animated && content.isAttachedToWindow)
+-      transaction.setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
++    if (animated && content.isAttachedToWindow) {
++      val slideIn = content.context.resources.getIdentifier(
++        "slide_in_right", "anim", content.context.packageName,
++      )
++      val hold = content.context.resources.getIdentifier(
++        "hold", "anim", content.context.packageName,
++      )
++      // Pushes slide over a held outgoing page; pops keep the platform fade.
++      transaction.setCustomAnimations(
++        if (slideIn != 0) slideIn else android.R.anim.fade_in,
++        if (hold != 0) hold else android.R.anim.fade_out,
++        android.R.anim.fade_in,
++        android.R.anim.fade_out,
++      )
++    }
+     for (fragment in manager.fragments) {
+       if (fragment.id == content.id && fragment !in expected) transaction.remove(fragment)
+     }

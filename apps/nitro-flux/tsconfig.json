@@ -1,4 +1,13 @@
 {
   "extends": "nitro-ui-cli/tsconfig.json",
-  "include": ["src"]
+  "include": [
+    "src"
+  ],
+  "compilerOptions": {
+    "paths": {
+      "@flux/sync-client/*": [
+        "../../packages/sync-client/src/*"
+      ]
+    }
+  }
 }

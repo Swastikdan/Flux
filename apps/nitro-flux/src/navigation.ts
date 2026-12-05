@@ -2,12 +2,10 @@ export type SettingsPage =
   | 'watching-mode'
   | 'appearance'
   | 'playback'
-  | 'server'
   | 'family'
   | 'hidden'
   | 'folders'
   | 'metadata'
-  | 'updates'
   | 'sync'
   | 'downloads'
   | 'download-accounts'
@@ -39,7 +37,6 @@ export type RootStackParamList = {
   CustomCollection: { id?: string; create?: boolean; add?: string }
   Calendar: undefined
   Storage: undefined
-  Remote: undefined
   LibraryRecovery: undefined
   ServerConnect: undefined
   Browse: { key: BrowseKey }

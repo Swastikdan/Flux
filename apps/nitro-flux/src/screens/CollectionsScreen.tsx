@@ -28,7 +28,7 @@ function CollectionCover({ collection }: { collection: Pick<Collection, 'id' | '
   if (!cover) return null
   return (
     <View layout={{ width: '100%', aspectRatio: 1.4, overflow: 'hidden' }} style={{ cornerRadius: 16, background: '#1A1A1A' }}>
-      <ArtworkImage url={posterUrl(cover.posterPath, 'w500')} preview={posterUrl(cover.posterPath, 'w92')} />
+      <ArtworkImage url={posterUrl(cover.posterPath, 'w500')} />
       <View layout={fill} style={{ background: gradient([rgba('#000000', 0.05), rgba('#000000', 0.78)]) }} />
       <View layout={{ ...fill, justifyContent: 'flex-end', padding: 12, gap: 2 }}>
         <Text weight="bold" fontSize={15} lineHeight={19} numberOfLines={2} color="#FFFFFF">{collection.name}</Text>

@@ -38,6 +38,14 @@ export function StorageScreen() {
   }))
   const total = folders.reduce((sum, folder) => sum + folder.files.reduce((bytes, file) => bytes + (file.size || 0), 0), 0)
 
+  const visibleFolders = folders.map((folder) => ({
+    ...folder,
+    files: watchedOnly ? folder.files.filter((file) => {
+      const progress = progressFor(scannedTitleId(file.uri))
+      return Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
+    }) : folder.files,
+  })).filter((folder) => folder.files.length)
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title="Storage" onBack={() => navigation.goBack()} />
@@ -56,12 +64,8 @@ export function StorageScreen() {
             <Toggle value={watchedOnly} onValueChange={setWatchedOnly} />
           </View>
 
-          {folders.map((folder) => {
-            const files = folder.files.filter((file) => {
-              const progress = progressFor(scannedTitleId(file.uri))
-              return !watchedOnly || Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
-            })
-            if (!files.length) return null
+          {visibleFolders.map((folder) => {
+            const files = folder.files
             return (
               <View key={folder.uri} layout={{ gap: 8 }}>
                 <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -69,21 +73,27 @@ export function StorageScreen() {
                   <Text weight="bold" fontSize={14} color={colors.ink} layout={{ flex: 1 }}>{folder.name}</Text>
                   <Text weight="medium" fontSize={12} color={colors.muted}>{formatSize(files.reduce((sum, file) => sum + (file.size || 0), 0))}</Text>
                 </View>
-                {files.map((file) => (
-                  <Pressable key={file.uri} onPress={() => navigation.navigate('Title', { id: scannedTitleId(file.uri) })}
-                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}
-                    style={{ background: colors.surface, cornerRadius: 12 }}>
-                    <Icon source={filmIcon} size={18} color={colors.muted} />
-                    <View layout={{ flex: 1, gap: 2 }}>
-                      <Text weight="medium" fontSize={13} numberOfLines={1} color={colors.ink}>{file.name}</Text>
-                      <Text weight="regular" fontSize={11} color={colors.muted}>{formatSize(file.size || 0)}</Text>
-                    </View>
-                  </Pressable>
-                ))}
+                {files.map((file) => {
+                  const progress = progressFor(scannedTitleId(file.uri))
+                  const watched = Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
+                  return (
+                    <Pressable key={file.uri} onPress={() => navigation.navigate('Title', { id: scannedTitleId(file.uri) })}
+                      layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}
+                      style={{ background: colors.surface, cornerRadius: 12 }}>
+                      <Icon source={filmIcon} size={18} color={colors.muted} />
+                      <View layout={{ flex: 1, gap: 2 }}>
+                        <Text weight="medium" fontSize={13} numberOfLines={1} color={colors.ink}>{file.name}</Text>
+                        <Text weight="regular" fontSize={11} color={colors.muted}>{`${formatSize(file.size || 0)}${watched ? ' · Watched' : ''}`}</Text>
+                      </View>
+                    </Pressable>
+                  )
+                })}
               </View>
             )
           })}
-          {!folders.length ? <Text weight="regular" fontSize={13} color={colors.muted}>No media folders connected.</Text> : null}
+          {!visibleFolders.length ? (
+            <Text fontSize={13} color={colors.muted}>{watchedOnly ? 'No watched videos.' : 'No videos in your library.'}</Text>
+          ) : null}
         </ScrollViewContent>
       </ScrollView>
     </View>

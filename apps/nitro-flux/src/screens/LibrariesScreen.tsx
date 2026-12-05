@@ -10,7 +10,7 @@ import folderIcon from '../assets/icons/folder.svg'
 import plusIcon from '../assets/icons/plus.svg'
 import slidersIcon from '../assets/icons/sliders.svg'
 import { BottomSheet, SheetRow } from '../components/BottomSheet'
-import { PrimaryButton } from '../components/Buttons'
+import { Chip, PrimaryButton } from '../components/Buttons'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
 import { GridCard } from '../components/MediaCard'
@@ -59,7 +59,8 @@ export function LibrariesScreen() {
   const [unwatchedOnly, setUnwatchedOnly] = useState(false)
   const [genre, setGenre] = useState<string | undefined>()
   const [maxRuntime, setMaxRuntime] = useState<number | undefined>()
-  const [sheet, setSheet] = useState<'sort' | 'filter' | null>(null)
+  const [offlineOnly, setOfflineOnly] = useState(false)
+  const [sheet, setSheet] = useState<'sort' | 'filter' | 'genre' | 'runtime' | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
 
@@ -71,6 +72,7 @@ export function LibrariesScreen() {
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
       .filter((title) => !genre || title.genres.includes(genre))
       .filter((title) => tab === 'shows' || !maxRuntime || title.runtime <= maxRuntime)
+      .filter((title) => !offlineOnly || Boolean(title.filePath))
       .filter((title) => {
         if (!unwatchedOnly) return true
         const entry = progressFor(title.id)
@@ -82,11 +84,11 @@ export function LibrariesScreen() {
       if (sort === 'rating') return b.rating - a.rating
       return b.addedAt - a.addedAt
     })
-  }, [tab, sort, unwatchedOnly, genre, maxRuntime, isHidden, isFamilyAllowed, progressFor, libraryTitles])
+  }, [tab, sort, unwatchedOnly, genre, maxRuntime, offlineOnly, isHidden, isFamilyAllowed, progressFor, libraryTitles])
 
   const open = (title: Title) => navigation.navigate('Title', { id: title.id })
   const sortLabel = sortOptions.find((option) => option.value === sort)?.short ?? 'Recent'
-  const filterCount = [genre, maxRuntime, unwatchedOnly].filter(Boolean).length
+  const filterCount = [genre, maxRuntime, unwatchedOnly, offlineOnly].filter(Boolean).length
   const goHome = () => showTab('home')
   const custom = customCollections.map((entry) => ({
     id: entry.id,
@@ -181,7 +183,7 @@ export function LibrariesScreen() {
             </View>
           </View>
 
-          {tab === 'collections' ? (
+          {tab === 'collections' ? custom.length ? (
             <View layout={{ paddingHorizontal: 20, gap: 10 }}>
               {custom.map((entry) => (
                 <Pressable
@@ -214,6 +216,15 @@ export function LibrariesScreen() {
                 <Icon source={plusIcon} size={16} color={colors.ink} />
                 <Text weight="medium" fontSize={14} color={colors.ink}>New collection</Text>
               </Pressable>
+            </View>
+          ) : (
+            <View layout={{ paddingHorizontal: 20, paddingTop: 8, minHeight: 390 }}>
+              <EmptyState
+                icon={collectionsIcon}
+                title="No collections yet"
+                message="Franchise collections appear here automatically from TMDB. Create your own to group titles for a mood or a movie night."
+                action={{ label: 'Create collection', onPress: () => setCreateOpen(true) }}
+              />
             </View>
           ) : (
             <View
@@ -249,6 +260,7 @@ export function LibrariesScreen() {
                         setGenre(undefined)
                         setMaxRuntime(undefined)
                         setUnwatchedOnly(false)
+                        setOfflineOnly(false)
                       } else {
                         navigation.navigate('SettingsPage', { page: 'folders' })
                       }
@@ -277,15 +289,18 @@ export function LibrariesScreen() {
       </BottomSheet>
 
       <BottomSheet open={sheet === 'filter'} title="Filter" onClose={() => setSheet(null)}>
-        <SheetRow label="Genre" value={genre ?? 'Any'} onPress={() => setGenre(genre ? undefined : 'Drama')} />
+        <SheetRow label="Genre" value={genre ?? 'Any'} onPress={() => setSheet('genre')} />
         {tab !== 'shows' ? (
           <SheetRow
             label="Movie runtime"
             value={maxRuntime ? `Up to ${maxRuntime} min` : 'Any'}
-            onPress={() => setMaxRuntime(maxRuntime === 90 ? 120 : maxRuntime === 120 ? 150 : maxRuntime === 150 ? undefined : 90)}
+            onPress={() => setSheet('runtime')}
           />
         ) : null}
         <SheetRow label="Unwatched only" role="switch" active={unwatchedOnly} onPress={() => setUnwatchedOnly((value) => !value)} />
+        {preferences.mode === 'hybrid' ? (
+          <SheetRow label="Offline only" role="switch" active={offlineOnly} onPress={() => setOfflineOnly((value) => !value)} />
+        ) : null}
         {filterCount ? (
           <View layout={{ paddingTop: 8 }}>
             <PrimaryButton
@@ -294,6 +309,7 @@ export function LibrariesScreen() {
                 setGenre(undefined)
                 setMaxRuntime(undefined)
                 setUnwatchedOnly(false)
+                setOfflineOnly(false)
                 setSheet(null)
               }}
             />
@@ -305,6 +321,41 @@ export function LibrariesScreen() {
             </Text>
           </View>
         )}
+      </BottomSheet>
+
+      <BottomSheet open={sheet === 'genre'} title="Genre" onClose={() => setSheet('filter')}>
+        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8, paddingBottom: 12 }}>
+          <Chip label="Any genre" selected={!genre} onPress={() => { setGenre(undefined); setSheet('filter') }} />
+          {genreList.map((value) => (
+            <Chip
+              key={value}
+              label={value}
+              selected={genre === value}
+              onPress={() => {
+                setGenre(value)
+                setSheet('filter')
+              }}
+            />
+          ))}
+        </View>
+      </BottomSheet>
+
+      <BottomSheet open={sheet === 'runtime'} title="Movie runtime" onClose={() => setSheet('filter')}>
+        <View layout={{ paddingBottom: 8 }}>
+          <SheetRow label="Any runtime" role="radio" active={!maxRuntime} onPress={() => { setMaxRuntime(undefined); setSheet('filter') }} />
+          {[60, 90, 120, 150].map((value) => (
+            <SheetRow
+              key={value}
+              label={`Up to ${value} minutes`}
+              role="radio"
+              active={maxRuntime === value}
+              onPress={() => {
+                setMaxRuntime(value)
+                setSheet('filter')
+              }}
+            />
+          ))}
+        </View>
       </BottomSheet>
 
       <BottomSheet open={createOpen} title="New collection" onClose={() => setCreateOpen(false)}>

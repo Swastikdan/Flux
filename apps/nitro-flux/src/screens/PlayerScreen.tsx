@@ -38,7 +38,7 @@ type Tracks = { audio?: Track[]; text?: Track[] }
 export function PlayerScreen({ route }: { route: { params: { id: string; season?: number; episode?: number } } }) {
   const [title, setTitle] = useState(() => getTitle(route.params.id))
   const insets = useSafeAreaInsets()
-  const { preferences, progressFor, setProgress, serverSession } = useApp()
+  const { preferences, setPreference, progressFor, setProgress, serverSession } = useApp()
   const entry = title ? progressFor(title.id) : undefined
   const [season, setSeason] = useState(route.params.season ?? entry?.season ?? 1)
   const [episode, setEpisode] = useState(route.params.episode ?? entry?.episode ?? 1)
@@ -48,8 +48,13 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     : 0)
   const [position, setPosition] = useState(initial)
   const [duration, setDuration] = useState((title?.runtime ?? 0) * 60)
-  const [playing, setPlaying] = useState(true)
-  const [speed, setSpeed] = useState(1)
+  const [resumePrompt, setResumePrompt] = useState(initial > 5)
+  const [playing, setPlaying] = useState(initial <= 5)
+  const [speed, setSpeedState] = useState(preferences.playbackRate || 1)
+  const setSpeed = (value: number) => {
+    setSpeedState(value)
+    setPreference('playbackRate', value)
+  }
   const [locked, setLocked] = useState(false)
   const [drawer, setDrawer] = useState<Drawer>(null)
   const [fitMode, setFitMode] = useState<typeof fitModes[number]>('cover')
@@ -306,6 +311,35 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
         </View>
       ) : null}
 
+      {resumePrompt && !sourceError ? (
+        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <View layout={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Pressable
+              onPress={() => {
+                setResumePrompt(false)
+                setPlaying(true)
+              }}
+              layout={{ paddingHorizontal: 20, paddingVertical: 16 }}
+              style={{ background: '#FFFFFF', cornerRadius: 14 }}
+            >
+              <Text weight="bold" fontSize={15} color="#000000">{`Continue watching (${timeLabel(initial)})`}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setPosition(0)
+                void video.seekTo(0)
+                setResumePrompt(false)
+                setPlaying(true)
+              }}
+              layout={{ paddingHorizontal: 20, paddingVertical: 16, borderWidth: 1 }}
+              style={{ background: 'rgba(255,255,255,0.2)', borderColor: 'rgba(255,255,255,0.4)', cornerRadius: 14 }}
+            >
+              <Text weight="medium" fontSize={15} color="#FFFFFF">Start from beginning</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       {!locked ? (
         <View layout={{ ...fill, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10, paddingLeft: insets.left, paddingRight: insets.right }}>
           <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 }}>
@@ -371,7 +405,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
             <ToolButton icon={speedIcon} label={`Speed (${speed}×)`} onPress={() => setDrawer('settings')} />
             <ToolButton icon={lockIcon} label="Lock" onPress={() => setLocked(true)} />
             {title.kind === 'series' ? <ToolButton icon={listVideo} label="Episodes" onPress={() => { setDrawerSeason(season); setDrawer('episodes') }} /> : null}
-            <ToolButton icon={subtitlesIcon} label="Audio & subtitles" onPress={() => setDrawer('settings')} />
+            <ToolButton icon={subtitlesIcon} label="Audio & Subtitles" onPress={() => setDrawer('settings')} />
             {nextEpisode ? <ToolButton icon={skipForwardIcon} label="Next Ep." onPress={advance} /> : null}
           </View>
         </View>

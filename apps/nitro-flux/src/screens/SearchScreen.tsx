@@ -3,6 +3,7 @@ import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import closeIcon from '../assets/icons/close.svg'
 import searchIcon from '../assets/icons/search.svg'
+import { SecondaryButton } from '../components/Buttons'
 import { CatalogRow, type RailItem } from '../components/CatalogRow'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
@@ -19,7 +20,7 @@ import {
   type Title,
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
-import { fetchOnlineHome, searchOnline } from '../online'
+import { cachedOnlineHome, fetchOnlineHome, searchOnline } from '../online'
 import { searchServer } from '../server/catalog'
 import { useApp } from '../state'
 import { useTabSwitcher } from '../tab-context'
@@ -95,7 +96,9 @@ export function SearchScreen() {
   const [query, setQuery] = useState('')
   const [onlineResults, setOnlineResults] = useState<Title[]>([])
   const [onlineLoading, setOnlineLoading] = useState(false)
-  const [onlineTrending, setOnlineTrending] = useState<Title[]>([])
+  const [onlineTrending, setOnlineTrending] = useState<Title[]>(() =>
+    onlineEnabled ? cachedOnlineHome()?.rows.find((row) => row.key === 'trending-day')?.items ?? [] : [],
+  )
   const [trendingLoading, setTrendingLoading] = useState(false)
   const [serverEpisodes, setServerEpisodes] = useState<Array<{ title: Title; episode: Episode }>>([])
   const inputRef = useRef<TextInputRef>(null)
@@ -107,7 +110,9 @@ export function SearchScreen() {
       return
     }
     let live = true
-    setTrendingLoading(true)
+    const saved = cachedOnlineHome()?.rows.find((row) => row.key === 'trending-day')
+    if (saved) setOnlineTrending(saved.items)
+    setTrendingLoading(!saved)
     void fetchOnlineHome()
       .then((home) => {
         if (live) setOnlineTrending(home.rows.find((row) => row.key === 'trending-day')?.items ?? [])
@@ -297,7 +302,9 @@ export function SearchScreen() {
                 <EmptyState
                   icon={searchIcon}
                   title="No results"
-                  message={`Nothing matched “${query.trim()}”. Try a different title or episode.`}
+                  message={preferences.familyLevel !== 'off'
+                    ? `Nothing matched “${query.trim()}”. Some titles may be hidden by Kids & family mode.`
+                    : `Nothing matched “${query.trim()}”. Try a different title or episode.`}
                 />
               </View>
             )
@@ -337,6 +344,11 @@ export function SearchScreen() {
                     />
                   ))}
                 </View>
+                {visible.length > 20 ? (
+                  <View layout={{ paddingHorizontal: 20 }}>
+                    <SecondaryButton label="Browse all in Libraries" onPress={() => showTab('libraries')} />
+                  </View>
+                ) : null}
               </View>
                 </>
               ) : null}
@@ -346,7 +358,7 @@ export function SearchScreen() {
                   <SectionTitle>Trending today</SectionTitle>
                   {trendingLoading && !onlineTrending.length ? (
                     <LibraryGridSkeleton count={4} />
-                  ) : (
+                  ) : trending.length ? (
                     <View
                       layout={{
                         paddingHorizontal: 20,
@@ -360,6 +372,10 @@ export function SearchScreen() {
                         <GridCard key={entry.title.id} title={entry.title} online={entry.title.source === 'online'} onPress={() => open(entry.title)} />
                       ))}
                     </View>
+                  ) : (
+                    <Text weight="regular" fontSize={14} color={colors.muted} layout={{ paddingHorizontal: 20 }}>
+                      Nothing is trending right now. Try again in a moment.
+                    </Text>
                   )}
                 </View>
               ) : null}

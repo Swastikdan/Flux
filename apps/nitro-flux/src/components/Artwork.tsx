@@ -22,7 +22,7 @@ export function Artwork({
       layout={{ overflow: 'hidden', flex: 1 }}
       style={{ background: colors.surface, cornerRadius: radius }}
     >
-      {path ? <ArtworkImage url={posterUrl(path, size)} preview={posterUrl(path, 'w92')} /> : null}
+      {path ? <ArtworkImage url={posterUrl(path, size)} /> : null}
       {children}
     </View>
   )

@@ -52,7 +52,6 @@ export function Poster({
       {art ? (
         <ArtworkImage
           url={posterUrl(art)}
-          preview={posterUrl(art, 'w92')}
           recyclingKey={recyclingKey ?? title.id}
           fallback={
             <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
