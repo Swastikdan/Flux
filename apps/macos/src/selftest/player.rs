@@ -44,29 +44,20 @@ pub fn run(report_path: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
         let advancing = wait_until(&this, cx, 3_000, |s| !s.paused && s.position > resumed_at + 0.8).await;
         report.check("play button resumes", back && advancing, format!("paused {}, position {:.2}s", state(&this, cx).paused, state(&this, cx).position));
 
-        // Use the player menu's editor and verify the skip action and saved marker.
+        // Check playback with a marker saved in the catalog, as the dashboard does.
         let (middle, _) = play_button_point(cx);
-        click(&this, cx, 2. * middle - 48., 63.).await;
-        screenshot(&this, cx, &dir, "more-menu", &mut report).await;
-        click(&this, cx, 2. * middle - 190., 305.).await;
-        let editing = this.update(cx, |v, _| v.marker_editor.is_some()).unwrap_or(false);
-        report.check("player menu opens Edit markers", editing, format!("open {editing}"));
-        if editing {
-            this.update(cx, |v, cx| {
-                if let Some(editor) = &mut v.marker_editor {
-                    editor.start = "0".into();
-                    editor.end = "24".into();
-                    cx.notify();
-                }
-            }).ok();
-            screenshot(&this, cx, &dir, "marker-editor", &mut report).await;
-            this.update(cx, |v, cx| v.save_marker(false, cx)).ok();
-            let marker = this.update(cx, |v, _| {
-                let Some(path) = &v.media else { return false };
-                v.skip_action().is_some_and(|(label, end)| label == "Skip intro" && end == 24.)
-                    && v.catalog.manual_segments(path).intro.is_some_and(|marker| marker.end == 24.)
-            }).unwrap_or(false);
-            report.check("manual intro marker persists and offers Skip intro", marker, format!("active {marker}"));
+        let marker = this.update(cx, |view, cx| {
+            let Some(path) = view.media.clone() else { return false };
+            let intro = crate::catalog::SegmentWindow {
+                start: 0., end: 24., confidence: None, submission_count: None,
+            };
+            view.catalog.save_manual_segment(&path, crate::catalog::SegmentKind::Intro, Some(intro)).unwrap();
+            view.manual_segments = view.catalog.manual_segments(&path);
+            cx.notify();
+            view.skip_action().is_some_and(|(label, end)| label == "Skip intro" && end == 24.)
+        }).unwrap_or(false);
+        report.check("saved intro marker offers Skip intro", marker, format!("active {marker}"));
+        if marker {
             screenshot(&this, cx, &dir, "skip-intro", &mut report).await;
             click(&this, cx, 2. * middle - 92., py_ + 1.).await;
             let skipped = wait_until(&this, cx, 1_500, |s| s.position >= 23.9).await;
@@ -77,7 +68,6 @@ pub fn run(report_path: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
                 let _ = v.catalog.save_manual_segment(path, crate::catalog::SegmentKind::Intro, None);
                 v.manual_segments = Default::default();
             }
-            v.menu = None;
             cx.notify();
         }).ok();
 

@@ -33,7 +33,7 @@ use std::time::Duration;
 
 use crate::catalog::Catalog;
 pub use enrich::{enrich_missing, enrich_title, refresh_metadata};
-pub use markers::{clamp_window, refresh_marker_file, refresh_markers};
+pub use markers::{clamp_window, fetch_skipdb, refresh_marker_file, refresh_markers};
 pub use subtitles::{download_subtitle, search_subtitles, SubtitleResult};
 pub use tmdb::Tmdb;
 

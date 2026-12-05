@@ -89,6 +89,7 @@ impl PlayerView {
         let mut episodes = div().flex().flex_wrap().gap_x(px(24.)).gap_y(px(36.));
         for episode in season_eps {
             let play = episode.path.clone();
+            let menu_path = episode.path.clone();
             let watched = episode.watched();
             let progress = episode.progress.filter(|p| p.position > 0.0 && !watched && p.duration > 0.0);
             let em = self.episode_metas.get(&episode.path).cloned().unwrap_or_default();
@@ -152,7 +153,19 @@ impl PlayerView {
                             .text_size(px(13.))
                             .text_color(theme::muted())
                             .when_some(minutes, |el, m| el.child(format!("{m}min")))
-                            .when(watched, |el| el.child(div().flex().items_center().gap(px(5.)).child(icon(Icon::CircleCheck, 14., theme::foreground())).child("Watched"))),
+                            .when(watched, |el| el.child(div().flex().items_center().gap(px(5.)).child(icon(Icon::CircleCheck, 14., theme::foreground())).child("Watched")))
+                            .child(div().flex_1())
+                            .child(crate::ui::button::Button::icon_only(format!("episode-more-{}", episode.id), Icon::Ellipsis)
+                                .small()
+                                .build()
+                                .tooltip("Episode options")
+                                .on_click(cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
+                                    cx.stop_propagation();
+                                    window.focus(&this.focus_handle(), cx);
+                                    this.open_select = None;
+                                    this.episode_menu = Some((menu_path.clone(), event.position()));
+                                    cx.notify();
+                                }))),
                     ),
             );
         }

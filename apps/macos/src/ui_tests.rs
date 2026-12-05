@@ -110,6 +110,69 @@ fn refresh_markers_reports_progress_and_result_in_settings(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+fn episode_menu_saves_and_resets_a_recap_marker_on_the_dashboard(cx: &mut TestAppContext) {
+    use crate::catalog::{LibraryKind, SegmentKind};
+
+    let _guard = crate::catalog::test_support::lock();
+    let dir = tempfile::tempdir().unwrap();
+    let (handle, view) = open_settings(cx, dir.path(), SettingsSection::Overview);
+    let path = dir.path().join("Test.Show.S01E02.mkv");
+    let library = cx.update(|cx| view.read(cx).catalog.add_library(LibraryKind::Shows, dir.path()).unwrap());
+    let db = rusqlite::Connection::open(dir.path().join("library.sqlite")).unwrap();
+    db.execute("UPDATE libraries SET auto_refresh = 0", []).unwrap();
+    db.execute(
+        "INSERT INTO items(id, library_id, root_id, path, size, mtime, title, season, episode, added_at)
+         SELECT 42, ?1, id, ?2, 0, 0, 'Test Show', 1, 2, 0 FROM roots WHERE library_id = ?1",
+        rusqlite::params![library, path.to_string_lossy()],
+    ).unwrap();
+    cx.update(|cx| view.update(cx, |view, cx| {
+        view.screen = Screen::Show("test show".into());
+        view.reload_catalog(cx);
+        cx.notify();
+    }));
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        view.read(cx).shell_scroll.set_offset(gpui_kit::point(px(0.), px(-220.)));
+        window.render_frame(cx);
+        window.click("episode-more-42", cx);
+        assert!(view.read(cx).episode_menu.is_some());
+        window.click("episode-edit-markers", cx);
+        assert!(view.read(cx).marker_editor.is_some(), "the menu action opens the editor");
+    }).unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.has_active_dialog(cx));
+        window.click("Recap", cx);
+        view.update(cx, |view, cx| {
+            let editor = view.marker_editor.as_mut().unwrap();
+            editor.start = "0".into();
+            editor.end = "1:31".into();
+            cx.notify();
+        });
+        window.click("marker-save", cx);
+        let saved = view.read(cx).catalog.manual_segments(&path).kind(SegmentKind::Recap).unwrap();
+        assert_eq!((saved.start, saved.end), (0., 91.));
+    }).unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.click("episode-more-42", cx);
+        window.click("episode-edit-markers", cx);
+    }).unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.click("Recap", cx);
+        window.click("marker-reset", cx);
+        assert!(view.read(cx).catalog.manual_segments(&path).recap.is_none());
+    }).unwrap();
+}
+
+#[gpui_kit::test]
 fn escape_cancels_reset_and_restores_focus(cx: &mut TestAppContext) {
     let _guard = crate::catalog::test_support::lock();
     let dir = tempfile::tempdir().unwrap();

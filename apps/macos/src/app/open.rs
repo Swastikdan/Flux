@@ -281,6 +281,9 @@ impl PlayerView {
                     self.manual_segments = Default::default();
                 } else {
                     self.load_segments(&path);
+                    if self.state.loaded && self.state.duration.is_finite() && self.state.duration > 0. {
+                        self.refresh_playback_segments(&path, self.state.duration);
+                    }
                 }
                 if start > 0.0 {
                     self.flash(Icon::Play, format!("Resuming from {}", format_time(start)));

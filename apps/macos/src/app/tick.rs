@@ -26,6 +26,14 @@ impl PlayerView {
         if self.media.is_some() {
             let previous_skip = self.skip_action();
             let state = self.player.snapshot();
+            let duration_ready = |state: &mpv::PlaybackState| state.loaded && state.duration.is_finite() && state.duration > 0.;
+            if !self.standalone_file && self.remote_playback.is_none()
+                && !duration_ready(&self.state) && duration_ready(&state)
+            {
+                if let Some(path) = self.media.clone() {
+                    self.refresh_playback_segments(&path, state.duration);
+                }
+            }
             let just_ended = state.ended && !self.state.ended;
             overlay_changed = self.state.buffering != state.buffering
                 || self.state.ended != state.ended
