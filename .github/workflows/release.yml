@@ -43,7 +43,7 @@ jobs:
       github.event.pull_request.head.ref == 'main' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'closed' || github.event.pull_request.merged == true)
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 10
     outputs:
       macos: ${{ steps.targets.outputs.build_macos }}
@@ -111,7 +111,7 @@ jobs:
     name: Tests and type checks
     needs: plan
     if: github.event.action != 'closed' && needs.plan.outputs.any == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -147,7 +147,7 @@ jobs:
     name: macOS tests
     needs: plan
     if: github.event.action != 'closed' && needs.plan.outputs.macos == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 170
     permissions:
       actions: write
@@ -181,7 +181,7 @@ jobs:
     name: Release verification
     needs: [plan, checks, mac-checks]
     if: always() && github.event.action != 'closed'
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     steps:
       - name: Require successful PR checks
         env:
@@ -199,7 +199,7 @@ jobs:
     name: Reserve version
     needs: plan
     if: needs.plan.outputs.publish == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 10
     outputs:
       version: ${{ steps.reserve.outputs.version }}
@@ -225,7 +225,7 @@ jobs:
     name: Android APK
     needs: [plan, version]
     if: needs.plan.outputs.mobile == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -284,7 +284,7 @@ jobs:
     name: TV APK
     needs: [plan, version]
     if: needs.plan.outputs.tv == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 30
     defaults:
       run:
@@ -328,7 +328,7 @@ jobs:
     name: Nitro Beta APK
     needs: [plan, version]
     if: needs.plan.outputs.nitro == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -375,7 +375,7 @@ jobs:
     name: Backend (linux-x64)
     needs: [plan, version]
     if: needs.plan.outputs.server == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -393,7 +393,7 @@ jobs:
     name: Mac (Rust app, backend, server app)
     needs: [plan, version]
     if: needs.plan.outputs.macos == 'true' || needs.plan.outputs.server == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 200
     permissions:
       actions: write
@@ -446,7 +446,7 @@ jobs:
       (needs.plan.outputs.server != 'true' || needs.backend-linux.result == 'success') &&
       ((needs.plan.outputs.server != 'true' && needs.plan.outputs.macos != 'true') ||
         needs.macos.result == 'success')
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}

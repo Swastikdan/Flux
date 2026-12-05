@@ -14,7 +14,7 @@ concurrency:
 jobs:
   validate:
     name: TV build, lint, and tests
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 25
     defaults:
       run:

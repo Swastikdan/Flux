@@ -21,7 +21,7 @@ env:
 jobs:
   maestro:
     name: Maestro smoke flows
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
