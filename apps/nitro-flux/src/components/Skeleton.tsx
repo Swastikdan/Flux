@@ -1,5 +1,5 @@
-import { AnimationCurve, View, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useColors } from '../theme'
 
 export function SkeletonBlock({
@@ -22,28 +22,59 @@ export function SkeletonBlock({
   )
 }
 
-/** One native opacity pulse for the whole skeleton, not one timer per block. */
-export function SkeletonPulse({ children }: { children: ReactNode }) {
-  const view = useRef<ViewRef>(null)
+/** Pulses a view's opacity while `active`, the same shimmer rhythm as the web skeletons. */
+export function usePulse(view: RefObject<ViewRef | null>, active = true) {
   useEffect(() => {
-    let active = true
+    if (!active) return
+    let live = true
     let timer: ReturnType<typeof setTimeout> | null = null
+    let animator: Animator | null = null
     const step = (target: number, next: number) => {
-      if (!active) return
       const node = view.current
-      if (!node) return
-      node.animate(0.68, AnimationCurve.EaseInOut, () => {
+      if (!live || !node) return
+      animator = node.animate(0.68, AnimationCurve.EaseInOut, () => {
         node.opacity = target
-      }).startAnimation()
+      })
+      animator.startAnimation()
       timer = setTimeout(() => step(next, target), 700)
     }
     step(0.55, 1)
     return () => {
-      active = false
+      live = false
       if (timer) clearTimeout(timer)
+      animator?.stopAnimation(true)
     }
-  }, [])
+  }, [view, active])
+}
+
+/** One native opacity pulse for the whole skeleton, not one timer per block. */
+export function SkeletonPulse({ children }: { children: ReactNode }) {
+  const view = useRef<ViewRef>(null)
+  usePulse(view)
   return <View ref={view}>{children}</View>
+}
+
+/** Shape of the Home shelves while the catalog is still arriving. */
+export function HomeSkeleton({ top }: { top: number }) {
+  return (
+    <SkeletonPulse>
+      <View layout={{ gap: 28, paddingBottom: 28 }}>
+        <SkeletonBlock height={top + 520} radius={0} />
+        {[0, 1, 2].map((row) => (
+          <View key={row} layout={{ gap: 12 }}>
+            <View layout={{ paddingHorizontal: 20 }}>
+              <SkeletonBlock width={156} height={20} radius={5} />
+            </View>
+            <View layout={{ flexDirection: 'row', paddingLeft: 20, gap: 12 }}>
+              {[0, 1, 2, 3].map((index) => (
+                <SkeletonBlock key={index} width={150} aspectRatio={2 / 3} />
+              ))}
+            </View>
+          </View>
+        ))}
+      </View>
+    </SkeletonPulse>
+  )
 }
 
 export function SearchRowsSkeleton({ rows = 3 }: { rows?: number }) {

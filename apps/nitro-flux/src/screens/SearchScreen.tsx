@@ -10,13 +10,11 @@ import { GridCard } from '../components/MediaCard'
 import { Poster } from '../components/Poster'
 import { Pressable } from '../components/Pressable'
 import { TabHeader } from '../components/Screen'
-import { SearchRowsSkeleton } from '../components/Skeleton'
+import { LibraryGridSkeleton, SearchRowsSkeleton } from '../components/Skeleton'
 import { Text } from '../components/Text'
 import {
-  catalog,
   episodeName,
-  searchEpisodes,
-  searchTitles,
+  getTitle,
   type Episode,
   type Title,
 } from '../data/catalog'
@@ -89,28 +87,33 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const { showTab } = useTabSwitcher()
-  const { preferences, rememberSearch, isHidden, progressFor, progress, localTitles, serverTitles, serverSession } = useApp()
+  const { preferences, rememberSearch, isHidden, progressFor, progress, libraryTitles, serverSession, onlineCatalogRevision, isFamilyAllowed } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
+  const serverEnabled = localEnabled && preferences.source !== 'device'
   const [query, setQuery] = useState('')
   const [onlineResults, setOnlineResults] = useState<Title[]>([])
   const [onlineLoading, setOnlineLoading] = useState(false)
   const [onlineTrending, setOnlineTrending] = useState<Title[]>([])
+  const [trendingLoading, setTrendingLoading] = useState(false)
   const [serverEpisodes, setServerEpisodes] = useState<Array<{ title: Title; episode: Episode }>>([])
   const inputRef = useRef<TextInputRef>(null)
 
   useEffect(() => {
     if (!onlineEnabled) {
       setOnlineTrending([])
+      setTrendingLoading(false)
       return
     }
     let live = true
+    setTrendingLoading(true)
     void fetchOnlineHome()
       .then((home) => {
         if (live) setOnlineTrending(home.rows.find((row) => row.key === 'trending-day')?.items ?? [])
       })
       .catch(() => {})
+      .finally(() => { if (live) setTrendingLoading(false) })
     return () => { live = false }
   }, [onlineEnabled])
 
@@ -142,7 +145,7 @@ export function SearchScreen() {
 
   useEffect(() => {
     const trimmed = query.trim()
-    if (!serverSession || !trimmed) {
+    if (!serverEnabled || !serverSession || !trimmed) {
       setServerEpisodes([])
       return
     }
@@ -158,44 +161,28 @@ export function SearchScreen() {
       live = false
       clearTimeout(timer)
     }
-  }, [query, serverSession])
+  }, [query, serverSession, serverEnabled])
 
-  const localResults = useMemo(
-    () => (localEnabled
-      ? [
-          ...searchTitles(query),
-          ...localTitles.filter((title) => title.name.toLowerCase().includes(query.trim().toLowerCase())),
-          ...serverTitles.filter((title) => title.name.toLowerCase().includes(query.trim().toLowerCase())),
-        ].filter((title) => !isHidden(title.id))
-      : []),
-    [query, isHidden, localEnabled, localTitles, serverTitles],
-  )
+  const localResults = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return needle ? libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title) &&
+      [title.name, title.director, ...title.genres, ...title.cast].some((value) => value.toLowerCase().includes(needle))) : []
+  }, [query, libraryTitles, isHidden, isFamilyAllowed])
   const results = useMemo(() => {
     const seen = new Set(localResults.map((title) => `${title.kind}:${title.tmdbId}`))
     return [
       ...localResults,
-      ...onlineResults.filter((title) => {
+      ...(onlineEnabled ? onlineResults : []).filter((title) => {
         const key = `${title.kind}:${title.tmdbId}`
-        if (seen.has(key) || isHidden(title.id)) return false
+        if (seen.has(key) || isHidden(title.id) || !isFamilyAllowed(title)) return false
         seen.add(key)
         return true
       }),
     ]
-  }, [localResults, onlineResults, isHidden])
-  const episodeResults = useMemo(() => {
-    const local = localEnabled ? searchEpisodes(query).filter((entry) => !isHidden(entry.title.id)) : []
-    const seen = new Set(local.map((entry) => entry.episode.id))
-    return [
-      ...local,
-      ...serverEpisodes
-        .filter((entry) => !isHidden(entry.title.id) && !seen.has(entry.episode.id))
-        .map((entry) => ({ title: entry.title, episode: entry.episode })),
-    ]
-  }, [query, isHidden, localEnabled, serverEpisodes])
-  const visible = useMemo(
-    () => [...catalog, ...localTitles, ...serverTitles].filter((title) => !isHidden(title.id)),
-    [isHidden, localTitles, serverTitles],
-  )
+  }, [localResults, onlineResults, isHidden, isFamilyAllowed, onlineEnabled])
+  const episodeResults = serverEnabled ? serverEpisodes
+    .filter(({ title }) => !isHidden(title.id) && isFamilyAllowed(title)) : []
+  const visible = libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
   const trending = useMemo(
     () => (onlineTrending.length
       ? onlineTrending
@@ -205,16 +192,17 @@ export function SearchScreen() {
   )
   const continueItems = useMemo<RailItem[]>(() => {
     const items: RailItem[] = []
-    for (const title of catalog) {
-      const entry = progress[title.id]
+    for (const [id, entry] of Object.entries(progress)) {
+      const title = getTitle(id)
+      if (!title || isHidden(id) || !isFamilyAllowed(title) || (title.source === 'online' ? !onlineEnabled : !libraryTitles.some((item) => item.id === id))) continue
       if (!entry || entry.position <= 0 || entry.position / entry.duration >= 0.95) continue
       const label = title.kind === 'series' && entry.season && entry.episode
         ? `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`
-        : `Movie · ${title.year}`
+        : title.year ? `Movie · ${title.year}` : 'Movie'
       items.push({ title, label, progress: entry.position / entry.duration, action: 'play' })
     }
     return items
-  }, [progress])
+  }, [progress, libraryTitles, onlineCatalogRevision, onlineEnabled, isHidden, isFamilyAllowed])
 
   const open = (title: Title) => {
     void Keyboard.dismiss().catch(() => {})
@@ -356,19 +344,23 @@ export function SearchScreen() {
               {onlineEnabled ? (
                 <View layout={{ gap: 12 }}>
                   <SectionTitle>Trending today</SectionTitle>
-                  <View
-                    layout={{
-                      paddingHorizontal: 20,
-                      flexDirection: 'row',
-                      flexWrap: 'wrap',
-                      justifyContent: 'space-between',
-                      rowGap: 12,
-                    }}
-                  >
-                    {trending.map((entry) => (
-                      <GridCard key={entry.title.id} title={entry.title} online={entry.title.source === 'online'} onPress={() => open(entry.title)} />
-                    ))}
-                  </View>
+                  {trendingLoading && !onlineTrending.length ? (
+                    <LibraryGridSkeleton count={4} />
+                  ) : (
+                    <View
+                      layout={{
+                        paddingHorizontal: 20,
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        justifyContent: 'space-between',
+                        rowGap: 12,
+                      }}
+                    >
+                      {trending.map((entry) => (
+                        <GridCard key={entry.title.id} title={entry.title} online={entry.title.source === 'online'} onPress={() => open(entry.title)} />
+                      ))}
+                    </View>
+                  )}
                 </View>
               ) : null}
             </>

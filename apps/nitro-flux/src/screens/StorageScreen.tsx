@@ -1,18 +1,16 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo, useState } from 'react'
-import checkIcon from '../assets/icons/check.svg'
+import { useState } from 'react'
 import filmIcon from '../assets/icons/film.svg'
 import folderIcon from '../assets/icons/folder.svg'
 import hardDriveIcon from '../assets/icons/hard-drive.svg'
-import trashIcon from '../assets/icons/trash.svg'
-import { PrimaryButton } from '../components/Buttons'
 import { Icon } from '../components/Icon'
 import { Pressable } from '../components/Pressable'
 import { PageHeader } from '../components/Screen'
 import { Text } from '../components/Text'
 import { Toggle } from '../components/Toggle'
-import { demoFiles, getTitle, libraryFolders } from '../data/catalog'
+import { scannedTitleId } from '../local-library'
+import { useApp } from '../state'
 import type { RootStackParamList } from '../navigation'
 import { useColors } from '../theme'
 
@@ -27,30 +25,18 @@ export function StorageScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const [deleted, setDeleted] = useState<string[]>([])
-  const [selected, setSelected] = useState<string[]>([])
   const [watchedOnly, setWatchedOnly] = useState(false)
-
-  const files = useMemo(() => demoFiles.filter((file) => !deleted.includes(file.id)), [deleted])
-  const total = libraryFolders.reduce((sum, folder) => sum + folder.bytes, 0)
-  const selectedBytes = files.filter((file) => selected.includes(file.id)).reduce((sum, file) => sum + file.bytes, 0)
-  const shown = useMemo(
-    () => files.filter((file) => {
-      const title = getTitle(file.titleId)
-      if (!title) return false
-      return !watchedOnly || Boolean(title)
+  const { libraryRoots, progressFor } = useApp()
+  const seen = new Set<string>()
+  const folders = libraryRoots.map((root) => ({
+    ...root,
+    files: root.files.filter((file) => {
+      if (seen.has(file.uri)) return false
+      seen.add(file.uri)
+      return true
     }),
-    [files, watchedOnly],
-  )
-
-  const toggle = (id: string) => {
-    setSelected((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id])
-  }
-
-  const remove = () => {
-    setDeleted((current) => [...current, ...selected])
-    setSelected([])
-  }
+  }))
+  const total = folders.reduce((sum, folder) => sum + folder.files.reduce((bytes, file) => bytes + (file.size || 0), 0), 0)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -70,64 +56,34 @@ export function StorageScreen() {
             <Toggle value={watchedOnly} onValueChange={setWatchedOnly} />
           </View>
 
-          {libraryFolders.filter((folder) => folder.id === 'movies' || folder.id === 'tv').map((folder) => {
-            const folderFiles = shown.filter((file) => {
-              const title = getTitle(file.titleId)
-              if (!title) return false
-              return folder.id === 'movies' ? title.kind === 'movie' : title.kind === 'series'
+          {folders.map((folder) => {
+            const files = folder.files.filter((file) => {
+              const progress = progressFor(scannedTitleId(file.uri))
+              return !watchedOnly || Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
             })
-            if (!folderFiles.length) return null
+            if (!files.length) return null
             return (
-              <View key={folder.id} layout={{ gap: 8 }}>
+              <View key={folder.uri} layout={{ gap: 8 }}>
                 <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Icon source={folderIcon} size={18} color={colors.muted} />
                   <Text weight="bold" fontSize={14} color={colors.ink} layout={{ flex: 1 }}>{folder.name}</Text>
-                  <Text weight="medium" fontSize={12} color={colors.muted}>{formatSize(folder.bytes)}</Text>
+                  <Text weight="medium" fontSize={12} color={colors.muted}>{formatSize(files.reduce((sum, file) => sum + (file.size || 0), 0))}</Text>
                 </View>
-                {folderFiles.map((file) => {
-                  const title = getTitle(file.titleId)
-                  if (!title) return null
-                  const active = selected.includes(file.id)
-                  return (
-                    <Pressable
-                      key={file.id}
-                      onPress={() => toggle(file.id)}
-                      layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1 }}
-                      style={{ background: colors.surface, borderColor: active ? colors.brand : colors.line, cornerRadius: 12 }}
-                    >
-                      <Icon source={filmIcon} size={18} color={colors.muted} />
-                      <View layout={{ flex: 1, gap: 2 }}>
-                        <Text weight="medium" fontSize={13} numberOfLines={1} color={colors.ink}>{file.name}</Text>
-                        <Text weight="regular" fontSize={11} color={colors.muted}>{`${formatSize(file.bytes)} · ${title.name}`}</Text>
-                      </View>
-                      <View
-                        layout={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}
-                        style={{ background: active ? colors.brand : colors.hover, cornerRadius: 999 }}
-                      >
-                        {active ? <Icon source={checkIcon} size={14} color={colors.onBrand} /> : null}
-                      </View>
-                    </Pressable>
-                  )
-                })}
+                {files.map((file) => (
+                  <Pressable key={file.uri} onPress={() => navigation.navigate('Title', { id: scannedTitleId(file.uri) })}
+                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}
+                    style={{ background: colors.surface, cornerRadius: 12 }}>
+                    <Icon source={filmIcon} size={18} color={colors.muted} />
+                    <View layout={{ flex: 1, gap: 2 }}>
+                      <Text weight="medium" fontSize={13} numberOfLines={1} color={colors.ink}>{file.name}</Text>
+                      <Text weight="regular" fontSize={11} color={colors.muted}>{formatSize(file.size || 0)}</Text>
+                    </View>
+                  </Pressable>
+                ))}
               </View>
             )
           })}
-
-          {!shown.length ? (
-            <Text weight="regular" fontSize={13} color={colors.muted}>No videos in your library.</Text>
-          ) : null}
-
-          {selected.length ? (
-            <View layout={{ gap: 8, paddingTop: 6 }}>
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Icon source={trashIcon} size={16} color={colors.muted} />
-                <Text weight="medium" fontSize={12} color={colors.muted}>
-                  {`${selected.length} selected · ${formatSize(selectedBytes)}`}
-                </Text>
-              </View>
-              <PrimaryButton label="Delete selected videos" onPress={remove} />
-            </View>
-          ) : null}
+          {!folders.length ? <Text weight="regular" fontSize={13} color={colors.muted}>No media folders connected.</Text> : null}
         </ScrollViewContent>
       </ScrollView>
     </View>

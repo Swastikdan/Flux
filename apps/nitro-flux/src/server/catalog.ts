@@ -146,7 +146,7 @@ function titleFromCard(session: ServerSession, card: ApiCard): Title {
   }
 }
 
-function episodeFromCard(title: Title, card: ApiCard): Episode {
+function episodeFromCard(session: ServerSession, title: Title, card: ApiCard): Episode {
   return {
     id: `server-episode-${card.publicId}`,
     titleId: title.id,
@@ -155,7 +155,7 @@ function episodeFromCard(title: Title, card: ApiCard): Episode {
     name: episodeName(card.name),
     overview: card.overview ?? '',
     runtime: Math.max(0, Math.round(card.runtime ?? title.runtime)),
-    stillPath: card.poster ?? card.backdrop ?? title.posterPath,
+    stillPath: media(session, card.poster ?? card.backdrop) || title.posterPath,
     fileId: card.fileId ?? null,
     itemId: card.id,
   }
@@ -205,7 +205,7 @@ export async function loadServerDetail(
     `/api/items/${encodeURIComponent(title.server?.publicId ?? title.id.replace(/^server-/, ''))}`,
   )
   const base = titleFromCard(session, raw.item)
-  const episodes = (raw.episodes ?? []).map((card) => episodeFromCard(base, card))
+  const episodes = (raw.episodes ?? []).map((card) => episodeFromCard(session, base, card))
   const bySeason = new Map<number, Episode[]>()
   for (const episode of episodes) {
     const list = bySeason.get(episode.season) ?? []
@@ -238,6 +238,7 @@ export async function loadServerDetail(
     logoPath: media(session, raw.logo ?? raw.item.logo) || base.logoPath,
     trailer: trailer?.key,
     cast: raw.cast.map((person) => person.name),
+    castArtwork: raw.cast.map((person) => ({ name: person.name, character: person.character ?? '', profile: media(session, person.photo) || null })),
     seasons: seasons.length ? seasons : undefined,
     onlineEpisodes: bySeason.size
       ? Object.fromEntries(Array.from(bySeason.entries()).map(([number, list]) => [
@@ -285,7 +286,7 @@ export async function searchServer(
       })
     }
     if (!parent) continue
-    episodes.push({ title: parent, episode: episodeFromCard(parent, card) })
+    episodes.push({ title: parent, episode: episodeFromCard(session, parent, card) })
   }
   return { titles, episodes }
 }
@@ -314,8 +315,9 @@ export async function loadServerPlayback(
     const targetSeason = season ?? 1
     const targetEpisode = episode ?? 1
     const entry = title.onlineEpisodes?.[targetSeason]?.find((value) => value.episode === targetEpisode)
-    if (entry?.fileId) fileId = entry.fileId
-    if (entry?.itemId) itemId = entry.itemId
+    if (!entry?.fileId) throw new Error('This episode has no playable file on Flux Server.')
+    fileId = entry.fileId
+    if (entry.itemId) itemId = entry.itemId
   }
   if (!fileId) throw new Error('No playable file is linked to this title yet.')
   const raw = await serverJson<ApiPlayback>(session, `/api/play/${fileId}?native=1`)

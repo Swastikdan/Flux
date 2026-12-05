@@ -1,5 +1,6 @@
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import type { RootStackParamList } from './navigation'
+import { withPageEnter } from './components/PageTransition'
 import { BrowseScreen } from './screens/BrowseScreen'
 import { CalendarScreen } from './screens/CalendarScreen'
 import { CollectionScreen, CollectionsScreen } from './screens/CollectionsScreen'
@@ -20,6 +21,20 @@ import { AppProvider, useApp } from './state'
 
 const Stack = createStackNavigator<RootStackParamList>()
 
+const PushedTitleScreen = withPageEnter(TitleScreen)
+const PushedWatchlistScreen = withPageEnter(WatchlistScreen)
+const PushedCollectionsScreen = withPageEnter(CollectionsScreen)
+const PushedCollectionScreen = withPageEnter(CollectionScreen)
+const PushedCustomCollectionScreen = withPageEnter(CustomCollectionScreen)
+const PushedCalendarScreen = withPageEnter(CalendarScreen)
+const PushedStorageScreen = withPageEnter(StorageScreen)
+const PushedRemoteScreen = withPageEnter(RemoteScreen)
+const PushedLibraryRecoveryScreen = withPageEnter(LibraryRecoveryScreen)
+const PushedServerConnectScreen = withPageEnter(ServerConnectScreen)
+const PushedBrowseScreen = withPageEnter(BrowseScreen)
+const PushedOnlineListScreen = withPageEnter(OnlineListScreen)
+const PushedSettingsPageScreen = withPageEnter(SettingsPageScreen)
+
 function Root() {
   const { preferences } = useApp()
   return (
@@ -30,21 +45,21 @@ function Root() {
       >
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />
         <Stack.Screen name="Tabs" component={TabsScreen} />
-        <Stack.Screen name="Title" component={TitleScreen} />
+        <Stack.Screen name="Title" component={PushedTitleScreen} />
         <Stack.Screen name="Player" component={PlayerScreen} />
         <Stack.Screen name="RemotePlayer" component={RemotePlayerScreen} />
-        <Stack.Screen name="Watchlist" component={WatchlistScreen} />
-        <Stack.Screen name="Collections" component={CollectionsScreen} />
-        <Stack.Screen name="Collection" component={CollectionScreen} />
-        <Stack.Screen name="CustomCollection" component={CustomCollectionScreen} />
-        <Stack.Screen name="Calendar" component={CalendarScreen} />
-        <Stack.Screen name="Storage" component={StorageScreen} />
-        <Stack.Screen name="Remote" component={RemoteScreen} />
-        <Stack.Screen name="LibraryRecovery" component={LibraryRecoveryScreen} />
-        <Stack.Screen name="ServerConnect" component={ServerConnectScreen} />
-        <Stack.Screen name="Browse" component={BrowseScreen} />
-        <Stack.Screen name="OnlineList" component={OnlineListScreen} />
-        <Stack.Screen name="SettingsPage" component={SettingsPageScreen} />
+        <Stack.Screen name="Watchlist" component={PushedWatchlistScreen} />
+        <Stack.Screen name="Collections" component={PushedCollectionsScreen} />
+        <Stack.Screen name="Collection" component={PushedCollectionScreen} />
+        <Stack.Screen name="CustomCollection" component={PushedCustomCollectionScreen} />
+        <Stack.Screen name="Calendar" component={PushedCalendarScreen} />
+        <Stack.Screen name="Storage" component={PushedStorageScreen} />
+        <Stack.Screen name="Remote" component={PushedRemoteScreen} />
+        <Stack.Screen name="LibraryRecovery" component={PushedLibraryRecoveryScreen} />
+        <Stack.Screen name="ServerConnect" component={PushedServerConnectScreen} />
+        <Stack.Screen name="Browse" component={PushedBrowseScreen} />
+        <Stack.Screen name="OnlineList" component={PushedOnlineListScreen} />
+        <Stack.Screen name="SettingsPage" component={PushedSettingsPageScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   )

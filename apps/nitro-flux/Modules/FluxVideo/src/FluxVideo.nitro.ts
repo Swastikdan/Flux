@@ -21,7 +21,10 @@ export declare class FluxVideo extends View {
   setMuted(muted: boolean): void
   /** Locks the host window to landscape while the player is open, then restores it. */
   setFullscreen(landscape: boolean): void
+  releasePlayback(): void
   /** `cover`, `contain` or `fill`. */
+  getTracks(): string
+  selectTrack(kind: string, index: number): void
   setResizeMode(mode: string): void
   /** Reports the current position and duration roughly four times per second. */
   addOnProgressListener(listener: (position: number, duration: number) => void): ListenerSubscription

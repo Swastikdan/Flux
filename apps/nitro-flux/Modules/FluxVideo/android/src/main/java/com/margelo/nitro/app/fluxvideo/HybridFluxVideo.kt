@@ -7,9 +7,10 @@ import android.os.Looper
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -22,6 +23,7 @@ import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitro.renderer.ViewOperations
 import com.margelo.nitro.renderer.ViewState
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -29,13 +31,13 @@ class HybridFluxVideo
 private constructor(
   private val playerView: PlayerView,
   private val player: ExoPlayer,
+  private val httpFactory: DefaultHttpDataSource.Factory,
   override val nativeState: ViewState,
 ) : HybridFluxVideoSpec(), NativeView, ViewOperations by nativeState {
   private val handler = Handler(Looper.getMainLooper())
   private val progressListeners = mutableSetOf<Callback<(Double, Double) -> Unit>>()
   private val endedListeners = mutableSetOf<Callback<() -> Unit>>()
   private var lastRate = 1.0
-  private var requestHeaders: Map<String, String> = emptyMap()
 
   private val tick = object : Runnable {
     override fun run() {
@@ -66,13 +68,13 @@ private constructor(
 
   override fun load(source: String, headersJson: String, startAt: Double, rate: Double, muted: Boolean, paused: Boolean) {
     val uri = if (source.startsWith("/")) Uri.fromFile(File(source)) else Uri.parse(source)
-    requestHeaders = runCatching {
+    val headers = runCatching {
       val json = JSONObject(headersJson.ifBlank { "{}" })
       buildMap {
         for (key in json.keys()) put(key, json.getString(key))
       }
     }.getOrDefault(emptyMap())
-    headersRef.current = requestHeaders
+    httpFactory.setDefaultRequestProperties(headers)
     player.setMediaItem(MediaItem.fromUri(uri))
     lastRate = rate.coerceIn(0.25, 4.0)
     player.setPlaybackSpeed(lastRate.toFloat())
@@ -154,37 +156,58 @@ private constructor(
     return ListenerSubscription(remove)
   }
 
-  override fun dispose() {
+  override fun releasePlayback() {
     handler.removeCallbacks(tick)
     progressListeners.clear()
     endedListeners.clear()
     player.removeListener(playerListener)
+    playerView.player = null
     player.release()
   }
 
-  companion object : HybridFluxVideoSpec.Companion {
-    private val headersRef = object {
-      @Volatile var current: Map<String, String> = emptyMap()
-      fun get() = current
+  private fun trackType(kind: String) = if (kind == "audio") C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
+
+  private fun tracks(kind: String) = player.currentTracks.groups
+    .filter { it.type == trackType(kind) }
+    .flatMap { group -> (0 until group.length).filter { group.isTrackSupported(it) }.map { group to it } }
+
+  override fun getTracks(): String {
+    val result = JSONObject()
+    for (kind in listOf("audio", "text")) {
+      val entries = JSONArray()
+      tracks(kind).forEachIndexed { index, (group, track) ->
+        val format = group.getTrackFormat(track)
+        entries.put(JSONObject()
+          .put("label", format.label ?: format.language?.let { java.util.Locale.forLanguageTag(it).displayLanguage } ?: "Track ${index + 1}")
+          .put("selected", group.isTrackSelected(track)))
+      }
+      result.put(kind, entries)
     }
+    return result.toString()
+  }
+
+  override fun selectTrack(kind: String, index: Double) {
+    val type = trackType(kind)
+    val track = tracks(kind).getOrNull(index.toInt())
+    val builder = player.trackSelectionParameters.buildUpon()
+      .clearOverridesOfType(type)
+      .setTrackTypeDisabled(type, kind == "text" && index < 0)
+    if (track != null) builder.setOverrideForType(TrackSelectionOverride(track.first.mediaTrackGroup, track.second))
+    player.trackSelectionParameters = builder.build()
+  }
+
+  companion object : HybridFluxVideoSpec.Companion {
     override fun constructor(): HybridFluxVideo {
       val context = AndroidHost.context
-      val dataSourceFactory = DataSource.Factory {
-        DefaultDataSource.Factory(
-          context,
-          DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setDefaultRequestProperties(headersRef.get())
-        ).createDataSource()
-      }
+      val httpFactory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
       val player = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, httpFactory)))
         .build()
       val view = PlayerView(context)
       view.useController = false
       view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
       view.player = player
-      return HybridFluxVideo(view, player, ViewState(view))
+      return HybridFluxVideo(view, player, httpFactory, ViewState(view))
     }
   }
 }

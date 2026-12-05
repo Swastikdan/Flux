@@ -1,43 +1,43 @@
 import { Linking } from 'nitro-ui-core'
-import { Image, ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, View, useSafeAreaInsets, type ViewRef } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import arrowUpDownIcon from '../assets/icons/arrow-up-down.svg'
 import checkIcon from '../assets/icons/check.svg'
+import chevronDownIcon from '../assets/icons/chevron-down.svg'
+import eyeIcon from '../assets/icons/eye.svg'
+import eyeOffIcon from '../assets/icons/eye-off.svg'
 import chevronLeft from '../assets/icons/chevron-left.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
 import closeIcon from '../assets/icons/close.svg'
-import downloadIcon from '../assets/icons/download.svg'
-import trashIcon from '../assets/icons/trash.svg'
 import filmIcon from '../assets/icons/film.svg'
+import globeIcon from '../assets/icons/globe.svg'
 import moreIcon from '../assets/icons/more.svg'
 import minusIcon from '../assets/icons/minus.svg'
 import playIcon from '../assets/icons/play.svg'
+import starIcon from '../assets/icons/star.svg'
 import plusIcon from '../assets/icons/plus.svg'
-import { Chip, CircleButton, PrimaryButton } from '../components/Buttons'
+import { CircleButton, PrimaryButton } from '../components/Buttons'
 import { EmptyState } from '../components/EmptyState'
+import { anchorOf, FloatingMenu, FloatingMenuItem, type MenuAnchor } from '../components/FloatingMenu'
+import { ArtworkImage } from '../components/ArtworkImage'
 import { Icon } from '../components/Icon'
 import { GridCard } from '../components/MediaCard'
 import { Pressable } from '../components/Pressable'
 import { Text } from '../components/Text'
 import { TopFade } from '../components/TopFade'
 import {
-  backdropPath,
-  castFor,
-  collectionsForTitle,
   episodeName,
   episodesFor,
   getTitle,
-  logoPath,
   relatedTitles,
-  stillFor,
   totalEpisodes,
-  trailerKey,
   type Title,
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
 import { fetchOnlineRecommendations, loadOnlineSeason, loadOnlineTitle } from '../online'
 import { loadServerDetail } from '../server/catalog'
-import { imageLoader, posterUrl } from '../remote-image'
+import { posterUrl } from '../remote-image'
 import { useApp } from '../state'
 import { alphaColor, gradient, rgba, useColors, minutesLabel } from '../theme'
 
@@ -56,12 +56,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     setProgress,
     isWatchlisted,
     toggleWatchlist,
-    isDownloaded,
-    toggleDownload,
     isHidden,
     toggleHidden,
     customCollections,
     serverSession,
+    libraryTitles,
   } = useApp()
   const entry = title ? progressFor(title.id) : undefined
   const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'more')
@@ -70,10 +69,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [watched, setWatched] = useState<string[]>([])
   const [episodeSort, setEpisodeSort] = useState<'oldest' | 'newest'>('oldest')
-  const [episodeFilter, setEpisodeFilter] = useState<'all' | 'unwatched'>('all')
+  const [seasonMenu, setSeasonMenu] = useState<{ kind: 'season' | 'sort' | 'actions'; anchor: MenuAnchor } | null>(null)
+  const seasonTrigger = useRef<ViewRef>(null)
+  const sortTrigger = useRef<ViewRef>(null)
+  const actionsTrigger = useRef<ViewRef>(null)
   const [selecting, setSelecting] = useState(false)
   const [selectedEpisodes, setSelectedEpisodes] = useState<string[]>([])
-  const [deletedEpisodes, setDeletedEpisodes] = useState<string[]>([])
   const [onlineRelated, setOnlineRelated] = useState<Title[]>([])
 
   useEffect(() => {
@@ -125,8 +126,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [title?.id])
 
   const related = useMemo(
-    () => (title?.source === 'online' && onlineRelated.length ? onlineRelated : title ? relatedTitles(title, 12) : []),
-    [title, onlineRelated],
+    () => (title?.source === 'online' && onlineRelated.length ? onlineRelated : title ? relatedTitles(title, libraryTitles) : []),
+    [title, onlineRelated, libraryTitles],
   )
 
   const isEpisodeWatched = (episodeId: string, seasonNumber: number, episodeNumber: number) => {
@@ -138,18 +139,27 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const episodes = useMemo(() => title && title.kind === 'series' ? episodesFor(title, season) : [], [title, season])
 
-  const visibleEpisodes = useMemo(() => {
-    let list = episodes.filter((episode) => !deletedEpisodes.includes(episode.id))
-    if (episodeFilter === 'unwatched') {
-      list = list.filter((episode) => !isEpisodeWatched(episode.id, episode.season, episode.episode))
-    }
-    return episodeSort === 'newest' ? [...list].reverse() : list
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [episodes, episodeFilter, episodeSort, deletedEpisodes, watched, entry])
-  const collection = title ? collectionsForTitle(title.id)[0] : undefined
+  const visibleEpisodes = useMemo(
+    () => (episodeSort === 'newest' ? [...episodes].reverse() : episodes),
+    [episodes, episodeSort],
+  )
+  const seasonWatched = episodes.length > 0 && episodes.every((episode) => isEpisodeWatched(episode.id, episode.season, episode.episode))
+  const seasonOptions = title?.seasons ?? []
+  const activeSeason = seasonOptions.find((entry) => entry.number === season) ?? seasonOptions[0]
+  const openSeasonMenu = (kind: 'season' | 'sort' | 'actions', node: ViewRef | null) => {
+    const anchor = anchorOf(node)
+    if (anchor) setSeasonMenu({ kind, anchor })
+  }
+  const toggleSeasonWatched = () => {
+    const ids = episodes.map((episode) => episode.id)
+    setWatched((current) => seasonWatched
+      ? current.filter((id) => !ids.includes(id))
+      : [...new Set([...current, ...ids])])
+    setSeasonMenu(null)
+  }
+  const collection = title ? customCollections.find((entry) => entry.titleIds.includes(title.id)) : undefined
   const watchlisted = title ? isWatchlisted(title.id) : false
-  const downloaded = title ? isDownloaded(title.id) : false
-  const cast = title ? castFor(title.id) : []
+  const cast = title?.castArtwork ?? []
 
   if (!title) {
     return (
@@ -162,6 +172,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     )
   }
 
+  const resumeSeason = entry?.season ?? season
+  const resumeEpisode = entry?.episode ?? episodesFor(title, resumeSeason)[0]?.episode ?? 1
+  const finished = entry ? entry.position / entry.duration >= 0.95 : false
+  const started = entry ? entry.position > 0 && !finished : false
+
   const playEpisode = (seasonNumber: number, episodeNumber: number) => {
     if (title.source === 'online') {
       navigation.push('RemotePlayer', { id: title.id, season: seasonNumber, episode: episodeNumber })
@@ -171,26 +186,15 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
 
   const play = () => {
-    if (title.kind === 'series') {
-      const nextSeason = entry?.season ?? season
-      const nextEpisode = entry?.episode ?? 1
-      playEpisode(nextSeason, nextEpisode)
-    } else {
-      playEpisode(1, 1)
-    }
+    if (title.kind === 'series') playEpisode(resumeSeason, resumeEpisode)
+    else playEpisode(1, 1)
   }
 
-  const resumeLabel = entry && entry.position / entry.duration < 0.95
-    ? `${Math.max(1, Math.ceil((entry.duration - entry.position) / 60))} min left`
-    : title.kind === 'series' ? 'Start watching' : 'Play'
+  const playLabel = `${finished ? 'Watch again' : started ? 'Continue watching' : 'Start watching'}${title.kind === 'series' ? ` S${resumeSeason}E${resumeEpisode}` : ''}`
 
   const score = Math.max(0, Math.min(5, title.rating / 2))
-  const ratingLabel = title.rating > 0
-    ? `${Number.isInteger(score) ? score.toFixed(0) : score.toFixed(1)} out of 5`
-    : ''
   const facts = [
     title.year ? String(title.year) : '',
-    ratingLabel,
     title.certification,
     title.kind === 'series'
       ? (title.seasons?.length ? `${title.seasons.length} ${title.seasons.length === 1 ? 'Season' : 'Seasons'}` : '')
@@ -207,9 +211,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     }
     return rgba(colors.canvas, alpha)
   })
-  const art = title.backdropPath ?? backdropPath(title.id) ?? title.posterPath
-  const logo = title.logoPath ?? logoPath(title.id)
-  const trailer = title.trailer ?? trailerKey(title.id)
+  const art = title.backdropPath ?? title.posterPath
+  const logo = title.logoPath
+  const trailer = title.trailer
   const openTrailer = () => {
     setMenuOpen(false)
     const url = trailer
@@ -251,9 +255,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     setWatched((current) => [...new Set([...current, ...selectedEpisodes])])
     const last = visibleEpisodes.filter((episode) => selectedEpisodes.includes(episode.id)).at(-1)
     if (last) {
+      const duration = Math.max(last.runtime, title.runtime, 1) * 60
       setProgress(title.id, {
-        position: title.runtime * 60,
-        duration: title.runtime * 60,
+        position: duration,
+        duration,
         season: last.season,
         episode: last.episode,
       })
@@ -261,20 +266,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     setSelecting(false)
     setSelectedEpisodes([])
   }
-  const deleteSelected = () => {
-    if (!selectedEpisodes.length) return
-    setDeletedEpisodes((current) => [...new Set([...current, ...selectedEpisodes])])
-    setSelecting(false)
-    setSelectedEpisodes([])
-  }
-
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <TopFade />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingBottom: 116 }}>
           <View layout={{ height: 440 + insets.top, overflow: 'hidden' }} style={{ background: colors.surface }}>
-            <Image image={imageLoader(posterUrl(art, 'w780'))} resizeMode="cover" layout={fill} />
+            <ArtworkImage url={posterUrl(art, 'w780')} preview={posterUrl(art, 'w92')} />
             <View layout={fill} style={{ background: gradient(heroFade) }} />
             <View
               layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 90 }}
@@ -283,7 +281,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             <View layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}>
               {logo ? (
                 <View layout={{ width: '78%', maxWidth: 520, height: 92 }}>
-                  <Image image={imageLoader(posterUrl(logo, 'w500'))} resizeMode="contain" layout={fill} />
+                  <ArtworkImage url={posterUrl(logo, 'w500')} resizeMode="contain" />
                 </View>
               ) : (
                 <Text weight="black" fontSize={34} lineHeight={40} textAlign="center" numberOfLines={2} color={colors.ink}>{title.name}</Text>
@@ -293,6 +291,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
           <View layout={{ paddingHorizontal: 20, gap: 18, paddingTop: 16 }}>
             <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              {title.source === 'online' ? <FactChip icon={globeIcon} /> : null}
               {facts.map((fact) => (
                 <FactChip key={fact} label={fact} />
               ))}
@@ -311,6 +310,17 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   ))}
                 </View>
               ) : null}
+            </View>
+
+            <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+              {title.rating > 0 ? <StarRating score={score} /> : null}
+              <Pressable
+                onPress={() => toggleWatchlist(title.id)}
+                layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                style={{ background: watchlisted ? colors.brand : colors.elevated, cornerRadius: 999 }}
+              >
+                <Icon source={watchlisted ? minusIcon : plusIcon} size={17} color={watchlisted ? colors.onBrand : colors.ink} />
+              </Pressable>
             </View>
 
             <View layout={{ gap: 8 }}>
@@ -341,33 +351,39 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
             {tab === 'episodes' && title.kind === 'series' ? (
               <View layout={{ gap: 16 }}>
-                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 2 }}>
-                  {(title.seasons ?? []).map((seasonInfo) => (
-                    <Chip
-                      key={seasonInfo.number}
-                      label={`Season ${seasonInfo.number}`}
-                      selected={season === seasonInfo.number}
-                      onPress={() => {
-                        setSeason(seasonInfo.number)
-                        setSelectedEpisodes([])
-                      }}
-                    />
-                  ))}
-                </View>
-                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  <Chip
-                    label={episodeSort === 'oldest' ? 'Oldest first' : 'Newest first'}
-                    onPress={() => setEpisodeSort((value) => value === 'oldest' ? 'newest' : 'oldest')}
-                  />
-                  <Chip
-                    label={episodeFilter === 'all' ? 'All episodes' : 'Unwatched'}
-                    onPress={() => setEpisodeFilter((value) => value === 'all' ? 'unwatched' : 'all')}
-                  />
-                  <Chip
-                    label={selecting ? 'Cancel' : 'Select'}
-                    selected={selecting}
-                    onPress={() => selecting ? (setSelecting(false), setSelectedEpisodes([])) : startSelection()}
-                  />
+                <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <View ref={seasonTrigger} layout={{ flex: 1, flexShrink: 1 }}>
+                    <Pressable
+                      onPress={() => openSeasonMenu('season', seasonTrigger.current)}
+                      layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}
+                    >
+                      <Text weight="bold" fontSize={17} color={colors.ink} numberOfLines={1}>{`Season ${season}`}</Text>
+                      <Text weight="medium" fontSize={15} color={colors.muted}>{`(${activeSeason?.episodes ?? episodes.length})`}</Text>
+                      <Icon source={chevronDownIcon} size={20} color={colors.ink} />
+                    </Pressable>
+                  </View>
+                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <View ref={sortTrigger}>
+                      <CircleButton
+                        icon={arrowUpDownIcon}
+                        onPress={() => openSeasonMenu('sort', sortTrigger.current)}
+                        size={44}
+                        iconSize={19}
+                        background={colors.elevated}
+                        color={colors.ink}
+                      />
+                    </View>
+                    <View ref={actionsTrigger}>
+                      <CircleButton
+                        icon={moreIcon}
+                        onPress={() => openSeasonMenu('actions', actionsTrigger.current)}
+                        size={44}
+                        iconSize={20}
+                        background={colors.elevated}
+                        color={colors.ink}
+                      />
+                    </View>
+                  </View>
                 </View>
                 <View layout={{ gap: 14 }}>
                   {visibleEpisodes.map((episode) => {
@@ -376,7 +392,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                     const isWatched = isEpisodeWatched(episode.id, episode.season, episode.episode)
                     const isSelected = selectedEpisodes.includes(episode.id)
                     return (
-                      <View key={episode.id} layout={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                      <View key={episode.id} layout={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
                         <Pressable
                           onPress={() => {
                             if (selecting) toggleSelected(episode.id)
@@ -386,46 +402,55 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                             if (!selecting) startSelection(episode.id)
                             else toggleSelected(episode.id)
                           }}
-                          layout={{ flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center' }}
+                          layout={{ flex: 1, flexDirection: 'row', gap: 14, alignItems: 'center', paddingHorizontal: 8, paddingVertical: 12 }}
+                          style={{ background: selecting && isSelected ? alphaColor(colors.ink, 0.08) : 'transparent', cornerRadius: 10 }}
                           pressScale={0.98}
                         >
-                          <View layout={{ width: 136, height: 76, overflow: 'hidden' }} style={{ cornerRadius: 8, background: colors.surface }}>
-                            <Image image={imageLoader(posterUrl(stillFor(title.id, episode.season, episode.episode) ?? episode.stillPath, 'w300'))} resizeMode="cover" layout={fill} />
-                            <View layout={fill} style={{ background: 'rgba(0,0,0,0.18)' }} />
-                            <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-                              <View layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }} style={{ background: 'rgba(0,0,0,0.56)', cornerRadius: 999 }}>
-                                <Icon source={playIcon} size={14} color="#FFFFFF" />
+                          <View layout={{ width: 148, aspectRatio: 16 / 9, overflow: 'hidden' }} style={{ cornerRadius: 8, background: colors.surface }}>
+                            <ArtworkImage url={posterUrl(episode.stillPath, 'w300')} />
+                            {!selecting ? (
+                              <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
+                                <View layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }} style={{ background: '#FFFFFF', cornerRadius: 999 }}>
+                                  <Icon source={playIcon} size={24} color="#000000" />
+                                </View>
                               </View>
-                            </View>
-                            {progressValue > 0 ? (
-                              <View layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 }} style={{ background: 'rgba(0,0,0,0.5)' }}>
-                                <View layout={{ height: 4, width: `${progressValue * 100}%` }} style={{ background: colors.brand }} />
+                            ) : null}
+                            {!selecting ? (
+                              <View layout={{ position: 'absolute', top: 6, right: 6, paddingHorizontal: 6, paddingVertical: 2 }} style={{ background: 'rgba(0,0,0,0.65)', cornerRadius: 5 }}>
+                                <Text weight="medium" fontSize={10} color="#FFFFFF">{`${episode.runtime}:00`}</Text>
+                              </View>
+                            ) : null}
+                            {progressValue > 0 || isWatched ? (
+                              <View layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 }} style={{ background: 'rgba(255,255,255,0.18)' }}>
+                                <View layout={{ height: 3, width: `${isWatched ? 100 : progressValue * 100}%` }} style={{ background: '#FFFFFF' }} />
                               </View>
                             ) : null}
                           </View>
-                          <View layout={{ flex: 1, gap: 4 }}>
-                            <Text weight="bold" fontSize={13} lineHeight={17} numberOfLines={1} color={colors.ink}>{episode.name}</Text>
-                            <Text weight="medium" fontSize={11} color={colors.muted}>{`S${episode.season} · E${episode.episode} · ${minutesLabel(episode.runtime)}`}</Text>
-                            <Text weight="regular" fontSize={12} lineHeight={17} numberOfLines={2} color={colors.muted}>{episode.overview}</Text>
+                          <View layout={{ flex: 1, gap: 6 }}>
+                            <Text weight="bold" fontSize={14} lineHeight={18} numberOfLines={1} color={colors.ink}>{episode.name}</Text>
+                            <Text weight="regular" fontSize={12} lineHeight={18} numberOfLines={2} color={colors.muted}>{episode.overview || 'No description available.'}</Text>
+                            <Text weight="medium" fontSize={11} color={colors.muted}>{`Episode ${episode.episode}`}</Text>
                           </View>
                         </Pressable>
                         <Pressable
                           onPress={() => selecting ? toggleSelected(episode.id) : markEpisode(episode)}
-                          layout={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderWidth: selecting ? 1 : 0 }}
+                          layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderWidth: selecting ? 1 : 0 }}
                           style={{
-                            background: (selecting ? isSelected : isWatched) ? colors.brand : colors.surface,
+                            background: selecting ? (isSelected ? colors.brand : colors.surface) : (isWatched ? alphaColor(colors.ink, 0.10) : colors.elevated),
                             borderColor: colors.ink,
                             cornerRadius: 999,
                           }}
                         >
-                          {(selecting ? isSelected : isWatched) ? <Icon source={checkIcon} size={15} color={colors.onBrand} /> : null}
+                          {selecting
+                            ? (isSelected ? <Icon source={checkIcon} size={14} color={colors.onBrand} /> : null)
+                            : <Icon source={eyeIcon} size={14} color={isWatched ? colors.ink : colors.muted} />}
                         </Pressable>
                       </View>
                     )
                   })}
                   {!visibleEpisodes.length ? (
                     <Text weight="regular" fontSize={13} color={colors.muted} layout={{ paddingVertical: 10 }}>
-                      {episodeFilter === 'unwatched' ? 'Every episode in this season is watched.' : 'No episodes available.'}
+                      'No episodes available.'
                     </Text>
                   ) : null}
                 </View>
@@ -455,7 +480,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                     <View key={person.name} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                       <View layout={{ width: 38, height: 38, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.surface, cornerRadius: 999 }}>
                         {person.profile ? (
-                          <Image image={imageLoader(posterUrl(person.profile, 'w185'))} resizeMode="cover" layout={fill} />
+                          <ArtworkImage url={posterUrl(person.profile, 'w185')} />
                         ) : (
                           <Text weight="bold" fontSize={12} color={colors.muted}>{person.name.split(' ').map((part) => part[0]).join('').slice(0, 2)}</Text>
                         )}
@@ -469,7 +494,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 </View>
                 {collection ? (
                   <Pressable
-                    onPress={() => navigation.push('Collection', { id: collection.id })}
+                    onPress={() => navigation.push('CustomCollection', { id: collection.id })}
                     layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
                     style={{ background: colors.surface, cornerRadius: 16 }}
                   >
@@ -509,6 +534,49 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         />
       </View>
 
+      {seasonMenu?.kind === 'season' ? (
+        <FloatingMenu anchor={seasonMenu.anchor} width={244} onClose={() => setSeasonMenu(null)}>
+          {seasonOptions.map((seasonInfo) => (
+            <FloatingMenuItem
+              key={seasonInfo.number}
+              label={`Season ${seasonInfo.number} (${seasonInfo.episodes})`}
+              selected={seasonInfo.number === season}
+              onPress={() => {
+                setSeason(seasonInfo.number)
+                setSelectedEpisodes([])
+                setSeasonMenu(null)
+              }}
+            />
+          ))}
+        </FloatingMenu>
+      ) : null}
+
+      {seasonMenu?.kind === 'sort' ? (
+        <FloatingMenu anchor={seasonMenu.anchor} align="end" width={184} onClose={() => setSeasonMenu(null)}>
+          {(['oldest', 'newest'] as const).map((order) => (
+            <FloatingMenuItem
+              key={order}
+              label={order === 'oldest' ? 'Oldest first' : 'Newest first'}
+              selected={episodeSort === order}
+              onPress={() => {
+                setEpisodeSort(order)
+                setSeasonMenu(null)
+              }}
+            />
+          ))}
+        </FloatingMenu>
+      ) : null}
+
+      {seasonMenu?.kind === 'actions' ? (
+        <FloatingMenu anchor={seasonMenu.anchor} align="end" width={244} onClose={() => setSeasonMenu(null)}>
+          <FloatingMenuItem
+            label={seasonWatched ? 'Mark as unwatched' : 'Mark as watched'}
+            icon={seasonWatched ? eyeOffIcon : eyeIcon}
+            onPress={toggleSeasonWatched}
+          />
+        </FloatingMenu>
+      ) : null}
+
       {menuOpen ? (
         <View layout={fill}>
           <Pressable onPress={() => setMenuOpen(false)} layout={fill} />
@@ -529,7 +597,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 }
               }}
             />
-            <MenuRow label={downloaded ? 'Remove download' : 'Download'} onPress={() => { toggleDownload(title.id); setMenuOpen(false) }} />
             <MenuRow
               label={isHidden(title.id) ? 'Unhide title' : 'Hide title'}
               onPress={() => {
@@ -575,15 +642,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             <View layout={{ flex: 1 }}>
               <PrimaryButton label="Mark as finished" onPress={finishSelected} disabled={!selectedEpisodes.length} />
             </View>
-            <Pressable
-              onPress={deleteSelected}
-              disabled={!selectedEpisodes.length}
-              layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 20 }}
-              style={{ background: alphaColor(colors.danger, 0.15), cornerRadius: 999, opacity: selectedEpisodes.length ? 1 : 0.4 }}
-            >
-              <Icon source={trashIcon} size={18} color={colors.danger} />
-              <Text weight="bold" fontSize={15} color={colors.danger}>Delete</Text>
-            </Pressable>
           </View>
         </View>
       ) : (
@@ -603,38 +661,51 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         style={{ background: colors.canvas, borderColor: colors.line }}
       >
         <View layout={{ flex: 1 }}>
-          <PrimaryButton label={resumeLabel} onPress={play} icon={playIcon} />
+          <PrimaryButton label={playLabel} onPress={play} icon={playIcon} />
         </View>
-        <CircleButton
+        {trailer ? <CircleButton
           icon={filmIcon}
           onPress={openTrailer}
           size={52}
           iconSize={21}
           background={colors.surface}
           color={colors.ink}
-        />
-        <CircleButton
-          icon={downloaded ? checkIcon : downloadIcon}
-          onPress={() => toggleDownload(title.id)}
-          size={52}
-          iconSize={21}
-          background={downloaded ? colors.brand : colors.surface}
-          color={downloaded ? colors.onBrand : colors.ink}
-        />
+        /> : null}
       </View>
       )}
     </View>
   )
 }
 
-function FactChip({ label }: { label: string }) {
+function FactChip({ label, icon }: { label?: string; icon?: Parameters<typeof Icon>[0]['source'] }) {
   const colors = useColors()
   return (
     <View
-      layout={{ minHeight: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}
+      layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}
       style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
     >
-      <Text weight="medium" fontSize={12} color={colors.ink}>{label}</Text>
+      {icon ? <Icon source={icon} size={13} color={colors.ink} /> : null}
+      {label ? <Text weight="medium" fontSize={12} color={colors.ink}>{label}</Text> : null}
+    </View>
+  )
+}
+
+function StarRating({ score }: { score: number }) {
+  const colors = useColors()
+  const size = 21
+  const row = (color: string) => (
+    <View layout={{ flexDirection: 'row' }}>
+      {Array.from({ length: 5 }, (_, index) => (
+        <Icon key={index} source={starIcon} size={size} color={color} />
+      ))}
+    </View>
+  )
+  return (
+    <View layout={{ width: size * 5, height: size }}>
+      {row(alphaColor(colors.ink, 0.22))}
+      <View layout={{ position: 'absolute', top: 0, left: 0, bottom: 0, width: (score / 5) * size * 5, overflow: 'hidden' }}>
+        {row(colors.ink)}
+      </View>
     </View>
   )
 }

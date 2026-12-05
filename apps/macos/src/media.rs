@@ -122,16 +122,23 @@ pub struct Progress {
     pub position: f64,
     pub duration: f64,
     pub updated: u64,
+    pub credits_start: Option<f64>,
+    pub played: bool,
 }
 
 impl Progress {
     pub fn fraction(&self) -> f64 {
         if self.duration > 0.0 { (self.position / self.duration).clamp(0.0, 1.0) } else { 0.0 }
     }
-    /// Finished: past 92%, or within the credits (last two minutes) of
-    /// anything longer than twenty minutes.
+    pub fn reached_credits(&self) -> bool {
+        self.credits_start.is_some_and(|start| start >= 0.0 && start < self.duration && self.position >= start)
+    }
+
+    /// A credits marker can mark a video finished before the usual
+    /// time-based completion thresholds.
     pub fn watched(&self) -> bool {
-        self.duration > 0.0 && (self.fraction() >= 0.92 || (self.duration > 1200.0 && self.duration - self.position < 120.0))
+        self.played || self.reached_credits()
+            || (self.duration > 0.0 && (self.fraction() >= 0.92 || (self.duration > 1200.0 && self.duration - self.position < 120.0)))
     }
     /// Worth offering to resume.
     pub fn resumable(&self) -> bool {

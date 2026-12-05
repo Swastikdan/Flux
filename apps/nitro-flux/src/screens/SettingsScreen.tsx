@@ -1,6 +1,6 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import downloadIcon from '../assets/icons/download.svg'
 import eyeOffIcon from '../assets/icons/eye-off.svg'
 import filmIcon from '../assets/icons/film.svg'
@@ -11,14 +11,11 @@ import libraryIcon from '../assets/icons/library.svg'
 import listVideoIcon from '../assets/icons/list-video.svg'
 import lockIcon from '../assets/icons/lock.svg'
 import refreshIcon from '../assets/icons/refresh.svg'
-import slidersIcon from '../assets/icons/sliders.svg'
+import speedIcon from '../assets/icons/speed.svg'
 import tvIcon from '../assets/icons/tv.svg'
 import { AppearanceSelector } from '../components/AppearanceSelector'
 import { BottomSheet, SheetRow } from '../components/BottomSheet'
-import { SecondaryButton } from '../components/Buttons'
-import { Icon } from '../components/Icon'
 import { TabHeader } from '../components/Screen'
-import { Text } from '../components/Text'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '../components/Settings'
 import type { RootStackParamList, SettingsPage } from '../navigation'
 import { useApp } from '../state'
@@ -41,24 +38,10 @@ export function SettingsScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
-  const { preferences, setPreference, watchlist, hidden } = useApp()
-  const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done'>('idle')
-  const [updateChecking, setUpdateChecking] = useState(false)
+  const { preferences, setPreference, localTitles, hidden } = useApp()
   const [sourceSheet, setSourceSheet] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current)
-  }, [])
-
   const push = (page: SettingsPage) => navigation.navigate('SettingsPage', { page })
   const goHome = () => showTab('home')
-
-  const scan = () => {
-    if (scanState === 'scanning') return
-    setScanState('scanning')
-    timer.current = setTimeout(() => setScanState('done'), 1800)
-  }
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -107,7 +90,7 @@ export function SettingsScreen() {
             <SettingsRow
               title="Sync"
               icon={refreshIcon}
-              value={preferences.syncEnabled ? 'On' : 'Off'}
+              value={preferences.connected ? 'Flux Server' : undefined}
               navigation
               onPress={() => push('sync')}
             />
@@ -137,7 +120,7 @@ export function SettingsScreen() {
             <SettingsRow
               title="Library report"
               icon={libraryIcon}
-              value="3 to review"
+              value={localTitles.length ? `${localTitles.filter((title) => !title.tmdbId).length} unmatched` : undefined}
               navigation
               onPress={() => push('report')}
             />
@@ -154,10 +137,9 @@ export function SettingsScreen() {
               onPress={() => push('folders')}
             />
             <SettingsRow
-              title={scanState === 'scanning' ? 'Scanning…' : 'Scan library'}
-              subtitle={scanState === 'done' ? 'Last scan finished just now' : undefined}
+              title="Scan library"
               icon={refreshIcon}
-              onPress={scan}
+              onPress={() => push('scan')}
             />
             <SettingsRow
               title="Reconnect media"
@@ -171,7 +153,7 @@ export function SettingsScreen() {
           <SettingsGroup>
             <SettingsRow
               title="Playback settings"
-              icon={slidersIcon}
+              icon={speedIcon}
               navigation
               onPress={() => push('playback')}
             />
@@ -179,34 +161,7 @@ export function SettingsScreen() {
 
           <SettingsSectionLabel>About</SettingsSectionLabel>
           <SettingsGroup>
-            <View layout={{ gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
-              <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14 }}>
-                <View layout={{ width: 24, alignItems: 'center' }}>
-                  <Icon source={downloadIcon} size={20} color={colors.muted} />
-                </View>
-                <View layout={{ flex: 1, gap: 4 }}>
-                  <Text weight="medium" fontSize={15} color={colors.ink}>App update</Text>
-                  <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
-                    {updateChecking ? 'Checking…' : 'Version 1.0.0-beta'}
-                  </Text>
-                </View>
-              </View>
-              <View layout={{ flexDirection: 'row', gap: 12 }}>
-                <View layout={{ flex: 1 }}>
-                  <SecondaryButton
-                    label={updateChecking ? 'Checking…' : 'Check'}
-                    disabled={updateChecking}
-                    onPress={() => {
-                      setUpdateChecking(true)
-                      setTimeout(() => setUpdateChecking(false), 1200)
-                    }}
-                  />
-                </View>
-                <View layout={{ flex: 1 }}>
-                  <SecondaryButton label="Get from GitHub" onPress={() => push('updates')} />
-                </View>
-              </View>
-            </View>
+            <SettingsRow title="App updates" icon={downloadIcon} navigation onPress={() => push('updates')} />
             <SettingsRow
               title="Open Source Licenses"
               icon={infoIcon}

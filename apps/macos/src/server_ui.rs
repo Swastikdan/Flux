@@ -153,7 +153,8 @@ pub fn progress_of(watch: Option<&ServerWatch>) -> Option<Progress> {
     Some(Progress {
         position: watch.position,
         duration: watch.duration.unwrap_or(0.0),
-        updated: 0,
+        played: watch.played,
+        ..Default::default()
     })
 }
 
@@ -257,7 +258,21 @@ pub fn fetch_catalog(
     }
     cards.extend(movies.items);
     cards.extend(series.items);
-    Ok((home, dedupe_cards(cards)))
+    let mut cards = dedupe_cards(cards);
+    // Current server APIs expose credits through the existing skips endpoint.
+    // Only request them for files this desktop would otherwise offer to resume.
+    let mut credits = HashMap::new();
+    for card in &mut cards {
+        let Some(file_id) = card.file_id.or(card.play_file_id) else { continue };
+        let Some(watch) = card.watch.as_mut().or(card.play_watch.as_mut()) else { continue };
+        let Some(mut progress) = progress_of(Some(watch)).filter(Progress::resumable) else { continue };
+        progress.credits_start = *credits.entry(file_id).or_insert_with(|| {
+            let skips = client.skips(file_id).ok()?;
+            skip_segments(skips).outro.map(|marker| marker.start)
+        });
+        watch.played |= progress.reached_credits();
+    }
+    Ok((home, cards))
 }
 
 pub fn segment_window(value: Option<super::server_client::ServerSegment>) -> Option<crate::catalog::SegmentWindow> {
@@ -346,7 +361,7 @@ mod tests {
 
     #[test]
     fn server_cards_become_display_items() {
-        let card: ServerCard = serde_json::from_str(
+        let mut card: ServerCard = serde_json::from_str(
             r#"{
                 "id": 7,
                 "publicId": "card-7",
@@ -363,5 +378,8 @@ mod tests {
         assert_eq!(item.library_id, SERVER_MOVIE_LIBRARY);
         assert_eq!(item.source.server().and_then(|server| server.file_id), Some(11));
         assert_eq!(item.progress.map(|progress| progress.position), Some(30.0));
+        assert!(item.progress.unwrap().resumable());
+        card.watch.as_mut().unwrap().played = true;
+        assert!(!card_to_item("server-1", &card, &HashMap::new()).progress.unwrap().resumable());
     }
 }

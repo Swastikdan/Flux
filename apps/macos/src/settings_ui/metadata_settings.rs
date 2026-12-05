@@ -9,29 +9,49 @@ use crate::ui::button::Button;
 use crate::ui::surface::{self, body, caption, card, card_header, row, rows, Tone, STACK};
 
 impl PlayerView {
-    fn run_metadata_job(&mut self, markers: bool, cx: &mut Context<Self>) {
+    fn run_marker_refresh(&mut self, cx: &mut Context<Self>) {
+        if self.markers_busy {
+            return;
+        }
+        if self.catalog.setting("skip_markers").as_deref() == Some("off") {
+            self.markers_message = "Turn on community skip markers to refresh them.".into();
+            cx.notify();
+            return;
+        }
+        self.markers_busy = true;
+        self.markers_message = "Looking up community markers…".into();
+        cx.notify();
+        let catalog = self.catalog.clone();
+        let work = cx.background_spawn(async move { crate::metadata::refresh_markers(&catalog) });
+        cx.spawn(async move |this, cx| {
+            let (checked, found, failed) = work.await;
+            this.update(cx, |this, cx| {
+                this.markers_busy = false;
+                this.markers_message = match (checked, failed) {
+                    (0, _) => "No local files matched to IMDb. Refresh metadata first.".into(),
+                    (checked, failed) if checked == failed => format!("Couldn’t check markers for {failed} files. Try again."),
+                    (_, 0) => format!("Checked {checked} files. Found markers for {found}."),
+                    _ => format!("Found markers for {found} of {checked} files. Couldn’t check {failed}."),
+                };
+                cx.notify();
+            }).ok();
+        }).detach();
+    }
+
+    fn run_metadata_job(&mut self, cx: &mut Context<Self>) {
         if self.metadata_busy {
             return;
         }
         self.metadata_busy = true;
-        self.metadata_message = if markers { "Looking up markers…" } else { "Refreshing metadata…" }.into();
+        self.metadata_message = "Refreshing metadata…".into();
         cx.notify();
         let catalog = self.catalog.clone();
         let work = cx.background_spawn(async move {
-            if markers {
-                let (checked, found, failed) = crate::metadata::refresh_missing_markers(&catalog);
-                if checked == 0 {
-                    "No missing markers for titles matched to IMDb.".into()
-                } else {
-                    format!("Checked {checked} files. Found markers for {found}. Couldn’t check {failed}.")
-                }
+            let (refreshed, unmatched, interrupted) = crate::metadata::refresh_metadata(&catalog, true);
+            if interrupted {
+                format!("Refreshed {refreshed} titles before losing the connection to TMDB.")
             } else {
-                let (refreshed, unmatched, interrupted) = crate::metadata::refresh_metadata(&catalog, true);
-                if interrupted {
-                    format!("Refreshed {refreshed} titles before losing the connection to TMDB.")
-                } else {
-                    format!("Refreshed {refreshed} titles. {unmatched} couldn’t be matched.")
-                }
+                format!("Refreshed {refreshed} titles. {unmatched} couldn’t be matched.")
             }
         });
         cx.spawn(async move |this, cx| {
@@ -88,7 +108,7 @@ impl PlayerView {
                     None,
                     Button::new("metadata-refresh", if busy { "Working…" } else { "Refresh" }).icon(Icon::Refresh).build().loading(busy).on_click(cx.listener(|this, _, _, cx| {
                         if crate::metadata::token(&this.catalog).is_some() {
-                            this.run_metadata_job(false, cx);
+                            this.run_metadata_job(cx);
                         } else {
                             this.metadata_message = "Connect TMDB to refresh metadata.".into();
                             cx.notify();
@@ -130,17 +150,15 @@ impl PlayerView {
                 row(
                     "Refresh markers",
                     None,
-                    Button::new("markers-refresh", "Refresh").icon(Icon::Refresh).build().on_click(cx.listener(move |this, _, _, cx| {
-                        if skip {
-                            this.run_metadata_job(true, cx);
-                        } else {
-                            this.metadata_message = "Turn on community skip markers to refresh them.".into();
-                            cx.notify();
-                        }
-                    })),
+                    Button::new("markers-refresh", if self.markers_busy { "Working…" } else { "Refresh" })
+                        .icon(Icon::Refresh).build().loading(self.markers_busy)
+                        .on_click(cx.listener(|this, _, _, cx| this.run_marker_refresh(cx))),
                 )
                 .into_any_element(),
-            ]));
+            ]))
+            .when(!self.markers_message.is_empty(), |el| {
+                el.child(body(self.markers_message.clone()).px(px(surface::PAD)).pb(px(12.)))
+            });
         div()
             .flex()
             .flex_col()

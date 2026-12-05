@@ -1,9 +1,8 @@
-import { Image, View } from 'nitro-ui-renderer'
-import { useMemo, type ReactNode } from 'react'
-import { imageLoader, posterUrl } from '../remote-image'
+import { View } from 'nitro-ui-renderer'
+import type { ReactNode } from 'react'
+import { posterUrl } from '../remote-image'
 import { useColors } from '../theme'
-
-const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
+import { ArtworkImage } from './ArtworkImage'
 
 /** A TMDB image path painted edge to edge, with a quiet surface behind it. */
 export function Artwork({
@@ -18,18 +17,12 @@ export function Artwork({
   children?: ReactNode
 }) {
   const colors = useColors()
-  const loader = useMemo(
-    () => (path ? imageLoader(posterUrl(path, size)) : undefined),
-    [path, size],
-  )
   return (
     <View
       layout={{ overflow: 'hidden', flex: 1 }}
       style={{ background: colors.surface, cornerRadius: radius }}
     >
-      {loader ? (
-        <Image image={loader} resizeMode="cover" layout={fill} />
-      ) : null}
+      {path ? <ArtworkImage url={posterUrl(path, size)} preview={posterUrl(path, 'w92')} /> : null}
       {children}
     </View>
   )

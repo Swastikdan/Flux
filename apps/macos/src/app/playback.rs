@@ -7,12 +7,26 @@ use std::time::Instant;
 
 use gpui_kit::{Context, PathPromptOptions, Window};
 
-use crate::catalog::TitleKey;
+use crate::catalog::{SegmentKind, TitleKey};
 use crate::library_ui::Screen;
 use crate::mpv::{self, PlaybackState};
 use crate::ui::icon::Icon;
 
 use super::{display_name, PlayerView, SubSearch};
+
+fn chapter_kind(title: &str) -> Option<SegmentKind> {
+    let title = title.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| title.split(|c: char| !c.is_alphanumeric()).any(|w| w == *word) || title.contains(word) && word.len() > 4);
+    if has(&["credits", "credit", "outro", "ending", "closing", "ed"]) {
+        Some(SegmentKind::Outro)
+    } else if has(&["recap", "previously"]) {
+        Some(SegmentKind::Recap)
+    } else if has(&["intro", "opening", "op"]) {
+        Some(SegmentKind::Intro)
+    } else {
+        None
+    }
+}
 
 impl PlayerView {
     /// Whether the on/off setting `key` is on.
@@ -176,22 +190,45 @@ impl PlayerView {
         }
         let state = self.player.snapshot();
         if state.loaded && state.duration > 0.0 {
-            let position = if state.ended { state.duration } else { state.position };
-            if self.last_saved_position != Some(position) {
+            let marker = self.effective_segments().outro;
+            let chapter = || self.chapter_markers.then(|| state.chapters.iter()
+                .find(|chapter| chapter.time >= state.duration / 2.0 && chapter_kind(&chapter.title) == Some(SegmentKind::Outro))
+                .map(|chapter| chapter.time)).flatten();
+            let credits_start = marker.map(|window| window.start).or_else(chapter);
+            let reached_credits = crate::media::Progress {
+                position: state.position, duration: state.duration, credits_start, ..Default::default()
+            }.reached_credits();
+            let played = state.ended || reached_credits || state.position / state.duration >= 0.95;
+            // Local progress has no played flag. Save a completed position for
+            // embedded credits chapters, which aren't present in the marker cache.
+            let position = if state.ended || (self.remote_playback.is_none() && marker.is_none() && reached_credits) {
+                state.duration
+            } else {
+                state.position
+            };
+            if self.last_saved_progress != Some((position, played)) {
                 if let Some(remote) = &self.remote_playback {
                     if remote.item_id > 0 {
                         let client = remote.client.clone();
                         let item_id = remote.item_id;
                         let duration = state.duration;
-                        let played = state.ended || position / duration >= 0.95;
                         std::thread::spawn(move || {
                             let _ = client.progress(item_id, position, Some(duration), played);
                         });
+                        if played {
+                            for item in &mut self.server_items {
+                                if item.id == item_id {
+                                    if let Some(progress) = &mut item.progress {
+                                        progress.played = true;
+                                    }
+                                }
+                            }
+                        }
                     }
                 } else {
                     self.catalog.record_progress(path, position, state.duration);
                 }
-                self.last_saved_position = Some(position);
+                self.last_saved_progress = Some((position, played));
             }
         }
         self.last_saved = Instant::now();
@@ -267,18 +304,8 @@ impl PlayerView {
     fn chapter_skip(&self) -> Option<(&'static str, f64)> {
         let chapters = &self.state.chapters;
         let index = chapters.iter().rposition(|c| c.time <= self.state.position + 0.1)?;
-        let title = chapters[index].title.to_lowercase();
         let end = chapters.get(index + 1).map(|c| c.time).unwrap_or(self.state.duration);
-        let has = |words: &[&str]| words.iter().any(|word| title.split(|c: char| !c.is_alphanumeric()).any(|w| w == *word) || title.contains(word) && word.len() > 4);
-        if has(&["credits", "credit", "outro", "ending", "closing", "ed"]) {
-            Some(("Skip credits", end))
-        } else if has(&["recap", "previously"]) {
-            Some(("Skip recap", end))
-        } else if has(&["intro", "opening", "op"]) {
-            Some(("Skip intro", end))
-        } else {
-            None
-        }
+        Some((chapter_kind(&chapters[index].title)?.skip_label(), end))
     }
 
     pub fn prompt_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {

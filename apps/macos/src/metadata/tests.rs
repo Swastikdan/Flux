@@ -168,7 +168,7 @@ fn skip_segments_round_trip_with_duration_clamp() {
     };
     let manual = SegmentWindow { start: 2.0, end: 30.0, confidence: None, submission_count: None };
     catalog.save_manual_segment(path, SegmentKind::Intro, Some(manual)).unwrap();
-    catalog.store_segments(path, "tt1234567", &segments, "introdb");
+    catalog.store_segments(path, "tt1234567", &segments, "introdb").unwrap();
     assert_eq!(catalog.manual_segments(path).intro, Some(manual));
     let read = catalog.stored_segments(path, Some(2500.0));
     assert_eq!(read.intro.unwrap().end, 88.0);

@@ -103,10 +103,35 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   func setFullscreen(landscape: Bool) throws {
     let mask: UIInterfaceOrientationMask = landscape ? .landscapeRight : .portrait
     if #available(iOS 16.0, *) {
-      view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
+      let scene = view.window?.windowScene ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+      scene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
     } else {
       let orientation: UIInterfaceOrientation = landscape ? .landscapeRight : .portrait
       UIDevice.current.setValue(orientation.rawValue, forKey: "orientation")
+    }
+  }
+
+  func getTracks() throws -> String {
+    guard let item = player.currentItem, item.status == .readyToPlay else { return "{}" }
+    var tracks: [String: [[String: Any]]] = [:]
+    let groups: [(String, AVMediaCharacteristic)] = [("audio", .audible), ("text", .legible)]
+    for (kind, characteristic) in groups {
+      guard let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: characteristic) else { continue }
+      let selected = item.currentMediaSelection.selectedMediaOption(in: group)
+      tracks[kind] = group.options.map { ["label": $0.displayName, "selected": $0 == selected] }
+    }
+    let data = try JSONSerialization.data(withJSONObject: tracks)
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  func selectTrack(kind: String, index: Double) throws {
+    guard let item = player.currentItem, item.status == .readyToPlay,
+          let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: kind == "audio" ? .audible : .legible)
+    else { return }
+    if index < 0 && kind == "text" {
+      item.select(nil, in: group)
+    } else if group.options.indices.contains(Int(index)) {
+      item.select(group.options[Int(index)], in: group)
     }
   }
 
@@ -141,7 +166,7 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     return ListenerSubscription(remove: remove)
   }
 
-  func dispose() {
+  func releasePlayback() {
     if let timeObserver {
       player.removeTimeObserver(timeObserver)
       self.timeObserver = nil

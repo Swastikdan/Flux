@@ -10,9 +10,6 @@ import {
 } from 'react'
 import {
   getTitle,
-  initialDownloads,
-  initialProgress,
-  initialWatchlist,
   setScannedTitles,
   setServerTitles as setCatalogServerTitles,
   type Title,
@@ -26,6 +23,7 @@ import {
   setServerWatchlist,
   type ServerHome,
 } from './server/catalog'
+import { parseOnlineId, loadOnlineTitle } from './online'
 import { getServerSession } from './server/session'
 import {
   authenticateServer,
@@ -83,12 +81,13 @@ type AppState = {
   preferences: Preferences
   progress: Record<string, Progress>
   watchlist: string[]
-  downloads: string[]
   hidden: string[]
   recentSearches: string[]
   customCollections: CustomCollection[]
   libraryRoots: LibraryRoot[]
   localTitles: Title[]
+  libraryTitles: Title[]
+  onlineCatalogRevision: number
   serverSession: ServerSession | null
   serverHome: ServerHome | null
   serverTitles: Title[]
@@ -102,8 +101,6 @@ type AppState = {
   isWatchlisted: (id: string) => boolean
   setProgress: (id: string, progress: Progress) => void
   progressFor: (id: string) => Progress | undefined
-  toggleDownload: (id: string) => void
-  isDownloaded: (id: string) => boolean
   toggleHidden: (id: string) => void
   isHidden: (id: string) => boolean
   rememberSearch: (query: string) => void
@@ -114,8 +111,8 @@ type AppState = {
   addToCollection: (id: string, titleId: string) => void
   removeFromCollection: (id: string, titleId: string) => void
   moveCollectionTitle: (id: string, titleId: string, direction: -1 | 1) => void
-  addLibraryFolder: () => Promise<void>
-  refreshLibrary: (uri?: string) => Promise<void>
+  addLibraryFolder: (replaceUri?: string) => Promise<boolean>
+  refreshLibrary: (uri?: string) => Promise<{ scanned: number; videos: number; unavailable: string[]; missing: number }>
   removeLibraryFolder: (uri: string) => void
 }
 
@@ -148,7 +145,6 @@ const KEYS = {
   preferences: 'flux.preferences.v1',
   progress: 'flux.progress.v1',
   watchlist: 'flux.watchlist.v1',
-  downloads: 'flux.downloads.v1',
   hidden: 'flux.hidden.v1',
   searches: 'flux.searches.v1',
   collections: 'flux.collections.v1',
@@ -163,12 +159,11 @@ export function AppProvider({ children }: PropsWithChildren) {
     ...readJson<Partial<Preferences>>(KEYS.preferences, {}),
   }))
   const [progress, setProgressState] = useState<Record<string, Progress>>(() =>
-    readJson<Record<string, Progress>>(KEYS.progress, { ...initialProgress }),
+    readJson<Record<string, Progress>>(KEYS.progress, {}),
   )
-  const [watchlist, setWatchlist] = useState<string[]>(() => readJson(KEYS.watchlist, initialWatchlist))
-  const [downloads, setDownloads] = useState<string[]>(() => readJson(KEYS.downloads, initialDownloads))
+  const [watchlist, setWatchlist] = useState<string[]>(() => readJson(KEYS.watchlist, []))
   const [hidden, setHidden] = useState<string[]>(() => readJson(KEYS.hidden, []))
-  const [recentSearches, setRecentSearches] = useState<string[]>(() => readJson(KEYS.searches, ['Severance', 'Dune']))
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readJson(KEYS.searches, []))
   const [customCollections, setCustomCollections] = useState<CustomCollection[]>(() => readJson(KEYS.collections, []))
   const [libraryRoots, setLibraryRoots] = useState<LibraryRoot[]>(() => readJson(KEYS.library, []))
   const [serverSession, setServerSessionState] = useState<ServerSession | null>(() => getServerSession())
@@ -179,20 +174,20 @@ export function AppProvider({ children }: PropsWithChildren) {
   )
   const [serverError, setServerError] = useState('')
 
-  useEffect(() => {
-    Appearance.setColorScheme(preferences.theme === 'system' ? 'auto' : preferences.theme)
-  }, [preferences.theme])
-
   useEffect(() => { writeJson(KEYS.preferences, preferences) }, [preferences])
   useEffect(() => { writeJson(KEYS.progress, progress) }, [progress])
   useEffect(() => { writeJson(KEYS.watchlist, watchlist) }, [watchlist])
-  useEffect(() => { writeJson(KEYS.downloads, downloads) }, [downloads])
   useEffect(() => { writeJson(KEYS.hidden, hidden) }, [hidden])
   useEffect(() => { writeJson(KEYS.searches, recentSearches) }, [recentSearches])
   useEffect(() => { writeJson(KEYS.collections, customCollections) }, [customCollections])
   useEffect(() => { writeJson(KEYS.library, libraryRoots) }, [libraryRoots])
 
   const setPreference = useCallback(<K extends keyof Preferences>(key: K, value: Preferences[K]) => {
+    if (key === 'theme') {
+      const theme = value as ThemePreference
+      writeJson(KEYS.preferences, { ...readJson(KEYS.preferences, defaultPreferences), theme })
+      Appearance.setColorScheme(theme === 'system' ? 'auto' : theme)
+    }
     setPreferences((current) => ({ ...current, [key]: value }))
   }, [])
 
@@ -314,12 +309,6 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const progressFor = useCallback((id: string) => progress[id], [progress])
 
-  const toggleDownload = useCallback((id: string) => {
-    setDownloads((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [id, ...current])
-  }, [])
-
-  const isDownloaded = useCallback((id: string) => downloads.includes(id), [downloads])
-
   const toggleHidden = useCallback((id: string) => {
     setHidden((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [id, ...current])
   }, [])
@@ -367,12 +356,35 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [])
 
   const localTitles = useMemo(() => createScannedTitles(libraryRoots), [libraryRoots])
-  useEffect(() => { setScannedTitles(localTitles) }, [localTitles])
+  useMemo(() => setScannedTitles(localTitles), [localTitles])
+  useMemo(() => setCatalogServerTitles(serverTitles), [serverTitles])
 
-  const addLibraryFolder = useCallback(async () => {
+  const libraryTitles = useMemo(() => {
+    if (preferences.mode === 'online' || preferences.source === 'online') return []
+    return [
+      ...(preferences.source === 'server' ? [] : localTitles),
+      ...(preferences.source === 'device' ? [] : serverTitles),
+    ]
+  }, [localTitles, serverTitles, preferences.mode, preferences.source])
+
+  const [onlineCatalogRevision, setOnlineCatalogRevision] = useState(0)
+  const savedOnlineIds = useMemo(() => [...new Set([
+    ...watchlist, ...hidden, ...Object.keys(progress), ...customCollections.flatMap((entry) => entry.titleIds),
+  ])].filter((id) => parseOnlineId(id) && !getTitle(id)).join(','), [watchlist, hidden, progress, customCollections])
+  useEffect(() => {
+    if (!savedOnlineIds) return
+    let active = true
+    void Promise.allSettled(savedOnlineIds.split(',').map(loadOnlineTitle)).then(() => {
+      if (active) setOnlineCatalogRevision((revision) => revision + 1)
+    })
+    return () => { active = false }
+  }, [savedOnlineIds])
+
+  const addLibraryFolder = useCallback(async (replaceUri?: string) => {
     const root = await pickLibraryFolder()
-    if (!root) return
-    setLibraryRoots((current) => [...current.filter((entry) => entry.uri !== root.uri), root])
+    if (!root) return false
+    setLibraryRoots((current) => [...current.filter((entry) => entry.uri !== root.uri && entry.uri !== replaceUri), root])
+    return true
   }, [])
 
   const refreshLibrary = useCallback(async (uri?: string) => {
@@ -380,6 +392,17 @@ export function AppProvider({ children }: PropsWithChildren) {
     const refreshed = await Promise.all(targets.map((entry) => refreshLibraryFolder(entry.uri)))
     const byUri = new Map(refreshed.filter((entry): entry is LibraryRoot => Boolean(entry)).map((entry) => [entry.uri, entry]))
     setLibraryRoots((current) => current.map((entry) => byUri.get(entry.uri) ?? entry))
+    return {
+      scanned: byUri.size,
+      videos: [...byUri.values()].reduce((count, root) => count + root.files.length, 0),
+      unavailable: targets.filter((root) => !byUri.has(root.uri)).map((root) => root.uri),
+      missing: targets.reduce((count, root) => {
+        const updated = byUri.get(root.uri)
+        if (!updated) return count
+        const found = new Set(updated.files.map((file) => file.uri))
+        return count + root.files.filter((file) => !found.has(file.uri)).length
+      }, 0),
+    }
   }, [libraryRoots])
 
   const removeLibraryFolder = useCallback((uri: string) => {
@@ -402,12 +425,13 @@ export function AppProvider({ children }: PropsWithChildren) {
     preferences,
     progress,
     watchlist,
-    downloads,
     hidden,
     recentSearches,
     customCollections,
     libraryRoots,
     localTitles,
+    libraryTitles,
+    onlineCatalogRevision,
     serverSession,
     serverHome,
     serverTitles,
@@ -421,8 +445,6 @@ export function AppProvider({ children }: PropsWithChildren) {
     isWatchlisted,
     setProgress,
     progressFor,
-    toggleDownload,
-    isDownloaded,
     toggleHidden,
     isHidden,
     rememberSearch,
@@ -440,12 +462,13 @@ export function AppProvider({ children }: PropsWithChildren) {
     preferences,
     progress,
     watchlist,
-    downloads,
     hidden,
     recentSearches,
     customCollections,
     libraryRoots,
     localTitles,
+    libraryTitles,
+    onlineCatalogRevision,
     serverSession,
     serverHome,
     serverTitles,
@@ -459,8 +482,6 @@ export function AppProvider({ children }: PropsWithChildren) {
     isWatchlisted,
     setProgress,
     progressFor,
-    toggleDownload,
-    isDownloaded,
     toggleHidden,
     isHidden,
     rememberSearch,

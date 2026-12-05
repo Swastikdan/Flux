@@ -1,5 +1,5 @@
 import { Image, View } from 'nitro-ui-renderer'
-import logo from '../assets/logo.svg'
+import logo from '../assets/brand/flux-beta-mark.svg'
 import { useColors } from '../theme'
 import { Text } from './Text'
 
@@ -20,7 +20,7 @@ export function FluxLogo({ size = 24, showText = true }: { size?: number; showTe
       <FluxMark size={size} />
       {showText ? (
         <Text weight="black" fontSize={size * 0.95} color={colors.ink}>
-          Flux
+          Flux Beta
         </Text>
       ) : null}
     </View>

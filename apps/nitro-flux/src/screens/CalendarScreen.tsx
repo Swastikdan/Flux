@@ -1,6 +1,6 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import calendarIcon from '../assets/icons/calendar.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
 import { EmptyState } from '../components/EmptyState'
@@ -10,14 +10,13 @@ import { Pressable } from '../components/Pressable'
 import { PageHeader } from '../components/Screen'
 import { Text } from '../components/Text'
 import {
-  dateFromOffset,
   dayLabel,
-  episodeName,
-  getTitle,
-  upcomingEpisodes,
   type Title,
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
+import { loadOnlineTitle, onlineId } from '../online'
+import { useApp } from '../state'
+import { getTitle } from '../data/catalog'
 import { useColors } from '../theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -28,6 +27,7 @@ type Entry = {
   season: number
   episode: number
   date: string
+  name: string
 }
 
 export function CalendarScreen() {
@@ -35,19 +35,28 @@ export function CalendarScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
 
-  const sections = useMemo(() => {
-    const entries: Entry[] = upcomingEpisodes.map((entry) => {
-      const title = getTitle(entry.titleId)
-      return title ? { id: `${entry.titleId}-${entry.season}-${entry.episode}`, title, season: entry.season, episode: entry.episode, date: dateFromOffset(entry.offset) } : null
-    }).filter((entry): entry is Entry => Boolean(entry))
-    const grouped = new Map<string, Entry[]>()
-    for (const entry of entries) {
-      const list = grouped.get(entry.date) ?? []
-      list.push(entry)
-      grouped.set(entry.date, list)
-    }
-    return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b))
-  }, [])
+  const { libraryTitles, watchlist, progress } = useApp()
+  const [entries, setEntries] = useState<Entry[]>([])
+  useEffect(() => {
+    let active = true
+    const ids = [...new Set([
+      ...watchlist, ...Object.keys(progress),
+      ...libraryTitles.filter((title) => title.kind === 'series').map((title) => title.id),
+    ])]
+    void Promise.allSettled(ids.map(async (id) => {
+      const title = getTitle(id)
+      const online = id.startsWith('online-tv-') ? await loadOnlineTitle(id) :
+        title?.kind === 'series' && title.tmdbId > 0 ? await loadOnlineTitle(onlineId('tv', title.tmdbId)) : null
+      return online?.nextEpisode ? { id, title: title ?? online, ...online.nextEpisode } : null
+    })).then((results) => {
+      if (active) setEntries(results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []))
+    })
+    return () => { active = false }
+  }, [watchlist, progress, libraryTitles])
+
+  const grouped = new Map<string, Entry[]>()
+  for (const entry of entries) grouped.set(entry.date, [...(grouped.get(entry.date) ?? []), entry])
+  const sections = [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b))
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -78,7 +87,7 @@ export function CalendarScreen() {
                             <Text weight="bold" fontSize={10.5} color={colors.muted}>{`S${entry.season} · E${entry.episode}`}</Text>
                           </View>
                           <Text weight="regular" fontSize={12} numberOfLines={1} color={colors.muted} layout={{ flex: 1 }}>
-                            {episodeName(entry.title, entry.season, entry.episode)}
+                            {entry.name}
                           </Text>
                         </View>
                       </View>

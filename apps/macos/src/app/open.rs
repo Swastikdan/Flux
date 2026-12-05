@@ -163,7 +163,7 @@ impl PlayerView {
                 self.sub_was_busy = false;
                 self.was_paused = true;
                 self.last_saved = Instant::now();
-                self.last_saved_position = None;
+                self.last_saved_progress = None;
                 self.state = self.player.snapshot();
                 self.marker_editor = None;
                 self.chapter_markers = self.catalog.setting("chapter_markers").as_deref() != Some("off");
@@ -272,7 +272,7 @@ impl PlayerView {
                 self.sub_was_busy = false;
                 self.was_paused = true;
                 self.last_saved = Instant::now();
-                self.last_saved_position = None;
+                self.last_saved_progress = None;
                 self.state = self.player.snapshot();
                 self.marker_editor = None;
                 self.chapter_markers = self.catalog.setting("chapter_markers").as_deref() != Some("off");

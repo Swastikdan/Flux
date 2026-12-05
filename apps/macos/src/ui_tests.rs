@@ -92,6 +92,24 @@ fn tab_moves_focus_through_settings_controls(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn refresh_markers_reports_progress_and_result_in_settings(cx: &mut TestAppContext) {
+    let _guard = crate::catalog::test_support::lock();
+    let dir = tempfile::tempdir().unwrap();
+    let (handle, view) = open_settings(cx, dir.path(), SettingsSection::Metadata);
+
+    cx.update_window(handle, |_, window, cx| {
+        window.click("markers-refresh", cx);
+        assert!(view.read(cx).markers_busy);
+        assert_eq!(view.read(cx).markers_message, "Looking up community markers…");
+    }).unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert!(!view.read(cx).markers_busy);
+        assert!(view.read(cx).markers_message.starts_with("No local files matched to IMDb."));
+    });
+}
+
+#[gpui_kit::test]
 fn escape_cancels_reset_and_restores_focus(cx: &mut TestAppContext) {
     let _guard = crate::catalog::test_support::lock();
     let dir = tempfile::tempdir().unwrap();
