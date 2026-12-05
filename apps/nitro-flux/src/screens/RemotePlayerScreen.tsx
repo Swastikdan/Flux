@@ -1,13 +1,14 @@
 import { FluxWebView, FluxWebViewHost } from 'app-fluxwebview'
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
-import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import chevronLeft from '../assets/icons/chevron-left.svg'
-import { CircleButton } from '../components/Buttons'
-import type { RootStackParamList } from '../navigation'
-import { vidyEmbedUrl } from '../vidy'
+import { CircleButton, PrimaryButton } from '../components/Buttons'
+import { Text } from '../components/Text'
+import { parseOnlineId } from '../online'
+import { usePlayerLayout } from '../player-layout'
+import { useApp } from '../state'
+import { parseVidyBridgeMessage, vidyEmbedHtml, vidyEmbedUrl } from '../vidy'
 
-type Stack = StackNavigationProp<RootStackParamList>
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
 export function RemotePlayerScreen({
@@ -15,46 +16,71 @@ export function RemotePlayerScreen({
 }: {
   route: { params: { id: string; season?: number; episode?: number } }
 }) {
-  const navigation = useNavigation<Stack>()
   const insets = useSafeAreaInsets()
-  const season = route.params.season ?? 1
-  const episode = route.params.episode ?? 1
+  const { preferences, progressFor, setProgress } = useApp()
+  const { id, season = 1, episode = 1 } = route.params
   const webview = useMemo(() => new FluxWebView(), [])
-  const url = useMemo(() => vidyEmbedUrl(route.params.id, season, episode), [route.params.id, season, episode])
+  const { close, ready, frame } = usePlayerLayout(webview)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const lastRecorded = useRef(0)
+  const last = useRef<Parameters<typeof setProgress>[1] | undefined>(undefined)
+  const [identity] = useState(() => parseOnlineId(id))
+  const [url] = useState(() => {
+    if (!identity) return null
+    const saved = progressFor(id)
+    const sameVideo = identity.kind === 'movie' || (saved?.season === season && saved.episode === episode)
+    const progress = sameVideo && saved && saved.position < saved.duration * 0.95 ? saved.position : 0
+    return vidyEmbedUrl({ mediaType: identity.kind, tmdbId: identity.tmdbId, season, episode }, {
+      autoplay: preferences.onlineAutoplay, autoNext: preferences.autoNext, progress, color: 'FCFCFC',
+    })
+  })
 
   useEffect(() => {
-    if (url) void webview.load(url)
-    const timer = setTimeout(() => void webview.setFullscreen(true), 450)
+    if (!ready || !url || !identity) return
+    let active = true
+    const viewport = frame.current?.getFrame()
+    webview.load(vidyEmbedHtml(url, viewport?.height), url, (message) => {
+      if (!active) return
+      if (message === 'load-error') {
+        setError('Vidy could not load. Check your connection and retry.')
+        return
+      }
+      const event = parseVidyBridgeMessage(message)
+      if (!event || event.tmdbId !== identity.tmdbId || event.mediaType !== identity.kind || event.duration <= 0) return
+      last.current = {
+        position: event.currentTime, duration: event.duration,
+        season: identity.kind === 'tv' ? event.season ?? season : undefined,
+        episode: identity.kind === 'tv' ? event.episode ?? episode : undefined,
+      }
+      const now = Date.now()
+      if (event.event === 'timeupdate' && now - lastRecorded.current < 2000) return
+      lastRecorded.current = now
+      setProgress(id, last.current)
+    })
     return () => {
-      clearTimeout(timer)
-      void webview.setFullscreen(false)
-      webview.dispose()
+      active = false
+      if (last.current) setProgress(id, last.current)
     }
-  }, [webview, url])
+  }, [ready, retry, webview, url, frame, identity, id, season, episode, setProgress])
+
+  useEffect(() => () => webview.releasePlayback(), [webview])
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: '#000000' }}>
+    <View ref={frame} layout={{ flex: 1 }} style={{ background: '#000000' }}>
       <FluxWebViewHost webview={webview} layout={fill} />
-      <View
-        layout={{
-          position: 'absolute',
-          top: insets.top + 8,
-          left: insets.left + 12,
-          right: insets.right + 12,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-        }}
-      >
-        <CircleButton
-          icon={chevronLeft}
-          onPress={() => navigation.goBack()}
-          size={48}
-          iconSize={22}
-          background="rgba(0,0,0,0.5)"
-          color="#FFFFFF"
-        />
-      </View>
+      {!ready ? <View layout={fill} style={{ background: '#000000' }} /> : null}
+      {ready && (error || !url) ? (
+        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }} style={{ background: '#000000' }}>
+          <Text weight="bold" fontSize={16} color="#FFFFFF">{error || 'Online playback is unavailable for this title.'}</Text>
+          {url ? <PrimaryButton label="Retry" full={false} onPress={() => { setError(''); setRetry((value) => value + 1) }} /> : null}
+        </View>
+      ) : null}
+      {ready ? (
+        <View layout={{ position: 'absolute', top: Math.max(insets.top + 8, 60), left: insets.left + 12 }}>
+          <CircleButton icon={chevronLeft} onPress={close} size={48} iconSize={22} background="rgba(0,0,0,0.5)" color="#FFFFFF" />
+        </View>
+      ) : null}
     </View>
   )
 }

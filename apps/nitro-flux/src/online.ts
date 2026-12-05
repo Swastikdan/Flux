@@ -57,6 +57,7 @@ type TmdbMedia = {
   original_name?: string
   release_date?: string
   first_air_date?: string
+  next_episode_to_air?: { season_number: number; episode_number: number; name: string; air_date: string }
   poster_path?: string | null
   backdrop_path?: string | null
   overview?: string
@@ -75,7 +76,8 @@ type TmdbMedia = {
   created_by?: { name: string }[]
   images?: { logos?: { file_path: string; iso_639_1?: string | null }[] }
   videos?: { results?: { site?: string; type?: string; key?: string }[] }
-  release_dates?: unknown
+  release_dates?: { results?: { iso_3166_1: string; release_dates: { certification: string }[] }[] }
+  content_ratings?: { results?: { iso_3166_1: string; rating: string }[] }
 }
 
 function yearOf(date: string | undefined) {
@@ -164,6 +166,7 @@ export async function fetchOnlineHome(): Promise<{ rows: OnlineHomeRow[]; featur
     get<{ results?: TmdbMedia[] }>('/tv/top_rated'),
     get<{ results?: TmdbMedia[] }>('/tv/on_the_air'),
   ])
+  if (requests.every((request) => request.status === 'rejected')) throw new Error('TMDB is unreachable.')
   const value = (index: number) => requests[index]?.status === 'fulfilled'
     ? (requests[index] as PromiseFulfilledResult<{ results?: TmdbMedia[] }>).value
     : { results: [] }
@@ -198,12 +201,12 @@ export async function searchOnline(query: string): Promise<Title[]> {
 export async function loadOnlineTitle(id: string): Promise<Title | null> {
   const identity = parseOnlineId(id)
   const existing = getTitle(id)
-  if (!identity || existing?.source !== 'online') return existing ?? null
+  if (!identity || (existing && existing.source !== 'online')) return existing ?? null
   const detail = await get<TmdbMedia>(
-    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos&include_image_language=en,null`,
+    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&include_image_language=en,null`,
   )
   const mapped = mapMedia({ ...detail, media_type: identity.kind }, identity.kind)
-  if (!mapped) return existing
+  if (!mapped) return existing ?? null
   const logo = detail.images?.logos?.find((entry) => entry.iso_639_1 === 'en') ?? detail.images?.logos?.[0]
   const trailer = detail.videos?.results?.find((video) => video.site === 'YouTube' && video.type === 'Trailer')
     ?? detail.videos?.results?.find((video) => video.site === 'YouTube')
@@ -216,20 +219,27 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
         year: yearOf(season.air_date ?? undefined) ?? mapped.year,
       }))
     : []
+  const next = detail.next_episode_to_air
+  const certification = identity.kind === 'tv'
+    ? detail.content_ratings?.results?.find((entry) => entry.iso_3166_1 === 'US')?.rating
+    : detail.release_dates?.results?.find((entry) => entry.iso_3166_1 === 'US')?.release_dates.find((entry) => entry.certification)?.certification
   const updated: Title = {
     ...existing,
     ...mapped,
-    runtime: detail.runtime ?? detail.episode_run_time?.[0] ?? existing.runtime,
-    genres: detail.genres?.map((genre) => genre.name) ?? existing.genres,
-    cast: detail.credits?.cast?.slice(0, 12).map((person) => person.name) ?? existing.cast,
+    certification: certification ?? mapped.certification,
+    runtime: detail.runtime ?? detail.episode_run_time?.[0] ?? mapped.runtime,
+    genres: detail.genres?.map((genre) => genre.name) ?? mapped.genres,
+    cast: detail.credits?.cast?.slice(0, 12).map((person) => person.name) ?? mapped.cast,
+    castArtwork: detail.credits?.cast?.slice(0, 12).map((person) => ({ name: person.name, character: person.character ?? '', profile: person.profile_path ?? null })),
+    nextEpisode: next?.air_date && next.season_number > 0 ? { season: next.season_number, episode: next.episode_number, name: next.name, date: next.air_date } : undefined,
     director: identity.kind === 'movie'
-      ? (detail.credits?.crew?.find((person) => person.job === 'Director')?.name ?? existing.director)
-      : (detail.created_by?.map((person) => person.name).join(', ') || existing.director),
-    country: detail.origin_country?.[0] ?? existing.country,
-    seasons: seasons.length ? seasons : existing.seasons,
+      ? (detail.credits?.crew?.find((person) => person.job === 'Director')?.name ?? mapped.director)
+      : (detail.created_by?.map((person) => person.name).join(', ') || mapped.director),
+    country: detail.origin_country?.[0] ?? mapped.country,
+    seasons: seasons.length ? seasons : existing?.seasons,
     logoPath: logo?.file_path,
     trailer: trailer?.key,
-    backdropPath: detail.backdrop_path ?? existing.backdropPath,
+    backdropPath: detail.backdrop_path ?? mapped.backdropPath,
   }
   return registerOnlineTitle(updated)
 }

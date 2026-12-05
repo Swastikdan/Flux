@@ -1,7 +1,6 @@
 import { FluxVideo, FluxVideoHost } from 'app-fluxvideo'
-import { Image, ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
-import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import checkIcon from '../assets/icons/check.svg'
 import chevronLeft from '../assets/icons/chevron-left.svg'
 import closeIcon from '../assets/icons/close.svg'
@@ -16,14 +15,15 @@ import slidersIcon from '../assets/icons/sliders.svg'
 import speedIcon from '../assets/icons/speed.svg'
 import subtitlesIcon from '../assets/icons/subtitles.svg'
 import { Chip, CircleButton } from '../components/Buttons'
+import { ArtworkImage } from '../components/ArtworkImage'
 import { Icon } from '../components/Icon'
 import { Pressable } from '../components/Pressable'
 import { Text } from '../components/Text'
-import { episodeName, episodesFor, getTitle, stillFor } from '../data/catalog'
+import { episodeName, episodesFor, getTitle, nextLibraryEpisode } from '../data/catalog'
 import { loadServerDetail, loadServerPlayback, reportServerProgress, serverTranscodeUrl } from '../server/catalog'
 import { playbackSource } from '../media-source'
-import type { RootStackParamList } from '../navigation'
-import { imageLoader, posterUrl } from '../remote-image'
+import { usePlayerLayout } from '../player-layout'
+import { posterUrl } from '../remote-image'
 import { useApp } from '../state'
 import { gradient, rgba, timeLabel } from '../theme'
 
@@ -31,27 +31,26 @@ const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left:
 const speeds = [0.5, 1, 1.25, 1.5, 2]
 const fitModes = ['cover', 'contain', 'fill'] as const
 
-type Stack = StackNavigationProp<RootStackParamList>
 type Drawer = 'episodes' | 'settings' | null
+type Track = { label: string; selected: boolean }
+type Tracks = { audio?: Track[]; text?: Track[] }
 
 export function PlayerScreen({ route }: { route: { params: { id: string; season?: number; episode?: number } } }) {
-  const title = getTitle(route.params.id)
-  const navigation = useNavigation<Stack>()
+  const [title, setTitle] = useState(() => getTitle(route.params.id))
   const insets = useSafeAreaInsets()
   const { preferences, progressFor, setProgress, serverSession } = useApp()
   const entry = title ? progressFor(title.id) : undefined
   const [season, setSeason] = useState(route.params.season ?? entry?.season ?? 1)
   const [episode, setEpisode] = useState(route.params.episode ?? entry?.episode ?? 1)
   const resumable = entry && entry.duration > 0 && entry.position / entry.duration < 0.95
-  const initial = resumable && (title?.kind === 'movie' || (entry.season === season && entry.episode === episode))
+  const [initial] = useState(() => resumable && (title?.kind === 'movie' || (entry.season === season && entry.episode === episode))
     ? Math.min(entry.position, entry.duration)
-    : 0
+    : 0)
   const [position, setPosition] = useState(initial)
-  const [duration, setDuration] = useState((title?.runtime ?? 90) * 60)
+  const [duration, setDuration] = useState((title?.runtime ?? 0) * 60)
   const [playing, setPlaying] = useState(true)
   const [speed, setSpeed] = useState(1)
   const [locked, setLocked] = useState(false)
-  const [subtitles, setSubtitles] = useState(true)
   const [drawer, setDrawer] = useState<Drawer>(null)
   const [fitMode, setFitMode] = useState<typeof fitModes[number]>('cover')
   const [watched, setWatched] = useState<string[]>([])
@@ -61,33 +60,39 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   positionRef.current = position
   durationRef.current = duration
   playingRef.current = playing
-  const firstLoad = useRef(true)
+  const startAt = useRef(initial)
+  const firstTarget = useRef(!entry?.season && !entry?.episode)
   const video = useMemo(() => new FluxVideo(), [])
-  const [source, setSource] = useState<string | undefined>(
-    title?.source === 'server' ? undefined : playbackSource(title),
-  )
-  const [sourceHeaders, setSourceHeaders] = useState<Record<string, string>>({})
+  const playerLayout = usePlayerLayout(video)
+  const closePlayer = playerLayout.close
+  const close = useCallback(() => {
+    video.pause()
+    closePlayer()
+  }, [video, closePlayer])
+  const [drawerSeason, setDrawerSeason] = useState(season)
+  const [tracks, setTracks] = useState<Tracks>({})
+  const pendingTrackDefaults = useRef(false)
+  const [stream, setStream] = useState<{ url: string; headers: Record<string, string>; startAt: number } | undefined>()
   const [sourceError, setSourceError] = useState('')
   const [serverItemId, setServerItemId] = useState<number | undefined>(title?.server?.itemId)
   const [serverFileId, setServerFileId] = useState<number | undefined>(title?.server?.fileId ?? title?.server?.playFileId ?? undefined)
   const [serverTranscoded, setServerTranscoded] = useState(false)
 
+  const loadedTitle = useRef(title)
   const nextEpisode = useMemo(() => {
     if (!title || title.kind !== 'series') return null
-    const seasonInfo = title.seasons?.find((value) => value.number === season)
-    if (!seasonInfo) return null
-    if (episode < seasonInfo.episodes) return { season, episode: episode + 1 }
-    const nextSeason = title.seasons?.find((value) => value.number === season + 1)
-    return nextSeason ? { season: nextSeason.number, episode: 1 } : null
+    return nextLibraryEpisode(title, season, episode)
   }, [title, season, episode])
   const advanceRef = useRef<(() => void) | null>(null)
 
+  const inputTitle = useRef(title).current
   useEffect(() => {
+    const title = inputTitle
     if (!title) return
     if (title.source !== 'server') {
-      setSource(playbackSource(title))
-      setSourceHeaders({})
-      setSourceError('')
+      const url = playbackSource(title)
+      setStream(url ? { url, headers: {}, startAt: startAt.current } : undefined)
+      setSourceError(url ? '' : 'This video file is unavailable.')
       setServerItemId(title.server?.itemId)
       return
     }
@@ -96,20 +101,37 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
       return
     }
     let live = true
-    setSource(undefined)
+    setStream(undefined)
     setSourceError('')
     void (async () => {
-      let current = title
+      let current = loadedTitle.current ?? title
       const entry = current.kind === 'series'
         ? episodesFor(current, season).find((value) => value.episode === episode)
         : undefined
       if (current.kind === 'series' && !entry?.fileId) {
         current = await loadServerDetail(serverSession, current)
+        if (!live) return
+        loadedTitle.current = current
+        setTitle(current)
+      }
+      let targetSeason = season
+      let targetEpisode = episode
+      if (current.kind === 'series' && route.params.season == null && route.params.episode == null && firstTarget.current) {
+        const first = (current.seasons ?? []).flatMap((item) => episodesFor(current, item.number)).find((item) => item.fileId)
+        if (first) {
+          targetSeason = first.season
+          targetEpisode = first.episode
+        }
+      }
+      firstTarget.current = false
+      if (targetSeason !== season || targetEpisode !== episode) {
+        setSeason(targetSeason)
+        setEpisode(targetEpisode)
+        return
       }
       const playback = await loadServerPlayback(serverSession, current, season, episode)
       if (!live) return
-      setSource(playback.url)
-      setSourceHeaders(playback.headers)
+      setStream({ url: playback.url, headers: playback.headers, startAt: startAt.current || playback.position })
       setServerItemId(playback.itemId)
       setServerFileId(playback.fileId)
       setServerTranscoded(false)
@@ -118,45 +140,53 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
       if (live) setSourceError(error instanceof Error ? error.message : 'This title could not be opened.')
     })
     return () => { live = false }
-  }, [title, season, episode, serverSession])
+  }, [inputTitle, season, episode, serverSession])
 
   useEffect(() => {
-    if (!source || title?.source !== 'server' || serverTranscoded || !serverSession || !serverFileId) return
+    if (!playerLayout.ready || !stream || title?.source !== 'server' || serverTranscoded || !serverSession || !serverFileId) return
     const timer = setTimeout(() => {
-      if (positionRef.current > 0.5) return
+      if (positionRef.current > stream.startAt + 0.5) return
       setServerTranscoded(true)
-      setSource(serverTranscodeUrl(serverSession, serverFileId, 720))
-      setSourceHeaders(serverSession ? { Authorization: `Bearer ${serverSession.token}` } : {})
+      setStream({ url: serverTranscodeUrl(serverSession, serverFileId, 720), headers: stream.headers, startAt: Math.max(positionRef.current, stream.startAt) })
     }, 8_000)
     return () => clearTimeout(timer)
-  }, [source, title, serverTranscoded, serverSession, serverFileId])
+  }, [playerLayout.ready, stream, title, serverTranscoded, serverSession, serverFileId])
 
   useEffect(() => {
-    if (!source) return
-    const start = firstLoad.current ? initial : 0
-    firstLoad.current = false
-    video.load(source, JSON.stringify(sourceHeaders), start, speed, false, !playingRef.current)
+    if (!stream || !playerLayout.ready) return
+    video.load(stream.url, JSON.stringify(stream.headers), stream.startAt, speed, false, !playingRef.current)
     video.setResizeMode(fitMode)
-    const orientation = setTimeout(() => video.setFullscreen(true), 450)
-    return () => clearTimeout(orientation)
+    pendingTrackDefaults.current = true
     // The source changes only when the selected episode changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [video, source, season, episode])
+  }, [video, stream, playerLayout.ready])
 
   useEffect(() => {
     const progressSub = video.addOnProgressListener((next, total) => {
       setPosition(next)
       if (total > 0) setDuration(total)
+      if (!pendingTrackDefaults.current || total <= 0) return
+      const tracks: Tracks = JSON.parse(video.getTracks())
+      if (!tracks.audio?.length && !tracks.text?.length) return
+      pendingTrackDefaults.current = false
+      const audio = tracks.audio?.findIndex((track) => track.label.toLowerCase().includes(preferences.audioLanguage.toLowerCase())) ?? -1
+      if (preferences.audioLanguage !== 'File default' && audio >= 0) video.selectTrack('audio', audio)
+      if (!preferences.autoSubtitles) {
+        video.selectTrack('text', -1)
+      } else {
+        const text = tracks.text?.findIndex((track) => track.label.toLowerCase().includes(preferences.subtitleLanguage.toLowerCase())) ?? -1
+        video.selectTrack('text', text >= 0 ? text : -1)
+      }
     })
     const endedSub = video.addOnEndedListener(() => {
-      if (preferences.autoNext) advanceRef.current?.()
+      if (preferences.autoNext && advanceRef.current) advanceRef.current()
       else setPlaying(false)
     })
     return () => {
       progressSub.remove()
       endedSub.remove()
     }
-  }, [video, preferences.autoNext])
+  }, [video, preferences.autoNext, preferences.audioLanguage, preferences.autoSubtitles, preferences.subtitleLanguage])
 
   useEffect(() => {
     if (playing) void video.play()
@@ -175,7 +205,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     if (!title) return
     const timer = setInterval(() => {
       const current = positionRef.current
-      if (current <= 0) return
+      if (!stream || current <= 0) return
       setProgress(title.id, {
         position: current,
         duration: durationRef.current,
@@ -184,7 +214,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
       })
     }, 4000)
     return () => clearInterval(timer)
-  }, [title, season, episode, setProgress])
+  }, [title, stream, season, episode, setProgress])
 
   const saveProgress = () => {
     if (!title || positionRef.current <= 0) return
@@ -205,21 +235,30 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     }
   }
 
+  const saveRef = useRef(saveProgress)
+  saveRef.current = saveProgress
   useEffect(() => {
     return () => {
-      saveProgress()
-      void video.setFullscreen(false)
-      video.dispose()
+      saveRef.current()
+      video.releasePlayback()
     }
     // The player owns this surface for its whole lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video])
 
+  useEffect(() => {
+    if (drawer !== 'settings') return
+    const refresh = () => setTracks(JSON.parse(video.getTracks()))
+    refresh()
+    const interval = setInterval(refresh, 500)
+    return () => clearInterval(interval)
+  }, [drawer, video])
+
   if (!title) {
     return (
-      <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} style={{ background: '#000000' }}>
+      <View ref={playerLayout.frame} layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} style={{ background: '#000000' }}>
         <Text weight="bold" fontSize={18} color="#FFFFFF">Playback unavailable</Text>
-        <Pressable onPress={() => navigation.goBack()} layout={{ padding: 16 }}>
+        <Pressable onPress={playerLayout.close} layout={{ padding: 16 }}>
           <Text weight="bold" fontSize={14} color="#FFFFFF">Close</Text>
         </Pressable>
       </View>
@@ -229,15 +268,8 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   const episodeLabel = title.kind === 'series'
     ? `S${season} E${episode} · ${episodeName(title, season, episode)}`
     : (title.year ? String(title.year) : 'Scanned video')
-  const subtitleLine = title.kind === 'series'
-    ? episodesFor(title, season).find((entry) => entry.episode === episode)?.overview?.split('. ')[0]
-    : undefined
   const remaining = Math.max(0, duration - position)
   const fraction = duration > 0 ? Math.min(1, position / duration) : 0
-  const close = () => {
-    saveProgress()
-    navigation.goBack()
-  }
   const seek = (value: number) => {
     const next = Math.min(duration, Math.max(0, value))
     setPosition(next)
@@ -245,11 +277,14 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   }
   const skip = (delta: number) => seek(positionRef.current + delta)
   const startEpisode = (nextSeason: number, nextNumber: number) => {
+    if (nextSeason === season && nextNumber === episode) { setDrawer(null); return }
     saveProgress()
+    startAt.current = 0
+    video.pause()
     setSeason(nextSeason)
     setEpisode(nextNumber)
     setPosition(0)
-    setDuration((title.runtime || 90) * 60)
+    setDuration(title.runtime * 60)
     setPlaying(true)
     setDrawer(null)
   }
@@ -257,11 +292,12 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     if (!nextEpisode) return
     startEpisode(nextEpisode.season, nextEpisode.episode)
   }
-  advanceRef.current = advance
+  advanceRef.current = nextEpisode ? advance : null
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: '#000000' }}>
+    <View ref={playerLayout.frame} layout={{ flex: 1 }} style={{ background: '#000000' }}>
       <FluxVideoHost video={video} layout={fill} />
+      {!playerLayout.ready ? <View layout={fill} style={{ background: '#000000' }} /> : <>
       <View layout={fill} style={{ background: gradient([rgba('#000000', 0.34), rgba('#000000', 0.02), rgba('#000000', 0.62)], { x: 0, y: 0 }, { x: 0, y: 1 }) }} />
       {sourceError ? (
         <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 }}>
@@ -271,7 +307,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
       ) : null}
 
       {!locked ? (
-        <View layout={{ ...fill, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10 }}>
+        <View layout={{ ...fill, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10, paddingLeft: insets.left, paddingRight: insets.right }}>
           <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 }}>
             <CircleButton icon={chevronLeft} onPress={close} size={48} iconSize={22} background="rgba(0,0,0,0.4)" color="#FFFFFF" />
             <View layout={{ flex: 1, alignItems: 'center', gap: 1 }}>
@@ -305,16 +341,6 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
 
           <View layout={{ flex: 1 }} />
 
-          {subtitles && subtitleLine ? (
-            <View layout={{ alignItems: 'center', paddingBottom: 12 }}>
-              <View layout={{ paddingHorizontal: 12, paddingVertical: 5, maxWidth: '78%' }} style={{ background: 'rgba(0,0,0,0.55)', cornerRadius: 6 }}>
-                <Text weight="medium" fontSize={13} textAlign="center" numberOfLines={2} color="#FFFFFF">
-                  {subtitleLine}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 22 }}>
             <Text weight="medium" fontSize={12} color="rgba(255,255,255,0.85)" layout={{ width: 52 }}>{timeLabel(position)}</Text>
             <View layout={{ flex: 1, height: 4, justifyContent: 'center' }}>
@@ -344,13 +370,13 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
           <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingTop: 10, paddingHorizontal: 14, flexWrap: 'wrap' }}>
             <ToolButton icon={speedIcon} label={`Speed (${speed}×)`} onPress={() => setDrawer('settings')} />
             <ToolButton icon={lockIcon} label="Lock" onPress={() => setLocked(true)} />
-            {title.kind === 'series' ? <ToolButton icon={listVideo} label="Episodes" onPress={() => setDrawer('episodes')} /> : null}
-            <ToolButton icon={subtitlesIcon} label="Audio & Subtitles" onPress={() => setDrawer('settings')} active={subtitles} />
+            {title.kind === 'series' ? <ToolButton icon={listVideo} label="Episodes" onPress={() => { setDrawerSeason(season); setDrawer('episodes') }} /> : null}
+            <ToolButton icon={subtitlesIcon} label="Audio & subtitles" onPress={() => setDrawer('settings')} />
             {nextEpisode ? <ToolButton icon={skipForwardIcon} label="Next Ep." onPress={advance} /> : null}
           </View>
         </View>
       ) : (
-        <View layout={{ flex: 1, paddingTop: insets.top + 12, paddingRight: 18, alignItems: 'flex-end' }}>
+        <View layout={{ flex: 1, paddingTop: insets.top + 12, paddingRight: 18 + insets.right, alignItems: 'flex-end' }}>
           <CircleButton icon={lockIcon} onPress={() => setLocked(false)} size={48} iconSize={20} background="rgba(0,0,0,0.55)" color="#FFFFFF" />
         </View>
       )}
@@ -365,7 +391,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
             <View layout={{ flex: 1, paddingTop: Math.max(insets.top, 12) }}>
               <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12, borderWidth: 0.5 }} style={{ borderColor: 'rgba(255,255,255,0.10)' }}>
                 <Text weight="bold" fontSize={17} color="#FFFFFF" layout={{ flex: 1 }}>
-                  {drawer === 'episodes' ? `Episodes (${episodesFor(title, season).length})` : 'Player settings'}
+                  {drawer === 'episodes' ? `Episodes (${episodesFor(title, drawerSeason).length})` : 'Player settings'}
                 </Text>
                 <CircleButton icon={closeIcon} onPress={() => setDrawer(null)} size={44} iconSize={18} background="rgba(255,255,255,0.12)" color="#FFFFFF" />
               </View>
@@ -379,12 +405,12 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
                           <Chip
                             key={seasonInfo.number}
                             label={`Season ${seasonInfo.number}`}
-                            selected={season === seasonInfo.number}
-                            onPress={() => setSeason(seasonInfo.number)}
+                            selected={drawerSeason === seasonInfo.number}
+                            onPress={() => setDrawerSeason(seasonInfo.number)}
                           />
                         ))}
                       </View>
-                      {episodesFor(title, season).map((entry) => {
+                      {episodesFor(title, drawerSeason).map((entry) => {
                         const active = entry.season === season && entry.episode === episode
                         const isWatched = watched.includes(entry.id)
                         return (
@@ -399,11 +425,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
                               }}
                             >
                               <View layout={{ width: 112, height: 63, overflow: 'hidden' }} style={{ background: '#232325', cornerRadius: 8 }}>
-                                <Image
-                                  image={imageLoader(posterUrl(stillFor(title.id, entry.season, entry.episode) ?? entry.stillPath, 'w300'))}
-                                  resizeMode="cover"
-                                  layout={fill}
-                                />
+                                <ArtworkImage url={posterUrl(entry.stillPath, 'w300')} />
                               </View>
                               <View layout={{ flex: 1, gap: 2 }}>
                                 <Text weight="bold" fontSize={13} numberOfLines={1} color="#FCFCFC">{entry.name}</Text>
@@ -420,7 +442,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
                           </View>
                         )
                       })}
-                      {!episodesFor(title, season).length ? (
+                      {!episodesFor(title, drawerSeason).length ? (
                         <Text weight="regular" fontSize={13} color="#9F9FA9" layout={{ padding: 12 }}>Episodes are still loading.</Text>
                       ) : null}
                     </ScrollViewContent>
@@ -437,24 +459,28 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
                         ))}
                       </View>
                     </View>
-                    <View layout={{ gap: 8 }}>
-                      <Text weight="medium" fontSize={13} color="#9F9FA9">Audio</Text>
-                      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                        {['File default', 'English', 'Spanish'].map((value, index) => (
-                          <Chip key={value} label={value} selected={index === 0} onPress={() => {}} />
-                        ))}
+                    {(['audio', 'text'] as const).map((kind) => tracks[kind]?.length ? (
+                      <View key={kind} layout={{ gap: 8 }}>
+                        <Text weight="medium" fontSize={13} color="#9F9FA9">{kind === 'audio' ? 'Audio' : 'Subtitles'}</Text>
+                        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                          {kind === 'text' ? (
+                            <Chip label="Off" selected={!tracks.text?.some((track) => track.selected)} onPress={() => {
+                              video.selectTrack('text', -1)
+                              setTracks(JSON.parse(video.getTracks()))
+                            }} />
+                          ) : null}
+                          {tracks[kind]?.map((track, index) => (
+                            <Chip key={index} label={track.label} selected={track.selected} onPress={() => {
+                              video.selectTrack(kind, index)
+                              setTracks(JSON.parse(video.getTracks()))
+                            }} />
+                          ))}
+                        </View>
                       </View>
-                    </View>
-                    <View layout={{ gap: 8 }}>
-                      <Text weight="medium" fontSize={13} color="#9F9FA9">Subtitles</Text>
-                      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                        <Chip label="Off" selected={!subtitles} onPress={() => setSubtitles(false)} />
-                        <Chip label="English" selected={subtitles} onPress={() => setSubtitles(true)} />
-                      </View>
-                    </View>
+                    ) : null)}
                     <View layout={{ gap: 8 }}>
                       <Text weight="medium" fontSize={13} color="#9F9FA9">Video quality</Text>
-                      <Text weight="regular" fontSize={13} lineHeight={20} color="#FCFCFC">Original file quality. No video conversion.</Text>
+                      <Text weight="regular" fontSize={13} lineHeight={20} color="#FCFCFC">{serverTranscoded ? '720p · Server transcode' : 'Original quality'}</Text>
                     </View>
                   </ScrollViewContent>
                 </ScrollView>
@@ -463,6 +489,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
           </View>
         </View>
       ) : null}
+      </>}
     </View>
   )
 }

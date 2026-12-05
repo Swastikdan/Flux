@@ -1,12 +1,13 @@
-import { Image, View, useSafeAreaInsets } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useState } from 'react'
+import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { useEffect, useState } from 'react'
 import globeIcon from '../assets/icons/globe.svg'
 import infoIcon from '../assets/icons/info.svg'
 import pauseIcon from '../assets/icons/pause.svg'
 import playIcon from '../assets/icons/play.svg'
-import { logoPath, type Title } from '../data/catalog'
-import { imageLoader, posterUrl } from '../remote-image'
+import { type Title } from '../data/catalog'
+import { posterUrl } from '../remote-image'
 import { alphaColor, gradient, rgba, useColors } from '../theme'
+import { ArtworkImage } from './ArtworkImage'
 import { Icon } from './Icon'
 import { Pressable } from './Pressable'
 import { Text } from './Text'
@@ -49,15 +50,7 @@ export function HeroCarousel({
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const current = items[index]
-  const loader = useMemo(
-    () => (current ? imageLoader(posterUrl(current.posterPath, 'w780')) : undefined),
-    [current?.posterPath],
-  )
-  const logo = current ? (current.logoPath ?? logoPath(current.id)) : undefined
-  const logoLoader = useMemo(
-    () => (logo ? imageLoader(posterUrl(logo, 'w500')) : undefined),
-    [logo],
-  )
+  const logo = current ? (current.logoPath) : undefined
 
   useEffect(() => {
     if (paused || items.length < 2) return
@@ -94,7 +87,13 @@ export function HeroCarousel({
       layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}
       style={{ background: colors.canvas }}
     >
-      {loader ? <Image image={loader} resizeMode="cover" layout={fill} /> : null}
+      {current.posterPath ? (
+        <ArtworkImage
+          url={posterUrl(current.posterPath, 'w780')}
+          preview={posterUrl(current.posterPath, 'w92')}
+          recyclingKey={current.id}
+        />
+      ) : null}
       <View layout={fill} style={{ background: gradient(canvasFade(colors.canvas)) }} />
       <Pressable onPress={() => onOpen(current)} layout={fill} pressScale={1} />
 
@@ -109,9 +108,9 @@ export function HeroCarousel({
           gap: 12,
         }}
       >
-        {logoLoader ? (
+        {logo ? (
           <View layout={{ width: '88%', maxWidth: 520, height: 96 }}>
-            <Image image={logoLoader} resizeMode="contain" layout={fill} />
+            <ArtworkImage url={posterUrl(logo, 'w500')} resizeMode="contain" />
           </View>
         ) : (
           <Text

@@ -19,13 +19,7 @@ import { Pressable } from '../components/Pressable'
 import { PageHeader } from '../components/Screen'
 import { Text } from '../components/Text'
 import {
-  collections,
-  collectionTitles,
-  genreList,
   getTitle,
-  movies,
-  shows,
-  allTitles,
   type Title,
 } from '../data/catalog'
 import type { RootStackParamList } from '../navigation'
@@ -57,7 +51,7 @@ export function LibrariesScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
-  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, localTitles, serverTitles } = useApp()
+  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, libraryTitles } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const [tab, setTab] = useState<LibraryTab>('all')
@@ -69,17 +63,10 @@ export function LibrariesScreen() {
   const [createOpen, setCreateOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
 
-  const serverEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
-  const serverItems = serverEnabled ? serverTitles : []
-  const serverMovies = serverItems.filter((title) => title.kind === 'movie')
-  const serverShows = serverItems.filter((title) => title.kind === 'series')
+  const genreList = [...new Set(libraryTitles.flatMap((title) => title.genres))].sort()
 
   const visible = useMemo(() => {
-    const base = tab === 'movies'
-      ? [...movies, ...localTitles, ...serverMovies]
-      : tab === 'shows'
-        ? [...shows, ...serverShows]
-        : [...allTitles, ...localTitles, ...serverItems]
+    const base = libraryTitles.filter((title) => tab === 'movies' ? title.kind === 'movie' : tab === 'shows' ? title.kind === 'series' : true)
     const filtered = base
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
       .filter((title) => !genre || title.genres.includes(genre))
@@ -95,7 +82,7 @@ export function LibrariesScreen() {
       if (sort === 'rating') return b.rating - a.rating
       return b.addedAt - a.addedAt
     })
-  }, [tab, sort, unwatchedOnly, genre, maxRuntime, isHidden, isFamilyAllowed, progressFor, localTitles, serverItems])
+  }, [tab, sort, unwatchedOnly, genre, maxRuntime, isHidden, isFamilyAllowed, progressFor, libraryTitles])
 
   const open = (title: Title) => navigation.navigate('Title', { id: title.id })
   const sortLabel = sortOptions.find((option) => option.value === sort)?.short ?? 'Recent'
@@ -196,33 +183,6 @@ export function LibrariesScreen() {
 
           {tab === 'collections' ? (
             <View layout={{ paddingHorizontal: 20, gap: 10 }}>
-              {collections.map((collection) => {
-                const titles = collectionTitles(collection.id)
-                const cover = titles[0]
-                return (
-                  <Pressable
-                    key={collection.id}
-                    onPress={() => navigation.navigate('Collection', { id: collection.id })}
-                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
-                    style={{ background: colors.surface, cornerRadius: 18 }}
-                  >
-                    {cover ? (
-                      <Poster title={cover} width={44} height={64} radius={8} />
-                    ) : (
-                      <View layout={{ width: 44, height: 64, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 8 }}>
-                        <Icon source={collectionsIcon} size={20} color={colors.muted} />
-                      </View>
-                    )}
-                    <View layout={{ flex: 1, gap: 2 }}>
-                      <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{collection.name}</Text>
-                      <Text weight="regular" fontSize={12} color={colors.muted}>
-                        {titles.length === 1 ? '1 movie · Automatic' : `${titles.length} movies · Automatic`}
-                      </Text>
-                    </View>
-                    <Icon source={chevronRight} size={18} color={colors.muted} />
-                  </Pressable>
-                )
-              })}
               {custom.map((entry) => (
                 <Pressable
                   key={entry.id}
@@ -278,11 +238,13 @@ export function LibrariesScreen() {
                 <View layout={{ width: '100%', height: 390 }}>
                   <EmptyState
                     icon={filmIcon}
-                    title={filterCount ? 'No titles match this filter' : 'Your library is empty'}
+                    title={filterCount ? 'No titles match this filter' : preferences.mode === 'online' ? 'No saved titles yet' : 'Your library is empty'}
                     message={filterCount
                       ? 'Clear the filters to see every title again.'
-                      : 'Add a media folder and Flux will bring your movies and shows together here.'}
-                    action={{ label: filterCount ? 'Clear filters' : 'Add media folder', onPress: () => {
+                      : preferences.mode === 'online'
+                        ? 'Save a movie or show from Search and it will appear here.'
+                        : 'Add a media folder and Flux will bring your movies and shows together here.'}
+                    action={filterCount || preferences.mode !== 'online' ? { label: filterCount ? 'Clear filters' : 'Add media folder', onPress: () => {
                       if (filterCount) {
                         setGenre(undefined)
                         setMaxRuntime(undefined)
@@ -290,7 +252,7 @@ export function LibrariesScreen() {
                       } else {
                         navigation.navigate('SettingsPage', { page: 'folders' })
                       }
-                    } }}
+                    } } : undefined}
                   />
                 </View>
               ) : null}

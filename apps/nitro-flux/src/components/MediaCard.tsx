@@ -1,5 +1,5 @@
 import { View } from 'nitro-ui-renderer'
-import { backdropPath, type Title } from '../data/catalog'
+import { type Title } from '../data/catalog'
 import { useColors } from '../theme'
 import { Poster } from './Poster'
 import { Pressable } from './Pressable'
@@ -106,7 +106,7 @@ export function WideCard({
 }) {
   const colors = useColors()
   const height = Math.round(width * (9 / 16))
-  const path = episode?.stillPath ?? title.backdropPath ?? backdropPath(title.id) ?? title.posterPath
+  const path = episode?.stillPath ?? title.backdropPath ?? title.posterPath
   return (
     <Pressable onPress={onPress} layout={{ width, gap: 6 }} pressScale={0.97}>
       <Poster

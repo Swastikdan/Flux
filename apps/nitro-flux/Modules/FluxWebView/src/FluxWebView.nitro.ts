@@ -8,6 +8,7 @@ export * from '#nitro/FluxWebView'
 @Android({ language: 'kotlin', implementation: { className: 'HybridFluxWebView' } })
 export declare class FluxWebView extends View {
   public constructor()
-  load(url: string): void
+  load(html: string, url: string, onEvent: (event: string) => void): void
   setFullscreen(landscape: boolean): void
+  releasePlayback(): void
 }

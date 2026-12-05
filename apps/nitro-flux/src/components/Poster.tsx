@@ -1,11 +1,11 @@
-import { Image, View } from 'nitro-ui-renderer'
-import { useMemo } from 'react'
+import { View } from 'nitro-ui-renderer'
 import checkIcon from '../assets/icons/check.svg'
 import filmIcon from '../assets/icons/film.svg'
 import globeIcon from '../assets/icons/globe.svg'
 import tvIcon from '../assets/icons/tv.svg'
-import { imageLoader, posterUrl } from '../remote-image'
+import { posterUrl } from '../remote-image'
 import { gradient, rgba, useColors } from '../theme'
+import { ArtworkImage } from './ArtworkImage'
 import { Icon } from './Icon'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -39,7 +39,6 @@ export function Poster({
 }) {
   const colors = useColors()
   const art = path ?? title.posterPath
-  const loader = useMemo(() => (art ? imageLoader(posterUrl(art)) : undefined), [art])
   return (
     <View
       layout={{
@@ -50,17 +49,22 @@ export function Poster({
       }}
       style={{ background: colors.elevated, cornerRadius: radius }}
     >
-      <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={40} color={colors.muted} />
-      </View>
-      {loader ? (
-        <Image
-          image={loader}
-          resizeMode="cover"
+      {art ? (
+        <ArtworkImage
+          url={posterUrl(art)}
+          preview={posterUrl(art, 'w92')}
           recyclingKey={recyclingKey ?? title.id}
-          layout={fill}
+          fallback={
+            <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={40} color={colors.muted} />
+            </View>
+          }
         />
-      ) : null}
+      ) : (
+        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={40} color={colors.muted} />
+        </View>
+      )}
       {overlay ? (
         <View
           layout={fill}

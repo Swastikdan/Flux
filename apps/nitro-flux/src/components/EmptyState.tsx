@@ -13,7 +13,7 @@ export function EmptyState({
 }: {
   icon?: ImageLoader
   title: string
-  message: string
+  message?: string
   action?: { label: string; onPress: () => void; primary?: boolean }
 }) {
   const colors = useColors()
@@ -28,7 +28,7 @@ export function EmptyState({
         </View>
       ) : null}
       <Text weight="bold" fontSize={24} lineHeight={30} textAlign="center" color={colors.ink}>{title}</Text>
-      <Text weight="regular" fontSize={14} lineHeight={21} textAlign="center" color={colors.muted}>{message}</Text>
+      {message ? <Text weight="regular" fontSize={14} lineHeight={21} textAlign="center" color={colors.muted}>{message}</Text> : null}
       {action ? (
         <View layout={{ marginTop: 16, minWidth: 170 }}>
           {action.primary === false ? (

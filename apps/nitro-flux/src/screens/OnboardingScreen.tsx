@@ -1,12 +1,12 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
-import castIcon from '../assets/icons/cast.svg'
 import folderIcon from '../assets/icons/folder.svg'
 import { PrimaryButton, SecondaryButton } from '../components/Buttons'
 import { Icon } from '../components/Icon'
 import { Notice } from '../components/Notice'
 import { Pressable } from '../components/Pressable'
+import { FluxLogo } from '../components/Brand'
 import { Text } from '../components/Text'
 import type { RootStackParamList } from '../navigation'
 import { useApp, type WatchingMode } from '../state'
@@ -51,7 +51,7 @@ export function OnboardingScreen() {
             flexGrow: 1,
           }}
         >
-          <Text weight="black" fontSize={26} color={colors.ink}>Flux</Text>
+          <FluxLogo size={28} />
 
           <View layout={{ gap: 12, paddingTop: 20 }}>
             <Text weight="bold" fontSize={34} lineHeight={40} color={colors.ink}>
@@ -101,18 +101,20 @@ export function OnboardingScreen() {
             </>
           ) : (
             <>
-              <View layout={{ gap: 8, padding: 16, borderWidth: 1 }} style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 18 }}>
-                <Text weight="bold" fontSize={16} color={colors.ink}>Flux Server</Text>
-                <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
-                  {preferences.connected
-                    ? `Connected to ${preferences.serverUrl.replace(/^https?:\/\//, '')}. Pick it as the library source in Settings.`
-                    : 'Optional: connect a Flux Server to browse its library from this app.'}
-                </Text>
-                <SecondaryButton
-                  label={preferences.connected ? 'Manage server' : 'Connect server'}
-                  onPress={() => navigation.push('SettingsPage', { page: 'server' })}
-                />
-              </View>
+              {mode === 'online' ? (
+                <View layout={{ gap: 8, padding: 16, borderWidth: 1 }} style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 18 }}>
+                  <Text weight="bold" fontSize={16} color={colors.ink}>Flux Server</Text>
+                  <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
+                    {preferences.connected
+                      ? `Connected to ${preferences.serverUrl.replace(/^https?:\/\//, '')}. Pick it as the library source in Settings.`
+                      : 'Optional: connect a Flux Server to browse its library from this app.'}
+                  </Text>
+                  <SecondaryButton
+                    label={preferences.connected ? 'Manage server' : 'Connect server'}
+                    onPress={() => navigation.push('SettingsPage', { page: 'server' })}
+                  />
+                </View>
+              ) : null}
 
               {mode !== 'online' ? (
                 <>
@@ -143,14 +145,6 @@ export function OnboardingScreen() {
                     }}
                   />
                   {message ? <Notice message={message} /> : null}
-                  {preferences.connected ? (
-                    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Icon source={castIcon} size={19} color={colors.muted} />
-                      <Text weight="regular" fontSize={13} color={colors.muted} layout={{ flex: 1 }}>
-                        Flux Server · {preferences.serverUrl.replace(/^https?:\/\//, '')}
-                      </Text>
-                    </View>
-                  ) : null}
                 </>
               ) : null}
 
