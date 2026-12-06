@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
+import android.view.HapticFeedbackConstants
 import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.renderer.AndroidHost
@@ -80,15 +82,22 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
 
   override fun installedBuild(): Double = AndroidTransfers.installedBuild()
   override fun installUpdate(url: String, sha256: String): Promise<String> = AndroidTransfers.installUpdate(url, sha256)
-  override fun movyCredentials(): Promise<String> = AndroidTransfers.movyCredentials()
-  override fun checkDownloadFolder(uri: String): Promise<String> =
-    Promise.parallel { AndroidTransfers.checkDownloadFolder(uri) }
-  override fun enqueueVideo(url: String, name: String, wifiOnly: Boolean): Promise<String> =
-    Promise.parallel { AndroidTransfers.enqueueVideo(url, name, wifiOnly) }
-  override fun videoDownloadStatus(id: String): Promise<String> = Promise.parallel { AndroidTransfers.status(id) }
-  override fun saveVideoDownload(id: String, folderUri: String, relativePath: String): Promise<String> =
-    Promise.parallel { AndroidTransfers.saveVideo(id, folderUri, relativePath) }
-  override fun removeVideoDownload(id: String): Promise<String> = Promise.parallel { AndroidTransfers.remove(id) }
+
+  override fun haptic(style: String) {
+    val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return
+    val constant = when (style) {
+      "selection" -> HapticFeedbackConstants.CLOCK_TICK
+      "medium" -> HapticFeedbackConstants.CONTEXT_CLICK
+      "toggleOn" -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.CONTEXT_CLICK
+      "toggleOff" -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.TOGGLE_OFF else HapticFeedbackConstants.CLOCK_TICK
+      "success" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK
+      "error" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+      else -> HapticFeedbackConstants.KEYBOARD_TAP
+    }
+    activity.runOnUiThread {
+      activity.window?.decorView?.performHapticFeedback(constant)
+    }
+  }
 
   private fun queryName(uri: Uri): String? {
     val context = AndroidHost.context

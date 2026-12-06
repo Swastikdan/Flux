@@ -3,7 +3,7 @@ internal import NitroModules
 internal import Security
 
 final class HybridFluxStorage: HybridFluxStorageSpec {
-  private static let secureKeys = Set(["flux.sync.session.v1", "flux.movy.accounts.v1", "flux.movy.queue.v1"])
+  private static let secureKeys = Set(["flux.sync.session.v1"])
 
   private static func credential(_ key: String) -> [String: Any] {
     [

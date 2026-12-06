@@ -30,7 +30,7 @@ export function posterUrl(path: string, size = defaultPosterSize) {
 }
 
 export function backdropUrl(path: string) {
-  return posterUrl(path, 'original')
+  return posterUrl(path, 'w1280')
 }
 
 function ambientSourceUrl(pathOrUrl: string) {

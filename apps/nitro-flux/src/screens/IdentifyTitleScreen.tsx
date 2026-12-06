@@ -10,15 +10,17 @@ import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
 import { useTabSwipe } from '@/components/SwipeTabs'
 import { SearchRowsSkeleton } from '@/components/Skeleton'
+import { IdentifyRowsSkeleton } from '@/components/Skeleton'
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
 import type { Title } from '@/data/catalog'
+import { triggerHaptic } from '@/haptics'
 import { seriesLocation, matchFrom, type EpisodeMetaOverride, type LocalMatch } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { getTitle } from '@/data/catalog'
 import { fetchTmdbSeasonEpisodes, loadOnlineTitle, searchOnline } from '@/online'
 import { useApp } from '@/state'
-import { useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -52,6 +54,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
     tabs: IDENTIFY_KINDS,
     value: kind,
     onChange: (nextKind) => {
+      triggerHaptic('selection')
       setKind(nextKind)
       setResults([])
     },
@@ -144,8 +147,10 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
       } else {
         applyLocalMatch(local.id, matchFrom(detail, 'movie'))
       }
+      triggerHaptic('success')
       navigation.goBack()
     } catch {
+      triggerHaptic('error')
       setError('Could not save this match. Try again.')
     } finally {
       setBusy(false)
@@ -166,7 +171,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + keyboardInset + 28, gap: 16 }}>
-          <View layout={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 12 }} style={{ background: colors.surface, cornerRadius: 16 }}>
+          <View layout={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 12, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 16 }}>
             <Poster title={local} width={58} height={87} radius={6} />
             <View layout={{ flex: 1, gap: 3 }}>
               <Text weight="bold" fontSize={16} numberOfLines={2} color={colors.ink}>{local.name}</Text>
@@ -193,8 +198,8 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
 
           <View ref={tabContentRef} layout={{ gap: 16 }}>
           <View
-            layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 }}
-            style={{ background: colors.surface, cornerRadius: 999 }}
+            layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderWidth: 0.75 }}
+            style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 999 }}
           >
             <Icon source={searchIcon} size={18} color={colors.muted} />
             <TextInput
@@ -206,7 +211,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
           </View>
 
           {kind === 'tv' && local.kind !== 'series' ? (
-            <View layout={{ gap: 12, padding: 14 }} style={{ background: colors.surface, cornerRadius: 16 }}>
+            <View layout={{ gap: 12, padding: 14, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 16 }}>
               {local.localFolder ? (
                 <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <View layout={{ flex: 1, gap: 2 }}>
@@ -250,6 +255,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
           {error ? <Notice message={error} /> : null}
           {local.tmdbId ? (
             <SecondaryButton label="Remove match" disabled={busy} onPress={() => {
+              triggerHaptic('medium')
               clearLocalMatch(local.id)
               navigation.goBack()
             }} />
@@ -258,7 +264,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
           {busy ? (
             <Text weight="regular" fontSize={14} color={colors.muted}>Saving title and artwork…</Text>
           ) : searching ? (
-            <SearchRowsSkeleton rows={3} />
+            <IdentifyRowsSkeleton rows={3} />
           ) : results.length ? (
             <View layout={{ gap: 10 }}>
               <Text weight="bold" fontSize={17} color={colors.ink}>Choose the matching title</Text>
@@ -266,8 +272,9 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
                 <Pressable
                   key={result.id}
                   onPress={() => void choose(result)}
-                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12 }}
-                  style={{ background: colors.surface, cornerRadius: 14 }}
+                  haptic="light"
+                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderWidth: 0.75 }}
+                  style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}
                 >
                   <Poster title={result} width={58} height={87} radius={6} />
                   <View layout={{ flex: 1, gap: 4 }}>

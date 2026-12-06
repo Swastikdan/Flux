@@ -10,7 +10,7 @@ import { Text } from '@/components/Text'
 import type { LibraryRoot } from '@/local-library'
 import { useApp } from '@/state'
 import type { RootStackParamList } from '@/navigation'
-import { useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -60,8 +60,8 @@ export function LibraryRecoveryScreen() {
           {libraryRoots.map((folder) => (
             <View
               key={folder.uri}
-              layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
-              style={{ background: colors.surface, cornerRadius: 14 }}
+              layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 0.75 }}
+              style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}
             >
               <Icon source={folderIcon} size={20} color={colors.muted} />
               <View layout={{ flex: 1, gap: 2 }}>

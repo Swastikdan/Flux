@@ -7,12 +7,15 @@ import {
   type Animator,
   type ViewProps,
 } from 'nitro-ui-renderer'
+import { triggerHaptic, type HapticStyle } from '@/haptics'
 
 type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   children?: ReactNode
   onPress?: () => void
   onPressIn?: () => void
   onLongPress?: () => void
+  haptic?: HapticStyle
+  longHaptic?: HapticStyle
   disabled?: boolean
   pressScale?: number
   pressOpacity?: number
@@ -23,6 +26,8 @@ export function Pressable({
   onPress,
   onPressIn,
   onLongPress,
+  haptic,
+  longHaptic,
   disabled = false,
   pressScale = 0.97,
   pressOpacity = 0.85,
@@ -33,8 +38,8 @@ export function Pressable({
   const animatorRef = useRef<Animator | null>(null)
   const longFired = useRef(false)
   const restOpacity = style?.opacity ?? 1
-  const stateRef = useRef({ onPress, onPressIn, onLongPress, pressScale, pressOpacity, restOpacity })
-  stateRef.current = { onPress, onPressIn, onLongPress, pressScale, pressOpacity, restOpacity }
+  const stateRef = useRef({ onPress, onPressIn, onLongPress, haptic, longHaptic, pressScale, pressOpacity, restOpacity })
+  stateRef.current = { onPress, onPressIn, onLongPress, haptic, longHaptic, pressScale, pressOpacity, restOpacity }
 
   const recognizer = useMemo(() => {
     const gesture = new LongPressGestureRecognizer()
@@ -55,6 +60,7 @@ export function Pressable({
         if (current.onLongPress) {
           timer.current = setTimeout(() => {
             longFired.current = true
+            if (stateRef.current.longHaptic) triggerHaptic(stateRef.current.longHaptic)
             stateRef.current.onLongPress?.()
           }, 520)
         }
@@ -72,7 +78,10 @@ export function Pressable({
       })
       animatorRef.current = restore
       restore.startAnimation()
-      if (state === GestureRecognizerState.Ended && !longFired.current) current.onPress?.()
+      if (state === GestureRecognizerState.Ended && !longFired.current) {
+        if (current.haptic && current.onPress) triggerHaptic(current.haptic)
+        current.onPress?.()
+      }
       longFired.current = false
     }
     return gesture

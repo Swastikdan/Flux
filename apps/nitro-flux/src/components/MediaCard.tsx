@@ -9,8 +9,6 @@ import { Text } from '@/components/Text'
 export function warmTitleArt(title: Title) {
   const artwork = title.backdropPath || title.posterPath
   if (artwork) void warmArtwork(title.backdropPath ? backdropUrl(artwork) : posterUrl(artwork)).catch(() => {})
-  if (title.posterPath) void warmArtwork(posterUrl(title.posterPath)).catch(() => {})
-  if (title.logoPath) void warmArtwork(posterUrl(title.logoPath, 'w500')).catch(() => {})
 }
 
 export function MediaCard({

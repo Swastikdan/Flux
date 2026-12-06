@@ -7,8 +7,9 @@ import searchIcon from '@/assets/icons/search.svg'
 import settingsIcon from '@/assets/icons/settings.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
+import { triggerHaptic } from '@/haptics'
 import { TabSwitcherContext, type AppTab } from '@/tab-context'
-import { alphaColor, useColors } from '@/theme'
+import { alphaColor, glass, useColors } from '@/theme'
 import { HomeScreen } from '@/screens/HomeScreen'
 import { LibrariesScreen } from '@/screens/LibrariesScreen'
 import { SearchScreen } from '@/screens/SearchScreen'
@@ -24,8 +25,9 @@ const tabs: { key: Tab; icon: typeof homeIcon }[] = [
 ]
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const tabBarPadding = 4
-const tabBarHeight = 64
+const tabBarPadding = 5
+const tabBarHeight = 62
+const dockMargin = 18
 
 function screenFor(tab: Tab) {
   if (tab === 'home') return <HomeScreen />
@@ -39,6 +41,7 @@ export function TabsScreen() {
   const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>(['home'])
   const pages = useRef<Partial<Record<Tab, ViewRef>>>({})
+  const trackRef = useRef<ViewRef>(null)
   const pill = useRef<ViewRef>(null)
   const animators = useRef<Partial<Record<Tab, Animator>>>({})
   const pillAnimator = useRef<Animator | null>(null)
@@ -46,11 +49,12 @@ export function TabsScreen() {
   const colors = useColors()
   const controller = useRootContext()
   const insets = useSafeAreaInsets()
-  const bottom = Math.max(insets.bottom, 8)
+  const bottom = Math.max(insets.bottom, 12)
   const activeIndex = tabs.findIndex((entry) => entry.key === tab)
   const showTab = useCallback((next: Tab) => {
     setTab((currentTab) => {
       if (next === currentTab) return currentTab
+      triggerHaptic('selection')
       void Keyboard.dismiss().catch(() => {})
       const order = tabs.map((entry) => entry.key)
       step.current = order.indexOf(next) > order.indexOf(currentTab) ? 1 : -1
@@ -94,7 +98,11 @@ export function TabsScreen() {
     if (!node || !slot) return
 
     let width = controller.view.getFrame().width
-    const offset = () => activeIndex * Math.max(0, width - 2 * tabBarPadding) / tabs.length
+    const trackWidth = () => {
+      const measured = trackRef.current?.getFrame().width ?? 0
+      return measured > 0 ? measured : Math.max(0, width - dockMargin * 2 - tabBarPadding * 2)
+    }
+    const offset = () => activeIndex * trackWidth() / tabs.length
     // Read the visible position before stopping so a quick tap can redirect the slide.
     const pillFrame = node.getFrameInWindow()
     const slotFrame = slot.getFrameInWindow()
@@ -102,7 +110,7 @@ export function TabsScreen() {
     pillAnimator.current?.stopAnimation(true)
     pillAnimator.current = null
     const target = offset()
-    if (width > 0 && Math.abs(current - target) > 0.5) {
+    if (trackWidth() > 0 && Math.abs(current - target) > 0.5) {
       node.setTranslation(current, 0, 0)
       const animator = node.animate(0.2, AnimationCurve.EaseInOut, () => {
         node.setTranslation(target, 0, 0)
@@ -154,25 +162,30 @@ export function TabsScreen() {
       </View>
       <View
         layout={{
-          paddingHorizontal: tabBarPadding,
-          height: tabBarHeight + bottom,
-          paddingBottom: bottom,
+          position: 'absolute',
+          left: dockMargin,
+          right: dockMargin,
+          bottom,
+          height: tabBarHeight,
+          padding: tabBarPadding,
+          borderWidth: 0.75,
         }}
-        style={{ background: colors.canvas }}
+        style={{
+          background: glass.chrome,
+          borderColor: glass.border,
+          cornerRadius: 999,
+          boxShadow: glass.dockShadow,
+        }}
       >
-        <View
-          layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: 0.5 }}
-          style={{ background: colors.line }}
-        />
-        <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
+        <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
           <View
             layout={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '25%', alignItems: 'center', justifyContent: 'center' }}
             isUserInteractionEnabled={false}
           >
             <View
               ref={pill}
-              layout={{ width: '94%', maxWidth: 92, height: 50 }}
-              style={{ background: alphaColor(colors.ink, 0.12), cornerRadius: 999 }}
+              layout={{ width: '94%', maxWidth: 88, height: 50, borderWidth: 0.75 }}
+              style={{ background: glass.lens, borderColor: glass.borderStrong, cornerRadius: 999 }}
             />
           </View>
           {tabs.map((entry) => {
@@ -187,8 +200,8 @@ export function TabsScreen() {
               >
                 <Icon
                   source={active && entry.key === 'home' ? homeFilledIcon : entry.icon}
-                  size={27}
-                  color={active ? colors.ink : alphaColor(colors.ink, 0.72)}
+                  size={25}
+                  color={active ? colors.ink : alphaColor(colors.ink, 0.7)}
                 />
               </Pressable>
             )

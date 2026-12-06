@@ -37,7 +37,7 @@ import { cachedOnlineHome, fetchOnlineTrending, searchOnline } from '@/online'
 import { searchServer } from '@/server/catalog'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
-import { useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -349,8 +349,9 @@ export function SearchScreen() {
             gap: 12,
             paddingLeft: 16,
             paddingRight: 12,
+            borderWidth: 0.75,
           }}
-          style={{ background: colors.surface, cornerRadius: 999 }}
+          style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 999 }}
         >
           <Icon source={searchIcon} size={18} color={colors.muted} />
           <TextInput
@@ -365,8 +366,9 @@ export function SearchScreen() {
                 inputRef.current?.setText('')
                 setQuery('')
               }}
-              layout={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}
-              style={{ background: colors.hover, cornerRadius: 999 }}
+              haptic="light"
+              layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
+              style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
             >
               <Icon source={closeIcon} size={15} color={colors.muted} />
             </Pressable>
@@ -385,7 +387,7 @@ export function SearchScreen() {
             estimatedItemSize={152}
             dataSource={searchSource}
             renderers={searchRenderers}
-            contentPadding={{ top: 4, bottom: insets.bottom + keyboardInset + 32 }}
+            contentPadding={{ top: 4, bottom: insets.bottom + keyboardInset + 96 }}
             showsVerticalScrollIndicator={false}
           />
         ) : (
@@ -408,7 +410,7 @@ export function SearchScreen() {
           <ScrollViewContent
             layout={{
               paddingTop: 8,
-              paddingBottom: insets.bottom + keyboardInset + 32,
+              paddingBottom: insets.bottom + keyboardInset + 96,
               gap: 22,
             }}
           >

@@ -1,6 +1,6 @@
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
-import { alphaColor, useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Text } from '@/components/Text'
@@ -21,8 +21,8 @@ export function EmptyState({
     <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 40, gap: 8 }}>
       {icon ? (
         <View
-          layout={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center', marginBottom: 8, borderWidth: 1 }}
-          style={{ background: colors.surface, borderColor: alphaColor(colors.ink, 0.08), cornerRadius: 999 }}
+          layout={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center', marginBottom: 8, borderWidth: 0.75 }}
+          style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 999 }}
         >
           <Icon source={icon} size={28} color={colors.muted} />
         </View>

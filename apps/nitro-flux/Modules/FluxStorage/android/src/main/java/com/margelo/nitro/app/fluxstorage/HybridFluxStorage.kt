@@ -17,7 +17,7 @@ import org.json.JSONObject
 class HybridFluxStorage : HybridFluxStorageSpec() {
   companion object : HybridFluxStorageSpec.Companion {
     private const val SYNC_SESSION_KEY = "flux.sync.session.v1"
-    private val secureKeys = setOf(SYNC_SESSION_KEY, "flux.movy.accounts.v1", "flux.movy.queue.v1")
+    private val secureKeys = setOf(SYNC_SESSION_KEY)
     private const val APPEARANCE_KEY = "flux.preferences.v1"
 
     private fun theme(raw: String): String =

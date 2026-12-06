@@ -20,6 +20,7 @@ import { SecondaryButton } from '@/components/Buttons'
 import { Notice } from '@/components/Notice'
 import { TabHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
@@ -105,7 +106,7 @@ export function SettingsScreen() {
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <TabHeader title="Settings" onBack={goHome} />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 36, gap: 14 }}>
+        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 98, gap: 14 }}>
           <SettingsSectionLabel>Mode</SettingsSectionLabel>
           <SettingsGroup>
             <SettingsRow
@@ -206,7 +207,9 @@ export function SettingsScreen() {
                   setMessage('')
                   try {
                     await refreshLibrary()
+                    triggerHaptic('success')
                   } catch {
+                    triggerHaptic('error')
                     setMessage('Could not scan the media folders.')
                   } finally {
                     setScanning(false)

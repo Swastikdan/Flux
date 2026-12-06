@@ -1,5 +1,3 @@
-import { MovyProvider } from '@/movy/provider'
-import { DownloadTitleScreen } from '@/screens/MovyScreen'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import type { RootStackParamList } from '@/navigation'
 import { withPageEnter } from '@/components/PageTransition'
@@ -23,7 +21,6 @@ import { AppProvider, useApp } from '@/state'
 
 const Stack = createStackNavigator<RootStackParamList>()
 
-const PushedDownloadTitleScreen = withPageEnter(DownloadTitleScreen)
 const PushedTitleScreen = withPageEnter(TitleScreen)
 const PushedWatchlistScreen = withPageEnter(WatchlistScreen)
 const PushedCollectionsScreen = withPageEnter(CollectionsScreen)
@@ -48,7 +45,6 @@ function Root() {
       >
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />
         <Stack.Screen name="Tabs" component={TabsScreen} />
-        <Stack.Screen name="DownloadTitle" component={PushedDownloadTitleScreen} />
         <Stack.Screen name="Title" component={PushedTitleScreen} />
         <Stack.Screen name="Player" component={PlayerScreen} />
         <Stack.Screen name="RemotePlayer" component={RemotePlayerScreen} />
@@ -72,7 +68,7 @@ function Root() {
 export function App() {
   return (
     <AppProvider>
-      <MovyProvider><Root /></MovyProvider>
+      <Root />
     </AppProvider>
   )
 }

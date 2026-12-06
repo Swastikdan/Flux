@@ -52,6 +52,7 @@ export function PageHeader({
       <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 2 }}>
         <Pressable
           onPress={onBack}
+          haptic="light"
           pressScale={0.9}
           pressOpacity={0.72}
           layout={{
@@ -106,6 +107,7 @@ export function TabHeader({
         {onBack ? (
           <Pressable
             onPress={onBack}
+            haptic="light"
             pressScale={0.9}
             pressOpacity={0.72}
             layout={{

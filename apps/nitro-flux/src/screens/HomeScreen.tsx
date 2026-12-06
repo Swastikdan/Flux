@@ -6,7 +6,6 @@ import {
   getTitle,
   nextLibraryEpisode,
   mediaKey,
-  uniqueTitles,
   titleHasFile,
   type Title,
 } from '@/data/catalog'
@@ -123,6 +122,7 @@ export function HomeScreen() {
     const items: RailItem[] = []
     const seen = new Set<string>()
     for (const id of ids) {
+      if (items.length >= 20) break
       if (seen.has(id)) continue
       seen.add(id)
       const title = getTitle(id)
@@ -139,6 +139,7 @@ export function HomeScreen() {
   const nextItems = useMemo<RailItem[]>(() => {
     const items: RailItem[] = []
     for (const title of libraryTitles) {
+      if (items.length >= 20) break
       const entry = progress[title.id]
       if (!visibleTitle(title) || !entry?.season || !entry.episode || entry.duration <= 0 || entry.position / entry.duration < 0.95) continue
       const next = nextLibraryEpisode(getTitle(title.id) ?? title, entry.season, entry.episode)
@@ -148,14 +149,23 @@ export function HomeScreen() {
   }, [libraryTitles, progress, isHidden, isFamilyAllowed])
 
   const watchlistItems = useMemo<RailItem[]>(() => {
-    const local = new Map(localTitles.map((title) => [mediaKey(title), title]))
-    const titles = watchlist.map(getTitle).filter((title): title is Title => Boolean(title))
-      .map((title) => preferences.mode === 'online' ? title : local.get(mediaKey(title)) ?? title)
-    return uniqueTitles(titles.filter((title) => {
-      if (preferences.mode === 'local' && (title.source !== 'local' || !titleHasFile(title))) return false
-      if (preferences.mode === 'online' && title.source !== 'online') return false
-      return !isHidden(title.id) && isFamilyAllowed(title)
-    })).map((title) => ({ title }))
+    const local = preferences.mode === 'online' ? null : new Map(localTitles.map((title) => [mediaKey(title), title]))
+    const seen = new Set<string>()
+    const items: RailItem[] = []
+    for (const id of watchlist) {
+      if (items.length >= 20) break
+      const base = getTitle(id)
+      if (!base) continue
+      const title = local ? (local.get(mediaKey(base)) ?? base) : base
+      if (preferences.mode === 'local' && (title.source !== 'local' || !titleHasFile(title))) continue
+      if (preferences.mode === 'online' && title.source !== 'online') continue
+      if (isHidden(title.id) || !isFamilyAllowed(title)) continue
+      const key = mediaKey(title)
+      if (seen.has(key)) continue
+      seen.add(key)
+      items.push({ title })
+    }
+    return items
   }, [watchlist, isHidden, isFamilyAllowed, onlineCatalogRevision, localTitles, preferences.mode])
 
   const localShelf = (localEnabled ? localTitles : []).filter(visibleTitle)
@@ -210,6 +220,7 @@ export function HomeScreen() {
               items={watchlistItems}
               onOpen={open}
               onPlay={play}
+              onSeeAll={() => navigation.navigate('Watchlist')}
             />
           ) : null}
           {localShelf.length ? (
@@ -266,7 +277,7 @@ export function HomeScreen() {
               </View>
             </View>
           ) : null}
-          <View layout={{ height: insets.bottom + 14 }} />
+          <View layout={{ height: insets.bottom + 88 }} />
         </ScrollViewContent>
       </ScrollView>
       <TopFade color={heroTint} />

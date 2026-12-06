@@ -15,9 +15,10 @@ import infoIcon from '@/assets/icons/info.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
 import { titleHasFile, type Title } from '@/data/catalog'
+import { triggerHaptic } from '@/haptics'
 import { artworkColor, backdropUrl, imageLoader, isArtworkCached, mixHex, posterUrl, warmArtwork } from '@/remote-image'
 import { canPlayOnline, useApp } from '@/state'
-import { alphaColor, gradient, rgba, useColors } from '@/theme'
+import { alphaColor, glass, gradient, rgba, useColors } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
@@ -223,6 +224,7 @@ export function HeroCarousel({
       swipeEndedAt.current = Date.now()
       const direction = x !== 0 ? x : velocity.x
       const step = direction < 0 ? 1 : -1
+      triggerHaptic('selection')
       switchSlideRef.current((indexRef.current + step + count) % count, true)
     }
     return [tap, pan]
@@ -330,6 +332,7 @@ export function HeroCarousel({
         <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           {canPlay ? <Pressable
             onPress={() => onPlay(current)}
+            haptic="light"
             layout={{
               minHeight: 52,
               flexDirection: 'row',
@@ -338,7 +341,7 @@ export function HeroCarousel({
               gap: 10,
               paddingHorizontal: 24,
             }}
-            style={{ background: colors.brand, cornerRadius: 999 }}
+            style={{ background: colors.brand, cornerRadius: 999, boxShadow: glass.pillShadow }}
           >
             <Icon source={playIcon} size={20} color={colors.onBrand} />
             {resuming ? (
@@ -358,8 +361,9 @@ export function HeroCarousel({
           </Pressable> : null}
           <Pressable
             onPress={() => onOpen(current)}
-            layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}
-            style={{ background: alphaColor(colors.ink, 0.12), cornerRadius: 999 }}
+            haptic="light"
+            layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
+            style={{ background: glass.pill, borderColor: glass.border, cornerRadius: 999 }}
           >
             <Icon source={infoIcon} size={24} color={colors.ink} />
           </Pressable>
@@ -384,6 +388,7 @@ export function HeroCarousel({
           <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
             <Pressable
               onPress={() => setPaused((value) => !value)}
+              haptic="selection"
               pressScale={0.9}
               layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
             >
@@ -400,6 +405,7 @@ export function HeroCarousel({
                     switchSlide(dotIndex, true)
                     setPaused(false)
                   }}
+                  haptic="selection"
                   pressScale={0.9}
                   layout={{ height: 44, justifyContent: 'center', paddingHorizontal: 6 }}
                 >

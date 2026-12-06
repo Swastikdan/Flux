@@ -6,8 +6,7 @@ import { loadServerTmdbTitles } from '@/server/catalog'
 import { Notice } from '@/components/Notice'
 import collectionsIcon from '@/assets/icons/collections.svg'
 import { EmptyState } from '@/components/EmptyState'
-import { GridCard } from '@/components/MediaCard'
-import { Poster } from '@/components/Poster'
+import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
 import { Text } from '@/components/Text'
@@ -51,13 +50,16 @@ export function CollectionsScreen() {
   const { customCollections, libraryCatalog, isHidden, isFamilyAllowed, serverTmdbCollections } = useApp()
   const sorted = useMemo<Listing[]>(() => [...tmdbCollections(libraryCatalog.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))), ...customCollections, ...serverTmdbCollections.map((entry) => ({ ...entry, overview: '', titleIds: [] }))].sort((a, b) => a.name.localeCompare(b.name)), [customCollections, libraryCatalog, isHidden, isFamilyAllowed, serverTmdbCollections])
 
+  const [collectionLimit, setCollectionLimit] = useState(20)
+  const visible = sorted.slice(0, collectionLimit)
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title="Collections" subtitle={`${sorted.length} collections from your library`} onBack={() => navigation.goBack()} />
       {sorted.length ? (
         <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
           <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: insets.bottom + 28, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 }}>
-            {sorted.map((collection) => (
+            {visible.map((collection) => (
               <Pressable
                 key={collection.id}
                 onPress={() => {
@@ -71,6 +73,17 @@ export function CollectionsScreen() {
                 <CollectionCover collection={collection} />
               </Pressable>
             ))}
+            {collectionLimit < sorted.length ? (
+              <Pressable
+                onPress={() => setCollectionLimit((count) => count + 20)}
+                layout={{ width: '100%', alignItems: 'center', justifyContent: 'center', padding: 14, borderWidth: 0.75 }}
+                style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 16 }}
+              >
+                <Text weight="medium" fontSize={13} color={colors.ink}>
+                  {`Show more collections (${sorted.length - collectionLimit} remaining)`}
+                </Text>
+              </Pressable>
+            ) : null}
           </ScrollViewContent>
         </ScrollView>
       ) : (
@@ -98,9 +111,20 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
     return () => { active = false }
   }, [server, serverSession])
   const collection = [...tmdbCollections(libraryCatalog.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))), ...customCollections].find((entry) => entry.id === route.params.id)
-  const titles = server && remote?.id === server.id
-    ? remote.titles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
-    : collection?.titleIds.map(getTitle).filter((title) => title != null) ?? []
+  const titles = useMemo(() => (
+    server && remote?.id === server.id
+      ? remote.titles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
+      : collection?.titleIds.map(getTitle).filter((title): title is Title => Boolean(title)) ?? []
+  ), [server, remote, collection, isHidden, isFamilyAllowed])
+
+  const gridItems = useMemo<PosterGridItem[]>(() => titles.map((title) => {
+    const entry = progressFor(title.id)
+    return {
+      title,
+      progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
+      online: title.source === 'online',
+    }
+  }), [titles, progressFor])
 
   if (!collection && !server) {
     return (
@@ -114,23 +138,28 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title={server?.name ?? collection?.name ?? 'Collection'} onBack={() => navigation.goBack()} />
-      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 18 }}>
-          {server && remote?.id !== server.id ? <Notice message="Loading collection…" /> : null}
-          {server && remote?.error ? <Notice message={remote.error} /> : null}
-          {titles[0] ? <Poster title={titles[0]} height={196} radius={16} overlay /> : null}
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 }}>
-            {titles.map((title) => (
-              <GridCard
-                key={title.id}
-                title={title}
-                progress={progressFor(title.id) ? progressFor(title.id)!.position / progressFor(title.id)!.duration : undefined}
-                onPress={() => navigation.push('Title', { id: title.id })}
-              />
-            ))}
-          </View>
-        </ScrollViewContent>
-      </ScrollView>
+      {server && remote?.id !== server.id ? (
+        <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+          <Notice message="Loading collection…" />
+        </View>
+      ) : null}
+      {server && remote?.error ? (
+        <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+          <Notice message={remote.error} />
+        </View>
+      ) : null}
+      {gridItems.length ? (
+        <PosterGridList
+          items={gridItems}
+          pageSize={20}
+          resetKey={route.params.id}
+          topPadding={8}
+          bottomPadding={insets.bottom + 28}
+          onPress={(title) => navigation.push('Title', { id: title.id })}
+        />
+      ) : !(server && remote?.id !== server.id) ? (
+        <EmptyState icon={collectionsIcon} title="No titles yet" message="Titles in this collection will appear here." />
+      ) : null}
     </View>
   )
 }
