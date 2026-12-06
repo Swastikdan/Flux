@@ -1,7 +1,7 @@
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { HapticStyle } from '@/haptics'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -36,7 +36,7 @@ export function PrimaryButton({
         paddingHorizontal: 24,
         alignSelf: full ? 'stretch' : 'flex-start',
       }}
-      style={{ background: colors.brand, cornerRadius: 999, opacity: disabled ? 0.45 : 1, boxShadow: glass.pillShadow }}
+      style={{ background: colors.brand, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
     >
       {icon ? <Icon source={icon} size={19} color={colors.onBrand} /> : null}
       <Text weight="bold" fontSize={15} color={colors.onBrand}>{label}</Text>
@@ -70,9 +70,8 @@ export function SecondaryButton({
         justifyContent: 'center',
         gap: 9,
         paddingHorizontal: 24,
-        borderWidth: 0.75,
       }}
-      style={{ background: glass.pill, borderColor: glass.border, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
+      style={{ background: colors.elevated, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
     >
       {icon ? <Icon source={icon} size={19} color={colors.ink} /> : null}
       <Text weight="bold" fontSize={15} color={colors.ink}>{label}</Text>
@@ -108,11 +107,11 @@ export function CircleButton({
       haptic={haptic}
       disabled={disabled}
       pressScale={0.92}
-      layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
+      layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', borderWidth: border ? 0.75 : undefined }}
       style={{
-        background: background ?? glass.pill,
+        background: background ?? colors.surface,
         cornerRadius: 999,
-        borderColor: border ?? glass.border,
+        borderColor: border,
         opacity: disabled ? 0.45 : 1,
       }}
     >
@@ -136,10 +135,9 @@ export function Chip({
       onPress={onPress}
       haptic="selection"
       pressScale={0.95}
-      layout={{ paddingHorizontal: 15, paddingVertical: 8, minHeight: 42, justifyContent: 'center', borderWidth: 0.75 }}
+      layout={{ paddingHorizontal: 15, paddingVertical: 8, minHeight: 42, justifyContent: 'center' }}
       style={{
-        background: selected ? colors.brand : glass.pill,
-        borderColor: selected ? colors.brand : glass.borderSoft,
+        background: selected ? colors.brand : colors.surface,
         cornerRadius: 999,
       }}
     >
@@ -162,8 +160,8 @@ export function SegmentedControl<T extends string>({
   const colors = useColors()
   return (
     <View
-      layout={{ flexDirection: 'row', padding: 4, gap: 2, borderWidth: 0.75 }}
-      style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 999 }}
+      layout={{ flexDirection: 'row', padding: 4, gap: 2 }}
+      style={{ background: colors.surface, cornerRadius: 999 }}
     >
       {options.map((option) => {
         const active = option.value === value
@@ -175,10 +173,9 @@ export function SegmentedControl<T extends string>({
             }}
             haptic={active ? undefined : 'selection'}
             pressScale={0.96}
-            layout={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderWidth: active ? 0.75 : 0 }}
+            layout={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }}
             style={{
-              background: active ? glass.lens : undefined,
-              borderColor: active ? glass.borderStrong : undefined,
+              background: active ? colors.elevated : undefined,
               cornerRadius: 999,
             }}
           >

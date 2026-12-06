@@ -37,6 +37,7 @@ export function Pressable({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const animatorRef = useRef<Animator | null>(null)
   const longFired = useRef(false)
+  const startFrame = useRef<{ x: number; y: number } | null>(null)
   const restOpacity = style?.opacity ?? 1
   const stateRef = useRef({ onPress, onPressIn, onLongPress, haptic, longHaptic, pressScale, pressOpacity, restOpacity })
   stateRef.current = { onPress, onPressIn, onLongPress, haptic, longHaptic, pressScale, pressOpacity, restOpacity }
@@ -44,10 +45,12 @@ export function Pressable({
   const recognizer = useMemo(() => {
     const gesture = new LongPressGestureRecognizer()
     gesture.minimumPressDuration = 0
+    gesture.allowableMovement = 6
     gesture.onLongPress = ({ state }, view) => {
       if (disabled) return
       const current = stateRef.current
       if (state === GestureRecognizerState.Began) {
+        startFrame.current = view.getFrameInWindow()
         current.onPressIn?.()
         longFired.current = false
         animatorRef.current?.stopAnimation(true)
@@ -78,7 +81,11 @@ export function Pressable({
       })
       animatorRef.current = restore
       restore.startAnimation()
-      if (state === GestureRecognizerState.Ended && !longFired.current) {
+      const endFrame = view.getFrameInWindow()
+      const shifted = startFrame.current !== null &&
+        Math.hypot(endFrame.x - startFrame.current.x, endFrame.y - startFrame.current.y) > 3
+      startFrame.current = null
+      if (state === GestureRecognizerState.Ended && !longFired.current && !shifted) {
         if (current.haptic && current.onPress) triggerHaptic(current.haptic)
         current.onPress?.()
       }

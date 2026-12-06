@@ -7,8 +7,10 @@ import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
 export function warmTitleArt(title: Title) {
-  const artwork = title.backdropPath || title.posterPath
-  if (artwork) void warmArtwork(title.backdropPath ? backdropUrl(artwork) : posterUrl(artwork)).catch(() => {})
+  const url = title.posterPath
+    ? posterUrl(title.posterPath)
+    : title.backdropPath ? backdropUrl(title.backdropPath) : undefined
+  if (url) void warmArtwork(url).catch(() => {})
 }
 
 export function MediaCard({

@@ -1,7 +1,7 @@
 import { View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { triggerHaptic } from '@/haptics'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 import { Pressable } from '@/components/Pressable'
 
 const TRAVEL = 19
@@ -59,11 +59,9 @@ export function Toggle({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'flex-start',
-        borderWidth: 0.75,
       }}
       style={{
-        background: value ? colors.brand : glass.pill,
-        borderColor: value ? colors.brand : glass.border,
+        background: value ? colors.brand : colors.hover,
         cornerRadius: 999,
         opacity: disabled ? 0.4 : 1,
       }}

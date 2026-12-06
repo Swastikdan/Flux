@@ -14,7 +14,7 @@ import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList } from '@/navigation'
 import { useApp, type WatchingMode } from '@/state'
 import type { LibraryFolderKind } from '@/local-library'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -108,10 +108,10 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
                       key={entry.value}
                       onPress={() => setMode(entry.value)}
                       haptic="selection"
-                      layout={{ padding: 20, gap: 8, borderWidth: active ? 1.5 : 0.75 }}
+                      layout={{ padding: 20, gap: 8, borderWidth: 1.5 }}
                       style={{
-                        background: active ? glass.lens : glass.surface,
-                        borderColor: active ? glass.borderStrong : glass.borderSoft,
+                        background: colors.surface,
+                        borderColor: active ? colors.brand : colors.line,
                         cornerRadius: 18,
                       }}
                     >
@@ -128,7 +128,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
             </>
           ) : (
             <>
-              <View layout={{ gap: 8, padding: 16, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}>
+              <View layout={{ gap: 8, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
                   <Text weight="bold" fontSize={16} color={colors.ink}>Flux Server</Text>
                   <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
                     {preferences.connected

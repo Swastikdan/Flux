@@ -14,7 +14,7 @@ import lockIcon from '@/assets/icons/lock.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
-import { glass, timeLabel } from '@/theme'
+import { timeLabel } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -53,13 +53,12 @@ export function FitToast({ label }: { label: string | null }) {
         layout={{
           paddingHorizontal: 18,
           paddingVertical: 10,
-          borderWidth: 0.75,
+          borderWidth: 1.2,
         }}
         style={{
-          background: glass.hud,
-          borderColor: glass.border,
+          background: 'rgba(10, 10, 14, 0.9)',
+          borderColor: 'rgba(255, 255, 255, 0.25)',
           cornerRadius: 22,
-          boxShadow: glass.pillShadow,
         }}
       >
         <Text weight="bold" fontSize={14} color="#FFFFFF">{label}</Text>
@@ -72,12 +71,11 @@ export function BoostBadge() {
   return (
     <View layout={{ position: 'absolute', top: 68, left: 0, right: 0, alignItems: 'center' }}>
       <View
-        layout={{ paddingHorizontal: 16, paddingVertical: 8, borderWidth: 0.75 }}
+        layout={{ paddingHorizontal: 16, paddingVertical: 8, borderWidth: 1 }}
         style={{
-          background: glass.hud,
-          borderColor: glass.border,
+          background: 'rgba(0, 0, 0, 0.7)',
+          borderColor: 'rgba(255, 255, 255, 0.2)',
           cornerRadius: 999,
-          boxShadow: glass.pillShadow,
         }}
       >
         <Text weight="bold" fontSize={13} color="#FFFFFF">2× speed</Text>
@@ -118,9 +116,8 @@ export function SeekSideOverlay({ seconds }: { seconds: number | null }) {
         ...(forward ? { right: '12%' } : { left: '12%' }),
         paddingHorizontal: 18,
         paddingVertical: 10,
-        borderWidth: 0.75,
       }}
-      style={{ background: glass.hud, borderColor: glass.borderSoft, cornerRadius: 999 }}
+      style={{ background: 'rgba(0, 0, 0, 0.45)', cornerRadius: 999 }}
     >
       <Text weight="black" fontSize={36} lineHeight={42} color="#FFFFFF">
         {`${forward ? '+' : '−'}${Math.abs(Math.round(seconds))}s`}
@@ -190,7 +187,7 @@ export function LockedOverlay({
               paddingHorizontal: 20,
               paddingVertical: 12,
             }}
-            style={{ background: 'rgba(255, 255, 255, 0.94)', cornerRadius: 999, boxShadow: glass.pillShadow }}
+            style={{ background: 'rgba(255, 255, 255, 0.94)', cornerRadius: 999 }}
           >
             <Icon source={lockIcon} size={18} color="#000000" />
             <Text weight="bold" fontSize={15} color="#000000">Tap to unlock</Text>
@@ -206,11 +203,11 @@ export function LockedOverlay({
           height: 32,
           alignItems: 'center',
           justifyContent: 'center',
-          borderWidth: 0.75,
+          borderWidth: 1,
         }}
         style={{
-          background: glass.pill,
-          borderColor: glass.border,
+          background: 'rgba(255, 255, 255, 0.1)',
+          borderColor: 'rgba(255, 255, 255, 0.18)',
           cornerRadius: 16,
         }}
       >
@@ -249,13 +246,12 @@ export function ScrubPreview({
         alignItems: 'center',
         paddingHorizontal: 10,
         paddingVertical: 5,
-        borderWidth: 0.75,
+        borderWidth: 1,
       }}
       style={{
-        background: glass.hud,
-        borderColor: glass.border,
-        cornerRadius: 10,
-        boxShadow: glass.pillShadow,
+        background: 'rgba(0, 0, 0, 0.85)',
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+        cornerRadius: 8,
       }}
     >
       <Text weight="bold" fontSize={12} color="#FFFFFF" numberOfLines={1}>
@@ -284,15 +280,15 @@ export function ResumePrompt({
           onPress={onContinue}
           haptic="light"
           layout={{ paddingHorizontal: 20, paddingVertical: 16 }}
-          style={{ background: '#FFFFFF', cornerRadius: 16, boxShadow: glass.pillShadow }}
+          style={{ background: '#FFFFFF', cornerRadius: 14 }}
         >
           <Text weight="bold" fontSize={15} color="#000000">{`Continue watching (${timeLabel(resumeAt)})`}</Text>
         </Pressable>
         <Pressable
           onPress={onRestart}
           haptic="light"
-          layout={{ paddingHorizontal: 20, paddingVertical: 16, borderWidth: 0.75 }}
-          style={{ background: glass.pill, borderColor: glass.borderStrong, cornerRadius: 16 }}
+          layout={{ paddingHorizontal: 20, paddingVertical: 16, borderWidth: 1 }}
+          style={{ background: 'rgba(255, 255, 255, 0.2)', borderColor: 'rgba(255, 255, 255, 0.4)', cornerRadius: 14 }}
         >
           <Text weight="medium" fontSize={15} color="#FFFFFF">Start from beginning</Text>
         </Pressable>
@@ -333,8 +329,8 @@ export function PlaybackEndActions({
       <Pressable
         onPress={onReplay}
         haptic="light"
-        layout={{ minWidth: 136, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 12, borderWidth: 0.75 }}
-        style={{ background: glass.pill, borderColor: glass.border, cornerRadius: 999 }}
+        layout={{ minWidth: 136, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 12 }}
+        style={{ background: 'rgba(255, 255, 255, 0.2)', cornerRadius: 999 }}
       >
         <Text weight="bold" fontSize={14} color="#FFFFFF">Play again</Text>
       </Pressable>
@@ -350,7 +346,7 @@ export function PlaybackEndActions({
             paddingVertical: 12,
             overflow: 'hidden',
           }}
-          style={{ background: '#FFFFFF', cornerRadius: 999, boxShadow: glass.pillShadow }}
+          style={{ background: '#FFFFFF', cornerRadius: 999 }}
         >
           {autoNextArmed ? (
             <View
@@ -365,8 +361,8 @@ export function PlaybackEndActions({
         <Pressable
           onPress={onCancelAutoNext}
           haptic="selection"
-          layout={{ minWidth: 100, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 12, borderWidth: 0.75 }}
-          style={{ background: glass.hud, borderColor: glass.borderStrong, cornerRadius: 999 }}
+          layout={{ minWidth: 100, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 12, borderWidth: 1 }}
+          style={{ background: 'rgba(255, 255, 255, 0.14)', borderColor: 'rgba(255, 255, 255, 0.3)', cornerRadius: 999 }}
         >
           <Text weight="bold" fontSize={14} color="#FFFFFF">Cancel</Text>
         </Pressable>
@@ -394,8 +390,8 @@ export function SpeedPanel({
     >
       <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
       <View
-        layout={{ width: 264, maxHeight: '92%', padding: 10, borderWidth: 0.75, overflow: 'hidden' }}
-        style={{ background: glass.chrome, borderColor: glass.border, cornerRadius: 20, boxShadow: glass.menuShadow }}
+        layout={{ width: 264, maxHeight: '92%', padding: 10, borderWidth: 1, overflow: 'hidden' }}
+        style={{ background: '#18181B', borderColor: 'rgba(255, 255, 255, 0.12)', cornerRadius: 20 }}
       >
         <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12 }}>
           <Text weight="bold" fontSize={14} color="#FFFFFF">Playback speed</Text>
@@ -418,7 +414,7 @@ export function SpeedPanel({
                   onPress={() => onSelect(value)}
                   haptic="selection"
                   layout={{ height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 }}
-                  style={{ background: active ? glass.lens : 'transparent', cornerRadius: 12 }}
+                  style={{ background: active ? 'rgba(255, 255, 255, 0.12)' : 'transparent', cornerRadius: 12 }}
                 >
                   <Text weight={active ? 'bold' : 'medium'} fontSize={15} color={active ? '#FFFFFF' : 'rgba(255,255,255,0.85)'}>
                     {`${value}×`}
@@ -458,8 +454,8 @@ export function AudioPanel({
     >
       <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
       <View
-        layout={{ width: 380, maxWidth: '92%', maxHeight: '92%', padding: 10, borderWidth: 0.75, overflow: 'hidden' }}
-        style={{ background: glass.chrome, borderColor: glass.border, cornerRadius: 20, boxShadow: glass.menuShadow }}
+        layout={{ width: 380, maxWidth: '92%', maxHeight: '92%', padding: 10, borderWidth: 1, overflow: 'hidden' }}
+        style={{ background: '#18181B', borderColor: 'rgba(255, 255, 255, 0.12)', cornerRadius: 20 }}
       >
         <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12 }}>
           <Text weight="bold" fontSize={14} color="#FFFFFF">Audio & Subtitles</Text>
@@ -483,7 +479,7 @@ export function AudioPanel({
                 onPress={() => onSelectAudio(index)}
                 haptic="selection"
                 layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8 }}
-                style={{ background: track.selected ? glass.lens : 'transparent', cornerRadius: 12 }}
+                style={{ background: track.selected ? 'rgba(255, 255, 255, 0.12)' : 'transparent', cornerRadius: 12 }}
               >
                 <Text weight={track.selected ? 'bold' : 'medium'} fontSize={14} color={track.selected ? '#FFFFFF' : 'rgba(255,255,255,0.85)'} layout={{ flex: 1 }}>
                   {track.label}
@@ -494,7 +490,7 @@ export function AudioPanel({
               <Pressable
                 onPress={onClose}
                 layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8 }}
-                style={{ background: glass.lens, cornerRadius: 12 }}
+                style={{ background: 'rgba(255, 255, 255, 0.12)', cornerRadius: 12 }}
               >
                 <Text weight="bold" fontSize={14} color="#FFFFFF">Default audio track</Text>
                 <Icon source={checkIcon} size={16} color="#FFFFFF" />
@@ -508,7 +504,7 @@ export function AudioPanel({
               onPress={() => onSelectSubtitle(-1)}
               haptic="selection"
               layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8 }}
-              style={{ background: subtitlesOff ? glass.lens : 'transparent', cornerRadius: 12 }}
+              style={{ background: subtitlesOff ? 'rgba(255, 255, 255, 0.12)' : 'transparent', cornerRadius: 12 }}
             >
               <Text weight={subtitlesOff ? 'bold' : 'medium'} fontSize={14} color={subtitlesOff ? '#FFFFFF' : 'rgba(255,255,255,0.85)'}>
                 Off
@@ -521,7 +517,7 @@ export function AudioPanel({
                 onPress={() => onSelectSubtitle(index)}
                 haptic="selection"
                 layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8 }}
-                style={{ background: track.selected ? glass.lens : 'transparent', cornerRadius: 12 }}
+                style={{ background: track.selected ? 'rgba(255, 255, 255, 0.12)' : 'transparent', cornerRadius: 12 }}
               >
                 <Text weight={track.selected ? 'bold' : 'medium'} fontSize={14} color={track.selected ? '#FFFFFF' : 'rgba(255,255,255,0.85)'} layout={{ flex: 1 }}>
                   {track.label}

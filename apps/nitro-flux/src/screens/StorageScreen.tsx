@@ -15,7 +15,7 @@ import { Toggle } from '@/components/Toggle'
 import { scannedTitleId } from '@/local-library'
 import { useApp } from '@/state'
 import type { RootStackParamList } from '@/navigation'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -71,7 +71,7 @@ export function StorageScreen() {
       <PageHeader title="Storage" onBack={() => navigation.goBack()} />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20, gap: 14 }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
             <Icon source={hardDriveIcon} size={26} color={colors.muted} />
             <View layout={{ flex: 1, gap: 2 }}>
               <Text weight="bold" fontSize={24} color={colors.ink}>{formatSize(total)}</Text>
@@ -99,8 +99,8 @@ export function StorageScreen() {
                   return (
                     <View key={file.uri} layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <Pressable onPress={() => navigation.navigate('Title', { id: scannedTitleId(file.uri) })}
-                        layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 0.75 }}
-                        style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 12 }}>
+                        layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}
+                        style={{ background: colors.surface, cornerRadius: 12 }}>
                         <Icon source={filmIcon} size={18} color={colors.muted} />
                         <View layout={{ flex: 1, gap: 2 }}>
                           <Text weight="medium" fontSize={13} numberOfLines={1} color={colors.ink}>{file.name}</Text>

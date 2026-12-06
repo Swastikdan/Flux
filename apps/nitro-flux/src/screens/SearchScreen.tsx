@@ -37,7 +37,7 @@ import { cachedOnlineHome, fetchOnlineTrending, searchOnline } from '@/online'
 import { searchServer } from '@/server/catalog'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -362,9 +362,8 @@ export function SearchScreen() {
             gap: 12,
             paddingLeft: 16,
             paddingRight: 12,
-            borderWidth: 0.75,
           }}
-          style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 999 }}
+          style={{ background: colors.surface, cornerRadius: 999 }}
         >
           <Icon source={searchIcon} size={18} color={colors.muted} />
           <TextInput
@@ -380,8 +379,8 @@ export function SearchScreen() {
                 updateQuery('')
               }}
               haptic="light"
-              layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
-              style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
+              layout={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}
+              style={{ background: colors.hover, cornerRadius: 999 }}
             >
               <Icon source={closeIcon} size={15} color={colors.muted} />
             </Pressable>

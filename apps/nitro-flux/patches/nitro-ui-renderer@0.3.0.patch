@@ -118,3 +118,47 @@ diff --git a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.k
 +    onVisibility?.invoke(next, retainImage)
    }
  }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt
+@@ -60,8 +60,8 @@
+     when (event.actionMasked) {
+       MotionEvent.ACTION_DOWN -> {
+         if (event.eventTime - lastUp > ViewConfiguration.getDoubleTapTimeout()) taps = 0
+-        x = event.x
+-        y = event.y
++        x = event.rawX
++        y = event.rawY
+         state = GestureRecognizerState.POSSIBLE
+         if (taps.toDouble() == numberOfTapsRequired) {
+           val finiteDuration = minimumPressDuration.isFinite()
+@@ -78,7 +78,7 @@
+         }
+       }
+       MotionEvent.ACTION_MOVE -> {
+-        val movement = hypot(event.x - x, event.y - y) / host.view.resources.displayMetrics.density
++        val movement = hypot(event.rawX - x, event.rawY - y) / host.view.resources.displayMetrics.density
+         if (movement > allowableMovement) cancel(host.owner)
+         else if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
+           emit(GestureRecognizerState.CHANGED, host.owner)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
+@@ -34,13 +34,13 @@
+       MotionEvent.ACTION_DOWN -> {
+         if (event.eventTime - lastUp > ViewConfiguration.getDoubleTapTimeout()) taps = 0
+         state = GestureRecognizerState.POSSIBLE
+-        x = event.x
+-        y = event.y
++        x = event.rawX
++        y = event.rawY
+         maxTouches = 1
+       }
+       MotionEvent.ACTION_POINTER_DOWN -> maxTouches = maxOf(maxTouches, event.pointerCount)
+       MotionEvent.ACTION_MOVE -> {
+-        val distance = hypot(event.x - x, event.y - y)
++        val distance = hypot(event.rawX - x, event.rawY - y)
+         val slop = ViewConfiguration.get(host.view.context).scaledTouchSlop
+         if (distance > slop) state = GestureRecognizerState.FAILED
+       }
+

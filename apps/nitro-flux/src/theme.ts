@@ -48,8 +48,10 @@ export function useColors(): AppColors {
 export const glass = {
   /** Translucent dark frosted surface for grouped cards, inputs, and secondary tracks. */
   surface: 'rgba(24, 24, 30, 0.68)',
-  /** Deeper frosted glass for floating tab docks, menus, sheets, and player panels. */
+  /** Deeper frosted glass for floating tab docks and overlays. */
   chrome: 'rgba(18, 18, 24, 0.78)',
+  /** Higher-opacity frosted dark surface (~50% less transparent) for Title dropdown menus. */
+  menu: 'rgba(20, 20, 26, 0.90)',
   /** Elevated glass for overlays above video playback. */
   hud: 'rgba(14, 14, 18, 0.66)',
   /** Translucent capsule fill for chips, circle controls, and secondary pills. */
@@ -93,6 +95,21 @@ export function gradient(
   end: { x: number; y: number } = { x: 0, y: 1 },
 ) {
   return { type: 'linear-gradient' as const, colors, start, end }
+}
+
+export function canvasFade(canvas: string, start = 0.24, end = 0.54, stops = 24) {
+  const colors: number[] = []
+  for (let index = 0; index < stops; index += 1) {
+    const t = index / (stops - 1)
+    let alpha = 0
+    if (t >= end) alpha = 1
+    else if (t > start) {
+      const x = (t - start) / (end - start)
+      alpha = x * x * (3 - 2 * x)
+    }
+    colors.push(rgba(canvas, alpha))
+  }
+  return colors
 }
 
 export const motion = {

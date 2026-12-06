@@ -48,19 +48,20 @@ import {
   getTitle,
   relatedTitles,
   mediaKey,
+  registerOnlineTitle,
   titleHasFile,
   uniqueTitles,
   totalEpisodes,
   type Title,
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
-import { fetchOnlineRecommendations, loadOnlineSeason, loadOnlineTitle, onlineId, parseOnlineId } from '@/online'
+import { fetchOnlineRecommendations, loadOnlineSeason, loadOnlineTitle, loadPersonDetails, onlineId, parseOnlineId, type PersonDetails } from '@/online'
 import { cachedServerDetail, loadServerDetail } from '@/server/catalog'
 import { artworkColor, backdropUrl, mixHex, posterUrl } from '@/remote-image'
 import { canPlayOnline, useApp } from '@/state'
 import { triggerHaptic } from '@/haptics'
 import { nativeLibrary } from '@/local-library'
-import { alphaColor, glass, gradient, rgba, useColors, minutesLabel } from '@/theme'
+import { alphaColor, canvasFade, glass, gradient, rgba, useColors, minutesLabel } from '@/theme'
 import { watchStatusOption, watchStatusOptions, type WatchStatus } from '@/watchlist'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -154,15 +155,18 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
       <Pressable
         onPress={onRowPress}
         onLongPress={onRowLongPress}
+        disabled={!onRowPress && !selecting}
         longHaptic="medium"
         layout={{ flex: 1, flexDirection: 'row', gap: 14, alignItems: 'center', paddingHorizontal: 8, paddingVertical: 12 }}
         style={{ background: selecting && isSelected ? glass.pill : 'transparent', cornerRadius: 12 }}
         pressScale={0.98}
       >
         <View layout={{ width: 148, aspectRatio: 16 / 9, overflow: 'hidden' }} style={{ cornerRadius: 8, background: colors.surface }}>
-          <ArtworkImage url={posterUrl(episode.stillPath, 'w300')} />
+          {episode.stillPath ? (
+            <ArtworkImage url={posterUrl(episode.stillPath, 'w300')} shimmer={false} recyclingKey={episode.id} />
+          ) : null}
           {!selecting && onRowPress ? (
-            <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
+            <View isUserInteractionEnabled={false} layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
               <View layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }} style={{ background: '#FFFFFF', cornerRadius: 999 }}>
                 <Icon source={playIcon} size={24} color="#000000" />
               </View>
@@ -189,10 +193,10 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
         onPress={onActionPress}
         haptic={selecting ? 'selection' : 'light'}
         pressScale={0.9}
-        layout={{ width: 48, height: 48, marginRight: -10, alignItems: 'center', justifyContent: 'center' }}
+        layout={{ width: 52, height: 52, marginRight: -7, alignItems: 'center', justifyContent: 'center' }}
       >
         <View
-          layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
+          layout={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
           style={{
             background: selecting ? (isSelected ? colors.brand : glass.surface) : (isWatched ? glass.lens : glass.pill),
             borderColor: selecting ? (isSelected ? colors.brand : glass.border) : (isWatched ? glass.borderStrong : glass.borderSoft),
@@ -200,8 +204,8 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
           }}
         >
           {selecting
-            ? (isSelected ? <Icon source={checkIcon} size={14} color={colors.onBrand} /> : null)
-            : <Icon source={eyeIcon} size={14} color={isWatched ? colors.ink : colors.muted} />}
+            ? (isSelected ? <Icon source={checkIcon} size={18} color={colors.onBrand} /> : null)
+            : <Icon source={eyeIcon} size={18} color={isWatched ? colors.ink : colors.muted} />}
         </View>
       </Pressable>
     </View>
@@ -313,7 +317,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const moreTrigger = useRef<ViewRef>(null)
   const [selecting, setSelecting] = useState(false)
   const [selectedEpisodes, setSelectedEpisodes] = useState<string[]>([])
-  const [selectedPerson, setSelectedPerson] = useState<{ name: string; character: string } | null>(null)
+  const [selectedPerson, setSelectedPerson] = useState<CastMember | null>(null)
+  const [personDetails, setPersonDetails] = useState<PersonDetails | null>(null)
+  const [personLoading, setPersonLoading] = useState(false)
+  const [personBioExpanded, setPersonBioExpanded] = useState(false)
   const [onlineRelated, setOnlineRelated] = useState<Title[] | null>(null)
   const wantsRecommendations = Boolean(title?.tmdbId && (title.source === 'online' || preferences.metadataEnabled))
   const [seasonFailure, setSeasonFailure] = useState<number | null>(null)
@@ -421,6 +428,34 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     setOverviewOverflows(false)
   }, [route.params.id, title?.overview])
 
+  useEffect(() => {
+    setPersonBioExpanded(false)
+    if (!selectedPerson) {
+      setPersonDetails(null)
+      setPersonLoading(false)
+      return
+    }
+    if (!online) {
+      setPersonDetails(null)
+      setPersonLoading(false)
+      return
+    }
+    let live = true
+    setPersonLoading(true)
+    setPersonDetails(null)
+    void loadPersonDetails({ id: selectedPerson.id, name: selectedPerson.name })
+      .then((details) => {
+        if (live) setPersonDetails(details)
+      })
+      .catch(() => {
+        if (live) setPersonDetails(null)
+      })
+      .finally(() => {
+        if (live) setPersonLoading(false)
+      })
+    return () => { live = false }
+  }, [selectedPerson?.id, selectedPerson?.name, online])
+
   const detailTabs = useMemo<DetailTab[]>(
     () => (title?.kind === 'series' ? ['episodes', 'more', 'details'] : ['more', 'details']),
     [title?.kind],
@@ -442,16 +477,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [])
 
   const pageTint = ambient ? mixHex(ambient, colors.canvas, 0.80) : colors.canvas
-  const heroFade = useMemo(() => Array.from({ length: 24 }, (_, index) => {
-    const t = index / 23
-    let alpha = 0
-    if (t >= 1) alpha = 1
-    else if (t > 0.52) {
-      const x = (t - 0.52) / 0.48
-      alpha = x * x * (3 - 2 * x)
-    }
-    return rgba(pageTint, alpha)
-  }), [pageTint])
+  const hasPosterHero = Boolean(title?.posterPath)
+  const heroFade = useMemo(
+    () => canvasFade(pageTint, hasPosterHero ? 0.24 : 0.42, hasPosterHero ? 0.54 : 0.85),
+    [pageTint, hasPosterHero],
+  )
   const related = useMemo(() => {
     if (!title || tab !== 'more') return []
     const visible = (item: Title) => !isHidden(item.id) && isFamilyAllowed(item)
@@ -677,16 +707,35 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   useEffect(() => () => titleSource.release(), [titleSource])
 
   const currentTitleId = title?.id
+  const currentTmdbId = title?.tmdbId
   const personMatches = useMemo(() => {
     if (!selectedPerson || !currentTitleId) return []
     const needle = selectedPerson.name.toLowerCase()
     return libraryTitles.filter((item) =>
       item.id !== currentTitleId &&
+      !isHidden(item.id) &&
+      isFamilyAllowed(item) &&
       (item.cast.some((name) => name.toLowerCase() === needle) ||
         item.castArtwork?.some((member) => member.name.toLowerCase() === needle) ||
         item.director.toLowerCase().includes(needle)),
     )
-  }, [selectedPerson, libraryTitles, currentTitleId])
+  }, [selectedPerson, libraryTitles, currentTitleId, isHidden, isFamilyAllowed])
+
+  const personCredits = useMemo(() => {
+    if (!personDetails) return []
+    const matchKeys = new Set(personMatches.map((item) => mediaKey(item)))
+    const libraryByKey = new Map(
+      libraryTitles.filter((item) => !isHidden(item.id) && isFamilyAllowed(item)).map((item) => [mediaKey(item), item]),
+    )
+    return personDetails.credits.filter((credit) => {
+      if (currentTmdbId && credit.title.tmdbId === currentTmdbId && credit.title.kind === title?.kind) return false
+      if (matchKeys.has(mediaKey(credit.title))) return false
+      return true
+    }).map((credit) => {
+      const localMatch = libraryByKey.get(mediaKey(credit.title))
+      return { ...credit, title: localMatch ?? credit.title, inLibrary: Boolean(localMatch) }
+    })
+  }, [personDetails, personMatches, libraryTitles, currentTmdbId, title?.kind, isHidden, isFamilyAllowed])
 
   if (!title) {
     if (titleLoading) return <TitleSkeleton onBack={() => navigation.goBack()} series={false} tint={pageTint} />
@@ -715,7 +764,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const playSeason = fallbackEpisode ? fallbackEpisode.season : resumeSeason
   const playEpisodeNumber = fallbackEpisode ? fallbackEpisode.episode : resumeEpisode
   const hasFile = Boolean(localAt(playSeason, playEpisodeNumber))
-  const showPlay = hasFile || allowStreaming
+  const canPlay = hasFile || allowStreaming
 
   const playEpisode = (seasonNumber: number, episodeNumber: number) => {
     if (blockedMessage) return
@@ -731,7 +780,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     }
   }
 
-  const playLabel = `${!hasFile ? 'Play online' : finished ? 'Watch again' : started ? 'Continue watching' : 'Start watching'}${title.kind === 'series' ? ` S${playSeason}E${playEpisodeNumber}` : ''}`
+  const playLabel = !canPlay
+    ? (canPlayOnline(preferences) && Boolean(title.tmdbId) ? 'Play online' : 'Unavailable')
+    : `${!hasFile ? 'Play online' : finished ? 'Watch again' : started ? 'Continue watching' : 'Start watching'}${title.kind === 'series' ? ` S${playSeason}E${playEpisodeNumber}` : ''}`
 
   const facts = [
     title.year ? String(title.year) : '',
@@ -815,9 +866,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     <View layout={{ paddingBottom: 16 }}>
       <View layout={{ height: 440 + insets.top, overflow: 'hidden' }} style={{ background: pageTint }}>
         {artUrl ? (
-          <ArtworkImage url={artUrl} resizeMode={title.posterPath ? 'contain' : 'cover'} />
+          hasPosterHero ? (
+            <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+              <ArtworkImage url={artUrl} resizeMode="cover" />
+              <View layout={fill} style={{ background: gradient(heroFade) }} />
+            </View>
+          ) : (
+            <>
+              <ArtworkImage url={artUrl} resizeMode="cover" />
+              <View layout={fill} style={{ background: gradient(heroFade) }} />
+            </>
+          )
         ) : null}
-        <View layout={fill} style={{ background: gradient(heroFade) }} />
         <View
           layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 90 }}
           style={{ background: gradient([rgba(pageTint, 0.86), rgba(pageTint, 0)]) }}
@@ -1012,7 +1072,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       {castList.length > 0 ? (
         <CastRow
           people={castList}
-          onSelect={(person) => setSelectedPerson({ name: person.name, character: person.character })}
+          onSelect={(person) => setSelectedPerson(person)}
           onHorizontalScroll={suppressSwipe}
         />
       ) : null}
@@ -1130,7 +1190,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           <Pressable onPress={() => setMenuOpen(false)} layout={fill} pressScale={1} pressOpacity={1} />
           <View
             layout={{ position: 'absolute', top: insets.top + 56, right: 16, width: 228, paddingVertical: 6, borderWidth: 0.75 }}
-            style={{ background: glass.chrome, borderColor: glass.border, cornerRadius: 18, boxShadow: glass.menuShadow }}
+            style={{ background: glass.menu, borderColor: glass.border, cornerRadius: 18, boxShadow: glass.menuShadow }}
           >
             <MenuRow
               icon={watchStatus ? watchStatusOption(watchStatus).icon : bookmarkIcon}
@@ -1263,7 +1323,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             </Text>
           </View>
         </View>
-      ) : showPlay || trailer ? (
+      ) : (
       <View
         layout={{
           position: 'absolute',
@@ -1277,9 +1337,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         }}
         style={{ background: alphaColor(pageTint, 0.78), borderColor: glass.border, cornerRadius: 999, boxShadow: glass.dockShadow }}
       >
-        {showPlay ? <View layout={{ flex: 1 }}>
-          <PrimaryButton label={playLabel} onPress={() => playEpisode(playSeason, playEpisodeNumber)} icon={playIcon} />
-        </View> : null}
+        <View layout={{ flex: 1 }}>
+          <PrimaryButton
+            label={playLabel}
+            onPress={() => playEpisode(playSeason, playEpisodeNumber)}
+            icon={playIcon}
+            disabled={!canPlay}
+          />
+        </View>
         {trailer ? <CircleButton
           icon={filmIcon}
           onPress={openTrailer}
@@ -1290,49 +1355,204 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           border={glass.border}
         /> : null}
       </View>
-      ) : null}
+      )}
       <BottomSheet
         open={Boolean(selectedPerson)}
-        title={selectedPerson?.name ?? ''}
+        title={personDetails?.name ?? selectedPerson?.name ?? ''}
+        scrollable
         onClose={() => setSelectedPerson(null)}
       >
-        {selectedPerson?.character ? (
-          <Text weight="regular" fontSize={13} color={colors.muted} layout={{ paddingHorizontal: 8, paddingBottom: 12 }}>
-            {`As ${selectedPerson.character}`}
-          </Text>
+        {selectedPerson ? (
+          <PersonDetailSheet
+            person={selectedPerson}
+            details={personDetails}
+            loading={personLoading}
+            bioExpanded={personBioExpanded}
+            onToggleBio={() => setPersonBioExpanded((value) => !value)}
+            matches={personMatches}
+            credits={personCredits}
+            online={online}
+            canOpenOnline={preferences.mode !== 'local'}
+            onOpenTitle={(item) => {
+              setSelectedPerson(null)
+              if (item.source === 'online' && !getTitle(item.id)) registerOnlineTitle(item)
+              navigation.push('Title', { id: item.id })
+            }}
+          />
         ) : null}
-        {personMatches.length > 0 ? (
-          <View layout={{ gap: 6 }}>
-            <Text weight="medium" fontSize={12} color={colors.muted} layout={{ paddingHorizontal: 8, paddingBottom: 4 }}>
-              In your library
-            </Text>
-            {personMatches.slice(0, 6).map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => {
-                  setSelectedPerson(null)
-                  navigation.push('Title', { id: item.id })
-                }}
-                layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 8, minHeight: 60 }}
-                style={{ cornerRadius: 12 }}
-              >
-                <Poster title={item} width={40} aspectRatio={2 / 3} radius={6} />
-                <View layout={{ flex: 1, gap: 2 }}>
-                  <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{item.name}</Text>
-                  <Text weight="regular" fontSize={12} color={colors.muted} numberOfLines={1}>
-                    {[item.year ? String(item.year) : '', item.kind === 'series' ? 'TV Show' : 'Movie'].filter(Boolean).join(' · ')}
-                  </Text>
-                </View>
-                <Icon source={chevronRight} size={18} color={colors.muted} />
-              </Pressable>
-            ))}
-          </View>
-        ) : (
-          <Text weight="regular" fontSize={13} color={colors.muted} layout={{ paddingHorizontal: 8, paddingTop: 4, paddingBottom: 12 }}>
-            No other titles featuring this cast member in your library yet.
-          </Text>
-        )}
       </BottomSheet>
+    </View>
+  )
+}
+
+function formatPersonDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return value
+  const year = Number(match[1])
+  const month = RELEASE_MONTHS[Number(match[2]) - 1]
+  const day = Number(match[3])
+  return month && day > 0 ? `${month} ${day}, ${year}` : value
+}
+
+function PersonDetailSheet({
+  person,
+  details,
+  loading,
+  bioExpanded,
+  onToggleBio,
+  matches,
+  credits,
+  online,
+  canOpenOnline,
+  onOpenTitle,
+}: {
+  person: CastMember
+  details: PersonDetails | null
+  loading: boolean
+  bioExpanded: boolean
+  onToggleBio: () => void
+  matches: Title[]
+  credits: Array<{ title: Title; role: string; popularity: number; inLibrary: boolean }>
+  online: boolean
+  canOpenOnline: boolean
+  onOpenTitle: (item: Title) => void
+}) {
+  const colors = useColors()
+  const profile = details?.profilePath ?? person.profile
+  const initials = person.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
+    .slice(0, 2)
+  const bio = details?.biography ?? ''
+  const longBio = bio.length > 220
+  const metaLines = [
+    person.character ? `As ${person.character}` : '',
+    details?.knownFor ? details.knownFor : '',
+    details?.birthday
+      ? `Born ${formatPersonDate(details.birthday)}${details.placeOfBirth ? ` · ${details.placeOfBirth}` : ''}`
+      : details?.placeOfBirth ?? '',
+  ].filter(Boolean)
+
+  return (
+    <View layout={{ paddingHorizontal: 8, gap: 16 }}>
+      <View layout={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+        <View
+          layout={{ width: 72, height: 104, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}
+          style={{ background: colors.surface, cornerRadius: 12 }}
+        >
+          {profile ? (
+            <ArtworkImage
+              url={posterUrl(profile, 'w185')}
+              recyclingKey={`person:${details?.id ?? person.name}:${profile}`}
+              fallback={<Text weight="black" fontSize={22} color={colors.muted}>{initials || '?'}</Text>}
+            />
+          ) : (
+            <Text weight="black" fontSize={22} color={colors.muted}>{initials || '?'}</Text>
+          )}
+        </View>
+        <View layout={{ flex: 1, gap: 4 }}>
+          {metaLines.map((line, index) => (
+            <Text
+              key={`${index}-${line}`}
+              weight={index === 0 && person.character ? 'bold' : 'regular'}
+              fontSize={index === 0 ? 14 : 12.5}
+              lineHeight={18}
+              color={index === 0 ? colors.ink : colors.muted}
+            >
+              {line}
+            </Text>
+          ))}
+          {!metaLines.length && !loading ? (
+            <Text weight="regular" fontSize={13} color={colors.muted}>Cast & crew details</Text>
+          ) : null}
+        </View>
+      </View>
+
+      {loading && !details ? (
+        <View layout={{ gap: 8 }}>
+          <SkeletonBlock width="100%" height={13} radius={4} />
+          <SkeletonBlock width="92%" height={13} radius={4} />
+          <SkeletonBlock width="68%" height={13} radius={4} />
+        </View>
+      ) : bio ? (
+        <View layout={{ gap: 4 }}>
+          <Text weight="regular" fontSize={13} lineHeight={20} numberOfLines={bioExpanded ? 0 : 4} color={alphaColor(colors.ink, 0.84)}>
+            {bio}
+          </Text>
+          {longBio ? (
+            <Pressable onPress={onToggleBio} haptic="selection" layout={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
+              <Text weight="bold" fontSize={12.5} color={colors.brand}>{bioExpanded ? 'Less' : 'Read more'}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : !online && !matches.length ? (
+        <Text weight="regular" fontSize={13} color={colors.muted}>
+          Connect to the internet to load biography and full filmography from TMDB.
+        </Text>
+      ) : null}
+
+      {matches.length > 0 ? (
+        <View layout={{ gap: 6 }}>
+          <Text weight="bold" fontSize={13} color={colors.muted}>In your library</Text>
+          {matches.slice(0, 8).map((item) => (
+            <Pressable
+              key={item.id}
+              onPress={() => onOpenTitle(item)}
+              haptic="light"
+              layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, minHeight: 60 }}
+              style={{ cornerRadius: 12 }}
+            >
+              <Poster title={item} width={40} aspectRatio={2 / 3} radius={6} />
+              <View layout={{ flex: 1, gap: 2 }}>
+                <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{item.name}</Text>
+                <Text weight="regular" fontSize={12} color={colors.muted} numberOfLines={1}>
+                  {[item.year ? String(item.year) : '', item.kind === 'series' ? 'TV Show' : 'Movie'].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+              <Icon source={chevronRight} size={18} color={colors.muted} />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {credits.length > 0 ? (
+        <View layout={{ gap: 6 }}>
+          <Text weight="bold" fontSize={13} color={colors.muted}>
+            {canOpenOnline ? 'Known for' : 'Known credits (not in local library)'}
+          </Text>
+          {credits.slice(0, 14).map((credit) => {
+            const interactive = canOpenOnline || credit.inLibrary
+            const subtitle = [
+              credit.title.year ? String(credit.title.year) : '',
+              credit.title.kind === 'series' ? 'TV Show' : 'Movie',
+              credit.role ? credit.role : '',
+            ].filter(Boolean).join(' · ')
+            return (
+              <Pressable
+                key={credit.title.id}
+                onPress={interactive ? () => onOpenTitle(credit.title) : undefined}
+                disabled={!interactive}
+                haptic="light"
+                layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, minHeight: 60 }}
+                style={{ cornerRadius: 12, opacity: interactive ? 1 : 0.78 }}
+              >
+                <Poster title={credit.title} width={40} aspectRatio={2 / 3} radius={6} online={credit.title.source === 'online' && canOpenOnline} />
+                <View layout={{ flex: 1, gap: 2 }}>
+                  <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{credit.title.name}</Text>
+                  <Text weight="regular" fontSize={12} color={colors.muted} numberOfLines={1}>{subtitle}</Text>
+                </View>
+                {interactive ? <Icon source={chevronRight} size={18} color={colors.muted} /> : null}
+              </Pressable>
+            )
+          })}
+        </View>
+      ) : !loading && matches.length === 0 && !bio ? (
+        <Text weight="regular" fontSize={13} color={colors.muted}>
+          No additional filmography details found for this person.
+        </Text>
+      ) : null}
     </View>
   )
 }
@@ -1421,7 +1641,7 @@ function StarRating({ rating }: { rating: number }) {
   )
 }
 
-type CastMember = { name: string; character: string; profile: string | null }
+type CastMember = { id?: number; name: string; character: string; profile: string | null }
 type CastCellTypes = {
   person: { member: CastMember; onPress: () => void }
 }

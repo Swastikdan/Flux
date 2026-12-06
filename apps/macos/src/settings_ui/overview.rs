@@ -1,7 +1,14 @@
 //! The Overview section: Flux app updates (including auto-update), library
 //! and server counts, and shortcuts to finish setup.
 
-use gpui_kit::{div, prelude::*, px, AnyElement, Context, Hsla};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+use std::time::Duration;
+
+use gpui_kit::{div, prelude::*, px, relative, AnyElement, Context, Hsla};
+use parking_lot::Mutex;
 
 use crate::app::PlayerView;
 use crate::theme;
@@ -13,11 +20,54 @@ use super::SettingsSection;
 
 impl PlayerView {
     pub(crate) fn install_update(&mut self, download: String, cx: &mut Context<Self>) {
-        self.update_status = crate::updates::UpdateStatus::Installing;
+        if matches!(
+            self.update_status,
+            crate::updates::UpdateStatus::Downloading { .. } | crate::updates::UpdateStatus::Installing
+        ) {
+            return;
+        }
+        self.update_status = crate::updates::UpdateStatus::Downloading { percent: None };
         self.update_message = None;
         cx.notify();
-        let work = cx.background_spawn(async move { crate::updates::install(&download) });
+        let done = Arc::new(AtomicBool::new(false));
+        let done_bg = done.clone();
+        let progress = Arc::new(Mutex::new(crate::updates::UpdateProgress::Downloading {
+            downloaded: 0,
+            total: None,
+        }));
+        let progress_bg = progress.clone();
+        let work = cx.background_spawn(async move {
+            let result = crate::updates::install_with_progress(&download, |next| {
+                *progress_bg.lock() = next;
+            });
+            done_bg.store(true, Ordering::Release);
+            result
+        });
         cx.spawn(async move |view, cx| {
+            while !done.load(Ordering::Acquire) {
+                let next_status = match *progress.lock() {
+                    crate::updates::UpdateProgress::Downloading { downloaded, total } => {
+                        crate::updates::UpdateStatus::Downloading {
+                            percent: crate::updates::UpdateProgress::download_percent(downloaded, total),
+                        }
+                    }
+                    crate::updates::UpdateProgress::Installing => {
+                        crate::updates::UpdateStatus::Installing
+                    }
+                };
+                if view
+                    .update(cx, |this, cx| {
+                        if this.update_status != next_status {
+                            this.update_status = next_status;
+                            cx.notify();
+                        }
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+                cx.background_executor().timer(Duration::from_millis(80)).await;
+            }
             let result = work.await;
             view.update(cx, |this, cx| match result {
                 Ok(_) => {
@@ -68,9 +118,16 @@ impl PlayerView {
         // then either a result (up to date / available / failed) or a single
         // busy button while checking or installing.
         let checking = matches!(self.update_status, UpdateStatus::Checking);
+        let downloading = match self.update_status {
+            UpdateStatus::Downloading { percent } => Some(percent),
+            _ => None,
+        };
         let installing = matches!(self.update_status, UpdateStatus::Installing);
         let status = match &self.update_status {
-            UpdateStatus::Idle | UpdateStatus::Checking | UpdateStatus::Installing => None,
+            UpdateStatus::Idle
+            | UpdateStatus::Checking
+            | UpdateStatus::Downloading { .. }
+            | UpdateStatus::Installing => None,
             UpdateStatus::Current => Some(("Up to date".to_string(), Tone::Success)),
             UpdateStatus::Available { version, .. } => Some((format!("Flux {version} available"), Tone::Accent)),
             UpdateStatus::Failed => Some((self.update_message.clone().unwrap_or_else(|| "Couldn’t update".into()), Tone::Danger)),
@@ -86,8 +143,19 @@ impl PlayerView {
             }
             _ => None,
         };
-        let action: AnyElement = if installing {
-            Button::new("install-update", "Installing…").primary().build().loading(true).into_any_element()
+        let progress_fraction = if installing {
+            Some(1.0)
+        } else {
+            downloading.flatten().map(|pct| f32::from(pct) / 100.0)
+        };
+        let action: AnyElement = if let Some(percent) = downloading {
+            let label = match percent {
+                Some(pct) => format!("Downloading… {pct}%"),
+                None => "Downloading…".to_string(),
+            };
+            Button::new("update-downloading", label).primary().build().loading(true).into_any_element()
+        } else if installing {
+            Button::new("update-installing", "Installing…").primary().build().loading(true).into_any_element()
         } else if let Some(url) = download {
             Button::new("install-update", "Update now")
                 .primary()
@@ -136,6 +204,15 @@ impl PlayerView {
                 None,
                 Some(div().flex().items_center().gap(px(8.)).child(surface::status(format!("v{}", crate::updates::version()), Tone::Neutral)).child(actions).into_any_element()),
             ))
+            .when_some(progress_fraction, |el, fraction| {
+                el.child(
+                    div()
+                        .w_full()
+                        .h(px(3.))
+                        .bg(theme::surface_secondary())
+                        .child(div().h_full().w(relative(fraction)).bg(theme::accent())),
+                )
+            })
             .when_some(notes, |el, notes| {
                 el.child(
                     div()

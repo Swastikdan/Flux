@@ -152,8 +152,8 @@ type TmdbMedia = {
   origin_country?: string[]
   seasons?: { season_number: number; episode_count: number; air_date?: string | null }[]
   credits?: {
-    cast?: { name: string; character?: string; profile_path?: string | null }[]
-    crew?: { name: string; job?: string }[]
+    cast?: { id?: number; name: string; character?: string; profile_path?: string | null }[]
+    crew?: { id?: number; name: string; job?: string }[]
   }
   created_by?: { name: string }[]
   images?: { logos?: { file_path: string; iso_639_1?: string | null }[] }
@@ -446,7 +446,7 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
     genres: detail.genres?.map((genre) => genre.name) ?? mapped.genres,
     tagline: detail.tagline?.trim() || existing?.tagline,
     cast: detail.credits?.cast?.slice(0, 16).map((person) => person.name) ?? mapped.cast,
-    castArtwork: detail.credits?.cast?.slice(0, 16).map((person) => ({ name: person.name, character: person.character ?? '', profile: person.profile_path ?? null })),
+    castArtwork: detail.credits?.cast?.slice(0, 16).map((person) => ({ id: person.id, name: person.name, character: person.character ?? '', profile: person.profile_path ?? null })),
     nextEpisode: next?.air_date && next.season_number > 0 ? { season: next.season_number, episode: next.episode_number, name: next.name, date: next.air_date } : undefined,
     director: identity.kind === 'movie'
       ? (detail.credits?.crew?.find((person) => person.job === 'Director')?.name ?? mapped.director)
@@ -554,6 +554,102 @@ export type CalendarEpisode = {
  * `YYYY-MM-DD`). Old seasons are skipped so a long-running show does not
  * trigger dozens of requests.
  */
+export type PersonCredit = {
+  title: Title
+  role: string
+  popularity: number
+}
+
+export type PersonDetails = {
+  id: number
+  name: string
+  profilePath: string | null
+  knownFor: string
+  birthday: string
+  deathday: string
+  placeOfBirth: string
+  biography: string
+  credits: PersonCredit[]
+}
+
+type TmdbPersonCredit = TmdbMedia & {
+  character?: string
+  job?: string
+  popularity?: number
+}
+
+type TmdbPerson = {
+  id: number
+  name?: string
+  profile_path?: string | null
+  known_for_department?: string | null
+  birthday?: string | null
+  deathday?: string | null
+  place_of_birth?: string | null
+  biography?: string | null
+  combined_credits?: {
+    cast?: TmdbPersonCredit[]
+    crew?: TmdbPersonCredit[]
+  }
+}
+
+export async function loadPersonDetails(person: { id?: number; name: string }): Promise<PersonDetails | null> {
+  let personId = person.id
+  if (!personId && person.name.trim()) {
+    const search = await get<{ results?: { id: number; name?: string }[] }>(
+      `/search/person?query=${encodeURIComponent(person.name.trim())}&include_adult=false&language=${metadataLanguage}&page=1`,
+      true,
+    )
+    const needle = person.name.trim().toLowerCase()
+    const exact = search.results?.find((entry) => entry.name?.trim().toLowerCase() === needle)
+    personId = (exact ?? search.results?.[0])?.id
+  }
+  if (!personId) return null
+
+  const detail = await get<TmdbPerson>(
+    `/person/${personId}?append_to_response=combined_credits&language=${metadataLanguage}`,
+    true,
+  )
+  const seen = new Map<string, PersonCredit>()
+  const ingest = (entry: TmdbPersonCredit, role: string) => {
+    if (entry.media_type !== 'movie' && entry.media_type !== 'tv') return
+    if (!isListable(entry) || (!entry.poster_path && !entry.backdrop_path)) return
+    const title = toTitle(entry, entry.media_type)
+    if (!title) return
+    const key = `${entry.media_type}:${entry.id}`
+    const popularity = typeof entry.popularity === 'number' ? entry.popularity : 0
+    const existing = seen.get(key)
+    if (!existing) {
+      seen.set(key, { title, role, popularity })
+    } else if (!existing.role && role) {
+      existing.role = role
+    }
+  }
+
+  for (const credit of detail.combined_credits?.cast ?? []) {
+    ingest(credit, credit.character?.trim() ?? '')
+  }
+  for (const credit of detail.combined_credits?.crew ?? []) {
+    ingest(credit, credit.job?.trim() ?? '')
+  }
+
+  const credits = [...seen.values()]
+    .sort((a, b) => b.popularity - a.popularity)
+    .slice(0, 24)
+
+  return {
+    id: detail.id,
+    name: detail.name || person.name,
+    profilePath: detail.profile_path ?? null,
+    knownFor: detail.known_for_department ?? '',
+    birthday: detail.birthday ?? '',
+    deathday: detail.deathday ?? '',
+    placeOfBirth: detail.place_of_birth ?? '',
+    biography: detail.biography?.trim() ?? '',
+    credits,
+  }
+}
+
 export async function fetchEpisodeCalendar(title: Title, from: string, to: string): Promise<CalendarEpisode[]> {
   const detail = await loadOnlineTitle(title.id) ?? title
   const currentYear = new Date().getFullYear()

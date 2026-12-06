@@ -1,8 +1,8 @@
-import { AnimationCurve, View, useSafeAreaInsets, type Animator, type ViewRef } from 'nitro-ui-renderer'
+import { AnimationCurve, ScrollView, ScrollViewContent, View, useSafeAreaInsets, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
 import closeIcon from '@/assets/icons/close.svg'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -14,11 +14,13 @@ export function BottomSheet({
   open,
   title,
   onClose,
+  scrollable = false,
   children,
 }: {
   open: boolean
   title: string
   onClose: () => void
+  scrollable?: boolean
   children: ReactNode
 }) {
   const colors = useColors()
@@ -146,30 +148,35 @@ export function BottomSheet({
           paddingTop: 8,
           paddingHorizontal: 12,
           paddingBottom: Math.max(insets.bottom, 12),
-          borderWidth: 0.75,
+          borderWidth: 0.33,
         }}
         style={{
-          background: glass.chrome,
-          borderColor: glass.border,
-          cornerRadius: 28,
+          background: colors.elevated,
+          borderColor: colors.line,
+          cornerRadius: 24,
           maskedCorners: ['topLeft', 'topRight'],
-          boxShadow: glass.sheetShadow,
           opacity: 0,
         }}
       >
-        <View layout={{ width: 40, height: 4, alignSelf: 'center', marginBottom: 10 }} style={{ background: glass.borderStrong, cornerRadius: 2 }} />
+        <View layout={{ width: 40, height: 4, alignSelf: 'center', marginBottom: 10 }} style={{ background: colors.hover, cornerRadius: 2 }} />
         <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 12 }}>
           <Text weight="bold" fontSize={22} color={colors.ink} layout={{ flex: 1 }}>{title}</Text>
           <Pressable
             onPress={onClose}
             haptic="light"
-            layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
-            style={{ background: glass.pill, borderColor: glass.border, cornerRadius: 999 }}
+            layout={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+            style={{ background: colors.surface, cornerRadius: 999 }}
           >
-            <Icon source={resolvedCloseIcon ?? closeIcon} size={20} color={colors.ink} />
+            <Icon source={resolvedCloseIcon ?? closeIcon} size={22} color={colors.ink} />
           </Pressable>
         </View>
-        <View layout={{ paddingBottom: 4 }}>{children}</View>
+        {scrollable ? (
+          <ScrollView layout={{ flex: 0, maxHeight: 520 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+            <ScrollViewContent layout={{ paddingBottom: 4 }}>{children}</ScrollViewContent>
+          </ScrollView>
+        ) : (
+          <View layout={{ paddingBottom: 4 }}>{children}</View>
+        )}
       </View>
     </View>
   )
@@ -200,19 +207,17 @@ export function SheetRow({
         justifyContent: 'space-between',
         gap: 12,
         paddingHorizontal: 14,
-        borderWidth: active && role !== 'switch' ? 0.75 : 0,
       }}
       style={{
-        background: active && role !== 'switch' ? glass.pill : undefined,
-        borderColor: active && role !== 'switch' ? glass.borderSoft : undefined,
-        cornerRadius: 14,
+        background: active ? colors.hover : undefined,
+        cornerRadius: 12,
       }}
     >
       <Text weight="medium" fontSize={15} color={colors.ink}>{label}</Text>
       {role === 'switch' ? (
         <View
-          layout={{ width: 50, height: 31, padding: 3, flexDirection: 'row', alignItems: 'center', justifyContent: active ? 'flex-end' : 'flex-start', borderWidth: 0.75 }}
-          style={{ background: active ? colors.brand : glass.pill, borderColor: active ? colors.brand : glass.border, cornerRadius: 999 }}
+          layout={{ width: 50, height: 31, padding: 3, flexDirection: 'row', alignItems: 'center', justifyContent: active ? 'flex-end' : 'flex-start' }}
+          style={{ background: active ? colors.brand : colors.hover, cornerRadius: 999 }}
         >
           <View
             layout={{ width: 25, height: 25 }}

@@ -8,7 +8,6 @@ import { getTitle } from '@/data/catalog'
 import { parseOnlineId } from '@/online'
 import { usePlayerLayout } from '@/player-layout'
 import { useApp } from '@/state'
-import { glass } from '@/theme'
 import { parseVidyBridgeMessage, vidyEmbedHtml, vidyEmbedUrl } from '@/vidy'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -90,7 +89,7 @@ export function RemotePlayerScreen({
       ) : null}
       {ready ? (
         <View layout={{ position: 'absolute', top: Math.max(insets.top + 8, 60), left: insets.left + 12 }}>
-          <CircleButton icon={chevronLeft} onPress={close} size={48} iconSize={22} background={glass.hud} border={glass.border} color="#FFFFFF" />
+          <CircleButton icon={chevronLeft} onPress={close} size={48} iconSize={22} background="rgba(0,0,0,0.45)" color="#FFFFFF" />
         </View>
       ) : null}
     </View>
