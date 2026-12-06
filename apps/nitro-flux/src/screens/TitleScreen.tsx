@@ -397,7 +397,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     return () => { live = false }
   }, [title?.id, title?.tmdbId, tab, wantsRecommendations, online])
 
-  const ambientPath = title?.backdropPath || title?.posterPath
+  const ambientPath = title?.posterPath || title?.backdropPath
   useEffect(() => {
     if (!ambientPath) {
       setAmbient(null)
@@ -741,8 +741,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       : (title.runtime ? minutesLabel(title.runtime) : ''),
   ].filter(Boolean)
   const genres = title.genres.slice(0, 3)
-  const art = title.backdropPath || title.posterPath
-  const artUrl = title.backdropPath ? backdropUrl(title.backdropPath) : title.posterPath ? posterUrl(title.posterPath) : undefined
+  const artUrl = title.posterPath
+    ? posterUrl(title.posterPath)
+    : title.backdropPath ? backdropUrl(title.backdropPath) : undefined
   const logo = title.logoPath
   const trailer = title.trailer
   const openTrailer = () => {
@@ -814,10 +815,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     <View layout={{ paddingBottom: 16 }}>
       <View layout={{ height: 440 + insets.top, overflow: 'hidden' }} style={{ background: pageTint }}>
         {artUrl ? (
-          <ArtworkImage
-            url={artUrl}
-            fallback={title.posterPath && title.backdropPath ? <ArtworkImage url={posterUrl(title.posterPath)} /> : undefined}
-          />
+          <ArtworkImage url={artUrl} resizeMode={title.posterPath ? 'contain' : 'cover'} />
         ) : null}
         <View layout={fill} style={{ background: gradient(heroFade) }} />
         <View
