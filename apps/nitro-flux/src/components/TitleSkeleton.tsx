@@ -1,7 +1,7 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
-import { alphaColor, glass, gradient, rgba, useColors } from '@/theme'
+import { alphaColor, canvasFade, glass, gradient, rgba, useColors } from '@/theme'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CircleButton } from '@/components/Buttons'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
@@ -25,24 +25,21 @@ export function TitleSkeleton({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const heroFade = useMemo(() => Array.from({ length: 24 }, (_, index) => {
-    const t = index / 23
-    let alpha = 0
-    if (t >= 1) alpha = 1
-    else if (t > 0.52) {
-      const x = (t - 0.52) / 0.48
-      alpha = x * x * (3 - 2 * x)
-    }
-    return rgba(tint, alpha)
-  }), [tint])
+  const posterFade = useMemo(() => canvasFade(tint, 0.24, 0.54), [tint])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: tint }}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingBottom: 116 }}>
           <View layout={{ height: 440 + insets.top, overflow: 'hidden' }} style={{ background: tint }}>
-            {artUrl ? <ArtworkImage url={artUrl} /> : <SkeletonBlock fill radius={0} />}
-            <View layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} style={{ background: gradient(heroFade) }} />
+            {artUrl ? (
+              <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+                <ArtworkImage url={artUrl} resizeMode="cover" />
+                <View layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} style={{ background: gradient(posterFade) }} />
+              </View>
+            ) : (
+              <SkeletonBlock fill radius={0} />
+            )}
             <View
               layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 90 }}
               style={{ background: gradient([rgba(tint, 0.86), rgba(tint, 0)]) }}

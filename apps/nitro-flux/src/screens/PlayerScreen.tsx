@@ -62,7 +62,7 @@ import { usePlayerLayout } from '@/player-layout'
 import { posterUrl } from '@/remote-image'
 import { loadServerDetail, loadServerPlayback, reportServerProgress, serverTranscodeUrl } from '@/server/catalog'
 import { useApp } from '@/state'
-import { glass, gradient, rgba, timeLabel } from '@/theme'
+import { gradient, rgba, timeLabel } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const fitModes = ['contain', 'cover', 'fill'] as const
@@ -1051,7 +1051,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
 
         {openingVideo ? (
           <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-            <View layout={{ paddingHorizontal: 14, paddingVertical: 8, borderWidth: 0.75 }} style={{ background: glass.hud, borderColor: glass.borderSoft, cornerRadius: 999 }}>
+            <View layout={{ paddingHorizontal: 14, paddingVertical: 8 }} style={{ background: 'rgba(0,0,0,0.65)', cornerRadius: 999 }}>
               <Text weight="medium" fontSize={13} color="rgba(255,255,255,0.85)">Loading playback…</Text>
             </View>
           </View>
@@ -1110,7 +1110,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
                 top: topBase + 8,
               }}
             >
-              <CircleButton icon={chevronLeft} onPress={close} size={48} iconSize={20} background={glass.hud} border={glass.border} color="#FFFFFF" />
+              <CircleButton icon={chevronLeft} onPress={close} size={48} iconSize={20} background="rgba(0,0,0,0.4)" color="#FFFFFF" />
             </View>
 
             <View
@@ -1128,8 +1128,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
                 onPress={cycleFitMode}
                 size={48}
                 iconSize={21}
-                background={glass.hud}
-                border={glass.border}
+                background="rgba(0,0,0,0.4)"
                 color="#FFFFFF"
               />
               <CircleButton
@@ -1140,8 +1139,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
                 }}
                 size={48}
                 iconSize={20}
-                background={drawer === 'settings' ? '#FFFFFF' : glass.hud}
-                border={drawer === 'settings' ? '#FFFFFF' : glass.border}
+                background={drawer === 'settings' ? '#FFFFFF' : 'rgba(0,0,0,0.4)'}
                 color={drawer === 'settings' ? '#000000' : '#FFFFFF'}
               />
             </View>
@@ -1380,8 +1378,8 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
             </View>
             <View
               ref={drawerPanel}
-              layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: drawerWidth, borderWidth: 0.75 }}
-              style={{ background: glass.chrome, borderColor: glass.border, boxShadow: glass.menuShadow, opacity: 0 }}
+              layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: drawerWidth, borderWidth: 0.5 }}
+              style={{ background: '#111113', borderColor: 'rgba(255,255,255,0.12)', opacity: 0 }}
             >
               <View layout={{ flex: 1, paddingTop: Math.max(insets.top, 8) }}>
                 <View
@@ -1517,7 +1515,7 @@ function CircleSkipButton({ kind, onPress }: { kind: SkipMarkerKind; onPress: ()
   const label = { intro: 'Skip intro', recap: 'Skip recap', outro: 'Skip credits' }[kind]
   return (
     <Pressable onPress={onPress} haptic="light" layout={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center' }}
-      style={{ background: '#FCFCFC', cornerRadius: 999, boxShadow: glass.pillShadow }}>
+      style={{ background: '#FCFCFC', cornerRadius: 999 }}>
       <Text weight="bold" fontSize={14} color="#18181B">{label}</Text>
     </Pressable>
   )
@@ -1539,8 +1537,8 @@ function ToolButton({
       onPress={onPress}
       haptic="light"
       pressScale={0.95}
-      layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 0.75 }}
-      style={{ background: active ? glass.lens : glass.hud, borderColor: active ? glass.borderStrong : glass.borderSoft, cornerRadius: 999 }}
+      layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 8 }}
+      style={{ background: active ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.6)', cornerRadius: 999 }}
     >
       <Icon source={icon} size={20} color="#FFFFFF" />
       <Text weight="medium" fontSize={14} numberOfLines={1} color="#FFFFFF">{label}</Text>

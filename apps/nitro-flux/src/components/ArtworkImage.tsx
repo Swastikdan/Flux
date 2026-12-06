@@ -26,10 +26,17 @@ export function ArtworkImage({
   fallback?: ReactNode
 }) {
   const loader = useMemo(() => imageLoader(url), [url])
+  const [trackedUrl, setTrackedUrl] = useState(url)
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(() =>
     isArtworkCached(url) ? 'ready' : 'loading',
   )
   const [shouldAnimate, setShouldAnimate] = useState(false)
+  if (trackedUrl !== url) {
+    const cached = isArtworkCached(url)
+    setTrackedUrl(url)
+    setStatus(cached ? 'ready' : 'loading')
+    setShouldAnimate(!cached)
+  }
   const fade = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)
   const effectiveKey = recyclingKey ? `${recyclingKey}:${url}` : url
@@ -43,8 +50,6 @@ export function ArtworkImage({
       return
     }
     let live = true
-    setShouldAnimate(true)
-    setStatus('loading')
     void warmArtwork(url)
       .then(() => {
         if (live) setStatus('ready')

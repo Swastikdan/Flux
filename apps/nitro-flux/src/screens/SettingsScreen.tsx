@@ -24,7 +24,7 @@ import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
-import { useColors } from '@/theme'
+import { alphaColor, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -115,6 +115,7 @@ export function SettingsScreen() {
               value={modeLabels[preferences.mode]}
               navigation
               onPress={() => push('watching-mode')}
+              last
             />
           </SettingsGroup>
 
@@ -137,6 +138,7 @@ export function SettingsScreen() {
               value={sourceLabels[preferences.source]}
               navigation
               onPress={() => setSourceSheet(true)}
+              last
             />
           </SettingsGroup>
 
@@ -162,6 +164,7 @@ export function SettingsScreen() {
               value={hidden.length ? String(hidden.length) : undefined}
               navigation
               onPress={() => push('hidden')}
+              last
             />
           </SettingsGroup>
 
@@ -178,6 +181,7 @@ export function SettingsScreen() {
               icon={listVideoIcon}
               navigation
               onPress={() => navigation.navigate('Watchlist')}
+              last={preferences.mode === 'online'}
             />
             {preferences.mode !== 'online' ? <>
               <SettingsRow
@@ -221,6 +225,7 @@ export function SettingsScreen() {
                 icon={refreshIcon}
                 navigation
                 onPress={() => navigation.navigate('LibraryRecovery')}
+                last
               />
             </> : null}
           </SettingsGroup>
@@ -232,12 +237,13 @@ export function SettingsScreen() {
               icon={speedIcon}
               navigation
               onPress={() => push('playback')}
+              last
             />
           </SettingsGroup>
 
           <SettingsSectionLabel>About</SettingsSectionLabel>
           <SettingsGroup>
-            <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status ?? 'Flux Beta'} />
+            <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status ?? 'Flux Beta'} divider={false} />
             <View layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
               <View layout={{ flex: 1 }}>
                 <SecondaryButton label={checking ? 'Checking…' : 'Check'} disabled={checking} onPress={() => void checkUpdate()} />
@@ -249,11 +255,16 @@ export function SettingsScreen() {
                   void Linking.openURL(update?.url ?? RELEASES).catch(() => setMessage('Could not open GitHub.'))
                 }} />
               </View>}
+              <View
+                layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }}
+                style={{ background: alphaColor(colors.ink, 0.14) }}
+              />
             </View>
             <SettingsRow
               title="Open Source Licenses"
               navigation
               onPress={() => push('licenses')}
+              last
             />
           </SettingsGroup>
           {message ? <Notice message={message} /> : null}

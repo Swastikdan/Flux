@@ -19,7 +19,7 @@ import { triggerHaptic } from '@/haptics'
 import { loadOnlineTitle } from '@/online'
 import { artworkColor, backdropUrl, imageLoader, isArtworkCached, mixHex, posterUrl, warmArtwork } from '@/remote-image'
 import { canPlayOnline, useApp } from '@/state'
-import { alphaColor, glass, gradient, rgba, useColors } from '@/theme'
+import { alphaColor, canvasFade, gradient, useColors } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
@@ -31,21 +31,6 @@ const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left:
 export const HERO_HEIGHT = 600
 const OVERLAY_HEIGHT = 164
 const ADVANCE_MS = 5000
-
-function canvasFade(canvas: string, start = 0.34, end = 0.8, stops = 24) {
-  const colors: number[] = []
-  for (let index = 0; index < stops; index += 1) {
-    const t = index / (stops - 1)
-    let alpha = 0
-    if (t >= end) alpha = 1
-    else if (t > start) {
-      const x = (t - start) / (end - start)
-      alpha = x * x * (3 - 2 * x)
-    }
-    colors.push(rgba(canvas, alpha))
-  }
-  return colors
-}
 
 export function HeroCarousel({
   items,
@@ -70,7 +55,7 @@ export function HeroCarousel({
   const [paused, setPaused] = useState(false)
   const [ambient, setAmbient] = useState<string | null>(null)
   const [interacting, setInteracting] = useState(false)
-  const [outgoingArt, setOutgoingArt] = useState<{ id: string; url: string } | null>(null)
+  const [outgoingArt, setOutgoingArt] = useState<{ id: string; url: string; isPoster: boolean } | null>(null)
   const incomingArt = useRef<ViewRef>(null)
   const contentRef = useRef<ViewRef>(null)
   const crossfadeAnimRef = useRef<Animator | null>(null)
@@ -89,11 +74,16 @@ export function HeroCarousel({
   const swipeEndedAt = useRef(0)
   const onOpenRef = useRef(onOpen)
   onOpenRef.current = onOpen
-  const art = current?.backdropPath || current?.posterPath
-  const artUrl = current?.backdropPath ? backdropUrl(current.backdropPath) : current?.posterPath ? posterUrl(current.posterPath) : undefined
+  const isPoster = Boolean(current?.posterPath)
+  const art = current?.posterPath || current?.backdropPath
+  const artUrl = current?.posterPath ? posterUrl(current.posterPath) : current?.backdropPath ? backdropUrl(current.backdropPath) : undefined
   const artReady = !artUrl || readyArtUrl === artUrl || isArtworkCached(artUrl)
   const switchSlideRef = useRef<(index: number) => void>(() => {})
-  const heroTint = ambient ? mixHex(ambient, colors.canvas, 0.82) : colors.canvas
+  const heroTint = ambient ? mixHex(ambient, colors.canvas, 0.80) : colors.canvas
+  const artFade = useMemo(
+    () => canvasFade(heroTint, isPoster ? 0.24 : 0.34, isPoster ? 0.54 : 0.8),
+    [heroTint, isPoster],
+  )
 
   useEffect(() => {
     if (!active || slide?.source !== 'online' || preferences.familyLevel !== 'off') return
@@ -122,11 +112,11 @@ export function HeroCarousel({
   }, [heroTint, onAmbient])
   const nextIndex = (index + 1) % Math.max(1, items.length)
   const next = items[nextIndex]
-  const nextArtUrl = next?.backdropPath ? backdropUrl(next.backdropPath) : next?.posterPath ? posterUrl(next.posterPath) : undefined
+  const nextArtUrl = next?.posterPath ? posterUrl(next.posterPath) : next?.backdropPath ? backdropUrl(next.backdropPath) : undefined
 
   const switchSlide = (targetIndex: number) => {
     if (!items[targetIndex] || targetIndex === indexRef.current) return
-    if (current && artUrl && artReady) setOutgoingArt({ id: current.id, url: artUrl })
+    if (current && artUrl && artReady) setOutgoingArt({ id: current.id, url: artUrl, isPoster })
     setReadyArtUrl(undefined)
     indexRef.current = targetIndex
     setIndex(targetIndex)
@@ -208,6 +198,7 @@ export function HeroCarousel({
 
     const pan = new PanGestureRecognizer()
     pan.gestureRecognizerShouldBegin = (recognizer, view) => {
+      swipeEndedAt.current = Date.now()
       const velocity = recognizer.velocity(view)
       return Math.abs(velocity.x) > Math.abs(velocity.y) * 1.15 && Math.abs(velocity.x) > 55
     }
@@ -273,7 +264,7 @@ export function HeroCarousel({
     >
       <View layout={fill}>
         {outgoingArt ? (
-          <View layout={fill}>
+          <View layout={outgoingArt.isPoster ? { position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 } : fill}>
             <Image
               image={imageLoader(outgoingArt.url)}
               decodeSize="view"
@@ -281,17 +272,19 @@ export function HeroCarousel({
               recyclingKey={`${outgoingArt.id}:${outgoingArt.url}`}
               layout={fill}
             />
+            {outgoingArt.isPoster ? <View layout={fill} style={{ background: gradient(artFade) }} /> : null}
           </View>
         ) : null}
         {artUrl && (!outgoingArt || artReady) ? (
-          <View ref={incomingArt} layout={fill}>
+          <View ref={incomingArt} layout={isPoster ? { position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 } : fill}>
             <ArtworkImage
               url={artUrl}
               recyclingKey={current.id}
             />
+            {isPoster ? <View layout={fill} style={{ background: gradient(artFade) }} /> : null}
           </View>
         ) : null}
-        <View layout={fill} style={{ background: gradient(canvasFade(heroTint)) }} />
+        {!isPoster ? <View layout={fill} style={{ background: gradient(artFade) }} /> : null}
 
         <View
           ref={contentRef}
@@ -345,7 +338,7 @@ export function HeroCarousel({
               gap: 10,
               paddingHorizontal: 24,
             }}
-            style={{ background: colors.brand, cornerRadius: 999, boxShadow: glass.pillShadow }}
+            style={{ background: colors.brand, cornerRadius: 999 }}
           >
             <Icon source={playIcon} size={20} color={colors.onBrand} />
             {resuming ? (
@@ -366,8 +359,8 @@ export function HeroCarousel({
           <Pressable
             onPress={() => onOpen(current)}
             haptic="light"
-            layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
-            style={{ background: glass.pill, borderColor: glass.border, cornerRadius: 999 }}
+            layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}
+            style={{ background: alphaColor(colors.ink, 0.14), cornerRadius: 999 }}
           >
             <Icon source={infoIcon} size={24} color={colors.ink} />
           </Pressable>

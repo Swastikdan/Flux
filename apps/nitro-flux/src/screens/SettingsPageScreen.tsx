@@ -39,7 +39,7 @@ import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { clearOnlineCache, testTmdbConnection } from '@/online'
 import { triggerHaptic } from '@/haptics'
 import { useApp, type Preferences } from '@/state'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -149,7 +149,7 @@ function LicensesPage() {
             </SettingsGroup>
             {selected.modifications ? <Notice message={selected.modifications} /> : null}
             {selected.notices.map((notice, index) => (
-              <View key={`${notice.file}-${index}`} layout={{ gap: 8, padding: 14, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}>
+              <View key={`${notice.file}-${index}`} layout={{ gap: 8, padding: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
                 <Text weight="bold" fontSize={13} color={colors.muted}>{notice.file}</Text>
                 <Text weight="regular" fontSize={13} lineHeight={20} color={colors.ink}>{notice.text}</Text>
               </View>
@@ -163,8 +163,8 @@ function LicensesPage() {
               defaultValue=""
               placeholder={`Search ${licenses.length} packages or licenses`}
               onTextChanged={(change) => setQuery(change.text)}
-              layout={{ height: 48, paddingHorizontal: 16, borderWidth: 0.75 }}
-              style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 12 }}
+              layout={{ height: 48, paddingHorizontal: 16 }}
+              style={{ background: colors.surface, cornerRadius: 12 }}
             />
             <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted}>
               {normalized ? `${filtered.length} matching packages` : 'Search by package or license type.'}
@@ -520,8 +520,8 @@ function PageBody({ page }: { page: SettingsPage }) {
               defaultValue=""
               placeholder="4–6 digit PIN"
               onTextChanged={(change) => setPin(change.text)}
-              layout={{ height: 52, paddingHorizontal: 16, borderWidth: 0.75 }}
-              style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}
+              layout={{ height: 52, paddingHorizontal: 16 }}
+              style={{ background: colors.surface, cornerRadius: 14 }}
             />
             {pinRequest?.mode === 'set' ? (
               <TextInput
@@ -529,8 +529,8 @@ function PageBody({ page }: { page: SettingsPage }) {
                 defaultValue=""
                 placeholder="Confirm PIN"
                 onTextChanged={(change) => setPinConfirm(change.text)}
-                layout={{ height: 52, paddingHorizontal: 16, borderWidth: 0.75 }}
-                style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}
+                layout={{ height: 52, paddingHorizontal: 16 }}
+                style={{ background: colors.surface, cornerRadius: 14 }}
               />
             ) : null}
             {pinError ? <Text weight="medium" fontSize={13} color={colors.danger}>{pinError}</Text> : null}
@@ -747,7 +747,7 @@ function PlaybackSettings() {
             <SettingsSectionLabel>Seeking</SettingsSectionLabel>
             <SettingsGroup>
               <SettingsRow title="Skip forward & backward" value={`${preferences.seekSeconds} seconds`} onPress={() => setPicker('seek')} />
-              <SettingsRow title="Intro, recap and credits" navigation value={skipOptions[preferences.skipMarkers]} onPress={() => setPicker('skips')} />
+              <SettingsRow title="Intro, recap and credits" navigation value={skipOptions[preferences.skipMarkers]} onPress={() => setPicker('skips')} last />
             </SettingsGroup>
             <SettingsSectionLabel>Audio and subtitles</SettingsSectionLabel>
             <SettingsGroup>
@@ -755,14 +755,14 @@ function PlaybackSettings() {
               <SettingsRow title="Automatic subtitles">
                 <Toggle value={preferences.autoSubtitles} onValueChange={(value) => setPreference('autoSubtitles', value)} />
               </SettingsRow>
-              <SettingsRow title="Preferred subtitle language" navigation value={preferences.subtitleLanguage} onPress={() => setPicker('subtitleLanguage')} />
+              <SettingsRow title="Preferred subtitle language" navigation value={preferences.subtitleLanguage} onPress={() => setPicker('subtitleLanguage')} last />
             </SettingsGroup>
             <SettingsSectionLabel>Playback behavior</SettingsSectionLabel>
             <SettingsGroup>
               <SettingsRow title="Background play">
                 <Toggle value={preferences.backgroundPlay} onValueChange={(value) => setPreference('backgroundPlay', value)} />
               </SettingsRow>
-              <SettingsRow title="Play next episode">
+              <SettingsRow title="Play next episode" last>
                 <Toggle value={preferences.autoNext} onValueChange={(value) => setPreference('autoNext', value)} />
               </SettingsRow>
             </SettingsGroup>
@@ -773,7 +773,7 @@ function PlaybackSettings() {
               <SettingsRow title="Autoplay online">
                 <Toggle value={preferences.onlineAutoplay} onValueChange={(value) => setPreference('onlineAutoplay', value)} />
               </SettingsRow>
-              <SettingsRow title="Online episode picker">
+              <SettingsRow title="Online episode picker" last>
                 <Toggle value={preferences.onlineEpisodeSelector} onValueChange={(value) => setPreference('onlineEpisodeSelector', value)} />
               </SettingsRow>
             </SettingsGroup>
@@ -868,10 +868,10 @@ function ReportPage() {
           />
           {message ? <Notice message={message} /> : null}
           <View ref={tabContentRef} layout={{ gap: 12 }}>
-          {filter === 'files' ? files.map((file) => (
-            <SettingsRow key={file.uri} title={file.name} subtitle={file.folder} value={formatSize(file.size)} />
+          {filter === 'files' ? files.map((file, index) => (
+            <SettingsRow key={file.uri} title={file.name} subtitle={file.folder} value={formatSize(file.size)} last={index === files.length - 1} />
           )) : titles.map((title) => (
-            <View key={title.id} layout={{ flexDirection: 'row', alignItems: 'flex-start', paddingRight: 6, paddingVertical: 6, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}>
+            <View key={title.id} layout={{ flexDirection: 'row', alignItems: 'flex-start', paddingRight: 6, paddingVertical: 6 }} style={{ background: colors.surface, cornerRadius: 14 }}>
               <Pressable
                 onPress={() => navigation.push('Title', { id: title.id })}
                 layout={{ flex: 1, flexDirection: 'row', gap: 14, padding: 12 }}

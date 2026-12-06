@@ -1,6 +1,6 @@
 import { View } from 'nitro-ui-renderer'
 import alertIcon from '@/assets/icons/alert-triangle.svg'
-import { alphaColor, glass, useColors } from '@/theme'
+import { alphaColor, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Text } from '@/components/Text'
 
@@ -14,11 +14,11 @@ export function Notice({
   const colors = useColors()
   return (
     <View
-      layout={{ flexDirection: 'row', gap: 10, padding: 14, alignItems: 'flex-start', borderWidth: 0.75 }}
+      layout={{ flexDirection: 'row', gap: 10, padding: 14, alignItems: 'flex-start', borderWidth: tone === 'danger' ? 0.75 : 0 }}
       style={{
-        background: glass.surface,
-        borderColor: tone === 'danger' ? alphaColor(colors.danger, 0.35) : glass.borderSoft,
-        cornerRadius: 16,
+        background: colors.surface,
+        borderColor: tone === 'danger' ? alphaColor(colors.danger, 0.35) : undefined,
+        cornerRadius: 14,
       }}
     >
       <Icon source={alertIcon} size={17} color={tone === 'danger' ? colors.danger : colors.muted} />

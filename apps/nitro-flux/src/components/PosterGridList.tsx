@@ -10,7 +10,7 @@ import type { Title } from '@/data/catalog'
 import { GridCard } from '@/components/MediaCard'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 
 export type PosterGridItem = {
   title: Title
@@ -102,8 +102,8 @@ function GridFooterView({ data }: { data: GridFooterData }) {
     <View layout={{ paddingHorizontal: 20, paddingBottom: 16, alignItems: 'center' }}>
       <Pressable
         onPress={data.onLoadMore}
-        layout={{ paddingHorizontal: 18, minHeight: 42, justifyContent: 'center', borderWidth: 0.75 }}
-        style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
+        layout={{ paddingHorizontal: 18, minHeight: 42, justifyContent: 'center' }}
+        style={{ background: colors.surface, cornerRadius: 999 }}
       >
         <Text weight="medium" fontSize={13} color={colors.muted}>
           {`Load more (${data.remaining} remaining)`}

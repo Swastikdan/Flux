@@ -13,7 +13,7 @@ import { Text } from '@/components/Text'
 import type { RootStackParamList } from '@/navigation'
 import { pebblyBaseUrl } from '@/pebbly'
 import { useApp } from '@/state'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -77,8 +77,8 @@ export function PebblyScreen() {
       />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: insets.bottom + 28, gap: 16 }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 20 }}>
-            <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }} style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }} style={{ background: colors.surface, cornerRadius: 20 }}>
+            <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
               <Icon source={cloudIcon} size={24} color={colors.ink} />
             </View>
             <View layout={{ flex: 1, gap: 5 }}>
@@ -124,21 +124,21 @@ export function PebblyScreen() {
             </>
           ) : (
             <>
-              <View layout={{ gap: 12, padding: 16, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}>
+              <View layout={{ gap: 12, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
                 <Text weight="medium" fontSize={13} color={colors.muted}>Pebbly address</Text>
                 <TextInput
                   defaultValue={url}
                   placeholder="https://pebbly.swastik.workers.dev"
                   onTextChanged={(change) => setUrl(change.text)}
-                  layout={{ minHeight: 52, paddingHorizontal: 12, borderWidth: 0.75 }}
-                  style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 12 }}
+                  layout={{ minHeight: 52, paddingHorizontal: 12 }}
+                  style={{ background: colors.elevated, cornerRadius: 12 }}
                 />
                 <Text weight="medium" fontSize={13} color={colors.muted}>Device token</Text>
                 <TextInput
                   placeholder="flux_…"
                   onTextChanged={(change) => setToken(change.text)}
-                  layout={{ minHeight: 52, paddingHorizontal: 12, borderWidth: 0.75 }}
-                  style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 12 }}
+                  layout={{ minHeight: 52, paddingHorizontal: 12 }}
+                  style={{ background: colors.elevated, cornerRadius: 12 }}
                 />
                 <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 2 }}>
                   <Icon source={linkIcon} size={14} color={colors.muted} />

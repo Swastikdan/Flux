@@ -30,7 +30,7 @@ import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
 import { triggerHaptic } from '@/haptics'
 import { useTabSwitcher } from '@/tab-context'
-import { glass, useColors } from '@/theme'
+import { useColors } from '@/theme'
 
 type LibraryTab = 'all' | 'movies' | 'shows' | 'collections'
 type SortMode = 'recent' | 'name' | 'year' | 'rating'
@@ -172,16 +172,16 @@ export function LibrariesScreen() {
                 onPress={() => navigation.navigate('Calendar')}
                 haptic="light"
                 pressScale={0.92}
-                layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
-                style={{ background: glass.pill, borderColor: glass.border, cornerRadius: 999 }}
+                layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1 }}
+                style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
               >
                 <Icon source={calendarIcon} size={18} color={colors.ink} />
               </Pressable>
             ) : null}
             {tab !== 'collections' ? (
               <View
-                layout={{ height: 44, flexDirection: 'row', alignItems: 'center', borderWidth: 0.75 }}
-                style={{ background: glass.pill, borderColor: glass.border, cornerRadius: 999 }}
+                layout={{ height: 44, flexDirection: 'row', alignItems: 'center', borderWidth: 1 }}
+                style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
               >
                 <Pressable
                   onPress={() => setSheet('sort')}
@@ -192,7 +192,7 @@ export function LibrariesScreen() {
                   <Icon source={arrowUpDownIcon} size={14} color={colors.ink} />
                   <Text weight="medium" fontSize={12.5} color={colors.ink}>{sortLabel}</Text>
                 </Pressable>
-                <View layout={{ width: 1, height: 18 }} style={{ background: glass.borderSoft }} />
+                <View layout={{ width: 1, height: 18 }} style={{ background: colors.line }} />
                 <Pressable
                   onPress={() => setSheet('filter')}
                   haptic="light"
@@ -217,8 +217,8 @@ export function LibrariesScreen() {
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
         <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
           <View
-            layout={{ height: 46, flexDirection: 'row', padding: 3, gap: 2, borderWidth: 0.75 }}
-            style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 999 }}
+            layout={{ height: 46, flexDirection: 'row', padding: 3, gap: 2, borderWidth: 1 }}
+            style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
           >
             {tabOptions.map((option) => {
               const active = tab === option.value
@@ -227,13 +227,13 @@ export function LibrariesScreen() {
                   key={option.value}
                   onPress={() => setTab(option.value)}
                   haptic={active ? undefined : 'selection'}
-                  layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderWidth: active ? 0.75 : 0 }}
-                  style={{ background: active ? glass.lens : undefined, borderColor: active ? glass.borderStrong : undefined, cornerRadius: 999 }}
+                  layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }}
+                  style={{ background: active ? colors.ink : undefined, cornerRadius: 999 }}
                 >
                   <Text
                     weight={active ? 'bold' : 'medium'}
                     fontSize={13}
-                    color={active ? colors.ink : colors.muted}
+                    color={active ? colors.canvas : colors.muted}
                     numberOfLines={1}
                   >
                     {option.label}
@@ -254,8 +254,8 @@ export function LibrariesScreen() {
                       <Pressable
                         key={entry.id}
                         onPress={() => entry.automatic ? navigation.navigate('Collection', { id: entry.id }) : navigation.navigate('CustomCollection', { id: entry.id })}
-                        layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 0.75 }}
-                        style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}
+                        layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
+                        style={{ background: colors.surface, cornerRadius: 18 }}
                       >
                         {entry.cover ? (
                           <Poster title={entry.cover} width={44} height={64} radius={8} />
@@ -264,7 +264,7 @@ export function LibrariesScreen() {
                             <ArtworkImage url={entry.poster} />
                           </View>
                         ) : (
-                          <View layout={{ width: 44, height: 64, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }} style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 8 }}>
+                          <View layout={{ width: 44, height: 64, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 8 }}>
                             <Icon source={folderIcon} size={20} color={colors.muted} />
                           </View>
                         )}
@@ -281,8 +281,8 @@ export function LibrariesScreen() {
                       <Pressable
                         onPress={() => setCollectionLimit((count) => count + 20)}
                         haptic="selection"
-                        layout={{ marginTop: 4, alignItems: 'center', justifyContent: 'center', padding: 12, borderWidth: 0.75 }}
-                        style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 18 }}
+                        layout={{ marginTop: 4, alignItems: 'center', justifyContent: 'center', padding: 12 }}
+                        style={{ background: colors.surface, cornerRadius: 18 }}
                       >
                         <Text weight="medium" fontSize={13} color={colors.ink}>
                           {`Show more collections (${custom.length - collectionLimit} remaining)`}
@@ -433,7 +433,7 @@ export function LibrariesScreen() {
 
       <BottomSheet open={createOpen} title="New collection" onClose={() => setCreateOpen(false)}>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-          <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}>
+          <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
             <TextInput
               placeholder="Collection name"
               defaultValue={collectionName}

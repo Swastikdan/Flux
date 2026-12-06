@@ -2,8 +2,11 @@ import { AnimationCurve, Keyboard, View, useRootContext, useSafeAreaInsets, type
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import homeFilledIcon from '@/assets/icons/home-filled.svg'
 import homeIcon from '@/assets/icons/home.svg'
+import libraryFilledIcon from '@/assets/icons/library-filled.svg'
 import libraryIcon from '@/assets/icons/library.svg'
+import searchFilledIcon from '@/assets/icons/search-filled.svg'
 import searchIcon from '@/assets/icons/search.svg'
+import settingsFilledIcon from '@/assets/icons/settings-filled.svg'
 import settingsIcon from '@/assets/icons/settings.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
@@ -17,11 +20,11 @@ import { SettingsScreen } from '@/screens/SettingsScreen'
 
 type Tab = AppTab
 
-const tabs: { key: Tab; icon: typeof homeIcon }[] = [
-  { key: 'home', icon: homeIcon },
-  { key: 'libraries', icon: libraryIcon },
-  { key: 'search', icon: searchIcon },
-  { key: 'settings', icon: settingsIcon },
+const tabs: { key: Tab; icon: typeof homeIcon; activeIcon: typeof homeIcon }[] = [
+  { key: 'home', icon: homeIcon, activeIcon: homeFilledIcon },
+  { key: 'libraries', icon: libraryIcon, activeIcon: libraryFilledIcon },
+  { key: 'search', icon: searchIcon, activeIcon: searchFilledIcon },
+  { key: 'settings', icon: settingsIcon, activeIcon: settingsFilledIcon },
 ]
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -184,7 +187,7 @@ export function TabsScreen() {
           >
             <View
               ref={pill}
-              layout={{ width: '94%', maxWidth: 88, height: 50, borderWidth: 0.75 }}
+              layout={{ width: '100%', height: '100%', borderWidth: 0.75 }}
               style={{ background: glass.lens, borderColor: glass.borderStrong, cornerRadius: 999 }}
             />
           </View>
@@ -199,7 +202,7 @@ export function TabsScreen() {
                 layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
               >
                 <Icon
-                  source={active && entry.key === 'home' ? homeFilledIcon : entry.icon}
+                  source={active ? entry.activeIcon : entry.icon}
                   size={25}
                   color={active ? colors.ink : alphaColor(colors.ink, 0.7)}
                 />

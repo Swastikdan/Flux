@@ -136,7 +136,7 @@ export function FloatingMenu({
           overflow: 'hidden',
           borderWidth: 0.75,
         }}
-        style={{ background: glass.chrome, borderColor: glass.border, cornerRadius: 18, boxShadow: glass.menuShadow }}
+        style={{ background: glass.menu, borderColor: glass.border, cornerRadius: 18, boxShadow: glass.menuShadow }}
       >
         <ScrollView
           layout={{
