@@ -74,6 +74,66 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
   override fun requestServerArtwork(address: String, token: String): Promise<ArrayBuffer> =
     Promise.parallel { FluxLan.artwork(address, token) }
 
+  override fun queueDownload(key: String, url: String, token: String, name: String, filename: String, certification: String): Promise<String> =
+    Promise.parallel {
+      OfflineDownloads.enqueue(AndroidHost.context, key, url, token, name, filename, certification)
+      ""
+    }
+
+  override fun listDownloads(): Promise<String> = Promise.parallel { OfflineDownloads.list(AndroidHost.context) }
+
+  override fun removeDownload(key: String): Promise<String> = Promise.parallel {
+    OfflineDownloads.remove(AndroidHost.context, key)
+    ""
+  }
+
+  override fun promptDownloadAccount(create: Boolean): Promise<String> {
+    val activity = AndroidHost.activity
+    val result = Promise<String>()
+    activity.runOnUiThread {
+      val username = android.widget.EditText(activity).apply {
+        hint = "Username"
+        setSingleLine()
+      }
+      val email = if (create) android.widget.EditText(activity).apply {
+        hint = "Email"
+        setSingleLine()
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+      } else null
+      val password = android.widget.EditText(activity).apply {
+        hint = "Password"
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+      }
+      val fields = android.widget.LinearLayout(activity).apply {
+        orientation = android.widget.LinearLayout.VERTICAL
+        val padding = (24 * resources.displayMetrics.density).toInt()
+        setPadding(padding, 0, padding, 0)
+        addView(username)
+        email?.let { addView(it) }
+        addView(password)
+      }
+      var credentials = ""
+      androidx.appcompat.app.AlertDialog.Builder(activity)
+        .setTitle(if (create) "Create a Movy account" else "Sign in to Movy")
+        .setView(fields)
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton(if (create) "Create account" else "Sign in") { _, _ ->
+          credentials = JSONObject().put("username", username.text.toString().trim())
+            .put("password", password.text.toString()).put("email", email?.text?.toString()?.trim()).toString()
+          password.text.clear()
+        }
+        .create().apply {
+          setOnDismissListener { result.resolve(credentials) }
+          show()
+        }
+    }
+    return result
+  }
+
+  override fun startCast(uri: String, title: String, seconds: Double) = FluxCast.start(uri, title, seconds)
+  override fun castStatus() = FluxCast.status()
+  override fun castCommand(command: String, seconds: Double) = FluxCast.command(command, seconds)
+
   override fun isOnline(): Boolean {
     val connectivity = AndroidHost.context.getSystemService(ConnectivityManager::class.java)
     return connectivity.getNetworkCapabilities(connectivity.activeNetwork)

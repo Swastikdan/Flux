@@ -7,6 +7,7 @@ import { Screen } from "@/shared/ui/screen";
 import { useClient } from "@/core/client/client-provider";
 import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { useResource } from "@/core/resources/use-resource";
+import type { HomePayload } from "@/core/library/catalog-api";
 import { familyAllows } from "@/core/content/audience";
 import { useHiddenTitles } from "@/core/content/hidden-titles";
 import { useRemote } from "@/features/remote/remote-provider";
@@ -41,7 +42,7 @@ export function CollectionsScreen() {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const local = useResource((signal) => api.home(signal), [api]);
+  const local = useResource<HomePayload>((signal, publish) => api.home(signal, publish), [api]);
   const collection = collections.find((entry) => entry.id === selected);
   const localCards = local.value?.rows.find((row) => row.key === "titles")?.items ?? [];
   const remoteTitles = new Map(saved.filter(({ title }) => hasOnlineCatalog(preferences.mode, preferences.source) &&

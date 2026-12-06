@@ -79,6 +79,34 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     return monitor
   }()
 
+  func queueDownload(key: String, url: String, token: String, name: String, filename: String, certification: String) throws -> any Promise<String> {
+    throw RuntimeError("Offline downloads are available on Android.")
+  }
+
+  func listDownloads() throws -> any Promise<String> {
+    throw RuntimeError("Offline downloads are available on Android.")
+  }
+
+  func removeDownload(key: String) throws -> any Promise<String> {
+    throw RuntimeError("Offline downloads are available on Android.")
+  }
+
+  func promptDownloadAccount(create: Bool) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads are available on Android.")
+  }
+
+  func startCast(uri: String, title: String, seconds: Double) throws -> any Promise<String> {
+    throw RuntimeError("Google Cast is available on Android.")
+  }
+
+  func castStatus() throws -> any Promise<String> {
+    throw RuntimeError("Google Cast is available on Android.")
+  }
+
+  func castCommand(command: String, seconds: Double) throws -> any Promise<String> {
+    throw RuntimeError("Google Cast is available on Android.")
+  }
+
   func isOnline() throws -> Bool {
     Self.network.currentPath.status == .satisfied
   }

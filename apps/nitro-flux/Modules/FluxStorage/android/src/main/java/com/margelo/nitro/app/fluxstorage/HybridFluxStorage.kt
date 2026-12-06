@@ -17,12 +17,15 @@ import org.json.JSONObject
 class HybridFluxStorage : HybridFluxStorageSpec() {
   companion object : HybridFluxStorageSpec.Companion {
     private const val SYNC_SESSION_KEY = "flux.sync.session.v1"
-    private val secureKeys = setOf(SYNC_SESSION_KEY)
+    private val secureKeys = setOf(SYNC_SESSION_KEY, "flux.download-account.v1")
     private const val APPEARANCE_KEY = "flux.preferences.v1"
     private const val PENDING_PEBBLY_LINK_KEY = "flux.pebbly.link.v1"
 
     private fun theme(raw: String): String =
       runCatching { JSONObject(raw).optString("theme") }.getOrDefault("")
+
+    var activityVisible = false
+    override fun isForeground(): Boolean = activityVisible
 
     fun savedTheme(): String = theme(read(APPEARANCE_KEY))
 

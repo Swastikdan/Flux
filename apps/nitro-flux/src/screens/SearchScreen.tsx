@@ -21,7 +21,7 @@ import { SecondaryButton } from '@/components/Buttons'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
-import { CardText, CARD_META_LINE_HEIGHT, CARD_META_SIZE, GridCard, useGridCardWidth, warmTitleArt } from '@/components/MediaCard'
+import { CardText, CARD_META_LINE_HEIGHT, CARD_META_SIZE, GRID_GAP, GridCard, useGridCardWidth, warmTitleArt } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { TabHeader } from '@/components/Screen'
@@ -444,11 +444,11 @@ export function SearchScreen() {
                       paddingHorizontal: 20,
                       flexDirection: 'row',
                       flexWrap: 'wrap',
-                      justifyContent: 'space-between',
-                      rowGap: 12,
+                      columnGap: GRID_GAP,
+                      rowGap: 14,
                     }}
                   >
-                    {visible.slice(0, 20).map((title) => (
+                    {visible.slice(0, 21).map((title) => (
                       <GridCard
                         key={title.id}
                         title={title}
@@ -460,7 +460,7 @@ export function SearchScreen() {
                       />
                     ))}
                   </View>
-                  {visible.length > 20 ? (
+                  {visible.length > 21 ? (
                     <View layout={{ paddingHorizontal: 20 }}>
                       <SecondaryButton label="Browse all in Libraries" onPress={() => showTab('libraries')} />
                     </View>
@@ -473,15 +473,15 @@ export function SearchScreen() {
               <View layout={{ gap: 12 }}>
                 <SectionTitle>Trending today</SectionTitle>
                 {trendingLoading && !onlineTrending.length ? (
-                  <LibraryGridSkeleton count={4} />
+                  <LibraryGridSkeleton count={6} />
                 ) : trending.length ? (
                   <View
                     layout={{
                       paddingHorizontal: 20,
                       flexDirection: 'row',
                       flexWrap: 'wrap',
-                      justifyContent: 'space-between',
-                      rowGap: 12,
+                      columnGap: GRID_GAP,
+                      rowGap: 14,
                     }}
                   >
                     {trending.map((entry) => (

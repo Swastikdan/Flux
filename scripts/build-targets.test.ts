@@ -4,22 +4,22 @@ const selected = (files: string[], target = "") =>
   Object.entries(buildTargets(files, target))
     .filter(([, value]) => value)
     .map(([key]) => key);
-test("mobile-only changes release only Android", () => {
+test("legacy Expo changes do not trigger a release", () => {
   for (const file of [
     "apps/mobile/src/app/_layout.tsx",
     "packages/local-library/src/library.ts",
     "scripts/native/build-preview.ts",
     "licenses/mobile-supplemental.json",
   ])
-    expect(selected([file])).toEqual(["mobile"]);
+    expect(selected([file])).toEqual([]);
 });
-test("Nitro app changes release only the Nitro beta", () => {
+test("Nitro changes release only the Android phone app", () => {
   for (const file of [
     "apps/nitro-flux/src/App.tsx",
     "apps/nitro-flux/scripts/build-android-release.sh",
     "apps/nitro-flux/android/app/build.gradle.kts",
   ])
-    expect(selected([file])).toEqual(["nitro"]);
+    expect(selected([file])).toEqual(["mobile"]);
 });
 test("TV app changes release only the TV app", () => {
   for (const file of ["apps/tv/app/src/main/java/app/flux/tv/Flux.kt", "apps/tv/app/build.gradle.kts"])
@@ -40,7 +40,7 @@ test("backend and web UI changes release the server", () => {
     "scripts/package-server-macos.ts",
   ])
     expect(selected([file])).toEqual(["server"]);
-  expect(selected(["packages/api-client/src/types.ts"])).toEqual(["server", "mobile"]);
+  expect(selected(["packages/api-client/src/types.ts"])).toEqual(["server"]);
 });
 test("Rust macOS app changes release only the Mac app", () => {
   for (const file of [
@@ -51,7 +51,7 @@ test("Rust macOS app changes release only the Mac app", () => {
     "scripts/bundle-libmpv.ts",
   ])
     expect(selected([file])).toEqual(["macos"]);
-  expect(selected(["build/icon.png"])).toEqual(["macos", "mobile"]);
+  expect(selected(["build/icon.png"])).toEqual(["macos"]);
 });
 test("shared media core releases every app that consumes it", () => {
   expect(selected(["packages/media-core/src/lib.rs"])).toEqual(["macos", "server", "mobile"]);
@@ -61,11 +61,12 @@ test("shared media core releases every app that consumes it", () => {
 test("manual targets, shared inputs and documentation", () => {
   expect(selected([], "backend")).toEqual(["server"]);
   expect(selected([], "mobile")).toEqual(["mobile"]);
+  expect(selected([], "nitro")).toEqual(["mobile"]);
   expect(selected([], "macos")).toEqual(["macos"]);
   expect(selected(["README.md", "docs/API.md"])).toEqual([]);
   for (const file of ["bun.lock", "turbo.json", ".github/workflows/release.yml"])
-    expect(selected([file])).toEqual(["macos", "server", "mobile", "tv", "nitro"]);
-  expect(selected([], "all")).toEqual(["macos", "server", "mobile", "tv", "nitro"]);
+    expect(selected([file])).toEqual(["macos", "server", "mobile", "tv"]);
+  expect(selected([], "all")).toEqual(["macos", "server", "mobile", "tv"]);
   expect(() => selected([], "desktop")).toThrow();
   expect(() => selected([], "web")).toThrow();
 });

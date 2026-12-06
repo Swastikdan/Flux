@@ -21,7 +21,7 @@ export function FluxLogo({ size = 24, showText = true }: { size?: number; showTe
       <FluxMark size={size} />
       {showText ? (
         <Text weight="black" fontSize={size * 0.95} color={colors.ink}>
-          Flux Beta
+          Flux
         </Text>
       ) : null}
     </View>

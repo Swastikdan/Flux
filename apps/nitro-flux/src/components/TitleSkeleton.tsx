@@ -4,6 +4,7 @@ import chevronLeft from '@/assets/icons/chevron-left.svg'
 import { alphaColor, canvasFade, gradient, rgba, useColors, useGlass } from '@/theme'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CircleButton } from '@/components/Buttons'
+import { GRID_GAP, useGridCardWidth } from '@/components/MediaCard'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
 import { TopFade } from '@/components/TopFade'
 
@@ -26,6 +27,7 @@ export function TitleSkeleton({
   const colors = useColors()
   const glass = useGlass()
   const insets = useSafeAreaInsets()
+  const cardWidth = useGridCardWidth()
   const posterFade = useMemo(() => canvasFade(tint, 0.24, 0.54), [tint])
 
   return (
@@ -108,9 +110,13 @@ export function TitleSkeleton({
                 ))}
               </View>
             ) : (
-              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: '3%', rowGap: 18 }}>
+              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: GRID_GAP, rowGap: 14 }}>
                 {[0, 1, 2, 3, 4, 5].map((index) => (
-                  <SkeletonBlock key={index} width="31.3%" aspectRatio={2 / 3} />
+                  <View key={index} layout={{ width: cardWidth, gap: 6 }}>
+                    <SkeletonBlock aspectRatio={2 / 3} />
+                    <SkeletonBlock width="78%" height={12} radius={3} />
+                    <SkeletonBlock width="40%" height={10} radius={3} />
+                  </View>
                 ))}
               </View>
             )}

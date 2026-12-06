@@ -1,5 +1,6 @@
 import { View } from 'nitro-ui-renderer'
 import { HERO_HEIGHT } from '@/components/HeroCarousel'
+import { GRID_GAP, GRID_PADDING, useGridCardWidth } from '@/components/MediaCard'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
 import { useColors } from '@/theme'
 
@@ -7,8 +8,9 @@ export { SkeletonBlock }
 
 /** Shape of the Home shelves while the catalog is still arriving. */
 export function HomeSkeleton({ top }: { top: number }) {
+  const cardWidth = useGridCardWidth()
   return (
-    <View layout={{ gap: 28, paddingBottom: 28 }}>
+    <View layout={{ gap: 24, paddingBottom: 28 }}>
       <View layout={{ height: top + HERO_HEIGHT, justifyContent: 'flex-end', alignItems: 'center', gap: 14, paddingBottom: 18 }}>
         <SkeletonBlock width="62%" height={42} />
         <SkeletonBlock width={132} height={14} />
@@ -17,13 +19,13 @@ export function HomeSkeleton({ top }: { top: number }) {
         <SkeletonBlock width={70} height={8} radius={4} />
       </View>
       {[0, 1, 2].map((row) => (
-        <View key={row} layout={{ gap: 12 }}>
-          <View layout={{ paddingHorizontal: 20 }}>
-            <SkeletonBlock width={156} height={20} radius={5} />
+        <View key={row} layout={{ gap: 10 }}>
+          <View layout={{ paddingHorizontal: GRID_PADDING }}>
+            <SkeletonBlock width={144} height={18} radius={5} />
           </View>
-          <View layout={{ flexDirection: 'row', paddingLeft: 20, gap: 12 }}>
+          <View layout={{ flexDirection: 'row', paddingLeft: GRID_PADDING, gap: GRID_GAP }}>
             {[0, 1, 2, 3].map((index) => (
-              <SkeletonBlock key={index} width={150} aspectRatio={2 / 3} />
+              <SkeletonBlock key={index} width={cardWidth} aspectRatio={2 / 3} />
             ))}
           </View>
         </View>
@@ -84,10 +86,11 @@ export function IdentifyRowsSkeleton({ rows = 3 }: { rows?: number }) {
 }
 
 export function LibraryGridSkeleton({ count = 6 }: { count?: number }) {
+  const cardWidth = useGridCardWidth()
   return (
-    <View layout={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: 20, rowGap: 16 }}>
+    <View layout={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: GRID_PADDING, columnGap: GRID_GAP, rowGap: 14 }}>
       {Array.from({ length: count }, (_, index) => (
-        <View key={index} layout={{ width: '48.3%', gap: 6 }}>
+        <View key={index} layout={{ width: cardWidth, gap: 6 }}>
           <SkeletonBlock aspectRatio={2 / 3} />
           <SkeletonBlock width="78%" height={12} radius={3} />
           <SkeletonBlock width="40%" height={10} radius={3} />

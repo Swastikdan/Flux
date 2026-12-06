@@ -9,10 +9,9 @@ import infoIcon from '@/assets/icons/info.svg'
 import playIcon from '@/assets/icons/play.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import trashIcon from '@/assets/icons/trash.svg'
-import { BottomSheet } from '@/components/BottomSheet'
+import { CenterMenuModal } from '@/components/CenterMenuModal'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
-import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { titleHasFile, type Title } from '@/data/catalog'
@@ -40,31 +39,38 @@ function ActionRow({
   label,
   icon,
   danger = false,
+  active = false,
   onPress,
 }: {
   label: string
   icon: Parameters<typeof Icon>[0]['source']
   danger?: boolean
+  active?: boolean
   onPress: () => void
 }) {
   const colors = useColors()
+  const tint = danger ? colors.danger : colors.ink
   return (
     <Pressable
       onPress={onPress}
       haptic="light"
       layout={{
-        minHeight: 50,
+        minHeight: 46,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
         paddingHorizontal: 14,
       }}
-      style={{ cornerRadius: 12 }}
+      style={{
+        background: active ? colors.hover : 'transparent',
+        cornerRadius: 12,
+      }}
     >
-      <Icon source={icon} size={19} color={danger ? colors.danger : colors.ink} />
-      <Text weight="medium" fontSize={15} color={danger ? colors.danger : colors.ink}>
+      <Icon source={icon} size={18} color={tint} />
+      <Text weight={active ? 'bold' : 'medium'} fontSize={14.5} color={tint} layout={{ flex: 1 }} numberOfLines={1}>
         {label}
       </Text>
+      {active ? <Icon source={checkIcon} size={16} color={colors.brand} /> : null}
     </Pressable>
   )
 }
@@ -103,23 +109,27 @@ export function TitleContextMenu({
     onClose()
   }
 
-  if (!target) return null
-  const { title, continueWatching, onPlay } = target
-  const entry = progressFor(title.id)
+  const title = target?.title
+  const continueWatching = target?.continueWatching
+  const onPlay = target?.onPlay
+  const entry = title ? progressFor(title.id) : undefined
   const isFinished = Boolean(entry && entry.duration > 0 && entry.position / entry.duration >= 0.95)
   const isStarted = Boolean(entry && entry.position > 0 && !isFinished)
-  const watchStatus = watchStatusFor(title.id)
+  const watchStatus = title ? watchStatusFor(title.id) : null
   const watchOption = watchStatus ? watchStatusOption(watchStatus) : null
-  const mood = moodFor(title.id)
+  const mood = title ? moodFor(title.id) : null
   const moodOption = mood ? watchMoodOption(mood) : null
-  const canPlay = title.source === 'online'
-    ? online && canPlayOnline(preferences)
-    : title.source === 'server'
-      ? online && preferences.mode !== 'local' && titleHasFile(title)
-      : titleHasFile(title)
-  const canDeleteFile = Boolean(title.source === 'local' && title.filePath && title.localFolder?.rootUri)
+  const canPlay = title
+    ? title.source === 'online'
+      ? online && canPlayOnline(preferences)
+      : title.source === 'server'
+        ? online && preferences.mode !== 'local' && titleHasFile(title)
+        : titleHasFile(title)
+    : false
+  const canDeleteFile = Boolean(title && title.source === 'local' && title.filePath && title.localFolder?.rootUri)
 
   const toggleWatched = () => {
+    if (!title) return
     triggerHaptic('light')
     if (isFinished) {
       setProgress(title.id, { position: 0, duration: entry?.duration ?? Math.max(title.runtime, 1) * 60 })
@@ -135,27 +145,28 @@ export function TitleContextMenu({
     closeAll()
   }
 
+  const modalTitle =
+    confirmMode === 'hide'
+      ? 'Remove this title?'
+      : confirmMode === 'delete'
+        ? 'Delete from device?'
+        : confirmMode === 'watchlist'
+          ? 'Watchlist status'
+          : confirmMode === 'mood'
+            ? 'Mood'
+            : undefined
+
   return (
-    <BottomSheet
+    <CenterMenuModal
       open={Boolean(target)}
-      title={
-        confirmMode === 'hide'
-          ? 'Remove this title?'
-          : confirmMode === 'delete'
-            ? 'Delete from device?'
-            : confirmMode === 'watchlist'
-              ? 'Watchlist status'
-              : confirmMode === 'mood'
-                ? 'Mood'
-                : title.name
-      }
-      scrollable
+      title={modalTitle}
+      onBack={confirmMode ? () => setConfirmMode(null) : undefined}
       onClose={closeAll}
     >
-      {confirmMode === 'hide' ? (
-        <View layout={{ paddingHorizontal: 8, gap: 10 }}>
-          <Text weight="regular" fontSize={14} lineHeight={20} color={colors.muted} layout={{ paddingHorizontal: 6 }}>
-            It will be hidden from Home, Search, and Libraries. You can restore it later in Settings → Hidden titles.
+      {!title ? null : confirmMode === 'hide' ? (
+        <View layout={{ paddingHorizontal: 4, gap: 6 }}>
+          <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ paddingHorizontal: 10, paddingBottom: 4 }}>
+            It will be hidden from Home, Search, and Libraries. You can restore it in Settings → Hidden titles.
           </Text>
           <ActionRow
             label="Remove this title"
@@ -170,8 +181,8 @@ export function TitleContextMenu({
           <ActionRow label="Cancel" icon={infoIcon} onPress={() => setConfirmMode(null)} />
         </View>
       ) : confirmMode === 'delete' ? (
-        <View layout={{ paddingHorizontal: 8, gap: 10 }}>
-          <Text weight="regular" fontSize={14} lineHeight={20} color={colors.muted} layout={{ paddingHorizontal: 6 }}>
+        <View layout={{ paddingHorizontal: 4, gap: 6 }}>
+          <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ paddingHorizontal: 10, paddingBottom: 4 }}>
             This permanently deletes this title’s video file from your device.
           </Text>
           {error ? <Notice message={error} tone="danger" /> : null}
@@ -197,14 +208,15 @@ export function TitleContextMenu({
           <ActionRow label="Cancel" icon={infoIcon} onPress={() => setConfirmMode(null)} />
         </View>
       ) : confirmMode === 'watchlist' ? (
-        <View layout={{ paddingHorizontal: 4, gap: 4 }}>
+        <View layout={{ gap: 2 }}>
           {watchStatusOptions
             .filter((option) => !option.seriesOnly || title.kind === 'series')
             .map((option) => (
               <ActionRow
                 key={option.value}
-                label={watchStatus === option.value ? `${option.label} (Current)` : option.label}
+                label={option.label}
                 icon={option.icon}
+                active={watchStatus === option.value}
                 onPress={() => {
                   triggerHaptic('selection')
                   setWatchStatus(title.id, option.value)
@@ -226,12 +238,13 @@ export function TitleContextMenu({
           ) : null}
         </View>
       ) : confirmMode === 'mood' ? (
-        <View layout={{ paddingHorizontal: 4, gap: 4 }}>
+        <View layout={{ gap: 2 }}>
           {watchMoodOptions.map((option) => (
             <ActionRow
               key={option.value}
-              label={mood === option.value ? `${option.label} (Current)` : option.label}
+              label={option.label}
               icon={option.icon}
+              active={mood === option.value}
               onPress={() => {
                 triggerHaptic('selection')
                 setMood(title.id, option.value)
@@ -242,6 +255,7 @@ export function TitleContextMenu({
           <ActionRow
             label="No mood"
             icon={noMoodIcon}
+            active={mood == null}
             onPress={() => {
               triggerHaptic('selection')
               setMood(title.id, null)
@@ -250,16 +264,7 @@ export function TitleContextMenu({
           />
         </View>
       ) : (
-        <View layout={{ paddingHorizontal: 4, gap: 4 }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingBottom: 8 }}>
-            <Poster title={title} width={44} aspectRatio={2 / 3} radius={6} online={title.source === 'online'} />
-            <View layout={{ flex: 1, gap: 2 }}>
-              <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{title.name}</Text>
-              <Text weight="regular" fontSize={12} color={colors.muted}>
-                {[title.year ? String(title.year) : '', title.kind === 'series' ? 'TV Show' : 'Movie'].filter(Boolean).join(' · ')}
-              </Text>
-            </View>
-          </View>
+        <View layout={{ gap: 2 }}>
           {canPlay && onPlay ? (
             <ActionRow
               label={isStarted ? 'Continue watching' : title.source === 'online' ? 'Play online' : 'Play'}
@@ -295,7 +300,7 @@ export function TitleContextMenu({
             onPress={toggleWatched}
           />
           <ActionRow
-            label={watchOption ? `Watchlist: ${watchOption.label}` : 'Add to Watchlist'}
+            label={watchOption ? `Watchlist · ${watchOption.label}` : 'Add to Watchlist'}
             icon={watchOption?.icon ?? bookmarkIcon}
             onPress={() => {
               if (!watchStatus) {
@@ -309,7 +314,7 @@ export function TitleContextMenu({
           />
           {watchStatus ? (
             <ActionRow
-              label={moodOption ? `Mood: ${moodOption.label}` : 'Mood: None'}
+              label={moodOption ? `Mood · ${moodOption.label}` : 'Mood · None'}
               icon={moodOption?.icon ?? noMoodIcon}
               onPress={() => setConfirmMode('mood')}
             />
@@ -344,6 +349,6 @@ export function TitleContextMenu({
           ) : null}
         </View>
       )}
-    </BottomSheet>
+    </CenterMenuModal>
   )
 }

@@ -25,10 +25,17 @@ export function RemotePlayerScreen({
   const blockedMessage = title && isHidden(progressId)
     ? 'This title is hidden. Restore it from Settings → Hidden titles.'
     : 'Kids & Family mode restricts this title. Change the mode in Settings → Kids & family.'
-  const webview = useMemo(() => new FluxWebView(), [])
-  const { close, ready, frame } = usePlayerLayout(webview)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [opened, setOpened] = useState(false)
+  const [timedOut, setTimedOut] = useState(false)
+  const webview = useMemo(() => new FluxWebView(), [blocked, retry])
+  const webviewRef = useRef(webview)
+  webviewRef.current = webview
+  const rotation = useMemo(() => ({
+    setFullscreen: (landscape: boolean) => webviewRef.current.setFullscreen(landscape),
+  }), [])
+  const { close, ready, frame } = usePlayerLayout(rotation)
   const lastRecorded = useRef(0)
   const last = useRef<Parameters<typeof setProgress>[1] | undefined>(undefined)
   const [identity] = useState(() => parseOnlineId(id))
@@ -43,16 +50,25 @@ export function RemotePlayerScreen({
   })
 
   useEffect(() => {
-    if (!url || !identity) return
+    if (!url || !identity || blocked || error) return
     let active = true
-    webview.load(vidyEmbedHtml(url), url, (message) => {
+    let observed = false
+    const timer = setTimeout(() => { if (active) setTimedOut(true) }, 20_000)
+    const onEvent = (message: string) => {
       if (!active) return
       if (message === 'load-error') {
         setError('Vidy could not load. Check your connection and retry.')
         return
       }
       const event = parseVidyBridgeMessage(message)
-      if (!event || event.tmdbId !== identity.tmdbId || event.mediaType !== identity.kind || event.duration <= 0) return
+      if (!event || event.tmdbId !== identity.tmdbId || event.mediaType !== identity.kind) return
+      if (!observed) {
+        observed = true
+        clearTimeout(timer)
+        setOpened(true)
+        setTimedOut(false)
+      }
+      if (event.duration <= 0) return
       last.current = {
         position: event.currentTime, duration: event.duration,
         season: identity.kind === 'tv' ? event.season ?? season : undefined,
@@ -62,18 +78,36 @@ export function RemotePlayerScreen({
       if (event.event === 'timeupdate' && now - lastRecorded.current < 2000) return
       lastRecorded.current = now
       setProgress(progressId, last.current)
-    })
+    }
+    try {
+      webview.load(vidyEmbedHtml(url), url, onEvent)
+    } catch {
+      clearTimeout(timer)
+      setError('Vidy could not load. Check your connection and retry.')
+    }
     return () => {
       active = false
+      clearTimeout(timer)
       if (last.current) setProgress(progressId, last.current)
     }
-  }, [retry, webview, url, identity, id, season, episode, setProgress])
+  }, [webview, url, identity, blocked, error, progressId, season, episode, setProgress])
 
   useEffect(() => () => webview.releasePlayback(), [webview])
 
+  useEffect(() => {
+    if (error || blocked) webview.releasePlayback()
+  }, [webview, error, blocked])
+
+  const reopen = () => {
+    setError('')
+    setOpened(false)
+    setTimedOut(false)
+    setRetry((value) => value + 1)
+  }
+
   return (
     <View ref={frame} layout={{ flex: 1 }} style={{ background: '#000000' }}>
-      <FluxWebViewHost webview={webview} layout={fill} />
+      {!blocked && !error && url ? <FluxWebViewHost key={retry} webview={webview} layout={fill} /> : null}
       {!ready ? <View layout={fill} style={{ background: '#000000' }} /> : null}
       {ready && (blocked || error || !url) ? (
         <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }} style={{ background: '#000000' }}>
@@ -81,10 +115,24 @@ export function RemotePlayerScreen({
           {blocked ? (
             <PrimaryButton label="Back" full={false} onPress={close} />
           ) : url ? (
-            <PrimaryButton label="Retry" full={false} onPress={() => { setError(''); setRetry((value) => value + 1) }} />
+            <View layout={{ flexDirection: 'row', gap: 12 }}>
+              <PrimaryButton label="Retry" full={false} onPress={reopen} />
+              <PrimaryButton label="Back" full={false} onPress={close} />
+            </View>
           ) : (
             <PrimaryButton label="Back" full={false} onPress={close} />
           )}
+        </View>
+      ) : null}
+      {ready && !blocked && !error && url && !opened ? (
+        <View
+          isUserInteractionEnabled={timedOut}
+          layout={{ position: 'absolute', top: Math.max(insets.top + 8, 60), right: Math.max(insets.right + 8, 12), gap: 8, alignItems: 'flex-end' }}
+        >
+          <Text weight="medium" fontSize={14} color="#FFFFFF">
+            {timedOut ? 'No response from the online player.' : 'Opening online player…'}
+          </Text>
+          {timedOut ? <PrimaryButton label="Retry" full={false} onPress={reopen} /> : null}
         </View>
       ) : null}
       {ready ? (

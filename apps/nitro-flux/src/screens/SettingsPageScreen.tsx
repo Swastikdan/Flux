@@ -712,7 +712,7 @@ function PageBody({ page }: { page: SettingsPage }) {
       <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 14 }}>
         <View layout={{ alignItems: 'center', gap: 8, paddingVertical: 18 }}>
           <FluxMark size={54} />
-          <Text weight="black" fontSize={34} color={colors.ink}>Flux Beta</Text>
+          <Text weight="black" fontSize={34} color={colors.ink}>Flux</Text>
         </View>
         <Text weight="regular" fontSize={14} lineHeight={22} color={colors.muted} textAlign="center">
           A native reimplementation of the Flux mobile app. Your library, watchlist and progress live on this device, and your server stays yours.

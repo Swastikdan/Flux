@@ -6,14 +6,18 @@ import { serverHeadersForUrl } from '@/server/transport'
 
 type Artwork = {
   loader: ImageLoader
+  fetchRaw: () => Promise<ArrayBuffer>
   load: () => Promise<ArrayBuffer>
   bytes: number
-  ready: boolean
 }
 
 const artwork = new Map<string, Artwork>()
 const MAX_ARTWORK = 128
 const MAX_ARTWORK_BYTES = 48 * 1024 * 1024
+const MAX_ARTWORK_REQUESTS = 6
+const MAX_ARTWORK_WAITING = 96
+const waitingForArtwork: (() => void)[] = []
+let activeArtworkRequests = 0
 let cachedBytes = 0
 
 export const TMDB_BASE = 'https://image.tmdb.org/t/p'
@@ -44,29 +48,52 @@ function ambientSourceUrl(pathOrUrl: string) {
   return `${TMDB_BASE}/w185${pathOrUrl}`
 }
 
-function evictOverflow(protectedUrl: string) {
-  while (artwork.size > MAX_ARTWORK || cachedBytes > MAX_ARTWORK_BYTES) {
-    let evicted = false
-    for (const [key, entry] of artwork) {
-      if (key === protectedUrl) continue
-      artwork.delete(key)
-      cachedBytes = Math.max(0, cachedBytes - entry.bytes)
-      queryClient.removeQueries({ queryKey: queryKeys.artwork(key), exact: true })
-      evicted = true
-      break
-    }
-    if (!evicted) break
+function evictOverflow(protectedUrl?: string) {
+  if (artwork.size <= MAX_ARTWORK && cachedBytes <= MAX_ARTWORK_BYTES) return
+  const cache = queryClient.getQueryCache()
+  for (const [key, entry] of artwork) {
+    if (key === protectedUrl) continue
+    const query = cache.find({ queryKey: queryKeys.artwork(key), exact: true })
+    if (query && (query.getObserversCount() > 0 || query.state.fetchStatus !== 'idle')) continue
+    artwork.delete(key)
+    cachedBytes = Math.max(0, cachedBytes - entry.bytes)
+    if (query) cache.remove(query)
+    if (artwork.size <= MAX_ARTWORK && cachedBytes <= MAX_ARTWORK_BYTES) return
   }
 }
 
-async function fetchArtworkBytes(url: string): Promise<ArrayBuffer> {
-  const headers = serverHeadersForUrl(url)
-  if (Platform.OS === 'ios' && headers) {
-    const response = await fetch(url, { headers })
-    if (!response.ok) throw new Error(`Image request failed (${response.status})`)
-    return response.arrayBuffer()
+queryClient.getQueryCache().subscribe((event) => {
+  const [scope, key] = event.query.queryKey
+  if (scope !== 'artwork' || typeof key !== 'string') return
+  if (event.type === 'observerRemoved') evictOverflow()
+  if (event.type === 'removed') {
+    const entry = artwork.get(key)
+    if (!entry) return
+    cachedBytes = Math.max(0, cachedBytes - entry.bytes)
+    entry.bytes = 0
   }
-  return nativeLibrary().requestServerArtwork(url, headers?.Authorization.slice('Bearer '.length) ?? '')
+})
+
+async function fetchArtworkBytes(url: string): Promise<ArrayBuffer> {
+  if (activeArtworkRequests < MAX_ARTWORK_REQUESTS) {
+    activeArtworkRequests += 1
+  } else {
+    if (waitingForArtwork.length >= MAX_ARTWORK_WAITING) throw new Error('Artwork queue is busy.')
+    await new Promise<void>((resolve) => waitingForArtwork.push(resolve))
+  }
+  try {
+    const headers = serverHeadersForUrl(url)
+    if (Platform.OS === 'ios' && headers) {
+      const response = await fetch(url, { headers })
+      if (!response.ok) throw new Error(`Image request failed (${response.status})`)
+      return await response.arrayBuffer()
+    }
+    return await nativeLibrary().requestServerArtwork(url, headers?.Authorization.slice('Bearer '.length) ?? '')
+  } finally {
+    const next = waitingForArtwork.shift()
+    if (next) next()
+    else activeArtworkRequests -= 1
+  }
 }
 
 function artworkFor(url: string): Artwork {
@@ -78,37 +105,40 @@ function artworkFor(url: string): Artwork {
   }
 
   let bytesPromise: Promise<ArrayBuffer> | undefined
-  const entry: Artwork = {
-    loader: null as unknown as ImageLoader,
-    load: () => {
-      const existingQuery = queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url))
-      if (existingQuery) {
-        entry.ready = true
-        return Promise.resolve(existingQuery)
-      }
-      if (bytesPromise) return bytesPromise
-      bytesPromise = queryClient.fetchQuery({
-        queryKey: queryKeys.artwork(url),
-        queryFn: () => fetchArtworkBytes(url),
-        staleTime: Infinity,
-        gcTime: 15 * 60_000,
-        retry: 1,
-      }).then((buffer) => {
-        entry.ready = true
+  const fetchRaw = (): Promise<ArrayBuffer> => {
+    const existingQuery = queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url))
+    if (existingQuery) return Promise.resolve(existingQuery)
+    if (bytesPromise) return bytesPromise
+    bytesPromise = fetchArtworkBytes(url)
+      .then((buffer) => {
         if (artwork.get(url) === entry && entry.bytes !== buffer.byteLength) {
           cachedBytes += buffer.byteLength - entry.bytes
           entry.bytes = buffer.byteLength
           evictOverflow(url)
         }
         return buffer
-      }).catch((error) => {
-        bytesPromise = undefined
-        throw error
       })
-      return bytesPromise
+      .finally(() => {
+        bytesPromise = undefined
+      })
+    return bytesPromise
+  }
+
+  const entry: Artwork = {
+    loader: null as unknown as ImageLoader,
+    fetchRaw,
+    load: () => {
+      const existingQuery = queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url))
+      if (existingQuery) return Promise.resolve(existingQuery)
+      return queryClient.fetchQuery({
+        queryKey: queryKeys.artwork(url),
+        queryFn: fetchRaw,
+        staleTime: Infinity,
+        gcTime: 15 * 60_000,
+        retry: 1,
+      })
     },
     bytes: 0,
-    ready: Boolean(queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url))),
   }
 
   entry.loader = new ImageLoader(entry.load)
@@ -121,12 +151,17 @@ export function imageLoader(url: string): ImageLoader {
   return artworkFor(url).loader
 }
 
+/** Direct artwork fetch used inside TanStack Query's own `queryFn` to avoid recursive fetchQuery deadlocks. */
+export function fetchArtwork(url: string): Promise<ArrayBuffer> {
+  return artworkFor(url).fetchRaw()
+}
+
 export function warmArtwork(url: string): Promise<ArrayBuffer> {
   return artworkFor(url).load()
 }
 
 export function isArtworkCached(url: string): boolean {
-  return Boolean(artwork.get(url)?.ready || queryClient.getQueryData(queryKeys.artwork(url)))
+  return Boolean(queryClient.getQueryData(queryKeys.artwork(url)))
 }
 
 export function mixHex(a: string, b: string, amountOfB: number): string {

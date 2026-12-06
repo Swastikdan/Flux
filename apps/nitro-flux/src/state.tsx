@@ -10,14 +10,16 @@ import {
 } from 'react'
 import {
   getTitle,
+  isStoredTitle,
   mediaKey,
   registerOnlineTitle,
+  setSavedOnlineTitleIds,
   setScannedTitles,
   setServerTitles as setCatalogServerTitles,
   type Title,
 } from '@/data/catalog'
 import {
-  createScannedTitles,
+  iterateScannedTitles,
   matchScannedRoots,
   mergeScannedMatches,
   nativeLibrary,
@@ -28,7 +30,7 @@ import {
   type LibraryRoot,
   type LocalMatch,
 } from '@/local-library'
-import { readJson, readText, removeValue, writeJson, writeText } from '@/storage'
+import { isForeground, isRecord, readJson, readText, removeValue, writeJson, writeText } from '@/storage'
 import {
   loadServerHome,
   loadServerTitles,
@@ -48,9 +50,12 @@ import {
   loadPebblyWatchlist,
   loadPebblyCollections,
   parsePebblyLink,
+  pollPebblyLink,
   PebblyResponseError,
+  startPebblyLink,
   type PebblyCollection,
   type PebblyCollectionChange,
+  type PebblyLinkChallenge,
   type PebblyTitle,
   pebblyBaseUrl,
   pushPebblyWatchlist,
@@ -151,6 +156,7 @@ type AppState = {
   pebbly: PebblyConnection
   pebblyPhase: PebblyPhase
   pebblyError: string
+  pebblyChallenge: PebblyLinkChallenge | null
   collectionsSynced: boolean
   hidden: string[]
   hiddenSnapshots: Record<string, HiddenSnapshot>
@@ -159,6 +165,7 @@ type AppState = {
   matches: Record<string, LocalMatch>
   libraryRoots: LibraryRoot[]
   localTitles: Title[]
+  localCatalogLoading: boolean
   libraryTitles: Title[]
   libraryCatalog: Title[]
   onlineCatalogRevision: number
@@ -182,6 +189,9 @@ type AppState = {
   moodFor: (id: string) => WatchMood | null
   setMood: (id: string, mood: WatchMood | null) => void
   connectPebbly: (url: string, token: string) => Promise<void>
+  startPebblyDeviceLink: (url?: string) => Promise<PebblyLinkChallenge>
+  pollPebblyDeviceLink: () => Promise<boolean>
+  cancelPebblyLink: () => void
   disconnectPebbly: () => void
   syncPebbly: () => Promise<void>
   setProgress: (id: string, progress: Progress) => void
@@ -248,11 +258,14 @@ const KEYS = {
   savedTitles: 'flux.saved-titles.v1',
   matches: 'flux.matches.v1',
   library: 'flux.library.v1',
+  pebblyChallenge: 'flux.pebbly.challenge.v1',
 } as const
 
 const AppContext = createContext<AppState | null>(null)
+const EMPTY_TITLES: Title[] = []
 
-function normalizePreferences(saved: Partial<Preferences>): Preferences {
+function normalizePreferences(value: unknown): Preferences {
+  const saved = isRecord(value) ? value as Partial<Preferences> : {}
   const level = saved.familyLevel as string | undefined
   const familyLevel: FamilyLevel = level === 'kids'
     ? 'older'
@@ -260,26 +273,71 @@ function normalizePreferences(saved: Partial<Preferences>): Preferences {
       ? 'teen'
       : level === 'little' || level === 'older' || level === 'teen' || level === 'off'
         ? level
-        : 'off'
-  const {
-    theme: _savedTheme,
-    downloadQuality: _removedDownloadQuality,
-    downloadsOnWifiOnly: _removedDownloadsOnWifiOnly,
-    movyAutoCreateAccount: _removedMovyAutoCreate,
-    movyAccountCap: _removedMovyAccountCap,
-    ...legacy
-  } = saved as Partial<Preferences> & {
-    theme?: unknown
-    downloadQuality?: unknown
-    downloadsOnWifiOnly?: unknown
-    movyAutoCreateAccount?: unknown
-    movyAccountCap?: unknown
-  }
+        : typeof saved.familyPin === 'string' && saved.familyPin ? 'little' : 'off'
+  const validated = Object.fromEntries(
+    (Object.keys(defaultPreferences) as (keyof Preferences)[])
+      .filter((key) => typeof saved[key] === typeof defaultPreferences[key] &&
+        (typeof saved[key] !== 'number' || Number.isFinite(saved[key])))
+      .map((key) => [key, saved[key]]),
+  ) as Partial<Preferences>
   return {
     ...defaultPreferences,
-    ...legacy,
+    ...validated,
+    mode: saved.mode === 'local' || saved.mode === 'online' ? saved.mode : 'hybrid',
+    source: saved.source === 'device' || saved.source === 'server' || saved.source === 'online' ? saved.source : 'all',
+    skipMarkers: saved.skipMarkers === 'button' || saved.skipMarkers === 'automatic' ? saved.skipMarkers : 'off',
+    posterSize: saved.posterSize === 'w342' || saved.posterSize === 'w780' || saved.posterSize === 'original' ? saved.posterSize : 'w500',
     // Older Beta builds used two levels; map them onto the reference app's four.
     familyLevel,
+  }
+}
+
+function readStringList(key: string): string[] {
+  return readJson<unknown[]>(key, []).filter((value): value is string => typeof value === 'string')
+}
+
+function readLibraryRoots(): LibraryRoot[] {
+  return readJson<LibraryRoot[]>(KEYS.library, []).flatMap((root) => {
+    if (!root || typeof root.uri !== 'string' || typeof root.name !== 'string' || !Array.isArray(root.files)) return []
+    const files = root.files.filter((file) => file && typeof file.name === 'string' &&
+      typeof file.uri === 'string' && (typeof file.relativePath === 'string' || file.relativePath == null))
+    return [files.length === root.files.length ? root : { ...root, files }]
+  })
+}
+
+function readLocalMatches(): Record<string, LocalMatch> {
+  return Object.fromEntries(Object.entries(readJson<Record<string, LocalMatch>>(KEYS.matches, {}))
+    .filter(([, match]) => isRecord(match) && typeof match.name === 'string' &&
+      Array.isArray(match.genres) && Array.isArray(match.cast) &&
+      (!match.seasons || (Array.isArray(match.seasons) && match.seasons.every((season) => season && typeof season.number === 'number')))))
+}
+
+function readPebblyWatchlist(): PebblyWatchlist {
+  const saved = readJson(KEYS.pebblyWatchlist, emptyPebblyWatchlist)
+  const validTitle = (title: { tmdbId?: unknown; mediaType?: unknown }) => Boolean(
+    title && typeof title.tmdbId === 'number' &&
+    (title.mediaType === 'movie' || title.mediaType === 'tv'),
+  )
+  const validSnapshot = (title: PebblyTitle | PebblyItem) => validTitle(title) &&
+    [title.title, title.image, title.releaseDate, title.overview].every((value) => value == null || typeof value === 'string')
+  return {
+    items: Array.isArray(saved.items) ? saved.items.filter(validSnapshot) : [],
+    pending: Array.isArray(saved.pending) ? saved.pending.filter(validSnapshot) : [],
+    collections: Array.isArray(saved.collections) ? saved.collections
+      .filter((entry) => entry && typeof entry.id === 'string' && typeof entry.name === 'string' && Array.isArray(entry.items))
+      .map((entry) => ({ ...entry, items: entry.items.filter(validSnapshot) })) : undefined,
+    collectionQueue: Array.isArray(saved.collectionQueue) ? saved.collectionQueue.filter((change) => {
+      if (!change || typeof change.id !== 'string') return false
+      switch (change.op) {
+        case 'create':
+        case 'rename': return typeof change.name === 'string'
+        case 'add':
+        case 'remove': return validTitle(change.item)
+        case 'reorder': return Array.isArray(change.items) && change.items.every(validTitle)
+        case 'delete': return true
+        default: return false
+      }
+    }) : undefined,
   }
 }
 
@@ -429,13 +487,16 @@ export function AppProvider({ children }: PropsWithChildren) {
   )
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
   useEffect(() => {
-    const timer = setInterval(() => setOnline(nativeLibrary().isOnline()), 3000)
+    const timer = setInterval(() => {
+      if (isForeground()) setOnline(nativeLibrary().isOnline())
+    }, 3000)
     return () => clearInterval(timer)
   }, [])
   const [progress, setProgressState] = useState<Record<string, Progress>>(() =>
-    readJson<Record<string, Progress>>(KEYS.progress, {}),
+    Object.fromEntries(Object.entries(readJson<Record<string, Progress>>(KEYS.progress, {}))
+      .filter(([, item]) => item && Number.isFinite(item.position) && Number.isFinite(item.duration))),
   )
-  const [deviceWatchlist, setWatchlist] = useState<string[]>(() => readJson(KEYS.watchlist, []))
+  const [deviceWatchlist, setWatchlist] = useState(() => readStringList(KEYS.watchlist))
   const [deviceWatchStatuses, setWatchStatuses] = useState<Record<string, WatchStatus>>(() => {
     const saved = readJson<Record<string, unknown>>(KEYS.watchStatuses, {})
     return Object.fromEntries(deviceWatchlist.map((id) => [id, isWatchStatus(saved[id]) ? saved[id] : 'watch-later']))
@@ -451,23 +512,33 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [pebbly, setPebbly] = useState<PebblyConnection>(pebblyConnectionValue)
   const [pebblyPhase, setPebblyPhase] = useState<PebblyPhase>(() => pebbly.token ? 'connected' : 'off')
   const [pebblyError, setPebblyError] = useState('')
-  const [pebblyWatchlist, setPebblyWatchlist] = useState<PebblyWatchlist>(() =>
-    readJson(KEYS.pebblyWatchlist, emptyPebblyWatchlist))
+  const [pebblyChallenge, setPebblyChallenge] = useState<PebblyLinkChallenge | null>(() => {
+    const saved = readJson<PebblyLinkChallenge | null>(KEYS.pebblyChallenge, null)
+    return saved && saved.expiresAt > Date.now() ? saved : null
+  })
+  const pebblyChallengeRef = useRef(pebblyChallenge)
+  pebblyChallengeRef.current = pebblyChallenge
+  const [pebblyWatchlist, setPebblyWatchlist] = useState(readPebblyWatchlist)
   const pebblyWatchlistRef = useRef(pebblyWatchlist)
   const pebblySync = useRef<Promise<void> | null>(null)
+  const pebblyPollPromise = useRef<Promise<'approved' | 'pending' | 'terminal'> | null>(null)
   const pebblyGeneration = useRef(0)
-  const [hidden, setHidden] = useState<string[]>(() => readJson(KEYS.hidden, []))
+  const [hidden, setHidden] = useState(() => readStringList(KEYS.hidden))
   const [hiddenSnapshots, setHiddenSnapshots] = useState<Record<string, HiddenSnapshot>>(() => readJson(KEYS.hiddenSnapshots, {}))
-  const [recentSearches, setRecentSearches] = useState<string[]>(() => readJson(KEYS.searches, []))
-  const [cachedSavedTitles] = useState(() => {
-    const saved = readJson<Title[]>(KEYS.savedTitles, [])
+  const [recentSearches, setRecentSearches] = useState(() => readStringList(KEYS.searches))
+  useState(() => {
+    const saved = readJson<Title[]>(KEYS.savedTitles, []).filter(isStoredTitle)
+    setSavedOnlineTitleIds(new Set(saved.map((title) => title.id)))
     for (const title of saved) if (!getTitle(title.id)) registerOnlineTitle(title)
-    return saved
   })
-  const [deviceCollections, setCustomCollections] = useState<CustomCollection[]>(() => readJson(KEYS.collections, []))
-  const [matches, setMatches] = useState<Record<string, LocalMatch>>(() => readJson(KEYS.matches, {}))
+  const [deviceCollections, setCustomCollections] = useState<CustomCollection[]>(() =>
+    readJson<CustomCollection[]>(KEYS.collections, []).filter((entry) => entry &&
+      typeof entry.id === 'string' && typeof entry.name === 'string' && Array.isArray(entry.titleIds))
+      .map((entry) => ({ ...entry, titleIds: entry.titleIds.filter((id) => typeof id === 'string') })),
+  )
+  const [matches, setMatches] = useState(readLocalMatches)
   const [localCatalogRevision, setLocalCatalogRevision] = useState(0)
-  const [libraryRoots, setLibraryRoots] = useState<LibraryRoot[]>(() => readJson(KEYS.library, []))
+  const [libraryRoots, setLibraryRoots] = useState(readLibraryRoots)
   const [serverSession, setServerSessionState] = useState<ServerSession | null>(() => getServerSession())
   const [serverHome, setServerHome] = useState<ServerHome | null>(null)
   const [serverTitles, setServerTitlesState] = useState<Title[]>([])
@@ -490,6 +561,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   usePersistedJson(KEYS.watchStatuses, deviceWatchStatuses)
   usePersistedJson(KEYS.moods, moods)
   usePersistedJson(KEYS.pebbly, pebbly)
+  usePersistedJson(KEYS.pebblyChallenge, pebblyChallenge)
   usePersistedJson(KEYS.hidden, hidden)
   usePersistedJson(KEYS.hiddenSnapshots, hiddenSnapshots)
   usePersistedJson(KEYS.searches, recentSearches)
@@ -608,8 +680,16 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [])
 
   useEffect(() => {
-    if (serverCatalogEnabled && serverSession && appliedServerSession.current !== serverSession) {
-      void applyServer(serverSession)
+    if (!serverCatalogEnabled || !serverSession || appliedServerSession.current === serverSession) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        if (appliedServerSession.current !== serverSession) void applyServer(serverSession)
+      }, 0)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
     }
   }, [applyServer, serverCatalogEnabled, serverSession])
 
@@ -692,8 +772,35 @@ export function AppProvider({ children }: PropsWithChildren) {
     familyAllows(title.certification, preferences.familyLevel, preferences.familyBlockUnrated),
   [preferences.familyLevel, preferences.familyBlockUnrated])
 
-  const localTitles = useMemo(() => createScannedTitles(libraryRoots, matches), [libraryRoots, matches])
-  useMemo(() => setScannedTitles(localTitles), [localTitles])
+  const [indexedTitles, setIndexedTitles] = useState<Title[]>()
+  const localTitles = indexedTitles ?? EMPTY_TITLES
+  const localCatalogLoading = Boolean(libraryRoots.length && !indexedTitles)
+  useEffect(() => {
+    const iterator = iterateScannedTitles(libraryRoots, matches)
+    const titles: Title[] = []
+    let frame = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const indexLibrary = () => {
+      const deadline = Date.now() + 4
+      do {
+        const next = iterator.next()
+        if (next.done) {
+          setScannedTitles(titles)
+          setIndexedTitles(titles)
+          setLocalCatalogRevision((revision) => revision + 1)
+          return
+        }
+        if (next.value) titles.push(next.value)
+      } while (Date.now() < deadline)
+      frame = requestAnimationFrame(() => { timer = setTimeout(indexLibrary, 0) })
+    }
+    frame = requestAnimationFrame(() => { timer = setTimeout(indexLibrary, 0) })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+      iterator.return(undefined)
+    }
+  }, [libraryRoots, matches])
   useMemo(() => setCatalogServerTitles(serverTitles), [serverTitles])
 
   const libraryTitles = useMemo(() => {
@@ -782,7 +889,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   const connectPebbly = useCallback(async (url: string, token: string) => {
     const base = pebblyBaseUrl(url)
     const trimmed = token.trim()
-    if (!trimmed) throw new Error('Enter a device token from Pebbly.')
+    if (!trimmed) throw new Error('Could not complete Pebbly link.')
     setPebblyPhase('connecting')
     setPebblyError('')
     try {
@@ -797,6 +904,8 @@ export function AppProvider({ children }: PropsWithChildren) {
       const next = { url: base, token: trimmed, lastSyncAt: Date.now() }
       pebblyGeneration.current += 1
       pebblyRef.current = next
+      pebblyChallengeRef.current = null
+      setPebblyChallenge(null)
       setPebbly(next)
       setPebblyPhase('connected')
     } catch (error) {
@@ -806,16 +915,102 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
   }, [storePebblyWatchlist])
 
-  // The Pebbly website hands the device token back through flux://pebbly. The
+  const startPebblyDeviceLink = useCallback(async (url?: string) => {
+    setPebblyError('')
+    const challenge = await startPebblyLink(url ?? pebblyRef.current.url)
+    pebblyChallengeRef.current = challenge
+    setPebblyChallenge(challenge)
+    return challenge
+  }, [])
+
+  const cancelPebblyLink = useCallback(() => {
+    pebblyChallengeRef.current = null
+    setPebblyChallenge(null)
+    setPebblyError('')
+    if (!pebblyRef.current.token) setPebblyPhase('off')
+  }, [])
+
+  const pollPebblyDeviceLink = useCallback(async () => {
+    if (pebblyPollPromise.current) return pebblyPollPromise.current
+    const active = pebblyChallengeRef.current
+    if (!active || pebblyRef.current.token) return 'terminal' as const
+    if (active.expiresAt <= Date.now()) {
+      pebblyChallengeRef.current = null
+      removeValue(KEYS.pebblyChallenge)
+      setPebblyChallenge(null)
+      setPebblyPhase('error')
+      setPebblyError('The linking code expired. Request a new code.')
+      return 'terminal' as const
+    }
+    const task = (async (): Promise<'approved' | 'pending' | 'terminal'> => {
+      const result = await pollPebblyLink(active.url, active.deviceCode)
+      if (result.status === 'approved') {
+        const next: PebblyConnection = {
+          url: pebblyBaseUrl(active.url),
+          token: result.token.trim(),
+          lastSyncAt: null,
+        }
+        pebblyGeneration.current += 1
+        pebblyRef.current = next
+        pebblyChallengeRef.current = null
+        writeJson(KEYS.pebbly, next)
+        removeValue(KEYS.pebblyChallenge)
+        removeValue(PEBBLY_LINK_KEY)
+        setPebblyChallenge(null)
+        setPebbly(next)
+        setPebblyPhase('syncing')
+        setPebblyError('')
+        void syncPebbly().catch(() => {})
+        return 'approved'
+      }
+      if (result.status === 'expired_token' || result.status === 'consumed' || result.status === 'invalid') {
+        pebblyChallengeRef.current = null
+        removeValue(KEYS.pebblyChallenge)
+        setPebblyChallenge(null)
+        setPebblyPhase('error')
+        setPebblyError(result.error || 'The linking code is no longer valid.')
+        return 'terminal'
+      }
+      return 'pending'
+    })()
+    pebblyPollPromise.current = task
+    try {
+      return await task
+    } finally {
+      if (pebblyPollPromise.current === task) pebblyPollPromise.current = null
+    }
+  }, [syncPebbly])
+
+  const pollPebblyDeviceLinkPublic = useCallback(async () => {
+    const status = await pollPebblyDeviceLink()
+    return status === 'approved'
+  }, [pollPebblyDeviceLink])
+
+  useEffect(() => {
+    if (!pebblyChallenge || pebbly.token || !online) return
+    let inFlight = false
+    const tick = () => {
+      if (inFlight || !isForeground()) return
+      inFlight = true
+      void pollPebblyDeviceLink()
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false
+        })
+    }
+    tick()
+    const timer = setInterval(tick, Math.max(2000, pebblyChallenge.interval * 1000))
+    return () => clearInterval(timer)
+  }, [pebblyChallenge, pebbly.token, online, pollPebblyDeviceLink])
+
+  // The Pebbly website hands return signals back through flux://pebbly. The
   // native shell stores that URL (Nitro has no incoming Linking event), so
-  // consume it here and connect no matter which screen launched the app.
+  // consume it here and complete linking no matter which screen launched the app.
   useEffect(() => {
     let inFlight = false
     let lastAttempt = 0
     const consume = () => {
-      // One attempt in flight, and at most one retry every 30s so a spotty
-      // connection cannot turn the hand-off into a tight request loop.
-      if (inFlight || Date.now() - lastAttempt < 30_000) return
+      if (inFlight || !isForeground() || Date.now() - lastAttempt < 1500) return
       const raw = readText(PEBBLY_LINK_KEY)
       if (!raw) {
         lastAttempt = 0
@@ -828,26 +1023,40 @@ export function AppProvider({ children }: PropsWithChildren) {
         setPebblyError('The link from Pebbly was invalid. Try connecting again.')
         return
       }
+      if (!('token' in link)) {
+        if (pebblyRef.current.token || !pebblyChallengeRef.current) return
+      }
       inFlight = true
       lastAttempt = Date.now()
-      void connectPebbly(link.url, link.token)
-        .catch(() => {
-          // Keep the hand-off so a later attempt can finish once the network
-          // is back; the user does not have to copy a token by hand.
-          writeText(PEBBLY_LINK_KEY, raw)
-        })
-        .finally(() => {
-          inFlight = false
-        })
+      const finish = 'token' in link
+        ? connectPebbly(link.url, link.token).catch(() => {
+            if (!pebblyRef.current.token) writeText(PEBBLY_LINK_KEY, raw)
+          })
+        : pollPebblyDeviceLink()
+            .then((status) => {
+              if (status === 'pending' && !pebblyRef.current.token && pebblyChallengeRef.current) {
+                writeText(PEBBLY_LINK_KEY, raw)
+              }
+            })
+            .catch(() => {
+              if (!pebblyRef.current.token && pebblyChallengeRef.current) {
+                writeText(PEBBLY_LINK_KEY, raw)
+              }
+            })
+      void finish.finally(() => {
+        inFlight = false
+      })
     }
     consume()
-    const timer = setInterval(consume, 2000)
+    const timer = setInterval(consume, 750)
     return () => clearInterval(timer)
-  }, [connectPebbly])
+  }, [connectPebbly, pollPebblyDeviceLink])
 
   useEffect(() => {
     if (!pebbly.token || !online) return
-    const refresh = () => { void syncPebbly().catch(() => {}) }
+    const refresh = () => {
+      if (isForeground()) void syncPebbly().catch(() => {})
+    }
     // Defer initial network/JSON sync past the first interactive Home frames.
     const initial = setTimeout(refresh, 350)
     const timer = setInterval(refresh, 60_000)
@@ -1091,6 +1300,14 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [libraryTitles, watchlist, customCollections, onlineCatalogRevision])
 
   const savedTitlesSignatureRef = useRef('')
+  const savedOnlineIds = useMemo(() => new Set([
+    ...deviceWatchlist,
+    ...Object.keys(progress),
+    ...watchlist,
+    ...deviceCollections.flatMap((entry) => entry.titleIds),
+    ...customCollections.flatMap((entry) => entry.titleIds),
+  ].filter((id) => parseOnlineId(id))), [deviceWatchlist, progress, watchlist, deviceCollections, customCollections])
+  useEffect(() => setSavedOnlineTitleIds(savedOnlineIds), [savedOnlineIds])
   useEffect(() => {
     // Pebbly already persists synced watchlist/collection metadata in KEYS.pebblyWatchlist.
     const ids = new Set([
@@ -1100,25 +1317,29 @@ export function AppProvider({ children }: PropsWithChildren) {
       ...(pebbly.token ? [] : watchlist),
       ...(pebbly.token ? [] : customCollections.flatMap((entry) => entry.titleIds)),
     ])
-    const signature = `${ids.size}:${onlineCatalogRevision}:${pebbly.token ? 'p' : 'd'}`
+    const signature = JSON.stringify([Array.from(ids), onlineCatalogRevision, Boolean(pebbly.token)])
     if (savedTitlesSignatureRef.current === signature) return
     const timer = setTimeout(() => {
       savedTitlesSignatureRef.current = signature
-      const savedById = new Map(cachedSavedTitles.map((title) => [title.id, title]))
+      const titles: Title[] = []
       for (const id of ids) {
         const title = getTitle(id)
-        if (title?.source === 'online') savedById.set(id, title)
+        if (title?.source === 'online') titles.push(title)
       }
-      writeJson(KEYS.savedTitles, [...savedById.values()].filter((title) => ids.has(title.id)))
+      writeJson(KEYS.savedTitles, titles)
     }, 1200)
     return () => clearTimeout(timer)
-  }, [cachedSavedTitles, deviceWatchlist, deviceCollections, progress, pebbly.token, watchlist, customCollections, onlineCatalogRevision])
+  }, [deviceWatchlist, deviceCollections, progress, pebbly.token, watchlist, customCollections, onlineCatalogRevision])
 
   const disconnectPebbly = useCallback(() => {
     const next = { ...pebblyRef.current, token: '', lastSyncAt: null }
     pebblyGeneration.current += 1
     pebblyRef.current = next
     pebblySync.current = null
+    pebblyChallengeRef.current = null
+    removeValue(KEYS.pebblyChallenge)
+    removeValue(PEBBLY_LINK_KEY)
+    setPebblyChallenge(null)
     setWatchlist((current) => [...new Set([...watchlist, ...current])])
     setWatchStatuses((current) => ({ ...current, ...watchStatuses }))
     setCustomCollections((current) => {
@@ -1136,7 +1357,6 @@ export function AppProvider({ children }: PropsWithChildren) {
     const root = await pickLibraryFolder(kind)
     if (!root) return false
     setLibraryRoots((current) => [...current.filter((entry) => entry.uri !== root.uri && entry.uri !== replaceUri), root])
-    setLocalCatalogRevision((revision) => revision + 1)
     const identified = preferences.metadataEnabled ? await matchScannedRoots([root], matches) : {}
     setMatches((current) => mergeScannedMatches(current, identified))
     return true
@@ -1148,7 +1368,6 @@ export function AppProvider({ children }: PropsWithChildren) {
     const available = refreshed.filter((entry): entry is LibraryRoot => Boolean(entry))
     const byUri = new Map(available.map((entry) => [entry.uri, entry]))
     setLibraryRoots((current) => current.map((entry) => byUri.get(entry.uri) ?? entry))
-    setLocalCatalogRevision((revision) => revision + 1)
     const identified = preferences.metadataEnabled ? await matchScannedRoots(available, matches) : {}
     setMatches((current) => mergeScannedMatches(current, identified))
     return {
@@ -1166,7 +1385,6 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const removeLibraryFolder = useCallback((uri: string) => {
     setLibraryRoots((current) => current.filter((entry) => entry.uri !== uri))
-    setLocalCatalogRevision((revision) => revision + 1)
   }, [])
 
   const deleteLibraryFile = useCallback(async (rootUri: string, fileUri: string) => {
@@ -1174,24 +1392,20 @@ export function AppProvider({ children }: PropsWithChildren) {
     setLibraryRoots((roots) => roots.map((root) => ({
       ...root, files: root.files.filter((file) => file.uri !== fileUri),
     })))
-    setLocalCatalogRevision((revision) => revision + 1)
   }, [])
 
   const setLibraryFolderKind = useCallback((uri: string, kind: LibraryFolderKind) => {
     setLibraryRoots((current) => current.map((entry) => entry.uri === uri ? { ...entry, kind } : entry))
-    setLocalCatalogRevision((revision) => revision + 1)
   }, [])
 
   const applyLocalMatch = useCallback((id: string, match: LocalMatch) => {
     setMatches((current) => ({ ...current, [id]: match }))
-    setLocalCatalogRevision((revision) => revision + 1)
   }, [])
 
   const applyFolderSeriesMatch = useCallback((rootUri: string, directory: string, match: LocalMatch) => {
     setLibraryRoots((current) => current.map((entry) => entry.uri === rootUri ? { ...entry, kind: 'tv' } : entry))
     const seriesId = scannedSeriesId(rootUri, directory)
     setMatches((current) => ({ ...current, [seriesId]: { ...match, kind: 'series' } }))
-    setLocalCatalogRevision((revision) => revision + 1)
   }, [])
 
   const clearLocalMatch = useCallback((id: string) => {
@@ -1201,7 +1415,6 @@ export function AppProvider({ children }: PropsWithChildren) {
       delete next[id]
       return next
     })
-    setLocalCatalogRevision((revision) => revision + 1)
   }, [])
 
   const moveCollectionTitle = useCallback((id: string, titleId: string, direction: -1 | 1) => {
@@ -1232,6 +1445,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     pebbly,
     pebblyPhase,
     pebblyError,
+    pebblyChallenge,
     collectionsSynced,
     hidden,
     hiddenSnapshots,
@@ -1240,6 +1454,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     matches,
     libraryRoots,
     localTitles,
+    localCatalogLoading,
     libraryTitles,
     libraryCatalog,
     onlineCatalogRevision,
@@ -1263,6 +1478,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     moodFor,
     setMood,
     connectPebbly,
+    startPebblyDeviceLink,
+    pollPebblyDeviceLink: pollPebblyDeviceLinkPublic,
+    cancelPebblyLink,
     disconnectPebbly,
     syncPebbly,
     setProgress,
@@ -1295,6 +1513,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     pebbly,
     pebblyPhase,
     pebblyError,
+    pebblyChallenge,
     collectionsSynced,
     hidden,
     hiddenSnapshots,
@@ -1303,6 +1522,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     matches,
     libraryRoots,
     localTitles,
+    localCatalogLoading,
     libraryTitles,
     libraryCatalog,
     onlineCatalogRevision,
@@ -1326,6 +1546,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     moodFor,
     setMood,
     connectPebbly,
+    startPebblyDeviceLink,
+    pollPebblyDeviceLinkPublic,
+    cancelPebblyLink,
     disconnectPebbly,
     syncPebbly,
     setProgress,

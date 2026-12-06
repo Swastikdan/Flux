@@ -9,7 +9,7 @@ import { useAppLayout } from "@/shared/hooks/use-app-layout";
 import { useClient } from "@/core/client/client-provider";
 import { hasOnlineCatalog } from "@/core/client/watching-mode";
 import { usePlayCard } from "@/shared/hooks/use-play-card";
-import type { ItemCard } from "@/core/library/catalog-api";
+import type { HomePayload, ItemCard } from "@/core/library/catalog-api";
 import { useResource } from "@/core/resources/use-resource";
 import { useOnline } from "@/shared/hooks/use-online";
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
@@ -78,14 +78,14 @@ export function SearchScreen({
     const timer = setTimeout(() => setDebounced(query.trim()), 300);
     return () => clearTimeout(timer);
   }, [query]);
-  const homeData = useResource(
-    (signal) => (!debounced ? api.home(signal) : Promise.resolve(null)),
+  const homeData = useResource<HomePayload | null>(
+    (signal, publish) => (!debounced ? api.home(signal, publish) : Promise.resolve(null)),
     [api, debounced],
   );
-  const data = useResource(
-    (signal) =>
+  const data = useResource<{ titles: ItemCard[]; episodes: ItemCard[] }>(
+    (signal, publish) =>
       debounced
-        ? api.search(debounced, signal)
+        ? api.search(debounced, signal, publish)
         : Promise.resolve({ titles: [], episodes: [] }),
     [api, debounced],
   );

@@ -59,12 +59,54 @@ export type Collection = {
 }
 
 const onlineById = new Map<string, Title>()
+const savedOnlineById = new Map<string, Title>()
+const MAX_RECENT_ONLINE_TITLES = 768
+let savedOnlineIds: ReadonlySet<string> = new Set()
 const scannedById = new Map<string, Title>()
 const serverById = new Map<string, Title>()
 
+export function isStoredTitle(value: unknown): value is Title {
+  if (!value || typeof value !== 'object') return false
+  const title = value as Partial<Title>
+  return typeof title.id === 'string' && typeof title.name === 'string' &&
+    (title.kind === 'movie' || title.kind === 'series') &&
+    typeof title.overview === 'string' && typeof title.posterPath === 'string' &&
+    Array.isArray(title.genres) && Array.isArray(title.cast) && Array.isArray(title.collectionIds) &&
+    (title.seasons === undefined || (Array.isArray(title.seasons) && title.seasons.every((season) =>
+      season && typeof season.number === 'number'))) &&
+    (title.onlineEpisodes === undefined || (title.onlineEpisodes && typeof title.onlineEpisodes === 'object' &&
+      Object.values(title.onlineEpisodes).every((episodes) => Array.isArray(episodes) &&
+        episodes.every((episode) => episode && typeof episode.name === 'string' && typeof episode.episode === 'number')))) &&
+    (title.onlineSeasonsLoaded === undefined || Array.isArray(title.onlineSeasonsLoaded))
+}
+
 export function registerOnlineTitle(title: Title) {
+  if (savedOnlineIds.has(title.id)) {
+    savedOnlineById.set(title.id, title)
+    return title
+  }
+  onlineById.delete(title.id)
   onlineById.set(title.id, title)
+  if (onlineById.size > MAX_RECENT_ONLINE_TITLES) {
+    const oldest = onlineById.keys().next().value
+    if (oldest !== undefined) onlineById.delete(oldest)
+  }
   return title
+}
+
+export function setSavedOnlineTitleIds(ids: ReadonlySet<string>) {
+  savedOnlineIds = ids
+  for (const [id, title] of savedOnlineById) {
+    if (ids.has(id)) continue
+    savedOnlineById.delete(id)
+    registerOnlineTitle(title)
+  }
+  for (const id of ids) {
+    const title = onlineById.get(id)
+    if (!title) continue
+    onlineById.delete(id)
+    savedOnlineById.set(id, title)
+  }
 }
 
 export function setScannedTitles(titles: Title[]) {
@@ -84,7 +126,7 @@ export function registerServerTitle(title: Title) {
 }
 
 export function getTitle(id: string): Title | undefined {
-  return scannedById.get(id) ?? onlineById.get(id) ?? serverById.get(id)
+  return scannedById.get(id) ?? savedOnlineById.get(id) ?? onlineById.get(id) ?? serverById.get(id)
 }
 
 export type Episode = {

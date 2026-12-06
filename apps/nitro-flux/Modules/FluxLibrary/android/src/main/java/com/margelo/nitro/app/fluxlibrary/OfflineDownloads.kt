@@ -1,0 +1,244 @@
+package com.margelo.nitro.app.fluxlibrary
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A serial Android foreground queue. Authentication stays in memory. */
+class OfflineDownloads : Service() {
+  private val worker = Executors.newSingleThreadExecutor()
+  private val owned = mutableMapOf<String, String>()
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    val channel = "flux-offline-downloads"
+    getSystemService(NotificationManager::class.java).createNotificationChannel(
+      NotificationChannel(channel, "Offline downloads", NotificationManager.IMPORTANCE_LOW),
+    )
+    val notification = Notification.Builder(this, channel)
+      .setSmallIcon(android.R.drawable.stat_sys_download)
+      .setContentTitle("Flux downloads")
+      .setOngoing(true)
+      .build()
+    if (Build.VERSION.SDK_INT >= 29) startForeground(61, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    else startForeground(61, notification)
+
+    val key = intent?.getStringExtra("key")
+    val run = intent?.getStringExtra("run")
+    val address = intent?.getStringExtra("address")
+    val token = intent?.getStringExtra("token")
+    if (key == null || run == null || address == null || token == null) {
+      stopSelf(startId)
+      return START_NOT_STICKY
+    }
+    synchronized(lock) { owned[key] = run }
+    worker.execute {
+      try {
+        transfer(key, run, address, token)
+      } finally {
+        synchronized(lock) { if (owned[key] == run) owned.remove(key) }
+        stopSelfResult(startId)
+      }
+    }
+    return START_NOT_STICKY
+  }
+
+  override fun onTimeout(startId: Int, fgsType: Int) {
+    stopSelf()
+  }
+
+  override fun onDestroy() {
+    synchronized(lock) {
+      for ((key, run) in owned) {
+        if (active[key] == run) {
+          active.remove(key)
+          progress.remove(key)
+        }
+      }
+    }
+    worker.shutdownNow()
+    super.onDestroy()
+  }
+
+  private fun transfer(key: String, run: String, address: String, token: String) {
+    val directory = directory(this)
+    val part = File(directory, "$run.part")
+    try {
+      val name = synchronized(lock) {
+        if (active[key] != run) return
+        val record = record(this, key) ?: return
+        change(this, key, record.put("status", "downloading"))
+        record.getString("name")
+      }
+      val extension = synchronized(lock) { record(this, key)?.getString("extension") } ?: return
+      val destination = File(directory, "$run.$extension")
+      val connection = openDownload(address, token)
+      try {
+        check(connection.responseCode == 200) { "The server returned HTTP ${connection.responseCode}." }
+        val expected = connection.contentLengthLong
+        check(connection.contentType?.substringBefore(';')?.let {
+          it.startsWith("video/") || it == "application/octet-stream" || it == "application/mp4"
+        } == true) { "The server did not return a video." }
+        var bytes = 0L
+        var reportedAt = 0L
+        connection.inputStream.use { input ->
+          part.outputStream().buffered().use { output ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+              if (Thread.currentThread().isInterrupted || synchronized(lock) { active[key] != run }) return
+              val count = input.read(buffer)
+              if (count < 0) break
+              output.write(buffer, 0, count)
+              bytes += count
+              val now = android.os.SystemClock.elapsedRealtime()
+              if (now - reportedAt >= 750) {
+                synchronized(lock) {
+                  if (active[key] == run) progress[key] = bytes to expected
+                }
+                reportedAt = now
+              }
+            }
+          }
+        }
+        check(bytes > 0 && (expected < 0 || bytes == expected)) { "The download was incomplete." }
+        synchronized(lock) {
+          if (active[key] != run) return
+          val entry = record(this, key) ?: return
+          check(part.renameTo(destination)) { "Could not save the video." }
+          try {
+            change(this, key, entry.put("status", "completed").put("name", name)
+              .put("file", destination.name).put("bytes", bytes))
+          } catch (error: Exception) {
+            destination.delete()
+            throw error
+          }
+        }
+      } finally {
+        connection.disconnect()
+      }
+    } catch (error: Exception) {
+      synchronized(lock) {
+        if (active[key] == run) {
+          record(this, key)?.let {
+            change(this, key, it.put("status", "failed")
+              .put("error", if (token.isBlank()) "Could not download this online video." else
+                error.message ?: "Could not download the video."))
+          }
+        }
+      }
+    } finally {
+      synchronized(lock) {
+        if (active[key] == run) {
+          active.remove(key)
+          progress.remove(key)
+        }
+      }
+      part.delete()
+    }
+  }
+
+  companion object {
+    private fun openDownload(address: String, token: String): HttpURLConnection {
+      if (token.isNotBlank()) return FluxLan.open(address).apply {
+        setRequestProperty("Authorization", "Bearer $token")
+        setRequestProperty("Accept-Encoding", "identity")
+      }
+      var url = URL(address)
+      repeat(6) {
+        require(url.protocol == "https" && url.userInfo == null) { "Invalid online download link." }
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+          instanceFollowRedirects = false
+          connectTimeout = 8000
+          readTimeout = 12000
+          setRequestProperty("Accept-Encoding", "identity")
+        }
+        try {
+          if (connection.responseCode !in 300..399) return connection
+          url = URL(url, connection.getHeaderField("Location") ?: error("Invalid download redirect."))
+        } catch (error: Exception) {
+          connection.disconnect()
+          throw error
+        }
+        connection.disconnect()
+      }
+      error("Too many download redirects.")
+    }
+
+    private val lock = Any()
+    private val active = mutableMapOf<String, String>()
+    private val progress = mutableMapOf<String, Pair<Long, Long>>()
+    private val extensions = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "mpeg", "mpg", "3gp", "ogv")
+
+    private fun store(context: Context) = context.getSharedPreferences("flux.offline.downloads", Context.MODE_PRIVATE)
+    private fun record(context: Context, key: String) = store(context).getString(key, null)?.let(::JSONObject)
+    private fun change(context: Context, key: String, value: JSONObject) {
+      check(store(context).edit().putString(key, value.toString()).commit()) { "Could not save the download state." }
+    }
+    private fun directory(context: Context) = File(context.filesDir, "offline").apply { mkdirs() }
+
+    fun enqueue(context: Context, key: String, address: String, token: String, name: String, filename: String, certification: String) {
+      val extension = filename.substringAfterLast('.', "").lowercase()
+      require(extension in extensions) { "This video format cannot be downloaded." }
+      require(key.isNotBlank() && name.isNotBlank())
+      synchronized(lock) {
+        val saved = record(context, key)
+        if (active.containsKey(key) || (saved?.optString("status") == "completed" && File(directory(context), saved.optString("file")).isFile)) return
+        saved?.optString("run")?.takeIf { it.isNotEmpty() }?.let { File(directory(context), "$it.part").delete() }
+        val run = UUID.randomUUID().toString()
+        change(context, key, JSONObject().put("key", key).put("name", name.take(240))
+          .put("certification", certification).put("extension", extension).put("status", "queued").put("run", run))
+        active[key] = run
+        try {
+          context.startForegroundService(Intent(context, OfflineDownloads::class.java)
+            .putExtra("key", key).putExtra("run", run).putExtra("address", address).putExtra("token", token))
+        } catch (error: Exception) {
+          active.remove(key)
+          throw error
+        }
+      }
+    }
+
+    fun list(context: Context): String = synchronized(lock) {
+      val rows = JSONArray()
+      for ((key, raw) in store(context).all) {
+        val item = (raw as? String)?.let(::JSONObject) ?: continue
+        val file = item.optString("file").takeIf { it.isNotEmpty() }?.let { File(directory(context), it) }
+        when {
+          item.optString("status") == "completed" && file?.isFile == true ->
+            item.put("uri", Uri.fromFile(file).toString())
+          active[key] == null && item.optString("status") != "failed" ->
+            item.put("status", "failed").put("error", "The download was interrupted or the file is missing.")
+        }
+        progress[key]?.let { (bytes, total) -> item.put("bytes", bytes).put("total", total) }
+        rows.put(item)
+      }
+      rows.toString()
+    }
+
+    fun remove(context: Context, key: String) = synchronized(lock) {
+      val record = record(context, key) ?: return@synchronized
+      val file = record.optString("file").takeIf { it.isNotEmpty() }?.let { File(directory(context), it) }
+      if (file?.exists() == true) check(file.delete()) { "Could not delete the downloaded video." }
+      active.remove(key)
+      progress.remove(key)
+      val part = record.optString("run").takeIf { it.isNotEmpty() }?.let { File(directory(context), "$it.part") }
+      part?.delete()
+      check(store(context).edit().remove(key).commit()) { "Could not remove the download." }
+    }
+  }
+}

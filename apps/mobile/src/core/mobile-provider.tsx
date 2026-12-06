@@ -7,45 +7,35 @@ import { Archivo_700Bold } from "@expo-google-fonts/archivo/700Bold";
 import { Archivo_900Black } from "@expo-google-fonts/archivo/900Black";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
-import React,{ useEffect,useState } from "react";
-import { AppState,StatusBar,View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { StatusBar, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Loading } from "@/shared/ui/loading";
 import { Notice } from "@/shared/ui/notice";
-import {
-ClientProvider,
-useClient,
-} from "@/core/client/client-provider";
+import { ClientProvider, useClient } from "@/core/client/client-provider";
 import { ServerProvider } from "@/core/server/server-provider";
 import { ServerDownloadProvider } from "@/core/server/server-download-provider";
 import { localRuntime } from "@/core/library/local-runtime";
 import { syncRuntime } from "@/core/sync/sync-runtime";
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+const hideSplash = () => { void SplashScreen.hideAsync().catch(() => {}); };
+
 function Ready({ children }: React.PropsWithChildren) {
-  const { ready, storageError } = useClient();
-  if (!ready && !storageError) return <Loading />;
-  return (
-    <View
-      className="flex-1"
-      onLayout={() => {
-        if (ready || storageError)
-          void SplashScreen.hideAsync().catch(() => {});
-      }}
-    >
-      {storageError ? (
-        <Notice message={storageError} />
-      ) : ready ? (
-        children
-      ) : (
-        <Loading />
-      )}
-    </View>
-  );
+  const { ready, storageError, retryStartup } = useClient();
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => { void syncRuntime.boot().catch(() => {}); }, 250);
+    return () => clearTimeout(timer);
+  }, [ready]);
+  if (storageError) return <Notice kind="error" message={storageError} retry={ready ? undefined : retryStartup} />;
+  return ready ? children : <Loading label="Opening Flux" />;
 }
 export function MobileProvider({ children }: React.PropsWithChildren) {
   const { theme } = useUniwind();
   const [booted, setBooted] = useState(false);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [fontWaitExpired, setFontWaitExpired] = useState(false);
   const [fonts, fontError] = useFonts({
     Archivo_400Regular,
     Archivo_500Medium,
@@ -53,40 +43,31 @@ export function MobileProvider({ children }: React.PropsWithChildren) {
     Archivo_900Black,
   });
   useEffect(() => {
+    if (fonts || fontError) return;
+    const timer = setTimeout(() => setFontWaitExpired(true), 4_000);
+    return () => clearTimeout(timer);
+  }, [fonts, fontError]);
+  useEffect(() => {
     let live = true;
+    const deadline = setTimeout(() => {
+      if (live) setError("Device library storage is taking longer than expected.");
+    }, 12_000);
     void localRuntime
       .restore()
       .then(() => {
-        if (live) setBooted(true);
-        // Optional sync resumes after the library is ready; off by default.
-        void syncRuntime.boot();
+        if (!live) return;
+        setError("");
+        setBooted(true);
       })
       .catch((e) => {
         if (live) setError(String(e));
-      });
+      })
+      .finally(() => clearTimeout(deadline));
     return () => {
       live = false;
+      clearTimeout(deadline);
     };
-  }, []);
-  useEffect(() => {
-    if (!booted) return;
-    const refresh = () => {
-      if (AppState.currentState === "active")
-        void localRuntime.refresh().catch(() => {});
-    };
-    refresh();
-    const timer = setInterval(refresh, 5 * 60000);
-    const listener = AppState.addEventListener("change", (state) => {
-      if (state === "active") refresh();
-    });
-    return () => {
-      clearInterval(timer);
-      listener.remove();
-    };
-  }, [booted]);
-  useEffect(() => {
-    if (error) void SplashScreen.hideAsync().catch(() => {});
-  }, [error]);
+  }, [attempt]);
   return (
     <SafeAreaProvider>
       <StatusBar
@@ -94,10 +75,13 @@ export function MobileProvider({ children }: React.PropsWithChildren) {
         translucent
         backgroundColor="transparent"
       />
-      <View className="flex-1 bg-background">
+      <View className="flex-1 bg-background" onLayout={hideSplash}>
         {error ? (
-          <Notice message={error} />
-        ) : !booted || (!fonts && !fontError) ? (
+          <Notice kind="error" message={error} retry={() => {
+            setError("");
+            setAttempt(value => value + 1);
+          }} />
+        ) : !booted || (!fonts && !fontError && !fontWaitExpired) ? (
           <Loading />
         ) : (
           <ServerProvider>

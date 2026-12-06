@@ -11,7 +11,7 @@ import com.margelo.nitroui.runtime.NitroActivity
 
 class MainActivity : NitroActivity() {
   override fun attachBaseContext(base: Context) {
-    // Flux Beta is dark-only; never follow the system light theme.
+    // Flux is dark-only; never follow the system light theme.
     AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
     super.attachBaseContext(base)
     HybridFluxStorage.syncSystemTheme("dark")
@@ -24,6 +24,16 @@ class MainActivity : NitroActivity() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       splashScreen.setOnExitAnimationListener { splash -> splash.remove() }
     }
+  }
+
+  override fun onStart() {
+    HybridFluxStorage.activityVisible = true
+    super.onStart()
+  }
+
+  override fun onStop() {
+    HybridFluxStorage.activityVisible = false
+    super.onStop()
   }
 
   override fun onNewIntent(intent: Intent) {

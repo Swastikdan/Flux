@@ -17,6 +17,8 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
     guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
   }
 
+  static func isForeground() -> Bool { true }
+
   static func read(key: String) throws -> String {
     guard secureKeys.contains(key) else { return UserDefaults.standard.string(forKey: key) ?? "" }
     var query = credential(key)

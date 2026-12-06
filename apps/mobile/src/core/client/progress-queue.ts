@@ -64,6 +64,7 @@ export class ProgressQueue implements ProgressSink {
   private pending = new Map<number, Progress>();
   private history = new Map<number, Progress>();
   private flushing?: Promise<void>;
+  private restoration?: Promise<void>;
   private writes: Promise<void> = Promise.resolve();
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private dirtySince = 0;
@@ -79,13 +80,18 @@ export class ProgressQueue implements ProgressSink {
       options.maxPersistDelayMs ?? DEFAULT_MAX_PERSIST_DELAY,
     );
   }
-  async restore() {
-    for (const raw of await this.storage.load()) {
-      if (!raw || !Number.isSafeInteger(raw.itemId)) continue;
-      const p = normalizeProgress(raw);
-      this.history.set(p.itemId, p);
-      if (!p.synced) this.pending.set(p.itemId, p);
-    }
+  restore() {
+    return this.restoration ??= this.storage.load().then(values => {
+      for (const raw of values) {
+        if (!raw || !Number.isSafeInteger(raw.itemId)) continue;
+        const p = normalizeProgress(raw);
+        this.history.set(p.itemId, p);
+        if (!p.synced) this.pending.set(p.itemId, p);
+      }
+    }).catch(error => {
+      this.restoration = undefined;
+      throw error;
+    });
   }
   private persistNow() {
     if (this.persistTimer) {
@@ -130,6 +136,7 @@ export class ProgressQueue implements ProgressSink {
     await this.forgetMany([itemId]);
   }
   async forgetMany(itemIds: readonly number[]) {
+    await this.restore();
     let changed = false;
     for (const id of itemIds) {
       const pending = this.pending.delete(id);
@@ -139,6 +146,7 @@ export class ProgressQueue implements ProgressSink {
     if (changed) await this.persistNow().catch(() => {});
   }
   async record(progress: Progress) {
+    await this.restore();
     const next = mergeProgress(
       this.history.get(progress.itemId),
       normalizeProgress({ ...progress, synced: false }),
@@ -150,18 +158,23 @@ export class ProgressQueue implements ProgressSink {
   flush(api: LocalCatalog): Promise<void> {
     if (this.flushing) return this.flushing;
     this.flushing = (async () => {
+      await this.restore();
       // Snapshot before the local write so a tick that lands while the device
       // copy is being written stays pending for the next network pass.
       const snapshot = [...this.pending.values()];
       await this.flushLocal();
-      for (const p of snapshot) {
-        if (this.pending.get(p.itemId) !== p) continue;
-        await api.progress(p.itemId, p.position, p.duration, p.played);
-        if (this.pending.get(p.itemId) === p) {
-          this.pending.delete(p.itemId);
-          this.history.set(p.itemId, { ...p, synced: true });
+      try {
+        for (const p of snapshot) {
+          if (this.pending.get(p.itemId) !== p) continue;
+          await api.progress(p.itemId, p.position, p.duration, p.played);
+          if (this.pending.get(p.itemId) === p) {
+            this.pending.delete(p.itemId);
+            this.history.set(p.itemId, { ...p, synced: true });
+            this.schedulePersist();
+          }
         }
-        await this.persistNow();
+      } finally {
+        await this.flushLocal();
       }
     })().finally(() => {
       this.flushing = undefined;
@@ -178,6 +191,8 @@ export class ProgressCoordinator implements ProgressSink {
   constructor(
     private readonly device: ProgressQueue,
     private readonly server: ProgressQueue | null,
+    private readonly deviceCatalog: LocalCatalog,
+    private readonly serverCatalog: LocalCatalog | null,
   ) {}
   async restore() {
     await Promise.all([this.device.restore(), this.server?.restore()]);
@@ -208,10 +223,10 @@ export class ProgressCoordinator implements ProgressSink {
       progress,
     );
   }
-  async flush(api: LocalCatalog) {
+  async flush(_api: LocalCatalog) {
     await Promise.allSettled([
-      this.device.flush(api),
-      this.server ? this.server.flush(api) : Promise.resolve(),
+      this.device.flush(this.deviceCatalog),
+      this.server && this.serverCatalog ? this.server.flush(this.serverCatalog) : undefined,
     ]);
   }
 }

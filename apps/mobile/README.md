@@ -1,12 +1,14 @@
 # Mobile app
 
+This Expo app is the rollback build. The main Android phone app lives in [apps/nitro-flux](../nitro-flux/README.md#android-transition).
+
 A standalone Android library and player. Files and watch progress stay on the device. Flux uses TMDB and IntroDB for optional metadata, artwork, and skip markers. Expo delivers compatible app updates and GitHub delivers APKs.
 
 ## Run a development build
 
 Follow the [root setup](../../README.md#develop-locally) for Bun and Node.js.
 With JDK 17, the Android SDK, and an emulator or USB-debuggable device available,
-run `bun run android:mobile` from the repo root. Confirm the app opens and can
+run `bun run android:mobile:legacy` from the repo root. Confirm the app opens and can
 select a local media folder. After the development build is installed, use
 `bun run dev:mobile` to start Metro when working on JavaScript. Rebuild the dev
 client after changing native dependencies or Expo plugins.
@@ -42,7 +44,7 @@ bun install
 bun run typecheck:native
 bun run test:native
 bun run bundle:native
-bun run build:mobile
+bun run build:mobile:legacy
 ```
 
 APK builds use JDK 17 and Android SDK tooling. `expo prebuild` generates the ignored Android project. Keep native configuration in `app.config.ts` and config plugins. The shared-inputs plugin tracks local-library and media type changes for Gradle bundle caching.
@@ -114,7 +116,7 @@ Collections and credits are cached with metadata and backfilled on the next onli
 
 ## Versions and startup updates
 
-`bun run build:mobile` allocates the next mobile patch version before creating
+`bun run build:mobile:legacy` allocates the next mobile patch version before creating
 an APK (`1.0.8` → `1.0.9`). It reads published mobile versions, CI draft
 reservations, and `.build/native/mobile-version`; it needs an authenticated
 GitHub CLI with repository release access (or `GH_TOKEN`) and network access to

@@ -8,7 +8,7 @@ import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList
 import { LibraryGridSkeleton } from '@/components/Skeleton'
 import { PageHeader } from '@/components/Screen'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
-import type { Title } from '@/data/catalog'
+import { getTitle, registerOnlineTitle, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { cachedOnlineHome, fetchOnlineHome, getMetadataPreferences } from '@/online'
 import { queryKeys } from '@/query'
@@ -27,9 +27,11 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
 
   const homeQuery = useQuery({
     queryKey: queryKeys.onlineHome(language, region),
-    queryFn: () => fetchOnlineHome(),
+    queryFn: ({ signal }) => fetchOnlineHome(language, region, signal),
     enabled: online,
-    initialData: () => cachedOnlineHome() ?? undefined,
+    initialData: () => cachedOnlineHome(language, region) ?? undefined,
+    initialDataUpdatedAt: 0,
+    retry: false,
     staleTime: 5 * 60_000,
   })
 
@@ -39,7 +41,7 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
     () => (row?.items ?? []).filter((item) => !isHidden(item.id) && isFamilyAllowed(item)),
     [row?.items, isHidden, isFamilyAllowed],
   )
-  const loaded = Boolean(row) || !homeQuery.isPending
+  const loaded = Boolean(row) || !online || !homeQuery.isFetching
 
   const gridItems = useMemo<PosterGridItem[]>(() => items.map((item) => {
     const entry = progressFor(item.id)
@@ -59,6 +61,7 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
           topPadding={8}
           bottomPadding={insets.bottom + 28}
           onPress={(item) => {
+            if (!getTitle(item.id)) registerOnlineTitle(item)
             warmTitleArt(item)
             navigation.push('Title', { id: item.id })
           }}

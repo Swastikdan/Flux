@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebMessage
 import android.webkit.WebMessagePort
 import android.webkit.WebResourceError
@@ -35,6 +36,8 @@ private constructor(
   }
 
   private var port: WebMessagePort? = null
+  private var rendererGone = false
+  private var released = false
 
   override fun load(html: String, url: String, onEvent: Callback<(String) -> Unit>) {
     port?.close()
@@ -63,6 +66,12 @@ private constructor(
       override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
         if (request.isForMainFrame || request.url.toString() == url) onEvent.callOnUI("load-error")
       }
+
+      override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        rendererGone = true
+        onEvent.callOnUI("load-error")
+        return true
+      }
     }
     webView.loadDataWithBaseURL(origin, html, "text/html", "UTF-8", origin)
   }
@@ -84,11 +93,15 @@ private constructor(
   }
 
   override fun releasePlayback() {
+    if (released) return
+    released = true
     port?.close()
     port = null
-    webView.webViewClient = WebViewClient()
-    webView.stopLoading()
-    webView.loadUrl("about:blank")
+    if (!rendererGone) {
+      webView.webViewClient = WebViewClient()
+      webView.stopLoading()
+      webView.loadUrl("about:blank")
+    }
     val handler = Handler(Looper.getMainLooper())
     if (webView.isAttachedToWindow) {
       webView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {

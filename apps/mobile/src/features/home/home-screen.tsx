@@ -5,8 +5,9 @@ import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useClient } from "@/core/client/client-provider";
 import { hasLocalCatalog } from "@/core/client/watching-mode";
-import type { ItemCard } from "@/core/library/catalog-api";
+import type { HomePayload, ItemCard } from "@/core/library/catalog-api";
 import { useResource } from "@/core/resources/use-resource";
+import { useServer } from "@/core/server/server-provider";
 import { useOnline } from "@/shared/hooks/use-online";
 import { usePlayCard } from "@/shared/hooks/use-play-card";
 import { useColors } from "@/shared/theme";
@@ -52,12 +53,13 @@ export function HomeScreen({
   const connected = useOnline();
   const { push } = useRouter();
   const { api, progress, preferences } = useClient();
+  const server = useServer();
   const remoteActions = useRemoteTitleActions();
   const titleActions = useTitleActions();
   const insets = useSafeAreaInsets();
   const [scrolled, setScrolled] = React.useState(false);
   const scrolledRef = useRef(false);
-  const data = useResource((signal) => api.home(signal), [api]);
+  const data = useResource<HomePayload>((signal, publish) => api.home(signal, publish), [api]);
   const previousActive = useRef(active);
   React.useEffect(() => {
     if (active && !previousActive.current)
@@ -189,14 +191,13 @@ export function HomeScreen({
     const onlineItems = online?.carouselItems ?? [];
     if (!localItems.length) return onlineItems;
     if (!onlineItems.length) return localItems;
-    const localTmdb = new Set(api.titlesByTmdb().keys());
     const seen = new Set<string>();
     const remoteItems = onlineItems.filter((entry) => {
       if (seen.has(entry.publicId)) return false;
       seen.add(entry.publicId);
       const parsed = parseRemotePublicId(entry.publicId);
       return parsed
-        ? !localTmdb.has(`${parsed.mediaType}:${parsed.tmdbId}`)
+        ? !api.titleByTmdb(`${parsed.mediaType}:${parsed.tmdbId}`)
         : true;
     });
     // Alternate the two catalogs so an existing local library never hides the
@@ -216,15 +217,19 @@ export function HomeScreen({
     return merged;
   }, [api, carouselItems, online?.carouselItems]);
   React.useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
     prefetchImages(
       [...heroItems, ...continueItems].flatMap((item) => [
         item.poster,
         item.backdrop,
       ]),
       24,
+      controller.signal,
     );
-    prefetchTitleCards(heroItems, api);
-  }, [api, heroItems, continueItems]);
+    prefetchTitleCards(heroItems, api, controller.signal);
+    return () => controller.abort();
+  }, [active, api, heroItems, continueItems]);
   const heroPlay = React.useCallback(
     (item: ItemCard) => {
       if (item.publicId.startsWith("remote:")) {
@@ -259,11 +264,13 @@ export function HomeScreen({
     },
     [data.retry, handlePlay, online, remoteActions, titleActions],
   );
-  const hasAnyRows =
-    continueItems.length > 0 || shelfRows.length > 0;
+  const hasContent =
+    heroItems.length > 0 || continueItems.length > 0 || nextItems.length > 0 || shelfRows.length > 0;
+  const serverOnly = hasLocalCatalog(preferences.mode, preferences.source) &&
+    preferences.source === "server";
   const homePhase = useLoadingPhase(
-    (data.loading && !data.value) ||
-      Boolean(online?.loading && !continueItems.length && !shelfRows.length),
+    !hasContent && ((data.loading && !data.value) || Boolean(online?.loading) ||
+      (serverOnly && server.status === "loading")),
   );
   const fullPageState = (
     icon: typeof AlertCircle,
@@ -289,14 +296,21 @@ export function HomeScreen({
         <HomeSkeleton />
       </Reveal>
     );
-  if (data.error)
+  if (!hasContent && data.error)
     return fullPageState(
       AlertCircle,
       "Couldn't load your home",
       data.error,
       data.retry,
     );
-  if (!hasAnyRows && !online?.loading && online?.error)
+  if (!hasContent && serverOnly && server.status !== "connected")
+    return fullPageState(
+      AlertCircle,
+      server.session ? "Couldn't reach your Flux Server" : "Connect to a Flux Server",
+      server.error ?? (server.session ? "Check your connection and try again." : ""),
+      server.session ? () => void server.retry() : () => push("/server-connect"),
+    );
+  if (!hasContent && !online?.loading && online?.error)
     return fullPageState(
       connected ? AlertCircle : WifiOff,
       connected ? "Couldn't load online titles" : "You're offline",
@@ -426,7 +440,7 @@ export function HomeScreen({
             </View>
           )}
 
-          {!data.loading && !data.error && !hasAnyRows && (
+          {!data.loading && !data.error && !hasContent && (
             <View className="min-h-[320px] justify-center gap-5 px-7 py-12">
               <Film size={36} color={colors.brandLight} />
               <Text className="font-archivo-bold text-[30px] leading-[36px] text-foreground">

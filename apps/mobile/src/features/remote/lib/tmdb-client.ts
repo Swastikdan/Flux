@@ -18,6 +18,7 @@ const TOKEN_KEY = "flux.local.tmdb-token";
 const CACHE_MS = 10 * 60_000;
 
 let resolvedToken: string | null = null;
+let tokenRead: Promise<string | null> | undefined;
 
 async function token(): Promise<string> {
   if (resolvedToken) return resolvedToken;
@@ -25,8 +26,9 @@ async function token(): Promise<string> {
     (Constants.expoConfig?.extra?.tmdbToken as string | undefined) ||
     process.env.EXPO_PUBLIC_TMDB_TOKEN ||
     process.env.EXPO_PUBLIC_TMDB_ACCESS_TOKEN;
-  const stored = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
-  const value = bundled || stored || "";
+  const value = bundled || await (tokenRead ??= SecureStore.getItemAsync(TOKEN_KEY)
+    .catch(() => null)
+    .finally(() => { tokenRead = undefined; }));
   if (!value) throw new CatalogError("This build has no TMDB configuration.");
   resolvedToken = value;
   return value;
@@ -34,16 +36,40 @@ async function token(): Promise<string> {
 
 const cache = new Map<string, { at: number; value: unknown }>();
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export function checkCancelled(signal?: AbortSignal) {
+  if (signal?.aborted) throw new CatalogError("Cancelled.");
+}
+
+function waitForToken(signal: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(new CatalogError("TMDB did not respond in time."));
+    signal.addEventListener("abort", abort, { once: true });
+    void token().then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
+function waitRetry(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+}
 
 /** GET a TMDB path with a 12s timeout, 5xx/network retries and a 10 min cache. */
 export async function get<T>(path: string, signal?: AbortSignal, attempts = 2): Promise<T> {
+  checkCancelled(signal);
   const cached = cache.get(path);
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.value as T;
 
   let lastError: unknown = null;
   for (let attempt = 0; attempt <= attempts; attempt += 1) {
-    if (attempt > 0) await sleep(300 * 2 ** (attempt - 1));
+    if (attempt > 0) await waitRetry(300 * 2 ** (attempt - 1), signal);
+    checkCancelled(signal);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12_000);
     const forward = () => controller.abort();
@@ -53,21 +79,21 @@ export async function get<T>(path: string, signal?: AbortSignal, attempts = 2): 
         signal: controller.signal,
         headers: {
           accept: "application/json",
-          authorization: `Bearer ${await token()}`,
+          authorization: `Bearer ${await waitForToken(controller.signal)}`,
         },
       });
       if (response.status === 404) throw new CatalogError("This title is not available.");
       if (!response.ok) {
         lastError = new CatalogError(`TMDB returned ${response.status}.`);
-        if (response.status >= 500 && attempt < attempts) continue;
         throw lastError;
       }
       const body = (await response.json()) as T;
+      checkCancelled(signal);
       cache.set(path, { at: Date.now(), value: body });
       if (cache.size > 48) cache.delete(cache.keys().next().value!);
       return body;
     } catch (error) {
-      if (signal?.aborted) throw new CatalogError("Cancelled.");
+      checkCancelled(signal);
       lastError = error;
       if (attempt >= attempts) break;
     } finally {

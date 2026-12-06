@@ -39,11 +39,32 @@ byte-range response with the original file. It cleans up the server and its
 temporary directory on exit. This check does not require an existing Flux
 instance, a browser, credentials for TMDB, or personal media.
 
+### Android phone launch checks
+
+Build on InstaBox with `FLUX_ANDROID_TEST_SIGNING=1 bun run build:mobile`, then use
+a test phone or an ARM64 Android 16 emulator. Install with `adb install -r`.
+Force-stop `app.flux.android.test`, then run
+`adb shell am start -W -n app.flux.android.test/com.example.fluxnitro.MainActivity` for a cold launch.
+Press Home and rerun the start command to measure a hot resume. Check that the
+screen and app PID survive resume. Use `adb logcat -b crash -d` for native or
+runtime crashes. For the React error boundary, look for `Flux render failed`
+in the main logcat buffer. Use `adb exec-out screencap -p` for a screenshot. An app that
+opens its activity can still be blank, so inspect the screen after both runs.
+
+To check downloads, pair with an isolated Flux Server containing a test
+video. Queue the original, background the app, and verify the file plays
+from Downloads with networking off. Test Google Cast with a receiver on
+the same Wi-Fi using a local MP4. Verify play, pause, seek, and stop.
+
 ### Build checks
 
-`bun run build:check:mobile` runs the mobile typechecks, strict lint, tests, and
-Metro export. `bun run build:check` runs the full contributor check and adds
-the Android Metro export and server bundle assembly.
+After installing the root and `apps/nitro-flux` dependencies,
+`bun run build:check:mobile` typechecks, tests, and bundles Flux Android.
+The Movy tests cover registration, sign-in, option lookup, and duplicate
+download taps against mocked provider responses.
+`bun run build:check:mobile:legacy` runs the Expo backup's typechecks, strict
+lint, tests and Metro export. `bun run build:check` runs the full contributor
+check and adds the legacy Metro export and server bundle assembly.
 Neither command builds a signed installer or needs a device or emulator.
 
 ## Why the tests are typechecked separately

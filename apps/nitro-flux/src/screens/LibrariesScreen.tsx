@@ -318,7 +318,7 @@ export function LibrariesScreen() {
           ) : gridItems.length ? (
             <PosterGridList
               items={gridItems}
-              pageSize={20}
+              pageSize={21}
               resetKey={gridResetKey}
               onVisibleItemsChange={handleVisibleItems}
               topPadding={4}

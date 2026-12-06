@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import {
   normalizeProgress,
+  ProgressCoordinator,
   ProgressQueue,
   type Progress,
 } from "@/core/client/progress-queue";
+import { serverItemId } from "@/core/server/ids";
 
 const base = (patch: Partial<Progress> = {}): Progress => ({
   itemId: 1,
@@ -113,4 +115,51 @@ test("concurrent flushes share one network pass", async () => {
   release();
   await first;
   expect(calls).toBe(1);
+});
+
+test("replay persists acknowledged history together and leaves failed items pending", async () => {
+  const values = [base({ itemId: 1 }), base({ itemId: 2 }), base({ itemId: 3 })];
+  let saved: Progress[][] = [];
+  const queue = new ProgressQueue({
+    load: async () => values,
+    save: async records => { saved.push(records); },
+  });
+  const api = {
+    progress: async (id: number) => {
+      if (id === 3) throw new Error("Connection lost");
+      return { ok: true };
+    },
+  } as never;
+  await expect(queue.flush(api)).rejects.toThrow("Connection lost");
+  expect(saved.map(history => history.map(item => item.synced ?? false))).toEqual([[true, true, false]]);
+  const retried: number[] = [];
+  saved = [];
+  await queue.flush({
+    progress: async (id: number) => {
+      retried.push(id);
+      return { ok: true };
+    },
+  } as never);
+  expect(retried).toEqual([3]);
+  expect(saved.map(history => history.map(item => item.synced))).toEqual([[true, true, true]]);
+});
+
+test("coordinator replays progress only to its verified owning catalogs", async () => {
+  const remoteId = serverItemId(1);
+  const device = new ProgressQueue({ load: async () => [base()], save: async () => {} });
+  const server = new ProgressQueue({
+    load: async () => [base({ itemId: remoteId })],
+    save: async () => {},
+  });
+  const calls: string[] = [];
+  const catalog = (source: string) => ({
+    progress: async (id: number) => {
+      calls.push(`${source}:${id}`);
+      return { ok: true };
+    },
+  }) as never;
+  await new ProgressCoordinator(device, server, catalog("device"), null).flush(catalog("current view"));
+  expect(calls).toEqual(["device:1"]);
+  await new ProgressCoordinator(device, server, catalog("device"), catalog("server")).flush(catalog("current view"));
+  expect(calls).toEqual(["device:1", `server:${remoteId}`]);
 });

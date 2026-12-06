@@ -9,7 +9,7 @@
 
 import { isReleased } from "@/core/content/release";
 import { readRemoteCache, writeRemoteCache } from "@/features/remote/lib/remote-cache";
-import { get, posterUrl, toTitle, type TmdbMedia } from "@/features/remote/lib/tmdb-client";
+import { checkCancelled, get, posterUrl, toTitle, type TmdbMedia } from "@/features/remote/lib/tmdb-client";
 import { mapDetail, type TmdbDetail } from "@/features/remote/lib/tmdb-detail";
 import {
   CatalogError,
@@ -32,9 +32,14 @@ const SEASON_LIMIT = 32;
 const detailCache = new Map<string, RemoteDetail>();
 const seasonCache = new Map<string, RemoteEpisode[]>();
 const recommendationCache = new Map<string, RemoteTitle[]>();
-const collectionCache = new Map<number, RemoteCollection>();
-const detailRequests = new Map<string, Promise<RemoteDetail>>();
-const seasonRequests = new Map<string, Promise<RemoteEpisode[]>>();
+const collectionCache = new Map<string, RemoteCollection>();
+type SharedRequest<T> = {
+  promise: Promise<T>;
+  controller: AbortController;
+  subscribers: number;
+};
+const detailRequests = new Map<string, SharedRequest<RemoteDetail>>();
+const seasonRequests = new Map<string, SharedRequest<RemoteEpisode[]>>();
 const detailStamps = new Map<string, number>();
 const seasonStamps = new Map<string, number>();
 const recommendationStamps = new Map<string, number>();
@@ -54,7 +59,7 @@ export function peekSeason(tmdbId: number, season: number) {
 }
 
 export function peekCollection(collectionId: number) {
-  return collectionCache.get(collectionId) ?? null;
+  return collectionCache.get(String(collectionId)) ?? null;
 }
 
 /** Forget every in-memory title, season, recommendation and collection. */
@@ -80,10 +85,18 @@ export function clearTitleCaches() {
 }
 
 /** Insert as most-recent and evict the oldest entry past `limit`. */
-function remember<K, V>(map: Map<K, V>, key: K, value: V, limit: number) {
+function remember<V>(
+  map: Map<string, V>, stamps: Map<string, number>, key: string, value: V,
+  limit: number, updatedAt = Date.now(),
+) {
   map.delete(key);
   map.set(key, value);
-  if (map.size > limit) map.delete(map.keys().next().value!);
+  stamps.set(key, updatedAt);
+  if (map.size > limit) {
+    const oldest = map.keys().next().value!;
+    map.delete(oldest);
+    stamps.delete(oldest);
+  }
 }
 
 /** Run `request` in the background when `key` is stale and not already refreshing. */
@@ -104,25 +117,42 @@ function refreshQuietly(
 
 /** Share one in-flight `load` per key between concurrent callers. */
 function sharedRequest<T>(
-  requests: Map<string, Promise<T>>,
+  requests: Map<string, SharedRequest<T>>,
   key: string,
-  load: () => Promise<T>,
+  signal: AbortSignal | undefined,
+  load: (signal: AbortSignal) => Promise<T>,
 ) {
-  const pending = requests.get(key);
-  if (pending) return pending;
-  const request = load();
-  requests.set(key, request);
-  request
-    .catch(() => {})
-    .finally(() => {
-      if (requests.get(key) === request) requests.delete(key);
-    });
-  return request;
-}
+  checkCancelled(signal);
+  let active = requests.get(key);
+  if (!active) {
+    const controller = new AbortController();
+    const request: SharedRequest<T> = {
+      controller,
+      subscribers: 0,
+      promise: load(controller.signal).finally(() => {
+        if (requests.get(key) === request) requests.delete(key);
+      }),
+    };
+    requests.set(key, request);
+    active = request;
+  }
 
-/** Record a stored entry's age unless a fresher stamp already exists. */
-function adoptStamp(stamps: Map<string, number>, key: string, updatedAt: number) {
-  if (!stamps.has(key)) stamps.set(key, updatedAt);
+  const request = active;
+  request.subscribers += 1;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      request.subscribers -= 1;
+      if (!request.subscribers && requests.get(key) === request) {
+        requests.delete(key);
+        request.controller.abort();
+      }
+      reject(new CatalogError("Cancelled."));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    void request.promise.then(resolve, reject).finally(() => {
+      signal?.removeEventListener("abort", onAbort);
+    });
+  });
 }
 
 // --- detail ------------------------------------------------------------------
@@ -140,8 +170,7 @@ async function requestDetail(
     signal,
   );
   const detail = mapDetail(body, mediaType);
-  remember(detailCache, requestKey, detail, DETAIL_LIMIT);
-  detailStamps.set(requestKey, Date.now());
+  remember(detailCache, detailStamps, requestKey, detail, DETAIL_LIMIT);
   void writeRemoteCache("detail", requestKey, detail);
   return detail;
 }
@@ -157,6 +186,7 @@ export async function fetchDetail(
   tmdbId: number,
   signal?: AbortSignal,
 ): Promise<RemoteDetail> {
+  checkCancelled(signal);
   const requestKey = `${mediaType}:${tmdbId}`;
   // Already resolved in this session. The next screen render is instant.
   const memo = detailCache.get(requestKey);
@@ -166,22 +196,22 @@ export async function fetchDetail(
   }
   // A card prefetch can overlap the tap that opens its page. Share the request
   // so the page waits on one round trip instead of starting a second one.
-  return sharedRequest(detailRequests, requestKey, async () => {
+  return sharedRequest(detailRequests, requestKey, signal, async (sharedSignal) => {
     const stored = await readRemoteCache<RemoteDetail>("detail", requestKey);
+    checkCancelled(sharedSignal);
     if (
       stored &&
       "releaseDate" in stored.value &&
       typeof stored.value.certifications === "object"
     ) {
-      remember(detailCache, requestKey, stored.value, DETAIL_LIMIT);
-      adoptStamp(detailStamps, requestKey, stored.updatedAt);
+      remember(detailCache, detailStamps, requestKey, stored.value, DETAIL_LIMIT, stored.updatedAt);
       // Show the saved title now, then refresh it for the next open.
       scheduleDetailRefresh(mediaType, tmdbId);
       return stored.value;
     }
     // An entry written before ratings/release dates existed is replaced now:
     // never paint an old, unrated title into Kids mode.
-    return requestDetail(mediaType, tmdbId, signal);
+    return requestDetail(mediaType, tmdbId, sharedSignal);
   });
 }
 
@@ -292,8 +322,7 @@ async function requestSeason(
     runtime: episode.runtime ?? null,
     airDate: episode.air_date ?? null,
   }));
-  remember(seasonCache, requestKey, episodes, SEASON_LIMIT);
-  seasonStamps.set(requestKey, Date.now());
+  remember(seasonCache, seasonStamps, requestKey, episodes, SEASON_LIMIT);
   void writeRemoteCache("season", requestKey, episodes);
   return episodes;
 }
@@ -309,6 +338,7 @@ export async function fetchSeason(
   season: number,
   signal?: AbortSignal,
 ): Promise<RemoteEpisode[]> {
+  checkCancelled(signal);
   const requestKey = `${tmdbId}:${season}`;
   const memo = seasonCache.get(requestKey);
   if (memo) {
@@ -317,15 +347,15 @@ export async function fetchSeason(
   }
   // The title header and the season page both ask for the same season in the
   // same commit. Share that request instead of spending two network round trips.
-  return sharedRequest(seasonRequests, requestKey, async () => {
+  return sharedRequest(seasonRequests, requestKey, signal, async (sharedSignal) => {
     const stored = await readRemoteCache<RemoteEpisode[]>("season", requestKey);
+    checkCancelled(sharedSignal);
     if (stored) {
-      remember(seasonCache, requestKey, stored.value, SEASON_LIMIT);
-      adoptStamp(seasonStamps, requestKey, stored.updatedAt);
+      remember(seasonCache, seasonStamps, requestKey, stored.value, SEASON_LIMIT, stored.updatedAt);
       scheduleSeasonRefresh(tmdbId, season);
       return stored.value;
     }
-    return requestSeason(tmdbId, season, signal);
+    return requestSeason(tmdbId, season, sharedSignal);
   });
 }
 
@@ -350,8 +380,7 @@ async function requestRecommendations(
     seen.add(title.tmdbId);
     titles.push(title);
   }
-  recommendationCache.set(requestKey, titles);
-  recommendationStamps.set(requestKey, Date.now());
+  remember(recommendationCache, recommendationStamps, requestKey, titles, DETAIL_LIMIT);
   void writeRemoteCache("recommendations", requestKey, titles);
   return titles;
 }
@@ -386,8 +415,7 @@ export async function fetchRecommendations(
     requestKey,
   );
   if (stored) {
-    recommendationCache.set(requestKey, stored.value);
-    adoptStamp(recommendationStamps, requestKey, stored.updatedAt);
+    remember(recommendationCache, recommendationStamps, requestKey, stored.value, DETAIL_LIMIT, stored.updatedAt);
     scheduleRecommendationRefresh(mediaType, tmdbId);
     return allowedTitles(stored.value, value, signal);
   }
@@ -430,8 +458,7 @@ async function requestCollection(
     backdrop: posterUrl(body.backdrop_path, "w1280"),
     parts,
   };
-  remember(collectionCache, collectionId, collection, DETAIL_LIMIT);
-  collectionStamps.set(requestKey, Date.now());
+  remember(collectionCache, collectionStamps, requestKey, collection, DETAIL_LIMIT);
   void writeRemoteCache("collection", requestKey, collection);
   return collection;
 }
@@ -454,7 +481,7 @@ export async function fetchCollection(
     ...collection,
     parts: await allowedTitles(collection.parts, value, signal),
   });
-  const memo = collectionCache.get(collectionId);
+  const memo = collectionCache.get(requestKey);
   if (memo) {
     scheduleCollectionRefresh(collectionId);
     return filtered(memo);
@@ -464,8 +491,7 @@ export async function fetchCollection(
     requestKey,
   );
   if (stored) {
-    collectionCache.set(collectionId, stored.value);
-    adoptStamp(collectionStamps, requestKey, stored.updatedAt);
+    remember(collectionCache, collectionStamps, requestKey, stored.value, DETAIL_LIMIT, stored.updatedAt);
     scheduleCollectionRefresh(collectionId);
     return filtered(stored.value);
   }

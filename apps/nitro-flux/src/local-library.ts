@@ -129,21 +129,16 @@ export type LocalMatch = Pick<Title,
   episode?: number
 }
 
-function buildTvTitle(
+function* buildTvTitle(
   seriesId: string,
   root: LibraryRoot,
   directory: string,
   files: LibraryFile[],
   matches: Record<string, LocalMatch>,
-): Title {
+): Generator<undefined, Title> {
   const seriesMatch = matches[seriesId]
-  const parsedEntries = files.map((file) => ({
-    file,
-    parsed: parseMediaName(file.relativePath || file.name, 'tv', root.name),
-    fileMatch: matches[scannedTitleId(file.uri)],
-  }))
-
-  const firstParsed = parsedEntries[0]?.parsed
+  const firstFile = files[0]
+  const firstParsed = firstFile ? parseMediaName(firstFile.relativePath || firstFile.name, 'tv', root.name) : undefined
   const folderLeaf = directory ? directory.split('/').at(-1) : root.name
   const fallbackName = seriesMatch?.name
     || firstParsed?.title
@@ -152,7 +147,10 @@ function buildTvTitle(
   const fallbackYear = seriesMatch?.year ?? firstParsed?.year ?? 0
   const episodesBySeason: Record<number, Episode[]> = {}
 
-  parsedEntries.forEach(({ file, parsed, fileMatch }, index) => {
+  let latest = 0
+  for (const [index, file] of files.entries()) {
+    const parsed = index === 0 && firstParsed ? firstParsed : parseMediaName(file.relativePath || file.name, 'tv', root.name)
+    const fileMatch = matches[scannedTitleId(file.uri)]
     const epSeason = fileMatch?.season ?? parsed.season ?? 1
     const epNumber = fileMatch?.episode ?? parsed.episode ?? (index + 1)
     const meta = seriesMatch?.episodeMeta?.[epSeason]?.[epNumber]
@@ -171,7 +169,9 @@ function buildTvTitle(
     const list = episodesBySeason[epSeason] ?? []
     list.push(episode)
     episodesBySeason[epSeason] = list
-  })
+    latest = Math.max(latest, file.modifiedAt || 0)
+    yield undefined
+  }
 
   const seasons: SeasonInfo[] = Object.keys(episodesBySeason)
     .map(Number)
@@ -186,7 +186,6 @@ function buildTvTitle(
       }
     })
 
-  const addedAt = files.reduce((latest, file) => Math.max(latest, file.modifiedAt || 0), 0) || Date.now()
   const base: Title = {
     id: seriesId,
     tmdbId: 0,
@@ -202,7 +201,7 @@ function buildTvTitle(
     director: '',
     cast: [],
     country: '',
-    addedAt,
+    addedAt: latest || Date.now(),
     collectionIds: [],
     source: 'local',
     localFolder: { rootUri: root.uri, directory },
@@ -225,6 +224,13 @@ function buildTvTitle(
 
 export function createScannedTitles(roots: LibraryRoot[], matches: Record<string, LocalMatch> = {}): Title[] {
   const titles: Title[] = []
+  for (const title of iterateScannedTitles(roots, matches)) {
+    if (title) titles.push(title)
+  }
+  return titles
+}
+
+export function* iterateScannedTitles(roots: LibraryRoot[], matches: Record<string, LocalMatch>): Generator<Title | undefined> {
   for (const root of roots) {
     if (root.kind === 'tv') {
       const groups = new Map<string, LibraryFile[]>()
@@ -233,10 +239,12 @@ export function createScannedTitles(roots: LibraryRoot[], matches: Record<string
         const existing = groups.get(directory) ?? []
         existing.push(file)
         groups.set(directory, existing)
+        yield undefined
       }
       for (const [directory, files] of groups.entries()) {
         const seriesId = scannedSeriesId(root.uri, directory)
-        titles.push(buildTvTitle(seriesId, root, directory, files, matches))
+        const title = yield* buildTvTitle(seriesId, root, directory, files, matches)
+        yield title
       }
       continue
     }
@@ -268,7 +276,7 @@ export function createScannedTitles(roots: LibraryRoot[], matches: Record<string
         localFolder: { rootUri: root.uri, directory },
       }
       if (!match) {
-        titles.push(base)
+        yield base
         continue
       }
       if (match.kind === 'series') {
@@ -288,7 +296,7 @@ export function createScannedTitles(roots: LibraryRoot[], matches: Record<string
           filePath: file.uri,
         }
         const { seasons: _s, episodeMeta: _e, season: _sn, episode: _ep, ...matchRest } = match
-        titles.push({
+        yield {
           ...base,
           ...matchRest,
           id,
@@ -298,14 +306,13 @@ export function createScannedTitles(roots: LibraryRoot[], matches: Record<string
           localFolder: base.localFolder,
           seasons: [{ number: epSeason, episodes: 1, year: match.year || base.year }],
           onlineEpisodes: { [epSeason]: [episode] },
-        })
+        }
         continue
       }
       const { seasons: _s, episodeMeta: _e, season: _sn, episode: _ep, ...matchRest } = match
-      titles.push({ ...base, ...matchRest, id, source: 'local', filePath: file.uri, localFolder: base.localFolder })
+      yield { ...base, ...matchRest, id, source: 'local', filePath: file.uri, localFolder: base.localFolder }
     }
   }
-  return titles
 }
 
 export function matchFrom(

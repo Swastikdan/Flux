@@ -8,131 +8,102 @@ import {
   type RemoteTitle,
 } from "@/features/remote/lib/tmdb";
 
+type ImageJob = { url: string; signal?: AbortSignal };
+type DetailJob = {
+  key: string;
+  mediaType: RemoteMediaType;
+  tmdbId: number;
+  season: boolean;
+  signal?: AbortSignal;
+};
+
+const IMAGE_QUEUE_LIMIT = 24;
+const DETAIL_QUEUE_LIMIT = 8;
+const REQUEST_MEMORY_LIMIT = 512;
 const requested = new Set<string>();
-const imageQueue: string[] = [];
+const imageQueue: ImageJob[] = [];
+const detailQueue: DetailJob[] = [];
+const activeDetails = new Map<string, AbortSignal | undefined>();
 let imagesInFlight = 0;
 
-// These sets only exist to skip speculative duplicate work. Long browsing
-// sessions can touch thousands of URLs, so keep them bounded instead of
-// retaining every title/artwork key for the lifetime of the process.
-const REQUEST_MEMORY_LIMIT = 512;
-function rememberRequest(set: Set<string>, value: string) {
-  if (set.has(value)) return;
-  set.add(value);
-  if (set.size > REQUEST_MEMORY_LIMIT)
-    set.delete(set.values().next().value!);
-}
-
-// Background shelves must not saturate connections and decode work while a
-// title's visible artwork is loading. Limit speculative requests globally.
 function drainImages() {
   while (imagesInFlight < 3 && imageQueue.length) {
-    const url = imageQueue.shift()!;
+    const { url, signal } = imageQueue.shift()!;
+    if (signal?.aborted || requested.has(url)) continue;
+    requested.add(url);
+    if (requested.size > REQUEST_MEMORY_LIMIT)
+      requested.delete(requested.values().next().value!);
     imagesInFlight += 1;
     void Image.prefetch(url, { cachePolicy: "memory-disk" })
-      .then(success => { if (!success) requested.delete(url); })
+      .then((success) => { if (!success) requested.delete(url); })
       .catch(() => { requested.delete(url); })
       .finally(() => { imagesInFlight -= 1; drainImages(); });
   }
 }
 
-const requestedDetails = new Set<string>();
-const requestedSeasons = new Set<string>();
-const detailQueue: { mediaType: RemoteMediaType; tmdbId: number; season: boolean }[] = [];
-let detailsInFlight = 0;
-
-/**
- * Warm the image cache for the posters/backdrops the user is about to see.
- * The set keeps repeated screen renders from re-requesting the same artwork.
- */
+/** Give newer viewport work room by dropping the oldest queued artwork. */
 export function prefetchImages(
   urls: (string | null | undefined)[],
   limit = 24,
+  signal?: AbortSignal,
 ) {
+  if (signal?.aborted) return;
   let count = 0;
   for (const url of urls) {
+    if (count >= Math.min(limit, IMAGE_QUEUE_LIMIT)) break;
     if (!url || requested.has(url)) continue;
-    if (count >= limit) break;
-    rememberRequest(requested, url);
+    const existing = imageQueue.findIndex((job) => job.url === url);
+    if (existing >= 0) imageQueue.splice(existing, 1);
+    imageQueue.push({ url, signal });
+    if (imageQueue.length > IMAGE_QUEUE_LIMIT) imageQueue.shift();
     count += 1;
-    imageQueue.push(url);
   }
   drainImages();
 }
 
-function drainDetails() {
-  while (detailsInFlight < 2 && detailQueue.length) {
-    const next = detailQueue.shift()!;
-    const key = `${next.mediaType}:${next.tmdbId}`;
-    detailsInFlight += 1;
-    void fetchDetail(next.mediaType, next.tmdbId)
-      .then((detail) => {
-        prefetchImages(
-          [detail.poster, detail.backdrop, detail.logo],
-          3,
-        );
-        if (!detail.seasons.length) return;
-        const season = next.season ? 1 : null;
-        if (season == null) return;
-        const seasonKey = `${next.mediaType}:${next.tmdbId}:${season}`;
-        if (peekSeason(next.tmdbId, season)) {
-          prefetchImages(
-            (peekSeason(next.tmdbId, season) ?? [])
-              .slice(0, 8)
-              .map((episode) => episode.still),
-            8,
-          );
-          return;
-        }
-        void fetchSeason(next.tmdbId, season)
-          .then((episodes) =>
-            prefetchImages(
-              episodes.slice(0, 8).map((episode) => episode.still),
-              8,
-            ),
-          )
-          .catch(() => requestedSeasons.delete(seasonKey));
-      })
-      .catch(() => {
-        requestedDetails.delete(key);
-        requestedSeasons.delete(`${key}:1`);
-      })
-      .finally(() => {
-        detailsInFlight -= 1;
-        drainDetails();
-      });
+async function warmDetail(job: DetailJob) {
+  const { mediaType, tmdbId, season, signal } = job;
+  const detail = peekDetail(mediaType, tmdbId) ?? await fetchDetail(mediaType, tmdbId, signal);
+  prefetchImages([detail.poster, detail.backdrop, detail.logo], 3, signal);
+  if (season && detail.seasons.length && !signal?.aborted) {
+    // The season request occupies the same worker until it settles.
+    const episodes = peekSeason(tmdbId, 1) ?? await fetchSeason(tmdbId, 1, signal);
+    prefetchImages(episodes.slice(0, 8).map((episode) => episode.still), 8, signal);
   }
 }
 
-/**
- * Warm the detail cache for cards the user is likely to open next. Failures
- * are removed from the set so a later screen/refresh can retry them. Season
- * episodes are only fetched for cards the user is actually looking at.
- */
+function drainDetails() {
+  while (activeDetails.size < 2 && detailQueue.length) {
+    const next = detailQueue.shift()!;
+    if (next.signal?.aborted || activeDetails.has(next.key)) continue;
+    activeDetails.set(next.key, next.signal);
+    void warmDetail(next)
+      .catch(() => {})
+      .finally(() => { activeDetails.delete(next.key); drainDetails(); });
+  }
+}
+
+/** Warm a bounded set of details and optional first seasons near the viewport. */
 export function prefetchDetails(
   titles: Pick<RemoteTitle, "mediaType" | "tmdbId">[],
   limit = 8,
   withSeason = false,
+  signal?: AbortSignal,
 ) {
+  if (signal?.aborted) return;
   let count = 0;
-  for (const title of titles) {
-    if (count >= limit) break;
-    const key = `${title.mediaType}:${title.tmdbId}`;
-    const cached = peekDetail(title.mediaType, title.tmdbId);
-    if (!cached && requestedDetails.has(key)) continue;
-    if (!cached) {
-      rememberRequest(requestedDetails, key);
-      count += 1;
-    }
-    if (cached && !withSeason) continue;
-    const seasonKey = `${key}:1`;
-    if (withSeason && requestedSeasons.has(seasonKey)) continue;
-    detailQueue.push({
-      mediaType: title.mediaType,
-      tmdbId: title.tmdbId,
-      season: withSeason,
-    });
-    if (withSeason) rememberRequest(requestedSeasons, seasonKey);
+  for (const { mediaType, tmdbId } of titles) {
+    if (count >= Math.min(limit, DETAIL_QUEUE_LIMIT)) break;
+    const key = `${mediaType}:${tmdbId}`;
+    const cached = peekDetail(mediaType, tmdbId);
+    const season = withSeason && mediaType === "tv" && !peekSeason(tmdbId, 1);
+    const active = activeDetails.has(key) && !activeDetails.get(key)?.aborted;
+    if (active || (cached && (!season || !cached.seasons.length))) continue;
+    const existing = detailQueue.findIndex((job) => job.key === key);
+    if (existing >= 0) detailQueue.splice(existing, 1);
+    detailQueue.push({ key, mediaType, tmdbId, season, signal });
+    if (detailQueue.length > DETAIL_QUEUE_LIMIT) detailQueue.shift();
+    count += 1;
   }
   drainDetails();
 }

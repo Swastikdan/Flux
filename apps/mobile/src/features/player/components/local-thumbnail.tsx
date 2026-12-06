@@ -1,6 +1,7 @@
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import type { Trickplay } from "@flux/api-client/types";
 import { Directory, File, Paths } from "expo-file-system";
+import { deleteAsync, getInfoAsync, readDirectoryAsync } from "expo-file-system/legacy";
 import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { VideoPlayer } from "expo-video";
@@ -10,6 +11,50 @@ import { useClient } from "@/core/client/client-provider";
 const directory = new Directory(Paths.document, "trickplay");
 const pending = new Map<string, Promise<string>>();
 let queue = Promise.resolve();
+let pruning = false;
+let lastPrune = 0;
+let latestPreview: string | undefined;
+const PREVIEW_BUDGET = 50 * 1024 * 1024;
+
+function schedulePrune() {
+  if (pruning) return;
+  pruning = true;
+  const delay = Math.max(10_000, lastPrune + 60_000 - Date.now());
+  setTimeout(() => {
+    void prunePreviews().catch(() => {}).finally(() => {
+      pruning = false;
+      lastPrune = Date.now();
+    });
+  }, delay);
+}
+
+async function prunePreviews() {
+  const names = (await readDirectoryAsync(directory.uri)).filter((name) => name.endsWith(".jpg"));
+  const images: { uri: string; size: number; modified: number }[] = [];
+  let total = 0;
+  for (let index = 0; index < names.length; index += 16) {
+    const stats = await Promise.all(names.slice(index, index + 16).map(async (name) => {
+      const uri = new File(directory, name).uri;
+      const info = await getInfoAsync(uri);
+      return info.exists && !info.isDirectory
+        ? { uri, size: info.size, modified: info.modificationTime }
+        : null;
+    }));
+    for (const image of stats) {
+      if (!image) continue;
+      images.push(image);
+      total += image.size;
+    }
+  }
+  if (total <= PREVIEW_BUDGET) return;
+  for (const image of images.sort((a, b) => a.modified - b.modified)) {
+    if (total <= PREVIEW_BUDGET) break;
+    if (image.uri === latestPreview || pending.has(image.uri)) continue;
+    await deleteAsync(image.uri, { idempotent: true });
+    total -= image.size;
+  }
+}
+
 async function preview(
   player: VideoPlayer,
   second: number,
@@ -18,6 +63,7 @@ async function preview(
   const prefix = `${sourceVersion}-`;
   directory.create({ intermediates: true, idempotent: true });
   const destination = new File(directory, `${prefix}${second}.jpg`);
+  latestPreview = destination.uri;
   if (destination.exists && destination.size) return destination.uri;
   const existing = pending.get(destination.uri);
   if (existing) return existing;
@@ -38,20 +84,7 @@ async function preview(
         compress: 0.75,
       });
       await new File(result.uri).move(destination, { overwrite: true });
-      // Keep at most 50 MB; prune oldest cached images, including changed source files.
-      const images = directory
-        .list()
-        .filter((f): f is File => f instanceof File);
-      let total = images.reduce((sum, f) => sum + f.size, 0);
-      for (const file of images.sort(
-        (a, b) => (a.modificationTime || 0) - (b.modificationTime || 0),
-      )) {
-        if (file.uri === destination.uri) continue;
-        if (total <= 50 * 1024 * 1024) break;
-        const size = file.size;
-        file.delete();
-        total -= size;
-      }
+      schedulePrune();
       return destination.uri;
     } finally {
       rendered?.release();

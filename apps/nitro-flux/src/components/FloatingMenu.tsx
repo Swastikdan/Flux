@@ -13,7 +13,7 @@ import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const MENU_GAP = 6
+const MENU_GAP = 8
 const EDGE_MARGIN = 12
 const MIN_MENU_HEIGHT = 88
 const MAX_MENU_HEIGHT = 320

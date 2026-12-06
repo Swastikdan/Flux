@@ -66,7 +66,28 @@ export function vidyEmbedHtml(url: string): string {
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;");
-  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><script>(function(){function forward(value){try{var text=typeof value==="string"?value:JSON.stringify(value);window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(text)}catch(e){}}window.addEventListener("message",function(event){var data=event.data;if(typeof data==="string"){forward(data)}else if(data&&typeof data==="object"){forward(data)}},false);document.addEventListener("fullscreenchange",function(){var active=!!(document.fullscreenElement||document.webkitFullscreenElement);forward({type:"FULLSCREEN",active:active})},false)})();</script><iframe title="Vidy video player" src="${safeUrl}" allow="encrypted-media; autoplay *; fullscreen *" allowfullscreen></iframe></body></html>`;
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style></head><body>
+  <script>
+    function forward(value) {
+      try {
+        const text = typeof value === "string" ? value : JSON.stringify(value);
+        window.ReactNativeWebView?.postMessage(text);
+      } catch {}
+    }
+    window.addEventListener("message", (event) => {
+      const frame = document.querySelector("iframe");
+      if (event.source !== frame?.contentWindow) return;
+      if (!["https://www.vidy.st", "https://vidy.st"].includes(event.origin)) return;
+      const data = event.data;
+      if (typeof data === "string" || (data && typeof data === "object")) forward(data);
+    });
+    document.addEventListener("fullscreenchange", () => {
+      const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      forward({ type: "FULLSCREEN", active });
+    });
+  </script>
+  <iframe title="Vidy video player" src="${safeUrl}" allow="encrypted-media; autoplay *; fullscreen *" allowfullscreen></iframe>
+  </body></html>`;
 }
 
 export type VidyBridgeEvent =

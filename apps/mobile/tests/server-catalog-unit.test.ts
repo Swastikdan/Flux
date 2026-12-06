@@ -318,3 +318,22 @@ test("cancels aborted catalog requests", async () => {
     "Request cancelled",
   );
 });
+
+test("cancels a catalog search while the server response is pending", async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<Response>();
+  handler = () => {
+    entered.resolve();
+    return release.promise;
+  };
+  const catalog = new ServerCatalog(session, () => {});
+  const controller = new AbortController();
+  const pending = catalog.search("q", controller.signal);
+  try {
+    await entered.promise;
+    controller.abort();
+    await expect(pending).rejects.toThrow();
+  } finally {
+    release.resolve(json({ titles: [], episodes: [] }));
+  }
+});

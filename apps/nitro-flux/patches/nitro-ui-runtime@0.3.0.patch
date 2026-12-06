@@ -2,12 +2,40 @@ diff --git a/android/build.gradle.kts b/android/build.gradle.kts
 index b76908c5ba4a83238bfbb17730b04c8e48015f91..eb8a2b027d52ecf219b1e7763333c6816b090d31 100644
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
-@@ -151,6 +151,8 @@ dependencies {
+@@ -151,6 +151,10 @@ dependencies {
    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
    compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
    implementation("org.chromium.net:cronet-embedded:143.7445.0")
 +  implementation("androidx.media3:media3-exoplayer:1.4.1")
 +  implementation("androidx.media3:media3-ui:1.4.1")
++  implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
++  implementation("org.nanohttpd:nanohttpd:2.3.1")
  }
  
  kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+--- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
++++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+@@ -4,2 +4,3 @@
+ import android.os.Bundle
++import android.util.AtomicFile
+ import android.view.View
+@@ -60,6 +61,15 @@
+     session.close()
+-    val source = filesDir.resolve(bundleAsset)
+-    assets.open(bundleAsset).use { input ->
+-      source.outputStream().use { output -> input.copyTo(output) }
++    // Android clears the code cache on app and platform upgrades.
++    val source = codeCacheDir.resolve(bundleAsset)
++    if (!source.isFile) {
++      val cache = AtomicFile(source)
++      val output = cache.startWrite()
++      try {
++        assets.open(bundleAsset).use { input -> input.copyTo(output) }
++        cache.finishWrite(output)
++      } catch (error: Exception) {
++        cache.failWrite(output)
++        throw error
++      }
+     }
+     val runtime = JSRuntime(this)

@@ -11,7 +11,15 @@ import playIcon from '@/assets/icons/play.svg'
 import type { Episode, Title } from '@/data/catalog'
 import { useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
-import { MediaCard, WideCard, useGridCardWidth, warmTitleArt } from '@/components/MediaCard'
+import {
+  CARD_META_LINE_HEIGHT,
+  CARD_TITLE_LINE_HEIGHT,
+  GRID_GAP,
+  MediaCard,
+  WideCard,
+  useGridCardWidth,
+  warmTitleArt,
+} from '@/components/MediaCard'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
@@ -37,9 +45,11 @@ type RowTypes = {
   continue: CellItem
 }
 
+const WIDE_CARD_WIDTH = 212
+
 function PosterCell({ item }: { item: CellItem }) {
   return (
-    <View layout={{ paddingRight: 12 }}>
+    <View layout={{ paddingRight: GRID_GAP }}>
       <MediaCard
         title={item.title}
         width={item.cardWidth}
@@ -55,10 +65,10 @@ function PosterCell({ item }: { item: CellItem }) {
 
 function WideCell({ item }: { item: CellItem }) {
   return (
-    <View layout={{ paddingRight: 12 }}>
+    <View layout={{ paddingRight: GRID_GAP }}>
       <WideCard
         title={item.title}
-        width={248}
+        width={WIDE_CARD_WIDTH}
         label={item.label}
         progress={item.progress}
         online={item.title.source === 'online'}
@@ -71,10 +81,10 @@ function WideCell({ item }: { item: CellItem }) {
 
 function ContinueCell({ item }: { item: CellItem }) {
   return (
-    <View layout={{ paddingRight: 12 }}>
+    <View layout={{ paddingRight: GRID_GAP }}>
       <WideCard
         title={item.title}
-        width={248}
+        width={WIDE_CARD_WIDTH}
         label={item.label}
         progress={item.progress}
         episode={item.episodeInfo ? { stillPath: item.episodeInfo.stillPath } : undefined}
@@ -188,10 +198,13 @@ export function CatalogRow({
 
   useEffect(() => () => source.release(), [source])
 
-  const height = variant === 'poster' ? 304 : 196
+  const textBlockHeight = 6 + CARD_TITLE_LINE_HEIGHT + CARD_META_LINE_HEIGHT + 12
+  const height = variant === 'poster'
+    ? Math.round(cardWidth * 1.5) + textBlockHeight
+    : Math.round(WIDE_CARD_WIDTH * (9 / 16)) + textBlockHeight
 
   return (
-    <View layout={{ marginBottom: 24, gap: 6 }}>
+    <View layout={{ marginBottom: 20, gap: 6 }}>
       <Pressable
         onPress={() => onSeeAll?.()}
         haptic="selection"
@@ -220,7 +233,7 @@ export function CatalogRow({
       <List
         horizontal
         layout={{ height, flex: 0 }}
-        estimatedItemSize={variant === 'poster' ? 162 : 260}
+        estimatedItemSize={variant === 'poster' ? cardWidth + GRID_GAP : WIDE_CARD_WIDTH + GRID_GAP}
         dataSource={source}
         renderers={renderers}
         contentPadding={{ left: 20, right: 20 }}

@@ -7,7 +7,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Title } from '@/data/catalog'
-import { GridCard, useGridCardWidth } from '@/components/MediaCard'
+import { GRID_COLUMNS, GRID_GAP, GRID_PADDING, GridCard, useGridCardWidth } from '@/components/MediaCard'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { useColors } from '@/theme'
@@ -21,8 +21,7 @@ export type PosterGridItem = {
 }
 
 type GridRowData = {
-  left: PosterGridItem
-  right?: PosterGridItem
+  cells: PosterGridItem[]
   cardWidth: number
   onPress: (title: Title) => void
   onLongPress?: (title: Title) => void
@@ -56,48 +55,43 @@ function itemEqual(a?: PosterGridItem, b?: PosterGridItem): boolean {
 }
 
 function GridRowView({ data }: { data: GridRowData }) {
-  const { left, right, cardWidth, onPress, onLongPress, onAppear } = data
+  const { cells, cardWidth, onPress, onLongPress, onAppear } = data
   const appearRef = useRef(onAppear)
   appearRef.current = onAppear
+  const firstId = cells[0]?.title.id ?? ''
   useEffect(() => {
     if (!appearRef.current) return
     const frame = requestAnimationFrame(() => appearRef.current?.())
     return () => cancelAnimationFrame(frame)
-  }, [left.title.id, Boolean(onAppear)])
+  }, [firstId, Boolean(onAppear)])
+
+  const fillers = Math.max(0, GRID_COLUMNS - cells.length)
 
   return (
     <View
       layout={{
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        paddingHorizontal: 20,
-        paddingBottom: 16,
+        columnGap: GRID_GAP,
+        paddingHorizontal: GRID_PADDING,
+        paddingBottom: 14,
       }}
     >
-      <GridCard
-        title={left.title}
-        width={cardWidth}
-        subtitle={left.subtitle}
-        progress={left.progress}
-        online={left.online}
-        watched={left.watched}
-        onPress={() => onPress(left.title)}
-        onLongPress={onLongPress ? () => onLongPress(left.title) : undefined}
-      />
-      {right ? (
+      {cells.map((cell) => (
         <GridCard
-          title={right.title}
+          key={cell.title.id}
+          title={cell.title}
           width={cardWidth}
-          subtitle={right.subtitle}
-          progress={right.progress}
-          online={right.online}
-          watched={right.watched}
-          onPress={() => onPress(right.title)}
-          onLongPress={onLongPress ? () => onLongPress(right.title) : undefined}
+          subtitle={cell.subtitle}
+          progress={cell.progress}
+          online={cell.online}
+          watched={cell.watched}
+          onPress={() => onPress(cell.title)}
+          onLongPress={onLongPress ? () => onLongPress(cell.title) : undefined}
         />
-      ) : (
-        <View layout={{ width: cardWidth }} />
-      )}
+      ))}
+      {Array.from({ length: fillers }, (_, index) => (
+        <View key={`empty-${index}`} layout={{ width: cardWidth }} />
+      ))}
     </View>
   )
 }
@@ -105,7 +99,7 @@ function GridRowView({ data }: { data: GridRowData }) {
 function GridFooterView({ data }: { data: GridFooterData }) {
   const colors = useColors()
   return (
-    <View layout={{ paddingHorizontal: 20, paddingBottom: 16, alignItems: 'center' }}>
+    <View layout={{ paddingHorizontal: GRID_PADDING, paddingBottom: 16, alignItems: 'center' }}>
       <Pressable
         onPress={data.onLoadMore}
         layout={{ paddingHorizontal: 18, minHeight: 42, justifyContent: 'center' }}
@@ -128,21 +122,21 @@ function createGridSource() {
   return createListDataSource<GridRowTypes>({
     isContentEqualByType: {
       row: (before, after) =>
-        itemEqual(before.data.left, after.data.left) &&
-        itemEqual(before.data.right, after.data.right) &&
         before.data.cardWidth === after.data.cardWidth &&
-        Boolean(before.data.onAppear) === Boolean(after.data.onAppear),
+        Boolean(before.data.onAppear) === Boolean(after.data.onAppear) &&
+        before.data.cells.length === after.data.cells.length &&
+        before.data.cells.every((cell, index) => itemEqual(cell, after.data.cells[index])),
       footer: (before, after) => before.data.remaining === after.data.remaining,
     },
   })
 }
 
-/** Recycled two-column poster grid with incremental 20-item infinite scrolling. */
+/** Recycled three-column poster grid with incremental infinite scrolling. */
 export function PosterGridList({
   items,
   onPress,
   onLongPress,
-  pageSize = 20,
+  pageSize = 21,
   resetKey,
   onVisibleItemsChange,
   topPadding = 12,
@@ -206,19 +200,17 @@ export function PosterGridList({
   }, [deduped.length, pageSize])
 
   const rows = useMemo<ListItem<GridRowTypes>[]>(() => {
-    const rowCount = Math.ceil(visibleSlice.length / 2)
+    const rowCount = Math.ceil(visibleSlice.length / GRID_COLUMNS)
     const triggerIndex = Math.max(0, rowCount - 1)
     const result: ListItem<GridRowTypes>[] = []
-    for (let index = 0; index < visibleSlice.length; index += 2) {
-      const rowIndex = index / 2
-      const left = visibleSlice[index]!
-      const right = visibleSlice[index + 1]
+    for (let index = 0; index < visibleSlice.length; index += GRID_COLUMNS) {
+      const rowIndex = index / GRID_COLUMNS
+      const cells = visibleSlice.slice(index, index + GRID_COLUMNS)
       result.push({
-        key: left.title.id,
+        key: cells[0]!.title.id,
         type: 'row',
         data: {
-          left,
-          right,
+          cells,
           cardWidth,
           onPress: (title) => onPressRef.current(title),
           onLongPress: onLongPressRef.current ? (title) => onLongPressRef.current?.(title) : undefined,
@@ -248,10 +240,10 @@ export function PosterGridList({
   return (
     <List
       layout={{ flex: 1 }}
-      estimatedItemSize={310}
+      estimatedItemSize={Math.round(cardWidth * 1.5) + 52}
       dataSource={source}
       renderers={renderers}
-      contentPadding={{ top: topPadding, bottom: Math.max(0, bottomPadding - 16) }}
+      contentPadding={{ top: topPadding, bottom: bottomPadding }}
       showsVerticalScrollIndicator={false}
     />
   )

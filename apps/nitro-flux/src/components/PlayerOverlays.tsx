@@ -7,13 +7,14 @@ import {
   type EdgeInsets,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useRef } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import lockIcon from '@/assets/icons/lock.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
+import type { ScrubState } from '@/components/PlayerTimeline'
 import { timeLabel } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -217,32 +218,49 @@ export function LockedOverlay({
   )
 }
 
-export function ScrubPreview({
-  time,
-  fraction,
-  cancelling,
-  trackWidth,
-  viewportWidth,
-  bottom,
-}: {
-  time: number
-  fraction: number
-  cancelling: boolean
-  trackWidth: number
+export type ScrubPreviewHandle = { update: (state: ScrubState | null) => void }
+
+export const ScrubPreview = forwardRef<ScrubPreviewHandle, {
   viewportWidth: number
   bottom: number
-}) {
-  const usableTrack = Math.max(60, trackWidth || viewportWidth - 176)
-  const centerX = 24 + 52 + 12 + Math.max(0, Math.min(1, fraction)) * usableTrack
-  const pillWidth = cancelling ? 144 : 74
-  const left = Math.max(24, Math.min(viewportWidth - pillWidth - 24, centerX - pillWidth / 2))
+}>(function ScrubPreview({ viewportWidth, bottom }, ref) {
+  const view = useRef<ViewRef>(null)
+  const latest = useRef<ScrubState | null>(null)
+  const [label, setLabel] = useState<{ seconds: number; cancelling: boolean } | null>(null)
+  const move = useCallback(() => {
+    const state = latest.current
+    if (!state || !view.current) return
+    const usableTrack = Math.max(60, state.trackWidth || viewportWidth - 176)
+    const centerX = 88 + state.fraction * usableTrack
+    const pillWidth = state.cancelling ? 144 : 74
+    const left = Math.max(24, Math.min(viewportWidth - pillWidth - 24, centerX - pillWidth / 2))
+    view.current.setTranslation(left, 0, 0)
+  }, [viewportWidth])
+
+  useImperativeHandle(ref, () => ({
+    update(state) {
+      const previous = latest.current
+      latest.current = state
+      move()
+      if (!state) {
+        if (previous) setLabel(null)
+      } else if (previous?.cancelling !== state.cancelling ||
+        (!state.cancelling && Math.floor(previous.time) !== Math.floor(state.time))) {
+        setLabel({ seconds: Math.floor(state.time), cancelling: state.cancelling })
+      }
+    },
+  }), [move])
+  useLayoutEffect(move, [label, move])
+
+  if (!label) return null
   return (
     <View
+      ref={view}
       layout={{
         position: 'absolute',
-        left,
+        left: 0,
         bottom,
-        minWidth: pillWidth,
+        minWidth: label.cancelling ? 144 : 74,
         alignItems: 'center',
         paddingHorizontal: 10,
         paddingVertical: 5,
@@ -255,11 +273,11 @@ export function ScrubPreview({
       }}
     >
       <Text weight="bold" fontSize={12} color="#FFFFFF" numberOfLines={1}>
-        {cancelling ? 'Release to cancel' : timeLabel(time)}
+        {label.cancelling ? 'Release to cancel' : timeLabel(label.seconds)}
       </Text>
     </View>
   )
-}
+})
 
 export function ResumePrompt({
   resumeAt,

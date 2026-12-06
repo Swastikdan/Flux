@@ -1,3 +1,5 @@
+import type { OnlineDownloadRef } from '@/online-downloads'
+
 export type SettingsPage =
   | 'watching-mode'
   | 'playback'
@@ -26,7 +28,9 @@ export type RootStackParamList = {
   Onboarding: undefined
   Tabs: undefined
   Title: { id: string }
-  Player: { id: string; season?: number; episode?: number }
+  Player: { id: string; season?: number; episode?: number; offline?: { uri: string; name: string } }
+  Downloads: undefined
+  OnlineDownload: OnlineDownloadRef
   RemotePlayer: { id: string; progressId?: string; season?: number; episode?: number }
   Watchlist: undefined
   Collections: undefined

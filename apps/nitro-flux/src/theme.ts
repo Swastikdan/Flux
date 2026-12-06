@@ -41,7 +41,7 @@ const dark: AppColors = {
   backdrop: '#000000',
 }
 
-/** Flux Beta is dark-only; every screen and native window shares this palette. */
+/** Flux is dark-only; every screen and native window shares this palette. */
 export function useColors(): AppColors {
   return dark
 }
@@ -51,8 +51,8 @@ const darkGlass = {
   surface: 'rgba(24, 24, 30, 0.92)',
   /** Deeper frosted surface for floating overlays. */
   chrome: 'rgba(18, 18, 24, 0.90)',
-  /** High-opacity surface (~5-6% transparent) for Title dropdown menus. */
-  menu: 'rgba(20, 20, 26, 0.94)',
+  /** Solid 100% opaque dark surface for dropdowns and action menus. */
+  menu: '#14141A',
   /** Elevated glass for overlays above video playback. */
   hud: 'rgba(14, 14, 18, 0.72)',
   /** Translucent capsule fill for chips, circle controls, and secondary pills. */
@@ -99,8 +99,11 @@ export function gradient(
   colors: number[],
   start: { x: number; y: number } = { x: 0, y: 0 },
   end: { x: number; y: number } = { x: 0, y: 1 },
+  locations?: number[],
 ) {
-  return { type: 'linear-gradient' as const, colors, start, end }
+  return locations
+    ? { type: 'linear-gradient' as const, colors, start, end, locations }
+    : { type: 'linear-gradient' as const, colors, start, end }
 }
 
 export function canvasFade(canvas: string, start = 0.24, end = 0.54, stops = 24) {

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Linking } from 'nitro-ui-core'
+import { Linking, Platform } from 'nitro-ui-core'
 import {
   List,
   PanGestureRecognizer,
@@ -29,12 +29,13 @@ import searchIcon from '@/assets/icons/search.svg'
 import starIcon from '@/assets/icons/star.svg'
 import trashIcon from '@/assets/icons/trash.svg'
 import { BottomSheet } from '@/components/BottomSheet'
+import { CenterMenuModal } from '@/components/CenterMenuModal'
 import { CircleButton, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
 import { anchorOf, FloatingMenu, FloatingMenuItem, type MenuAnchor } from '@/components/FloatingMenu'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { Icon } from '@/components/Icon'
-import { GridCard, warmTitleArt } from '@/components/MediaCard'
+import { GRID_GAP, GRID_PADDING, GridCard, useGridCardWidth, warmTitleArt } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
 import { SkeletonBlock } from '@/components/Skeleton'
 import { Pressable } from '@/components/Pressable'
@@ -57,6 +58,7 @@ import {
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import {
+  fetchOnlineCollection,
   fetchOnlineRecommendations,
   getMetadataPreferences,
   loadOnlineSeason,
@@ -67,6 +69,7 @@ import {
   type PersonDetails,
 } from '@/online'
 import { queryKeys } from '@/query'
+import { queueServerDownload } from '@/server/downloads'
 import { cachedServerDetail, loadServerDetail } from '@/server/catalog'
 import { artworkColor, backdropUrl, mixHex, posterUrl } from '@/remote-image'
 import { canPlayOnline, useApp } from '@/state'
@@ -86,7 +89,7 @@ import {
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
 type Stack = StackNavigationProp<RootStackParamList>
-type DetailTab = 'episodes' | 'more' | 'details'
+type DetailTab = 'episodes' | 'collection' | 'more' | 'details'
 
 type EpisodeSummary = {
   id: string
@@ -110,8 +113,9 @@ type TitleCellTypes = {
     onRowLongPress: () => void
   }
   episodesStatus: { status: 'loading' | 'retry' | 'empty'; season: number; onRetry: () => void }
+  collectionHeader: { name: string; count: number }
   moreRow: { items: Title[]; onPress: (item: Title) => void; onLongPress: (item: Title) => void }
-  moreStatus: { loading: boolean }
+  moreStatus: { loading: boolean; error: boolean; emptyLabel: string; onRetry?: () => void }
   details: { version: string; render: () => React.ReactNode }
 }
 
@@ -119,8 +123,9 @@ const titleRenderers: ListRenderers<TitleCellTypes> = {
   header: ({ item }) => item.data.render(),
   episode: ({ item }) => <EpisodeListRow data={item.data} />,
   episodesStatus: ({ item }) => <EpisodesStatusRow data={item.data} />,
+  collectionHeader: ({ item }) => <CollectionHeaderRow data={item.data} />,
   moreRow: ({ item }) => <MoreRow data={item.data} />,
-  moreStatus: ({ item }) => <MoreStatusRow loading={item.data.loading} />,
+  moreStatus: ({ item }) => <MoreStatusRow data={item.data} />,
   details: ({ item }) => item.data.render(),
 }
 
@@ -147,6 +152,7 @@ function createTitleDataSource() {
         )
       },
       episodesStatus: (a, b) => a.data.status === b.data.status && a.data.season === b.data.season,
+      collectionHeader: (a, b) => a.data.name === b.data.name && a.data.count === b.data.count,
       moreRow: (a, b) =>
         a.data.items.length === b.data.items.length &&
         a.data.items.every((item, index) => {
@@ -161,7 +167,10 @@ function createTitleDataSource() {
             item.source === other.source
           )
         }),
-      moreStatus: (a, b) => a.data.loading === b.data.loading,
+      moreStatus: (a, b) =>
+        a.data.loading === b.data.loading &&
+        a.data.error === b.data.error &&
+        a.data.emptyLabel === b.data.emptyLabel,
       details: (a, b) => a.data.version === b.data.version,
     },
   })
@@ -258,14 +267,27 @@ function EpisodesStatusRow({ data }: { data: TitleCellTypes['episodesStatus'] })
   )
 }
 
-function MoreRow({ data }: { data: TitleCellTypes['moreRow'] }) {
+function CollectionHeaderRow({ data }: { data: TitleCellTypes['collectionHeader'] }) {
+  const colors = useColors()
   return (
-    <View layout={{ flexDirection: 'row', columnGap: '3%', paddingHorizontal: 20, paddingBottom: 18 }}>
+    <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: GRID_PADDING, paddingBottom: 12 }}>
+      <Text weight="bold" fontSize={17} color={colors.ink} layout={{ flex: 1 }} numberOfLines={1}>{data.name}</Text>
+      {data.count > 0 ? (
+        <Text weight="medium" fontSize={12} color={colors.muted}>{`${data.count} ${data.count === 1 ? 'movie' : 'movies'}`}</Text>
+      ) : null}
+    </View>
+  )
+}
+
+function MoreRow({ data }: { data: TitleCellTypes['moreRow'] }) {
+  const cardWidth = useGridCardWidth()
+  return (
+    <View layout={{ flexDirection: 'row', columnGap: GRID_GAP, paddingHorizontal: GRID_PADDING, paddingBottom: 14 }}>
       {data.items.map((item) => (
         <GridCard
           key={item.id}
           title={item}
-          width="31.3%"
+          width={cardWidth}
           online={item.source === 'online'}
           onPress={() => data.onPress(item)}
           onLongPress={() => data.onLongPress(item)}
@@ -275,18 +297,32 @@ function MoreRow({ data }: { data: TitleCellTypes['moreRow'] }) {
   )
 }
 
-function MoreStatusRow({ loading }: { loading: boolean }) {
+function MoreStatusRow({ data }: { data: TitleCellTypes['moreStatus'] }) {
   const colors = useColors()
-  if (loading) {
+  const cardWidth = useGridCardWidth()
+  if (data.loading) {
     return (
-      <View layout={{ flexDirection: 'row', columnGap: '3%', paddingHorizontal: 20 }}>
-        {[0, 1, 2].map((index) => <SkeletonBlock key={index} width="31.3%" aspectRatio={2 / 3} />)}
+      <View layout={{ flexDirection: 'row', columnGap: GRID_GAP, paddingHorizontal: GRID_PADDING }}>
+        {[0, 1, 2].map((index) => (
+          <View key={index} layout={{ width: cardWidth, gap: 6 }}>
+            <SkeletonBlock aspectRatio={2 / 3} />
+            <SkeletonBlock width="78%" height={12} radius={3} />
+            <SkeletonBlock width="40%" height={10} radius={3} />
+          </View>
+        ))}
+      </View>
+    )
+  }
+  if (data.error && data.onRetry) {
+    return (
+      <View layout={{ paddingHorizontal: GRID_PADDING, gap: 10 }}>
+        <PrimaryButton label="Retry loading" onPress={data.onRetry} />
       </View>
     )
   }
   return (
-    <View layout={{ paddingHorizontal: 20 }}>
-      <Text fontSize={13} color={colors.muted}>Nothing similar yet</Text>
+    <View layout={{ paddingHorizontal: GRID_PADDING }}>
+      <Text fontSize={13} color={colors.muted}>{data.emptyLabel}</Text>
     </View>
   )
 }
@@ -338,6 +374,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const moreTrigger = useRef<ViewRef>(null)
   const [selecting, setSelecting] = useState(false)
   const [selectedEpisodes, setSelectedEpisodes] = useState<string[]>([])
+  const [downloadMessage, setDownloadMessage] = useState('')
+  const [queueingDownload, setQueueingDownload] = useState(false)
   const [selectedPerson, setSelectedPerson] = useState<CastMember | null>(null)
   const [personBioExpanded, setPersonBioExpanded] = useState(false)
   const wantsRecommendations = Boolean(title?.tmdbId && (title.source === 'online' || preferences.metadataEnabled))
@@ -345,7 +383,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     Boolean(serverSession && title?.source === 'server' && !title.onlineSeasonsLoaded),
   )
   const [ambient, setAmbient] = useState<string | null>(null)
-  const isOnlineId = Boolean(parseOnlineId(route.params.id))
+  const onlineIdentity = parseOnlineId(route.params.id)
+  const isOnlineId = Boolean(onlineIdentity)
+  const onlineMetadataId = isOnlineId
+    ? route.params.id
+    : title?.kind === 'movie' && title.tmdbId && title.tmdbCollection === undefined && preferences.metadataEnabled
+      ? onlineId('movie', title.tmdbId)
+      : null
 
   useEffect(() => {
     const next = getTitle(route.params.id)
@@ -353,25 +397,31 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [localCatalogRevision, route.params.id])
 
   const titleDetailQuery = useQuery({
-    queryKey: queryKeys.onlineTitle(route.params.id, language, region),
-    queryFn: () => loadOnlineTitle(route.params.id),
-    enabled: isOnlineId && online,
+    queryKey: queryKeys.onlineTitle(onlineMetadataId ?? route.params.id, language, region),
+    queryFn: () => loadOnlineTitle(onlineMetadataId!),
+    enabled: Boolean(onlineMetadataId && online),
+    retry: 0,
     staleTime: 10 * 60_000,
   })
 
   useEffect(() => {
     const next = titleDetailQuery.data
     if (!next) return
-    setTitle((prev) => {
-      if (!prev) {
-        setTab(next.kind === 'series' ? 'episodes' : 'more')
-        setSeason((selected) => next.seasons?.some((s) => s.number === selected) ? selected : next.seasons?.[0]?.number ?? selected)
-      }
-      return { ...next }
-    })
-  }, [titleDetailQuery.data])
+    if (isOnlineId) {
+      const merged = getTitle(next.id) ?? next
+      setTitle((prev) => {
+        if (!prev) {
+          setTab(merged.kind === 'series' ? 'episodes' : 'more')
+          setSeason((selected) => merged.seasons?.some((s) => s.number === selected) ? selected : merged.seasons?.[0]?.number ?? selected)
+        }
+        return { ...merged }
+      })
+    } else if (next.tmdbCollection !== undefined) {
+      setTitle((prev) => (prev && prev.tmdbCollection === undefined ? { ...prev, tmdbCollection: next.tmdbCollection } : prev))
+    }
+  }, [isOnlineId, titleDetailQuery.data])
 
-  const titleLoading = !title && isOnlineId && titleDetailQuery.isPending
+  const titleLoading = !title && isOnlineId && online && titleDetailQuery.isPending
   const detailsPending = Boolean(title?.source === 'online' && !title.onlineDetailsLoaded && online && titleDetailQuery.isPending)
 
   useEffect(() => {
@@ -399,27 +449,44 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const seasonQuery = useQuery({
     queryKey: queryKeys.onlineSeason(title?.id ?? route.params.id, season, language),
     queryFn: async () => {
-      const episodes = await loadOnlineSeason(title!, season)
-      const next = getTitle(title!.id)
+      const targetId = title?.id ?? route.params.id
+      const episodes = await loadOnlineSeason(
+        title ?? { id: targetId },
+        season,
+      )
+      const next = getTitle(targetId)
       if (next) setTitle({ ...next })
       return episodes
     },
     enabled: Boolean(
-      title &&
-      title.source === 'online' &&
-      title.kind === 'series' &&
+      online &&
       tab === 'episodes' &&
-      !detailsPending &&
-      !title.onlineSeasonsLoaded?.includes(season) &&
-      online,
+      (title ? title.source === 'online' && title.kind === 'series' : onlineIdentity?.kind === 'tv') &&
+      !title?.onlineSeasonsLoaded?.includes(season),
     ),
+    retry: 0,
     staleTime: 10 * 60_000,
   })
 
   const relatedQuery = useQuery({
     queryKey: queryKeys.onlineRecommendations(title?.id ?? route.params.id, language),
     queryFn: () => fetchOnlineRecommendations(title!),
-    enabled: Boolean(title && wantsRecommendations && tab === 'more' && !detailsPending && online),
+    enabled: Boolean(
+      title &&
+      wantsRecommendations &&
+      online &&
+      (tab === 'more' || title.kind === 'movie'),
+    ),
+    retry: 0,
+    staleTime: 10 * 60_000,
+  })
+
+  const collectionId = title?.kind === 'movie' ? title.tmdbCollection?.id : undefined
+  const collectionQuery = useQuery({
+    queryKey: queryKeys.onlineCollection(collectionId ?? 0, language),
+    queryFn: () => fetchOnlineCollection(collectionId!),
+    enabled: Boolean(collectionId && online),
+    retry: 0,
     staleTime: 10 * 60_000,
   })
 
@@ -460,9 +527,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     setPersonBioExpanded(false)
   }, [selectedPerson?.id, selectedPerson?.name])
 
+  const hasCollectionTab = Boolean(title?.kind === 'movie' && title.tmdbCollection?.id)
   const detailTabs = useMemo<DetailTab[]>(
-    () => (title?.kind === 'series' ? ['episodes', 'more', 'details'] : ['more', 'details']),
-    [title?.kind],
+    () => (
+      title?.kind === 'series'
+        ? ['episodes', 'more', 'details']
+        : hasCollectionTab
+          ? ['more', 'details', 'collection']
+          : ['more', 'details']
+    ),
+    [title?.kind, hasCollectionTab],
   )
 
   const { gestures: tabSwipeGestures, suppressSwipe } = useTabSwipe({
@@ -490,7 +564,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     tab === 'more' &&
     online &&
     wantsRecommendations &&
-    (detailsPending || relatedQuery.isPending),
+    relatedQuery.isPending,
+  )
+  const recommendationsError = Boolean(
+    tab === 'more' &&
+    online &&
+    wantsRecommendations &&
+    !relatedQuery.isPending &&
+    relatedQuery.isError,
   )
   const onlineRelated = relatedQuery.data
   const related = useMemo(() => {
@@ -503,6 +584,34 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       ...relatedTitles(title, available),
     ]).slice(0, 12)
   }, [title, tab, recommendationsLoading, onlineRelated, libraryTitles, isHidden, isFamilyAllowed])
+
+  const collectionLoading = Boolean(
+    tab === 'collection' &&
+    online &&
+    collectionId &&
+    collectionQuery.isPending,
+  )
+  const collectionError = Boolean(
+    tab === 'collection' &&
+    online &&
+    collectionId &&
+    !collectionQuery.isPending &&
+    collectionQuery.isError,
+  )
+  const collectionParts = useMemo(() => {
+    if (!title || tab !== 'collection' || !collectionId) return []
+    const visible = (item: Title) => !isHidden(item.id) && isFamilyAllowed(item)
+    const available = libraryTitles.filter(visible)
+    const byKey = new Map(available.map((item) => [mediaKey(item), item]))
+    const remoteParts = (collectionQuery.data?.parts ?? [])
+      .map((item) => byKey.get(mediaKey(item)) ?? item)
+      .filter(visible)
+    if (remoteParts.length) return remoteParts
+    if (collectionLoading) return []
+    return available
+      .filter((item) => item.tmdbCollection?.id === collectionId)
+      .sort((a, b) => (a.year || 9999) - (b.year || 9999))
+  }, [title, tab, collectionId, collectionQuery.data, collectionLoading, libraryTitles, isHidden, isFamilyAllowed])
 
   const isEpisodeWatched = (episodeId: string, seasonNumber: number, episodeNumber: number) => {
     const current = entry?.season === seasonNumber && entry?.episode === episodeNumber
@@ -562,6 +671,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     openEpisodeContext: (_ep: EpisodeSummary) => {},
     toggleSelected: (_id: string) => {},
     retrySeason: () => {},
+    retryRelated: () => {},
+    retryCollection: () => {},
     pushTitle: (_id: string) => {},
     openMoreContext: (_item: Title) => {},
   })
@@ -578,6 +689,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     title.certification,
     title.runtime,
     title.genres.join(','),
+    title.tmdbCollection?.id ?? '',
+    title.tmdbCollection?.name ?? '',
     detailsPending ? '1' : '0',
     pageTint,
     expanded ? '1' : '0',
@@ -593,9 +706,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     insets.top,
   ].join('|') : ''
 
+  const detailsError = Boolean(title?.source === 'online' && !title.onlineDetailsLoaded && online && !detailsPending && titleDetailQuery.isError)
   const detailsVersion = title ? [
     title.id,
     detailsPending ? '1' : '0',
+    detailsError ? '1' : '0',
     title.tagline ?? '',
     title.director,
     title.releaseDate ?? '',
@@ -655,12 +770,46 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       }
       if (visibleEpisodes.length === 0) {
         const status = title.source === 'online' && !title.onlineSeasonsLoaded?.includes(season)
-          ? (seasonQuery.isError ? 'retry' : 'loading')
-          : title.source === 'server' && serverDetailsLoading ? 'loading' : 'empty'
+          ? (seasonQuery.isError ? 'retry' : online ? 'loading' : 'empty')
+          : title.source === 'server' && serverDetailsLoading && online ? 'loading' : 'empty'
         rows.push({
           key: `episodes-status-${season}`,
           type: 'episodesStatus',
           data: { status, season, onRetry: () => episodeActionsRef.current.retrySeason() },
+        })
+      }
+    } else if (tab === 'collection') {
+      if (collectionParts.length) {
+        rows.push({
+          key: `collection-header-${collectionId ?? 'none'}`,
+          type: 'collectionHeader',
+          data: {
+            name: collectionQuery.data?.name ?? title.tmdbCollection?.name ?? 'Collection',
+            count: collectionParts.length,
+          },
+        })
+        for (let index = 0; index < collectionParts.length; index += 3) {
+          const chunk = collectionParts.slice(index, index + 3)
+          rows.push({
+            key: `collection-${chunk[0]!.id}`,
+            type: 'moreRow',
+            data: {
+              items: chunk,
+              onPress: (item) => episodeActionsRef.current.pushTitle(item.id),
+              onLongPress: (item) => episodeActionsRef.current.openMoreContext(item),
+            },
+          })
+        }
+      } else {
+        rows.push({
+          key: `collection-status-${collectionId ?? 'none'}`,
+          type: 'moreStatus',
+          data: {
+            loading: collectionLoading,
+            error: collectionError,
+            emptyLabel: online ? 'Nothing in this collection yet' : 'Connect to the internet to load collection movies.',
+            onRetry: () => episodeActionsRef.current.retryCollection(),
+          },
         })
       }
     } else if (tab === 'more') {
@@ -681,7 +830,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         rows.push({
           key: 'more-status',
           type: 'moreStatus',
-          data: { loading: recommendationsLoading },
+          data: {
+            loading: recommendationsLoading,
+            error: recommendationsError,
+            emptyLabel: online ? 'Nothing similar yet' : 'Connect to the internet to load recommendations.',
+            onRetry: () => episodeActionsRef.current.retryRelated(),
+          },
         })
       }
     } else if (tab === 'details') {
@@ -703,10 +857,17 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     selecting,
     selectedEpisodes,
     season,
+    online,
     seasonQuery.isError,
     serverDetailsLoading,
     related,
     recommendationsLoading,
+    recommendationsError,
+    collectionId,
+    collectionParts,
+    collectionQuery.data?.name,
+    collectionLoading,
+    collectionError,
     allowStreaming,
     fileAllowed,
     localPlaybackTitle,
@@ -757,7 +918,15 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View layout={{ paddingTop: insets.top + 12, paddingHorizontal: 16 }}>
           <CircleButton icon={chevronLeft} onPress={() => navigation.goBack()} size={48} iconSize={22} />
         </View>
-        <EmptyState title="Title unavailable" />
+        <EmptyState
+          title={titleDetailQuery.isError ? 'Could not load title' : 'Title unavailable'}
+          message={titleDetailQuery.isError ? 'Check your connection and try again.' : undefined}
+        />
+        {isOnlineId && online ? (
+          <View layout={{ paddingHorizontal: 20, marginTop: 12 }}>
+            <PrimaryButton label="Retry" onPress={() => void titleDetailQuery.refetch()} />
+          </View>
+        ) : null}
       </View>
     )
   }
@@ -792,6 +961,27 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       })
     }
   }
+
+  const canDownload = Platform.OS === 'android' && !!serverSession && title.source === 'server' && !blockedMessage
+  const download = async (fileId: number, label: string) => {
+    if (!serverSession || queueingDownload) return
+    setQueueingDownload(true)
+    setDownloadMessage('')
+    try {
+      await queueServerDownload(serverSession, fileId, label, title.certification)
+      navigation.push('Downloads')
+    } catch (error) {
+      setDownloadMessage(error instanceof Error ? error.message : 'Could not queue the download.')
+    } finally {
+      setQueueingDownload(false)
+    }
+  }
+  const canDownloadOnline = Platform.OS === 'android' && allowStreaming && title.tmdbId > 0 && !blockedMessage
+  const onlineDownload = (season?: number, episode?: number) => navigation.push('OnlineDownload', {
+    title: title.name, mediaType: title.kind === 'series' ? 'tv' : 'movie',
+    tmdbId: title.tmdbId, year: title.year, season, episode, certification: title.certification,
+  })
+  const movieFileId = title.server?.fileId ?? title.server?.playFileId
 
   const playLabel = !canPlay
     ? (canPlayOnline(preferences) && Boolean(title.tmdbId) ? 'Play online' : 'Unavailable')
@@ -866,6 +1056,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     toggleSelected,
     retrySeason: () => {
       void seasonQuery.refetch()
+    },
+    retryRelated: () => {
+      void relatedQuery.refetch()
+    },
+    retryCollection: () => {
+      void collectionQuery.refetch()
     },
     pushTitle: (id: string) => {
       const target = getTitle(id)
@@ -952,6 +1148,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           </View>
         </View>
 
+        {canDownload && title.kind === 'movie' && movieFileId ? <SecondaryButton
+          label={queueingDownload ? 'Queueing…' : 'Download'} disabled={queueingDownload}
+          onPress={() => void download(movieFileId, title.name)}
+        /> : null}
+        {canDownloadOnline && title.kind === 'movie' && !(canDownload && movieFileId) ? <SecondaryButton
+          label="Download" onPress={() => onlineDownload()}
+        /> : null}
+        {downloadMessage ? <Text color={colors.muted}>{downloadMessage}</Text> : null}
         <OverviewBlock
           overview={title.overview}
           expanded={expanded}
@@ -966,6 +1170,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           ) : null}
           <TabButton label="More Like This" active={tab === 'more'} onPress={() => setTab('more')} />
           <TabButton label="Details" active={tab === 'details'} onPress={() => setTab('details')} />
+          {hasCollectionTab ? (
+            <TabButton label="Collection" active={tab === 'collection'} onPress={() => setTab('collection')} />
+          ) : null}
         </View>
 
         {tab === 'episodes' && title.kind === 'series' ? (
@@ -1063,8 +1270,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               {[0, 1, 2, 3, 4].map((index) => (
                 <View
                   key={index}
-                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}
-                  style={{ background: glass.surface, cornerRadius: 6 }}
+                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 0.5 }}
+                  style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 6 }}
                 >
                   <SkeletonBlock width={72} height={13} radius={4} />
                   <SkeletonBlock width="58%" height={15} radius={4} />
@@ -1084,6 +1291,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               ))}
             </View>
           </View>
+        </View>
+      )
+    }
+    if (detailsError) {
+      return (
+        <View layout={{ paddingHorizontal: 20, gap: 10 }}>
+          <PrimaryButton label="Retry loading details" onPress={() => void titleDetailQuery.refetch()} />
         </View>
       )
     }
@@ -1112,8 +1326,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                     gap: 12,
                     paddingHorizontal: 16,
                     paddingVertical: 14,
+                    borderWidth: 0.5,
                   }}
-                  style={{ background: glass.surface, cornerRadius: 6 }}
+                  style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 6 }}
                 >
                   <Text weight="medium" fontSize={13} color={colors.muted} layout={{ width: 86, paddingTop: 2 }}>
                     {row.label}
@@ -1145,7 +1360,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               haptic="light"
               pressScale={0.98}
               layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 0.75 }}
-              style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}
+              style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 18 }}
             >
               <View
                 layout={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
@@ -1259,7 +1474,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View layout={fill}>
           <Pressable onPress={() => setMenuOpen(false)} layout={fill} pressScale={1} pressOpacity={1} />
           <View
-            layout={{ position: 'absolute', top: insets.top + 56, right: 16, width: 228, paddingVertical: 6, borderWidth: 0.75 }}
+            layout={{ position: 'absolute', top: insets.top + 68, right: 16, width: 228, paddingVertical: 6, borderWidth: 0.75 }}
             style={{ background: glass.menu, borderColor: glass.border, cornerRadius: 18, boxShadow: glass.menuShadow }}
           >
             <MenuRow
@@ -1442,26 +1657,38 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         />
       </View>
       )}
-      <BottomSheet
+      <CenterMenuModal
         open={Boolean(episodeContext)}
-        title={episodeContext ? `S${episodeContext.season} E${episodeContext.episode} · ${episodeContext.name}` : ''}
+        title={episodeContext ? `S${episodeContext.season} E${episodeContext.episode} · ${episodeContext.name}` : undefined}
         onClose={() => setEpisodeContext(null)}
       >
         {episodeContext ? (() => {
           const epWatched = isEpisodeWatched(episodeContext.id, episodeContext.season, episodeContext.episode)
+          const fileId = episodesFor(title, episodeContext.season).find((entry) => entry.episode === episodeContext.episode)?.fileId
           return (
-            <View layout={{ paddingHorizontal: 4, gap: 4 }}>
+            <View layout={{ gap: 2 }}>
+              {canDownload && fileId ? <SecondaryButton label="Download episode" disabled={queueingDownload}
+                onPress={() => {
+                  const name = `${title.name} · S${episodeContext.season} E${episodeContext.episode} · ${episodeContext.name}`
+                  setEpisodeContext(null)
+                  void download(fileId, name)
+                }} /> : null}
+              {canDownloadOnline && !(canDownload && fileId) ? <SecondaryButton label="Download episode"
+                onPress={() => {
+                  onlineDownload(episodeContext.season, episodeContext.episode)
+                  setEpisodeContext(null)
+                }} /> : null}
               <Pressable
                 onPress={() => {
                   markEpisode(episodeContext)
                   setEpisodeContext(null)
                 }}
                 haptic="light"
-                layout={{ minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
+                layout={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
                 style={{ cornerRadius: 12 }}
               >
-                <Icon source={epWatched ? eyeOffIcon : checkIcon} size={19} color={colors.ink} />
-                <Text weight="medium" fontSize={15} color={colors.ink}>
+                <Icon source={epWatched ? eyeOffIcon : checkIcon} size={18} color={colors.ink} />
+                <Text weight="medium" fontSize={14.5} color={colors.ink}>
                   {epWatched ? 'Mark as unseen' : 'Mark as seen'}
                 </Text>
               </Pressable>
@@ -1472,16 +1699,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   startSelection(id)
                 }}
                 haptic="selection"
-                layout={{ minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
+                layout={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
                 style={{ cornerRadius: 12 }}
               >
-                <Icon source={plusIcon} size={19} color={colors.ink} />
-                <Text weight="medium" fontSize={15} color={colors.ink}>Select</Text>
+                <Icon source={plusIcon} size={18} color={colors.ink} />
+                <Text weight="medium" fontSize={14.5} color={colors.ink}>Select</Text>
               </Pressable>
             </View>
           )
         })() : null}
-      </BottomSheet>
+      </CenterMenuModal>
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
       <BottomSheet
         open={Boolean(selectedPerson)}

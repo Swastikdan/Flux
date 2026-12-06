@@ -5,14 +5,14 @@ import { chooseMatch, entryYear, exactTitle, type ParsedMediaName } from '@flux/
  */
 import {
   getTitle,
+  isStoredTitle,
   registerOnlineTitle,
   type Episode,
   type SeasonInfo,
   type Title,
 } from '@/data/catalog'
-import { readJson, writeJson } from '@/storage'
+import { readJson, writeJson, writeText } from '@/storage'
 import { clearPersistedQueries, queryClient, queryKeys } from '@/query'
-import { backdropUrl, posterUrl, warmArtwork } from '@/remote-image'
 import { FluxLibrary } from 'app-fluxlibrary'
 
 const BASE = 'https://api.themoviedb.org/3'
@@ -36,13 +36,14 @@ const CACHE_MS = 10 * 60_000
 type CacheEntry = { at: number; value: unknown }
 const cache = new Map<string, CacheEntry>()
 const DETAIL_CACHE_KEY = 'flux.tmdb-details.v1'
+const DETAIL_CACHE_MAX_LENGTH = 2 * 1024 * 1024
 let savedMetadata: Record<string, CacheEntry> | undefined
 let cacheGeneration = 0
 let network: FluxLibrary | undefined
 let metadataWrite: ReturnType<typeof setTimeout> | undefined
 
 function metadataCache() {
-  return savedMetadata ??= readJson<Record<string, CacheEntry>>(DETAIL_CACHE_KEY, {})
+  return savedMetadata ??= readJson<Record<string, CacheEntry>>(DETAIL_CACHE_KEY, {}, DETAIL_CACHE_MAX_LENGTH)
 }
 
 function rememberMetadata(path: string, entry: CacheEntry) {
@@ -54,7 +55,18 @@ function rememberMetadata(path: string, entry: CacheEntry) {
   if (metadataWrite === undefined) {
     metadataWrite = setTimeout(() => {
       metadataWrite = undefined
-      writeJson(DETAIL_CACHE_KEY, latest)
+      const retained: string[] = []
+      let length = 2
+      for (const key of Object.keys(latest).reverse()) {
+        const property = `${JSON.stringify(key)}:${JSON.stringify(latest[key])}`
+        if (length + property.length + 1 > DETAIL_CACHE_MAX_LENGTH) {
+          delete latest[key]
+          continue
+        }
+        retained.push(property)
+        length += property.length + 1
+      }
+      writeText(DETAIL_CACHE_KEY, `{${retained.reverse().join(',')}}`)
     }, 350)
   }
 }
@@ -70,7 +82,7 @@ export function clearOnlineCache() {
   savedMetadata = {}
   writeJson(DETAIL_CACHE_KEY, savedMetadata)
   inFlight.clear()
-  homeCache = undefined
+  legacyHome = null
   writeJson(HOME_CACHE_KEY, null)
   clearPersistedQueries(['online'])
   clearPersistedQueries(['person'])
@@ -81,7 +93,8 @@ export async function testTmdbConnection() {
   await get('/configuration')
 }
 
-function get<T>(path: string, persist = false): Promise<T> {
+function get<T>(path: string, persist = false, signal?: AbortSignal): Promise<T> {
+  if (signal) return requestTmdb<T>(path, persist, 1, signal)
   const pending = inFlight.get(path)
   if (pending) return pending as Promise<T>
   const request = requestTmdb<T>(path, persist).finally(() => {
@@ -91,7 +104,8 @@ function get<T>(path: string, persist = false): Promise<T> {
   return request
 }
 
-async function requestTmdb<T>(path: string, persist: boolean, attempts = 2): Promise<T> {
+async function requestTmdb<T>(path: string, persist: boolean, attempts = 1, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) throw new Error('Request cancelled.')
   const saved = persist ? metadataCache()[path] : undefined
   const cached = cache.get(path) ?? saved
   if (cached && Date.now() - cached.at < (saved ? 24 * 60 * 60_000 : CACHE_MS)) return cached.value as T
@@ -103,7 +117,10 @@ async function requestTmdb<T>(path: string, persist: boolean, attempts = 2): Pro
   let lastError: unknown = null
   for (let attempt = 0; attempt <= attempts; attempt += 1) {
     if (attempt) await new Promise<void>((resolve) => setTimeout(() => resolve(), 300 * 2 ** (attempt - 1)))
+    if (signal?.aborted) throw new Error('Request cancelled.')
     const controller = new AbortController()
+    const abort = () => controller.abort()
+    signal?.addEventListener('abort', abort, { once: true })
     const timer = setTimeout(() => controller.abort(), 5000)
     try {
       const response = await fetch(`${BASE}${path}`, {
@@ -130,8 +147,10 @@ async function requestTmdb<T>(path: string, persist: boolean, attempts = 2): Pro
       if (attempt >= attempts) break
     } finally {
       clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
     }
   }
+  if (signal?.aborted) throw new Error('Request cancelled.')
   if (saved) return saved.value as T
   throw lastError instanceof Error ? lastError : new Error('TMDB is unreachable.')
 }
@@ -275,126 +294,95 @@ export type OnlineHomeRow = { key: string; title: string; items: Title[] }
 
 export type OnlineHome = { rows: OnlineHomeRow[]; featured: Title[] }
 const HOME_CACHE_KEY = 'flux.online-home.v1'
-const HOME_ROW_ORDER = ['trending-day', 'popular', 'top-rated', 'airing-now'] as const
-let homeCache: OnlineHome | null | undefined
+const HOME_SHELVES = [
+  { key: 'trending-day', title: 'Trending today', lists: [['/trending/all/day', 'movie']] },
+  { key: 'popular', title: 'Popular', lists: [['/movie/popular', 'movie'], ['/tv/popular', 'tv']] },
+  { key: 'top-rated', title: 'Top rated', lists: [['/movie/top_rated', 'movie'], ['/tv/top_rated', 'tv']] },
+  { key: 'airing-now', title: 'Airing now', lists: [['/tv/on_the_air', 'tv']] },
+] as const
+let legacyHome: OnlineHome | null | undefined
 
-export function cachedOnlineHome(): OnlineHome | null {
-  if (homeCache === undefined) {
-    homeCache = readJson<OnlineHome | null>(HOME_CACHE_KEY, null)
-    for (const title of homeCache?.rows.flatMap((row) => row.items) ?? []) {
+export function cachedOnlineHome(language = metadataLanguage, region = metadataRegion): OnlineHome | null {
+  const current = queryClient.getQueryData<OnlineHome>(queryKeys.onlineHome(language, region))
+  if (current) return current
+  if (language !== 'en-US' || region !== 'US') return null
+  if (legacyHome === undefined) {
+    const saved = readJson<Partial<OnlineHome> | null>(HOME_CACHE_KEY, null, 512 * 1024)
+    // The old snapshot had no locale key, so its ratings cannot be reused.
+    const readTitles = (items: unknown) => Array.isArray(items)
+      ? items.filter(isStoredTitle).map((title) => ({ ...title, certification: '', onlineDetailsLoaded: false }))
+      : []
+    const rows = (Array.isArray(saved?.rows) ? saved.rows : [])
+      .filter((row) => row && typeof row.key === 'string' && typeof row.title === 'string')
+      .map((row) => ({ ...row, items: readTitles(row.items) }))
+      .filter((row) => row.items.length)
+    const featured = readTitles(saved?.featured)
+    legacyHome = rows.length || featured.length ? { rows, featured } : null
+    for (const title of [...featured, ...rows.flatMap((row) => row.items)]) {
       if (!getTitle(title.id)) registerOnlineTitle(title)
     }
-    for (const title of homeCache?.featured ?? []) {
-      if (!getTitle(title.id)) registerOnlineTitle(title)
-    }
   }
-  return homeCache
-}
-
-function mergeHomeRows(
-  updates: Partial<Record<(typeof HOME_ROW_ORDER)[number], Title[]>>,
-  saved: OnlineHome | null,
-): OnlineHome {
-  const rowTitles: Record<(typeof HOME_ROW_ORDER)[number], string> = {
-    'trending-day': 'Trending today',
-    popular: 'Popular',
-    'top-rated': 'Top rated',
-    'airing-now': 'Airing now',
-  }
-  const mergedRows = HOME_ROW_ORDER.map((key) => {
-    const fresh = updates[key]
-    if (fresh && fresh.length > 0) return { key, title: rowTitles[key], items: fresh }
-    return saved?.rows.find((row) => row.key === key)
-  }).filter((row): row is OnlineHomeRow => Boolean(row))
-  const trending = updates['trending-day']
-  return {
-    rows: mergedRows,
-    featured: trending && trending.length > 0 ? trending.slice(0, 5) : (saved?.featured ?? []),
-  }
-}
-
-function saveHomeCache(home: OnlineHome) {
-  homeCache = home
-  writeJson(HOME_CACHE_KEY, home)
+  return legacyHome
 }
 
 export async function fetchOnlineTrending(): Promise<Title[]> {
-  const body = await get<{ results?: TmdbMedia[] }>(`/trending/all/day?language=${metadataLanguage}`)
-  const trending = listTitles(body, 'movie')
-  if (trending.length > 0) {
-    saveHomeCache(mergeHomeRows({ 'trending-day': trending }, cachedOnlineHome()))
-  }
-  return trending
+  const { language } = getMetadataPreferences()
+  const body = await get<{ results?: TmdbMedia[] }>(`/trending/all/day?language=${language}`)
+  return listTitles(body, 'movie')
 }
 
-export async function fetchOnlineHome(_onProgress?: (home: OnlineHome) => void): Promise<OnlineHome> {
-  const updates: Partial<Record<(typeof HOME_ROW_ORDER)[number], Title[]>> = {}
-  let successes = 0
+export async function fetchOnlineHome(language: string, region: string, signal?: AbortSignal): Promise<OnlineHome> {
   const generation = cacheGeneration
+  const queryKey = queryKeys.onlineHome(language, region)
+  const saved = cachedOnlineHome(language, region)
+  const rows = new Map(saved?.rows.map((row) => [row.key, row]))
+  let featured = saved?.featured ?? []
+  let successes = 0
 
-  const trendingPromise = get<{ results?: TmdbMedia[] }>(`/trending/all/day?language=${metadataLanguage}`)
-    .then((body) => {
-      successes += 1
-      updates['trending-day'] = listTitles(body, 'movie')
-    }).catch(() => {})
-
-  const popularPromise = Promise.allSettled([
-    get<{ results?: TmdbMedia[] }>(`/movie/popular?language=${metadataLanguage}`),
-    get<{ results?: TmdbMedia[] }>(`/tv/popular?language=${metadataLanguage}`),
-  ]).then(([movies, shows]) => {
-    const movieList = movies.status === 'fulfilled' ? listTitles(movies.value, 'movie') : []
-    const showList = shows.status === 'fulfilled' ? listTitles(shows.value, 'tv') : []
-    if (movies.status === 'fulfilled' || shows.status === 'fulfilled') {
-      successes += 1
-      updates.popular = interleave([movieList, showList])
-    }
-  })
-
-  const topRatedPromise = Promise.allSettled([
-    get<{ results?: TmdbMedia[] }>(`/movie/top_rated?language=${metadataLanguage}`),
-    get<{ results?: TmdbMedia[] }>(`/tv/top_rated?language=${metadataLanguage}`),
-  ]).then(([movies, shows]) => {
-    const movieList = movies.status === 'fulfilled' ? listTitles(movies.value, 'movie') : []
-    const showList = shows.status === 'fulfilled' ? listTitles(shows.value, 'tv') : []
-    if (movies.status === 'fulfilled' || shows.status === 'fulfilled') {
-      successes += 1
-      updates['top-rated'] = interleave([movieList, showList])
-    }
-  })
-
-  const airingPromise = get<{ results?: TmdbMedia[] }>(`/tv/on_the_air?language=${metadataLanguage}`)
-    .then((body) => {
-      successes += 1
-      updates['airing-now'] = listTitles(body, 'tv')
-    }).catch(() => {})
-
-  await Promise.allSettled([trendingPromise, popularPromise, topRatedPromise, airingPromise])
-  if (successes === 0) throw new Error('TMDB is unreachable.')
-
-  const merged = mergeHomeRows(updates, cachedOnlineHome())
-  const enrichedFeatured = await Promise.all(
-    merged.featured.map(async (item, index) => {
-      const detailed = await loadOnlineTitle(item.id).catch(() => item)
-      const resolved = detailed ?? item
-      if (index === 0) {
-        const heroArt = resolved.posterPath ? posterUrl(resolved.posterPath) : resolved.backdropPath ? backdropUrl(resolved.backdropPath) : undefined
-        await Promise.allSettled([
-          heroArt ? warmArtwork(heroArt) : Promise.resolve(),
-          resolved.logoPath ? warmArtwork(posterUrl(resolved.logoPath, 'w500')) : Promise.resolve(),
-        ])
-      }
-      return resolved
+  const current = () => !signal?.aborted && generation === cacheGeneration &&
+    language === metadataLanguage && region === metadataRegion
+  const snapshot = (): OnlineHome => ({
+    rows: HOME_SHELVES.flatMap(({ key }) => {
+      const row = rows.get(key)
+      return row ? [row] : []
     }),
-  )
-  const home: OnlineHome = {
-    rows: merged.rows,
-    featured: enrichedFeatured,
-  }
-  if (generation === cacheGeneration) {
-    saveHomeCache(home)
-    queryClient.setQueryData(queryKeys.onlineHome(metadataLanguage, metadataRegion), home)
-  }
-  return home
+    featured,
+  })
+
+  // Only catalog rows belong to Home's loading path. HeroCarousel owns the
+  // active and upcoming slide's detail and artwork requests.
+  await Promise.allSettled(HOME_SHELVES.flatMap((shelf) => {
+    const results: (Title[] | undefined)[] = []
+    const previous = rows.get(shelf.key)?.items ?? []
+    return shelf.lists.map(async ([path, kind], index) => {
+      const body = await get<{ results?: TmdbMedia[] }>(`${path}?language=${encodeURIComponent(language)}`, false, signal)
+      if (!current()) return
+      results[index] = (Array.isArray(body.results) ? body.results : [])
+        .filter(isListable)
+        .flatMap((item) => {
+          const title = toTitle(item, kind)
+          if (!title) return []
+          const detail = queryClient.getQueryData<Title>(queryKeys.onlineTitle(title.id, language, region))
+          const scoped = detail ?? title
+          if (detail || !getTitle(scoped.id)) registerOnlineTitle(scoped)
+          return [scoped]
+        })
+      successes += 1
+      // Use the previous counterpart while one half of a mixed shelf is
+      // pending or unavailable, without retaining items from successful lists.
+      const items = interleave(shelf.lists.map(([, listKind], listIndex) =>
+        results[listIndex] ?? previous.filter((item) => item.kind === (listKind === 'tv' ? 'series' : 'movie')),
+      ))
+      if (!items.length) return
+      rows.set(shelf.key, { key: shelf.key, title: shelf.title, items })
+      if (shelf.key === 'trending-day') featured = items.slice(0, 5)
+      queryClient.setQueryData(queryKey, snapshot())
+    })
+  }))
+
+  if (!current()) throw new Error('Request cancelled.')
+  if (!successes) throw new Error('TMDB is unreachable.')
+  return snapshot()
 }
 
 export async function searchOnline(query: string, kind?: 'movie' | 'tv'): Promise<Title[]> {
@@ -436,8 +424,10 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
   const identity = parseOnlineId(id)
   const existing = getTitle(id)
   if (!identity || (existing && existing.source !== 'online')) return existing ?? null
+  const { language, region } = getMetadataPreferences()
+  const generation = cacheGeneration
   const detail = await get<TmdbMedia>(
-    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${metadataLanguage}&include_image_language=${metadataLanguage.split('-')[0]},null`,
+    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${language}&include_image_language=${language.split('-')[0]},null`,
     true,
   )
   const mapped = toTitle({ ...detail, media_type: identity.kind }, identity.kind)
@@ -458,19 +448,20 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
   const certifications = identity.kind === 'tv'
     ? detail.content_ratings?.results
     : detail.release_dates?.results
-  const regional = certifications?.find((entry) => entry.iso_3166_1 === metadataRegion) ??
+  const regional = certifications?.find((entry) => entry.iso_3166_1 === region) ??
     certifications?.find((entry) => entry.iso_3166_1 === 'US')
   const certification = identity.kind === 'tv'
     ? (regional as { rating?: string } | undefined)?.rating
     : (regional as { release_dates?: { certification: string }[] } | undefined)?.release_dates?.find((entry) => entry.certification)?.certification
+  const latest = getTitle(id)
   const updated: Title = {
-    ...getTitle(id),
+    ...latest,
     ...mapped,
     certification: certification ?? mapped.certification,
     runtime: detail.runtime ?? detail.episode_run_time?.[0] ?? mapped.runtime,
     tmdbCollection: detail.belongs_to_collection ?? null,
     genres: detail.genres?.map((genre) => genre.name) ?? mapped.genres,
-    tagline: detail.tagline?.trim() || existing?.tagline,
+    tagline: detail.tagline?.trim() || latest?.tagline || existing?.tagline,
     cast: detail.credits?.cast?.slice(0, 16).map((person) => person.name) ?? mapped.cast,
     castArtwork: detail.credits?.cast?.slice(0, 16).map((person) => ({ id: person.id, name: person.name, character: person.character ?? '', profile: person.profile_path ?? null })),
     nextEpisode: next?.air_date && next.season_number > 0 ? { season: next.season_number, episode: next.episode_number, name: next.name, date: next.air_date } : undefined,
@@ -478,15 +469,53 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
       ? (detail.credits?.crew?.find((person) => person.job === 'Director')?.name ?? mapped.director)
       : (detail.created_by?.map((person) => person.name).join(', ') || mapped.director),
     country: detail.origin_country?.[0] ?? mapped.country,
-    seasons: seasons.length ? seasons : existing?.seasons,
+    seasons: seasons.length ? seasons : latest?.seasons ?? existing?.seasons,
     logoPath: logo?.file_path,
     trailer: trailer?.key,
     backdropPath: detail.backdrop_path ?? mapped.backdropPath,
     onlineDetailsLoaded: true,
+    onlineEpisodes: latest?.onlineEpisodes,
+    onlineSeasonsLoaded: latest?.onlineSeasonsLoaded,
   }
-  const registered = registerOnlineTitle(updated)
-  queryClient.setQueryData(queryKeys.onlineTitle(id, metadataLanguage, metadataRegion), registered)
-  return registered
+  if (generation !== cacheGeneration) return updated
+  if (language === metadataLanguage && region === metadataRegion) registerOnlineTitle(updated)
+  queryClient.setQueryData(queryKeys.onlineTitle(id, language, region), updated)
+  return updated
+}
+
+export type OnlineCollection = {
+  id: number
+  name: string
+  overview: string
+  parts: Title[]
+}
+
+export async function fetchOnlineCollection(collectionId: number): Promise<OnlineCollection> {
+  const body = await get<{
+    id?: number
+    name?: string
+    overview?: string
+    parts?: TmdbMedia[]
+  }>(`/collection/${collectionId}?language=${metadataLanguage}`, true)
+  const seen = new Set<number>()
+  const parts: Title[] = []
+  for (const media of body.parts ?? []) {
+    if (!media.id || media.adult === true || seen.has(media.id)) continue
+    seen.add(media.id)
+    const mapped = mapMedia(media, 'movie')
+    if (mapped) parts.push(mapped)
+  }
+  parts.sort((a, b) => {
+    const aKey = a.releaseDate ?? (a.year ? `${a.year}-99-99` : '9999-99-99')
+    const bKey = b.releaseDate ?? (b.year ? `${b.year}-99-99` : '9999-99-99')
+    return aKey.localeCompare(bKey)
+  })
+  return {
+    id: body.id ?? collectionId,
+    name: body.name?.trim() || 'Collection',
+    overview: body.overview ?? '',
+    parts,
+  }
 }
 
 export async function fetchOnlineRecommendations(title: Title, limit = 12): Promise<Title[]> {
@@ -536,8 +565,11 @@ export async function fetchTmdbSeasonEpisodes(
   }))
 }
 
-export async function loadOnlineSeason(title: Title, seasonNumber: number): Promise<Episode[]> {
-  const identity = parseOnlineId(title.id)
+export async function loadOnlineSeason(
+  titleOrId: Pick<Title, 'id'> & Partial<Pick<Title, 'runtime' | 'posterPath'>>,
+  seasonNumber: number,
+): Promise<Episode[]> {
+  const identity = parseOnlineId(titleOrId.id)
   if (!identity || identity.kind !== 'tv') return []
   const body = await get<{
     episodes?: {
@@ -549,23 +581,26 @@ export async function loadOnlineSeason(title: Title, seasonNumber: number): Prom
       air_date?: string | null
     }[]
   }>(`/tv/${identity.tmdbId}/season/${seasonNumber}?language=${metadataLanguage}`, true)
+  const current = getTitle(titleOrId.id)
+  const fallbackRuntime = current?.runtime ?? titleOrId.runtime ?? 0
+  const fallbackPoster = current?.posterPath ?? titleOrId.posterPath ?? ''
   const episodes: Episode[] = (body.episodes ?? []).map((entry) => ({
-    id: `${title.id}-s${seasonNumber}e${entry.episode_number}`,
-    titleId: title.id,
+    id: `${titleOrId.id}-s${seasonNumber}e${entry.episode_number}`,
+    titleId: titleOrId.id,
     season: seasonNumber,
     episode: entry.episode_number,
     name: entry.name || `Episode ${entry.episode_number}`,
     overview: entry.overview ?? '',
-    runtime: entry.runtime ?? title.runtime,
-    stillPath: entry.still_path ?? title.posterPath,
+    runtime: entry.runtime ?? fallbackRuntime,
+    stillPath: entry.still_path ?? fallbackPoster,
     airDate: entry.air_date ?? undefined,
   }))
-  const current = getTitle(title.id)
-  if (current) {
+  const latest = getTitle(titleOrId.id)
+  if (latest) {
     registerOnlineTitle({
-      ...current,
-      onlineEpisodes: { ...current.onlineEpisodes, [seasonNumber]: episodes },
-      onlineSeasonsLoaded: [...(current.onlineSeasonsLoaded ?? []), seasonNumber],
+      ...latest,
+      onlineEpisodes: { ...latest.onlineEpisodes, [seasonNumber]: episodes },
+      onlineSeasonsLoaded: [...new Set([...(latest.onlineSeasonsLoaded ?? []), seasonNumber])],
     })
   }
   return episodes

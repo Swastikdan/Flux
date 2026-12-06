@@ -278,7 +278,7 @@ export function WatchlistScreen() {
         ) : gridItems.length ? (
           <PosterGridList
             items={gridItems}
-            pageSize={20}
+            pageSize={21}
             resetKey={`${filter}:${moodFilter}:${typeFilter}:${query.trim()}`}
             onVisibleItemsChange={handleVisibleItems}
             topPadding={4}

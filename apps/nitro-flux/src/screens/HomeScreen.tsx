@@ -6,6 +6,7 @@ import {
   episodeName,
   getTitle,
   nextLibraryEpisode,
+  registerOnlineTitle,
   mediaKey,
   titleHasFile,
   type Title,
@@ -41,21 +42,24 @@ export function HomeScreen() {
     return () => { focus(); blur() }
   }, [navigation])
   const active = activeTab === 'home' && focused
-  const { preferences, online, progress, progressFor, isHidden, isFamilyAllowed, watchlist, localTitles, serverHome, serverStatus, libraryTitles, onlineCatalogRevision } = useApp()
+  const { preferences, online, progress, progressFor, isHidden, isFamilyAllowed, watchlist, localTitles, localCatalogLoading, serverHome, serverStatus, serverError, refreshServer, libraryTitles, onlineCatalogRevision } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online' && preferences.source !== 'server'
-  const serverEnabled = preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source) && Boolean(serverHome)
+  const serverSelected = preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)
+  const serverEnabled = serverSelected && Boolean(serverHome)
   const { language, region } = getMetadataPreferences()
   const [heroTint, setHeroTint] = useState<string>()
-  const [familyFeatured, setFamilyFeatured] = useState<Title[]>([])
+  const [familyFeatured, setFamilyFeatured] = useState<{ key: string; titles: Title[] }>()
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
 
   const homeQuery = useQuery({
     queryKey: queryKeys.onlineHome(language, region),
-    queryFn: () => fetchOnlineHome(),
+    queryFn: ({ signal }) => fetchOnlineHome(language, region, signal),
     enabled: onlineEnabled && online,
-    initialData: () => (onlineEnabled ? cachedOnlineHome() ?? undefined : undefined),
+    initialData: () => (onlineEnabled ? cachedOnlineHome(language, region) ?? undefined : undefined),
+    initialDataUpdatedAt: 0,
+    retry: false,
     staleTime: 5 * 60_000,
   })
 
@@ -65,6 +69,7 @@ export function HomeScreen() {
   const onlineLoading = onlineEnabled && online && !homeQuery.data && homeQuery.isPending
 
   const open = (title: Title) => {
+    if (title.source === 'online' && !getTitle(title.id)) registerOnlineTitle(title)
     warmTitleArt(title)
     navigation.push('Title', { id: title.id })
   }
@@ -76,6 +81,7 @@ export function HomeScreen() {
       episode: episode ?? entry?.episode,
     }
     if (title.source === 'online' && online && canPlayOnline(preferences)) {
+      if (!getTitle(title.id)) registerOnlineTitle(title)
       navigation.navigate('RemotePlayer', params)
     } else if (title.source === 'local' ? titleHasFile(title) : title.source === 'server' && online && preferences.mode !== 'local') {
       navigation.navigate('Player', params)
@@ -86,6 +92,7 @@ export function HomeScreen() {
 
   // Family filters need the detailed certification before deciding which slides are visible.
   const featuredIds = onlineEnabled ? onlineFeatured.map((title) => title.id).join(',') : ''
+  const familyFeaturedKey = `${language}:${region}:${featuredIds}`
   useEffect(() => {
     if (!active || !online || !featuredIds || preferences.familyLevel === 'off') return
     let live = true
@@ -94,21 +101,24 @@ export function HomeScreen() {
       for (const id of featuredIds.split(',')) {
         if (!live) return
         const title = await loadOnlineTitle(id).catch(() => null)
-        if (title) titles.push(title)
+        if (title) {
+          titles.push(title)
+          if (live) setFamilyFeatured({ key: familyFeaturedKey, titles: [...titles] })
+        }
       }
-      if (live) setFamilyFeatured(titles)
     })()
     return () => { live = false }
-  }, [active, online, featuredIds, preferences.familyLevel, preferences.metadataLanguage, preferences.metadataRegion])
+  }, [active, online, featuredIds, preferences.familyLevel, familyFeaturedKey])
 
   const visibleTitle = useCallback((title: Title) => !isHidden(title.id) && isFamilyAllowed(title), [isHidden, isFamilyAllowed])
   const heroItems = useMemo(() => [
     ...(serverEnabled && serverHome?.featured ? [serverHome.featured] : []),
     ...(onlineEnabled ? onlineFeatured.map((title) =>
-      preferences.familyLevel !== 'off' ? familyFeatured.find((detail) => detail.id === title.id) ?? title : title
+      preferences.familyLevel !== 'off' && familyFeatured?.key === familyFeaturedKey
+        ? familyFeatured.titles.find((detail) => detail.id === title.id) ?? title : title
     ) : []),
     ...(localEnabled ? localTitles.filter((title) => title.backdropPath) : []),
-  ].filter(visibleTitle).slice(0, 5), [serverEnabled, serverHome, onlineEnabled, onlineFeatured, localEnabled, localTitles, visibleTitle, preferences.familyLevel, familyFeatured])
+  ].filter(visibleTitle).slice(0, 5), [serverEnabled, serverHome, onlineEnabled, onlineFeatured, localEnabled, localTitles, visibleTitle, preferences.familyLevel, familyFeatured, familyFeaturedKey])
 
   const continueItems = useMemo<RailItem[]>(() => {
     const ids = Object.keys(progress).reverse()
@@ -172,9 +182,19 @@ export function HomeScreen() {
     items: row.items.filter(visibleTitle).map((title) => ({ title })),
   })) : [], [onlineEnabled, onlineRows, visibleTitle])
 
-  const awaitingCatalog = (!heroItems.length && !onlineRows.length && !onlineError && onlineEnabled && onlineLoading) ||
-    (!heroItems.length && !libraryTitles.length && !onlineRows.length && !onlineError &&
-      serverStatus === 'loading' && !serverHome && preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source))
+  const hasContent = heroItems.length || continueItems.length || nextItems.length || watchlistItems.length ||
+    localShelf.length || serverShelves?.some((row) => row.items.length) || onlineShelves.some((row) => row.items.length)
+  const awaitingCatalog = !hasContent && (
+    (localEnabled && localCatalogLoading) || onlineLoading ||
+    (serverSelected && serverStatus === 'loading' && !serverHome)
+  )
+  const remoteFailure = serverSelected && !serverHome && serverStatus === 'error'
+    ? { message: serverError || 'Could not load the server library.', retry: () => void refreshServer() }
+    : onlineError
+      ? { message: onlineError, retry: () => void homeQuery.refetch() }
+      : onlineEnabled && !online && !hasContent
+        ? { message: 'Connect to the internet to load online titles.' }
+        : null
 
   const openContext = (item: RailItem, continueWatching = false) => {
     setContextTarget({
@@ -267,12 +287,12 @@ export function HomeScreen() {
             />
           )) : null}
 
-          {onlineEnabled && onlineError ? (
+          {remoteFailure && !awaitingCatalog ? (
             <View layout={{ padding: 24, gap: 12 }}>
-              <Text weight="medium" fontSize={16}>{onlineError}</Text>
-              <PrimaryButton label="Retry" onPress={() => void homeQuery.refetch()} />
+              <Text weight="medium" fontSize={16}>{remoteFailure.message}</Text>
+              {remoteFailure.retry ? <PrimaryButton label="Retry" onPress={remoteFailure.retry} /> : null}
             </View>
-          ) : !awaitingCatalog && !heroItems.length && !libraryTitles.length && !onlineRows.length && !watchlistItems.length ? (
+          ) : !awaitingCatalog && !hasContent ? (
             <View layout={{ minHeight: 320, justifyContent: 'center', gap: 18, paddingHorizontal: 28, paddingVertical: 48 }}>
               <Icon source={filmIcon} size={36} color={colors.muted} />
               <Text weight="bold" fontSize={30} lineHeight={36} color={colors.ink}>

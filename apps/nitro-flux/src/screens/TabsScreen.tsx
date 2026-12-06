@@ -10,6 +10,7 @@ import settingsFilledIcon from '@/assets/icons/settings-filled.svg'
 import settingsIcon from '@/assets/icons/settings.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
+import { ShimmerVisibility, useShimmerScreenFocus } from '@/components/Shimmer'
 import { triggerHaptic } from '@/haptics'
 import { SheetDockContext } from '@/sheet-dock'
 import { TabSwitcherContext, type AppTab } from '@/tab-context'
@@ -42,6 +43,7 @@ function screenFor(tab: Tab) {
 
 /** The four primary tabs with full-span touch targets and crisp active pill feedback. */
 export function TabsScreen() {
+  const focused = useShimmerScreenFocus()
   const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>(['home'])
   const [openSheets, setOpenSheets] = useState(0)
@@ -78,21 +80,22 @@ export function TabsScreen() {
   const sheetDock = useMemo(() => ({ registerSheet }), [registerSheet])
 
   // A sheet belongs to the screen, but the dock is drawn above every screen.
-  // Slide the dock out while sheets are open so their bottom actions stay clear.
+  // Fade the dock while staying inside window bounds so Android's VisibleImageView
+  // retains loaded tab icons instead of dropping and re-decoding them on close.
   useLayoutEffect(() => {
     const node = dock.current
     if (!node) return
     dockAnimator.current?.stopAnimation(true)
     const hidden = openSheets > 0
     node.isUserInteractionEnabled = !hidden
-    const animator = node.animate(hidden ? 0.18 : 0.24, AnimationCurve.EaseOut, () => {
-      node.setTranslation(0, hidden ? tabBarHeight + bottom + 20 : 0, 0)
+    const animator = node.animate(hidden ? 0.14 : 0.16, AnimationCurve.EaseOut, () => {
+      node.setTranslation(0, hidden ? 10 : 0, 0)
       node.opacity = hidden ? 0 : 1
     })
     dockAnimator.current = animator
     animator.startAnimation()
     return () => animator.stopAnimation(true)
-  }, [openSheets, bottom])
+  }, [openSheets])
 
   // Sibling tabs shift a little toward the tapped side while they fade in, cancelling any in-flight tab transition.
   useLayoutEffect(() => {
@@ -190,7 +193,9 @@ export function TabsScreen() {
             style={{ background: colors.canvas }}
             isUserInteractionEnabled={key === tab}
           >
-            {screenFor(key)}
+            <ShimmerVisibility.Provider value={focused && key === tab}>
+              {screenFor(key)}
+            </ShimmerVisibility.Provider>
           </View>
         ))}
       </View>

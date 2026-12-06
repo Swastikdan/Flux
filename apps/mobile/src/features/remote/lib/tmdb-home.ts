@@ -6,7 +6,7 @@
 
 import { familyCertificateList } from "@/core/content/audience";
 import { readRemoteCache, writeRemoteCache } from "@/features/remote/lib/remote-cache";
-import { get, isListable, listMediaType, toTitle, type TmdbMedia } from "@/features/remote/lib/tmdb-client";
+import { checkCancelled, get, isListable, listMediaType, toTitle, type TmdbMedia } from "@/features/remote/lib/tmdb-client";
 import {
   CatalogError,
   remoteCatalogOptions,
@@ -129,54 +129,85 @@ function listTitles(body: { results?: TmdbMedia[] }, path: string) {
 export async function fetchHome(
   signal?: AbortSignal,
   options: RemoteCatalogOptions = {},
+  publish?: (value: RemoteHome) => void,
 ): Promise<RemoteHome> {
+  checkCancelled(signal);
   const value = remoteCatalogOptions(options);
+  const key = remoteOptionsKey(value);
   const rowsDefinition =
     value.maxAge != null ? familyHomeRows(value) : HOME_ROWS;
+  const replies = new Map<string, { items: RemoteTitle[]; failed: boolean }>();
+  let fallback = peekHome(key);
+  let finished = false;
   let failures = 0;
+  let successes = 0;
   let lastError: unknown = null;
-  const replies = await Promise.all(
+
+  function snapshot(): RemoteHome {
+    const rows = rowsDefinition.flatMap(({ key: rowKey, title }) => {
+      const reply = replies.get(rowKey);
+      const saved = fallback?.rows.find((row) => row.key === rowKey);
+      const items = reply?.failed && saved ? saved.items : reply?.items ?? saved?.items ?? [];
+      return items.length ? [{ key: rowKey, title, items }] : [];
+    });
+    const featured = rows
+      .flatMap((row) => row.items)
+      .find((item) => item.backdrop) ?? null;
+    return { featured, rows };
+  }
+
+  function save(home: RemoteHome) {
+    homeCache = { key, value: home };
+    void writeRemoteCache("home", key, home);
+  }
+
+  if (!fallback) {
+    void loadCachedHome(value).then((cached) => {
+      if (!cached || signal?.aborted || (finished && !failures)) return;
+      fallback = cached;
+      if (!peekHome(key)) homeCache = { key, value: cached };
+      const home = snapshot();
+      if (home.rows.length) {
+        publish?.(home);
+        if (finished && successes) save(home);
+      }
+    });
+  }
+
+  await Promise.all(
     rowsDefinition.map(async (row) => {
+      let failed = false;
       const lists = await Promise.all(
         row.paths.map(async (path) => {
           try {
-            return listTitles(await get<{ results?: TmdbMedia[] }>(path, signal), path);
+            const items = listTitles(await get<{ results?: TmdbMedia[] }>(path, signal, 1), path);
+            successes += 1;
+            return items;
           } catch (error) {
+            if (signal?.aborted) throw error;
+            failed = true;
             failures += 1;
             lastError = error;
             return [] as RemoteTitle[];
           }
         }),
       );
-      return {
-        key: row.key,
-        title: row.title,
-        items: interleave(lists),
-      };
+      checkCancelled(signal);
+      replies.set(row.key, { items: interleave(lists), failed });
+      const home = snapshot();
+      if (home.rows.length) publish?.(home);
     }),
   );
-  const trending =
-    replies.find((row) => row.key === "trending-day")?.items ??
-    replies.find((row) => row.key === "popular")?.items ??
-    replies.find((row) => row.items.length > 0)?.items ??
-    [];
-  const rows = replies.filter((row) => row.items.length > 0);
-  // Every request failed (offline, expired token, TMDB outage). Surface the
-  // error so Home can render a real offline/error page instead of an empty
-  // "start here" shelf.
-  if (!rows.length && failures > 0) {
+  checkCancelled(signal);
+  finished = true;
+  const home = snapshot();
+  if (!home.rows.length && failures) {
     throw lastError instanceof Error
       ? lastError
       : new CatalogError("Could not load online titles.");
   }
-  const home: RemoteHome = {
-    featured: trending.find((item) => item.backdrop) ?? null,
-    rows,
-  };
-  const key = remoteOptionsKey(value);
-  homeCache = { key, value: home };
-  // A partial outage can leave empty shelves; keep the last complete snapshot.
-  if (rows.length > 0) void writeRemoteCache("home", key, home);
+  // When disk is still loading, a partial Home must not replace the saved rows.
+  if (!failures || (fallback && successes && home.rows.length)) save(home);
   return home;
 }
 
@@ -229,6 +260,5 @@ export async function loadCachedHome(
   if (homeCache?.key === key) return homeCache.value;
   const cached = await readRemoteCache<RemoteHome>("home", key);
   if (!cached) return null;
-  homeCache = { key, value: cached.value };
-  return cached.value;
+  return peekHome(key) ?? cached.value;
 }

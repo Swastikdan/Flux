@@ -3,7 +3,7 @@ import { AnimationCurve, Image, View, type Animator, type ViewRef } from 'nitro-
 import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { queryClient, queryKeys } from '@/query'
-import { imageLoader, isArtworkCached, posterUrl, warmArtwork } from '@/remote-image'
+import { fetchArtwork, imageLoader, isArtworkCached, posterUrl } from '@/remote-image'
 import { ShimmerBlock } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 
@@ -36,17 +36,18 @@ export function ArtworkImage({
     initialCachedRef.current = { url, cached: isArtworkCached(url) }
   }
 
+  const enabled = Boolean(url)
   const { status } = useQuery({
     queryKey: queryKeys.artwork(url),
-    queryFn: () => warmArtwork(url),
-    enabled: Boolean(url),
+    queryFn: () => fetchArtwork(url),
+    enabled,
     staleTime: Infinity,
     gcTime: 15 * 60_000,
     initialData: () => queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url)),
   })
 
-  const ready = status === 'success' || initialCachedRef.current.cached
-  const failed = status === 'error'
+  const ready = enabled && (status === 'success' || initialCachedRef.current.cached)
+  const failed = !enabled || status === 'error'
   const shouldAnimate = !initialCachedRef.current.cached
   const fade = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)
@@ -54,8 +55,13 @@ export function ArtworkImage({
 
   useLayoutEffect(() => {
     const node = fade.current
-    if (!node || !ready) return
+    if (!node) return
     animatorRef.current?.stopAnimation(true)
+    if (!ready) {
+      // Reset recycled cells so an outgoing poster never covers the incoming shimmer.
+      node.opacity = 0
+      return
+    }
     if (!shouldAnimate) {
       node.opacity = 1
       return

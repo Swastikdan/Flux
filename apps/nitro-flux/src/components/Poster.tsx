@@ -61,13 +61,13 @@ export function Poster({
           recyclingKey={recyclingKey ?? title.id}
           fallback={
             <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={40} color={colors.muted} />
+              <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={28} color={colors.muted} />
             </View>
           }
         />
       ) : (
         <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={40} color={colors.muted} />
+          <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={28} color={colors.muted} />
         </View>
       )}
       {overlay ? (
@@ -80,34 +80,34 @@ export function Poster({
         <View
           layout={{
             position: 'absolute',
-            top: 7,
-            left: 7,
-            width: 30,
-            height: 30,
+            top: 6,
+            left: 6,
+            width: 22,
+            height: 22,
             alignItems: 'center',
             justifyContent: 'center',
             borderWidth: 0.75,
           }}
           style={{ background: 'rgba(0,0,0,0.64)', borderColor: glass.border, cornerRadius: 999 }}
         >
-          <Icon source={globeIcon} size={17} color="#FFFFFF" />
+          <Icon source={globeIcon} size={12} color="#FFFFFF" />
         </View>
       ) : null}
       {status || watched ? (
         <View
           layout={{
             position: 'absolute',
-            top: 7,
-            right: 7,
-            width: 30,
-            height: 30,
+            top: 6,
+            right: 6,
+            width: 22,
+            height: 22,
             alignItems: 'center',
             justifyContent: 'center',
             borderWidth: 0.75,
           }}
           style={{ background: colors.brand, borderColor: glass.border, cornerRadius: 999 }}
         >
-          <Icon source={status?.icon ?? checkIcon} size={17} color={colors.onBrand} />
+          <Icon source={status?.icon ?? checkIcon} size={12} color={colors.onBrand} />
         </View>
       ) : null}
       {progress !== undefined && progress > 0 ? (

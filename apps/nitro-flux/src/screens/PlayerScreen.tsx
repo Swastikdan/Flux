@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import { validatedSkipMarkers, type SkipMarkerKind, type SkipMarkers } from '@flux/media-core'
 import { loadSkipMarkers } from '@/skip-markers'
 import { FluxVideo, FluxVideoHost } from 'app-fluxvideo'
@@ -35,7 +36,7 @@ import slidersIcon from '@/assets/icons/sliders.svg'
 import speedIcon from '@/assets/icons/speed.svg'
 import subtitlesIcon from '@/assets/icons/subtitles.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
-import { Chip, CircleButton } from '@/components/Buttons'
+import { Chip, CircleButton, PrimaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import {
   AudioPanel,
@@ -49,13 +50,16 @@ import {
   SeekSideOverlay,
   SpeedPanel,
   SPEED_RATES,
+  type ScrubPreviewHandle,
   type TrackOption,
 } from '@/components/PlayerOverlays'
-import { PlayerTimeline, type PlayerTimelineHandle, type ScrubState } from '@/components/PlayerTimeline'
+import { PlayerTimeline, type PlayerTimelineHandle } from '@/components/PlayerTimeline'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
-import { episodeName, episodesFor, getTitle, nextLibraryEpisode } from '@/data/catalog'
+import { episodeName, episodesFor, getTitle, nextLibraryEpisode, type Title } from '@/data/catalog'
+import type { RootStackParamList } from '@/navigation'
+import { CastControls } from '@/screens/RemoteScreen'
 import { playbackSource } from '@/media-source'
 import { triggerHaptic } from '@/haptics'
 import { usePlayerLayout } from '@/player-layout'
@@ -223,8 +227,16 @@ function createDrawerSource() {
   })
 }
 
-export function PlayerScreen({ route }: { route: { params: { id: string; season?: number; episode?: number } } }) {
-  const [title, setTitle] = useState(() => getTitle(route.params.id))
+export function PlayerScreen({ route }: { route: { params: RootStackParamList['Player'] } }) {
+  const [title, setTitle] = useState<Title | undefined>(() => {
+    const { id, offline } = route.params
+    if (!offline) return getTitle(id)
+    return {
+      id, name: offline.name, filePath: offline.uri, source: 'local', kind: 'movie',
+      tmdbId: 0, year: 0, rating: 0, certification: '', runtime: 0, genres: [],
+      overview: '', posterPath: '', director: '', cast: [], country: '', addedAt: 0, collectionIds: [],
+    }
+  })
   const controller = useContext(ViewControllerContext)
   const insets = useSafeAreaInsets()
   const { preferences, setPreference, progressFor, setProgress, serverSession } = useApp()
@@ -281,7 +293,9 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   const startBrightnessRef = useRef(1)
   const [adjustingBrightness, setAdjustingBrightness] = useState(false)
 
-  const [scrubState, setScrubState] = useState<ScrubState | null>(null)
+  const [scrubbing, setScrubbing] = useState(false)
+  const scrubPreviewRef = useRef<ScrubPreviewHandle>(null)
+  const scrubbingRef = useRef(false)
   const [ended, setEnded] = useState(false)
   const [countdown, setCountdown] = useState(10)
   const [autoNextCancelled, setAutoNextCancelled] = useState(false)
@@ -329,6 +343,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   const pendingTrackDefaults = useRef(false)
   const [stream, setStream] = useState<{ url: string; headers: Record<string, string>; startAt: number } | undefined>()
   const [sourceError, setSourceError] = useState('')
+  const [sourceAttempt, setSourceAttempt] = useState(0)
   const [serverItemId, setServerItemId] = useState<number | undefined>(title?.server?.itemId)
   const [serverFileId, setServerFileId] = useState<number | undefined>(title?.server?.fileId ?? title?.server?.playFileId ?? undefined)
   const [serverTranscoded, setServerTranscoded] = useState(false)
@@ -408,7 +423,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
         !drawer &&
         !speedPanel &&
         !audioPanel &&
-        !scrubState &&
+        !scrubbing &&
         !ended &&
         !sourceError &&
         Date.now() - lastInteractionRef.current > AUTO_HIDE_MS
@@ -417,12 +432,19 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
       }
     }, 500)
     return () => clearInterval(timer)
-  }, [playing, mediaReady, resumePrompt, drawer, speedPanel, audioPanel, scrubState, ended, sourceError])
+  }, [playing, mediaReady, resumePrompt, drawer, speedPanel, audioPanel, scrubbing, ended, sourceError])
 
   const inputTitle = useRef(title).current
   useEffect(() => {
-    const title = inputTitle
-    if (!title) return
+    const title = inputTitle ?? getTitle(route.params.id)
+    setMediaReady(false)
+    setStream(undefined)
+    setSourceError('')
+    if (!title) {
+      setSourceError('This title could not be opened.')
+      return
+    }
+    if (!inputTitle) setTitle(title)
     if (title.source !== 'server') {
       const url = playbackSource(title, season, episode)
       setStream(url ? { url, headers: {}, startAt: startAt.current } : undefined)
@@ -435,8 +457,10 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
       return
     }
     let live = true
-    setStream(undefined)
-    setSourceError('')
+    const timeout = setTimeout(() => {
+      live = false
+      setSourceError('The server took too long to open this video.')
+    }, 20_000)
     void (async () => {
       let current = loadedTitle.current ?? title
       const entry = current.kind === 'series'
@@ -472,32 +496,58 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
       if (playback.duration > 0) setDuration(playback.duration)
     })().catch((error) => {
       if (live) setSourceError(error instanceof Error ? error.message : 'This title could not be opened.')
-    })
-    return () => { live = false }
-  }, [inputTitle, season, episode, serverSession])
-
-  useEffect(() => {
-    if (!stream || title?.source !== 'server' || serverTranscoded || !serverSession || !serverFileId) return
-    const timer = setTimeout(() => {
-      if (positionRef.current > stream.startAt + 0.5) return
-      setServerTranscoded(true)
-      setStream({ url: serverTranscodeUrl(serverSession, serverFileId, 720), headers: stream.headers, startAt: Math.max(positionRef.current, stream.startAt) })
-    }, 8_000)
-    return () => clearTimeout(timer)
-  }, [stream, title, serverTranscoded, serverSession, serverFileId])
+    }).finally(() => clearTimeout(timeout))
+    return () => {
+      live = false
+      clearTimeout(timeout)
+    }
+  }, [inputTitle, route.params.id, route.params.season, route.params.episode, season, episode, serverSession, sourceAttempt])
 
   useEffect(() => {
     if (!stream) return
+    let live = true
     setMediaReady(false)
     setEnded(false)
     setAutoNextCancelled(false)
     setCountdown(10)
-    video.load(stream.url, JSON.stringify(stream.headers), stream.startAt, speedRef.current, false, !playingRef.current)
-    video.setResizeMode(fitMode)
     pendingTrackDefaults.current = true
-    // The source changes only when the selected stream changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [video, stream])
+    const fallback = isServerTitle && !serverTranscoded && serverSession && serverFileId
+      ? serverTranscodeUrl(serverSession, serverFileId, 720)
+      : null
+    const fail = (message: string) => {
+      if (!live) return
+      live = false
+      clearTimeout(timeout)
+      if (fallback) {
+        setServerTranscoded(true)
+        setStream({ url: fallback, headers: stream.headers, startAt: Math.max(positionRef.current, stream.startAt) })
+        return
+      }
+      video.pause()
+      setSourceError(message)
+    }
+    const timeout = setTimeout(
+      () => fail('This video took too long to open.'),
+      fallback ? 8_000 : 20_000,
+    )
+    try {
+      video.load(stream.url, JSON.stringify(stream.headers), stream.startAt, speedRef.current, false, !playingRef.current, (state) => {
+        if (!live) return
+        if (state === 'ready') {
+          clearTimeout(timeout)
+          setMediaReady(true)
+        } else if (state === 'error') {
+          fail('This video could not be played.')
+        }
+      })
+    } catch {
+      fail('This video could not be played.')
+    }
+    return () => {
+      live = false
+      clearTimeout(timeout)
+    }
+  }, [video, stream, isServerTitle, serverTranscoded, serverSession, serverFileId])
 
   const sleepChoiceRef = useRef(sleepChoice)
   sleepChoiceRef.current = sleepChoice
@@ -506,7 +556,6 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     const progressSub = video.addOnProgressListener((next, total) => {
       positionRef.current = next
       if (total > 0) {
-        setMediaReady(true)
         if (Math.abs(total - durationRef.current) > 0.5) {
           durationRef.current = total
           setDuration(total)
@@ -744,13 +793,13 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
   }, [video])
 
   useEffect(() => {
-    if (preferences.skipMarkers !== 'automatic' || !activeSkip || !playing || resumePrompt || scrubState || skippedRef.current.has(activeSkip)) return
+    if (preferences.skipMarkers !== 'automatic' || !activeSkip || !playing || resumePrompt || scrubbing || skippedRef.current.has(activeSkip)) return
     const marker = checkedMarkers[activeSkip]
     if (!marker || positionRef.current < marker.start || positionRef.current >= marker.end) return
     skippedRef.current.add(activeSkip)
     setActiveSkip(null)
     seek(marker.end)
-  }, [activeSkip, checkedMarkers, playing, preferences.skipMarkers, resumePrompt, scrubState, seek])
+  }, [activeSkip, checkedMarkers, playing, preferences.skipMarkers, resumePrompt, scrubbing, seek])
 
   const seekWithFeedback = useCallback((delta: number) => {
     touchControls()
@@ -870,7 +919,8 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
       if (state === GestureRecognizerState.Changed) {
         const { y } = recognizer.translation(view)
         const scale = Math.max(180, viewportHeight * 0.65)
-        const next = Math.max(0.2, Math.min(1, startBrightnessRef.current - (y / scale) * 0.8))
+        const next = Math.round(Math.max(0.2, Math.min(1, startBrightnessRef.current - (y / scale) * 0.8)) * 100) / 100
+        if (next === brightnessRef.current) return
         brightnessRef.current = next
         setBrightness(next)
         return
@@ -942,13 +992,19 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     drawerSource.replaceData(drawerItems)
   }, [drawerItems, drawerSource])
 
+  const retrySource = () => {
+    startAt.current = positionRef.current
+    setSourceAttempt((attempt) => attempt + 1)
+  }
+
   if (!title) {
     return (
-      <View ref={playerLayout.frame} layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} style={{ background: '#000000' }}>
+      <View ref={playerLayout.frame} layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 }} style={{ background: '#000000' }}>
         <Text weight="bold" fontSize={18} color="#FFFFFF">Playback unavailable</Text>
-        <Pressable onPress={playerLayout.close} layout={{ padding: 16 }}>
-          <Text weight="bold" fontSize={14} color="#FFFFFF">Close</Text>
-        </Pressable>
+        <View layout={{ flexDirection: 'row', gap: 12 }}>
+          <PrimaryButton label="Retry" full={false} onPress={retrySource} />
+          <PrimaryButton label="Back" full={false} onPress={close} />
+        </View>
       </View>
     )
   }
@@ -1028,8 +1084,8 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
     revealControls()
   }
 
-  const showChrome = !resumePrompt && !locked && (controlsVisible || Boolean(drawer) || speedPanel || audioPanel || ended || Boolean(sourceError))
-  const openingVideo = !mediaReady && !resumePrompt && !sourceError
+  const showChrome = !resumePrompt && !locked && (controlsVisible || Boolean(drawer) || speedPanel || audioPanel || ended)
+  const openingVideo = !mediaReady && !resumePrompt
   const bottomBase = Math.max(insets.bottom, 8)
   const topBase = Math.max(insets.top, 10)
 
@@ -1041,7 +1097,16 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
         style={{ background: '#000000', opacity: 0.9 * (1 - brightness) }}
       />
 
-      {!playerLayout.ready ? <View layout={fill} style={{ background: '#000000' }} /> : <>
+      {!playerLayout.ready ? <View layout={fill} style={{ background: '#000000' }} /> : sourceError ? (
+        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 }} style={{ background: '#000000' }}>
+          <Text weight="bold" fontSize={17} color="#FFFFFF" textAlign="center">Playback unavailable</Text>
+          <Text weight="regular" fontSize={13} color="rgba(255,255,255,0.7)" textAlign="center">{sourceError}</Text>
+          <View layout={{ flexDirection: 'row', gap: 12 }}>
+            <PrimaryButton label="Retry" full={false} onPress={retrySource} />
+            <PrimaryButton label="Back" full={false} onPress={close} />
+          </View>
+        </View>
+      ) : <>
         {!locked && !resumePrompt ? (
           <View layout={{ ...fill, flexDirection: 'row' }}>
             <View layout={{ flex: 1 }} gestureRecognizers={leftGestures} />
@@ -1054,13 +1119,6 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
             <View layout={{ paddingHorizontal: 14, paddingVertical: 8 }} style={{ background: 'rgba(0,0,0,0.65)', cornerRadius: 999 }}>
               <Text weight="medium" fontSize={13} color="rgba(255,255,255,0.85)">Loading playback…</Text>
             </View>
-          </View>
-        ) : null}
-
-        {sourceError ? (
-          <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 }}>
-            <Text weight="bold" fontSize={17} color="#FFFFFF" textAlign="center">Playback unavailable</Text>
-            <Text weight="regular" fontSize={13} color="rgba(255,255,255,0.7)" textAlign="center">{sourceError}</Text>
           </View>
         ) : null}
 
@@ -1196,19 +1254,20 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
                   seek(seconds)
                 }}
                 onScrubState={(nextScrub) => {
+                  scrubPreviewRef.current?.update(nextScrub)
+                  const active = nextScrub !== null
+                  if (scrubbingRef.current === active) return
+                  scrubbingRef.current = active
                   touchControls()
-                  setScrubState(nextScrub)
+                  setScrubbing(active)
                 }}
                 onTouch={touchControls}
               />
             ) : null}
 
-            {!openingVideo && scrubState && !ended ? (
+            {!openingVideo && !ended ? (
               <ScrubPreview
-                time={scrubState.time}
-                fraction={scrubState.fraction}
-                cancelling={scrubState.cancelling}
-                trackWidth={scrubState.trackWidth}
+                ref={scrubPreviewRef}
                 viewportWidth={viewportWidth}
                 bottom={bottomBase + 100}
               />
@@ -1433,6 +1492,12 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
                         </View>
                       </View>
 
+                      {Platform.OS === 'android' && drawer === 'settings' && mediaReady && stream &&
+                        /^(content|file):/.test(stream.url) ? (
+                          <CastControls key={stream.url} uri={stream.url} title={title.name}
+                            position={() => positionRef.current} onPlaying={() => setPlaying(false)} />
+                        ) : null}
+
                       {title.source === 'server' && serverSession && serverFileId ? (
                         <View layout={{ gap: 8 }}>
                           <Text weight="medium" fontSize={13} color="#9F9FA9">Quality</Text>
@@ -1497,7 +1562,7 @@ export function PlayerScreen({ route }: { route: { params: { id: string; season?
             </View>
           </View>
         ) : null}
-        {mediaReady && activeSkip && preferences.skipMarkers === 'button' && !locked && !resumePrompt && !drawer && !scrubState && !ended ? (
+        {mediaReady && activeSkip && preferences.skipMarkers === 'button' && !locked && !resumePrompt && !drawer && !scrubbing && !ended ? (
           <View layout={{ position: 'absolute', right: Math.max(insets.right, 16) + 12, bottom: bottomBase + 116 }}>
             <CircleSkipButton kind={activeSkip} onPress={() => {
               const marker = checkedMarkers[activeSkip]

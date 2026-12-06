@@ -4,16 +4,24 @@ plugins {
   id("com.margelo.nitroui")
 }
 
+val testSigning = System.getenv("FLUX_ANDROID_TEST_SIGNING") == "1"
+val releaseSigning = listOf(
+  "FLUX_ANDROID_KEYSTORE",
+  "FLUX_ANDROID_STORE_PASSWORD",
+  "FLUX_ANDROID_KEY_ALIAS",
+  "FLUX_ANDROID_KEY_PASSWORD",
+).associateWith { System.getenv(it)?.takeIf(String::isNotBlank) }
+
 android {
   namespace = "com.example.fluxnitro"
   compileSdk = 36
   ndkVersion = "29.0.14206865"
   defaultConfig {
-    applicationId = "com.example.fluxnitro"
+    applicationId = "app.flux.android"
     minSdk = 26
     targetSdk = 36
     versionCode = System.getenv("FLUX_NITRO_VERSION_CODE")?.toIntOrNull() ?: 1
-    versionName = System.getenv("FLUX_NITRO_VERSION") ?: "1.0-beta"
+    versionName = System.getenv("FLUX_NITRO_VERSION") ?: "1.0"
   }
   signingConfigs {
     getByName("debug") {
@@ -22,18 +30,27 @@ android {
       keyAlias = "androiddebugkey"
       keyPassword = "android"
     }
+    if (releaseSigning.values.all { it != null }) {
+      create("production") {
+        storeFile = file(releaseSigning.getValue("FLUX_ANDROID_KEYSTORE")!!)
+        storePassword = releaseSigning.getValue("FLUX_ANDROID_STORE_PASSWORD")
+        keyAlias = releaseSigning.getValue("FLUX_ANDROID_KEY_ALIAS")
+        keyPassword = releaseSigning.getValue("FLUX_ANDROID_KEY_PASSWORD")
+      }
+    }
   }
   buildTypes {
     getByName("debug") {
+      applicationIdSuffix = ".dev"
       signingConfig = signingConfigs.getByName("debug")
     }
     getByName("release") {
       isMinifyEnabled = true
       isShrinkResources = true
-      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-      // Caution! In production, you need to generate your own keystore file.
-      // See https://developer.android.com/studio/publish/app-signing.
-      signingConfig = signingConfigs.getByName("debug")
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (testSigning) applicationIdSuffix = ".test"
+      signingConfig = if (testSigning) signingConfigs.getByName("debug")
+        else signingConfigs.findByName("production")
     }
   }
 }

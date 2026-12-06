@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import type { WatchStatus } from '@/watchlist'
 
 export const PEBBLY_URL = 'https://pebbly.swastik.workers.dev'
@@ -66,38 +67,61 @@ export function pebblyBaseUrl(value: string) {
   return (value.trim() || PEBBLY_URL).replace(/\/+$/, '')
 }
 
+export type PebblyLinkPayload =
+  | { url: string; token: string }
+  | { url: string; linked: true }
+
+export type PebblyLinkChallenge = {
+  url: string
+  deviceCode: string
+  userCode: string
+  verificationUrl: string
+  expiresAt: number
+  interval: number
+}
+
+export type PebblyDevicePollResult =
+  | { status: 'authorization_pending' }
+  | { status: 'approved'; token: string }
+  | { status: 'expired_token' | 'consumed' | 'invalid'; error?: string }
+
 /**
- * A Pebbly "Connect Flux" hand-off, e.g.
+ * A Pebbly `/connect-flux` hand-off, e.g.
+ * `flux://pebbly?linked=1&url=https%3A%2F%2Fpebbly.swastik.workers.dev` or
  * `flux://pebbly?token=flux_…&url=https%3A%2F%2Fpebbly.swastik.workers.dev`.
  */
-export function parsePebblyLink(raw: string): { url: string; token: string } | null {
+export function parsePebblyLink(raw: string): PebblyLinkPayload | null {
   const value = raw.trim()
   const prefix = 'flux://pebbly'
   if (!value.toLowerCase().startsWith(prefix)) return null
-  const suffix = value.slice(prefix.length)
-  if (suffix && !suffix.startsWith('?')) return null
-  const params = new URLSearchParams(suffix.replace(/^\?/, ''))
+  let suffix = value.slice(prefix.length)
+  if (suffix.startsWith('/')) suffix = suffix.slice(1)
+  if (suffix && !suffix.startsWith('?') && !suffix.startsWith('#')) return null
+  const query = suffix.replace(/^[?#]/, '').split('#')[0] ?? ''
+  const params = new URLSearchParams(query)
   const token = params.get('token')?.trim() ?? ''
+  const linked = params.get('linked') === '1'
   const url = params.get('url')?.trim() || PEBBLY_URL
-  if (!token.startsWith('flux_')) return null
   if (!/^https:\/\//i.test(url) || !isPebblyHost(url)) return null
-  return { url: pebblyBaseUrl(url), token }
+  if (token.startsWith('flux_')) return { url: pebblyBaseUrl(url), token }
+  if (linked) return { url: pebblyBaseUrl(url), linked: true }
+  return null
 }
 
 /** Where the native Android/iOS shells leave an incoming Pebbly hand-off. */
 export const PEBBLY_LINK_KEY = 'flux.pebbly.link.v1'
 
 const PEBBLY_HOSTS = new Set([
-  PEBBLY_URL,
+  PEBBLY_URL.toLowerCase(),
   'https://pebbly-preview.swastik.workers.dev',
 ])
 
 function isPebblyHost(value: string) {
-  return PEBBLY_HOSTS.has(value.replace(/\/+$/, ''))
+  return PEBBLY_HOSTS.has(value.trim().replace(/\/+$/, '').toLowerCase())
 }
 
 type HttpInit = {
-  method?: 'GET' | 'PATCH'
+  method?: 'GET' | 'PATCH' | 'POST'
   headers?: Record<string, string>
   body?: string
 }
@@ -106,6 +130,65 @@ type HttpResponse = {
   ok: boolean
   status: number
   json: () => Promise<unknown>
+}
+
+async function requestPublic(url: string, init: HttpInit) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 12000)
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...init.headers,
+      },
+    }) as HttpResponse
+  } catch {
+    throw new Error('Could not reach Pebbly. Check the server address and your connection.')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function startPebblyLink(baseUrl: string, deviceName?: string): Promise<PebblyLinkChallenge> {
+  const base = pebblyBaseUrl(baseUrl)
+  const label = deviceName ?? (Platform.OS === 'ios' ? 'Flux on iPhone' : 'Flux on Android')
+  const response = await requestPublic(`${base}/api/flux/device-code`, {
+    method: 'POST',
+    body: JSON.stringify({ deviceName: label }),
+  })
+  const body = await response.json().catch(() => null) as {
+    deviceCode?: string
+    userCode?: string
+    verificationUrl?: string
+    expiresIn?: number
+    interval?: number
+    error?: string
+  } | null
+  if (!response.ok || !body?.deviceCode || !body.userCode || !body.verificationUrl) {
+    throw new Error(body?.error || `Pebbly returned ${response.status}.`)
+  }
+  return {
+    url: base,
+    deviceCode: body.deviceCode,
+    userCode: body.userCode,
+    verificationUrl: body.verificationUrl,
+    expiresAt: Date.now() + (body.expiresIn ?? 600) * 1000,
+    interval: Math.max(2, body.interval ?? 2),
+  }
+}
+
+export async function pollPebblyLink(baseUrl: string, deviceCode: string): Promise<PebblyDevicePollResult> {
+  const response = await requestPublic(`${pebblyBaseUrl(baseUrl)}/api/flux/device-token`, {
+    method: 'POST',
+    body: JSON.stringify({ deviceCode }),
+  })
+  const body = await response.json().catch(() => null) as PebblyDevicePollResult | null
+  if (!body || !body.status) {
+    throw new Error(`Pebbly returned ${response.status}.`)
+  }
+  return body
 }
 
 async function request(url: string, token: string, init: HttpInit) {

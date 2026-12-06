@@ -1,0 +1,21 @@
+import { nativeLibrary } from '@/local-library'
+import { serverJson, serverMediaUrl, type ServerSession } from '@/server/transport'
+
+export type OfflineDownload = {
+  key: string
+  name: string
+  certification: string
+  status: 'queued' | 'downloading' | 'completed' | 'failed'
+  bytes?: number
+  total?: number
+  uri?: string
+  error?: string
+}
+
+export async function queueServerDownload(session: ServerSession, fileId: number, name: string, certification: string) {
+  if (!Number.isSafeInteger(fileId) || fileId < 1) throw new Error('This video is unavailable to download.')
+  const path = `/api/download/${fileId}`
+  const { filename } = await serverJson<{ filename: string }>(session, `${path}/info`)
+  const key = JSON.stringify([session.serverId, session.user.id, fileId])
+  await nativeLibrary().queueDownload(key, serverMediaUrl(session, path), session.token, name, filename, certification)
+}

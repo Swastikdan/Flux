@@ -135,26 +135,13 @@ export const localRuntime = {
     searchTitles(query, kind, localLibrary.metadataSettings),
   needsSetup: () => localLibrary.state.roots.length === 0,
   restore() {
-    return restoration ??= (async () => {
-      await localLibrary.restore();
-      await connectivity.start();
-      let previous = connectivity.getSnapshot();
-      connectivity.subscribe(() => {
-        const current = connectivity.getSnapshot();
-        const reconnect = previous !== true && current === true;
-        previous = current;
-        if (reconnect) {
-          clearTmdbRequests();
-          void localLibrary.scan().catch(() => {});
-        }
-      });
-    })().catch((error) => {
+    return restoration ??= localLibrary.restore().catch((error) => {
       restoration = undefined;
       throw error;
     });
   },
   async refresh() {
-    await connectivity.refresh();
+    void connectivity.refresh();
     clearTmdbRequests();
     await localLibrary.scan();
   },
