@@ -12,8 +12,8 @@ import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 import { useColors } from "@/shared/theme";
 import { SettingsRow } from "@/features/settings/components/settings-row";
 import { Check, Trash2 } from "@/shared/ui/icons";
-import { AccountSheet } from "./components/account-sheet";
-import { useMovy } from "./movy-provider";
+import { AccountSheet } from "@/features/movy/components/account-sheet";
+import { useMovy } from "@/features/movy/movy-provider";
 import {
   accountCreationBackoff,
   quotaLabel,
@@ -21,7 +21,7 @@ import {
   resetAccountCreationBackoff,
   resetLabel,
   type AccountBackoff,
-} from "./lib/account";
+} from "@/features/movy/lib/account";
 
 function minutesUntil(time: number, now: number) {
   const minutes = Math.max(1, Math.ceil((time - now) / 60_000));

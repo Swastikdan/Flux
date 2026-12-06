@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "bun:test";
-import worker from "../src/index";
-import { base64url, primeJwks } from "../src/auth";
-import type { Env } from "../src/env";
+import worker from "@/index";
+import { base64url, primeJwks } from "@/auth";
+import type { Env } from "@/env";
 import { memoryD1 } from "./d1-shim";
 import { SyncClient, type FetchLike } from "../../../packages/sync-client/src/client";
 import { SyncEngine, type SyncEngineState } from "../../../packages/sync-client/src/engine";

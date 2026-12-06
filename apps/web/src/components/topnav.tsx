@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Home, Library, Search, FolderHeart, Clock3, Settings, type LucideIcon } from "lucide-react";
 import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
-import { BackButton } from "./back-button";
+import { BackButton } from "@/components/back-button";
 
 function resolvePageTitle(
   pathname: string,

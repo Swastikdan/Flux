@@ -1,3 +1,4 @@
+import { chooseMatch, entryYear, exactTitle, type ParsedMediaName } from '@flux/media-core'
 /**
  * Live TMDB catalog for online mode. The mobile app bundles the same public
  * read token; no Flux server is involved.
@@ -8,25 +9,90 @@ import {
   type Episode,
   type SeasonInfo,
   type Title,
-} from './data/catalog'
+} from '@/data/catalog'
+import { readJson, writeJson } from '@/storage'
+import { FluxLibrary } from 'app-fluxlibrary'
 
 const BASE = 'https://api.themoviedb.org/3'
+let metadataLanguage = 'en-US'
+let metadataRegion = 'US'
+
+/** Applies the Settings → Metadata choices to TMDB requests. */
+export function setMetadataPreferences(language: string, region: string) {
+  metadataLanguage = language || 'en-US'
+  metadataRegion = region || 'US'
+}
+
 const TOKEN =
   'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJmNmY4NDVmNGMwNTEyODliODA2Y2U1ZmQ1NDM0YWFjMSIsIm5iZiI6MTY4MDcxMTAwNS43NDIsInN1YiI6IjY0MmQ5ZDVkNTgzNjFiMDBiNGMwMGE0NyIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ._OusvvlgAPpHSAbL0UUk-cub5ZIEkRl0lETaseNawaY'
 const CACHE_MS = 10 * 60_000
 
 type CacheEntry = { at: number; value: unknown }
 const cache = new Map<string, CacheEntry>()
+const DETAIL_CACHE_KEY = 'flux.tmdb-details.v1'
+let savedMetadata: Record<string, CacheEntry> | undefined
+let cacheGeneration = 0
+let network: FluxLibrary | undefined
 
-async function get<T>(path: string, attempts = 2): Promise<T> {
-  const cached = cache.get(path)
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value as T
+function metadataCache() {
+  return savedMetadata ??= readJson<Record<string, CacheEntry>>(DETAIL_CACHE_KEY, {})
+}
+
+function rememberMetadata(path: string, entry: CacheEntry) {
+  const latest = metadataCache()
+  delete latest[path]
+  latest[path] = entry
+  const keys = Object.keys(latest)
+  for (const key of keys.slice(0, Math.max(0, keys.length - 96))) delete latest[key]
+  writeJson(DETAIL_CACHE_KEY, latest)
+}
+
+const inFlight = new Map<string, Promise<unknown>>()
+
+/** Clears TMDB responses cached in memory; saved library records stay put. */
+export function clearOnlineCache() {
+  cache.clear()
+  cacheGeneration += 1
+  savedMetadata = {}
+  writeJson(DETAIL_CACHE_KEY, savedMetadata)
+  inFlight.clear()
+  homeCache = undefined
+  writeJson(HOME_CACHE_KEY, null)
+}
+
+/** Round-trips a small TMDB request so Settings can verify connectivity. */
+export async function testTmdbConnection() {
+  await get('/configuration')
+}
+
+function get<T>(path: string, persist = false): Promise<T> {
+  const pending = inFlight.get(path)
+  if (pending) return pending as Promise<T>
+  const request = requestTmdb<T>(path, persist).finally(() => {
+    if (inFlight.get(path) === request) inFlight.delete(path)
+  })
+  inFlight.set(path, request)
+  return request
+}
+
+async function requestTmdb<T>(path: string, persist: boolean, attempts = 2): Promise<T> {
+  const saved = persist ? metadataCache()[path] : undefined
+  const cached = cache.get(path) ?? saved
+  if (cached && Date.now() - cached.at < (saved ? 24 * 60 * 60_000 : CACHE_MS)) return cached.value as T
+  if (persist && !(network ??= new FluxLibrary()).isOnline()) {
+    if (cached) return cached.value as T
+    throw new Error('TMDB is unavailable offline.')
+  }
+  const generation = cacheGeneration
   let lastError: unknown = null
   for (let attempt = 0; attempt <= attempts; attempt += 1) {
     if (attempt) await new Promise<void>((resolve) => setTimeout(() => resolve(), 300 * 2 ** (attempt - 1)))
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 5000)
     try {
       const response = await fetch(`${BASE}${path}`, {
         headers: { accept: 'application/json', authorization: `Bearer ${TOKEN}` },
+        signal: controller.signal,
       })
       if (!response.ok) {
         lastError = new Error(`TMDB returned ${response.status}.`)
@@ -34,7 +100,10 @@ async function get<T>(path: string, attempts = 2): Promise<T> {
         throw lastError
       }
       const value = (await response.json()) as T
-      cache.set(path, { at: Date.now(), value })
+      if (generation !== cacheGeneration) return value
+      const entry = { at: Date.now(), value }
+      if (persist) rememberMetadata(path, entry)
+      cache.set(path, entry)
       if (cache.size > 64) {
         const oldest = cache.keys().next().value
         if (oldest) cache.delete(oldest)
@@ -43,12 +112,16 @@ async function get<T>(path: string, attempts = 2): Promise<T> {
     } catch (error) {
       lastError = error
       if (attempt >= attempts) break
+    } finally {
+      clearTimeout(timer)
     }
   }
+  if (saved) return saved.value as T
   throw lastError instanceof Error ? lastError : new Error('TMDB is unreachable.')
 }
 
 type TmdbMedia = {
+  belongs_to_collection?: { id: number; name: string } | null
   id: number
   media_type?: string
   title?: string
@@ -61,6 +134,7 @@ type TmdbMedia = {
   poster_path?: string | null
   backdrop_path?: string | null
   overview?: string
+  tagline?: string | null
   vote_average?: number
   genre_ids?: number[]
   genres?: { id: number; name: string }[]
@@ -99,6 +173,21 @@ export function parseOnlineId(id: string): { kind: 'movie' | 'tv'; tmdbId: numbe
 }
 
 function mapMedia(media: TmdbMedia, fallback: 'movie' | 'tv'): Title | null {
+  const title = toTitle(media, fallback)
+  if (!title) return null
+  const existing = getTitle(title.id)
+  return registerOnlineTitle({ ...existing, ...title,
+    tmdbCollection: existing?.tmdbCollection,
+    certification: existing?.certification ?? title.certification,
+    runtime: existing?.runtime ?? title.runtime,
+    genres: existing?.genres.length ? existing.genres : title.genres,
+    cast: existing?.cast.length ? existing.cast : title.cast,
+    director: existing?.director || title.director,
+    country: existing?.country || title.country,
+  })
+}
+
+function toTitle(media: TmdbMedia, fallback: 'movie' | 'tv'): Title | null {
   const kind = media.media_type === 'tv' || fallback === 'tv' ? 'series' : 'movie'
   const date = media.release_date ?? media.first_air_date
   const name = media.title || media.name || media.original_title || media.original_name
@@ -120,11 +209,12 @@ function mapMedia(media: TmdbMedia, fallback: 'movie' | 'tv'): Title | null {
     country: media.origin_country?.[0] ?? '',
     addedAt: Date.now(),
     collectionIds: [],
+    tmdbCollection: media.belongs_to_collection,
     source: 'online',
     backdropPath: media.backdrop_path ?? undefined,
     releaseDate: date ?? undefined,
   }
-  return registerOnlineTitle(title)
+  return title
 }
 
 function isListable(media: TmdbMedia) {
@@ -157,44 +247,148 @@ function interleave<T>(lists: T[][], limit = 20): T[] {
 
 export type OnlineHomeRow = { key: string; title: string; items: Title[] }
 
-export async function fetchOnlineHome(): Promise<{ rows: OnlineHomeRow[]; featured: Title[] }> {
-  const requests = await Promise.allSettled([
-    get<{ results?: TmdbMedia[] }>('/trending/all/day'),
-    get<{ results?: TmdbMedia[] }>('/movie/popular'),
-    get<{ results?: TmdbMedia[] }>('/tv/popular'),
-    get<{ results?: TmdbMedia[] }>('/movie/top_rated'),
-    get<{ results?: TmdbMedia[] }>('/tv/top_rated'),
-    get<{ results?: TmdbMedia[] }>('/tv/on_the_air'),
-  ])
-  if (requests.every((request) => request.status === 'rejected')) throw new Error('TMDB is unreachable.')
-  const value = (index: number) => requests[index]?.status === 'fulfilled'
-    ? (requests[index] as PromiseFulfilledResult<{ results?: TmdbMedia[] }>).value
-    : { results: [] }
-  const trending = listTitles(value(0), 'movie')
-  const popular = interleave([listTitles(value(1), 'movie'), listTitles(value(2), 'tv')])
-  const topRated = interleave([listTitles(value(3), 'movie'), listTitles(value(4), 'tv')])
-  const airing = listTitles(value(5), 'tv')
-  const rows: OnlineHomeRow[] = [
-    { key: 'trending-day', title: 'Trending today', items: trending },
-    { key: 'popular', title: 'Popular', items: popular },
-    { key: 'top-rated', title: 'Top rated', items: topRated },
-    { key: 'airing-now', title: 'Airing now', items: airing },
-  ].filter((row) => row.items.length > 0)
-  return { rows, featured: trending.slice(0, 5) }
+export type OnlineHome = { rows: OnlineHomeRow[]; featured: Title[] }
+const HOME_CACHE_KEY = 'flux.online-home.v1'
+const HOME_ROW_ORDER = ['trending-day', 'popular', 'top-rated', 'airing-now'] as const
+let homeCache: OnlineHome | null | undefined
+
+export function cachedOnlineHome(): OnlineHome | null {
+  if (homeCache === undefined) {
+    homeCache = readJson<OnlineHome | null>(HOME_CACHE_KEY, null)
+    for (const title of homeCache?.rows.flatMap((row) => row.items) ?? []) {
+      if (!getTitle(title.id)) registerOnlineTitle(title)
+    }
+    for (const title of homeCache?.featured ?? []) {
+      if (!getTitle(title.id)) registerOnlineTitle(title)
+    }
+  }
+  return homeCache
 }
 
-export async function searchOnline(query: string): Promise<Title[]> {
+function mergeHomeRows(
+  updates: Partial<Record<(typeof HOME_ROW_ORDER)[number], Title[]>>,
+  saved: OnlineHome | null,
+): OnlineHome {
+  const rowTitles: Record<(typeof HOME_ROW_ORDER)[number], string> = {
+    'trending-day': 'Trending today',
+    popular: 'Popular',
+    'top-rated': 'Top rated',
+    'airing-now': 'Airing now',
+  }
+  const mergedRows = HOME_ROW_ORDER.map((key) => {
+    const fresh = updates[key]
+    if (fresh && fresh.length > 0) return { key, title: rowTitles[key], items: fresh }
+    return saved?.rows.find((row) => row.key === key)
+  }).filter((row): row is OnlineHomeRow => Boolean(row))
+  const trending = updates['trending-day']
+  return {
+    rows: mergedRows,
+    featured: trending && trending.length > 0 ? trending.slice(0, 5) : (saved?.featured ?? []),
+  }
+}
+
+function saveHomeCache(home: OnlineHome) {
+  homeCache = home
+  writeJson(HOME_CACHE_KEY, home)
+}
+
+export async function fetchOnlineTrending(): Promise<Title[]> {
+  const body = await get<{ results?: TmdbMedia[] }>(`/trending/all/day?language=${metadataLanguage}`)
+  const trending = listTitles(body, 'movie')
+  if (trending.length > 0) {
+    saveHomeCache(mergeHomeRows({ 'trending-day': trending }, cachedOnlineHome()))
+  }
+  return trending
+}
+
+export async function fetchOnlineHome(onProgress?: (home: OnlineHome) => void): Promise<OnlineHome> {
+  const updates: Partial<Record<(typeof HOME_ROW_ORDER)[number], Title[]>> = {}
+  let successes = 0
+
+  const publish = () => {
+    const home = mergeHomeRows(updates, cachedOnlineHome())
+    saveHomeCache(home)
+    onProgress?.(home)
+    return home
+  }
+
+  const trendingPromise = get<{ results?: TmdbMedia[] }>(`/trending/all/day?language=${metadataLanguage}`)
+    .then((body) => {
+      successes += 1
+      updates['trending-day'] = listTitles(body, 'movie')
+      publish()
+    })
+
+  const popularPromise = Promise.allSettled([
+    get<{ results?: TmdbMedia[] }>(`/movie/popular?language=${metadataLanguage}`),
+    get<{ results?: TmdbMedia[] }>(`/tv/popular?language=${metadataLanguage}`),
+  ]).then(([movies, shows]) => {
+    const movieList = movies.status === 'fulfilled' ? listTitles(movies.value, 'movie') : []
+    const showList = shows.status === 'fulfilled' ? listTitles(shows.value, 'tv') : []
+    if (movies.status === 'fulfilled' || shows.status === 'fulfilled') {
+      successes += 1
+      updates.popular = interleave([movieList, showList])
+      publish()
+    }
+  })
+
+  const topRatedPromise = Promise.allSettled([
+    get<{ results?: TmdbMedia[] }>(`/movie/top_rated?language=${metadataLanguage}`),
+    get<{ results?: TmdbMedia[] }>(`/tv/top_rated?language=${metadataLanguage}`),
+  ]).then(([movies, shows]) => {
+    const movieList = movies.status === 'fulfilled' ? listTitles(movies.value, 'movie') : []
+    const showList = shows.status === 'fulfilled' ? listTitles(shows.value, 'tv') : []
+    if (movies.status === 'fulfilled' || shows.status === 'fulfilled') {
+      successes += 1
+      updates['top-rated'] = interleave([movieList, showList])
+      publish()
+    }
+  })
+
+  const airingPromise = get<{ results?: TmdbMedia[] }>(`/tv/on_the_air?language=${metadataLanguage}`)
+    .then((body) => {
+      successes += 1
+      updates['airing-now'] = listTitles(body, 'tv')
+      publish()
+    })
+
+  await Promise.allSettled([trendingPromise, popularPromise, topRatedPromise, airingPromise])
+  if (successes === 0) throw new Error('TMDB is unreachable.')
+  return mergeHomeRows(updates, cachedOnlineHome())
+}
+
+export async function searchOnline(query: string, kind?: 'movie' | 'tv'): Promise<Title[]> {
   const trimmed = query.trim()
   if (!trimmed) return []
-  const body = await get<{ results?: TmdbMedia[] }>(
-    `/search/multi?query=${encodeURIComponent(trimmed)}&include_adult=false&language=en-US&page=1`,
-  )
+  const path = kind === 'movie'
+    ? `/search/movie?query=${encodeURIComponent(trimmed)}&include_adult=false&language=${metadataLanguage}&page=1`
+    : kind === 'tv'
+      ? `/search/tv?query=${encodeURIComponent(trimmed)}&include_adult=false&language=${metadataLanguage}&page=1`
+      : `/search/multi?query=${encodeURIComponent(trimmed)}&include_adult=false&language=${metadataLanguage}&page=1`
+  const body = await get<{ results?: TmdbMedia[] }>(path)
   return (body.results ?? [])
-    .filter((media) => media.media_type === 'movie' || media.media_type === 'tv')
+    .filter((media) => kind ? true : (media.media_type === 'movie' || media.media_type === 'tv'))
     .filter(isListable)
-    .map((media) => mapMedia(media, media.media_type === 'tv' ? 'tv' : 'movie'))
+    .map((media) => mapMedia(media, kind ?? (media.media_type === 'tv' ? 'tv' : 'movie')))
     .filter((title): title is Title => Boolean(title))
     .filter((title) => Boolean(title.posterPath || title.backdropPath))
+}
+
+export async function findLocalTmdbMatch(kind: 'movie' | 'tv', parsed: ParsedMediaName) {
+  let id = parsed.explicitId
+  if (!id && parsed.title) {
+    const params = new URLSearchParams({ query: parsed.title, include_adult: 'false', language: metadataLanguage })
+    if (parsed.year) params.set(kind === 'tv' ? 'first_air_date_year' : 'year', String(parsed.year))
+    const body = await get<{ results?: TmdbMedia[] }>(`/search/${kind}?${params}`)
+    id = chooseMatch(parsed.year, (body.results ?? []).filter((entry) => !entry.adult).map((entry) => ({
+      id: entry.id, year: entryYear(entry), exact: exactTitle(parsed.title, entry),
+    })))
+  }
+  return id ? loadOnlineTitle(onlineId(kind, id)) : null
+}
+
+export async function tmdbImdbId(kind: 'movie' | 'tv', id: number) {
+  return (await get<{ imdb_id?: string }>(`/${kind}/${id}/external_ids`)).imdb_id
 }
 
 /** Fill a list title with full detail, artwork, trailers and TV seasons. */
@@ -203,9 +397,10 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
   const existing = getTitle(id)
   if (!identity || (existing && existing.source !== 'online')) return existing ?? null
   const detail = await get<TmdbMedia>(
-    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&include_image_language=en,null`,
+    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${metadataLanguage}&include_image_language=${metadataLanguage.split('-')[0]},null`,
+    true,
   )
-  const mapped = mapMedia({ ...detail, media_type: identity.kind }, identity.kind)
+  const mapped = toTitle({ ...detail, media_type: identity.kind }, identity.kind)
   if (!mapped) return existing ?? null
   const logo = detail.images?.logos?.find((entry) => entry.iso_639_1 === 'en') ?? detail.images?.logos?.[0]
   const trailer = detail.videos?.results?.find((video) => video.site === 'YouTube' && video.type === 'Trailer')
@@ -220,17 +415,24 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
       }))
     : []
   const next = detail.next_episode_to_air
+  const certifications = identity.kind === 'tv'
+    ? detail.content_ratings?.results
+    : detail.release_dates?.results
+  const regional = certifications?.find((entry) => entry.iso_3166_1 === metadataRegion) ??
+    certifications?.find((entry) => entry.iso_3166_1 === 'US')
   const certification = identity.kind === 'tv'
-    ? detail.content_ratings?.results?.find((entry) => entry.iso_3166_1 === 'US')?.rating
-    : detail.release_dates?.results?.find((entry) => entry.iso_3166_1 === 'US')?.release_dates.find((entry) => entry.certification)?.certification
+    ? (regional as { rating?: string } | undefined)?.rating
+    : (regional as { release_dates?: { certification: string }[] } | undefined)?.release_dates?.find((entry) => entry.certification)?.certification
   const updated: Title = {
-    ...existing,
+    ...getTitle(id),
     ...mapped,
     certification: certification ?? mapped.certification,
     runtime: detail.runtime ?? detail.episode_run_time?.[0] ?? mapped.runtime,
+    tmdbCollection: detail.belongs_to_collection ?? null,
     genres: detail.genres?.map((genre) => genre.name) ?? mapped.genres,
-    cast: detail.credits?.cast?.slice(0, 12).map((person) => person.name) ?? mapped.cast,
-    castArtwork: detail.credits?.cast?.slice(0, 12).map((person) => ({ name: person.name, character: person.character ?? '', profile: person.profile_path ?? null })),
+    tagline: detail.tagline?.trim() || existing?.tagline,
+    cast: detail.credits?.cast?.slice(0, 16).map((person) => person.name) ?? mapped.cast,
+    castArtwork: detail.credits?.cast?.slice(0, 16).map((person) => ({ name: person.name, character: person.character ?? '', profile: person.profile_path ?? null })),
     nextEpisode: next?.air_date && next.season_number > 0 ? { season: next.season_number, episode: next.episode_number, name: next.name, date: next.air_date } : undefined,
     director: identity.kind === 'movie'
       ? (detail.credits?.crew?.find((person) => person.job === 'Director')?.name ?? mapped.director)
@@ -245,17 +447,50 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
 }
 
 export async function fetchOnlineRecommendations(title: Title, limit = 12): Promise<Title[]> {
-  const identity = parseOnlineId(title.id)
-  if (!identity) return []
-  const body = await get<{ results?: TmdbMedia[] }>(
-    `/${identity.kind}/${identity.tmdbId}/recommendations?language=en-US&page=1`,
-  )
-  return (body.results ?? [])
+  if (!title.tmdbId) return []
+  const kind = title.kind === 'series' ? 'tv' : 'movie'
+  const path = `/${kind}/${title.tmdbId}`
+  const query = `language=${metadataLanguage}&page=1`
+  const body = await get<{ results?: TmdbMedia[] }>(`${path}/recommendations?${query}`, true)
+  const results = body.results?.length ? body.results :
+    (await get<{ results?: TmdbMedia[] }>(`${path}/similar?${query}`, true)).results
+  return (results ?? [])
     .filter(isListable)
-    .map((media) => mapMedia(media, identity.kind))
+    .map((media) => mapMedia(media, kind))
     .filter((item): item is Title => Boolean(item))
-    .filter((item) => item.id !== title.id)
+    .filter((item) => item.tmdbId !== title.tmdbId)
     .slice(0, limit)
+}
+
+export async function fetchTmdbSeasonEpisodes(
+  tmdbId: number,
+  seasonNumber: number,
+): Promise<{
+  episode: number
+  name: string
+  overview: string
+  runtime?: number
+  stillPath?: string
+  airDate?: string
+}[]> {
+  const body = await get<{
+    episodes?: {
+      episode_number: number
+      name: string
+      overview?: string
+      runtime?: number | null
+      still_path?: string | null
+      air_date?: string | null
+    }[]
+  }>(`/tv/${tmdbId}/season/${seasonNumber}?language=${metadataLanguage}`)
+  return (body.episodes ?? []).map((entry) => ({
+    episode: entry.episode_number,
+    name: entry.name || `Episode ${entry.episode_number}`,
+    overview: entry.overview ?? '',
+    runtime: entry.runtime ?? undefined,
+    stillPath: entry.still_path ?? undefined,
+    airDate: entry.air_date ?? undefined,
+  }))
 }
 
 export async function loadOnlineSeason(title: Title, seasonNumber: number): Promise<Episode[]> {
@@ -268,8 +503,9 @@ export async function loadOnlineSeason(title: Title, seasonNumber: number): Prom
       overview?: string
       runtime?: number | null
       still_path?: string | null
+      air_date?: string | null
     }[]
-  }>(`/tv/${identity.tmdbId}/season/${seasonNumber}`)
+  }>(`/tv/${identity.tmdbId}/season/${seasonNumber}?language=${metadataLanguage}`, true)
   const episodes: Episode[] = (body.episodes ?? []).map((entry) => ({
     id: `${title.id}-s${seasonNumber}e${entry.episode_number}`,
     titleId: title.id,
@@ -279,6 +515,7 @@ export async function loadOnlineSeason(title: Title, seasonNumber: number): Prom
     overview: entry.overview ?? '',
     runtime: entry.runtime ?? title.runtime,
     stillPath: entry.still_path ?? title.posterPath,
+    airDate: entry.air_date ?? undefined,
   }))
   const current = getTitle(title.id)
   if (current) {
@@ -289,4 +526,38 @@ export async function loadOnlineSeason(title: Title, seasonNumber: number): Prom
     })
   }
   return episodes
+}
+
+export type CalendarEpisode = {
+  season: number
+  episode: number
+  name: string
+  airDate: string
+}
+
+/**
+ * Episodes of a show that aired between `from` and `to` (inclusive,
+ * `YYYY-MM-DD`). Old seasons are skipped so a long-running show does not
+ * trigger dozens of requests.
+ */
+export async function fetchEpisodeCalendar(title: Title, from: string, to: string): Promise<CalendarEpisode[]> {
+  const detail = await loadOnlineTitle(title.id) ?? title
+  const currentYear = new Date().getFullYear()
+  const seasons = (detail.seasons ?? []).filter((season) =>
+    season.number > 0 && season.year >= currentYear - 1 && season.year <= currentYear + 1,
+  )
+  const output: CalendarEpisode[] = []
+  await Promise.all(seasons.map(async (season) => {
+    const episodes = await loadOnlineSeason(detail, season.number).catch(() => [])
+    for (const episode of episodes) {
+      if (!episode.airDate || episode.airDate < from || episode.airDate > to) continue
+      output.push({
+        season: episode.season,
+        episode: episode.episode,
+        name: episode.name,
+        airDate: episode.airDate,
+      })
+    }
+  }))
+  return output.sort((a, b) => a.airDate.localeCompare(b.airDate) || a.episode - b.episode)
 }

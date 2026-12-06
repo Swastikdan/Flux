@@ -7,7 +7,7 @@ import { useClient } from "@/core/client/client-provider";
 import type { ItemCard } from "@/core/library/catalog-api";
 import { Card } from "@/shared/ui/media-card";
 import { OpenTitle } from "@/features/catalog/types";
-import { CONTINUE_CARD_WIDTH, ContinueWatchingCard } from "./continue-watching-card";
+import { CONTINUE_CARD_WIDTH, ContinueWatchingCard } from "@/features/catalog/components/continue-watching-card";
 import { useColors } from "@/shared/theme";
 import { ChevronRight, Play } from "@/shared/ui/icons";
 import { useTitlePrefetch, useTitleIntent } from "@/features/catalog/hooks/use-title-prefetch";

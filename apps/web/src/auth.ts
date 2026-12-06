@@ -4,7 +4,7 @@
 /// images, video streams and HLS segments authenticate automatically. The
 /// desktop uses the same persistent cookie. Account credentials are required
 /// on every client, including the server machine.
-import { getApiBase, isLoopbackServerUrl } from "./server-config";
+import { getApiBase, isLoopbackServerUrl } from "@/server-config";
 
 export interface AuthDevice {
   id: number;

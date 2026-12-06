@@ -1,4 +1,4 @@
-import type { LibraryFilters } from "./library-filters";
+import type { LibraryFilters } from "@/core/library/library-filters";
 import type { HomePayload, ItemCard, Playability, SkipSegments, TitleDetail, } from "@flux/api-client/types";
 export type { HomePayload, ItemCard, Playability, SkipSegments, TitleDetail, Watch } from "@flux/api-client/types";
 export interface TitleIdentity {

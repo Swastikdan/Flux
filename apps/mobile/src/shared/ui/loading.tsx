@@ -1,6 +1,6 @@
 import React from "react";
 import { View } from "react-native";
-import { Spinner, type SpinnerSize } from "./spinner";
+import { Spinner, type SpinnerSize } from "@/shared/ui/spinner";
 
 /** Page-level loading state. Feature content uses skeletons instead. */
 export function Loading({

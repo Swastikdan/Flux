@@ -48,10 +48,10 @@ import {
 import { toItemCard } from "@/features/remote/lib/view";
 import type { RemoteTitle } from "@/features/remote/lib/tmdb";
 
-import { SearchField } from "./components/search-field";
-import { SearchLanding } from "./components/search-landing";
-import { SearchResult } from "./components/search-result";
-import { buildResultRows, type ResultRow } from "./lib/result-rows";
+import { SearchField } from "@/features/search/components/search-field";
+import { SearchLanding } from "@/features/search/components/search-landing";
+import { SearchResult } from "@/features/search/components/search-result";
+import { buildResultRows, type ResultRow } from "@/features/search/lib/result-rows";
 
 export function SearchScreen({
   open,

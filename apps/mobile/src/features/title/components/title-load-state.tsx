@@ -8,8 +8,8 @@ import { TopFade } from "@/features/catalog/components/top-fade";
 import { AlertCircle, WifiOff } from "@/shared/ui/icons";
 import { PageState } from "@/shared/ui/page-state";
 import { TitleDetailSkeleton } from "@/shared/ui/skeleton";
-import { TitleBackButton } from "./title-back-button";
-import { TitleHero } from "./title-hero";
+import { TitleBackButton } from "@/features/title/components/title-back-button";
+import { TitleHero } from "@/features/title/components/title-hero";
 
 export function TitleLoadingView({
   pending,

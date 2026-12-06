@@ -6,7 +6,7 @@ import {
   parseChpl,
   parseMkvChapters,
   readEbmlSizeAt,
-} from "./chapter-parser";
+} from "@/core/library/chapter-parser";
 
 const CHUNK_BYTES = 256 * 1024;
 const SCAN_BYTES = 4 * 1024 * 1024;

@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FolderHeart, Home, Library, Clock3, UserRound } from "lucide-react";
 import { cx } from "@/lib/cx";
 import { accountRequest, getSignedInUser, type AccountUser } from "@/auth";
-import { UserAvatar } from "./user-avatar";
+import { UserAvatar } from "@/components/user-avatar";
 
 export function BottomNav({ className }: { className?: string }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });

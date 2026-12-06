@@ -26,7 +26,7 @@ import { OpenTitle } from "@/features/catalog/types";
 import { useRemoteTitleActions } from "@/features/remote/hooks/use-remote-title-actions";
 import { parseRemotePublicId } from "@/features/remote/lib/view";
 import { prefetchTitleCards } from "@/features/catalog/hooks/use-title-prefetch";
-import { HeroCarousel } from "./components/hero-carousel";
+import { HeroCarousel } from "@/features/home/components/hero-carousel";
 
 export function HomeScreen({
   open,

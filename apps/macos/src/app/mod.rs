@@ -242,6 +242,7 @@ pub struct PlayerView {
     sub_was_busy: bool,
     autoplay_enabled: bool,
     observed_segments: crate::catalog::SkipSegments,
+    last_visible_playback: Option<tick::VisiblePlayback>,
 }
 
 fn white(alpha: f32) -> Hsla {

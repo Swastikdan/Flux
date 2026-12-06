@@ -11,20 +11,20 @@ import { ArrowLeft } from "@/shared/ui/icons";
 import { PlayerControl } from "@/features/player/components/player-control";
 import { PlayerLoading } from "@/features/player/components/player-loading";
 import { lockPlayerLandscape, usePlayerOrientation } from "@/features/player/hooks/use-player-orientation";
-import { useRemoteNavigation } from "./lib/use-remote-navigation";
+import { useRemoteNavigation } from "@/features/remote/lib/use-remote-navigation";
 import {
   flushRemoteProgress,
   getRemoteProgress,
   getRemoteTitleProgress,
   recordRemotePlayback,
-} from "./lib/remote-progress";
+} from "@/features/remote/lib/remote-progress";
 import {
   parseVidyBridgeMessage,
   vidyColor,
   vidyEmbedHtml,
   vidyEmbedUrl,
-} from "./lib/vidy";
-import type { RemoteMediaType } from "./lib/tmdb";
+} from "@/features/remote/lib/vidy";
+import type { RemoteMediaType } from "@/features/remote/lib/tmdb";
 
 export interface RemotePlayerInput {
   mediaType: RemoteMediaType;

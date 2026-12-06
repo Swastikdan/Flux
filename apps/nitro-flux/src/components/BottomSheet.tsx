@@ -1,10 +1,11 @@
-import { AnimationCurve, View, useSafeAreaInsets, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import closeIcon from '../assets/icons/close.svg'
-import { useColors } from '../theme'
-import { Icon } from './Icon'
-import { Pressable } from './Pressable'
-import { Text } from './Text'
+import { AnimationCurve, View, useSafeAreaInsets, type Animator, type ViewRef } from 'nitro-ui-renderer'
+import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
+import closeIcon from '@/assets/icons/close.svg'
+import { useColors } from '@/theme'
+import { Icon } from '@/components/Icon'
+import { Pressable } from '@/components/Pressable'
+import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -23,88 +24,117 @@ export function BottomSheet({
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const [visible, setVisible] = useState(open)
+  const [resolvedCloseIcon, setResolvedCloseIcon] = useState<NativeImage | null>(null)
   const scrim = useRef<ViewRef>(null)
   const sheet = useRef<ViewRef>(null)
+  const scrimAnim = useRef<Animator | null>(null)
+  const sheetAnim = useRef<Animator | null>(null)
+  const transitionId = useRef(0)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const frameHandle = useRef<number | null>(null)
 
-  useLayoutEffect(() => {
-    if (!open || !visible) return
-    if (scrim.current) scrim.current.opacity = 0
-    if (sheet.current) sheet.current.opacity = 0
-  }, [open, visible])
+  const stopAnimations = () => {
+    scrimAnim.current?.stopAnimation(true)
+    scrimAnim.current = null
+    sheetAnim.current?.stopAnimation(true)
+    sheetAnim.current = null
+    if (closeTimer.current !== null) {
+      clearTimeout(closeTimer.current)
+      closeTimer.current = null
+    }
+    if (frameHandle.current !== null) {
+      cancelAnimationFrame(frameHandle.current)
+      frameHandle.current = null
+    }
+  }
 
   useEffect(() => {
-    if (openTimer.current) {
-      clearTimeout(openTimer.current)
-      openTimer.current = null
+    let live = true
+    void closeIcon.loadImage()
+      .then((image) => {
+        if (live) setResolvedCloseIcon(image)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
     }
+  }, [])
+
+  useLayoutEffect(() => {
+    const token = ++transitionId.current
+    stopAnimations()
+
+    if (open && !visible) {
+      setVisible(true)
+      return
+    }
+
+    if (!visible) return
+
+    const background = scrim.current
+    const panel = sheet.current
+    if (!background || !panel) return
+
     if (open) {
-      if (closeTimer.current) {
-        clearTimeout(closeTimer.current)
-        closeTimer.current = null
-      }
-      if (!visible) {
-        setVisible(true)
-        return
-      }
-      const start = (attempt: number) => {
-        const background = scrim.current
-        const panel = sheet.current
-        if (!background || !panel) return
+      let attempt = 0
+      const animateIn = () => {
+        if (transitionId.current !== token) return
         const height = panel.getFrame().height
-        if (height <= 0 && attempt < 12) {
-          openTimer.current = setTimeout(() => start(attempt + 1), 16)
+        if (height <= 0 && attempt < 5) {
+          attempt += 1
+          frameHandle.current = requestAnimationFrame(animateIn)
           return
         }
-        // Put the whole sheet below the bottom edge before making it visible.
+        frameHandle.current = null
         panel.setTranslation(0, height > 0 ? height : 600, 0)
         panel.opacity = 1
         background.opacity = 0
-        background.animate(0.2, AnimationCurve.EaseOut, () => {
+        const nextScrim = background.animate(0.18, AnimationCurve.EaseOut, () => {
           background.opacity = 1
-        }).startAnimation()
-        panel.animate(0.3, AnimationCurve.EaseOut, () => {
+        })
+        const nextSheet = panel.animate(0.26, AnimationCurve.EaseOut, () => {
           panel.setTranslation(0, 0, 0)
-        }).startAnimation()
-        openTimer.current = null
+          panel.opacity = 1
+        })
+        scrimAnim.current = nextScrim
+        sheetAnim.current = nextSheet
+        nextScrim.startAnimation()
+        nextSheet.startAnimation()
       }
-      openTimer.current = setTimeout(() => start(0), 16)
-      return () => {
-        if (openTimer.current) {
-          clearTimeout(openTimer.current)
-          openTimer.current = null
-        }
-      }
+      // The sheet mounts transparent so the first frame cannot flash at rest.
+      frameHandle.current = requestAnimationFrame(animateIn)
+      return
     }
-    if (!visible) return
-    const background = scrim.current
-    const panel = sheet.current
-    const height = panel?.getFrame().height || 600
-    background?.animate(0.16, AnimationCurve.EaseOut, () => {
+
+    const height = panel.getFrame().height || 600
+    const nextScrim = background.animate(0.16, AnimationCurve.EaseOut, () => {
       background.opacity = 0
-    }).startAnimation()
-    panel?.animate(0.22, AnimationCurve.EaseOut, () => {
+    })
+    const nextSheet = panel.animate(0.22, AnimationCurve.EaseOut, () => {
       panel.setTranslation(0, height, 0)
       panel.opacity = 0
-    }).startAnimation()
+    })
+    scrimAnim.current = nextScrim
+    sheetAnim.current = nextSheet
+    nextScrim.startAnimation()
+    nextSheet.startAnimation()
     closeTimer.current = setTimeout(() => {
-      setVisible(false)
+      if (transitionId.current !== token) return
       closeTimer.current = null
-    }, 240)
-    return () => {
-      if (closeTimer.current) {
-        clearTimeout(closeTimer.current)
-        closeTimer.current = null
-      }
-    }
+      setVisible(false)
+    }, 230)
   }, [open, visible])
+
+  useEffect(() => () => {
+    transitionId.current += 1
+    stopAnimations()
+  }, [])
 
   if (!visible) return null
   return (
     <View layout={fill}>
-      <View ref={scrim} layout={fill} style={{ background: 'rgba(0,0,0,0.66)' }}>
-        <Pressable onPress={onClose} layout={fill} pressScale={1} />
+      <View ref={scrim} layout={fill} style={{ background: 'rgba(0,0,0,0.66)', opacity: 0 }}>
+        <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
       </View>
       <View
         ref={sheet}
@@ -123,6 +153,7 @@ export function BottomSheet({
           borderColor: colors.line,
           cornerRadius: 24,
           maskedCorners: ['topLeft', 'topRight'],
+          opacity: 0,
         }}
       >
         <View layout={{ width: 40, height: 4, alignSelf: 'center', marginBottom: 10 }} style={{ background: colors.hover, cornerRadius: 2 }} />
@@ -133,7 +164,7 @@ export function BottomSheet({
             layout={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
             style={{ background: colors.surface, cornerRadius: 999 }}
           >
-            <Icon source={closeIcon} size={22} color={colors.ink} />
+            <Icon source={resolvedCloseIcon ?? closeIcon} size={22} color={colors.ink} />
           </Pressable>
         </View>
         <View layout={{ paddingBottom: 4 }}>{children}</View>

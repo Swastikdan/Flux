@@ -11,7 +11,7 @@ import type { LibraryItem } from "@/client";
 import { cx } from "@/lib/cx";
 import { UserAvatar } from "@/components/user-avatar";
 import { getConfiguredServerBase, getServerCandidates } from "@/server-config";
-import { SettingsCard, SettingsEmpty, SettingsGlyph, SettingsItem } from "./section";
+import { SettingsCard, SettingsEmpty, SettingsGlyph, SettingsItem } from "@/components/settings/section";
 
 interface MeResponse {
   user: AccountUser;

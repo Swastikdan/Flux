@@ -9,10 +9,10 @@ import { ErrorDialog } from '@/components/videojs/ui/error-dialog';
 import { Poster } from '@/components/videojs/ui/poster';
 import { cn } from '@/lib/resolve-class-name';
 
-import { VideoGestures } from './behaviors/gestures';
-import { VideoHotkeys } from './behaviors/hotkeys';
-import { VideoStatusIndicators } from './display/status-indicators';
-import { NeutralVideoControls } from './layout/controls';
+import { VideoGestures } from '@/components/videojs/video/behaviors/gestures';
+import { VideoHotkeys } from '@/components/videojs/video/behaviors/hotkeys';
+import { VideoStatusIndicators } from '@/components/videojs/video/display/status-indicators';
+import { NeutralVideoControls } from '@/components/videojs/video/layout/controls';
 
 export interface VideoSkinProps extends Omit<NonNullable<ComponentProps<typeof Container>>, 'children'> {
   children?: ReactNode;

@@ -16,7 +16,7 @@ import {
 } from "@/features/remote/lib/remote-progress";
 import type { RemoteDetail, RemoteMediaType } from "@/features/remote/lib/tmdb";
 import { triggerHaptic } from "@/shared/lib/haptics";
-import type { TitleSeasons } from "./use-title-seasons";
+import type { TitleSeasons } from "@/features/title/hooks/use-title-seasons";
 
 export function useTitleWatched({
   api,

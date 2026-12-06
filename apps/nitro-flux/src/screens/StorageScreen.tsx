@@ -1,18 +1,21 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
-import filmIcon from '../assets/icons/film.svg'
-import folderIcon from '../assets/icons/folder.svg'
-import hardDriveIcon from '../assets/icons/hard-drive.svg'
-import { Icon } from '../components/Icon'
-import { Pressable } from '../components/Pressable'
-import { PageHeader } from '../components/Screen'
-import { Text } from '../components/Text'
-import { Toggle } from '../components/Toggle'
-import { scannedTitleId } from '../local-library'
-import { useApp } from '../state'
-import type { RootStackParamList } from '../navigation'
-import { useColors } from '../theme'
+import filmIcon from '@/assets/icons/film.svg'
+import folderIcon from '@/assets/icons/folder.svg'
+import hardDriveIcon from '@/assets/icons/hard-drive.svg'
+import { BottomSheet } from '@/components/BottomSheet'
+import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { Notice } from '@/components/Notice'
+import { Icon } from '@/components/Icon'
+import { Pressable } from '@/components/Pressable'
+import { PageHeader } from '@/components/Screen'
+import { Text } from '@/components/Text'
+import { Toggle } from '@/components/Toggle'
+import { scannedTitleId } from '@/local-library'
+import { useApp } from '@/state'
+import type { RootStackParamList } from '@/navigation'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -26,7 +29,24 @@ export function StorageScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const [watchedOnly, setWatchedOnly] = useState(false)
-  const { libraryRoots, progressFor } = useApp()
+  const [selected, setSelected] = useState<{ root: string; uri: string; name: string }>()
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState('')
+  const { libraryRoots, progressFor, deleteLibraryFile } = useApp()
+
+  const remove = async () => {
+    if (!selected || deleting) return
+    setDeleting(true)
+    setError('')
+    try {
+      await deleteLibraryFile(selected.root, selected.uri)
+      setSelected(undefined)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not delete the file.')
+    } finally {
+      setDeleting(false)
+    }
+  }
   const seen = new Set<string>()
   const folders = libraryRoots.map((root) => ({
     ...root,
@@ -37,6 +57,14 @@ export function StorageScreen() {
     }),
   }))
   const total = folders.reduce((sum, folder) => sum + folder.files.reduce((bytes, file) => bytes + (file.size || 0), 0), 0)
+
+  const visibleFolders = folders.map((folder) => ({
+    ...folder,
+    files: watchedOnly ? folder.files.filter((file) => {
+      const progress = progressFor(scannedTitleId(file.uri))
+      return Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
+    }) : folder.files,
+  })).filter((folder) => folder.files.length)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -56,12 +84,8 @@ export function StorageScreen() {
             <Toggle value={watchedOnly} onValueChange={setWatchedOnly} />
           </View>
 
-          {folders.map((folder) => {
-            const files = folder.files.filter((file) => {
-              const progress = progressFor(scannedTitleId(file.uri))
-              return !watchedOnly || Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
-            })
-            if (!files.length) return null
+          {visibleFolders.map((folder) => {
+            const files = folder.files
             return (
               <View key={folder.uri} layout={{ gap: 8 }}>
                 <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -69,23 +93,43 @@ export function StorageScreen() {
                   <Text weight="bold" fontSize={14} color={colors.ink} layout={{ flex: 1 }}>{folder.name}</Text>
                   <Text weight="medium" fontSize={12} color={colors.muted}>{formatSize(files.reduce((sum, file) => sum + (file.size || 0), 0))}</Text>
                 </View>
-                {files.map((file) => (
-                  <Pressable key={file.uri} onPress={() => navigation.navigate('Title', { id: scannedTitleId(file.uri) })}
-                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}
-                    style={{ background: colors.surface, cornerRadius: 12 }}>
-                    <Icon source={filmIcon} size={18} color={colors.muted} />
-                    <View layout={{ flex: 1, gap: 2 }}>
-                      <Text weight="medium" fontSize={13} numberOfLines={1} color={colors.ink}>{file.name}</Text>
-                      <Text weight="regular" fontSize={11} color={colors.muted}>{formatSize(file.size || 0)}</Text>
+                {files.map((file) => {
+                  const progress = progressFor(scannedTitleId(file.uri))
+                  const watched = Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
+                  return (
+                    <View key={file.uri} layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Pressable onPress={() => navigation.navigate('Title', { id: scannedTitleId(file.uri) })}
+                        layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}
+                        style={{ background: colors.surface, cornerRadius: 12 }}>
+                        <Icon source={filmIcon} size={18} color={colors.muted} />
+                        <View layout={{ flex: 1, gap: 2 }}>
+                          <Text weight="medium" fontSize={13} numberOfLines={1} color={colors.ink}>{file.name}</Text>
+                          <Text weight="regular" fontSize={11} color={colors.muted}>{`${formatSize(file.size || 0)}${watched ? ' · Watched' : ''}`}</Text>
+                        </View>
+                      </Pressable>
+                      <SecondaryButton label="Delete" onPress={() => {
+                        setError('')
+                        setSelected({ root: folder.uri, uri: file.uri, name: file.name })
+                      }} />
                     </View>
-                  </Pressable>
-                ))}
+                  )
+                })}
               </View>
             )
           })}
-          {!folders.length ? <Text weight="regular" fontSize={13} color={colors.muted}>No media folders connected.</Text> : null}
+          {!visibleFolders.length ? (
+            <Text fontSize={13} color={colors.muted}>{watchedOnly ? 'No watched videos.' : 'No videos in your library.'}</Text>
+          ) : null}
         </ScrollViewContent>
       </ScrollView>
+      <BottomSheet open={Boolean(selected)} title="Delete video?" onClose={() => { if (!deleting) setSelected(undefined) }}>
+        <View layout={{ padding: 20, gap: 12 }}>
+          <Text fontSize={14} color={colors.ink}>{selected?.name ?? "This video"} will be deleted from storage.</Text>
+          {error ? <Notice message={error} /> : null}
+          <PrimaryButton label={deleting ? 'Deleting…' : 'Delete file'} disabled={deleting} onPress={() => void remove()} />
+          <SecondaryButton label="Cancel" disabled={deleting} onPress={() => setSelected(undefined)} />
+        </View>
+      </BottomSheet>
     </View>
   )
 }

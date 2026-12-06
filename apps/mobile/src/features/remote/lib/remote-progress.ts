@@ -1,8 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 import type { Watch } from "@flux/api-client/types";
-import { createStore } from "./remote-state";
-import type { RemoteMediaType } from "./tmdb";
+import { createStore } from "@/features/remote/lib/remote-state";
+import type { RemoteMediaType } from "@/features/remote/lib/tmdb";
 
 const PROGRESS_KEY = "flux.remote.progress";
 const WRITE_DELAY = 2_000;

@@ -12,9 +12,9 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import worker from "./index";
-import type { Env, RateLimiter } from "./env";
-import { sqliteD1 } from "./sqlite-d1";
+import worker from "@/index";
+import type { Env, RateLimiter } from "@/env";
+import { sqliteD1 } from "@/sqlite-d1";
 
 const port = Number(process.env.PORT || 8787);
 const dataDir = process.env.DATA_DIR || join(process.cwd(), "data");

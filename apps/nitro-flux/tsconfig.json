@@ -1,4 +1,14 @@
 {
   "extends": "nitro-ui-cli/tsconfig.json",
-  "include": ["src"]
+  "include": [
+    "src"
+  ],
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"],
+      "@flux/media-core": [
+        "../../packages/media-core/src/index.ts"
+      ]
+    }
+  }
 }

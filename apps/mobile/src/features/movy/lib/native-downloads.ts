@@ -3,7 +3,7 @@ import type {
   NativeDownloadProgress,
   NativeDownloadResult,
   NativeDownloadState,
-} from "./types";
+} from "@/features/movy/lib/types";
 
 export interface NativeDownloadJob {
   id: string;

@@ -7,7 +7,7 @@ use std::sync::MutexGuard;
 use flux_media_core::tmdb::{choose_match, exact_title, Evidence};
 use serde_json::Value;
 
-use super::markers::normalize_segment;
+use super::markers::{normalize_segment, skipdb_segments};
 use super::subtitles::{parse_subtitles, save_subtitle, subtitle_url_ok};
 use super::tmdb::{cache_key, DETAIL_TTL_MS};
 use super::*;
@@ -180,6 +180,19 @@ fn skip_segments_round_trip_with_duration_clamp() {
     catalog.save_manual_segment(path, SegmentKind::Intro, None).unwrap();
     assert_eq!(catalog.manual_segments(path).intro, None);
     assert_eq!(catalog.stored_segments(path, None).intro, segments.intro);
+}
+
+#[test]
+fn skipdb_uses_only_markers_matching_the_file_duration() {
+    let response = serde_json::json!({"segments": {
+        "intro": {"match": "exact", "offset_ms": 9000, "start_ms": 92000, "end_ms": 112000},
+        "recap": {"match": "exact", "offset_ms": 485, "start_ms": 0, "end_ms": 91000},
+        "outro": {"match": "exact", "offset_ms": 485, "start_ms": 2520000, "end_ms": 2600000}
+    }});
+    let result = skipdb_segments(&response, 2570.485);
+    assert_eq!(result.intro, None);
+    assert_eq!(result.recap.map(|window| (window.start, window.end)), Some((0., 91.)));
+    assert_eq!(result.outro, None);
 }
 
 #[test]

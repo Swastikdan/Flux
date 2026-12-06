@@ -5,7 +5,7 @@ import type { useNavigate } from "@tanstack/react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { api, type Playability } from "@/client";
 import { segmentAt, type SkipSegmentKind } from "@/lib/skip-segments";
-import { getNextSkipCount, rememberNextSkip, rememberSegmentSkip, segmentSkipCount } from "./watch-helpers";
+import { getNextSkipCount, rememberNextSkip, rememberSegmentSkip, segmentSkipCount } from "@/components/player/watch-helpers";
 
 export function useEpisodeNavigation({
   videoRef,

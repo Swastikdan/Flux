@@ -6,8 +6,8 @@ import { Button, ListBox, Modal, Select, Switch } from "@heroui/react";
 import { Check, X } from "lucide-react";
 import { accountRequest, type AccountUser } from "@/auth";
 import { UserAvatar } from "@/components/user-avatar";
-import { AccessRulesFieldset, type Rule } from "./access-rules-fieldset";
-import { ERROR_TEXT, RoleBadge } from "./shared";
+import { AccessRulesFieldset, type Rule } from "@/components/users/access-rules-fieldset";
+import { ERROR_TEXT, RoleBadge } from "@/components/users/shared";
 
 /// Maturity ceilings accepted by the server (0–21). 0 means "all ages".
 const MATURITY_AGES = [0, 6, 7, 9, 10, 12, 13, 14, 15, 16, 17, 18, 21];

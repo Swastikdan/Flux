@@ -4,6 +4,8 @@
 FROM oven/bun:1-alpine
 WORKDIR /app
 COPY packages/sync-client/src/protocol.ts packages/sync-client/src/protocol.ts
+COPY packages/tsconfig/base.json packages/tsconfig/bun.json packages/tsconfig/
+COPY services/sync/tsconfig.json services/sync/tsconfig.json
 COPY services/sync/src services/sync/src
 COPY services/sync/migrations services/sync/migrations
 WORKDIR /app/services/sync

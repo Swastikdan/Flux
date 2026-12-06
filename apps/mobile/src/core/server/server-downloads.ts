@@ -14,8 +14,8 @@ import {
   serverJson,
   serverMediaUrl,
   type ServerSession,
-} from "./transport";
-import { serverSourceId } from "./server-catalog";
+} from "@/core/server/transport";
+import { serverSourceId } from "@/core/server/server-catalog";
 
 const STORAGE_KEY = "flux.server.downloads.v1";
 const DOWNLOADS_NAME = "Flux Downloads";

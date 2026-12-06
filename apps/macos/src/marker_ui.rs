@@ -1,4 +1,6 @@
-use gpui_kit::{Context, FocusHandle, Window, div, prelude::*, px};
+use std::path::PathBuf;
+
+use gpui_kit::{Context, FocusHandle, TestSupportExt as _, Window, div, prelude::*, px};
 
 use crate::{
     app::PlayerView,
@@ -9,6 +11,8 @@ use crate::{
 };
 
 pub struct MarkerEditor {
+    path: PathBuf,
+    duration: Option<f64>,
     kind: SegmentKind,
     pub start: String,
     pub end: String,
@@ -18,10 +22,19 @@ pub struct MarkerEditor {
 }
 
 impl PlayerView {
-    #[allow(dead_code)] // Not offered in the player; kept for a future title-page entry.
-    pub fn open_marker_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.menu = None;
+    pub fn open_marker_editor(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = self.items.iter().find(|item| item.path == path && !item.missing && item.source.server().is_none()) else {
+            return;
+        };
+        if self.media.is_some() {
+            return;
+        }
+        let duration = item.progress.map(|progress| progress.duration).filter(|duration| duration.is_finite() && *duration > 1.);
+        self.open_select = None;
+        self.episode_menu = None;
         self.marker_editor = Some(MarkerEditor {
+            path,
+            duration,
             kind: SegmentKind::Intro,
             start: String::new(),
             end: String::new(),
@@ -35,8 +48,13 @@ impl PlayerView {
     }
 
     fn select_marker(&mut self, kind: SegmentKind) {
-        let window = self.effective_segments().kind(kind);
         if let Some(editor) = &mut self.marker_editor {
+            let window = self.catalog.manual_segments(&editor.path).kind(kind).or_else(|| {
+                if self.catalog.setting("skip_markers").as_deref() == Some("off") {
+                    return None;
+                }
+                self.catalog.stored_segments(&editor.path, editor.duration).kind(kind)
+            });
             editor.kind = kind;
             editor.start = window
                 .map(|w| format!("{:.2}", w.start))
@@ -47,16 +65,16 @@ impl PlayerView {
     }
 
     pub fn save_marker(&mut self, reset: bool, cx: &mut Context<Self>) {
-        let (Some(editor), Some(path)) = (&mut self.marker_editor, &self.media) else {
+        let Some(editor) = &mut self.marker_editor else {
             return;
         };
         let marker = if reset {
             None
         } else {
             let parse = || {
-                let start = editor.start.trim().parse::<f64>().ok()?;
-                let end = editor.end.trim().parse::<f64>().ok()?;
-                (start >= 0. && end > start && end <= self.state.duration).then_some(
+                let start = marker_time(&editor.start)?;
+                let end = marker_time(&editor.end)?;
+                (end > start && editor.duration.is_none_or(|duration| end <= duration)).then_some(
                     SegmentWindow {
                         start,
                         end,
@@ -66,16 +84,16 @@ impl PlayerView {
                 )
             };
             let Some(marker) = parse() else {
-                editor.error = Some("Enter a start and end in seconds within the video.".into());
+                editor.error = Some("Enter a start before the end. Use seconds or M:SS within the video.".into());
                 cx.notify();
                 return;
             };
             Some(marker)
         };
-        match self.catalog.save_manual_segment(path, editor.kind, marker) {
+        match self.catalog.save_manual_segment(&editor.path, editor.kind, marker) {
             Ok(()) => {
-                self.manual_segments.set(editor.kind, marker);
                 self.marker_editor = None;
+                self.reload_catalog(cx);
             }
             Err(error) => editor.error = Some(format!("Couldn’t save marker. {error}")),
         }
@@ -102,6 +120,7 @@ impl PlayerView {
                         window.focus(&this.focus_handle(), cx);
                         cx.notify();
                     }))
+                    .test_support()
                     .into_any_element()
             }),
         );
@@ -129,24 +148,9 @@ impl PlayerView {
                 .gap(px(8.))
                 .child(div().w(px(40.)).text_size(px(13.)).child(label))
                 .child(
-                    self.text_field(id, field, focus, value, "Seconds", window, cx)
+                    self.text_field(id, field, focus, value, "Seconds or M:SS", window, cx)
                         .flex_1()
                         .min_w_0(),
-                )
-                .child(
-                    self.button(format!("{id}-playhead"), "Use playhead", false)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(editor) = &mut this.marker_editor {
-                                let field = if start {
-                                    &mut editor.start
-                                } else {
-                                    &mut editor.end
-                                };
-                                *field = format!("{:.2}", this.state.position);
-                                editor.error = None;
-                                cx.notify();
-                            }
-                        })),
                 )
         };
         let body = div()
@@ -168,7 +172,7 @@ impl PlayerView {
             .flex()
             .flex_wrap()
             .gap(px(8.))
-            .when(self.manual_segments.kind(editor.kind).is_some(), |el| {
+            .when(self.catalog.manual_segments(&editor.path).kind(editor.kind).is_some(), |el| {
                 el.child(
                     self.button("marker-reset", "Reset to default", false)
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -196,4 +200,19 @@ impl PlayerView {
             );
         Some(controls::dialog("Edit markers", body, footer))
     }
+}
+
+fn marker_time(input: &str) -> Option<f64> {
+    let input = input.trim();
+    let value = if let Some((minutes, seconds)) = input.split_once(':') {
+        let minutes = minutes.parse::<u32>().ok()?;
+        let seconds = seconds.parse::<f64>().ok()?;
+        if !(0. ..60.).contains(&seconds) {
+            return None;
+        }
+        f64::from(minutes) * 60. + seconds
+    } else {
+        input.parse::<f64>().ok()?
+    };
+    (value.is_finite() && value >= 0.).then_some(value)
 }

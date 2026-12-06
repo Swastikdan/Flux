@@ -137,7 +137,7 @@ impl PlayerView {
             .children(rows(vec![
                 row(
                     "Community skip markers",
-                    None,
+                    Some("IntroDB and SkipDB (ODbL 1.0)".into()),
                     self.toggle("set-skip", skip, cx, move |this| this.catalog.set_setting("skip_markers", if skip { "off" } else { "on" })),
                 )
                 .into_any_element(),

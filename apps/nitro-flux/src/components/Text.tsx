@@ -1,5 +1,5 @@
 import { Text as NativeText, type TextProps } from 'nitro-ui-renderer'
-import { fonts, useColors } from '../theme'
+import { fonts, useColors } from '@/theme'
 
 export type AppTextProps = Omit<TextProps, 'font' | 'fontWeight'> & {
   weight?: 'regular' | 'medium' | 'bold' | 'black'

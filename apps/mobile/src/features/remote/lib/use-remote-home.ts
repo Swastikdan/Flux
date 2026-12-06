@@ -6,8 +6,8 @@ import { useHiddenTitles } from "@/core/content/hidden-titles";
 import { isReleased } from "@/core/content/release";
 import type { ItemCard } from "@/core/library/catalog-api";
 import type { OpenTitle } from "@/features/catalog/types";
-import { useRemoteProgress, remoteWatch } from "./remote-progress";
-import { prefetchDetails, prefetchImages } from "./prefetch";
+import { useRemoteProgress, remoteWatch } from "@/features/remote/lib/remote-progress";
+import { prefetchDetails, prefetchImages } from "@/features/remote/lib/prefetch";
 import {
   fetchDetail,
   fetchHome,
@@ -19,14 +19,14 @@ import {
   type RemoteDetail,
   type RemoteHome,
   type RemoteTitle,
-} from "./tmdb";
-import { useRemoteNavigation } from "./use-remote-navigation";
+} from "@/features/remote/lib/tmdb";
+import { useRemoteNavigation } from "@/features/remote/lib/use-remote-navigation";
 import {
   parseRemotePublicId,
   remotePublicId,
   titleIndex,
   toItemCard,
-} from "./view";
+} from "@/features/remote/lib/view";
 
 /**
  * Loads the online catalog and adapts it to the local card/row shape so the

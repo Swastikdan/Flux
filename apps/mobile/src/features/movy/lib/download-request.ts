@@ -4,15 +4,15 @@
  * signed out, and building the queued record from the provider's reply.
  */
 
-import { createDownload } from "./api";
+import { createDownload } from "@/features/movy/lib/api";
 import {
   createGeneratedAccount,
   recordReplacement,
   replacementAllowed,
   setActiveAccount,
   updateQuota,
-} from "./account";
-import { bytesOf, heightOf } from "./quality";
+} from "@/features/movy/lib/account";
+import { bytesOf, heightOf } from "@/features/movy/lib/quality";
 import {
   MovyError,
   type MovyAccountRecord,
@@ -20,7 +20,7 @@ import {
   type MovyDownloadRecord,
   type MovyQualityOption,
   type MovyTitleRef,
-} from "./types";
+} from "@/features/movy/lib/types";
 
 export interface DownloadMeta {
   title: string;

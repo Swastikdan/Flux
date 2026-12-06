@@ -11,12 +11,12 @@
 /// mapping), `tmdb-detail` (detail mapping), `tmdb-home` (Home shelves) and
 /// `tmdb-titles` (cached detail/season/recommendation/collection reads).
 
-import { clearRequestCache } from "./tmdb-client";
-import { clearHomeCache } from "./tmdb-home";
-import { clearTitleCaches } from "./tmdb-titles";
+import { clearRequestCache } from "@/features/remote/lib/tmdb-client";
+import { clearHomeCache } from "@/features/remote/lib/tmdb-home";
+import { clearTitleCaches } from "@/features/remote/lib/tmdb-titles";
 
-export * from "./tmdb-types";
-export { posterUrl } from "./tmdb-client";
+export * from "@/features/remote/lib/tmdb-types";
+export { posterUrl } from "@/features/remote/lib/tmdb-client";
 export {
   HOME_ROWS,
   fetchHome,
@@ -24,7 +24,7 @@ export {
   homeRowDefinition,
   loadCachedHome,
   peekHome,
-} from "./tmdb-home";
+} from "@/features/remote/lib/tmdb-home";
 export {
   fetchCollection,
   fetchDetail,
@@ -35,7 +35,7 @@ export {
   peekDetail,
   peekSeason,
   searchTitles,
-} from "./tmdb-titles";
+} from "@/features/remote/lib/tmdb-titles";
 
 /** Drop every in-memory TMDB response and mapped catalog entry. */
 export function clearCatalogCache() {

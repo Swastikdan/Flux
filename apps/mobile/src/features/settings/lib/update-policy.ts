@@ -1,4 +1,4 @@
-import type { GitHubRelease,UpdateInfo } from "./app-updater";
+import type { GitHubRelease,UpdateInfo } from "@/features/settings/lib/app-updater";
 export type UpdateTarget = "mobile";
 /** Matches both the versioned assets (`Flux-mobile-1.2.3-build.42.apk`) and
  * the legacy stable names (`flux-mobile-preview.apk`). */

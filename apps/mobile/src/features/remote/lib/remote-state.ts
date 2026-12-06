@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { RemoteTitle } from "./tmdb";
+import type { RemoteTitle } from "@/features/remote/lib/tmdb";
 
 const LIBRARY_KEY = "flux.remote.library";
 

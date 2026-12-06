@@ -1,16 +1,19 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
-import folderIcon from '../assets/icons/folder.svg'
-import { PrimaryButton, SecondaryButton } from '../components/Buttons'
-import { Icon } from '../components/Icon'
-import { Notice } from '../components/Notice'
-import { Pressable } from '../components/Pressable'
-import { FluxLogo } from '../components/Brand'
-import { Text } from '../components/Text'
-import type { RootStackParamList } from '../navigation'
-import { useApp, type WatchingMode } from '../state'
-import { useColors } from '../theme'
+import folderIcon from '@/assets/icons/folder.svg'
+import { BottomSheet, SheetRow } from '@/components/BottomSheet'
+import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { Icon } from '@/components/Icon'
+import { Notice } from '@/components/Notice'
+import { PageHeader } from '@/components/Screen'
+import { Pressable } from '@/components/Pressable'
+import { FluxLogo } from '@/components/Brand'
+import { Text } from '@/components/Text'
+import type { RootStackParamList } from '@/navigation'
+import { useApp, type WatchingMode } from '@/state'
+import type { LibraryFolderKind } from '@/local-library'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -21,6 +24,10 @@ const modes: { value: WatchingMode; label: string; description: string }[] = [
 ]
 
 export function OnboardingScreen() {
+  return <WatchingModeFlow />
+}
+
+export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -28,30 +35,47 @@ export function OnboardingScreen() {
   const [mode, setMode] = useState<WatchingMode>(preferences.mode)
   const [step, setStep] = useState<'mode' | 'setup'>('mode')
   const [busy, setBusy] = useState(false)
+  const [kindSheet, setKindSheet] = useState(false)
   const [message, setMessage] = useState('')
-  const canFinish = mode !== 'local' || libraryRoots.length > 0
+  const addFolder = async (kind: LibraryFolderKind) => {
+    setKindSheet(false)
+    setBusy(true)
+    setMessage('')
+    try {
+      await addLibraryFolder(kind)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not scan this folder.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const canFinish = mode !== 'local' || libraryRoots.length > 0 || preferences.connected
 
   const finish = () => {
     if (!canFinish) return
     setPreference('mode', mode)
     setPreference('source', mode === 'online' ? 'online' : mode === 'hybrid' ? 'all' : 'device')
-    setPreference('onboardingCompleted', true)
-    navigation.replace('Tabs')
+    if (onClose) onClose()
+    else {
+      setPreference('onboardingCompleted', true)
+      navigation.replace('Tabs')
+    }
   }
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+      {onClose ? <PageHeader title="Watching mode" onBack={onClose} /> : null}
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent
           layout={{
             padding: 24,
-            paddingTop: insets.top + 24,
+            paddingTop: onClose ? 4 : insets.top + 24,
             paddingBottom: insets.bottom + 40,
             gap: 20,
             flexGrow: 1,
           }}
         >
-          <FluxLogo size={28} />
+          {onClose ? null : <FluxLogo size={28} />}
 
           <View layout={{ gap: 12, paddingTop: 20 }}>
             <Text weight="bold" fontSize={34} lineHeight={40} color={colors.ink}>
@@ -101,8 +125,7 @@ export function OnboardingScreen() {
             </>
           ) : (
             <>
-              {mode === 'online' ? (
-                <View layout={{ gap: 8, padding: 16, borderWidth: 1 }} style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 18 }}>
+              <View layout={{ gap: 8, padding: 16, borderWidth: 1 }} style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 18 }}>
                   <Text weight="bold" fontSize={16} color={colors.ink}>Flux Server</Text>
                   <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
                     {preferences.connected
@@ -111,10 +134,9 @@ export function OnboardingScreen() {
                   </Text>
                   <SecondaryButton
                     label={preferences.connected ? 'Manage server' : 'Connect server'}
-                    onPress={() => navigation.push('SettingsPage', { page: 'server' })}
+                    onPress={() => navigation.push('ServerConnect')}
                   />
-                </View>
-              ) : null}
+              </View>
 
               {mode !== 'online' ? (
                 <>
@@ -124,25 +146,13 @@ export function OnboardingScreen() {
                         <Icon source={folderIcon} size={19} color={colors.muted} />
                         <Text weight="medium" fontSize={15} color={colors.ink}>{folder.name}</Text>
                       </View>
-                      <Text weight="medium" fontSize={12} color={colors.muted}>
-                        {`${folder.files.length} ${folder.files.length === 1 ? 'video' : 'videos'}`}
-                      </Text>
+                      <Text weight="medium" fontSize={12} color={colors.muted}>Connected</Text>
                     </View>
                   ))}
                   <SecondaryButton
-                    label={busy ? 'Scanning folder…' : 'Add media folder'}
+                    label={busy ? 'Adding folder…' : 'Add media folder'}
                     disabled={busy}
-                    onPress={async () => {
-                      setBusy(true)
-                      setMessage('')
-                      try {
-                        await addLibraryFolder()
-                      } catch (error) {
-                        setMessage(error instanceof Error ? error.message : 'Could not scan this folder.')
-                      } finally {
-                        setBusy(false)
-                      }
-                    }}
+                    onPress={() => setKindSheet(true)}
                   />
                   {message ? <Notice message={message} /> : null}
                 </>
@@ -155,7 +165,7 @@ export function OnboardingScreen() {
               <View layout={{ flex: 1 }} />
               <PrimaryButton
                 label={mode === 'hybrid' && !libraryRoots.length ? 'Start without folders' : 'Start watching'}
-                disabled={!canFinish}
+                disabled={busy || !canFinish}
                 onPress={finish}
               />
               <SecondaryButton label="Change mode" onPress={() => setStep('mode')} />
@@ -163,6 +173,15 @@ export function OnboardingScreen() {
           )}
         </ScrollViewContent>
       </ScrollView>
+      <BottomSheet open={kindSheet} title="Add media folder" onClose={() => setKindSheet(false)}>
+        <View layout={{ paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
+          <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ paddingHorizontal: 6, paddingBottom: 4 }}>
+            Choose what kind of videos are in this folder.
+          </Text>
+          <SheetRow label="Movies" onPress={() => void addFolder('movies')} />
+          <SheetRow label="TV shows" onPress={() => void addFolder('tv')} />
+        </View>
+      </BottomSheet>
     </View>
   )
 }

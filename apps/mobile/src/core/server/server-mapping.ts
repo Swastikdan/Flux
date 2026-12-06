@@ -14,7 +14,7 @@ import type {
   Playability,
   TitleDetail,
 } from "@/core/library/catalog-api";
-import { SERVER_ID_OFFSET, isServerId, serverFileId, serverItemId } from "./ids";
+import { SERVER_ID_OFFSET, isServerId, serverFileId, serverItemId } from "@/core/server/ids";
 
 /** The server's own id for a shifted mobile id; throws for local ids. */
 export function localId(id: number) {

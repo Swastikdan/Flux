@@ -2,8 +2,11 @@ package com.margelo.nitro.app.fluxlibrary
 
 import android.app.Activity
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.renderer.AndroidHost
 import org.json.JSONArray
@@ -18,7 +21,7 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
       Pending.promise = promise
     }
     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
       addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
       addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
     }
@@ -36,13 +39,56 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
     } catch (_: IllegalArgumentException) {
       ""
     }
-    if (rootId.isNotEmpty()) scanChildren(tree, rootId, "", files, 0)
+    if (rootId.isEmpty()) throw IllegalArgumentException("Choose a media folder again.")
+    scanChildren(tree, rootId, "", files, 0)
     JSONObject()
       .put("name", rootName)
       .put("uri", uri)
       .put("files", files)
       .toString()
   }
+
+  override fun deleteVideo(rootUri: String, fileUri: String): Promise<String> = Promise.parallel {
+    val root = Uri.parse(rootUri)
+    val file = Uri.parse(fileUri)
+    val resolver = AndroidHost.context.contentResolver
+    require(root.authority == file.authority && DocumentsContract.getTreeDocumentId(root) == DocumentsContract.getTreeDocumentId(file))
+    require(DocumentsContract.getDocumentId(file) != DocumentsContract.getTreeDocumentId(root))
+    val type = resolver.getType(file)
+    val name = resolver.query(file, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+      ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    require(name != null && type != DocumentsContract.Document.MIME_TYPE_DIR && isVideo(name, type.orEmpty()))
+    if (!DocumentsContract.deleteDocument(resolver, file)) error("The storage provider could not delete this file.")
+    fileUri
+  }
+
+  override fun discoverServers(): Promise<String> = Promise.parallel { FluxLan.discover() }
+  override fun serverCertificate(address: String): Promise<String> = Promise.parallel { FluxLan.certificate(address) }
+  override fun trustServer(address: String, fingerprint: String): Promise<String> =
+    Promise.parallel { FluxLan.trust(address, fingerprint) }
+  override fun requestServer(address: String, options: String): Promise<String> =
+    Promise.parallel { FluxLan.request(address, options) }
+
+  override fun requestServerArtwork(address: String, token: String): Promise<ArrayBuffer> =
+    Promise.parallel { FluxLan.artwork(address, token) }
+
+  override fun isOnline(): Boolean {
+    val connectivity = AndroidHost.context.getSystemService(ConnectivityManager::class.java)
+    return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+      ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+  }
+
+  override fun installedBuild(): Double = AndroidTransfers.installedBuild()
+  override fun installUpdate(url: String, sha256: String): Promise<String> = AndroidTransfers.installUpdate(url, sha256)
+  override fun movyCredentials(): Promise<String> = AndroidTransfers.movyCredentials()
+  override fun checkDownloadFolder(uri: String): Promise<String> =
+    Promise.parallel { AndroidTransfers.checkDownloadFolder(uri) }
+  override fun enqueueVideo(url: String, name: String, wifiOnly: Boolean): Promise<String> =
+    Promise.parallel { AndroidTransfers.enqueueVideo(url, name, wifiOnly) }
+  override fun videoDownloadStatus(id: String): Promise<String> = Promise.parallel { AndroidTransfers.status(id) }
+  override fun saveVideoDownload(id: String, folderUri: String, relativePath: String): Promise<String> =
+    Promise.parallel { AndroidTransfers.saveVideo(id, folderUri, relativePath) }
+  override fun removeVideoDownload(id: String): Promise<String> = Promise.parallel { AndroidTransfers.remove(id) }
 
   private fun queryName(uri: Uri): String? {
     val context = AndroidHost.context
@@ -79,7 +125,7 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
       context.contentResolver.query(childrenUri, columns, null, null, null)
     } catch (_: SecurityException) {
       null
-    } ?: return
+    } ?: if (depth == 0) throw SecurityException("Choose the media folder again to restore access.") else return
     cursor.use {
       while (it.moveToNext() && output.length() < 5000) {
         val documentId = it.getString(0) ?: continue
@@ -118,6 +164,8 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
       var promise: Promise<String>? = null
     }
 
+    fun installLan(context: android.content.Context) = FluxLan.install(context)
+
     override fun constructor(): HybridFluxLibrary = HybridFluxLibrary()
 
     /** Called by MainActivity after the system folder picker returns. */
@@ -141,7 +189,7 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
       try {
         AndroidHost.context.contentResolver.takePersistableUriPermission(
           uri,
-          Intent.FLAG_GRANT_READ_URI_PERMISSION,
+          data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION),
         )
       } catch (_: SecurityException) {
         // Some providers do not support persistable permissions.

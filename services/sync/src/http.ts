@@ -1,5 +1,5 @@
 /** Request and response helpers shared by every route. */
-import type { Env } from "./env";
+import type { Env } from "@/env";
 
 const MAX_BODY = 1024 * 1024;
 

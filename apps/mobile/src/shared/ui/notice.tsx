@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import { cn } from "@/shared/lib/cn";
-import { Button } from "./button";
-import { Label } from "./text";
+import { Button } from "@/shared/ui/button";
+import { Label } from "@/shared/ui/text";
 
 export function Notice({
   message,

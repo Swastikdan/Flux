@@ -6,7 +6,7 @@ import {
   peekSeason,
   type RemoteMediaType,
   type RemoteTitle,
-} from "./tmdb";
+} from "@/features/remote/lib/tmdb";
 
 const requested = new Set<string>();
 const imageQueue: string[] = [];

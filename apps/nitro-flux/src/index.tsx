@@ -1,11 +1,7 @@
-import { Platform } from 'nitro-ui-core'
 import { Appearance, registerApp } from 'nitro-ui-renderer'
-import { App } from './App'
-import { readJson } from './storage'
+import { App } from '@/App'
 
-if (Platform.OS === 'ios') {
-  const { theme } = readJson<{ theme?: string }>('flux.preferences.v1', {})
-  if (theme === 'dark' || theme === 'light') Appearance.setColorScheme(theme)
-}
+// Flux Beta ships a single dark appearance; ignore any saved system/light choice.
+Appearance.setColorScheme('dark')
 
 registerApp(App)

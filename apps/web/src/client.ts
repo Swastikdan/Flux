@@ -32,8 +32,8 @@ import {
   type TmdbMatchSearchResponse,
   type Watch,
 } from "@flux/api-client";
-import { getApiBase } from "./server-config";
-import { reportConnectionHealth } from "./lib/connection-health";
+import { getApiBase } from "@/server-config";
+import { reportConnectionHealth } from "@/lib/connection-health";
 
 export { ApiError };
 

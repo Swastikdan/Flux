@@ -5,7 +5,7 @@ import { Button, Input, Modal } from "@heroui/react";
 import { X } from "lucide-react";
 import { accountRequest } from "@/auth";
 import { PasswordInput } from "@/components/password-input";
-import { ERROR_TEXT } from "./shared";
+import { ERROR_TEXT } from "@/components/users/shared";
 
 export function CreateUserDialog({ onClose }: { onClose: () => void }) {
   const cache = useQueryClient();

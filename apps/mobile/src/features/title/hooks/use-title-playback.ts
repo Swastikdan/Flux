@@ -14,8 +14,8 @@ import { getRemoteTitleProgress, remoteEpisodeWatch } from "@/features/remote/li
 import { peekSeason, type RemoteDetail, type RemoteMediaType } from "@/features/remote/lib/tmdb";
 import { playbackSeasonNumber } from "@/features/title/lib/default-season";
 import { useAppDialog } from "@/shared/ui/app-dialog";
-import type { TitleSeasons } from "./use-title-seasons";
-import type { useTitleWatched } from "./use-title-watched";
+import type { TitleSeasons } from "@/features/title/hooks/use-title-seasons";
+import type { useTitleWatched } from "@/features/title/hooks/use-title-watched";
 
 export function useTitlePlayback({
   detail,

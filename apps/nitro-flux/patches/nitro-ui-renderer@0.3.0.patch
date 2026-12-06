@@ -40,3 +40,81 @@ index 2fce484c7c009b127135e2fa33ce62a3fbb423a4..074f07c2b68e36d36adc263d1d1662fb
        editor.includeFontPadding = false
        editor.minWidth = 0
        editor.minHeight = 0
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
+@@ -142,8 +142,12 @@
+     }
+   }
+
++  internal fun cancelRequest(forView: HybridImageViewSpec) {
++    requests.remove(forView)
++  }
++
+   override fun dropImage(forView: HybridImageViewSpec) {
+-    requests.remove(forView)
++    cancelRequest(forView)
+     forView.setLoadedImage(null)
+   }
+
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt
+@@ -19,11 +19,18 @@
+     nativeState.bind(this)
+     imageView.scaleType = ImageView.ScaleType.CENTER_CROP
+     imageView.onSizeChange = ::requestSizedImage
+-    imageView.onVisibility = { next ->
++    imageView.onVisibility = { next, retainImage ->
+       visible = next
+       val current = loader
+       if (current != null) {
+-        if (next) current.requestImage(this) else current.dropImage(this)
++        if (next) {
++          current.requestImage(this)
++        } else if (retainImage && current is HybridImageLoader) {
++          // Keep the last frame while a mounted screen is covered by navigation.
++          current.cancelRequest(this)
++        } else {
++          current.dropImage(this)
++        }
+       }
+     }
+   }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
+@@ -63,7 +63,7 @@
+   }
+
+   var onSizeChange: (() -> Unit)? = null
+-  var onVisibility: ((Boolean) -> Unit)? = null
++  var onVisibility: ((Boolean, Boolean) -> Unit)? = null
+   private val visibleRect = Rect()
+   private var visible = false
+
+@@ -77,7 +77,7 @@
+   override fun onDetachedFromWindow() {
+     viewTreeObserver.removeOnScrollChangedListener(this)
+     viewTreeObserver.removeOnGlobalLayoutListener(this)
+-    setVisible(false)
++    setVisible(false, retainImage = true)
+     super.onDetachedFromWindow()
+   }
+
+@@ -106,12 +106,12 @@
+         isShown &&
+         windowVisibility == VISIBLE &&
+         getGlobalVisibleRect(visibleRect)
+-    setVisible(next)
++    setVisible(next, retainImage = !isShown || windowVisibility != VISIBLE)
+   }
+
+-  private fun setVisible(next: Boolean) {
++  private fun setVisible(next: Boolean, retainImage: Boolean) {
+     if (visible == next) return
+     visible = next
+-    onVisibility?.invoke(next)
++    onVisibility?.invoke(next, retainImage)
+   }
+ }

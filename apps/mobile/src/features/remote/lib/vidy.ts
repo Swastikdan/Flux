@@ -1,4 +1,4 @@
-import type { RemoteMediaType } from "./tmdb";
+import type { RemoteMediaType } from "@/features/remote/lib/tmdb";
 
 export interface VidyEmbedOptions {
   autoNext?: boolean;

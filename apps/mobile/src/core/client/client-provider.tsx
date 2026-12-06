@@ -1,5 +1,5 @@
-import { hasLocalCatalog, normalizeSource, restoredMode } from "./watching-mode";
-import { catalogForMode } from "./mode-catalog";
+import { hasLocalCatalog, normalizeSource, restoredMode } from "@/core/client/watching-mode";
+import { catalogForMode } from "@/core/client/mode-catalog";
 import { MergedCatalog } from "@/core/server/merged-catalog";
 import { useServer } from "@/core/server/server-provider";
 import { Uniwind } from "uniwind";
@@ -12,8 +12,8 @@ import {
 import { loadHiddenTitles } from "@/core/content/hidden-titles";
 import type { LocalCatalog } from "@/core/library/catalog-api";
 import { invalidateLocalResources } from "@/core/resources/use-resource";
-import { defaultPreferences, modePreferences, PREFERENCE_KEY, readJson, writeJson, type Preferences, } from "./preferences";
-import { ProgressCoordinator, ProgressQueue, type Progress } from "./progress-queue";
+import { defaultPreferences, modePreferences, PREFERENCE_KEY, readJson, writeJson, type Preferences, } from "@/core/client/preferences";
+import { ProgressCoordinator, ProgressQueue, type Progress } from "@/core/client/progress-queue";
 export interface TitleSearchResult {
     id: number;
     title?: string;

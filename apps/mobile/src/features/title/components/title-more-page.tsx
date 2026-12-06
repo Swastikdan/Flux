@@ -8,7 +8,7 @@ import type { useTitleActions } from "@/features/catalog/hooks/use-title-actions
 import type { useRemoteTitleActions } from "@/features/remote/hooks/use-remote-title-actions";
 import type { useRecommendations } from "@/features/remote/lib/use-recommendations";
 import { useRemoteNavigation } from "@/features/remote/lib/use-remote-navigation";
-import { MoreLikeThis } from "./more-like-this";
+import { MoreLikeThis } from "@/features/title/components/more-like-this";
 
 export function TitleMorePage({
   api,

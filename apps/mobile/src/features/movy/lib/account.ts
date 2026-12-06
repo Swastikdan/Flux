@@ -5,13 +5,13 @@ import {
   loginAccount,
   registerAccount,
   type MovyAuthReply,
-} from "./api";
+} from "@/features/movy/lib/api";
 import {
   MovyError,
   type MovyAccount,
   type MovyAccountRecord,
   type MovyQuota,
-} from "./types";
+} from "@/features/movy/lib/types";
 
 const ACCOUNTS_KEY = "flux.movy.accounts";
 const ACTIVE_KEY = "flux.movy.active";

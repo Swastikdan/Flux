@@ -1,41 +1,15 @@
-import { Platform } from 'nitro-ui-core'
-import { AnimationCurve, View, type ViewRef } from 'nitro-ui-renderer'
-import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from 'react'
-import { useColors } from '../theme'
-
-const MAX_MEASURE_FRAMES = 12
+import { View } from 'nitro-ui-renderer'
+import type { ComponentType, ReactNode } from 'react'
+import { useColors } from '@/theme'
 
 /**
- * Slides a pushed page in from the right, the mobile app's push card. iOS already
- * slides native pushes, so only Android adds the slide on top of its native fade.
+ * Pushed pages are animated by the native stack: a card slides in from the
+ * right on both platforms. This wrapper only supplies the page background.
  */
 export function PageEnter({ children }: { children: ReactNode }) {
   const colors = useColors()
-  const page = useRef<ViewRef>(null)
-
-  useLayoutEffect(() => {
-    if (Platform.OS !== 'android') return
-    let frames = 0
-    let frame = 0
-    const start = () => {
-      const node = page.current
-      if (!node) return
-      const width = node.getFrame().width
-      if (width <= 0 && frames++ < MAX_MEASURE_FRAMES) {
-        frame = requestAnimationFrame(start)
-        return
-      }
-      node.setTranslation(width > 0 ? width : 0, 0, 0)
-      node.animate(0.3, AnimationCurve.EaseOut, () => {
-        node.setTranslation(0, 0, 0)
-      }).startAnimation()
-    }
-    start()
-    return () => cancelAnimationFrame(frame)
-  }, [])
-
   return (
-    <View ref={page} layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       {children}
     </View>
   )

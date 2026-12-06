@@ -1,31 +1,35 @@
+import { nativeLibrary } from '@/local-library'
+import { Linking, Platform } from 'nitro-ui-core'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
-import downloadIcon from '../assets/icons/download.svg'
-import eyeOffIcon from '../assets/icons/eye-off.svg'
-import filmIcon from '../assets/icons/film.svg'
-import folderIcon from '../assets/icons/folder.svg'
-import hardDriveIcon from '../assets/icons/hard-drive.svg'
-import infoIcon from '../assets/icons/info.svg'
-import libraryIcon from '../assets/icons/library.svg'
-import listVideoIcon from '../assets/icons/list-video.svg'
-import lockIcon from '../assets/icons/lock.svg'
-import refreshIcon from '../assets/icons/refresh.svg'
-import speedIcon from '../assets/icons/speed.svg'
-import tvIcon from '../assets/icons/tv.svg'
-import { AppearanceSelector } from '../components/AppearanceSelector'
-import { BottomSheet, SheetRow } from '../components/BottomSheet'
-import { TabHeader } from '../components/Screen'
-import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '../components/Settings'
-import type { RootStackParamList, SettingsPage } from '../navigation'
-import { useApp } from '../state'
-import { useTabSwitcher } from '../tab-context'
-import { useColors } from '../theme'
+import downloadIcon from '@/assets/icons/download.svg'
+import eyeOffIcon from '@/assets/icons/eye-off.svg'
+import filmIcon from '@/assets/icons/film.svg'
+import folderIcon from '@/assets/icons/folder.svg'
+import hardDriveIcon from '@/assets/icons/hard-drive.svg'
+import libraryIcon from '@/assets/icons/library.svg'
+import listVideoIcon from '@/assets/icons/list-video.svg'
+import lockIcon from '@/assets/icons/lock.svg'
+import refreshIcon from '@/assets/icons/refresh.svg'
+import speedIcon from '@/assets/icons/speed.svg'
+import tvIcon from '@/assets/icons/tv.svg'
+import { familyLevelLabels } from '@/family'
+import { BottomSheet, SheetRow } from '@/components/BottomSheet'
+import { SecondaryButton } from '@/components/Buttons'
+import { Notice } from '@/components/Notice'
+import { TabHeader } from '@/components/Screen'
+import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import type { RootStackParamList, SettingsPage } from '@/navigation'
+import { useApp } from '@/state'
+import { useTabSwitcher } from '@/tab-context'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
+const RELEASES = 'https://github.com/Swastikdan/Flux/releases'
+
 const modeLabels = { local: 'Local only', hybrid: 'Hybrid', online: 'Fully online' }
-const familyLabels = { off: 'Off', kids: 'Kids', teens: 'Teens' }
 const sourceLabels = {
   all: 'All',
   device: 'This device',
@@ -38,9 +42,63 @@ export function SettingsScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
-  const { preferences, setPreference, localTitles, hidden } = useApp()
+  const { preferences, setPreference, localTitles, hidden, refreshLibrary, serverStatus, pebbly } = useApp()
+  const [update, setUpdate] = useState<{ status: string; url?: string; apk?: { url: string; digest: string } }>()
+  const [checking, setChecking] = useState(false)
+  const [installing, setInstalling] = useState(false)
+  const checkUpdate = async () => {
+    setChecking(true)
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 8000)
+    try {
+      const response = await fetch('https://api.github.com/repos/Swastikdan/Flux/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: controller.signal,
+      })
+      if (!response.ok) throw new Error('Could not check releases')
+      const release = await response.json() as {
+        tag_name: string
+        html_url: string
+        assets: { name: string; browser_download_url: string; digest?: string }[]
+      }
+      const beta = release.assets.find((asset) => /^Flux-Beta-.+\.apk$/.test(asset.name))
+      const build = Number(/-build\.(\d+)$/.exec(release.tag_name)?.[1])
+      const digest = /^sha256:([a-f0-9]{64})$/.exec(beta?.digest ?? '')?.[1]
+      const current = Platform.OS === 'android' ? nativeLibrary().installedBuild() : 0
+      setUpdate(beta
+        ? {
+          status: build <= current ? 'Flux Beta is up to date' : `Latest Beta ${release.tag_name}`,
+          url: release.html_url,
+          apk: Platform.OS === 'android' && build > current && digest
+            ? { url: beta.browser_download_url, digest }
+            : undefined,
+        }
+        : { status: 'No Beta APK in the latest release' })
+    } catch {
+      setUpdate({ status: 'Could not check for updates' })
+    } finally {
+      clearTimeout(timeout)
+      setChecking(false)
+    }
+  }
+  const install = async () => {
+    if (!update?.apk || installing) return
+    setInstalling(true)
+    setMessage('')
+    try {
+      const result = await nativeLibrary().installUpdate(update.apk.url, update.apk.digest)
+      setMessage(result === 'permission' ? 'Allow installs from Flux Beta in Android settings, then tap Install update again.' : 'Confirm the update in the Android installer.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'The update could not be installed.')
+    } finally {
+      setInstalling(false)
+    }
+  }
+  const [scanning, setScanning] = useState(false)
+  const [message, setMessage] = useState('')
   const [sourceSheet, setSourceSheet] = useState(false)
-  const push = (page: SettingsPage) => navigation.navigate('SettingsPage', { page })
+  const reviewCount = localTitles.filter((title) => !title.tmdbId && !hidden.includes(title.id)).length
+  const push = (page: SettingsPage) => navigation.push('SettingsPage', { page })
   const goHome = () => showTab('home')
 
   return (
@@ -49,7 +107,6 @@ export function SettingsScreen() {
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 36, gap: 14 }}>
           <SettingsSectionLabel>Mode</SettingsSectionLabel>
-          <AppearanceSelector value={preferences.theme} onChange={(value) => setPreference('theme', value)} />
           <SettingsGroup>
             <SettingsRow
               title="Watching mode"
@@ -65,7 +122,11 @@ export function SettingsScreen() {
             <SettingsRow
               title="Flux Server"
               icon={hardDriveIcon}
-              value={preferences.connected ? preferences.serverUrl.replace(/^https?:\/\//, '') : 'Not connected'}
+              value={serverStatus === 'loading'
+                ? 'Checking…'
+                : preferences.connected
+                  ? serverStatus === 'error' ? 'Offline' : preferences.serverUrl.replace(/^https?:\/\//, '')
+                  : 'Not connected'}
               navigation
               onPress={() => navigation.navigate('ServerConnect')}
             />
@@ -83,16 +144,16 @@ export function SettingsScreen() {
             <SettingsRow
               title="Kids & family mode"
               icon={lockIcon}
-              value={familyLabels[preferences.familyLevel]}
+              value={familyLevelLabels[preferences.familyLevel]}
               navigation
               onPress={() => push('family')}
             />
             <SettingsRow
-              title="Sync"
+              title="Pebbly sync"
               icon={refreshIcon}
-              value={preferences.connected ? 'Flux Server' : undefined}
+              value={pebbly.token ? 'On' : 'Off'}
               navigation
-              onPress={() => push('sync')}
+              onPress={() => push('pebbly')}
             />
             <SettingsRow
               title="Hidden titles"
@@ -117,36 +178,48 @@ export function SettingsScreen() {
               navigation
               onPress={() => navigation.navigate('Watchlist')}
             />
-            <SettingsRow
-              title="Library report"
-              icon={libraryIcon}
-              value={localTitles.length ? `${localTitles.filter((title) => !title.tmdbId).length} unmatched` : undefined}
-              navigation
-              onPress={() => push('report')}
-            />
-            <SettingsRow
-              title="Metadata & markers"
-              icon={filmIcon}
-              navigation
-              onPress={() => push('metadata')}
-            />
-            <SettingsRow
-              title="Media folders"
-              icon={folderIcon}
-              navigation
-              onPress={() => push('folders')}
-            />
-            <SettingsRow
-              title="Scan library"
-              icon={refreshIcon}
-              onPress={() => push('scan')}
-            />
-            <SettingsRow
-              title="Reconnect media"
-              icon={refreshIcon}
-              navigation
-              onPress={() => navigation.navigate('LibraryRecovery')}
-            />
+            {preferences.mode !== 'online' ? <>
+              <SettingsRow
+                title="Library report"
+                icon={libraryIcon}
+                value={reviewCount ? `${reviewCount} to review` : undefined}
+                navigation
+                onPress={() => push('report')}
+              />
+              <SettingsRow
+                title="Metadata"
+                icon={filmIcon}
+                navigation
+                onPress={() => push('metadata')}
+              />
+              <SettingsRow
+                title="Media folders"
+                icon={folderIcon}
+                navigation
+                onPress={() => push('folders')}
+              />
+              <SettingsRow
+                title={scanning ? 'Scanning…' : 'Scan library'}
+                icon={refreshIcon}
+                onPress={scanning ? undefined : async () => {
+                  setScanning(true)
+                  setMessage('')
+                  try {
+                    await refreshLibrary()
+                  } catch {
+                    setMessage('Could not scan the media folders.')
+                  } finally {
+                    setScanning(false)
+                  }
+                }}
+              />
+              <SettingsRow
+                title="Reconnect media"
+                icon={refreshIcon}
+                navigation
+                onPress={() => navigation.navigate('LibraryRecovery')}
+              />
+            </> : null}
           </SettingsGroup>
 
           <SettingsSectionLabel>Playback</SettingsSectionLabel>
@@ -161,14 +234,26 @@ export function SettingsScreen() {
 
           <SettingsSectionLabel>About</SettingsSectionLabel>
           <SettingsGroup>
-            <SettingsRow title="App updates" icon={downloadIcon} navigation onPress={() => push('updates')} />
+            <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status ?? 'Flux Beta'} />
+            <View layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+              <View layout={{ flex: 1 }}>
+                <SecondaryButton label={checking ? 'Checking…' : 'Check'} disabled={checking} onPress={() => void checkUpdate()} />
+              </View>
+              {update?.apk ? <View layout={{ flex: 1 }}>
+                <SecondaryButton label={installing ? 'Downloading…' : 'Install update'} disabled={installing} onPress={() => void install()} />
+              </View> : <View layout={{ flex: 1 }}>
+                <SecondaryButton label="Get from GitHub" onPress={() => {
+                  void Linking.openURL(update?.url ?? RELEASES).catch(() => setMessage('Could not open GitHub.'))
+                }} />
+              </View>}
+            </View>
             <SettingsRow
               title="Open Source Licenses"
-              icon={infoIcon}
               navigation
               onPress={() => push('licenses')}
             />
           </SettingsGroup>
+          {message ? <Notice message={message} /> : null}
         </ScrollViewContent>
       </ScrollView>
       <BottomSheet open={sourceSheet} title="Library source" onClose={() => setSourceSheet(false)}>

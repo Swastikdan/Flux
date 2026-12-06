@@ -20,7 +20,7 @@ import {
   removeMeta,
   writeMeta,
   writeReconciledAt,
-} from "./asset-prefetch-index";
+} from "@/lib/asset-prefetch-index";
 
 /** Flux-owned cache names. Any other version is stale and reclaimed. */
 const CACHE_PREFIX = "flux-prefetch-";

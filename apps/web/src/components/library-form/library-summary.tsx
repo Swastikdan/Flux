@@ -2,7 +2,7 @@
 /// language, the chosen folders, errors, and the submit button.
 import { AlertCircle, Folder, FolderPlus, X } from "lucide-react";
 import { Button, Input } from "@heroui/react";
-import { DEFAULT_NAMES, LANGUAGE_OPTIONS, type MediaType } from "./options";
+import { DEFAULT_NAMES, LANGUAGE_OPTIONS, type MediaType } from "@/components/library-form/options";
 
 export function LibrarySummary({
   type,

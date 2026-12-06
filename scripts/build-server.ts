@@ -2,7 +2,7 @@ import { copyFile, chmod, rm, cp } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { findFfmpeg } from "./find-ffmpeg";
+import { findFfmpeg } from "@scripts/find-ffmpeg";
 
 /// Standalone Rust backend binary with FFmpeg and the browser UI.
 /// Data stays outside the artifact in FLUX_DATA_DIR.

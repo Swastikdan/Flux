@@ -17,8 +17,8 @@ import { useColors } from "@/shared/theme";
 import { PageHeader } from "@/shared/ui/page-header";
 import { ChevronDown } from "@/shared/ui/icons";
 import { Notice } from "@/shared/ui/notice";
-import { SettingsRow } from "./components/settings-row";
-import licenses from "./data/open-source-licenses.json";
+import { SettingsRow } from "@/features/settings/components/settings-row";
+import licenses from "@/features/settings/data/open-source-licenses.json";
 
 type License = (typeof licenses)[number];
 

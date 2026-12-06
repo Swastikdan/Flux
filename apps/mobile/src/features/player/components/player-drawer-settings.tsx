@@ -10,7 +10,7 @@ import { useColors } from "@/shared/theme";
 import { Minus, Plus } from "@/shared/ui/icons";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 import { Pressable, Text, View } from "react-native";
-import { SheetChips, SheetSection } from "./player-sheet";
+import { SheetChips, SheetSection } from "@/features/player/components/player-sheet";
 
 /** Subtitle placement presets: vertical percentage and the stored side. */
 const SUBTITLE_PLACEMENTS = [

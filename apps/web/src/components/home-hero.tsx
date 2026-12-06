@@ -12,7 +12,7 @@ import { Bookmark, ChevronLeft, ChevronRight, Info, Pause, Play, Star } from "lu
 import { artworkUrl } from "@/lib/artwork-url";
 import { cx } from "@/lib/cx";
 import { useItemFlags } from "@/lib/use-item-flags";
-import { ArtworkImage } from "./artwork-image";
+import { ArtworkImage } from "@/components/artwork-image";
 import type { ItemCard } from "@/client";
 import { LoadingImage } from "@/components/loading-image";
 

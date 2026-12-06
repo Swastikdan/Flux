@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Pressable, TextInput, View, type TextInputProps } from "react-native";
 import { cn } from "@/shared/lib/cn";
 import { useColors } from "@/shared/theme";
-import { Eye, EyeOff } from "./icons";
+import { Eye, EyeOff } from "@/shared/ui/icons";
 
 /** A password, PIN or token field with a show/hide toggle at its right edge. */
 export function SecretInput({ className, ...props }: Omit<TextInputProps, "secureTextEntry">) {

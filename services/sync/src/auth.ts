@@ -1,6 +1,6 @@
 /** Authentication: device tokens, Clerk session JWTs and static `SYNC_TOKENS`. */
 import type { SyncInfo } from "../../../packages/sync-client/src/protocol";
-import type { Env } from "./env";
+import type { Env } from "@/env";
 
 /** Who a request acts for. */
 export interface Principal {

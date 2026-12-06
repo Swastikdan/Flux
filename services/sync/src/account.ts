@@ -1,7 +1,7 @@
 /** Signed-in device list, device revocation, account deletion and last-seen tracking. */
-import type { Principal } from "./auth";
-import type { Env, ExecutionContextLike } from "./env";
-import { json } from "./http";
+import type { Principal } from "@/auth";
+import type { Env, ExecutionContextLike } from "@/env";
+import { json } from "@/http";
 
 export async function listDevices(env: Env, principal: Principal) {
   const { results } = await env.DB.prepare(

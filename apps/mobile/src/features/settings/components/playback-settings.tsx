@@ -15,7 +15,7 @@ import {
 import { useAppDialog } from "@/shared/ui/app-dialog";
 import { Download } from "@/shared/ui/icons";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
-import { SettingsGroup, SettingsRow, SettingsSectionLabel } from "./settings-row";
+import { SettingsGroup, SettingsRow, SettingsSectionLabel } from "@/features/settings/components/settings-row";
 
 export function PlaybackSettings({ setPicker }: Pick<SettingsActions, "setPicker">) {
   const showDialog = useAppDialog();

@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Directory, Paths } from "expo-file-system";
 import { Image } from "expo-image";
-import { pruneRemoteCache } from "./remote-cache";
+import { pruneRemoteCache } from "@/features/remote/lib/remote-cache";
 
 /**
  * Keeps the on-device caches bounded for long-lived installs:

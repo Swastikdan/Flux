@@ -5,8 +5,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw, WifiOff } from "lucide-react";
-import { ConnectScreen } from "./connect-screen";
-import { PairScreen } from "./pair-screen";
+import { ConnectScreen } from "@/components/connect-screen";
+import { PairScreen } from "@/components/pair-screen";
 import {
   activateServerUrl,
   clearServerUrl,

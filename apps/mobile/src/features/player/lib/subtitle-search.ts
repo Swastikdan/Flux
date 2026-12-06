@@ -6,7 +6,7 @@ import {
   subtitleUrlOk,
   type SubtitleSearchResult,
 } from "@flux/media-core";
-import { parseVtt } from "./subtitles";
+import { parseVtt } from "@/features/player/lib/subtitles";
 
 export type SubtitleResult = SubtitleSearchResult;
 

@@ -1,78 +1,153 @@
-import { AnimationCurve, Image, View, type ViewRef } from 'nitro-ui-renderer'
+import { AnimationCurve, Image, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
+import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { artworkLoaded, imageLoader } from '../remote-image'
-import { useColors } from '../theme'
-import { usePulse } from './Skeleton'
+import { imageLoader, isArtworkCached, posterUrl, warmArtwork } from '@/remote-image'
+import { ShimmerBlock } from '@/components/Shimmer'
+import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
-/**
- * Artwork that settles in three steps, as the web app does: a pulsing placeholder,
- * a tiny preview of the same picture, then the full image fading in once it arrives.
- * When the image fails, `fallback` shows through instead.
- */
+type ImageDecodeSize = 'view' | 'original'
+
+/** Remote artwork: view-sized lazy native decode with a shimmer until cached bytes arrive. */
 export function ArtworkImage({
   url,
-  preview,
   recyclingKey,
   resizeMode = 'cover',
+  decodeSize = 'view',
   fallback,
 }: {
   url: string
-  /** A small rendition of the same image, shown first while the full one loads. */
-  preview?: string
   recyclingKey?: string
   resizeMode?: 'cover' | 'contain'
+  decodeSize?: ImageDecodeSize
   fallback?: ReactNode
 }) {
-  const colors = useColors()
-  const placeholder = useRef<ViewRef>(null)
-  const full = useRef<ViewRef>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const loader = useMemo(() => imageLoader(url), [url])
-  const previewLoader = useMemo(() => (preview ? imageLoader(preview) : undefined), [preview])
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(() =>
+    isArtworkCached(url) ? 'ready' : 'loading',
+  )
+  const [shouldAnimate, setShouldAnimate] = useState(false)
+  const fade = useRef<ViewRef>(null)
+  const animatorRef = useRef<Animator | null>(null)
+  const effectiveKey = recyclingKey ? `${recyclingKey}:${url}` : url
 
   useEffect(() => {
+    animatorRef.current?.stopAnimation(true)
+    animatorRef.current = null
+    if (isArtworkCached(url)) {
+      setShouldAnimate(false)
+      setStatus('ready')
+      return
+    }
     let live = true
+    setShouldAnimate(true)
     setStatus('loading')
-    void artworkLoaded(url).then((ok) => {
-      if (live) setStatus(ok ? 'ready' : 'failed')
-    })
+    void warmArtwork(url)
+      .then(() => {
+        if (live) setStatus('ready')
+      })
+      .catch(() => {
+        if (live) setStatus('failed')
+      })
     return () => {
       live = false
     }
   }, [url])
 
-  usePulse(placeholder, status === 'loading')
-
   useLayoutEffect(() => {
-    const node = full.current
-    const base = placeholder.current
-    if (status === 'ready') {
-      node?.animate(0.4, AnimationCurve.EaseOut, () => {
-        if (node) node.opacity = 1
-      }).startAnimation()
-      base?.animate(0.4, AnimationCurve.EaseOut, () => {
-        if (base) base.opacity = 0
-      }).startAnimation()
+    const node = fade.current
+    if (!node || status !== 'ready') return
+    animatorRef.current?.stopAnimation(true)
+    if (!shouldAnimate) {
+      node.opacity = 1
       return
     }
-    if (node) node.opacity = 0
-    if (base) base.opacity = status === 'failed' ? 0 : base.opacity
-  }, [status])
+    node.opacity = 0
+    const animator = node.animate(0.2, AnimationCurve.EaseOut, () => {
+      node.opacity = 1
+    })
+    animatorRef.current = animator
+    animator.startAnimation()
+    return () => {
+      animator.stopAnimation(true)
+    }
+  }, [status, shouldAnimate, url])
 
   return (
-    <View layout={{ ...fill }}>
-      {status === 'failed' ? fallback : null}
-      <View ref={placeholder} layout={fill} style={{ background: colors.hover }} />
-      {previewLoader && status !== 'failed' ? (
-        <Image image={previewLoader} resizeMode={resizeMode} recyclingKey={recyclingKey} layout={fill} />
-      ) : null}
+    <View layout={fill}>
+      {fallback}
+      {status === 'loading' ? <ShimmerBlock fill radius={0} /> : null}
       {status !== 'failed' ? (
-        <View ref={full} layout={fill}>
-          <Image image={loader} resizeMode={resizeMode} recyclingKey={recyclingKey} layout={fill} />
+        <View ref={fade} layout={fill} style={{ opacity: status === 'ready' && !shouldAnimate ? 1 : 0 }}>
+          <Image
+            image={loader}
+            decodeSize={decodeSize}
+            resizeMode={resizeMode}
+            recyclingKey={effectiveKey}
+            layout={fill}
+          />
         </View>
       ) : null}
+    </View>
+  )
+}
+
+export function TitleLogo({ path, name, width, height, fontSize, lineHeight }: {
+  path?: string
+  name: string
+  width: `${number}%`
+  height: number
+  fontSize: number
+  lineHeight: number
+}) {
+  const url = path ? posterUrl(path, 'w500') : undefined
+  const [loaded, setLoaded] = useState<{ url: string; image: NativeImage }>()
+  const [failedUrl, setFailedUrl] = useState<string>()
+  const fade = useRef<ViewRef>(null)
+  const animatorRef = useRef<Animator | null>(null)
+
+  useEffect(() => {
+    if (!url) return
+    let live = true
+    void imageLoader(url).loadImage()
+      .then((image) => { if (live) setLoaded({ url, image }) })
+      .catch(() => { if (live) setFailedUrl(url) })
+    return () => { live = false }
+  }, [url])
+
+  const image = loaded && loaded.url === url ? loaded.image : undefined
+
+  useLayoutEffect(() => {
+    const node = fade.current
+    if (!image || !node) return
+    animatorRef.current?.stopAnimation(true)
+    node.opacity = 0
+    const animator = node.animate(0.22, AnimationCurve.EaseOut, () => {
+      node.opacity = 1
+    })
+    animatorRef.current = animator
+    animator.startAnimation()
+    return () => {
+      animator.stopAnimation(true)
+    }
+  }, [image])
+
+  const waiting = !image && failedUrl !== url && Boolean(url)
+
+  return (
+    <View layout={{ width, height, maxWidth: 520, alignItems: 'center', justifyContent: 'flex-end' }}>
+      {image ? (
+        <View ref={fade} layout={fill} style={{ opacity: 0 }}>
+          <Image image={image} resizeMode="contain" recyclingKey={url} layout={fill} />
+        </View>
+      ) : waiting ? (
+        <View layout={{ height: '100%', justifyContent: 'flex-end' }}>
+          <ShimmerBlock width="62%" height={Math.max(28, Math.round(height * 0.62))} radius={10} />
+        </View>
+      ) : (
+        <Text weight="black" fontSize={fontSize} lineHeight={lineHeight} textAlign="center" numberOfLines={2}>{name}</Text>
+      )}
     </View>
   )
 }

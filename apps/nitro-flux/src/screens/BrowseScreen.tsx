@@ -1,18 +1,18 @@
-import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useMemo } from 'react'
-import { EmptyState } from '../components/EmptyState'
-import { GridCard } from '../components/MediaCard'
-import { PageHeader } from '../components/Screen'
+import { EmptyState } from '@/components/EmptyState'
+import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
+import { PageHeader } from '@/components/Screen'
 import {
   episodeName,
   getTitle,
   nextLibraryEpisode,
   type Title,
-} from '../data/catalog'
-import type { BrowseKey, RootStackParamList } from '../navigation'
-import { useApp } from '../state'
-import { useColors } from '../theme'
+} from '@/data/catalog'
+import type { BrowseKey, RootStackParamList } from '@/navigation'
+import { useApp } from '@/state'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -50,32 +50,33 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
         nextLibraryEpisode(getTitle(title.id) ?? title, entry.season, entry.episode)
     })
     return Object.entries(progress)
-      .filter(([, entry]) => entry.position > 0 && entry.position / entry.duration < 0.95)
+      .filter(([, entry]) => entry.position > 0 && entry.duration > 0 && entry.position / entry.duration < 0.95)
       .map(([id]) => getTitle(id))
       .filter((title): title is Title => Boolean(title))
   }, [key, progress, libraryTitles])
 
+  const gridItems = useMemo<PosterGridItem[]>(() => items.map((title) => {
+    const entry = progressFor(title.id)
+    const next = key === 'next' && entry?.season && entry.episode
+      ? nextLibraryEpisode(getTitle(title.id) ?? title, entry.season, entry.episode)
+      : undefined
+    return {
+      title,
+      subtitle: next ? `S${next.season} E${next.episode} · ${episodeName(title, next.season, next.episode)}` : undefined,
+      progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
+    }
+  }), [items, key, progressFor])
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title={label.title} subtitle={label.subtitle} onBack={() => navigation.goBack()} />
-      {items.length ? (
-        <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-          <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 28, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 }}>
-            {items.map((title) => {
-              const entry = progressFor(title.id)
-              const next = key === 'next' && entry?.season && entry.episode ? nextLibraryEpisode(getTitle(title.id) ?? title, entry.season, entry.episode) : undefined
-              return (
-                <GridCard
-                  key={title.id}
-                  title={title}
-                  subtitle={next ? `S${next.season} E${next.episode} · ${episodeName(title, next.season, next.episode)}` : undefined}
-                  progress={entry ? entry.position / entry.duration : undefined}
-                  onPress={() => navigation.push('Title', { id: title.id })}
-                />
-              )
-            })}
-          </ScrollViewContent>
-        </ScrollView>
+      {gridItems.length ? (
+        <PosterGridList
+          items={gridItems}
+          topPadding={12}
+          bottomPadding={insets.bottom + 28}
+          onPress={(title) => navigation.push('Title', { id: title.id })}
+        />
       ) : (
         <EmptyState title="Nothing here yet" message="Titles you add to your library will show up here." />
       )}

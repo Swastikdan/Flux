@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildTargets } from "./build-targets";
+import { buildTargets } from "@scripts/build-targets";
 const selected = (files: string[], target = "") =>
   Object.entries(buildTargets(files, target))
     .filter(([, value]) => value)

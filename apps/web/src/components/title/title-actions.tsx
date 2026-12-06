@@ -25,7 +25,7 @@ import { Dropdown } from "@heroui/react";
 import { api, type TitleDetail } from "@/client";
 import { cx } from "@/lib/cx";
 import type { useItemFlags } from "@/lib/use-item-flags";
-import type { TitleWatchMutations } from "./use-title-watch";
+import type { TitleWatchMutations } from "@/components/title/use-title-watch";
 
 type Episode = NonNullable<TitleDetail["episodes"]>[number];
 

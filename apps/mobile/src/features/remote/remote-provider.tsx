@@ -1,8 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import { flushRemoteProgress, loadRemoteProgress } from "./lib/remote-progress";
-import { libraryStore, loadLibrary, toggleSaved, type SavedTitle } from "./lib/remote-state";
-import type { RemoteTitle } from "./lib/tmdb";
+import { flushRemoteProgress, loadRemoteProgress } from "@/features/remote/lib/remote-progress";
+import { libraryStore, loadLibrary, toggleSaved, type SavedTitle } from "@/features/remote/lib/remote-state";
+import type { RemoteTitle } from "@/features/remote/lib/tmdb";
 
 interface RemoteContext {
   ready: boolean;

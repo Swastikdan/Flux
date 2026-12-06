@@ -1,7 +1,7 @@
-import { requiredGradleJvmArgs } from "./gradle-jvmargs.cjs";
+import { requiredGradleJvmArgs } from "@scripts/native/gradle-jvmargs.cjs";
 import { createHash } from "node:crypto";
-import { prepareMobileRelease } from "./prepare-mobile-release";
-import { readMobileDeliveryState } from "./mobile-delivery-state";
+import { prepareMobileRelease } from "@scripts/native/prepare-mobile-release";
+import { readMobileDeliveryState } from "@scripts/native/mobile-delivery-state";
 /** Build standalone internal-test APKs. These use a dedicated preview signing
  * identity (never the public Android debug key, which OEM installers reject)
  * and must never be submitted to a store. EAS production owns release signing.

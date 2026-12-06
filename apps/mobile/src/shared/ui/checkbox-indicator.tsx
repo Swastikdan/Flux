@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import { cn } from "@/shared/lib/cn";
 import { useColors } from "@/shared/theme";
-import { Check } from "./icons";
+import { Check } from "@/shared/ui/icons";
 
 export function CheckboxIndicator({ checked, onArtwork = false }: {
   checked: boolean;

@@ -7,7 +7,7 @@ import { queries } from "@/queries";
 import { Button } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";
 import { cx } from "@/lib/cx";
-import { StepPanel } from "./setup-frame";
+import { StepPanel } from "@/components/setup/setup-frame";
 
 export function TokenStep({ onContinue }: { onContinue: () => void }) {
   const queryClient = useQueryClient();

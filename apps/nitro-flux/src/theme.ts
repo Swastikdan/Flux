@@ -1,8 +1,7 @@
-import { useColorScheme } from 'nitro-ui-renderer'
-import regular from './assets/fonts/Archivo_400Regular.ttf'
-import medium from './assets/fonts/Archivo_500Medium.ttf'
-import bold from './assets/fonts/Archivo_700Bold.ttf'
-import black from './assets/fonts/Archivo_900Black_Tight.ttf'
+import regular from '@/assets/fonts/Archivo_400Regular.ttf'
+import medium from '@/assets/fonts/Archivo_500Medium.ttf'
+import bold from '@/assets/fonts/Archivo_700Bold.ttf'
+import black from '@/assets/fonts/Archivo_900Black_Tight.ttf'
 
 export const fonts = { regular, medium, bold, black }
 
@@ -42,25 +41,8 @@ const dark: AppColors = {
   backdrop: '#000000',
 }
 
-const light: AppColors = {
-  canvas: '#F5F5F5',
-  surface: '#FFFFFF',
-  elevated: '#EFEFF0',
-  hover: '#EAEAEA',
-  ink: '#18181B',
-  muted: '#71717A',
-  quiet: '#71717A',
-  line: '#DEDEE0',
-  brand: '#18181B',
-  onBrand: '#FCFCFC',
-  danger: '#FF383C',
-  success: '#17C964',
-  amber: '#F5A524',
-  backdrop: '#000000',
-}
-
 export function useColors(): AppColors {
-  return useColorScheme() === 'dark' ? dark : light
+  return dark
 }
 
 export const brandBlue = '#0485F7'

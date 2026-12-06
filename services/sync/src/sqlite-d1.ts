@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { D1Database, D1PreparedStatement, D1Result } from "./env";
+import type { D1Database, D1PreparedStatement, D1Result } from "@/env";
 
 /**
  * The slice of Cloudflare D1 the worker uses, over a local SQLite file

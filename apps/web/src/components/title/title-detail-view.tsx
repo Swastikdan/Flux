@@ -14,12 +14,12 @@ import { Row } from "@/components/row";
 import { useItemFlags } from "@/lib/use-item-flags";
 import { getPlaybackPreferences } from "@/lib/playback-preferences";
 import { vidyEmbedUrl } from "@/lib/vidy";
-import { TitleActions } from "./title-actions";
-import { TitleCastDetails } from "./title-cast-details";
-import { TitleEpisodes } from "./title-episodes";
-import { TitleHero } from "./title-hero";
-import { TitleRemoveModal } from "./title-remove-modal";
-import { useTitleWatch } from "./use-title-watch";
+import { TitleActions } from "@/components/title/title-actions";
+import { TitleCastDetails } from "@/components/title/title-cast-details";
+import { TitleEpisodes } from "@/components/title/title-episodes";
+import { TitleHero } from "@/components/title/title-hero";
+import { TitleRemoveModal } from "@/components/title/title-remove-modal";
+import { useTitleWatch } from "@/components/title/use-title-watch";
 
 export function TitleDetailView({
   detail,

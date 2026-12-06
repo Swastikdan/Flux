@@ -2,7 +2,7 @@ import { triggerHaptic } from "@/shared/lib/haptics";
 import React from "react";
 import { Pressable,Text,View } from "react-native";
 import { AudioLines,Gauge,ListVideo,Lock } from "@/shared/ui/icons";
-import { IconSkipEnd } from "./player-icons";
+import { IconSkipEnd } from "@/features/player/components/player-icons";
 
 function ToolButton({
   icon,

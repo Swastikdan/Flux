@@ -8,8 +8,8 @@ import {
   remoteOptionsKey,
   searchTitles,
   type RemoteCatalogOptions,
-} from "./tmdb";
-import { remotePublicId } from "./view";
+} from "@/features/remote/lib/tmdb";
+import { remotePublicId } from "@/features/remote/lib/view";
 
 export function useRemoteSearch(query: string, enabled = true) {
   const { preferences } = useClient();

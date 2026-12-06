@@ -9,15 +9,15 @@
  * in `device-link.ts`, `records.ts`, `account.ts` and `clerk-proxy.ts`.
  */
 import { LIMITS, SYNC_PROTOCOL, type SyncInfo } from "../../../packages/sync-client/src/protocol";
-import { deleteAccount, listDevices, revokeDevice, touch } from "./account";
-import { authenticate, authMethods, clerkFrontendApi, randomToken } from "./auth";
-import { archivoWoff2, FLUX_MARK_SVG } from "./brand";
-import { CLERK_PROXY_PATH, clerkProxy, clerkProxyEnabled } from "./clerk-proxy";
-import { deviceApprove, deviceStart, deviceToken } from "./device-link";
-import type { Env, ExecutionContextLike } from "./env";
-import { corsHeaders, HttpError, json } from "./http";
-import { linkPage } from "./link-page";
-import { sync } from "./records";
+import { deleteAccount, listDevices, revokeDevice, touch } from "@/account";
+import { authenticate, authMethods, clerkFrontendApi, randomToken } from "@/auth";
+import { archivoWoff2, FLUX_MARK_SVG } from "@/brand";
+import { CLERK_PROXY_PATH, clerkProxy, clerkProxyEnabled } from "@/clerk-proxy";
+import { deviceApprove, deviceStart, deviceToken } from "@/device-link";
+import type { Env, ExecutionContextLike } from "@/env";
+import { corsHeaders, HttpError, json } from "@/http";
+import { linkPage } from "@/link-page";
+import { sync } from "@/records";
 
 async function requireAuth(request: Request, env: Env) {
   const principal = await authenticate(request, env);

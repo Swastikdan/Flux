@@ -3,8 +3,8 @@
  * videos, images and regional ratings) to the `RemoteDetail` UI shape.
  */
 
-import { posterUrl, toTitle, type TmdbMedia } from "./tmdb-client";
-import type { RemoteDetail, RemoteMediaType } from "./tmdb-types";
+import { posterUrl, toTitle, type TmdbMedia } from "@/features/remote/lib/tmdb-client";
+import type { RemoteDetail, RemoteMediaType } from "@/features/remote/lib/tmdb-types";
 
 export interface TmdbDetail extends TmdbMedia {
   tagline?: string;

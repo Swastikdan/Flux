@@ -21,18 +21,18 @@ import { getPlaybackPreferences, savePlaybackPreferences } from "@/lib/playback-
 import { subtitleTrackLabel } from "@/lib/subtitle-label";
 import { skipLabel, type SkipSegmentKind } from "@/lib/skip-segments";
 import { webKitMediaSource } from "@/components/player/live-media-source";
-import { PlaybackStatsOverlay } from "./playback-stats-overlay";
-import { PlaybackStatusCard } from "./playback-status-card";
-import { ProgressReporter } from "./progress-reporter";
-import { useEpisodeNavigation } from "./use-episode-navigation";
-import { useLiveConversionClock } from "./use-live-conversion-clock";
-import { useMediaLifecycle } from "./use-media-lifecycle";
-import { usePlayerKeyboard } from "./use-player-keyboard";
-import { usePreferredSubtitle } from "./use-preferred-subtitle";
-import { useSubtitleCueSync } from "./use-subtitle-cue-sync";
-import { trickplayThumbnails, useTrickplayWarmup } from "./use-trickplay-warmup";
-import { diagnosticPlaybackPath } from "./watch-helpers";
-import { ControlsVisibility, PlaybackStoppedNotice, PlayerContextMenu, WatchTopBar } from "./watch-chrome";
+import { PlaybackStatsOverlay } from "@/components/player/playback-stats-overlay";
+import { PlaybackStatusCard } from "@/components/player/playback-status-card";
+import { ProgressReporter } from "@/components/player/progress-reporter";
+import { useEpisodeNavigation } from "@/components/player/use-episode-navigation";
+import { useLiveConversionClock } from "@/components/player/use-live-conversion-clock";
+import { useMediaLifecycle } from "@/components/player/use-media-lifecycle";
+import { usePlayerKeyboard } from "@/components/player/use-player-keyboard";
+import { usePreferredSubtitle } from "@/components/player/use-preferred-subtitle";
+import { useSubtitleCueSync } from "@/components/player/use-subtitle-cue-sync";
+import { trickplayThumbnails, useTrickplayWarmup } from "@/components/player/use-trickplay-warmup";
+import { diagnosticPlaybackPath } from "@/components/player/watch-helpers";
+import { ControlsVisibility, PlaybackStoppedNotice, PlayerContextMenu, WatchTopBar } from "@/components/player/watch-chrome";
 
 export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
   const navigate = useNavigate();

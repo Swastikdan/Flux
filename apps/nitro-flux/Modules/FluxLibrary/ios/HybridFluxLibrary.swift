@@ -1,4 +1,5 @@
 internal import Foundation
+internal import Network
 internal import NitroModules
 internal import UIKit
 
@@ -37,6 +38,111 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     Promise_swift__String.parallel(.global(qos: .userInitiated)) {
       Self.scan(uri: uri)
     }
+  }
+
+  func deleteVideo(rootUri: String, fileUri: String) throws -> any Promise<String> {
+    Promise_swift__String.parallel(.global(qos: .userInitiated)) {
+      guard let root = URL(string: rootUri), root.isFileURL, let file = URL(string: fileUri), file.isFileURL,
+            file.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/"),
+            Self.isVideo(file.lastPathComponent),
+            try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+        throw RuntimeError("This file cannot be deleted.")
+      }
+      try FileManager.default.removeItem(at: file)
+      return fileUri
+    }
+  }
+
+  func discoverServers() throws -> any Promise<String> {
+    Promise_swift__String.parallel(.global()) { "[]" }
+  }
+
+  func serverCertificate(address: String) throws -> any Promise<String> {
+    throw RuntimeError("Server certificate confirmation is available on Android.")
+  }
+
+  func trustServer(address: String, fingerprint: String) throws -> any Promise<String> {
+    throw RuntimeError("Server certificate confirmation is available on Android.")
+  }
+
+  func requestServer(address: String, options: String) throws -> any Promise<String> {
+    throw RuntimeError("The Android server transport is unavailable.")
+  }
+
+  private static let artworkCache = URLCache(
+    memoryCapacity: 0, diskCapacity: 192 * 1024 * 1024, diskPath: "flux-artwork"
+  )
+
+  private static let network: NWPathMonitor = {
+    let monitor = NWPathMonitor()
+    monitor.start(queue: DispatchQueue(label: "flux.connectivity"))
+    return monitor
+  }()
+
+  func isOnline() throws -> Bool {
+    Self.network.currentPath.status == .satisfied
+  }
+
+  func requestServerArtwork(address: String, token: String) throws -> any Promise<ArrayBuffer> {
+    guard let url = URL(string: address), url.scheme == "https", token.isEmpty else {
+      throw RuntimeError("Invalid artwork address.")
+    }
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+    request.setValue("image/*", forHTTPHeaderField: "Accept")
+    let promise = Promise_ArrayBuffer.pending()
+    if let cached = Self.artworkCache.cachedResponse(for: request) {
+      promise.resolve(result: try ArrayBuffer.copy(data: cached.data))
+      return promise
+    }
+    let artworkRequest = request
+    URLSession.shared.dataTask(with: artworkRequest) { data, response, error in
+      do {
+        if let error { throw error }
+        guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
+              let data, !data.isEmpty, data.count <= 12 * 1024 * 1024 else {
+          throw RuntimeError("Artwork request failed.")
+        }
+        if response.mimeType?.hasPrefix("image/") == true {
+          Self.artworkCache.storeCachedResponse(CachedURLResponse(response: response, data: data), for: artworkRequest)
+        }
+        promise.resolve(result: try ArrayBuffer.copy(data: data))
+      } catch {
+        promise.reject(error: error)
+      }
+    }.resume()
+    return promise
+  }
+
+  func installedBuild() throws -> Double {
+    Double(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+  }
+
+  func installUpdate(url: String, sha256: String) throws -> any Promise<String> {
+    throw RuntimeError("APK updates require Android.")
+  }
+
+  func movyCredentials() throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func checkDownloadFolder(uri: String) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func enqueueVideo(url: String, name: String, wifiOnly: Bool) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func videoDownloadStatus(id: String) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func saveVideoDownload(id: String, folderUri: String, relativePath: String) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
+  }
+
+  func removeVideoDownload(id: String) throws -> any Promise<String> {
+    throw RuntimeError("Online downloads require Android.")
   }
 
   private static func scan(uri: String) -> String {

@@ -24,16 +24,16 @@ import { Tappable } from "@/shared/ui/tappable";
 import { useColors } from "@/shared/theme";
 import { Download } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/cn";
-import { AccountSheet } from "./components/account-sheet";
+import { AccountSheet } from "@/features/movy/components/account-sheet";
 import {
   DownloadRecordCard,
   formatSize,
-} from "./components/download-record-card";
-import { useMovy } from "./movy-provider";
-import { quotaLabel, resetLabel } from "./lib/account";
-import { downloadsRoot } from "./lib/library-import";
-import { hasNativeDownloads } from "./lib/native-downloads";
-import type { MovyDownloadRecord, MovyTitleRef } from "./lib/types";
+} from "@/features/movy/components/download-record-card";
+import { useMovy } from "@/features/movy/movy-provider";
+import { quotaLabel, resetLabel } from "@/features/movy/lib/account";
+import { downloadsRoot } from "@/features/movy/lib/library-import";
+import { hasNativeDownloads } from "@/features/movy/lib/native-downloads";
+import type { MovyDownloadRecord, MovyTitleRef } from "@/features/movy/lib/types";
 
 function DownloadRow({
   title,

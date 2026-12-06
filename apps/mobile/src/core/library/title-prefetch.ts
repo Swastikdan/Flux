@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import type { LocalCatalog,ItemCard,TitleDetail } from "./catalog-api";
+import type { LocalCatalog,ItemCard,TitleDetail } from "@/core/library/catalog-api";
 
 /**
  * The card the user tapped, kept only long enough to paint its hero on the

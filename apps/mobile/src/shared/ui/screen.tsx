@@ -4,8 +4,8 @@ import type { Edge } from "react-native-safe-area-context";
 import { cn } from "@/shared/lib/cn";
 import { NavRailInsetContext } from "@/shared/hooks/use-app-layout";
 import { motion } from "@/shared/theme";
-import { PageHeader } from "./page-header";
-import { SafeAreaView } from "./safe-area-view";
+import { PageHeader } from "@/shared/ui/page-header";
+import { SafeAreaView } from "@/shared/ui/safe-area-view";
 
 /**
  * Content arrives with a short fade and an 8pt rise. The header is not

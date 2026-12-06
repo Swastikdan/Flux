@@ -1,8 +1,8 @@
 import React from "react";
 import { Text, View } from "react-native";
 import { useColors, withAlpha } from "@/shared/theme";
-import { Button } from "./button";
-import { AlertCircle, type NativeIcon } from "./icons";
+import { Button } from "@/shared/ui/button";
+import { AlertCircle, type NativeIcon } from "@/shared/ui/icons";
 
 /**
  * Full-page error/offline state. Unlike Notice, this owns the whole content

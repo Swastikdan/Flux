@@ -10,7 +10,7 @@ import { cn } from "@/shared/lib/cn";
 import { useColors } from "@/shared/theme";
 import { Minus, Plus } from "@/shared/ui/icons";
 import { Tappable } from "@/shared/ui/tappable";
-import { TitleRating } from "./title-facts";
+import { TitleRating } from "@/features/title/components/title-facts";
 
 export function TitleSummary({
   alternateSource,

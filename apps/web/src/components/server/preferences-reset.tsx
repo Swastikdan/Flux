@@ -3,7 +3,7 @@
 import { Trash2, RotateCw } from "lucide-react";
 import { Button, Input, Modal } from "@heroui/react";
 import { SettingsCard, SettingsNote, SettingsRow, SettingsSection } from "@/components/settings/section";
-import type { ServerPreferences } from "./use-server-preferences";
+import type { ServerPreferences } from "@/components/server/use-server-preferences";
 
 /** Clears the catalog and caches while keeping libraries and preferences. */
 export function ResetLocalDataSection({ prefs }: { prefs: ServerPreferences }) {

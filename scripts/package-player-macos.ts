@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
-import { bundleLibmpv } from "./bundle-libmpv";
+import { bundleLibmpv } from "@scripts/bundle-libmpv";
 
 const root = join(import.meta.dir, "..");
 const player = join(root, "apps", "macos");

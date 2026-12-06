@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Hsla, ObjectFit};
+use gpui_kit::{div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Hsla, ObjectFit, TestSupportExt as _};
 
 use crate::app::{format_time, PlayerView};
 use crate::catalog::{Mark, TitleKey};
@@ -37,6 +37,11 @@ impl PlayerView {
             crate::assets::vidy_embed_url(&m.kind, m.tmdb_id, item.and_then(|i| i.season), item.and_then(|i| i.episode))
         });
         let online_title = title.to_string();
+        let marker_path = match key {
+            TitleKey::Movie(path) => self.items.iter().any(|item| item.path == *path && !item.missing && item.source.server().is_none())
+                .then(|| path.clone()),
+            TitleKey::Show(_) => None,
+        };
         let mut copy: Vec<AnyElement> = Vec::new();
         if let Some(m) = &tmdb {
             if !m.genres.is_empty() {
@@ -124,8 +129,7 @@ impl PlayerView {
                                                 cx.notify();
                                             })))
                                             .when(self.open_select == Some("title-more"), |el| {
-                                                el.child(crate::ui::menu::popup(
-                                                    vec![
+                                                let mut rows = vec![
                                                         menu_item("title-watched", Some(Icon::CircleCheck), if watched { "Remove from watched" } else { "Mark as watched" }, false)
                                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                                 this.open_select = None;
@@ -165,9 +169,14 @@ impl PlayerView {
                                                                 cx.notify();
                                                             }))
                                                             .into_any_element(),
-                                                    ],
-                                                    222., None,
-                                                ))
+                                                    ];
+                                                if let Some(path) = marker_path {
+                                                    rows.insert(rows.len() - 1,
+                                                        menu_item("movie-edit-markers", Some(Icon::SkipForward), "Edit skip markers…", false)
+                                                            .on_click(cx.listener(move |this, _, window, cx| this.open_marker_editor(path.clone(), window, cx)))
+                                                            .into_any_element());
+                                                }
+                                                el.child(crate::ui::menu::popup(rows, 222., None))
                                             }),
                                     ),
                             ),
@@ -358,6 +367,14 @@ impl PlayerView {
                     this.reload_catalog(cx);
                     cx.notify();
                 })).into_any_element());
+        }
+        if !item.missing && item.source.server().is_none() {
+            let path = path.clone();
+            rows.push(menu_item("episode-edit-markers", Some(Icon::SkipForward), "Edit skip markers…", false)
+                .on_click(cx.listener(move |this, _, window, cx| this.open_marker_editor(path.clone(), window, cx)))
+                .into_element()
+                .test_support()
+                .into_any_element());
         }
         Some(crate::ui::menu::popup(rows, 232., Some(*position)))
     }

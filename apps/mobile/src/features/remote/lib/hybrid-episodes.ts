@@ -1,5 +1,5 @@
 import type { ItemCard } from "@/core/library/catalog-api";
-import type { RemoteEpisode, RemoteSeason } from "./tmdb";
+import type { RemoteEpisode, RemoteSeason } from "@/features/remote/lib/tmdb";
 
 export interface HybridSeason {
   number: number;

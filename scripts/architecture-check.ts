@@ -1,10 +1,10 @@
 /// Architecture guard: one-way dependencies across the Flux monorepo.
 ///
-/// Rules (docs/MONOREPO.md):
+/// Rules (AGENTS.md):
 ///   apps/*     -> packages/*        only
 ///   packages/* -> packages/*        only, acyclic
 ///   no app imports another app, no package imports an app.
-///   app source and tests import their own src through `@/`, never `../`.
+///   alias-enabled projects import their own src through `@/`.
 ///   Rust modules reach ancestors through `crate::`, never `super::super`.
 ///
 /// Checks both declared workspace dependencies and source import specifiers,
@@ -12,23 +12,34 @@
 ///
 ///   bun scripts/architecture-check.ts        # exit 1 on a violation
 ///   bun scripts/architecture-check.ts --json # machine-readable
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { API } from "typescript/unstable/async";
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isExternalModuleReference,
+  isIdentifier,
+  isImportDeclaration,
+  isImportTypeNode,
+  isLiteralTypeNode,
+  isStringLiteralLikeNode,
+  SyntaxKind,
+  type Node,
+  type SourceFile,
+} from "typescript/unstable/ast";
 
 const root = resolve(import.meta.dir, "..");
 const json = process.argv.includes("--json");
 const workspaces = ["apps", "packages"] as const;
-// Nitro UI is a standalone project: it is excluded from the root Bun workspace
-// and uses Nitro's own bundler, which resolves relative imports rather than @/.
-const standaloneApps = new Set(["nitro-flux"]);
 const apps = readdirSync(join(root, "apps")).filter((name) =>
-  existsSync(join(root, "apps", name, "package.json")) && !standaloneApps.has(name),
+  existsSync(join(root, "apps", name, "package.json")),
 );
 const packages = readdirSync(join(root, "packages")).filter((name) =>
   existsSync(join(root, "packages", name, "package.json")),
 );
 
-const appPackages = new Set(apps.map((name) => `@flux/${name}`));
+const appPackages = new Map(apps.map((name) => [packageJson(join(root, "apps", name)).name!, name]));
 const workspacePackages = new Set(
   packages.map((name) => JSON.parse(readFileSync(join(root, "packages", name, "package.json"), "utf8")).name),
 );
@@ -45,80 +56,123 @@ function packageJson(dir: string): { name?: string; dependencies?: Record<string
   return JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
 }
 
-function sourceFiles(dir: string): string[] {
+function sourceFiles(dir: string, extension = /\.(?:tsx?|mts|cts|jsx?|mjs|cjs)$/): string[] {
   if (!existsSync(dir)) return [];
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === "node_modules" || entry.name === "android" || entry.name === "dist") continue;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...sourceFiles(full));
-    else if (/\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/.test(entry.name)) out.push(full);
+    if (entry.isDirectory()) out.push(...sourceFiles(full, extension));
+    else if (extension.test(entry.name)) out.push(full);
   }
   return out;
 }
 
-function importsOf(file: string): string[] {
-  const code = readFileSync(file, "utf8");
-  const found: string[] = [];
-  const patterns = [
-    /(?:^|[^.\w])import\s+(?:type\s+)?(?:[^'"\n]*?\s+from\s+)?["']([^"']+)["']/g,
-    /(?:^|[^.\w])export\s+(?:type\s+)?[^'"\n]*?\s+from\s+["']([^"']+)["']/g,
-    /(?:^|[^.\w])(?:require|import)\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /(?:^|[^.\w])import\s*\(\s*["']([^"']+)["']\s*\)/g,
-  ];
-  for (const pattern of patterns) {
-    for (const match of code.matchAll(pattern)) found.push(match[1]);
-  }
-  return found;
-}
-
-function checkSource(scope: "app" | "package", name: string) {
-  const dir = join(root, scope === "app" ? "apps" : "packages", name);
-  for (const file of sourceFiles(join(dir, "src"))) {
-    const rel = relative(root, file);
-    for (const specifier of importsOf(file)) {
-      if (specifier.startsWith(".")) {
-        const target = resolve(dirname(file), specifier);
-        if (scope === "app" && specifier.startsWith("../") && target.startsWith(join(dir, "src") + "/")) {
-          violations.push({ file: rel, rule: "use @/ alias", detail: `${specifier} -> @/${relative(join(dir, "src"), target)}` });
-        }
-        if (scope === "package" && target.includes(`${join(root, "apps")}/`)) {
-          violations.push({ file: rel, rule: "package -> app", detail: specifier });
-        }
-        if (scope === "app") {
-          const otherApp = apps.find(
-            (other) => other !== name && target.startsWith(join(root, "apps", other) + "/"),
-          );
-          if (otherApp) {
-            violations.push({ file: rel, rule: "app -> app", detail: `${specifier} (${otherApp})` });
-          }
-        }
-        continue;
-      }
-      const appMatch = [...appPackages].find(
-        (pkg) => specifier === pkg || specifier.startsWith(pkg + "/"),
-      );
-      if (!appMatch) continue;
-      const target = appMatch.slice("@flux/".length);
-      if (scope === "package") {
-        violations.push({ file: rel, rule: "package -> app", detail: specifier });
-      } else if (target !== name) {
-        violations.push({ file: rel, rule: "app -> app", detail: specifier });
+function importsOf(source: SourceFile): string[] {
+  const imports: string[] = [];
+  function visit(node: Node): void {
+    let specifier: Node | undefined;
+    if (isImportDeclaration(node) || isExportDeclaration(node)) {
+      specifier = node.moduleSpecifier;
+    } else if (isExternalModuleReference(node)) {
+      specifier = node.expression;
+    } else if (isImportTypeNode(node) && isLiteralTypeNode(node.argument)) {
+      specifier = node.argument.literal;
+    } else if (isCallExpression(node)) {
+      const callee = node.expression;
+      if (callee.kind === SyntaxKind.ImportKeyword || (isIdentifier(callee) && callee.text === "require")) {
+        specifier = node.arguments[0];
       }
     }
+    if (specifier && isStringLiteralLikeNode(specifier)) imports.push(specifier.text);
+    node.forEachChild(visit);
+  }
+  visit(source);
+  return imports;
+}
+
+type Alias = { prefix: string; dir: string };
+type SourceGroup = { aliases: Alias[]; files: string[]; scope?: "app" | "package"; name?: string };
+
+function checkImport(file: string, specifier: string, aliases: Alias[], scope?: "app" | "package", name?: string) {
+  const rel = relative(root, file);
+  let targetApp: string | undefined;
+  if (/^\.\.?(?:\/|$)/.test(specifier)) {
+    const target = resolve(dirname(file), specifier);
+    for (const { dir, prefix } of aliases) {
+      if (target !== dir && !target.startsWith(dir + "/")) continue;
+      violations.push({
+        file: rel,
+        rule: `use ${prefix} alias`,
+        detail: `${specifier} -> ${prefix}${relative(dir, target)}`,
+      });
+    }
+    targetApp = apps.find((app) => target.startsWith(join(root, "apps", app) + "/"));
+  } else {
+    targetApp = [...appPackages].find(([pkg]) => specifier === pkg || specifier.startsWith(pkg + "/"))?.[1];
+  }
+  if (scope && targetApp && (scope === "package" || targetApp !== name)) {
+    violations.push({ file: rel, rule: `${scope} -> app`, detail: specifier });
   }
 }
 
-// App tests import the app's src through `@/` too.
-for (const name of apps) {
-  const dir = join(root, "apps", name);
-  for (const file of sourceFiles(join(dir, "tests"))) {
-    for (const specifier of importsOf(file)) {
-      const target = resolve(dirname(file), specifier);
-      if (specifier.startsWith("../") && target.startsWith(join(dir, "src") + "/")) {
-        violations.push({ file: relative(root, file), rule: "use @/ alias", detail: `${specifier} -> @/${relative(join(dir, "src"), target)}` });
+const generatedRouteTree = join(root, "apps/web/src/routeTree.gen.ts");
+const aliasApps = new Set(["web", "mobile", "nitro-flux"]);
+const sourceGroups: SourceGroup[] = [
+  ...apps.map<SourceGroup>((name) => {
+    const dir = join(root, "apps", name);
+    return {
+      scope: "app",
+      name,
+      aliases: aliasApps.has(name) ? [{ prefix: "@/", dir: join(dir, "src") }] : [],
+      files: ["src", "tests"].flatMap((folder) => sourceFiles(join(dir, folder))).filter((file) => file !== generatedRouteTree),
+    };
+  }),
+  ...packages.map<SourceGroup>((name) => ({
+    scope: "package",
+    name,
+    aliases: [],
+    files: sourceFiles(join(root, "packages", name, "src")),
+  })),
+  {
+    aliases: [{ prefix: "@/", dir: join(root, "services/sync/src") }],
+    files: ["src", "tests", "scripts"].flatMap((folder) => sourceFiles(join(root, "services/sync", folder))),
+  },
+  {
+    aliases: [
+      { prefix: "@scripts/", dir: join(root, "scripts") },
+      { prefix: "@/", dir: join(root, "apps/mobile/src") },
+    ],
+    files: ["scripts", "apps/mobile/scripts"].flatMap((dir) => sourceFiles(join(root, dir), /\.(?:ts|mts|cts)$/)),
+  },
+];
+
+// Parse real imports, including type-only imports, without scanning comments or string contents.
+const api = new API({ cwd: root });
+try {
+  const snapshot = await api.updateSnapshot({ openFiles: sourceGroups.flatMap(({ files }) => files) });
+  for (const group of sourceGroups) {
+    const sources = await Promise.all(group.files.map(async (file) => {
+      const project = await snapshot.getDefaultProjectForFile(file);
+      const source = await project?.program.getSourceFile(file);
+      if (!source) throw new Error(`Could not parse ${relative(root, file)}`);
+      return source;
+    }));
+    for (const [index, source] of sources.entries()) {
+      for (const specifier of importsOf(source)) {
+        checkImport(group.files[index], specifier, group.aliases, group.scope, group.name);
       }
     }
+  }
+} finally {
+  await api.close();
+}
+
+const webSource = join(root, "apps/web/src");
+for (const file of sourceFiles(webSource, /\.css$/)) {
+  const css = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [, specifier] of css.matchAll(/@import\s+(?:url\(\s*)?["']([^"']+)["']/g)) {
+    checkImport(file, specifier, [{ prefix: "@/", dir: webSource }]);
   }
 }
 
@@ -168,7 +222,6 @@ for (const name of apps) {
       violations.push({ file: `apps/${name}/package.json`, rule: "app -> app", detail: dep });
     }
   }
-  checkSource("app", name);
 }
 for (const name of packages) {
   const pkg = packageJson(join(root, "packages", name));
@@ -177,7 +230,6 @@ for (const name of packages) {
       violations.push({ file: `packages/${name}/package.json`, rule: "package -> app", detail: dep });
     }
   }
-  checkSource("package", name);
 }
 
 // packages/api-client is the leaf: it must not depend on another workspace package.

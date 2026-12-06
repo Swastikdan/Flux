@@ -24,8 +24,8 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsTag,
-} from "./section";
-import type { MeResponse } from "./account-panel";
+} from "@/components/settings/section";
+import type { MeResponse } from "@/components/settings/account-panel";
 
 export function DevicesPanel() {
   const queryClient = useQueryClient();

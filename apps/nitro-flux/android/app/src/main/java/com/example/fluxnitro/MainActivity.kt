@@ -2,6 +2,8 @@ package com.example.fluxnitro
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
 import com.margelo.nitro.app.fluxstorage.HybridFluxStorage
 import com.margelo.nitro.app.fluxlibrary.HybridFluxLibrary
@@ -17,6 +19,14 @@ class MainActivity : NitroActivity() {
     })
     super.attachBaseContext(base)
     HybridFluxStorage.syncSystemTheme(theme)
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    HybridFluxLibrary.installLan(applicationContext)
+    super.onCreate(savedInstanceState)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      splashScreen.setOnExitAnimationListener { splash -> splash.remove() }
+    }
   }
 
   @Deprecated("Deprecated in Android")

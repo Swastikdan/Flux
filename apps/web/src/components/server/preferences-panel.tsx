@@ -3,15 +3,15 @@
 /// work from the machine running the server; the server enforces that.
 import { PageLoader } from "@/components/page-loader";
 import { SettingsPage } from "@/components/settings/section";
-import { ServerUpdates } from "./server-updates";
-import { ActiveSessionsPanel, SystemUsage, TrickplayPanel } from "./activity-panels";
-import { Crashes, DiagnosticsLogs } from "./diagnostics";
-import { OptimizerSettings, TitleRemovalSettings } from "./maintenance-settings";
-import { OfflineLibrarySettings } from "./offline-settings";
-import { MetadataPreferences } from "./preferences-metadata";
-import { NetworkPreferences } from "./preferences-network";
-import { ResetLocalDataSection } from "./preferences-reset";
-import { useServerPreferences } from "./use-server-preferences";
+import { ServerUpdates } from "@/components/server/server-updates";
+import { ActiveSessionsPanel, SystemUsage, TrickplayPanel } from "@/components/server/activity-panels";
+import { Crashes, DiagnosticsLogs } from "@/components/server/diagnostics";
+import { OptimizerSettings, TitleRemovalSettings } from "@/components/server/maintenance-settings";
+import { OfflineLibrarySettings } from "@/components/server/offline-settings";
+import { MetadataPreferences } from "@/components/server/preferences-metadata";
+import { NetworkPreferences } from "@/components/server/preferences-network";
+import { ResetLocalDataSection } from "@/components/server/preferences-reset";
+import { useServerPreferences } from "@/components/server/use-server-preferences";
 
 /** One page of server settings, each its own entry in the settings sidebar. */
 export type ServerSection = "general" | "metadata" | "network" | "offline" | "maintenance";

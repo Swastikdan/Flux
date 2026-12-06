@@ -12,8 +12,8 @@ import {
   PREFETCH_DEFAULTS,
   reconcilePrefetchCache,
   setPrefetchRuntime,
-} from "./asset-prefetch";
-import { getLastSyncedAt, syncLibrary } from "./library-cache";
+} from "@/lib/asset-prefetch";
+import { getLastSyncedAt, syncLibrary } from "@/lib/library-cache";
 
 /** Re-sync a library that has not been refreshed in this long. */
 const SYNC_MAX_AGE_MS = 6 * 60 * 60 * 1000;

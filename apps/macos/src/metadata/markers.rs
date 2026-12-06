@@ -1,5 +1,4 @@
-//! Community skip markers from IntroDB, keyed by the IMDb id of a matched
-//! title.
+//! Community skip markers from IntroDB and SkipDB, keyed by IMDb id.
 
 use std::time::Duration;
 
@@ -11,7 +10,8 @@ use super::{Tmdb, MIN_GAP_MS};
 use crate::catalog::{Catalog, SegmentKind, SegmentWindow, SkipSegments};
 
 const INTRODB_URL: &str = "https://api.introdb.app/segments";
-const INTRODB_TIMEOUT_MS: u64 = 2500;
+const SKIPDB_URL: &str = "https://api.skipdb.tv/api/segments";
+const MARKER_TIMEOUT_MS: u64 = 2500;
 
 /// Fetches and stores IntroDB markers for one file, recording a failed
 /// lookup so it is retried later.
@@ -57,7 +57,7 @@ pub fn refresh_markers(catalog: &Catalog) -> (usize, usize, usize) {
 /// Fetch community markers for one file. `imdb` is the matched series or
 /// movie IMDb id from TMDB. A 404 (nothing contributed yet) is an empty,
 /// successful answer, exactly like the server's client.
-pub fn fetch_markers(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Option<u32>, is_movie: bool) -> Result<SkipSegments> {
+fn fetch_markers(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Option<u32>, is_movie: bool) -> Result<SkipSegments> {
     let mut url = format!("{INTRODB_URL}?imdb_id={}", url_encode(imdb));
     if is_movie {
         url.push_str("&is_movie=true");
@@ -65,23 +65,55 @@ pub fn fetch_markers(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Opti
         let (Some(season), Some(episode)) = (season, episode) else { return Ok(SkipSegments::default()) };
         url.push_str(&format!("&season={season}&episode={episode}"));
     }
+    let value = fetch_json(tmdb, &url)?;
+    Ok(SkipSegments {
+        intro: normalize_segment(value.get("intro"), None, SegmentKind::Intro),
+        recap: normalize_segment(value.get("recap"), None, SegmentKind::Recap),
+        outro: normalize_segment(value.get("outro"), None, SegmentKind::Outro),
+    })
+}
+
+/// SkipDB is used for read-only playback lookup. Its data is never imported
+/// into the local marker catalog.
+pub fn fetch_skipdb(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Option<u32>, is_movie: bool, duration: f64) -> Result<SkipSegments> {
+    let mut url = format!("{SKIPDB_URL}?imdb_id={}&duration={duration:.3}&adjust=none", url_encode(imdb));
+    if !is_movie {
+        let (Some(season), Some(episode)) = (season, episode) else { return Ok(SkipSegments::default()) };
+        url.push_str(&format!("&season={season}&episode={episode}"));
+    }
+    let value = fetch_json(tmdb, &url)?;
+    Ok(skipdb_segments(&value, duration))
+}
+
+pub(super) fn skipdb_segments(value: &Value, duration: f64) -> SkipSegments {
+    let marker = |name, kind| {
+        let segment = value.get("segments")?.get(name)?;
+        // SkipDB can report "exact" with a larger offset when adjustment is off.
+        if segment["match"].as_str() != Some("exact")
+            || !segment["offset_ms"].as_f64().is_some_and(|offset| offset.abs() <= 2000.)
+        {
+            return None;
+        }
+        normalize_segment(Some(segment), Some(duration), kind)
+    };
+    SkipSegments {
+        intro: marker("intro", SegmentKind::Intro),
+        recap: marker("recap", SegmentKind::Recap),
+        outro: marker("outro", SegmentKind::Outro),
+    }
+}
+
+fn fetch_json(tmdb: &Tmdb, url: &str) -> Result<Value> {
     let response = tmdb
         .agent
-        .get(&url)
-        .timeout(Duration::from_millis(INTRODB_TIMEOUT_MS))
+        .get(url)
+        .timeout(Duration::from_millis(MARKER_TIMEOUT_MS))
         .set("accept", "application/json")
         .call();
     match response {
-        Ok(body) if body.status() == 200 => {
-            let value: Value = serde_json::from_str(&body.into_string()?)?;
-            Ok(SkipSegments {
-                intro: normalize_segment(value.get("intro"), None, SegmentKind::Intro),
-                recap: normalize_segment(value.get("recap"), None, SegmentKind::Recap),
-                outro: normalize_segment(value.get("outro"), None, SegmentKind::Outro),
-            })
-        }
-        Ok(response) => Err(anyhow!("IntroDB responded {}", response.status())),
-        Err(ureq::Error::Status(404, _)) => Ok(SkipSegments::default()),
+        Ok(body) if body.status() == 200 => Ok(serde_json::from_str(&body.into_string()?)?),
+        Ok(response) => Err(anyhow!("Marker provider responded {}", response.status())),
+        Err(ureq::Error::Status(404, _)) => Ok(Value::Null),
         Err(error) => Err(anyhow!(error.to_string())),
     }
 }

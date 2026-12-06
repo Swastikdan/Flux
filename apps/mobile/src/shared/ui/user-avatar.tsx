@@ -6,7 +6,7 @@ type StyleProp,
 type ViewStyle,
 } from "react-native";
 import { fonts, useColors } from "@/shared/theme";
-import { PosterImage } from "./poster-image";
+import { PosterImage } from "@/shared/ui/poster-image";
 
 export function dicebearAvatarUrl(seed: string): string {
   const clean = encodeURIComponent((seed || "user").trim());

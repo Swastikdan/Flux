@@ -1,12 +1,14 @@
 import { View } from 'nitro-ui-renderer'
-import checkIcon from '../assets/icons/check.svg'
-import filmIcon from '../assets/icons/film.svg'
-import globeIcon from '../assets/icons/globe.svg'
-import tvIcon from '../assets/icons/tv.svg'
-import { posterUrl } from '../remote-image'
-import { gradient, rgba, useColors } from '../theme'
-import { ArtworkImage } from './ArtworkImage'
-import { Icon } from './Icon'
+import checkIcon from '@/assets/icons/check.svg'
+import filmIcon from '@/assets/icons/film.svg'
+import globeIcon from '@/assets/icons/globe.svg'
+import tvIcon from '@/assets/icons/tv.svg'
+import { posterUrl } from '@/remote-image'
+import { gradient, rgba, useColors } from '@/theme'
+import { ArtworkImage } from '@/components/ArtworkImage'
+import { useApp } from '@/state'
+import { watchStatusOption } from '@/watchlist'
+import { Icon } from '@/components/Icon'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -38,6 +40,9 @@ export function Poster({
   watched?: boolean
 }) {
   const colors = useColors()
+  const { pebbly, watchStatusFor } = useApp()
+  const watchStatus = pebbly.token ? watchStatusFor(title.id) : null
+  const status = watchStatus ? watchStatusOption(watchStatus) : null
   const art = path ?? title.posterPath
   return (
     <View
@@ -52,7 +57,6 @@ export function Poster({
       {art ? (
         <ArtworkImage
           url={posterUrl(art)}
-          preview={posterUrl(art, 'w92')}
           recyclingKey={recyclingKey ?? title.id}
           fallback={
             <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
@@ -87,7 +91,7 @@ export function Poster({
           <Icon source={globeIcon} size={13} color="#FFFFFF" />
         </View>
       ) : null}
-      {watched ? (
+      {status || watched ? (
         <View
           layout={{
             position: 'absolute',
@@ -100,7 +104,7 @@ export function Poster({
           }}
           style={{ background: colors.brand, cornerRadius: 999 }}
         >
-          <Icon source={checkIcon} size={14} color={colors.onBrand} />
+          <Icon source={status?.icon ?? checkIcon} size={14} color={colors.onBrand} />
         </View>
       ) : null}
       {progress !== undefined && progress > 0 ? (

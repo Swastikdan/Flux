@@ -1,7 +1,7 @@
 import * as SecureStore from "expo-secure-store";
-import type { ServerSession } from "./transport";
+import type { ServerSession } from "@/core/server/transport";
 
-export * from "./transport";
+export * from "@/core/server/transport";
 
 const SESSION_KEY = "flux.server.session.v1";
 

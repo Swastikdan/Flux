@@ -20,7 +20,7 @@ import { Dropdown } from "@heroui/react";
 import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
-import { ArtworkImage } from "./artwork-image";
+import { ArtworkImage } from "@/components/artwork-image";
 
 const POSTER_SIZES = "(min-width: 1024px) 171px, (min-width: 768px) 155px, (min-width: 640px) 139px, 123px";
 const WIDE_SIZES = "(min-width: 1024px) 327px, (min-width: 768px) 299px, (min-width: 640px) 256px, 213px";

@@ -1,6 +1,6 @@
 /// A landscape title with its rank in the library's Top 10. The oversized
 /// numeral sits beside the art the way a chart puts the position first.
-import { Poster } from "./poster";
+import { Poster } from "@/components/poster";
 import type { ItemCard } from "@/client";
 import { cx } from "@/lib/cx";
 

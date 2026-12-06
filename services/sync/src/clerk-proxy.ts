@@ -1,7 +1,7 @@
 /** Optional same-origin proxy for Clerk's Frontend API (`CLERK_PROXY=true`). */
-import { clerkFrontendApi } from "./auth";
-import type { Env } from "./env";
-import { clientIp, json } from "./http";
+import { clerkFrontendApi } from "@/auth";
+import type { Env } from "@/env";
+import { clientIp, json } from "@/http";
 
 export const CLERK_PROXY_PATH = "/__clerk";
 

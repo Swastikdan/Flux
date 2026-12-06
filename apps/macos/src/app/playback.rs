@@ -34,8 +34,7 @@ impl PlayerView {
         self.catalog.setting(key).as_deref() == Some("on")
     }
 
-    /// Cached IntroDB markers for `path`, plus a background lookup when the
-    /// cache is missing or expired (needs a matched IMDb id).
+    /// Use cached markers immediately while libmpv reads the file duration.
     pub(super) fn load_segments(&mut self, path: &Path) {
         self.segments = Default::default();
         self.manual_segments = self.catalog.manual_segments(path);
@@ -43,21 +42,48 @@ impl PlayerView {
             return;
         }
         *self.segments.lock() = Some((path.to_path_buf(), self.catalog.stored_segments(path, None)));
-        let fresh = self.catalog.skip_lookup(path).is_some_and(|(_, expires)| expires > crate::catalog::now());
-        if fresh {
+    }
+
+    pub(super) fn refresh_playback_segments(&mut self, path: &Path, duration: f64) {
+        if self.catalog.setting("skip_markers").as_deref() == Some("off") {
             return;
         }
         let Some(item) = self.items.iter().find(|i| i.path == path).cloned() else { return };
         let is_movie = !self.tv_library_ids().contains(&item.library_id);
         let key = if is_movie { TitleKey::Movie(item.path.clone()) } else { TitleKey::Show(item.show_key()) };
         let Some(imdb) = self.metas.get(&key).and_then(|m| m.imdb_id.clone()) else { return };
+        let fresh = self.catalog.skip_lookup(path).is_some_and(|(_, expires)| expires > crate::catalog::now());
+        let cached = self.catalog.stored_segments(path, Some(duration));
+        let manual = self.manual_segments;
+        let missing = move |segments: crate::catalog::SkipSegments| SegmentKind::ALL.map(|kind| {
+            segments.kind(kind).is_none() && !manual.kind(kind).is_some_and(|window| window.end <= duration)
+        });
+        if fresh && !missing(cached).contains(&true) {
+            return;
+        }
         let (catalog, slot, path) = (self.catalog.clone(), self.segments.clone(), path.to_path_buf());
         std::thread::spawn(move || {
             let tmdb = crate::metadata::Tmdb::new(&catalog);
-            if let Ok(segments) = crate::metadata::refresh_marker_file(&catalog, &tmdb, &path, &imdb, item.season, item.episode, is_movie) {
+            let mut segments = cached;
+            if !fresh && crate::metadata::refresh_marker_file(&catalog, &tmdb, &path, &imdb, item.season, item.episode, is_movie).is_ok() {
+                segments = catalog.stored_segments(&path, Some(duration));
+            }
+            let publish = |segments| {
                 let mut slot = slot.lock();
-                if slot.as_ref().is_some_and(|(p, _)| p == &path) {
-                    *slot = Some((path, segments));
+                if let Some((_, current)) = slot.as_mut().filter(|(active, _)| active == &path) {
+                    *current = segments;
+                }
+            };
+            publish(segments);
+            let missing = missing(segments);
+            if missing.contains(&true) {
+                if let Ok(fallback) = crate::metadata::fetch_skipdb(&tmdb, &imdb, item.season, item.episode, is_movie, duration) {
+                    for (kind, needed) in SegmentKind::ALL.into_iter().zip(missing) {
+                        if needed {
+                            segments.set(kind, fallback.kind(kind));
+                        }
+                    }
+                    publish(segments);
                 }
             }
         });
@@ -68,7 +94,9 @@ impl PlayerView {
     pub fn effective_segments(&self) -> crate::catalog::SkipSegments {
         let mut segments = self.segments.lock().as_ref().map(|(_, segments)| *segments).unwrap_or_default();
         for kind in crate::catalog::SegmentKind::ALL {
-            if let Some(manual) = self.manual_segments.kind(kind) {
+            if let Some(manual) = self.manual_segments.kind(kind)
+                .filter(|window| self.state.duration <= 0. || window.end <= self.state.duration)
+            {
                 segments.set(kind, Some(manual));
             }
             if let Some(mut marker) = segments.kind(kind).filter(|_| self.state.duration > 0.) {

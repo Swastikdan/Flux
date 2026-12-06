@@ -8,9 +8,9 @@
  */
 
 import { isReleased } from "@/core/content/release";
-import { readRemoteCache, writeRemoteCache } from "./remote-cache";
-import { get, posterUrl, toTitle, type TmdbMedia } from "./tmdb-client";
-import { mapDetail, type TmdbDetail } from "./tmdb-detail";
+import { readRemoteCache, writeRemoteCache } from "@/features/remote/lib/remote-cache";
+import { get, posterUrl, toTitle, type TmdbMedia } from "@/features/remote/lib/tmdb-client";
+import { mapDetail, type TmdbDetail } from "@/features/remote/lib/tmdb-detail";
 import {
   CatalogError,
   certificationFor,
@@ -22,7 +22,7 @@ import {
   type RemoteEpisode,
   type RemoteMediaType,
   type RemoteTitle,
-} from "./tmdb-types";
+} from "@/features/remote/lib/tmdb-types";
 
 /** Revalidate a cached title/season only when it is this old. */
 const BACKGROUND_REFRESH_MS = 10 * 60_000;

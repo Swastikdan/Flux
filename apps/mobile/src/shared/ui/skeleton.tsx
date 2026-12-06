@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { gridColumns, useAppLayout, useHeroLayout, usePageInset } from "@/shared/hooks/use-app-layout";
 import { cn } from "@/shared/lib/cn";
 import { control } from "@/shared/theme";
-import { CanvasFade } from "./canvas-fade";
+import { CanvasFade } from "@/shared/ui/canvas-fade";
 
 /** A single shimmer block sized like the content it replaces. */
 export function SkeletonBlock({

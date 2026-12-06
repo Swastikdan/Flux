@@ -1,24 +1,30 @@
 import { FluxWebView, FluxWebViewHost } from 'app-fluxwebview'
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import chevronLeft from '../assets/icons/chevron-left.svg'
-import { CircleButton, PrimaryButton } from '../components/Buttons'
-import { Text } from '../components/Text'
-import { parseOnlineId } from '../online'
-import { usePlayerLayout } from '../player-layout'
-import { useApp } from '../state'
-import { parseVidyBridgeMessage, vidyEmbedHtml, vidyEmbedUrl } from '../vidy'
+import chevronLeft from '@/assets/icons/chevron-left.svg'
+import { CircleButton, PrimaryButton } from '@/components/Buttons'
+import { Text } from '@/components/Text'
+import { getTitle } from '@/data/catalog'
+import { parseOnlineId } from '@/online'
+import { usePlayerLayout } from '@/player-layout'
+import { useApp } from '@/state'
+import { parseVidyBridgeMessage, vidyEmbedHtml, vidyEmbedUrl } from '@/vidy'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
 export function RemotePlayerScreen({
   route,
 }: {
-  route: { params: { id: string; season?: number; episode?: number } }
+  route: { params: { id: string; progressId?: string; season?: number; episode?: number } }
 }) {
   const insets = useSafeAreaInsets()
-  const { preferences, progressFor, setProgress } = useApp()
-  const { id, season = 1, episode = 1 } = route.params
+  const { preferences, progressFor, setProgress, isHidden, isFamilyAllowed } = useApp()
+  const { id, progressId = id, season = 1, episode = 1 } = route.params
+  const title = getTitle(progressId) ?? getTitle(id)
+  const blocked = title ? isHidden(progressId) || !isFamilyAllowed(title) : false
+  const blockedMessage = title && isHidden(progressId)
+    ? 'This title is hidden. Restore it from Settings → Hidden titles.'
+    : 'Kids & Family mode restricts this title. Change the mode in Settings → Kids & family.'
   const webview = useMemo(() => new FluxWebView(), [])
   const { close, ready, frame } = usePlayerLayout(webview)
   const [error, setError] = useState('')
@@ -27,20 +33,19 @@ export function RemotePlayerScreen({
   const last = useRef<Parameters<typeof setProgress>[1] | undefined>(undefined)
   const [identity] = useState(() => parseOnlineId(id))
   const [url] = useState(() => {
-    if (!identity) return null
-    const saved = progressFor(id)
+    if (!identity || blocked) return null
+    const saved = progressFor(progressId)
     const sameVideo = identity.kind === 'movie' || (saved?.season === season && saved.episode === episode)
     const progress = sameVideo && saved && saved.position < saved.duration * 0.95 ? saved.position : 0
     return vidyEmbedUrl({ mediaType: identity.kind, tmdbId: identity.tmdbId, season, episode }, {
-      autoplay: preferences.onlineAutoplay, autoNext: preferences.autoNext, progress, color: 'FCFCFC',
+      autoplay: preferences.onlineAutoplay, episodeSelector: preferences.onlineEpisodeSelector, autoNext: preferences.autoNext, progress, color: 'FCFCFC',
     })
   })
 
   useEffect(() => {
-    if (!ready || !url || !identity) return
+    if (!url || !identity) return
     let active = true
-    const viewport = frame.current?.getFrame()
-    webview.load(vidyEmbedHtml(url, viewport?.height), url, (message) => {
+    webview.load(vidyEmbedHtml(url), url, (message) => {
       if (!active) return
       if (message === 'load-error') {
         setError('Vidy could not load. Check your connection and retry.')
@@ -56,13 +61,13 @@ export function RemotePlayerScreen({
       const now = Date.now()
       if (event.event === 'timeupdate' && now - lastRecorded.current < 2000) return
       lastRecorded.current = now
-      setProgress(id, last.current)
+      setProgress(progressId, last.current)
     })
     return () => {
       active = false
-      if (last.current) setProgress(id, last.current)
+      if (last.current) setProgress(progressId, last.current)
     }
-  }, [ready, retry, webview, url, frame, identity, id, season, episode, setProgress])
+  }, [retry, webview, url, identity, id, season, episode, setProgress])
 
   useEffect(() => () => webview.releasePlayback(), [webview])
 
@@ -70,10 +75,16 @@ export function RemotePlayerScreen({
     <View ref={frame} layout={{ flex: 1 }} style={{ background: '#000000' }}>
       <FluxWebViewHost webview={webview} layout={fill} />
       {!ready ? <View layout={fill} style={{ background: '#000000' }} /> : null}
-      {ready && (error || !url) ? (
+      {ready && (blocked || error || !url) ? (
         <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }} style={{ background: '#000000' }}>
-          <Text weight="bold" fontSize={16} color="#FFFFFF">{error || 'Online playback is unavailable for this title.'}</Text>
-          {url ? <PrimaryButton label="Retry" full={false} onPress={() => { setError(''); setRetry((value) => value + 1) }} /> : null}
+          <Text weight="bold" fontSize={16} color="#FFFFFF" textAlign="center">{blocked ? blockedMessage : error || 'Online playback is unavailable for this title.'}</Text>
+          {blocked ? (
+            <PrimaryButton label="Back" full={false} onPress={close} />
+          ) : url ? (
+            <PrimaryButton label="Retry" full={false} onPress={() => { setError(''); setRetry((value) => value + 1) }} />
+          ) : (
+            <PrimaryButton label="Back" full={false} onPress={close} />
+          )}
         </View>
       ) : null}
       {ready ? (

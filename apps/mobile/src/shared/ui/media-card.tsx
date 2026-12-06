@@ -5,9 +5,9 @@ import type { ItemCard,LocalCatalog } from "@/core/library/catalog-api";
 import { rememberTitlePreview } from "@/core/library/title-prefetch";
 import { LONG_PRESS_MS } from "@/shared/lib/press";
 import { useColors } from "@/shared/theme";
-import { Check, Film, Tv, Globe, HardDrive } from "./icons";
-import { PosterImage } from "./poster-image";
-import { Tappable } from "./tappable";
+import { Check, Film, Tv, Globe, HardDrive } from "@/shared/ui/icons";
+import { PosterImage } from "@/shared/ui/poster-image";
+import { Tappable } from "@/shared/ui/tappable";
 
 // Lifts light badges off bright artwork.
 const badgeShadow = { shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 4, elevation: 3 };

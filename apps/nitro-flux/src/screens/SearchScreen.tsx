@@ -1,29 +1,43 @@
-import { Keyboard, ScrollView, ScrollViewContent, TextInput, View, useKeyboardInset, useSafeAreaInsets, type TextInputRef } from 'nitro-ui-renderer'
+import {
+  Keyboard,
+  List,
+  ScrollView,
+  ScrollViewContent,
+  TextInput,
+  View,
+  createListDataSource,
+  useKeyboardInset,
+  useSafeAreaInsets,
+  type ListItem,
+  type ListRenderers,
+  type TextInputRef,
+} from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import closeIcon from '../assets/icons/close.svg'
-import searchIcon from '../assets/icons/search.svg'
-import { CatalogRow, type RailItem } from '../components/CatalogRow'
-import { EmptyState } from '../components/EmptyState'
-import { Icon } from '../components/Icon'
-import { GridCard } from '../components/MediaCard'
-import { Poster } from '../components/Poster'
-import { Pressable } from '../components/Pressable'
-import { TabHeader } from '../components/Screen'
-import { LibraryGridSkeleton, SearchRowsSkeleton } from '../components/Skeleton'
-import { Text } from '../components/Text'
+import closeIcon from '@/assets/icons/close.svg'
+import searchIcon from '@/assets/icons/search.svg'
+import { SecondaryButton } from '@/components/Buttons'
+import { CatalogRow, type RailItem } from '@/components/CatalogRow'
+import { EmptyState } from '@/components/EmptyState'
+import { Icon } from '@/components/Icon'
+import { GridCard } from '@/components/MediaCard'
+import { Poster } from '@/components/Poster'
+import { Pressable } from '@/components/Pressable'
+import { TabHeader } from '@/components/Screen'
+import { LibraryGridSkeleton, SearchRowsSkeleton } from '@/components/Skeleton'
+import { Text } from '@/components/Text'
 import {
   episodeName,
   getTitle,
   type Episode,
   type Title,
-} from '../data/catalog'
-import type { RootStackParamList } from '../navigation'
-import { fetchOnlineHome, searchOnline } from '../online'
-import { searchServer } from '../server/catalog'
-import { useApp } from '../state'
-import { useTabSwitcher } from '../tab-context'
-import { useColors } from '../theme'
+} from '@/data/catalog'
+import type { RootStackParamList } from '@/navigation'
+import { cachedOnlineHome, fetchOnlineTrending, searchOnline } from '@/online'
+import { searchServer } from '@/server/catalog'
+import { useApp } from '@/state'
+import { useTabSwitcher } from '@/tab-context'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -39,19 +53,18 @@ function SectionTitle({ children }: { children: string }) {
 function SearchResultRow({
   title,
   episode,
+  watched,
   onPress,
 }: {
   title: Title
   episode?: Episode
+  watched: boolean
   onPress: () => void
 }) {
   const colors = useColors()
-  const { progressFor } = useApp()
-  const entry = progressFor(title.id)
   const facts = episode
     ? `${title.name} • S${episode.season} E${episode.episode}`
     : [title.certification, title.year ? String(title.year) : '', title.runtime ? `${title.runtime}min` : ''].filter(Boolean).join(' • ')
-  const watched = entry && entry.duration > 0 && entry.position / entry.duration >= 0.95
   return (
     <Pressable onPress={onPress} layout={{ flexDirection: 'row', gap: 16, paddingHorizontal: 20, paddingVertical: 8 }} pressScale={0.98}>
       <Poster
@@ -60,7 +73,7 @@ function SearchResultRow({
         width={episode ? 136 : 96}
         aspectRatio={episode ? 16 / 9 : 2 / 3}
         online={title.source === 'online'}
-        watched={Boolean(watched) && !episode}
+        watched={watched && !episode}
       />
       <View layout={{ flex: 1, gap: 4, paddingTop: 4 }}>
         <Text weight="bold" fontSize={15} lineHeight={20} numberOfLines={2} color={colors.ink}>
@@ -81,6 +94,59 @@ function SearchResultRow({
   )
 }
 
+type SearchCellTypes = {
+  section: { title: string; topPadding: number }
+  result: { title: Title; episode?: Episode; watched: boolean; onPress: () => void }
+}
+
+const searchRenderers: ListRenderers<SearchCellTypes> = {
+  section: ({ item }) => (
+    <View layout={{ paddingTop: item.data.topPadding, paddingBottom: 2 }}>
+      <SectionTitle>{item.data.title}</SectionTitle>
+    </View>
+  ),
+  result: ({ item }) => (
+    <SearchResultRow
+      title={item.data.title}
+      episode={item.data.episode}
+      watched={item.data.watched}
+      onPress={item.data.onPress}
+    />
+  ),
+}
+
+function createSearchSource() {
+  return createListDataSource<SearchCellTypes>({
+    isContentEqualByType: {
+      section: (before, after) =>
+        before.data.title === after.data.title &&
+        before.data.topPadding === after.data.topPadding,
+      result: (before, after) => {
+        const a = before.data
+        const b = after.data
+        return (
+          a.title.id === b.title.id &&
+          a.title.name === b.title.name &&
+          a.title.year === b.title.year &&
+          a.title.runtime === b.title.runtime &&
+          a.title.certification === b.title.certification &&
+          a.title.overview === b.title.overview &&
+          a.title.posterPath === b.title.posterPath &&
+          a.title.backdropPath === b.title.backdropPath &&
+          a.title.source === b.title.source &&
+          a.episode?.id === b.episode?.id &&
+          a.episode?.name === b.episode?.name &&
+          a.episode?.overview === b.episode?.overview &&
+          a.episode?.stillPath === b.episode?.stillPath &&
+          a.episode?.season === b.episode?.season &&
+          a.episode?.episode === b.episode?.episode &&
+          a.watched === b.watched
+        )
+      },
+    },
+  })
+}
+
 export function SearchScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
@@ -95,7 +161,9 @@ export function SearchScreen() {
   const [query, setQuery] = useState('')
   const [onlineResults, setOnlineResults] = useState<Title[]>([])
   const [onlineLoading, setOnlineLoading] = useState(false)
-  const [onlineTrending, setOnlineTrending] = useState<Title[]>([])
+  const [onlineTrending, setOnlineTrending] = useState<Title[]>(() =>
+    onlineEnabled ? cachedOnlineHome()?.rows.find((row) => row.key === 'trending-day')?.items ?? [] : [],
+  )
   const [trendingLoading, setTrendingLoading] = useState(false)
   const [serverEpisodes, setServerEpisodes] = useState<Array<{ title: Title; episode: Episode }>>([])
   const inputRef = useRef<TextInputRef>(null)
@@ -107,10 +175,12 @@ export function SearchScreen() {
       return
     }
     let live = true
-    setTrendingLoading(true)
-    void fetchOnlineHome()
-      .then((home) => {
-        if (live) setOnlineTrending(home.rows.find((row) => row.key === 'trending-day')?.items ?? [])
+    const saved = cachedOnlineHome()?.rows.find((row) => row.key === 'trending-day')
+    if (saved) setOnlineTrending(saved.items)
+    setTrendingLoading(!saved)
+    void fetchOnlineTrending()
+      .then((items) => {
+        if (live && items.length > 0) setOnlineTrending(items)
       })
       .catch(() => {})
       .finally(() => { if (live) setTrendingLoading(false) })
@@ -214,159 +284,206 @@ export function SearchScreen() {
     if (title.source === 'online') navigation.navigate('RemotePlayer', { id: title.id, season, episode })
     else navigation.navigate('Player', { id: title.id, season, episode })
   }
+  const openRef = useRef(open)
+  openRef.current = open
+  const playRef = useRef(play)
+  playRef.current = play
+
+  const [searchSource] = useState(createSearchSource)
+  const searchListItems = useMemo<ListItem<SearchCellTypes>[]>(() => {
+    const list: ListItem<SearchCellTypes>[] = []
+    if (results.length) {
+      list.push({ key: 'movies-shows', type: 'section', data: { title: 'Movies & Shows', topPadding: 0 } })
+      const seen = new Set<string>()
+      for (const title of results) {
+        if (seen.has(title.id)) continue
+        seen.add(title.id)
+        const entry = progressFor(title.id)
+        const watched = Boolean(entry && entry.duration > 0 && entry.position / entry.duration >= 0.95)
+        list.push({
+          key: `title-${title.id}`,
+          type: 'result',
+          data: { title, watched, onPress: () => openRef.current(title) },
+        })
+      }
+    }
+    if (episodeResults.length) {
+      list.push({ key: 'episodes', type: 'section', data: { title: 'Episodes', topPadding: results.length ? 8 : 0 } })
+      const seenEp = new Set<string>()
+      for (const entry of episodeResults) {
+        if (seenEp.has(entry.episode.id)) continue
+        seenEp.add(entry.episode.id)
+        list.push({
+          key: `ep-${entry.episode.id}`,
+          type: 'result',
+          data: {
+            title: entry.title,
+            episode: entry.episode,
+            watched: false,
+            onPress: () => playRef.current(entry.title, entry.episode.season, entry.episode.episode),
+          },
+        })
+      }
+    }
+    return list
+  }, [results, episodeResults, progressFor])
+
+  useEffect(() => {
+    searchSource.replaceData(searchListItems)
+  }, [searchListItems, searchSource])
+
+  useEffect(() => () => searchSource.release(), [searchSource])
+
   const searching = query.trim().length > 0
   const goHome = () => showTab('home')
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <TabHeader title="Search" onBack={goHome} />
-      <ScrollView
-        layout={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent
+      <View layout={{ paddingHorizontal: 20, paddingBottom: 14 }}>
+        <View
           layout={{
-            paddingBottom: insets.bottom + keyboardInset + 32,
-            gap: searching ? 6 : 22,
+            minHeight: 52,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            paddingLeft: 16,
+            paddingRight: 12,
           }}
+          style={{ background: colors.surface, cornerRadius: 999 }}
         >
-          <View layout={{ paddingHorizontal: 20 }}>
-            <View
-              layout={{
-                minHeight: 52,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
-                paddingLeft: 16,
-                paddingRight: 12,
-              }}
-              style={{ background: colors.surface, cornerRadius: 999 }}
-            >
-              <Icon source={searchIcon} size={18} color={colors.muted} />
-              <TextInput
-                ref={inputRef}
-                placeholder={onlineEnabled && localEnabled ? 'Your library or the online catalog' : onlineEnabled ? 'Search the online catalog' : 'Movies, shows and episodes'}
-                onTextChanged={(change) => setQuery(change.text)}
-                layout={{ minHeight: 52, flex: 1 }}
-              />
-              {searching ? (
-                <Pressable
-                  onPress={() => {
-                    inputRef.current?.setText('')
-                    setQuery('')
-                  }}
-                  layout={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}
-                  style={{ background: colors.hover, cornerRadius: 999 }}
-                >
-                  <Icon source={closeIcon} size={15} color={colors.muted} />
-                </Pressable>
-              ) : null}
-            </View>
-          </View>
-
+          <Icon source={searchIcon} size={18} color={colors.muted} />
+          <TextInput
+            ref={inputRef}
+            placeholder={onlineEnabled && localEnabled ? 'Your library or the online catalog' : onlineEnabled ? 'Search the online catalog' : 'Movies, shows and episodes'}
+            onTextChanged={(change) => setQuery(change.text)}
+            layout={{ minHeight: 52, flex: 1 }}
+          />
           {searching ? (
-            onlineLoading && !results.length && !episodeResults.length ? (
-              <SearchRowsSkeleton rows={3} />
-            ) : results.length || episodeResults.length ? (
-              <View layout={{ gap: 2, paddingTop: 4 }}>
-                {results.length ? (
-                  <View layout={{ gap: 2 }}>
-                    <SectionTitle>Movies &amp; Shows</SectionTitle>
-                    {results.map((title) => (
-                      <SearchResultRow key={title.id} title={title} onPress={() => open(title)} />
-                    ))}
-                  </View>
+            <Pressable
+              onPress={() => {
+                inputRef.current?.setText('')
+                setQuery('')
+              }}
+              layout={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}
+              style={{ background: colors.hover, cornerRadius: 999 }}
+            >
+              <Icon source={closeIcon} size={15} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
+      {searching ? (
+        onlineLoading && !results.length && !episodeResults.length ? (
+          <View layout={{ flex: 1, paddingTop: 4 }}>
+            <SearchRowsSkeleton rows={3} />
+          </View>
+        ) : searchListItems.length ? (
+          <List
+            layout={{ flex: 1 }}
+            estimatedItemSize={152}
+            dataSource={searchSource}
+            renderers={searchRenderers}
+            contentPadding={{ top: 4, bottom: insets.bottom + keyboardInset + 32 }}
+            showsVerticalScrollIndicator={false}
+          />
+        ) : (
+          <View layout={{ height: 320 }}>
+            <EmptyState
+              icon={searchIcon}
+              title="No results"
+              message={preferences.familyLevel !== 'off'
+                ? `Nothing matched “${query.trim()}”. Some titles may be hidden by Kids & family mode.`
+                : `Nothing matched “${query.trim()}”. Try a different title or episode.`}
+            />
+          </View>
+        )
+      ) : (
+        <ScrollView
+          layout={{ flex: 1 }}
+          contentInsetAdjustmentBehavior="never"
+          showsVerticalScrollIndicator={false}
+        >
+          <ScrollViewContent
+            layout={{
+              paddingTop: 8,
+              paddingBottom: insets.bottom + keyboardInset + 32,
+              gap: 22,
+            }}
+          >
+            {localEnabled ? (
+              <>
+                {continueItems.length ? (
+                  <CatalogRow
+                    title="Continue Watching"
+                    items={continueItems}
+                    variant="continue"
+                    continueWatching
+                    onOpen={open}
+                    onPlay={play}
+                  />
                 ) : null}
-                {episodeResults.length ? (
-                  <View layout={{ gap: 2, paddingTop: 8 }}>
-                    <SectionTitle>Episodes</SectionTitle>
-                    {episodeResults.map((entry) => (
-                      <SearchResultRow
-                        key={entry.episode.id}
-                        title={entry.title}
-                        episode={entry.episode}
-                        onPress={() => play(entry.title, entry.episode.season, entry.episode.episode)}
+
+                <View layout={{ gap: 12 }}>
+                  <SectionTitle>Your library</SectionTitle>
+                  <View
+                    layout={{
+                      paddingHorizontal: 20,
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                      justifyContent: 'space-between',
+                      rowGap: 12,
+                    }}
+                  >
+                    {visible.slice(0, 20).map((title) => (
+                      <GridCard
+                        key={title.id}
+                        title={title}
+                        progress={progressFor(title.id) ? progressFor(title.id)!.position / progressFor(title.id)!.duration : undefined}
+                        online={title.source === 'online'}
+                        onPress={() => open(title)}
                       />
                     ))}
                   </View>
-                ) : null}
-              </View>
-            ) : (
-              <View layout={{ height: 320 }}>
-                <EmptyState
-                  icon={searchIcon}
-                  title="No results"
-                  message={`Nothing matched “${query.trim()}”. Try a different title or episode.`}
-                />
-              </View>
-            )
-          ) : (
-            <>
-              {localEnabled ? (
-                <>
-              {continueItems.length ? (
-                <CatalogRow
-                  title="Continue Watching"
-                  items={continueItems}
-                  variant="continue"
-                  continueWatching
-                  onOpen={open}
-                  onPlay={play}
-                />
-              ) : null}
-
-              <View layout={{ gap: 12 }}>
-                <SectionTitle>Your library</SectionTitle>
-                <View
-                  layout={{
-                    paddingHorizontal: 20,
-                    flexDirection: 'row',
-                    flexWrap: 'wrap',
-                    justifyContent: 'space-between',
-                    rowGap: 12,
-                  }}
-                >
-                  {visible.slice(0, 20).map((title) => (
-                    <GridCard
-                      key={title.id}
-                      title={title}
-                      progress={progressFor(title.id) ? progressFor(title.id)!.position / progressFor(title.id)!.duration : undefined}
-                      online={title.source === 'online'}
-                      onPress={() => open(title)}
-                    />
-                  ))}
-                </View>
-              </View>
-                </>
-              ) : null}
-
-              {onlineEnabled ? (
-                <View layout={{ gap: 12 }}>
-                  <SectionTitle>Trending today</SectionTitle>
-                  {trendingLoading && !onlineTrending.length ? (
-                    <LibraryGridSkeleton count={4} />
-                  ) : (
-                    <View
-                      layout={{
-                        paddingHorizontal: 20,
-                        flexDirection: 'row',
-                        flexWrap: 'wrap',
-                        justifyContent: 'space-between',
-                        rowGap: 12,
-                      }}
-                    >
-                      {trending.map((entry) => (
-                        <GridCard key={entry.title.id} title={entry.title} online={entry.title.source === 'online'} onPress={() => open(entry.title)} />
-                      ))}
+                  {visible.length > 20 ? (
+                    <View layout={{ paddingHorizontal: 20 }}>
+                      <SecondaryButton label="Browse all in Libraries" onPress={() => showTab('libraries')} />
                     </View>
-                  )}
+                  ) : null}
                 </View>
-              ) : null}
-            </>
-          )}
-        </ScrollViewContent>
-      </ScrollView>
+              </>
+            ) : null}
+
+            {onlineEnabled ? (
+              <View layout={{ gap: 12 }}>
+                <SectionTitle>Trending today</SectionTitle>
+                {trendingLoading && !onlineTrending.length ? (
+                  <LibraryGridSkeleton count={4} />
+                ) : trending.length ? (
+                  <View
+                    layout={{
+                      paddingHorizontal: 20,
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                      justifyContent: 'space-between',
+                      rowGap: 12,
+                    }}
+                  >
+                    {trending.map((entry) => (
+                      <GridCard key={entry.title.id} title={entry.title} online={entry.title.source === 'online'} onPress={() => open(entry.title)} />
+                    ))}
+                  </View>
+                ) : (
+                  <Text weight="regular" fontSize={14} color={colors.muted} layout={{ paddingHorizontal: 20 }}>
+                    Nothing is trending right now. Try again in a moment.
+                  </Text>
+                )}
+              </View>
+            ) : null}
+          </ScrollViewContent>
+        </ScrollView>
+      )}
     </View>
   )
 }
