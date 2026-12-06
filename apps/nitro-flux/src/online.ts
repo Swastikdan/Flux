@@ -33,6 +33,7 @@ const DETAIL_CACHE_KEY = 'flux.tmdb-details.v1'
 let savedMetadata: Record<string, CacheEntry> | undefined
 let cacheGeneration = 0
 let network: FluxLibrary | undefined
+let metadataWrite: ReturnType<typeof setTimeout> | undefined
 
 function metadataCache() {
   return savedMetadata ??= readJson<Record<string, CacheEntry>>(DETAIL_CACHE_KEY, {})
@@ -44,7 +45,12 @@ function rememberMetadata(path: string, entry: CacheEntry) {
   latest[path] = entry
   const keys = Object.keys(latest)
   for (const key of keys.slice(0, Math.max(0, keys.length - 96))) delete latest[key]
-  writeJson(DETAIL_CACHE_KEY, latest)
+  if (metadataWrite === undefined) {
+    metadataWrite = setTimeout(() => {
+      metadataWrite = undefined
+      writeJson(DETAIL_CACHE_KEY, latest)
+    }, 350)
+  }
 }
 
 const inFlight = new Map<string, Promise<unknown>>()
@@ -53,6 +59,8 @@ const inFlight = new Map<string, Promise<unknown>>()
 export function clearOnlineCache() {
   cache.clear()
   cacheGeneration += 1
+  clearTimeout(metadataWrite)
+  metadataWrite = undefined
   savedMetadata = {}
   writeJson(DETAIL_CACHE_KEY, savedMetadata)
   inFlight.clear()
@@ -304,12 +312,13 @@ export async function fetchOnlineTrending(): Promise<Title[]> {
 export async function fetchOnlineHome(onProgress?: (home: OnlineHome) => void): Promise<OnlineHome> {
   const updates: Partial<Record<(typeof HOME_ROW_ORDER)[number], Title[]>> = {}
   let successes = 0
+  const generation = cacheGeneration
 
   const publish = () => {
+    if (generation !== cacheGeneration) return
     const home = mergeHomeRows(updates, cachedOnlineHome())
-    saveHomeCache(home)
+    homeCache = home
     onProgress?.(home)
-    return home
   }
 
   const trendingPromise = get<{ results?: TmdbMedia[] }>(`/trending/all/day?language=${metadataLanguage}`)
@@ -317,7 +326,7 @@ export async function fetchOnlineHome(onProgress?: (home: OnlineHome) => void): 
       successes += 1
       updates['trending-day'] = listTitles(body, 'movie')
       publish()
-    })
+    }).catch(() => {})
 
   const popularPromise = Promise.allSettled([
     get<{ results?: TmdbMedia[] }>(`/movie/popular?language=${metadataLanguage}`),
@@ -331,6 +340,9 @@ export async function fetchOnlineHome(onProgress?: (home: OnlineHome) => void): 
       publish()
     }
   })
+
+  // Give the first visible shelves a head start while keeping progressive loading.
+  await Promise.race([trendingPromise, popularPromise])
 
   const topRatedPromise = Promise.allSettled([
     get<{ results?: TmdbMedia[] }>(`/movie/top_rated?language=${metadataLanguage}`),
@@ -354,7 +366,9 @@ export async function fetchOnlineHome(onProgress?: (home: OnlineHome) => void): 
 
   await Promise.allSettled([trendingPromise, popularPromise, topRatedPromise, airingPromise])
   if (successes === 0) throw new Error('TMDB is unreachable.')
-  return mergeHomeRows(updates, cachedOnlineHome())
+  const home = mergeHomeRows(updates, cachedOnlineHome())
+  if (generation === cacheGeneration) saveHomeCache(home)
+  return home
 }
 
 export async function searchOnline(query: string, kind?: 'movie' | 'tv'): Promise<Title[]> {

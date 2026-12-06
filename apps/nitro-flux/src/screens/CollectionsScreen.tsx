@@ -47,7 +47,8 @@ export function CollectionsScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { customCollections, libraryCatalog, isHidden, isFamilyAllowed, serverTmdbCollections } = useApp()
+  const { customCollections, libraryCatalog, isHidden, isFamilyAllowed, serverTmdbCollections, requestServerCollections } = useApp()
+  useEffect(requestServerCollections, [requestServerCollections])
   const sorted = useMemo<Listing[]>(() => [...tmdbCollections(libraryCatalog.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))), ...customCollections, ...serverTmdbCollections.map((entry) => ({ ...entry, overview: '', titleIds: [] }))].sort((a, b) => a.name.localeCompare(b.name)), [customCollections, libraryCatalog, isHidden, isFamilyAllowed, serverTmdbCollections])
 
   const [collectionLimit, setCollectionLimit] = useState(20)

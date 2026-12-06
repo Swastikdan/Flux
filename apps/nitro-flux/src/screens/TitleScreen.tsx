@@ -55,7 +55,7 @@ import {
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { fetchOnlineRecommendations, loadOnlineSeason, loadOnlineTitle, onlineId, parseOnlineId } from '@/online'
-import { loadServerDetail } from '@/server/catalog'
+import { cachedServerDetail, loadServerDetail } from '@/server/catalog'
 import { artworkColor, backdropUrl, mixHex, posterUrl } from '@/remote-image'
 import { canPlayOnline, useApp } from '@/state'
 import { triggerHaptic } from '@/haptics'
@@ -273,7 +273,6 @@ function MoreStatusRow({ loading }: { loading: boolean }) {
 }
 
 export function TitleScreen({ route }: { route: { params: { id: string } } }) {
-  const [title, setTitle] = useState(() => getTitle(route.params.id))
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -294,6 +293,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     libraryTitles,
     localCatalogRevision,
   } = useApp()
+  const [title, setTitle] = useState(() =>
+    (serverSession && cachedServerDetail(serverSession, route.params.id)) || getTitle(route.params.id),
+  )
   const entry = title ? progressFor(title.id) : undefined
   const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'more')
   const [season, setSeason] = useState(entry?.season ?? title?.seasons?.[0]?.number ?? 1)
@@ -317,8 +319,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const [seasonFailure, setSeasonFailure] = useState<number | null>(null)
   const [seasonRetry, setSeasonRetry] = useState(0)
   const [titleLoading, setTitleLoading] = useState(() => !title && Boolean(parseOnlineId(route.params.id)))
-  const [detailsLoading, setDetailsLoading] = useState(() =>
-    Boolean(title && (title.source === 'online' || title.source === 'server') && !title.overview && !title.genres.length),
+  const [serverDetailsLoading, setServerDetailsLoading] = useState(() =>
+    Boolean(serverSession && title?.source === 'server' && !title.onlineSeasonsLoaded),
   )
   const [ambient, setAmbient] = useState<string | null>(null)
 
@@ -335,14 +337,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       .then((next) => {
         if (live && next) {
           setTitle({ ...next })
-          if (!current) setTab(next.kind === 'series' ? 'episodes' : 'more')
+          if (!current) {
+            setTab(next.kind === 'series' ? 'episodes' : 'more')
+            setSeason((selected) => next.seasons?.some((entry) => entry.number === selected) ? selected : next.seasons?.[0]?.number ?? selected)
+          }
         }
       })
       .catch(() => {})
       .finally(() => {
         if (live) {
           setTitleLoading(false)
-          setDetailsLoading(false)
         }
       })
     return () => { live = false }
@@ -352,16 +356,21 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     const current = getTitle(route.params.id)
     if (!current || current.source !== 'server') return
     if (!serverSession) {
-      setDetailsLoading(false)
+      setServerDetailsLoading(false)
       return
     }
     let live = true
     void loadServerDetail(serverSession, current)
       .then((next) => {
-        if (live) setTitle({ ...next })
+        if (!live) return
+        setTitle(next)
+        const firstSeason = next.seasons?.[0]?.number
+        if (!current.onlineSeasonsLoaded && !entry?.season && firstSeason !== undefined) {
+          setSeason((selected) => next.seasons?.some((entry) => entry.number === selected) ? selected : firstSeason)
+        }
       })
       .catch(() => {})
-      .finally(() => { if (live) setDetailsLoading(false) })
+      .finally(() => { if (live) setServerDetailsLoading(false) })
     return () => { live = false }
   }, [route.params.id, serverSession])
 
@@ -433,6 +442,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [])
 
   const pageTint = ambient ? mixHex(ambient, colors.canvas, 0.80) : colors.canvas
+  const heroFade = useMemo(() => Array.from({ length: 24 }, (_, index) => {
+    const t = index / 23
+    let alpha = 0
+    if (t >= 1) alpha = 1
+    else if (t > 0.52) {
+      const x = (t - 0.52) / 0.48
+      alpha = x * x * (3 - 2 * x)
+    }
+    return rgba(pageTint, alpha)
+  }), [pageTint])
   const related = useMemo(() => {
     if (!title || tab !== 'more') return []
     const visible = (item: Title) => !isHidden(item.id) && isFamilyAllowed(item)
@@ -596,7 +615,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       if (visibleEpisodes.length === 0) {
         const status = title.source === 'online' && !title.onlineSeasonsLoaded?.includes(season)
           ? (seasonFailure === season ? 'retry' : 'loading')
-          : 'empty'
+          : title.source === 'server' && serverDetailsLoading ? 'loading' : 'empty'
         rows.push({
           key: `episodes-status-${season}`,
           type: 'episodesStatus',
@@ -640,6 +659,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     selectedEpisodes,
     season,
     seasonFailure,
+    serverDetailsLoading,
     related,
     onlineRelated,
     online,
@@ -677,18 +697,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         </View>
         <EmptyState title="Title unavailable" />
       </View>
-    )
-  }
-
-  if (detailsLoading) {
-    const skeletonArt = title.backdropPath ? backdropUrl(title.backdropPath) : title.posterPath ? posterUrl(title.posterPath) : undefined
-    return (
-      <TitleSkeleton
-        onBack={() => navigation.goBack()}
-        series={title.kind === 'series'}
-        artUrl={skeletonArt}
-        tint={pageTint}
-      />
     )
   }
 
@@ -733,16 +741,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       : (title.runtime ? minutesLabel(title.runtime) : ''),
   ].filter(Boolean)
   const genres = title.genres.slice(0, 3)
-  const heroFade = useMemo(() => Array.from({ length: 24 }, (_, index) => {
-    const t = index / 23
-    let alpha = 0
-    if (t >= 1) alpha = 1
-    else if (t > 0.52) {
-      const x = (t - 0.52) / 0.48
-      alpha = x * x * (3 - 2 * x)
-    }
-    return rgba(pageTint, alpha)
-  }), [pageTint])
   const art = title.backdropPath || title.posterPath
   const artUrl = title.backdropPath ? backdropUrl(title.backdropPath) : title.posterPath ? posterUrl(title.posterPath) : undefined
   const logo = title.logoPath

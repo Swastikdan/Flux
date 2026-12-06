@@ -165,6 +165,7 @@ type AppState = {
   serverHome: ServerHome | null
   serverTitles: Title[]
   serverTmdbCollections: ServerTmdbCollection[]
+  requestServerCollections: () => void
   serverStatus: 'disconnected' | 'loading' | 'connected' | 'error'
   serverError: string
   connectServer: (address: string, auth: ServerAuth) => Promise<void>
@@ -219,7 +220,7 @@ const defaultPreferences: Preferences = {
   familyPin: '',
   metadataLanguage: 'en-US',
   metadataRegion: 'US',
-  posterSize: 'original',
+  posterSize: 'w500',
   metadataEnabled: true,
   artworkFetching: true,
   serverUrl: '',
@@ -456,8 +457,12 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [serverHome, setServerHome] = useState<ServerHome | null>(null)
   const [serverTitles, setServerTitlesState] = useState<Title[]>([])
   const [serverTmdbCollections, setServerTmdbCollections] = useState<ServerTmdbCollection[]>([])
+  const [serverCollectionsRequested, setServerCollectionsRequested] = useState(false)
+  const requestServerCollections = useCallback(() => setServerCollectionsRequested(true), [])
+  const serverCatalogEnabled = preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)
+  const appliedServerSession = useRef<ServerSession | null>(null)
   const [serverStatus, setServerStatus] = useState<'disconnected' | 'loading' | 'connected' | 'error'>(
-    () => (getServerSession() ? 'loading' : 'disconnected'),
+    () => (serverSession ? (serverCatalogEnabled ? 'loading' : 'connected') : 'disconnected'),
   )
   const [serverError, setServerError] = useState('')
   const serverRequestRef = useRef(0)
@@ -481,6 +486,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [])
 
   const applyServer = useCallback(async (session: ServerSession) => {
+    appliedServerSession.current = session
     const requestId = ++serverRequestRef.current
     const isCurrent = () => serverRequestRef.current === requestId
     setServerStatus('loading')
@@ -517,7 +523,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     let homeLoaded = false
     let titlesLoaded = false
 
-    const homePromise = loadServerHome(session).then((home) => {
+    const homeResult = await loadServerHome(session).then((home) => {
       if (!isCurrent()) return
       homeLoaded = true
       setServerHome(home)
@@ -526,7 +532,13 @@ export function AppProvider({ children }: PropsWithChildren) {
         ...(home.featured ? [home.featured] : []),
       ])
       setServerStatus('connected')
-    })
+      return null
+    }).catch((error: unknown) => error)
+    if (!isCurrent()) return
+    if (homeResult instanceof ServerUnauthorizedError) {
+      await handleUnauthorized()
+      return
+    }
 
     const titlesPromise = loadServerTitles(session).then((titles) => {
       if (!isCurrent()) return
@@ -546,7 +558,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       }
     })
 
-    const results = await Promise.allSettled([homePromise, titlesPromise, watchlistPromise])
+    const results = await Promise.allSettled([titlesPromise, watchlistPromise])
     if (!isCurrent()) return
 
     const rejected = results.filter((entry): entry is PromiseRejectedResult => entry.status === 'rejected')
@@ -556,7 +568,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       return
     }
     if (!homeLoaded && !titlesLoaded) {
-      const firstError = rejected[0]?.reason
+      const firstError = homeResult ?? rejected[0]?.reason
       setServerStatus('error')
       setServerError(firstError instanceof Error ? firstError.message : 'Could not load the server library.')
       return
@@ -577,10 +589,13 @@ export function AppProvider({ children }: PropsWithChildren) {
         ? current
         : { ...current, connected: true, serverUrl: session.address },
     )
-    void applyServer(session)
-    // Restore the paired server once when the app starts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (serverCatalogEnabled && serverSession && appliedServerSession.current !== serverSession) {
+      void applyServer(serverSession)
+    }
+  }, [applyServer, serverCatalogEnabled, serverSession])
 
   const connectServer = useCallback(async (address: string, auth: ServerAuth) => {
     serverRequestRef.current += 1
@@ -589,9 +604,10 @@ export function AppProvider({ children }: PropsWithChildren) {
     try {
       const session = await authenticateServer(address, auth)
       await connectServerSession(session)
+      const loading = applyServer(session)
       setServerSessionState(session)
       setPreferences((current) => ({ ...current, connected: true, serverUrl: session.address }))
-      await applyServer(session)
+      await loading
     } catch (error) {
       setServerStatus('error')
       setServerError(error instanceof Error ? error.message : 'Could not connect to the server.')
@@ -674,14 +690,14 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     setServerTmdbCollections([])
-    if (!serverSession || serverStatus !== 'connected' || preferences.mode === 'online' ||
-      preferences.source === 'device' || preferences.source === 'online' || preferences.familyLevel !== 'off') return
+    if (!serverCollectionsRequested || !serverSession || serverStatus !== 'connected' ||
+      !serverCatalogEnabled || preferences.familyLevel !== 'off') return
     let active = true
     void loadServerTmdbCollections(serverSession).then((collections) => {
       if (active) setServerTmdbCollections(collections)
     }).catch(() => {})
     return () => { active = false }
-  }, [serverSession, serverStatus, preferences.mode, preferences.source, preferences.familyLevel])
+  }, [serverCollectionsRequested, serverSession, serverStatus, serverCatalogEnabled, preferences.familyLevel])
 
   const storePebblyWatchlist = useCallback((next: PebblyWatchlist) => {
     if (pebblyWatchlistEqual(pebblyWatchlistRef.current, next)) return
@@ -1164,6 +1180,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     serverHome,
     serverTitles,
     serverTmdbCollections,
+    requestServerCollections,
     serverStatus,
     serverError,
     connectServer,
@@ -1223,6 +1240,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     serverHome,
     serverTitles,
     serverTmdbCollections,
+    requestServerCollections,
     serverStatus,
     serverError,
     connectServer,

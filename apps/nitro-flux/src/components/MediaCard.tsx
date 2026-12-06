@@ -34,7 +34,6 @@ export function MediaCard({
   return (
     <Pressable
       onPress={onPress}
-      onPressIn={() => warmTitleArt(title)}
       onLongPress={onLongPress}
       layout={{ width, gap: 6 }}
       pressScale={0.96}
@@ -78,7 +77,7 @@ export function GridCard({
 }) {
   const colors = useColors()
   return (
-    <Pressable onPress={onPress} onPressIn={() => warmTitleArt(title)} layout={{ width, gap: 6 }} pressScale={0.96}>
+    <Pressable onPress={onPress} layout={{ width, gap: 6 }} pressScale={0.96}>
       <Poster title={title} aspectRatio={2 / 3} progress={progress} online={online} watched={watched} />
       <View layout={{ gap: 1 }}>
         <Text weight="bold" fontSize={12} lineHeight={16} numberOfLines={1} color={colors.ink}>
@@ -117,7 +116,7 @@ export function WideCard({
   const height = Math.round(width * (9 / 16))
   const path = episode?.stillPath ?? title.backdropPath ?? title.posterPath
   return (
-    <Pressable onPress={onPress} onPressIn={() => warmTitleArt(title)} layout={{ width, gap: 6 }} pressScale={0.97}>
+    <Pressable onPress={onPress} layout={{ width, gap: 6 }} pressScale={0.97}>
       <Poster
         title={title}
         path={path}

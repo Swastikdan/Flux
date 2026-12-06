@@ -2,7 +2,7 @@ import { tmdbCollections } from '@/local-library'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { ScrollView, ScrollViewContent, TextInput, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import arrowUpDownIcon from '@/assets/icons/arrow-up-down.svg'
 import calendarIcon from '@/assets/icons/calendar.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
@@ -55,11 +55,14 @@ export function LibrariesScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { showTab } = useTabSwitcher()
-  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, collectionsSynced, libraryCatalog: catalog, serverTmdbCollections, hydrateOnlineTitles } = useApp()
+  const { activeTab, showTab } = useTabSwitcher()
+  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, collectionsSynced, libraryCatalog: catalog, serverTmdbCollections, requestServerCollections, hydrateOnlineTitles } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const [tab, setTab] = useState<LibraryTab>('all')
+  useEffect(() => {
+    if (activeTab === 'libraries' && tab === 'collections') requestServerCollections()
+  }, [activeTab, requestServerCollections, tab])
   const [sort, setSort] = useState<SortMode>('recent')
   const [unwatchedOnly, setUnwatchedOnly] = useState(false)
   const [genre, setGenre] = useState<string | undefined>()
@@ -140,11 +143,12 @@ export function LibrariesScreen() {
   }), [visible, progressFor])
 
   const handleVisibleItems = useCallback((slice: PosterGridItem[]) => {
+    if (activeTab !== 'libraries') return
     const missingIds = slice
       .filter((entry) => entry.title.source === 'online' && (!entry.title.posterPath || /^(?:Movie|TV show) #\d+$/.test(entry.title.name)))
       .map((entry) => entry.title.id)
     if (missingIds.length) hydrateOnlineTitles(missingIds)
-  }, [hydrateOnlineTitles])
+  }, [activeTab, hydrateOnlineTitles])
 
   const gridResetKey = `${tab}:${sort}:${genre ?? ''}:${maxRuntime ?? ''}:${unwatchedOnly ? '1' : '0'}:${offlineOnly ? '1' : '0'}`
   const create = () => {

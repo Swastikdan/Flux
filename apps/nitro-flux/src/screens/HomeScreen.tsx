@@ -1,6 +1,6 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   episodeName,
   getTitle,
@@ -37,6 +37,7 @@ export function HomeScreen() {
     const blur = navigation.addListener('blur', () => setFocused(false))
     return () => { focus(); blur() }
   }, [navigation])
+  const active = activeTab === 'home' && focused
   const { preferences, online, progress, progressFor, isHidden, isFamilyAllowed, watchlist, localTitles, serverHome, serverStatus, libraryTitles, onlineCatalogRevision } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
@@ -48,6 +49,7 @@ export function HomeScreen() {
   const [onlineLoading, setOnlineLoading] = useState(onlineEnabled && online)
   const [retry, setRetry] = useState(0)
   const [heroTint, setHeroTint] = useState<string>()
+  const [familyFeatured, setFamilyFeatured] = useState<Title[]>([])
   useEffect(() => {
     if (!onlineEnabled) return
     const saved = cachedOnlineHome()
@@ -97,25 +99,31 @@ export function HomeScreen() {
     }
   }
 
-  const visibleTitle = (title: Title) => !isHidden(title.id) && isFamilyAllowed(title)
-  const heroItems = [
-    ...(serverEnabled && serverHome?.featured ? [serverHome.featured] : []),
-    ...(onlineEnabled ? onlineFeatured.map((title) => getTitle(title.id) ?? title) : []),
-    ...(localEnabled ? localTitles.filter((title) => title.backdropPath) : []),
-  ].filter(visibleTitle).slice(0, 5)
-
+  // Family filters need the detailed certification before deciding which slides are visible.
   const featuredIds = onlineEnabled ? onlineFeatured.map((title) => title.id).join(',') : ''
   useEffect(() => {
-    if (!featuredIds) return
+    if (!active || !online || !featuredIds || preferences.familyLevel === 'off') return
     let live = true
-    for (const id of featuredIds.split(',')) {
-      void loadOnlineTitle(id).then((detail) => {
-        if (!live || !detail) return
-        setOnlineFeatured((items) => items.map((item) => item.id === id ? detail : item))
-      }).catch(() => {})
-    }
+    void (async () => {
+      const titles: Title[] = []
+      for (const id of featuredIds.split(',')) {
+        if (!live) return
+        const title = await loadOnlineTitle(id).catch(() => null)
+        if (title) titles.push(title)
+      }
+      if (live) setFamilyFeatured(titles)
+    })()
     return () => { live = false }
-  }, [featuredIds])
+  }, [active, online, featuredIds, preferences.familyLevel, preferences.metadataLanguage, preferences.metadataRegion])
+
+  const visibleTitle = useCallback((title: Title) => !isHidden(title.id) && isFamilyAllowed(title), [isHidden, isFamilyAllowed])
+  const heroItems = useMemo(() => [
+    ...(serverEnabled && serverHome?.featured ? [serverHome.featured] : []),
+    ...(onlineEnabled ? onlineFeatured.map((title) =>
+      preferences.familyLevel !== 'off' ? familyFeatured.find((detail) => detail.id === title.id) ?? title : title
+    ) : []),
+    ...(localEnabled ? localTitles.filter((title) => title.backdropPath) : []),
+  ].filter(visibleTitle).slice(0, 5), [serverEnabled, serverHome, onlineEnabled, onlineFeatured, localEnabled, localTitles, visibleTitle, preferences.familyLevel, familyFeatured])
 
   const continueItems = useMemo<RailItem[]>(() => {
     const ids = Object.keys(progress).reverse()
@@ -168,8 +176,16 @@ export function HomeScreen() {
     return items
   }, [watchlist, isHidden, isFamilyAllowed, onlineCatalogRevision, localTitles, preferences.mode])
 
-  const localShelf = (localEnabled ? localTitles : []).filter(visibleTitle)
-    .sort((a, b) => b.addedAt - a.addedAt).slice(0, 20).map((title) => ({ title }))
+  const localShelf = useMemo(() => (localEnabled ? localTitles : []).filter(visibleTitle)
+    .sort((a, b) => b.addedAt - a.addedAt).slice(0, 20).map((title) => ({ title })), [localEnabled, localTitles, visibleTitle])
+  const serverShelves = useMemo(() => serverEnabled ? serverHome?.rows.map((row) => ({
+    ...row,
+    items: row.items.filter(visibleTitle).map((title) => ({ title })),
+  })) : undefined, [serverEnabled, serverHome, visibleTitle])
+  const onlineShelves = useMemo(() => onlineEnabled ? onlineRows.map((row) => ({
+    ...row,
+    items: row.items.filter(visibleTitle).map((title) => ({ title })),
+  })) : [], [onlineEnabled, onlineRows, visibleTitle])
 
   const awaitingCatalog = !heroItems.length && !libraryTitles.length && !onlineRows.length && !onlineError &&
     ((onlineEnabled && onlineLoading) ||
@@ -186,7 +202,7 @@ export function HomeScreen() {
           {awaitingCatalog ? <HomeSkeleton top={insets.top} /> : heroItems.length ? (
             <HeroCarousel
               items={heroItems}
-              active={activeTab === 'home' && focused}
+              active={active}
               onOpen={open}
               onPlay={play}
               progressFor={(title) => progressFor(title.id)}
@@ -231,22 +247,20 @@ export function HomeScreen() {
               onPlay={play}
             />
           ) : null}
-          {serverEnabled && serverHome ? serverHome.rows.map((row) => (
+          {serverShelves?.map((row) => (
             <CatalogRow
               key={`server-${row.key}`}
               title={row.title}
-              items={row.items
-                .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
-                .map((title) => ({ title }))}
+              items={row.items}
               onOpen={open}
               onPlay={play}
             />
-          )) : null}
-          {onlineEnabled && onlineRows.map((row) => (
+          ))}
+          {onlineShelves.map((row) => (
             <CatalogRow
               key={row.key}
               title={row.title}
-              items={row.items.filter(visibleTitle).map((title) => ({ title }))}
+              items={row.items}
               onOpen={open}
               onPlay={play}
               onSeeAll={() => navigation.navigate('OnlineList', { key: row.key })}
