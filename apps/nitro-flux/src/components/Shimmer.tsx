@@ -1,10 +1,76 @@
-import { AnimationCurve, View, type ViewRef } from 'nitro-ui-renderer'
+import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useRef } from 'react'
 import { gradient, rgba, useColors } from '@/theme'
 
+type ShimmerEntry = {
+  track: ViewRef | null
+  bar: ViewRef | null
+  width: number
+  animator: Animator | null
+}
+
+const CYCLE_MS = 1350
+const SWEEP_SECONDS = 1.1
+const entries = new Set<ShimmerEntry>()
+let cycleTimer: ReturnType<typeof setInterval> | null = null
+let pendingFrame: number | null = null
+
+function sweepEntry(entry: ShimmerEntry) {
+  const bar = entry.bar
+  if (!bar) return
+  if (entry.width <= 0) {
+    entry.width = entry.track?.getFrame().width ?? 0
+  }
+  const width = entry.width
+  if (width <= 0) return
+  const bandWidth = Math.max(32, width * 0.65)
+  entry.animator?.stopAnimation(true)
+  bar.setTranslation(-bandWidth, 0, 0)
+  const animator = bar.animate(SWEEP_SECONDS, AnimationCurve.EaseInOut, () => {
+    bar.setTranslation(width, 0, 0)
+  })
+  entry.animator = animator
+  animator.startAnimation()
+}
+
+function runCycle() {
+  for (const entry of entries) {
+    sweepEntry(entry)
+  }
+}
+
+function registerShimmer(entry: ShimmerEntry) {
+  entries.add(entry)
+  if (entries.size === 1) {
+    cycleTimer = setInterval(runCycle, CYCLE_MS)
+  }
+  if (pendingFrame === null) {
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = null
+      runCycle()
+    })
+  }
+}
+
+function unregisterShimmer(entry: ShimmerEntry) {
+  entry.animator?.stopAnimation(true)
+  entry.animator = null
+  entries.delete(entry)
+  if (entries.size === 0) {
+    if (cycleTimer !== null) {
+      clearInterval(cycleTimer)
+      cycleTimer = null
+    }
+    if (pendingFrame !== null) {
+      cancelAnimationFrame(pendingFrame)
+      pendingFrame = null
+    }
+  }
+}
+
 /**
- * A loading block with a highlight that sweeps across it. Only the highlight's
- * translation changes, so the animation stays off the layout and paint paths.
+ * Synchronized tw-shimmer-style loading block driven by a single shared timer
+ * and native compositor translation so large grids/skeletons stay fast.
  */
 export function ShimmerBlock({
   width,
@@ -42,29 +108,35 @@ function ShimmerOverlay() {
   const bar = useRef<ViewRef>(null)
 
   useEffect(() => {
+    const entry: ShimmerEntry = {
+      track: track.current,
+      bar: bar.current,
+      width: track.current?.getFrame().width ?? 0,
+      animator: null,
+    }
     let live = true
-    let timer: ReturnType<typeof setTimeout> | null = null
+    let raf: number | null = null
     let attempts = 0
-    const run = () => {
+
+    const attach = () => {
       if (!live) return
-      const node = bar.current
-      const width = track.current?.getFrame().width ?? 0
-      if (!node || width <= 0) {
-        attempts += 1
-        if (attempts < 60) timer = setTimeout(run, 50)
+      entry.track = track.current
+      entry.bar = bar.current
+      const measured = entry.track?.getFrame().width ?? 0
+      if (measured > 0 || attempts >= 4) {
+        entry.width = measured
+        registerShimmer(entry)
         return
       }
-      attempts = 0
-      node.setTranslation(-Math.max(24, width * 0.6), 0, 0)
-      node.animate(1.25, AnimationCurve.Linear, () => {
-        node.setTranslation(width, 0, 0)
-      }).startAnimation()
-      timer = setTimeout(run, 1600)
+      attempts += 1
+      raf = requestAnimationFrame(attach)
     }
-    timer = setTimeout(run, 40)
+
+    raf = requestAnimationFrame(attach)
     return () => {
       live = false
-      if (timer) clearTimeout(timer)
+      if (raf !== null) cancelAnimationFrame(raf)
+      unregisterShimmer(entry)
     }
   }, [])
 
@@ -76,12 +148,18 @@ function ShimmerOverlay() {
     >
       <View
         ref={bar}
-        layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: '60%' }}
+        layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: '65%' }}
         style={{
           background: gradient(
-            [rgba(colors.ink, 0), rgba(colors.ink, 0.09), rgba(colors.ink, 0)],
+            [
+              rgba(colors.ink, 0),
+              rgba(colors.ink, 0.06),
+              rgba(colors.ink, 0.13),
+              rgba(colors.ink, 0.06),
+              rgba(colors.ink, 0),
+            ],
             { x: 0, y: 0 },
-            { x: 1, y: 0 },
+            { x: 1, y: 0.18 },
           ),
         }}
       />

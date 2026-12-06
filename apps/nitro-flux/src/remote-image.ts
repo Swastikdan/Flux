@@ -1,6 +1,7 @@
 import { Platform } from 'nitro-ui-core'
 import { nativeLibrary } from '@/local-library'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
+import { queryClient, queryKeys } from '@/query'
 import { serverHeadersForUrl } from '@/server/transport'
 
 type Artwork = {
@@ -50,11 +51,22 @@ function evictOverflow(protectedUrl: string) {
       if (key === protectedUrl) continue
       artwork.delete(key)
       cachedBytes = Math.max(0, cachedBytes - entry.bytes)
+      queryClient.removeQueries({ queryKey: queryKeys.artwork(key), exact: true })
       evicted = true
       break
     }
     if (!evicted) break
   }
+}
+
+async function fetchArtworkBytes(url: string): Promise<ArrayBuffer> {
+  const headers = serverHeadersForUrl(url)
+  if (Platform.OS === 'ios' && headers) {
+    const response = await fetch(url, { headers })
+    if (!response.ok) throw new Error(`Image request failed (${response.status})`)
+    return response.arrayBuffer()
+  }
+  return nativeLibrary().requestServerArtwork(url, headers?.Authorization.slice('Bearer '.length) ?? '')
 }
 
 function artworkFor(url: string): Artwork {
@@ -65,36 +77,38 @@ function artworkFor(url: string): Artwork {
     return cached
   }
 
-  const headers = serverHeadersForUrl(url)
   let bytesPromise: Promise<ArrayBuffer> | undefined
   const entry: Artwork = {
     loader: null as unknown as ImageLoader,
     load: () => {
+      const existingQuery = queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url))
+      if (existingQuery) {
+        entry.ready = true
+        return Promise.resolve(existingQuery)
+      }
       if (bytesPromise) return bytesPromise
-      bytesPromise = (async () => {
-        try {
-          const buffer = Platform.OS === 'ios' && headers
-            ? await fetch(url, { headers }).then((response) => {
-                if (!response.ok) throw new Error(`Image request failed (${response.status})`)
-                return response.arrayBuffer()
-              })
-            : await nativeLibrary().requestServerArtwork(url, headers?.Authorization.slice('Bearer '.length) ?? '')
-          entry.ready = true
-          if (artwork.get(url) === entry && entry.bytes !== buffer.byteLength) {
-            cachedBytes += buffer.byteLength - entry.bytes
-            entry.bytes = buffer.byteLength
-            evictOverflow(url)
-          }
-          return buffer
-        } catch (error) {
-          bytesPromise = undefined
-          throw error
+      bytesPromise = queryClient.fetchQuery({
+        queryKey: queryKeys.artwork(url),
+        queryFn: () => fetchArtworkBytes(url),
+        staleTime: Infinity,
+        gcTime: 15 * 60_000,
+        retry: 1,
+      }).then((buffer) => {
+        entry.ready = true
+        if (artwork.get(url) === entry && entry.bytes !== buffer.byteLength) {
+          cachedBytes += buffer.byteLength - entry.bytes
+          entry.bytes = buffer.byteLength
+          evictOverflow(url)
         }
-      })()
+        return buffer
+      }).catch((error) => {
+        bytesPromise = undefined
+        throw error
+      })
       return bytesPromise
     },
     bytes: 0,
-    ready: false,
+    ready: Boolean(queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url))),
   }
 
   entry.loader = new ImageLoader(entry.load)
@@ -112,7 +126,7 @@ export function warmArtwork(url: string): Promise<ArrayBuffer> {
 }
 
 export function isArtworkCached(url: string): boolean {
-  return Boolean(artwork.get(url)?.ready)
+  return Boolean(artwork.get(url)?.ready || queryClient.getQueryData(queryKeys.artwork(url)))
 }
 
 export function mixHex(a: string, b: string, amountOfB: number): string {

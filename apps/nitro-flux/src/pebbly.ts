@@ -10,6 +10,8 @@ export type PebblyItem = {
   mediaType: PebblyMediaType
   inWatchlist: boolean
   progressStatus: PebblyStatus | null
+  /** Pebbly's reaction value (`loved`, `liked`, `mixed`, `not-for-me`). */
+  reaction?: string | null
   title: string | null
   image: string | null
   rating: number | null
@@ -31,6 +33,7 @@ export type PebblyTitle = {
 export type PebblyPushItem = PebblyTitle & {
   inWatchlist: boolean
   progressStatus?: WatchStatus
+  reaction?: string | null
 }
 
 export type PebblyCollection = {
@@ -61,6 +64,36 @@ export class PebblyAuthError extends Error {
 
 export function pebblyBaseUrl(value: string) {
   return (value.trim() || PEBBLY_URL).replace(/\/+$/, '')
+}
+
+/**
+ * A Pebbly "Connect Flux" hand-off, e.g.
+ * `flux://pebbly?token=flux_…&url=https%3A%2F%2Fpebbly.swastik.workers.dev`.
+ */
+export function parsePebblyLink(raw: string): { url: string; token: string } | null {
+  const value = raw.trim()
+  const prefix = 'flux://pebbly'
+  if (!value.toLowerCase().startsWith(prefix)) return null
+  const suffix = value.slice(prefix.length)
+  if (suffix && !suffix.startsWith('?')) return null
+  const params = new URLSearchParams(suffix.replace(/^\?/, ''))
+  const token = params.get('token')?.trim() ?? ''
+  const url = params.get('url')?.trim() || PEBBLY_URL
+  if (!token.startsWith('flux_')) return null
+  if (!/^https:\/\//i.test(url) || !isPebblyHost(url)) return null
+  return { url: pebblyBaseUrl(url), token }
+}
+
+/** Where the native Android/iOS shells leave an incoming Pebbly hand-off. */
+export const PEBBLY_LINK_KEY = 'flux.pebbly.link.v1'
+
+const PEBBLY_HOSTS = new Set([
+  PEBBLY_URL,
+  'https://pebbly-preview.swastik.workers.dev',
+])
+
+function isPebblyHost(value: string) {
+  return PEBBLY_HOSTS.has(value.replace(/\/+$/, ''))
 }
 
 type HttpInit = {

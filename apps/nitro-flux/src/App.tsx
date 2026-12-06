@@ -1,5 +1,7 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import type { RootStackParamList } from '@/navigation'
+import { queryClient } from '@/query'
 import { withPageEnter } from '@/components/PageTransition'
 import { BrowseScreen } from '@/screens/BrowseScreen'
 import { CalendarScreen } from '@/screens/CalendarScreen'
@@ -67,8 +69,10 @@ function Root() {
 
 export function App() {
   return (
-    <AppProvider>
-      <Root />
-    </AppProvider>
+    <QueryClientProvider client={queryClient}>
+      <AppProvider>
+        <Root />
+      </AppProvider>
+    </QueryClientProvider>
   )
 }

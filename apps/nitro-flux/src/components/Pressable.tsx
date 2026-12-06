@@ -21,6 +21,12 @@ type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   pressOpacity?: number
 }
 
+type FrameLike = { x: number; y: number; width: number; height: number }
+
+function frameCenter(frame: FrameLike) {
+  return { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 }
+}
+
 export function Pressable({
   children,
   onPress,
@@ -37,7 +43,7 @@ export function Pressable({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const animatorRef = useRef<Animator | null>(null)
   const longFired = useRef(false)
-  const startFrame = useRef<{ x: number; y: number } | null>(null)
+  const startCenter = useRef<{ x: number; y: number } | null>(null)
   const restOpacity = style?.opacity ?? 1
   const stateRef = useRef({ onPress, onPressIn, onLongPress, haptic, longHaptic, pressScale, pressOpacity, restOpacity })
   stateRef.current = { onPress, onPressIn, onLongPress, haptic, longHaptic, pressScale, pressOpacity, restOpacity }
@@ -45,12 +51,12 @@ export function Pressable({
   const recognizer = useMemo(() => {
     const gesture = new LongPressGestureRecognizer()
     gesture.minimumPressDuration = 0
-    gesture.allowableMovement = 6
+    gesture.allowableMovement = 8
     gesture.onLongPress = ({ state }, view) => {
       if (disabled) return
       const current = stateRef.current
       if (state === GestureRecognizerState.Began) {
-        startFrame.current = view.getFrameInWindow()
+        startCenter.current = frameCenter(view.getFrameInWindow())
         current.onPressIn?.()
         longFired.current = false
         animatorRef.current?.stopAnimation(true)
@@ -81,10 +87,10 @@ export function Pressable({
       })
       animatorRef.current = restore
       restore.startAnimation()
-      const endFrame = view.getFrameInWindow()
-      const shifted = startFrame.current !== null &&
-        Math.hypot(endFrame.x - startFrame.current.x, endFrame.y - startFrame.current.y) > 3
-      startFrame.current = null
+      const endCenter = frameCenter(view.getFrameInWindow())
+      const shifted = startCenter.current !== null &&
+        Math.hypot(endCenter.x - startCenter.current.x, endCenter.y - startCenter.current.y) > 4
+      startCenter.current = null
       if (state === GestureRecognizerState.Ended && !longFired.current && !shifted) {
         if (current.haptic && current.onPress) triggerHaptic(current.haptic)
         current.onPress?.()

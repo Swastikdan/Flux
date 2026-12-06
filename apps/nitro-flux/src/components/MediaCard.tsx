@@ -1,4 +1,5 @@
-import { View } from 'nitro-ui-renderer'
+import { useLayoutEffect, useState } from 'react'
+import { View, useRootContext } from 'nitro-ui-renderer'
 import { type Title } from '@/data/catalog'
 import { backdropUrl, posterUrl, warmArtwork } from '@/remote-image'
 import { useColors } from '@/theme'
@@ -6,11 +7,52 @@ import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
+export const CARD_TITLE_SIZE = 13
+export const CARD_TITLE_LINE_HEIGHT = 17
+export const CARD_META_SIZE = 11
+export const CARD_META_LINE_HEIGHT = 15
+
+const GRID_PADDING = 20
+const GRID_GAP = 12
+
+/** One two-column card width shared by rails and grids, so every poster tile matches. */
+export function useGridCardWidth() {
+  const controller = useRootContext()
+  const [screenWidth, setScreenWidth] = useState(() => controller.view.getFrame().width || 390)
+  useLayoutEffect(() => {
+    const update = (width?: number) => {
+      const next = width && width > 0 ? width : controller.view.getFrame().width
+      if (next > 0) setScreenWidth(next)
+    }
+    update()
+    const subscription = controller.addOnSizeChangedListener((size) => update(size.width))
+    return () => subscription.remove()
+  }, [controller])
+  return Math.floor((Math.max(320, screenWidth) - GRID_PADDING * 2 - GRID_GAP) / 2)
+}
+
 export function warmTitleArt(title: Title) {
   const url = title.posterPath
     ? posterUrl(title.posterPath)
     : title.backdropPath ? backdropUrl(title.backdropPath) : undefined
   if (url) void warmArtwork(url).catch(() => {})
+}
+
+/** The shared title/subtitle block used by every poster card in the app. */
+export function CardText({ title, subtitle }: { title: string; subtitle?: string }) {
+  const colors = useColors()
+  return (
+    <View layout={{ gap: 1 }}>
+      <Text weight="bold" fontSize={CARD_TITLE_SIZE} lineHeight={CARD_TITLE_LINE_HEIGHT} numberOfLines={1} color={colors.ink}>
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text weight="regular" fontSize={CARD_META_SIZE} lineHeight={CARD_META_LINE_HEIGHT} numberOfLines={1} color={colors.muted}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </View>
+  )
 }
 
 export function MediaCard({
@@ -32,11 +74,11 @@ export function MediaCard({
   online?: boolean
   watched?: boolean
 }) {
-  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
+      haptic="light"
       layout={{ width, gap: 6 }}
       pressScale={0.96}
     >
@@ -48,14 +90,10 @@ export function MediaCard({
         online={online}
         watched={watched}
       />
-      <View layout={{ gap: 1 }}>
-        <Text weight="bold" fontSize={12} lineHeight={16} numberOfLines={1} color={colors.ink}>
-          {title.name}
-        </Text>
-        <Text weight="regular" fontSize={11} lineHeight={15} numberOfLines={1} color={colors.muted}>
-          {subtitle ?? [title.year ? String(title.year) : '', title.kind === 'series' ? 'TV Show' : 'Movie'].filter(Boolean).join(' · ')}
-        </Text>
-      </View>
+      <CardText
+        title={title.name}
+        subtitle={subtitle ?? [title.year ? String(title.year) : '', title.kind === 'series' ? 'TV Show' : 'Movie'].filter(Boolean).join(' · ')}
+      />
     </Pressable>
   )
 }
@@ -64,6 +102,7 @@ export function GridCard({
   title,
   progress,
   onPress,
+  onLongPress,
   subtitle,
   online,
   watched,
@@ -72,23 +111,19 @@ export function GridCard({
   title: Title
   progress?: number
   onPress: () => void
+  onLongPress?: () => void
   subtitle?: string
   online?: boolean
   watched?: boolean
-  width?: `${number}%`
+  width?: number | `${number}%`
 }) {
-  const colors = useColors()
   return (
-    <Pressable onPress={onPress} layout={{ width, gap: 6 }} pressScale={0.96}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} haptic="light" layout={{ width, gap: 6 }} pressScale={0.96}>
       <Poster title={title} aspectRatio={2 / 3} progress={progress} online={online} watched={watched} />
-      <View layout={{ gap: 1 }}>
-        <Text weight="bold" fontSize={12} lineHeight={16} numberOfLines={1} color={colors.ink}>
-          {title.name}
-        </Text>
-        <Text weight="regular" fontSize={10.5} lineHeight={14} numberOfLines={1} color={colors.muted}>
-          {subtitle ?? (title.year ? String(title.year) : '')}
-        </Text>
-      </View>
+      <CardText
+        title={title.name}
+        subtitle={subtitle ?? (title.year ? String(title.year) : '')}
+      />
     </Pressable>
   )
 }
@@ -100,6 +135,7 @@ export function WideCard({
   label,
   progress,
   onPress,
+  onLongPress,
   episode,
   online,
   watched,
@@ -109,16 +145,16 @@ export function WideCard({
   label?: string
   progress?: number
   onPress: () => void
+  onLongPress?: () => void
   /** Episode titles use a still; continue cards use the title backdrop. */
   episode?: { stillPath: string }
   online?: boolean
   watched?: boolean
 }) {
-  const colors = useColors()
   const height = Math.round(width * (9 / 16))
   const path = episode?.stillPath ?? title.backdropPath ?? title.posterPath
   return (
-    <Pressable onPress={onPress} layout={{ width, gap: 6 }} pressScale={0.97}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} haptic="light" layout={{ width, gap: 6 }} pressScale={0.97}>
       <Poster
         title={title}
         path={path}
@@ -128,14 +164,10 @@ export function WideCard({
         online={online}
         watched={watched}
       />
-      <View layout={{ gap: 1 }}>
-        <Text weight="bold" fontSize={13} lineHeight={17} numberOfLines={1} color={colors.ink}>
-          {title.name}
-        </Text>
-        <Text weight="regular" fontSize={11} lineHeight={15} numberOfLines={1} color={colors.muted}>
-          {label ?? `${title.year} · ${title.genres[0] ?? ''}`}
-        </Text>
-      </View>
+      <CardText
+        title={title.name}
+        subtitle={label ?? `${title.year} · ${title.genres[0] ?? ''}`}
+      />
     </Pressable>
   )
 }

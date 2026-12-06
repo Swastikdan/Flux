@@ -24,7 +24,7 @@ import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
-import { alphaColor, useColors } from '@/theme'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -243,22 +243,20 @@ export function SettingsScreen() {
 
           <SettingsSectionLabel>About</SettingsSectionLabel>
           <SettingsGroup>
-            <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status ?? 'Flux Beta'} divider={false} />
-            <View layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
-              <View layout={{ flex: 1 }}>
-                <SecondaryButton label={checking ? 'Checking…' : 'Check'} disabled={checking} onPress={() => void checkUpdate()} />
+            <View layout={{ overflow: 'hidden' }} style={{ background: colors.surface, cornerRadius: 6 }}>
+              <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status ?? 'Flux Beta'} divider={false} />
+              <View layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+                <View layout={{ flex: 1 }}>
+                  <SecondaryButton label={checking ? 'Checking…' : 'Check'} disabled={checking} onPress={() => void checkUpdate()} />
+                </View>
+                {update?.apk ? <View layout={{ flex: 1 }}>
+                  <SecondaryButton label={installing ? 'Downloading…' : 'Install update'} disabled={installing} onPress={() => void install()} />
+                </View> : <View layout={{ flex: 1 }}>
+                  <SecondaryButton label="Get from GitHub" onPress={() => {
+                    void Linking.openURL(update?.url ?? RELEASES).catch(() => setMessage('Could not open GitHub.'))
+                  }} />
+                </View>}
               </View>
-              {update?.apk ? <View layout={{ flex: 1 }}>
-                <SecondaryButton label={installing ? 'Downloading…' : 'Install update'} disabled={installing} onPress={() => void install()} />
-              </View> : <View layout={{ flex: 1 }}>
-                <SecondaryButton label="Get from GitHub" onPress={() => {
-                  void Linking.openURL(update?.url ?? RELEASES).catch(() => setMessage('Could not open GitHub.'))
-                }} />
-              </View>}
-              <View
-                layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }}
-                style={{ background: alphaColor(colors.ink, 0.14) }}
-              />
             </View>
             <SettingsRow
               title="Open Source Licenses"

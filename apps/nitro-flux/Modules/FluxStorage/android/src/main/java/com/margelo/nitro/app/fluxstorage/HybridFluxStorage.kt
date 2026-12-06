@@ -19,11 +19,17 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     private const val SYNC_SESSION_KEY = "flux.sync.session.v1"
     private val secureKeys = setOf(SYNC_SESSION_KEY)
     private const val APPEARANCE_KEY = "flux.preferences.v1"
+    private const val PENDING_PEBBLY_LINK_KEY = "flux.pebbly.link.v1"
 
     private fun theme(raw: String): String =
       runCatching { JSONObject(raw).optString("theme") }.getOrDefault("")
 
     fun savedTheme(): String = theme(read(APPEARANCE_KEY))
+
+    /** Hand-off from Pebbly's /connect-flux page; JS consumes and clears it. */
+    fun savePendingPebblyLink(link: String) {
+      write(PENDING_PEBBLY_LINK_KEY, link)
+    }
 
     fun syncSystemTheme(theme: String) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return

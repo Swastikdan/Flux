@@ -17,12 +17,16 @@ export function SettingsSectionLabel({ children }: { children: string }) {
   )
 }
 
+/**
+ * Grouped settings container: transparent background with small gaps so the
+ * canvas background separates rows, while outer corners clip to 20dp and inner
+ * row edges keep subtle 6dp roundness.
+ */
 export function SettingsGroup({ children }: { children: ReactNode }) {
-  const colors = useColors()
   return (
     <View
-      layout={{ overflow: 'hidden' }}
-      style={{ background: colors.surface, cornerRadius: 18 }}
+      layout={{ overflow: 'hidden', gap: 2.5 }}
+      style={{ cornerRadius: 20 }}
     >
       {children}
     </View>
@@ -39,8 +43,8 @@ export function SettingsRow({
   selected,
   navigation = false,
   danger = false,
-  last = false,
-  divider = true,
+  last: _last = false,
+  divider: _divider = true,
   children,
 }: {
   title: string
@@ -70,7 +74,10 @@ export function SettingsRow({
         paddingHorizontal: 16,
         paddingVertical: 14,
       }}
-      style={{ background: selected ? alphaColor(colors.ink, 0.08) : undefined }}
+      style={{
+        background: selected ? alphaColor(colors.ink, 0.08) : colors.surface,
+        cornerRadius: 6,
+      }}
     >
       {icon ? (
         <View layout={{ width: 24, alignItems: 'center' }}>
@@ -95,12 +102,6 @@ export function SettingsRow({
       ) : navigation ? (
         <Icon source={chevronRight} size={20} color={colors.muted} />
       ) : null)}
-      {!last && divider ? (
-        <View
-          layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }}
-          style={{ background: alphaColor(colors.ink, 0.14) }}
-        />
-      ) : null}
     </Pressable>
   )
 }

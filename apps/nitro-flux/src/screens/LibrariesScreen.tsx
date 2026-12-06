@@ -15,12 +15,14 @@ import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { Chip, PrimaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
+import { warmTitleArt } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
 import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
 import { useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
+import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import {
   getTitle,
   titleHasFile,
@@ -73,6 +75,7 @@ export function LibrariesScreen() {
   const [createOpen, setCreateOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
   const [collectionLimit, setCollectionLimit] = useState(20)
+  const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const tabKeys = useMemo(() => tabOptions.map((option) => option.value), [])
   const { gestures: tabSwipeGestures, contentRef: tabContentRef } = useTabSwipe({
     tabs: tabKeys,
@@ -109,7 +112,10 @@ export function LibrariesScreen() {
     })
   }, [tab, sort, unwatchedOnly, genre, maxRuntime, offlineOnly, isHidden, isFamilyAllowed, progressFor, catalog])
 
-  const open = useCallback((title: Title) => navigation.navigate('Title', { id: title.id }), [navigation])
+  const open = useCallback((title: Title) => {
+    warmTitleArt(title)
+    navigation.navigate('Title', { id: title.id })
+  }, [navigation])
   const sortLabel = sortOptions.find((option) => option.value === sort)?.short ?? 'Recent'
   const filterCount = [genre, maxRuntime, unwatchedOnly, offlineOnly].filter(Boolean).length
   const goHome = () => showTab('home')
@@ -187,10 +193,9 @@ export function LibrariesScreen() {
                   onPress={() => setSheet('sort')}
                   haptic="light"
                   pressScale={0.96}
-                  layout={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 14, paddingRight: 12 }}
+                  layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <Icon source={arrowUpDownIcon} size={14} color={colors.ink} />
-                  <Text weight="medium" fontSize={12.5} color={colors.ink}>{sortLabel}</Text>
+                  <Icon source={arrowUpDownIcon} size={17} color={colors.ink} />
                 </Pressable>
                 <View layout={{ width: 1, height: 18 }} style={{ background: colors.line }} />
                 <Pressable
@@ -319,6 +324,7 @@ export function LibrariesScreen() {
               topPadding={4}
               bottomPadding={insets.bottom + 94}
               onPress={open}
+              onLongPress={(title) => setContextTarget({ title })}
             />
           ) : (
             <View layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: insets.bottom + 94 }}>
@@ -387,13 +393,7 @@ export function LibrariesScreen() {
               }}
             />
           </View>
-        ) : (
-          <View layout={{ paddingHorizontal: 14, paddingVertical: 12 }}>
-            <Text weight="regular" fontSize={12} color={colors.muted}>
-              Genres: {genreList.slice(0, 8).join(', ')}
-            </Text>
-          </View>
-        )}
+        ) : null}
       </BottomSheet>
 
       <BottomSheet open={sheet === 'genre'} title="Genre" onClose={() => setSheet('filter')}>
@@ -447,6 +447,7 @@ export function LibrariesScreen() {
           <PrimaryButton label="Create" onPress={create} disabled={!collectionName.trim()} />
         </View>
       </BottomSheet>
+      <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
 }

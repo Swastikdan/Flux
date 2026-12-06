@@ -7,7 +7,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Title } from '@/data/catalog'
-import { GridCard } from '@/components/MediaCard'
+import { GridCard, useGridCardWidth } from '@/components/MediaCard'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { useColors } from '@/theme'
@@ -23,7 +23,9 @@ export type PosterGridItem = {
 type GridRowData = {
   left: PosterGridItem
   right?: PosterGridItem
+  cardWidth: number
   onPress: (title: Title) => void
+  onLongPress?: (title: Title) => void
   onAppear?: () => void
 }
 
@@ -54,7 +56,7 @@ function itemEqual(a?: PosterGridItem, b?: PosterGridItem): boolean {
 }
 
 function GridRowView({ data }: { data: GridRowData }) {
-  const { left, right, onPress, onAppear } = data
+  const { left, right, cardWidth, onPress, onLongPress, onAppear } = data
   const appearRef = useRef(onAppear)
   appearRef.current = onAppear
   useEffect(() => {
@@ -74,23 +76,27 @@ function GridRowView({ data }: { data: GridRowData }) {
     >
       <GridCard
         title={left.title}
+        width={cardWidth}
         subtitle={left.subtitle}
         progress={left.progress}
         online={left.online}
         watched={left.watched}
         onPress={() => onPress(left.title)}
+        onLongPress={onLongPress ? () => onLongPress(left.title) : undefined}
       />
       {right ? (
         <GridCard
           title={right.title}
+          width={cardWidth}
           subtitle={right.subtitle}
           progress={right.progress}
           online={right.online}
           watched={right.watched}
           onPress={() => onPress(right.title)}
+          onLongPress={onLongPress ? () => onLongPress(right.title) : undefined}
         />
       ) : (
-        <View layout={{ width: '48.3%' }} />
+        <View layout={{ width: cardWidth }} />
       )}
     </View>
   )
@@ -124,6 +130,7 @@ function createGridSource() {
       row: (before, after) =>
         itemEqual(before.data.left, after.data.left) &&
         itemEqual(before.data.right, after.data.right) &&
+        before.data.cardWidth === after.data.cardWidth &&
         Boolean(before.data.onAppear) === Boolean(after.data.onAppear),
       footer: (before, after) => before.data.remaining === after.data.remaining,
     },
@@ -134,6 +141,7 @@ function createGridSource() {
 export function PosterGridList({
   items,
   onPress,
+  onLongPress,
   pageSize = 20,
   resetKey,
   onVisibleItemsChange,
@@ -142,15 +150,19 @@ export function PosterGridList({
 }: {
   items: PosterGridItem[]
   onPress: (title: Title) => void
+  onLongPress?: (title: Title) => void
   pageSize?: number
   resetKey?: string
   onVisibleItemsChange?: (items: PosterGridItem[]) => void
   topPadding?: number
   bottomPadding?: number
 }) {
+  const cardWidth = useGridCardWidth()
   const [source] = useState(createGridSource)
   const onPressRef = useRef(onPress)
   onPressRef.current = onPress
+  const onLongPressRef = useRef(onLongPress)
+  onLongPressRef.current = onLongPress
   const onVisibleRef = useRef(onVisibleItemsChange)
   onVisibleRef.current = onVisibleItemsChange
 
@@ -207,7 +219,9 @@ export function PosterGridList({
         data: {
           left,
           right,
+          cardWidth,
           onPress: (title) => onPressRef.current(title),
+          onLongPress: onLongPressRef.current ? (title) => onLongPressRef.current?.(title) : undefined,
           onAppear: hasMore && rowIndex >= triggerIndex ? loadMore : undefined,
         },
       })
@@ -223,7 +237,7 @@ export function PosterGridList({
       })
     }
     return result
-  }, [visibleSlice, hasMore, loadMore, deduped.length, clampedVisible])
+  }, [visibleSlice, hasMore, loadMore, deduped.length, clampedVisible, cardWidth])
 
   useEffect(() => {
     source.replaceData(rows)
@@ -234,7 +248,7 @@ export function PosterGridList({
   return (
     <List
       layout={{ flex: 1 }}
-      estimatedItemSize={284}
+      estimatedItemSize={310}
       dataSource={source}
       renderers={renderers}
       contentPadding={{ top: topPadding, bottom: Math.max(0, bottomPadding - 16) }}

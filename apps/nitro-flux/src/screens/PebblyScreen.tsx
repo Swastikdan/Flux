@@ -45,6 +45,7 @@ export function PebblyScreen() {
   const [url, setUrl] = useState(pebbly.url)
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
+  const [manual, setManual] = useState(false)
   const [message, setMessage] = useState('')
   const connected = Boolean(pebbly.token)
 
@@ -60,10 +61,17 @@ export function PebblyScreen() {
     }
   }
 
-  const statusHeadline = !connected
-    ? 'Sync with Pebbly'
-    : pebblyPhase === 'syncing'
-      ? 'Syncing…'
+  const openConnectPage = () => {
+    setMessage('')
+    void Linking.openURL(`${pebblyBaseUrl(url)}/connect-flux`).catch(() => {
+      setMessage('Could not open the Pebbly website.')
+    })
+  }
+
+  const statusHeadline = pebblyPhase === 'syncing'
+    ? 'Syncing…'
+    : pebblyPhase === 'connecting'
+      ? 'Linking…'
       : pebblyPhase === 'error'
         ? 'Needs attention'
         : 'Up to date'
@@ -77,22 +85,20 @@ export function PebblyScreen() {
       />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: insets.bottom + 28, gap: 16 }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }} style={{ background: colors.surface, cornerRadius: 20 }}>
-            <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
-              <Icon source={cloudIcon} size={24} color={colors.ink} />
-            </View>
-            <View layout={{ flex: 1, gap: 5 }}>
-              <Text weight="bold" fontSize={16} color={colors.ink}>{statusHeadline}</Text>
-              <Text fontSize={13} lineHeight={19} color={colors.muted}>
-                {connected
-                  ? `Last synced ${lastSyncLabel(pebbly.lastSyncAt)} · ${host(pebbly.url)}`
-                  : 'Use a Pebbly device token to link your account.'}
-              </Text>
-            </View>
-          </View>
-
           {connected ? (
             <>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }} style={{ background: colors.surface, cornerRadius: 20 }}>
+                <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+                  <Icon source={cloudIcon} size={24} color={colors.ink} />
+                </View>
+                <View layout={{ flex: 1, gap: 5 }}>
+                  <Text weight="bold" fontSize={16} color={colors.ink}>{statusHeadline}</Text>
+                  <Text fontSize={13} lineHeight={19} color={colors.muted}>
+                    Last synced {lastSyncLabel(pebbly.lastSyncAt)} · {host(pebbly.url)}
+                  </Text>
+                </View>
+              </View>
+
               <SettingsSectionLabel>Connection</SettingsSectionLabel>
               <SettingsGroup>
                 <SettingsRow title="Server" value={host(pebbly.url)} />
@@ -124,43 +130,66 @@ export function PebblyScreen() {
             </>
           ) : (
             <>
-              <View layout={{ gap: 12, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
-                <Text weight="medium" fontSize={13} color={colors.muted}>Pebbly address</Text>
-                <TextInput
-                  defaultValue={url}
-                  placeholder="https://pebbly.swastik.workers.dev"
-                  onTextChanged={(change) => setUrl(change.text)}
-                  layout={{ minHeight: 52, paddingHorizontal: 12 }}
-                  style={{ background: colors.elevated, cornerRadius: 12 }}
+              <View layout={{ gap: 14, padding: 20 }} style={{ background: colors.surface, cornerRadius: 20 }}>
+                <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+                  <Icon source={cloudIcon} size={24} color={colors.ink} />
+                </View>
+                <View layout={{ gap: 6 }}>
+                  <Text weight="bold" fontSize={18} color={colors.ink}>Link your Pebbly account</Text>
+                  <Text fontSize={13} lineHeight={19} color={colors.muted}>
+                    Confirm on Pebbly, then come back. Your watchlist, watch statuses, and collections stay in sync both ways.
+                  </Text>
+                </View>
+                <PrimaryButton
+                  label={pebblyPhase === 'connecting' ? 'Linking…' : 'Continue on Pebbly'}
+                  onPress={openConnectPage}
+                  disabled={busy || pebblyPhase === 'connecting'}
                 />
-                <Text weight="medium" fontSize={13} color={colors.muted}>Device token</Text>
-                <TextInput
-                  placeholder="flux_…"
-                  onTextChanged={(change) => setToken(change.text)}
-                  layout={{ minHeight: 52, paddingHorizontal: 12 }}
-                  style={{ background: colors.elevated, cornerRadius: 12 }}
-                />
-                <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 2 }}>
+                <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
                   <Icon source={linkIcon} size={14} color={colors.muted} />
                   <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted} layout={{ flex: 1 }}>
-                    Generate a token on the Pebbly website, then paste it here. The token is stored on this device.
+                    Flux returns here automatically after you confirm. No key to copy.
                   </Text>
                 </View>
               </View>
+
               {message || pebblyError ? <Notice message={message || pebblyError} tone="danger" /> : null}
-              <PrimaryButton
-                label={busy ? 'Connecting…' : 'Connect'}
-                onPress={() => void run(() => connectPebbly(url, token))}
-                disabled={busy || !token.trim()}
-              />
-              <SecondaryButton
-                label="Open Pebbly token page"
-                onPress={() => {
-                  void Linking.openURL(`${pebblyBaseUrl(url)}/connect-flux`).catch(() => {
-                    setMessage('Could not open the Pebbly website.')
-                  })
-                }}
-              />
+
+              {manual ? (
+                <View layout={{ gap: 12, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
+                  <Text weight="medium" fontSize={13} color={colors.muted}>Pebbly address</Text>
+                  <TextInput
+                    defaultValue={url}
+                    placeholder="https://pebbly.swastik.workers.dev"
+                    onTextChanged={(change) => setUrl(change.text)}
+                    layout={{ minHeight: 52, paddingHorizontal: 12 }}
+                    style={{ background: colors.elevated, cornerRadius: 12 }}
+                  />
+                  <Text weight="medium" fontSize={13} color={colors.muted}>Device token</Text>
+                  <TextInput
+                    placeholder="flux_…"
+                    onTextChanged={(change) => setToken(change.text)}
+                    layout={{ minHeight: 52, paddingHorizontal: 12 }}
+                    style={{ background: colors.elevated, cornerRadius: 12 }}
+                  />
+                  <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
+                    Create a token on Pebbly → Connect Flux, then paste it here.
+                  </Text>
+                  <PrimaryButton
+                    label={busy ? 'Connecting…' : 'Connect with token'}
+                    onPress={() => void run(() => connectPebbly(url, token))}
+                    disabled={busy || !token.trim()}
+                  />
+                </View>
+              ) : (
+                <SecondaryButton
+                  label="Use a device token instead"
+                  onPress={() => {
+                    setMessage('')
+                    setManual(true)
+                  }}
+                />
+              )}
             </>
           )}
         </ScrollViewContent>

@@ -1,13 +1,17 @@
+import { useQuery } from '@tanstack/react-query'
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { EmptyState } from '@/components/EmptyState'
+import { warmTitleArt } from '@/components/MediaCard'
 import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
 import { LibraryGridSkeleton } from '@/components/Skeleton'
 import { PageHeader } from '@/components/Screen'
+import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import type { Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
-import { cachedOnlineHome, fetchOnlineHome } from '@/online'
+import { cachedOnlineHome, fetchOnlineHome, getMetadataPreferences } from '@/online'
+import { queryKeys } from '@/query'
 import { useApp } from '@/state'
 import { useColors } from '@/theme'
 
@@ -17,33 +21,25 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { progressFor } = useApp()
-  const initialRow = cachedOnlineHome()?.rows.find((entry) => entry.key === route.params.key)
-  const [title, setTitle] = useState(initialRow?.title ?? '')
-  const [items, setItems] = useState<Title[]>(initialRow?.items ?? [])
-  const [loaded, setLoaded] = useState(Boolean(initialRow))
+  const { online, progressFor, isHidden, isFamilyAllowed } = useApp()
+  const { language, region } = getMetadataPreferences()
+  const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
 
-  useEffect(() => {
-    let live = true
-    void fetchOnlineHome((partial) => {
-      if (!live) return
-      const row = partial.rows.find((entry) => entry.key === route.params.key)
-      if (row) {
-        setTitle(row.title)
-        setItems(row.items)
-        setLoaded(true)
-      }
-    })
-      .then((home) => {
-        if (!live) return
-        const row = home.rows.find((entry) => entry.key === route.params.key)
-        setTitle(row?.title ?? 'Online titles')
-        setItems(row?.items ?? [])
-      })
-      .catch(() => {})
-      .finally(() => { if (live) setLoaded(true) })
-    return () => { live = false }
-  }, [route.params.key])
+  const homeQuery = useQuery({
+    queryKey: queryKeys.onlineHome(language, region),
+    queryFn: () => fetchOnlineHome(),
+    enabled: online,
+    initialData: () => cachedOnlineHome() ?? undefined,
+    staleTime: 5 * 60_000,
+  })
+
+  const row = homeQuery.data?.rows.find((entry) => entry.key === route.params.key)
+  const title = row?.title ?? (homeQuery.isPending ? '' : 'Online titles')
+  const items = useMemo(
+    () => (row?.items ?? []).filter((item) => !isHidden(item.id) && isFamilyAllowed(item)),
+    [row?.items, isHidden, isFamilyAllowed],
+  )
+  const loaded = Boolean(row) || !homeQuery.isPending
 
   const gridItems = useMemo<PosterGridItem[]>(() => items.map((item) => {
     const entry = progressFor(item.id)
@@ -62,7 +58,11 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
           items={gridItems}
           topPadding={8}
           bottomPadding={insets.bottom + 28}
-          onPress={(item) => navigation.push('Title', { id: item.id })}
+          onPress={(item) => {
+            warmTitleArt(item)
+            navigation.push('Title', { id: item.id })
+          }}
+          onLongPress={(item) => setContextTarget({ title: item })}
         />
       ) : loaded ? (
         <EmptyState title="Nothing here yet" message="Online titles will show up here when the catalog is available." />
@@ -71,6 +71,7 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
           <LibraryGridSkeleton count={6} />
         </View>
       )}
+      <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
 }

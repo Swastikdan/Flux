@@ -28,7 +28,7 @@ import {
   type LibraryRoot,
   type LocalMatch,
 } from '@/local-library'
-import { readJson, writeJson } from '@/storage'
+import { readJson, readText, removeValue, writeJson, writeText } from '@/storage'
 import {
   loadServerHome,
   loadServerTitles,
@@ -41,11 +41,13 @@ import {
 import { onlineId, parseOnlineId, loadOnlineTitle, setMetadataPreferences } from '@/online'
 import { posterUrl, setPosterSize } from '@/remote-image'
 import { familyAllows, type FamilyLevel } from '@/family'
-import { isWatchStatus, type WatchStatus } from '@/watchlist'
+import { isWatchMood, isWatchStatus, type WatchMood, type WatchStatus } from '@/watchlist'
 import {
+  PEBBLY_LINK_KEY,
   PEBBLY_URL,
   loadPebblyWatchlist,
   loadPebblyCollections,
+  parsePebblyLink,
   PebblyResponseError,
   type PebblyCollection,
   type PebblyCollectionChange,
@@ -145,6 +147,7 @@ type AppState = {
   progress: Record<string, Progress>
   watchlist: string[]
   watchStatuses: Record<string, WatchStatus>
+  moods: Record<string, WatchMood | null>
   pebbly: PebblyConnection
   pebblyPhase: PebblyPhase
   pebblyError: string
@@ -176,6 +179,8 @@ type AppState = {
   removeWatchlist: (id: string) => void
   isWatchlisted: (id: string) => boolean
   watchStatusFor: (id: string) => WatchStatus | null
+  moodFor: (id: string) => WatchMood | null
+  setMood: (id: string, mood: WatchMood | null) => void
   connectPebbly: (url: string, token: string) => Promise<void>
   disconnectPebbly: () => void
   syncPebbly: () => Promise<void>
@@ -233,6 +238,7 @@ const KEYS = {
   progress: 'flux.progress.v1',
   watchlist: 'flux.watchlist.v1',
   watchStatuses: 'flux.watchlist.status.v1',
+  moods: 'flux.watchlist.moods.v1',
   pebblyWatchlist: 'flux.pebbly.watchlist.v1',
   pebbly: 'flux.pebbly.v1',
   hidden: 'flux.hidden.v1',
@@ -256,7 +262,7 @@ function normalizePreferences(saved: Partial<Preferences>): Preferences {
         ? level
         : 'off'
   const {
-    theme: _removedTheme,
+    theme: _savedTheme,
     downloadQuality: _removedDownloadQuality,
     downloadsOnWifiOnly: _removedDownloadsOnWifiOnly,
     movyAutoCreateAccount: _removedMovyAutoCreate,
@@ -396,6 +402,7 @@ function pebblyWatchlistEqual(a: PebblyWatchlist, b: PebblyWatchlist): boolean {
       x.mediaType !== y.mediaType ||
       x.inWatchlist !== y.inWatchlist ||
       x.progressStatus !== y.progressStatus ||
+      x.reaction !== y.reaction ||
       x.updatedAt !== y.updatedAt ||
       x.title !== y.title ||
       x.image !== y.image
@@ -432,6 +439,14 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [deviceWatchStatuses, setWatchStatuses] = useState<Record<string, WatchStatus>>(() => {
     const saved = readJson<Record<string, unknown>>(KEYS.watchStatuses, {})
     return Object.fromEntries(deviceWatchlist.map((id) => [id, isWatchStatus(saved[id]) ? saved[id] : 'watch-later']))
+  })
+  const [moods, setMoods] = useState<Record<string, WatchMood | null>>(() => {
+    const saved = readJson<Record<string, unknown>>(KEYS.moods, {})
+    return Object.fromEntries(
+      Object.entries(saved)
+        .filter(([, value]) => value === null || isWatchMood(value))
+        .map(([id, value]) => [id, value === null ? null : value as WatchMood]),
+    )
   })
   const [pebbly, setPebbly] = useState<PebblyConnection>(pebblyConnectionValue)
   const [pebblyPhase, setPebblyPhase] = useState<PebblyPhase>(() => pebbly.token ? 'connected' : 'off')
@@ -473,6 +488,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   usePersistedJson(KEYS.progress, progress)
   usePersistedJson(KEYS.watchlist, deviceWatchlist)
   usePersistedJson(KEYS.watchStatuses, deviceWatchStatuses)
+  usePersistedJson(KEYS.moods, moods)
   usePersistedJson(KEYS.pebbly, pebbly)
   usePersistedJson(KEYS.hidden, hidden)
   usePersistedJson(KEYS.hiddenSnapshots, hiddenSnapshots)
@@ -790,6 +806,45 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
   }, [storePebblyWatchlist])
 
+  // The Pebbly website hands the device token back through flux://pebbly. The
+  // native shell stores that URL (Nitro has no incoming Linking event), so
+  // consume it here and connect no matter which screen launched the app.
+  useEffect(() => {
+    let inFlight = false
+    let lastAttempt = 0
+    const consume = () => {
+      // One attempt in flight, and at most one retry every 30s so a spotty
+      // connection cannot turn the hand-off into a tight request loop.
+      if (inFlight || Date.now() - lastAttempt < 30_000) return
+      const raw = readText(PEBBLY_LINK_KEY)
+      if (!raw) {
+        lastAttempt = 0
+        return
+      }
+      const link = parsePebblyLink(raw)
+      removeValue(PEBBLY_LINK_KEY)
+      if (!link) {
+        setPebblyPhase('error')
+        setPebblyError('The link from Pebbly was invalid. Try connecting again.')
+        return
+      }
+      inFlight = true
+      lastAttempt = Date.now()
+      void connectPebbly(link.url, link.token)
+        .catch(() => {
+          // Keep the hand-off so a later attempt can finish once the network
+          // is back; the user does not have to copy a token by hand.
+          writeText(PEBBLY_LINK_KEY, raw)
+        })
+        .finally(() => {
+          inFlight = false
+        })
+    }
+    consume()
+    const timer = setInterval(consume, 2000)
+    return () => clearInterval(timer)
+  }, [connectPebbly])
+
   useEffect(() => {
     if (!pebbly.token || !online) return
     const refresh = () => { void syncPebbly().catch(() => {}) }
@@ -841,6 +896,19 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [pebbly.token, pebblyItems, watchlist, watchStatuses])
 
   const isWatchlisted = useCallback((id: string) => watchStatusFor(id) != null, [watchStatusFor])
+
+  const moodFor = useCallback((id: string) => {
+    // An explicit local choice, including clearing a Pebbly mood, wins.
+    if (Object.prototype.hasOwnProperty.call(moods, id)) return moods[id] ?? null
+    const identity = pebbly.token && pebblyIdentity(id)
+    if (!identity) return null
+    const reaction = pebblyItems.get(pebblyKey(identity))?.reaction
+    return isWatchMood(reaction) ? reaction : null
+  }, [moods, pebbly.token, pebblyItems])
+
+  const setMood = useCallback((id: string, mood: WatchMood | null) => {
+    setMoods((current) => ({ ...current, [id]: mood }))
+  }, [])
 
   const updateWatchlist = useCallback((id: string, status: WatchStatus | null) => {
     const title = getTitle(id)
@@ -1160,6 +1228,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     progress,
     watchlist,
     watchStatuses,
+    moods,
     pebbly,
     pebblyPhase,
     pebblyError,
@@ -1191,6 +1260,8 @@ export function AppProvider({ children }: PropsWithChildren) {
     removeWatchlist,
     isWatchlisted,
     watchStatusFor,
+    moodFor,
+    setMood,
     connectPebbly,
     disconnectPebbly,
     syncPebbly,
@@ -1220,6 +1291,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     progress,
     watchlist,
     watchStatuses,
+    moods,
     pebbly,
     pebblyPhase,
     pebblyError,
@@ -1251,6 +1323,8 @@ export function AppProvider({ children }: PropsWithChildren) {
     removeWatchlist,
     isWatchlisted,
     watchStatusFor,
+    moodFor,
+    setMood,
     connectPebbly,
     disconnectPebbly,
     syncPebbly,

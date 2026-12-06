@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -10,8 +11,10 @@ import {
   type Title,
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
-import { cachedOnlineHome, fetchOnlineHome, loadOnlineTitle, type OnlineHomeRow } from '@/online'
+import { cachedOnlineHome, fetchOnlineHome, getMetadataPreferences, loadOnlineTitle } from '@/online'
+import { queryKeys } from '@/query'
 import { warmTitleArt } from '@/components/MediaCard'
+import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { canPlayOnline, useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
 import filmIcon from '@/assets/icons/film.svg'
@@ -43,41 +46,23 @@ export function HomeScreen() {
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online' && preferences.source !== 'server'
   const serverEnabled = preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source) && Boolean(serverHome)
-  const [onlineRows, setOnlineRows] = useState<OnlineHomeRow[]>(() => onlineEnabled ? cachedOnlineHome()?.rows ?? [] : [])
-  const [onlineFeatured, setOnlineFeatured] = useState<Title[]>(() => onlineEnabled ? cachedOnlineHome()?.featured ?? [] : [])
-  const [onlineError, setOnlineError] = useState('')
-  const [onlineLoading, setOnlineLoading] = useState(onlineEnabled && online)
-  const [retry, setRetry] = useState(0)
+  const { language, region } = getMetadataPreferences()
   const [heroTint, setHeroTint] = useState<string>()
   const [familyFeatured, setFamilyFeatured] = useState<Title[]>([])
-  useEffect(() => {
-    if (!onlineEnabled) return
-    const saved = cachedOnlineHome()
-    if (saved) {
-      setOnlineRows(saved.rows)
-      setOnlineFeatured(saved.featured)
-    }
-    setOnlineError('')
-    if (!online) {
-      setOnlineLoading(false)
-      return
-    }
-    setOnlineLoading(true)
-    let live = true
-    void fetchOnlineHome((partial) => {
-      if (!live) return
-      setOnlineRows(partial.rows)
-      setOnlineFeatured(partial.featured)
-    })
-      .then((home) => {
-        if (!live) return
-        setOnlineRows(home.rows)
-        setOnlineFeatured(home.featured)
-      })
-      .catch(() => { if (live) setOnlineError('Could not load the online catalog.') })
-      .finally(() => { if (live) setOnlineLoading(false) })
-    return () => { live = false }
-  }, [onlineEnabled, online, retry])
+  const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
+
+  const homeQuery = useQuery({
+    queryKey: queryKeys.onlineHome(language, region),
+    queryFn: () => fetchOnlineHome(),
+    enabled: onlineEnabled && online,
+    initialData: () => (onlineEnabled ? cachedOnlineHome() ?? undefined : undefined),
+    staleTime: 5 * 60_000,
+  })
+
+  const onlineRows = onlineEnabled ? (homeQuery.data?.rows ?? []) : []
+  const onlineFeatured = onlineEnabled ? (homeQuery.data?.featured ?? []) : []
+  const onlineError = onlineEnabled && homeQuery.isError && !homeQuery.data ? 'Could not load the online catalog.' : ''
+  const onlineLoading = onlineEnabled && online && !homeQuery.data && homeQuery.isPending
 
   const open = (title: Title) => {
     warmTitleArt(title)
@@ -142,7 +127,7 @@ export function HomeScreen() {
       items.push({ title, label, progress: entry.position / entry.duration, action: 'play' })
     }
     return items
-  }, [progress, onlineCatalogRevision, libraryTitles, onlineEnabled, isHidden, isFamilyAllowed])
+  }, [progress, onlineCatalogRevision, libraryTitles, onlineEnabled, visibleTitle])
 
   const nextItems = useMemo<RailItem[]>(() => {
     const items: RailItem[] = []
@@ -154,7 +139,7 @@ export function HomeScreen() {
       if (next) items.push({ title, label: `S${next.season} E${next.episode} · ${next.name}`, action: 'play', season: next.season, episode: next.episode })
     }
     return items
-  }, [libraryTitles, progress, isHidden, isFamilyAllowed])
+  }, [libraryTitles, progress, visibleTitle])
 
   const watchlistItems = useMemo<RailItem[]>(() => {
     const local = preferences.mode === 'online' ? null : new Map(localTitles.map((title) => [mediaKey(title), title]))
@@ -187,9 +172,17 @@ export function HomeScreen() {
     items: row.items.filter(visibleTitle).map((title) => ({ title })),
   })) : [], [onlineEnabled, onlineRows, visibleTitle])
 
-  const awaitingCatalog = !heroItems.length && !libraryTitles.length && !onlineRows.length && !onlineError &&
-    ((onlineEnabled && onlineLoading) ||
-      (serverStatus === 'loading' && !serverHome && preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)))
+  const awaitingCatalog = (!heroItems.length && !onlineRows.length && !onlineError && onlineEnabled && onlineLoading) ||
+    (!heroItems.length && !libraryTitles.length && !onlineRows.length && !onlineError &&
+      serverStatus === 'loading' && !serverHome && preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source))
+
+  const openContext = (item: RailItem, continueWatching = false) => {
+    setContextTarget({
+      title: item.title,
+      continueWatching,
+      onPlay: () => play(item.title, item.season, item.episode),
+    })
+  }
 
   return (
     <View layout={{ flex: 1 }} style={{ background: heroTint ?? colors.canvas }}>
@@ -205,6 +198,7 @@ export function HomeScreen() {
               active={active}
               onOpen={open}
               onPlay={play}
+              onLongPress={(title) => setContextTarget({ title, onPlay: () => play(title) })}
               progressFor={(title) => progressFor(title.id)}
               onAmbient={setHeroTint}
             />
@@ -212,7 +206,7 @@ export function HomeScreen() {
             <View layout={{ height: insets.top + 24 }} />
           )}
 
-          {continueItems.length ? (
+          {!awaitingCatalog && continueItems.length ? (
             <CatalogRow
               title="Continue Watching"
               items={continueItems}
@@ -220,57 +214,63 @@ export function HomeScreen() {
               continueWatching
               onOpen={open}
               onPlay={play}
+              onLongPress={(item) => openContext(item, true)}
             />
           ) : null}
-          {nextItems.length ? (
+          {!awaitingCatalog && nextItems.length ? (
             <CatalogRow
               title="Next Up"
               items={nextItems}
               onOpen={open}
               onPlay={play}
+              onLongPress={(item) => openContext(item)}
             />
           ) : null}
-          {watchlistItems.length ? (
+          {!awaitingCatalog && watchlistItems.length ? (
             <CatalogRow
               title="Watchlist"
               items={watchlistItems}
               onOpen={open}
               onPlay={play}
+              onLongPress={(item) => openContext(item)}
               onSeeAll={() => navigation.navigate('Watchlist')}
             />
           ) : null}
-          {localShelf.length ? (
+          {!awaitingCatalog && localShelf.length ? (
             <CatalogRow
               title="Local Movies & Shows"
               items={localShelf}
               onOpen={open}
               onPlay={play}
+              onLongPress={(item) => openContext(item)}
             />
           ) : null}
-          {serverShelves?.map((row) => (
+          {!awaitingCatalog ? serverShelves?.map((row) => (
             <CatalogRow
               key={`server-${row.key}`}
               title={row.title}
               items={row.items}
               onOpen={open}
               onPlay={play}
+              onLongPress={(item) => openContext(item)}
             />
-          ))}
-          {onlineShelves.map((row) => (
+          )) : null}
+          {!awaitingCatalog ? onlineShelves.map((row) => (
             <CatalogRow
               key={row.key}
               title={row.title}
               items={row.items}
               onOpen={open}
               onPlay={play}
+              onLongPress={(item) => openContext(item)}
               onSeeAll={() => navigation.navigate('OnlineList', { key: row.key })}
             />
-          ))}
+          )) : null}
 
           {onlineEnabled && onlineError ? (
             <View layout={{ padding: 24, gap: 12 }}>
               <Text weight="medium" fontSize={16}>{onlineError}</Text>
-              <PrimaryButton label="Retry" onPress={() => setRetry((value) => value + 1)} />
+              <PrimaryButton label="Retry" onPress={() => void homeQuery.refetch()} />
             </View>
           ) : !awaitingCatalog && !heroItems.length && !libraryTitles.length && !onlineRows.length && !watchlistItems.length ? (
             <View layout={{ minHeight: 320, justifyContent: 'center', gap: 18, paddingHorizontal: 28, paddingVertical: 48 }}>
@@ -295,6 +295,7 @@ export function HomeScreen() {
         </ScrollViewContent>
       </ScrollView>
       <TopFade color={heroTint} />
+      <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
 }

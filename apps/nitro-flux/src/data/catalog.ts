@@ -48,6 +48,7 @@ export type Title = {
   nextEpisode?: { season: number; episode: number; name: string; date: string }
   onlineEpisodes?: Record<number, Episode[]>
   onlineSeasonsLoaded?: number[]
+  onlineDetailsLoaded?: boolean
 }
 
 export type Collection = {

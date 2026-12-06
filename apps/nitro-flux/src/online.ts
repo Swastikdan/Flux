@@ -11,6 +11,8 @@ import {
   type Title,
 } from '@/data/catalog'
 import { readJson, writeJson } from '@/storage'
+import { clearPersistedQueries, queryClient, queryKeys } from '@/query'
+import { backdropUrl, posterUrl, warmArtwork } from '@/remote-image'
 import { FluxLibrary } from 'app-fluxlibrary'
 
 const BASE = 'https://api.themoviedb.org/3'
@@ -21,6 +23,10 @@ let metadataRegion = 'US'
 export function setMetadataPreferences(language: string, region: string) {
   metadataLanguage = language || 'en-US'
   metadataRegion = region || 'US'
+}
+
+export function getMetadataPreferences() {
+  return { language: metadataLanguage, region: metadataRegion }
 }
 
 const TOKEN =
@@ -66,6 +72,8 @@ export function clearOnlineCache() {
   inFlight.clear()
   homeCache = undefined
   writeJson(HOME_CACHE_KEY, null)
+  clearPersistedQueries(['online'])
+  clearPersistedQueries(['person'])
 }
 
 /** Round-trips a small TMDB request so Settings can verify connectivity. */
@@ -184,14 +192,24 @@ function mapMedia(media: TmdbMedia, fallback: 'movie' | 'tv'): Title | null {
   const title = toTitle(media, fallback)
   if (!title) return null
   const existing = getTitle(title.id)
-  return registerOnlineTitle({ ...existing, ...title,
-    tmdbCollection: existing?.tmdbCollection,
-    certification: existing?.certification ?? title.certification,
-    runtime: existing?.runtime ?? title.runtime,
+  return registerOnlineTitle({
+    ...existing,
+    ...title,
+    tmdbCollection: existing?.tmdbCollection ?? title.tmdbCollection,
+    certification: existing?.certification || title.certification,
+    runtime: existing?.runtime || title.runtime,
     genres: existing?.genres.length ? existing.genres : title.genres,
     cast: existing?.cast.length ? existing.cast : title.cast,
+    castArtwork: existing?.castArtwork ?? title.castArtwork,
     director: existing?.director || title.director,
     country: existing?.country || title.country,
+    seasons: existing?.seasons ?? title.seasons,
+    logoPath: existing?.logoPath ?? title.logoPath,
+    trailer: existing?.trailer ?? title.trailer,
+    tagline: existing?.tagline ?? title.tagline,
+    onlineDetailsLoaded: existing?.onlineDetailsLoaded,
+    onlineEpisodes: existing?.onlineEpisodes,
+    onlineSeasonsLoaded: existing?.onlineSeasonsLoaded,
   })
 }
 
@@ -309,23 +327,15 @@ export async function fetchOnlineTrending(): Promise<Title[]> {
   return trending
 }
 
-export async function fetchOnlineHome(onProgress?: (home: OnlineHome) => void): Promise<OnlineHome> {
+export async function fetchOnlineHome(_onProgress?: (home: OnlineHome) => void): Promise<OnlineHome> {
   const updates: Partial<Record<(typeof HOME_ROW_ORDER)[number], Title[]>> = {}
   let successes = 0
   const generation = cacheGeneration
-
-  const publish = () => {
-    if (generation !== cacheGeneration) return
-    const home = mergeHomeRows(updates, cachedOnlineHome())
-    homeCache = home
-    onProgress?.(home)
-  }
 
   const trendingPromise = get<{ results?: TmdbMedia[] }>(`/trending/all/day?language=${metadataLanguage}`)
     .then((body) => {
       successes += 1
       updates['trending-day'] = listTitles(body, 'movie')
-      publish()
     }).catch(() => {})
 
   const popularPromise = Promise.allSettled([
@@ -337,12 +347,8 @@ export async function fetchOnlineHome(onProgress?: (home: OnlineHome) => void): 
     if (movies.status === 'fulfilled' || shows.status === 'fulfilled') {
       successes += 1
       updates.popular = interleave([movieList, showList])
-      publish()
     }
   })
-
-  // Give the first visible shelves a head start while keeping progressive loading.
-  await Promise.race([trendingPromise, popularPromise])
 
   const topRatedPromise = Promise.allSettled([
     get<{ results?: TmdbMedia[] }>(`/movie/top_rated?language=${metadataLanguage}`),
@@ -353,7 +359,6 @@ export async function fetchOnlineHome(onProgress?: (home: OnlineHome) => void): 
     if (movies.status === 'fulfilled' || shows.status === 'fulfilled') {
       successes += 1
       updates['top-rated'] = interleave([movieList, showList])
-      publish()
     }
   })
 
@@ -361,13 +366,34 @@ export async function fetchOnlineHome(onProgress?: (home: OnlineHome) => void): 
     .then((body) => {
       successes += 1
       updates['airing-now'] = listTitles(body, 'tv')
-      publish()
-    })
+    }).catch(() => {})
 
   await Promise.allSettled([trendingPromise, popularPromise, topRatedPromise, airingPromise])
   if (successes === 0) throw new Error('TMDB is unreachable.')
-  const home = mergeHomeRows(updates, cachedOnlineHome())
-  if (generation === cacheGeneration) saveHomeCache(home)
+
+  const merged = mergeHomeRows(updates, cachedOnlineHome())
+  const enrichedFeatured = await Promise.all(
+    merged.featured.map(async (item, index) => {
+      const detailed = await loadOnlineTitle(item.id).catch(() => item)
+      const resolved = detailed ?? item
+      if (index === 0) {
+        const heroArt = resolved.posterPath ? posterUrl(resolved.posterPath) : resolved.backdropPath ? backdropUrl(resolved.backdropPath) : undefined
+        await Promise.allSettled([
+          heroArt ? warmArtwork(heroArt) : Promise.resolve(),
+          resolved.logoPath ? warmArtwork(posterUrl(resolved.logoPath, 'w500')) : Promise.resolve(),
+        ])
+      }
+      return resolved
+    }),
+  )
+  const home: OnlineHome = {
+    rows: merged.rows,
+    featured: enrichedFeatured,
+  }
+  if (generation === cacheGeneration) {
+    saveHomeCache(home)
+    queryClient.setQueryData(queryKeys.onlineHome(metadataLanguage, metadataRegion), home)
+  }
   return home
 }
 
@@ -456,8 +482,11 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
     logoPath: logo?.file_path,
     trailer: trailer?.key,
     backdropPath: detail.backdrop_path ?? mapped.backdropPath,
+    onlineDetailsLoaded: true,
   }
-  return registerOnlineTitle(updated)
+  const registered = registerOnlineTitle(updated)
+  queryClient.setQueryData(queryKeys.onlineTitle(id, metadataLanguage, metadataRegion), registered)
+  return registered
 }
 
 export async function fetchOnlineRecommendations(title: Title, limit = 12): Promise<Title[]> {

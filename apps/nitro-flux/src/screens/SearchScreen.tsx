@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import {
   Keyboard,
   List,
@@ -20,12 +21,13 @@ import { SecondaryButton } from '@/components/Buttons'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
-import { GridCard } from '@/components/MediaCard'
+import { CardText, CARD_META_LINE_HEIGHT, CARD_META_SIZE, GridCard, useGridCardWidth, warmTitleArt } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { TabHeader } from '@/components/Screen'
 import { LibraryGridSkeleton, SearchRowsSkeleton } from '@/components/Skeleton'
 import { Text } from '@/components/Text'
+import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import {
   episodeName,
   getTitle,
@@ -33,7 +35,8 @@ import {
   type Title,
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
-import { cachedOnlineHome, fetchOnlineTrending, searchOnline } from '@/online'
+import { cachedOnlineHome, fetchOnlineTrending, getMetadataPreferences, searchOnline } from '@/online'
+import { queryKeys } from '@/query'
 import { searchServer } from '@/server/catalog'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
@@ -55,18 +58,27 @@ function SearchResultRow({
   episode,
   watched,
   onPress,
+  onLongPress,
 }: {
   title: Title
   episode?: Episode
   watched: boolean
   onPress: () => void
+  onLongPress?: () => void
 }) {
   const colors = useColors()
   const facts = episode
     ? `${title.name} • S${episode.season} E${episode.episode}`
     : [title.certification, title.year ? String(title.year) : '', title.runtime ? `${title.runtime}min` : ''].filter(Boolean).join(' • ')
   return (
-    <Pressable onPress={onPress} layout={{ flexDirection: 'row', gap: 16, paddingHorizontal: 20, paddingVertical: 8 }} pressScale={0.98}>
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      haptic="light"
+      longHaptic="medium"
+      layout={{ flexDirection: 'row', gap: 16, paddingHorizontal: 20, paddingVertical: 8 }}
+      pressScale={0.98}
+    >
       <Poster
         title={title}
         path={episode?.stillPath}
@@ -76,16 +88,9 @@ function SearchResultRow({
         watched={watched && !episode}
       />
       <View layout={{ flex: 1, gap: 4, paddingTop: 4 }}>
-        <Text weight="bold" fontSize={15} lineHeight={20} numberOfLines={2} color={colors.ink}>
-          {episode ? episode.name : title.name}
-        </Text>
-        {!!facts && (
-          <Text weight="medium" fontSize={12} numberOfLines={1} color={colors.ink}>
-            {facts}
-          </Text>
-        )}
+        <CardText title={episode ? episode.name : title.name} subtitle={facts || undefined} />
         {!!(episode?.overview ?? title.overview) && (
-          <Text weight="regular" fontSize={12} lineHeight={17} numberOfLines={3} color={colors.muted}>
+          <Text weight="regular" fontSize={CARD_META_SIZE} lineHeight={CARD_META_LINE_HEIGHT} numberOfLines={3} color={colors.muted}>
             {episode?.overview ?? title.overview}
           </Text>
         )}
@@ -96,7 +101,7 @@ function SearchResultRow({
 
 type SearchCellTypes = {
   section: { title: string; topPadding: number }
-  result: { title: Title; episode?: Episode; watched: boolean; onPress: () => void }
+  result: { title: Title; episode?: Episode; watched: boolean; onPress: () => void; onLongPress?: () => void }
 }
 
 const searchRenderers: ListRenderers<SearchCellTypes> = {
@@ -111,6 +116,7 @@ const searchRenderers: ListRenderers<SearchCellTypes> = {
       episode={item.data.episode}
       watched={item.data.watched}
       onPress={item.data.onPress}
+      onLongPress={item.data.onLongPress}
     />
   ),
 }
@@ -153,88 +159,66 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const { activeTab, showTab } = useTabSwitcher()
+  const cardWidth = useGridCardWidth()
   const active = activeTab === 'search'
-  const { preferences, rememberSearch, isHidden, progressFor, progress, libraryTitles, serverSession, onlineCatalogRevision, isFamilyAllowed } = useApp()
+  const { preferences, online, rememberSearch, isHidden, progressFor, progress, libraryTitles, serverSession, onlineCatalogRevision, isFamilyAllowed } = useApp()
+  const { language } = getMetadataPreferences()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
   const serverEnabled = localEnabled && preferences.source !== 'device'
   const [query, setQuery] = useState('')
-  const [onlineResults, setOnlineResults] = useState<Title[]>([])
-  const [onlineLoading, setOnlineLoading] = useState(false)
-  const [onlineTrending, setOnlineTrending] = useState<Title[]>(() =>
-    onlineEnabled ? cachedOnlineHome()?.rows.find((row) => row.key === 'trending-day')?.items ?? [] : [],
-  )
-  const [trendingLoading, setTrendingLoading] = useState(false)
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [serverEpisodes, setServerEpisodes] = useState<Array<{ title: Title; episode: Episode }>>([])
+  const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const inputRef = useRef<TextInputRef>(null)
 
   useEffect(() => {
-    if (!active) return
-    if (!onlineEnabled) {
-      setOnlineTrending([])
-      setTrendingLoading(false)
+    const trimmed = query.trim()
+    if (!trimmed) {
+      setDebouncedQuery('')
       return
     }
-    let live = true
-    const saved = cachedOnlineHome()?.rows.find((row) => row.key === 'trending-day')
-    if (saved) setOnlineTrending(saved.items)
-    setTrendingLoading(!saved)
-    void fetchOnlineTrending()
-      .then((items) => {
-        if (live && items.length > 0) setOnlineTrending(items)
-      })
-      .catch(() => {})
-      .finally(() => { if (live) setTrendingLoading(false) })
-    return () => { live = false }
-  }, [active, onlineEnabled])
+    const timer = setTimeout(() => setDebouncedQuery(trimmed), 280)
+    return () => clearTimeout(timer)
+  }, [query])
+
+  const trendingQuery = useQuery({
+    queryKey: queryKeys.onlineTrending(language),
+    queryFn: () => fetchOnlineTrending(),
+    enabled: active && onlineEnabled && online,
+    initialData: () => (onlineEnabled ? cachedOnlineHome()?.rows.find((row) => row.key === 'trending-day')?.items : undefined),
+    staleTime: 5 * 60_000,
+  })
+  const onlineTrending = onlineEnabled ? (trendingQuery.data ?? []) : []
+  const trendingLoading = active && onlineEnabled && online && !onlineTrending.length && trendingQuery.isPending
+
+  const searchQuery = useQuery({
+    queryKey: queryKeys.onlineSearch(debouncedQuery, 'all', language),
+    queryFn: () => searchOnline(debouncedQuery),
+    enabled: active && onlineEnabled && online && debouncedQuery.length > 0,
+    staleTime: 5 * 60_000,
+  })
+  const onlineResults = debouncedQuery ? (searchQuery.data ?? []) : []
+  const onlineLoading = Boolean(query.trim()) && onlineEnabled && online && (debouncedQuery !== query.trim() || searchQuery.isPending)
 
   useEffect(() => {
     if (!active) return
-    const trimmed = query.trim()
-    if (!onlineEnabled || !trimmed) {
-      setOnlineResults([])
-      setOnlineLoading(false)
-      return
-    }
-    setOnlineLoading(true)
-    let live = true
-    const timer = setTimeout(() => {
-      void searchOnline(trimmed)
-        .then((titles) => {
-          if (live) setOnlineResults(titles)
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (live) setOnlineLoading(false)
-        })
-    }, 300)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [active, query, onlineEnabled])
-
-  useEffect(() => {
-    if (!active) return
-    const trimmed = query.trim()
+    const trimmed = debouncedQuery
     if (!serverEnabled || !serverSession || !trimmed) {
       setServerEpisodes([])
       return
     }
     let live = true
-    const timer = setTimeout(() => {
-      void searchServer(serverSession, trimmed)
-        .then((value) => {
-          if (live) setServerEpisodes(value.episodes)
-        })
-        .catch(() => {})
-    }, 300)
+    void searchServer(serverSession, trimmed)
+      .then((value) => {
+        if (live) setServerEpisodes(value.episodes)
+      })
+      .catch(() => {})
     return () => {
       live = false
-      clearTimeout(timer)
     }
-  }, [active, query, serverSession, serverEnabled])
+  }, [active, debouncedQuery, serverSession, serverEnabled])
 
   const localResults = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -281,6 +265,7 @@ export function SearchScreen() {
 
   const open = (title: Title) => {
     void Keyboard.dismiss().catch(() => {})
+    warmTitleArt(title)
     rememberSearch(query || title.name)
     navigation.navigate('Title', { id: title.id })
   }
@@ -293,6 +278,14 @@ export function SearchScreen() {
   openRef.current = open
   const playRef = useRef(play)
   playRef.current = play
+  const longPressRef = useRef((title: Title) => {
+    void Keyboard.dismiss().catch(() => {})
+    setContextTarget({ title, onPlay: () => playRef.current(title) })
+  })
+  longPressRef.current = (title: Title) => {
+    void Keyboard.dismiss().catch(() => {})
+    setContextTarget({ title, onPlay: () => playRef.current(title) })
+  }
 
   const [searchSource] = useState(createSearchSource)
   const searchListItems = useMemo<ListItem<SearchCellTypes>[]>(() => {
@@ -308,7 +301,12 @@ export function SearchScreen() {
         list.push({
           key: `title-${title.id}`,
           type: 'result',
-          data: { title, watched, onPress: () => openRef.current(title) },
+          data: {
+            title,
+            watched,
+            onPress: () => openRef.current(title),
+            onLongPress: () => longPressRef.current(title),
+          },
         })
       }
     }
@@ -341,7 +339,6 @@ export function SearchScreen() {
 
   const updateQuery = (text: string) => {
     if (text.trim() !== query.trim()) {
-      setOnlineResults([])
       setServerEpisodes([])
     }
     setQuery(text)
@@ -436,6 +433,7 @@ export function SearchScreen() {
                     continueWatching
                     onOpen={open}
                     onPlay={play}
+                    onLongPress={(item) => setContextTarget({ title: item.title, continueWatching: true, onPlay: () => play(item.title, item.season, item.episode) })}
                   />
                 ) : null}
 
@@ -454,9 +452,11 @@ export function SearchScreen() {
                       <GridCard
                         key={title.id}
                         title={title}
+                        width={cardWidth}
                         progress={progressFor(title.id) ? progressFor(title.id)!.position / progressFor(title.id)!.duration : undefined}
                         online={title.source === 'online'}
                         onPress={() => open(title)}
+                        onLongPress={() => setContextTarget({ title, onPlay: () => play(title) })}
                       />
                     ))}
                   </View>
@@ -485,7 +485,14 @@ export function SearchScreen() {
                     }}
                   >
                     {trending.map((entry) => (
-                      <GridCard key={entry.title.id} title={entry.title} online={entry.title.source === 'online'} onPress={() => open(entry.title)} />
+                      <GridCard
+                        key={entry.title.id}
+                        title={entry.title}
+                        width={cardWidth}
+                        online={entry.title.source === 'online'}
+                        onPress={() => open(entry.title)}
+                        onLongPress={() => setContextTarget({ title: entry.title, onPlay: () => play(entry.title) })}
+                      />
                     ))}
                   </View>
                 ) : (
@@ -498,6 +505,7 @@ export function SearchScreen() {
           </ScrollViewContent>
         </ScrollView>
       )}
+      <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
 }
