@@ -1,3 +1,4 @@
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -10,7 +11,7 @@ pub fn version() -> &'static str {
 const RELEASES_API: &str = "https://api.github.com/repos/Swastikdan/Flux/releases";
 const DOWNLOADS: &str = "https://github.com/Swastikdan/Flux/releases/download";
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum UpdateStatus {
     #[default]
     Idle,
@@ -21,8 +22,27 @@ pub enum UpdateStatus {
         download: String,
         notes: String,
     },
+    Downloading {
+        percent: Option<u8>,
+    },
     Installing,
     Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateProgress {
+    Downloading {
+        downloaded: u64,
+        total: Option<u64>,
+    },
+    Installing,
+}
+
+impl UpdateProgress {
+    pub fn download_percent(downloaded: u64, total: Option<u64>) -> Option<u8> {
+        let total = total.filter(|&bytes| bytes > 0)?;
+        Some(((downloaded.saturating_mul(100)) / total).min(100) as u8)
+    }
 }
 
 pub fn check() -> anyhow::Result<UpdateStatus> {
@@ -189,39 +209,70 @@ pub fn app_bundle() -> Option<PathBuf> {
         .then(|| app.to_path_buf())
 }
 
-const UPDATE_SCRIPT: &str = r#"#!/bin/bash
+const SWAP_SCRIPT: &str = r#"#!/bin/bash
 set -euo pipefail
-dmg="$1"
+new_app="$1"
 target="$2"
 pid="$3"
-app_name="$4"
-tmp="$(mktemp -d)"
-download_dir="$(dirname "$0")"
-mount="$tmp/mnt"
-mkdir -p "$mount"
-mounted=0
-cleanup() { if [ "$mounted" = 1 ]; then hdiutil detach "$mount" -force >/dev/null 2>&1 || true; fi; }
-trap cleanup EXIT
-hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg" >/dev/null
-mounted=1
-source_app="$mount/$app_name.app"
-new_app="$tmp/$app_name.app"
-ditto "$source_app" "$new_app"
+tmp="$(dirname "$0")"
 while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
-hdiutil detach "$mount" -force >/dev/null 2>&1 || true
-mounted=0
 previous="$target.previous"
 rm -rf "$previous"
 mv "$target" "$previous"
 ditto "$new_app" "$target"
 xattr -dr com.apple.quarantine "$target" >/dev/null 2>&1 || true
 open "$target"
-rm -rf "$previous" "$tmp" "$download_dir"
+rm -rf "$previous" "$tmp"
 "#;
 
-/// Downloads a release DMG and starts a detached helper that waits for this
-/// process to exit, replaces the bundle, and relaunches the new app.
-pub fn install(download: &str) -> anyhow::Result<PathBuf> {
+struct DetachGuard<'a>(&'a Path);
+
+impl Drop for DetachGuard<'_> {
+    fn drop(&mut self) {
+        let _ = Command::new("/usr/bin/hdiutil")
+            .args(["detach"])
+            .arg(self.0)
+            .arg("-force")
+            .output();
+    }
+}
+
+fn stage_app_from_dmg(dmg: &Path, temp: &Path, app_name: &str) -> anyhow::Result<PathBuf> {
+    let mount = temp.join("mnt");
+    std::fs::create_dir_all(&mount)?;
+    let attach = Command::new("/usr/bin/hdiutil")
+        .args(["attach", "-nobrowse", "-readonly", "-mountpoint"])
+        .arg(&mount)
+        .arg(dmg)
+        .output()?;
+    anyhow::ensure!(
+        attach.status.success(),
+        "Could not mount the update image."
+    );
+    let _guard = DetachGuard(&mount);
+    let source_app = mount.join(format!("{app_name}.app"));
+    anyhow::ensure!(
+        source_app.exists(),
+        "The update image did not contain {app_name}.app."
+    );
+    let new_app = temp.join(format!("{app_name}.app"));
+    let copy = Command::new("/usr/bin/ditto")
+        .arg(&source_app)
+        .arg(&new_app)
+        .output()?;
+    anyhow::ensure!(
+        copy.status.success(),
+        "Could not prepare the downloaded update."
+    );
+    Ok(new_app)
+}
+
+/// Downloads and stages a release DMG while reporting download and install progress,
+/// then starts a detached helper that swaps the bundle after this process exits.
+pub fn install_with_progress<F>(download: &str, mut on_progress: F) -> anyhow::Result<PathBuf>
+where
+    F: FnMut(UpdateProgress),
+{
     let app = app_bundle().ok_or_else(|| anyhow::anyhow!("The app bundle could not be located."))?;
     if app.to_string_lossy().starts_with("/Volumes/") {
         anyhow::bail!("Move Flux to Applications before updating.");
@@ -230,20 +281,31 @@ pub fn install(download: &str) -> anyhow::Result<PathBuf> {
     let temp = std::env::temp_dir().join(format!("flux-update-{}", std::process::id()));
     std::fs::create_dir_all(&temp)?;
     let dmg = temp.join("update.dmg");
-    download_release(download, &dmg)?;
+    download_release_with_progress(download, &dmg, &mut |downloaded, total| {
+        on_progress(UpdateProgress::Downloading { downloaded, total });
+    })?;
+    on_progress(UpdateProgress::Installing);
+    let new_app = stage_app_from_dmg(&dmg, &temp, app_name)?;
+    let _ = std::fs::remove_file(&dmg);
     let script = temp.join("install-update.sh");
-    std::fs::write(&script, UPDATE_SCRIPT)?;
+    std::fs::write(&script, SWAP_SCRIPT)?;
     Command::new("/bin/bash")
         .arg(&script)
-        .arg(&dmg)
+        .arg(&new_app)
         .arg(&app)
         .arg(std::process::id().to_string())
-        .arg(app_name)
         .spawn()?;
     Ok(script)
 }
 
-fn download_release(source: &str, destination: &Path) -> anyhow::Result<()> {
+fn download_release_with_progress<F>(
+    source: &str,
+    destination: &Path,
+    on_progress: &mut F,
+) -> anyhow::Result<()>
+where
+    F: FnMut(u64, Option<u64>),
+{
     let mirror = option_env!("FLUX_ITCH_DOWNLOAD_ORIGIN")
         .unwrap_or("")
         .trim_end_matches('/');
@@ -259,19 +321,21 @@ fn download_release(source: &str, destination: &Path) -> anyhow::Result<()> {
                             == Some(expected.as_str())
                 })
         };
-        if download_to(&format!("{mirror}/mac-arm64/{tag}"), destination).is_ok()
+        if download_to_with_progress(&format!("{mirror}/mac-arm64/{tag}"), destination, on_progress)
+            .is_ok()
             && matches_checksum(destination)
         {
             return Ok(());
         }
-        download_to(source, destination)?;
+        on_progress(0, None);
+        download_to_with_progress(source, destination, on_progress)?;
         anyhow::ensure!(
             matches_checksum(destination),
             "Update checksum did not match the GitHub release."
         );
         return Ok(());
     }
-    download_to(source, destination)
+    download_to_with_progress(source, destination, on_progress)
 }
 
 /// Returns the itch.io mirror details for a GitHub DMG URL plus the checksum
@@ -304,9 +368,19 @@ fn mirrored_release<'a>(source: &'a str, mirror: &str) -> Option<(&'a str, Strin
     Some((tag, expected))
 }
 
-fn download_to(source: &str, destination: &Path) -> anyhow::Result<()> {
+fn download_to_with_progress<F>(
+    source: &str,
+    destination: &Path,
+    on_progress: &mut F,
+) -> anyhow::Result<()>
+where
+    F: FnMut(u64, Option<u64>),
+{
     if let Some(path) = local_path(source) {
-        std::fs::copy(path, destination)?;
+        let total = std::fs::metadata(&path).ok().map(|meta| meta.len());
+        on_progress(0, total);
+        let copied = std::fs::copy(path, destination)?;
+        on_progress(copied, total.or(Some(copied)));
         return Ok(());
     }
     if !source.starts_with("http://") && !source.starts_with("https://") {
@@ -317,9 +391,24 @@ fn download_to(source: &str, destination: &Path) -> anyhow::Result<()> {
         .timeout_read(std::time::Duration::from_secs(120))
         .build();
     let response = agent.get(source).call()?;
+    let total = response
+        .header("Content-Length")
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|&bytes| bytes > 0);
+    on_progress(0, total);
     let mut reader = response.into_reader();
     let mut file = std::fs::File::create(destination)?;
-    std::io::copy(&mut reader, &mut file)?;
+    let mut buffer = [0u8; 64 * 1024];
+    let mut downloaded = 0u64;
+    loop {
+        let read = reader.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        file.write_all(&buffer[..read])?;
+        downloaded = downloaded.saturating_add(read as u64);
+        on_progress(downloaded, total);
+    }
     Ok(())
 }
 
@@ -375,5 +464,30 @@ mod tests {
             feed_status(feed.to_str().unwrap(), [1, 2, 0]).expect("status"),
             UpdateStatus::Current
         ));
+    }
+
+    #[test]
+    fn download_percent_handles_known_and_unknown_totals() {
+        assert_eq!(UpdateProgress::download_percent(0, None), None);
+        assert_eq!(UpdateProgress::download_percent(50, Some(0)), None);
+        assert_eq!(UpdateProgress::download_percent(0, Some(200)), Some(0));
+        assert_eq!(UpdateProgress::download_percent(100, Some(200)), Some(50));
+        assert_eq!(UpdateProgress::download_percent(250, Some(200)), Some(100));
+    }
+
+    #[test]
+    fn local_download_reports_byte_progress() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src = dir.path().join("source.dmg");
+        let dst = dir.path().join("dest.dmg");
+        std::fs::write(&src, b"flux-dmg-bytes").expect("write source");
+        let mut updates = Vec::new();
+        download_to_with_progress(src.to_str().unwrap(), &dst, &mut |downloaded, total| {
+            updates.push((downloaded, total));
+        })
+        .expect("download");
+        assert_eq!(updates.first().copied(), Some((0, Some(14))));
+        assert_eq!(updates.last().copied(), Some((14, Some(14))));
+        assert_eq!(std::fs::read(&dst).expect("read dst"), b"flux-dmg-bytes");
     }
 }

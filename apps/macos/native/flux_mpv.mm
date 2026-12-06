@@ -265,20 +265,99 @@ struct FluxPlayer {
 
 // MARK: - Picture in Picture
 
+/// Transparent container for Picture in Picture controls. Passes hits outside
+/// interactive controls through so dragging and double-clicking the video still work.
+@interface FluxPipOverlay : NSView
+@end
+
+@implementation FluxPipOverlay
+- (BOOL)isFlipped {
+  return YES;
+}
+- (NSView *)hitTest:(NSPoint)point {
+  if (self.hidden || self.alphaValue <= 0.01) return nil;
+  NSView *hit = [super hitTest:point];
+  return hit == self ? nil : hit;
+}
+@end
+
 /// The panel's content: drag anywhere to move, double-click to return the
-/// video to the player window.
+/// video to the player window. Controls appear only while hovering.
 @interface FluxPipContent : NSView
+@property(nonatomic, strong) FluxPipOverlay *controlsOverlay;
 @property(nonatomic, strong) NSButton *closeButton;
 @property(nonatomic, strong) NSButton *returnButton;
 @property(nonatomic, strong) NSButton *playPauseButton;
 @property(nonatomic, strong) NSButton *backButton;
 @property(nonatomic, strong) NSButton *forwardButton;
 @property(nonatomic, strong) NSView *timeline;
+@property(nonatomic, strong) NSTrackingArea *hoverTrackingArea;
+@property(nonatomic, assign) BOOL controlsVisible;
+@property(nonatomic, assign) BOOL scrubbing;
+@property(nonatomic, copy) void (^onShowControls)(void);
+- (void)setControlsVisible:(BOOL)visible animated:(BOOL)animated;
+- (void)refreshHoverAnimated:(BOOL)animated;
 @end
 
 @implementation FluxPipContent
 - (BOOL)isFlipped {
   return YES;
+}
+- (void)updateTrackingAreas {
+  [super updateTrackingAreas];
+  if (self.hoverTrackingArea) {
+    [self removeTrackingArea:self.hoverTrackingArea];
+  }
+  NSTrackingAreaOptions options =
+      NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect;
+  self.hoverTrackingArea = [[NSTrackingArea alloc] initWithRect:self.bounds
+                                                        options:options
+                                                          owner:self
+                                                       userInfo:nil];
+  [self addTrackingArea:self.hoverTrackingArea];
+  [self refreshHoverAnimated:NO];
+}
+- (void)mouseEntered:(NSEvent *)event {
+  [self setControlsVisible:YES animated:YES];
+}
+- (void)mouseExited:(NSEvent *)event {
+  if (self.scrubbing) return;
+  [self setControlsVisible:NO animated:YES];
+}
+- (void)refreshHoverAnimated:(BOOL)animated {
+  BOOL inside = NO;
+  if (self.window && self.window.isVisible) {
+    NSPoint point = [self convertPoint:self.window.mouseLocationOutsideOfEventStream fromView:nil];
+    inside = NSPointInRect(point, self.bounds) || self.scrubbing;
+  }
+  [self setControlsVisible:inside animated:animated];
+}
+- (void)setControlsVisible:(BOOL)visible animated:(BOOL)animated {
+  FluxPipOverlay *overlay = self.controlsOverlay;
+  if (!overlay) return;
+  BOOL alreadyMatched = _controlsVisible == visible &&
+                        (visible ? (overlay.alphaValue >= 0.99 && !overlay.hidden)
+                                 : (overlay.alphaValue <= 0.01 && overlay.hidden));
+  if (alreadyMatched) return;
+  _controlsVisible = visible;
+  if (visible) {
+    if (self.onShowControls) self.onShowControls();
+    overlay.hidden = NO;
+  }
+  if (animated) {
+    __weak FluxPipContent *weakSelf = self;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
+      ctx.duration = visible ? 0.15 : 0.25;
+      overlay.animator.alphaValue = visible ? 1.0 : 0.0;
+    }
+        completionHandler:^{
+          FluxPipContent *strongSelf = weakSelf;
+          if (strongSelf && !strongSelf.controlsVisible) overlay.hidden = YES;
+        }];
+  } else {
+    overlay.alphaValue = visible ? 1.0 : 0.0;
+    overlay.hidden = !visible;
+  }
 }
 - (void)mouseDown:(NSEvent *)event {
   if (event.clickCount == 2) {
@@ -289,6 +368,7 @@ struct FluxPlayer {
 }
 - (void)layout {
   [super layout];
+  self.controlsOverlay.frame = self.bounds;
   CGFloat width = NSWidth(self.bounds), height = NSHeight(self.bounds);
   CGFloat unit = std::min({width / 200.0, height / 116.0, 1.0});
   CGFloat inset = 8 * unit;
@@ -328,11 +408,23 @@ struct FluxPlayer {
 - (BOOL)acceptsFirstMouse:(NSEvent *)event {
   return YES;
 }
+- (FluxPipContent *)pipContent {
+  NSView *view = self.superview;
+  while (view) {
+    if ([view isKindOfClass:[FluxPipContent class]]) return (FluxPipContent *)view;
+    view = view.superview;
+  }
+  return nil;
+}
 - (void)mouseDown:(NSEvent *)event {
+  FluxPipContent *content = [self pipContent];
   _scrubbing = YES;
+  content.scrubbing = YES;
   [super mouseDown:event];
   _scrubbing = NO;
+  content.scrubbing = NO;
   [self sendAction:self.action to:self.target];
+  [content refreshHoverAnimated:YES];
 }
 @end
 
@@ -347,6 +439,7 @@ struct FluxPlayer {
 @property(nonatomic, strong) NSTimer *timelineTimer;
 - (void)installControls:(FluxPipContent *)content;
 - (void)updatePlaybackButton;
+- (void)updateTimelineNow;
 @end
 
 static double mpvNumber(mpv_handle *mpv, const char *name) {
@@ -398,13 +491,26 @@ static NSButton *pipButton(id target, SEL action, NSString *symbol, NSString *la
 }
 - (void)installControls:(FluxPipContent *)content {
   content.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  FluxPipOverlay *overlay = [[FluxPipOverlay alloc] initWithFrame:content.bounds];
+  overlay.wantsLayer = YES;
+  overlay.alphaValue = 0.0;
+  overlay.hidden = YES;
+  content.controlsOverlay = overlay;
+  [content addSubview:overlay];
+
+  __weak FluxPipPanel *weakSelf = self;
+  content.onShowControls = ^{
+    [weakSelf updatePlaybackButton];
+    [weakSelf updateTimelineNow];
+  };
+
   content.closeButton = pipButton(self, @selector(closePip:), @"xmark", @"Close Picture in Picture", 13, 9);
   content.returnButton = pipButton(self, @selector(returnToPlayer:), @"pip.exit", @"Return to Player", 15, 9);
   content.playPauseButton = pipButton(self, @selector(togglePlayback:), @"pause.fill", @"Pause", 24, 16);
   content.backButton = pipButton(self, @selector(skipBackward:), @"gobackward.10", @"Back 10 seconds", 18, 12);
   content.forwardButton = pipButton(self, @selector(skipForward:), @"goforward.10", @"Forward 10 seconds", 18, 12);
   for (NSButton *button in @[content.closeButton, content.returnButton, content.backButton, content.playPauseButton, content.forwardButton]) {
-    [content addSubview:button];
+    [overlay addSubview:button];
   }
 
   self.elapsedLabel = [NSTextField labelWithString:@"0:00"];
@@ -438,11 +544,11 @@ static NSButton *pipButton(id target, SEL action, NSString *symbol, NSString *la
   timeline.layer.borderWidth = 1;
   timeline.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.17].CGColor;
   content.timeline = timeline;
-  [content addSubview:timeline];
+  [overlay addSubview:timeline];
   [content setNeedsLayout:YES];
 
   [self updatePlaybackButton];
-  [self updateTimeline];
+  [self updateTimelineNow];
   __weak FluxPipPanel *weakPanel = self;
   self.timelineTimer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *) {
     [weakPanel updateTimeline];
@@ -461,7 +567,7 @@ static NSButton *pipButton(id target, SEL action, NSString *symbol, NSString *la
   if (![self.elapsedLabel.stringValue isEqualToString:elapsed]) self.elapsedLabel.stringValue = elapsed;
   if (![self.remainingLabel.stringValue isEqualToString:remaining]) self.remainingLabel.stringValue = remaining;
 }
-- (void)updateTimeline {
+- (void)updateTimelineNow {
   if (!self.owner || self.scrubber.scrubbing) return;
   auto *mpv = self.owner->mpv;
   double duration = std::max(0.0, mpvNumber(mpv, "duration"));
@@ -470,6 +576,11 @@ static NSButton *pipButton(id target, SEL action, NSString *symbol, NSString *la
   self.scrubber.maxValue = duration > 0 ? duration : 1;
   self.scrubber.doubleValue = position;
   [self updateTimeLabels:position duration:duration];
+}
+- (void)updateTimeline {
+  FluxPipContent *content = (FluxPipContent *)self.contentView;
+  if (!content.controlsVisible && !self.scrubber.scrubbing) return;
+  [self updateTimelineNow];
 }
 - (void)scrub:(FluxPipSlider *)slider {
   if (!self.owner || !slider.enabled) return;
@@ -984,6 +1095,7 @@ int flux_pip_enter(FluxPlayer *player, void *nearView) {
   [panel installControls:content];
   player->frameSignal->pip = panel;
   [panel orderFrontRegardless];
+  [content refreshHoverAnimated:NO];
   player->scheduleFrame();
   return 0;
 }

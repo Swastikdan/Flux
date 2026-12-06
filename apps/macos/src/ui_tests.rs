@@ -336,6 +336,39 @@ fn available_update_exposes_the_install_button(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn update_downloading_and_installing_states_render_progress(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (handle, view) = open_settings(cx, dir.path(), SettingsSection::Overview);
+    cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.update_status = crate::updates::UpdateStatus::Downloading { percent: Some(42) };
+            cx.notify();
+        })
+    });
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("update-downloading").visible());
+        assert!(window.try_find("update-installing").is_none());
+        assert!(window.try_find("install-update").is_none());
+    })
+    .unwrap();
+
+    cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.update_status = crate::updates::UpdateStatus::Installing;
+            cx.notify();
+        })
+    });
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("update-installing").visible());
+        assert!(window.try_find("update-downloading").is_none());
+        assert!(window.try_find("install-update").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn playback_redraw_key_ignores_subsecond_churn_and_throttles_idle_controls(cx: &mut TestAppContext) {
     use std::time::Duration;
 
