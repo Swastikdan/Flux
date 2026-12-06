@@ -19,9 +19,11 @@ import { GridCard } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
+import { useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import {
   getTitle,
+  titleHasFile,
   type Title,
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
@@ -53,7 +55,7 @@ export function LibrariesScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
-  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, libraryTitles, serverTmdbCollections } = useApp()
+  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, collectionsSynced, libraryCatalog: catalog, serverTmdbCollections } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const [tab, setTab] = useState<LibraryTab>('all')
@@ -61,20 +63,28 @@ export function LibrariesScreen() {
   const [unwatchedOnly, setUnwatchedOnly] = useState(false)
   const [genre, setGenre] = useState<string | undefined>()
   const [maxRuntime, setMaxRuntime] = useState<number | undefined>()
-  const [offlineOnly, setOfflineOnly] = useState(false)
+  const [offlineFilter, setOfflineFilter] = useState(false)
+  const offlineOnly = preferences.mode === 'hybrid' && offlineFilter
   const [sheet, setSheet] = useState<'sort' | 'filter' | 'genre' | 'runtime' | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
+  const tabKeys = useMemo(() => tabOptions.map((option) => option.value), [])
+  const { gestures: tabSwipeGestures, contentRef: tabContentRef } = useTabSwipe({
+    tabs: tabKeys,
+    value: tab,
+    onChange: setTab,
+    enabled: !sheet && !createOpen,
+  })
 
-  const genreList = [...new Set(libraryTitles.flatMap((title) => title.genres))].sort()
+  const genreList = [...new Set(catalog.flatMap((title) => title.genres))].sort()
 
   const visible = useMemo(() => {
-    const base = libraryTitles.filter((title) => tab === 'movies' ? title.kind === 'movie' : tab === 'shows' ? title.kind === 'series' : true)
+    const base = catalog.filter((title) => tab === 'movies' ? title.kind === 'movie' : tab === 'shows' ? title.kind === 'series' : true)
     const filtered = base
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
       .filter((title) => !genre || title.genres.includes(genre))
       .filter((title) => tab === 'shows' || !maxRuntime || title.runtime <= maxRuntime)
-      .filter((title) => !offlineOnly || Boolean(title.filePath))
+      .filter((title) => !offlineOnly || (title.source === 'local' && titleHasFile(title)))
       .filter((title) => {
         if (!unwatchedOnly) return true
         const entry = progressFor(title.id)
@@ -86,13 +96,13 @@ export function LibrariesScreen() {
       if (sort === 'rating') return b.rating - a.rating
       return b.addedAt - a.addedAt
     })
-  }, [tab, sort, unwatchedOnly, genre, maxRuntime, offlineOnly, isHidden, isFamilyAllowed, progressFor, libraryTitles])
+  }, [tab, sort, unwatchedOnly, genre, maxRuntime, offlineOnly, isHidden, isFamilyAllowed, progressFor, catalog])
 
   const open = (title: Title) => navigation.navigate('Title', { id: title.id })
   const sortLabel = sortOptions.find((option) => option.value === sort)?.short ?? 'Recent'
   const filterCount = [genre, maxRuntime, unwatchedOnly, offlineOnly].filter(Boolean).length
   const goHome = () => showTab('home')
-  const automatic = useMemo(() => tmdbCollections(libraryTitles.filter((item) => !isHidden(item.id) && isFamilyAllowed(item))), [libraryTitles, isHidden, isFamilyAllowed])
+  const automatic = useMemo(() => tmdbCollections(catalog.filter((item) => !isHidden(item.id) && isFamilyAllowed(item))), [catalog, isHidden, isFamilyAllowed])
   const custom = [...automatic, ...customCollections].map((entry) => ({
     automatic: entry.id.startsWith('tmdb-'),
     id: entry.id,
@@ -163,6 +173,7 @@ export function LibrariesScreen() {
           </View>
         )}
       />
+      <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingBottom: insets.bottom + 24, gap: 12 }}>
           <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
@@ -193,6 +204,7 @@ export function LibrariesScreen() {
             </View>
           </View>
 
+          <View ref={tabContentRef}>
           {tab === 'collections' ? custom.length ? (
             <View layout={{ paddingHorizontal: 20, gap: 10 }}>
               {custom.map((entry) => (
@@ -274,7 +286,7 @@ export function LibrariesScreen() {
                         setGenre(undefined)
                         setMaxRuntime(undefined)
                         setUnwatchedOnly(false)
-                        setOfflineOnly(false)
+                        setOfflineFilter(false)
                       } else {
                         navigation.navigate('SettingsPage', { page: 'folders' })
                       }
@@ -284,8 +296,10 @@ export function LibrariesScreen() {
               ) : null}
             </View>
           )}
+          </View>
         </ScrollViewContent>
       </ScrollView>
+      </View>
 
       <BottomSheet open={sheet === 'sort'} title="Sort by" onClose={() => setSheet(null)}>
         {sortOptions.map((option) => (
@@ -313,7 +327,7 @@ export function LibrariesScreen() {
         ) : null}
         <SheetRow label="Unwatched only" role="switch" active={unwatchedOnly} onPress={() => setUnwatchedOnly((value) => !value)} />
         {preferences.mode === 'hybrid' ? (
-          <SheetRow label="Offline only" role="switch" active={offlineOnly} onPress={() => setOfflineOnly((value) => !value)} />
+          <SheetRow label="Offline only" role="switch" active={offlineOnly} onPress={() => setOfflineFilter((value) => !value)} />
         ) : null}
         {filterCount ? (
           <View layout={{ paddingTop: 8 }}>
@@ -323,7 +337,7 @@ export function LibrariesScreen() {
                 setGenre(undefined)
                 setMaxRuntime(undefined)
                 setUnwatchedOnly(false)
-                setOfflineOnly(false)
+                setOfflineFilter(false)
                 setSheet(null)
               }}
             />
@@ -378,6 +392,7 @@ export function LibrariesScreen() {
             <TextInput
               placeholder="Collection name"
               defaultValue={collectionName}
+                  onBeforeTextChange={collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined}
               onTextChanged={(change) => setCollectionName(change.text)}
               layout={{ minHeight: 52 }}
             />

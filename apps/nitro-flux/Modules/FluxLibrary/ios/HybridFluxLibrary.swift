@@ -1,4 +1,5 @@
 internal import Foundation
+internal import Network
 internal import NitroModules
 internal import UIKit
 
@@ -68,8 +69,48 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     throw RuntimeError("The Android server transport is unavailable.")
   }
 
+  private static let artworkCache = URLCache(
+    memoryCapacity: 0, diskCapacity: 192 * 1024 * 1024, diskPath: "flux-artwork"
+  )
+
+  private static let network: NWPathMonitor = {
+    let monitor = NWPathMonitor()
+    monitor.start(queue: DispatchQueue(label: "flux.connectivity"))
+    return monitor
+  }()
+
+  func isOnline() throws -> Bool {
+    Self.network.currentPath.status == .satisfied
+  }
+
   func requestServerArtwork(address: String, token: String) throws -> any Promise<ArrayBuffer> {
-    throw RuntimeError("The Android server transport is unavailable.")
+    guard let url = URL(string: address), url.scheme == "https", token.isEmpty else {
+      throw RuntimeError("Invalid artwork address.")
+    }
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+    request.setValue("image/*", forHTTPHeaderField: "Accept")
+    let promise = Promise_ArrayBuffer.pending()
+    if let cached = Self.artworkCache.cachedResponse(for: request) {
+      promise.resolve(result: try ArrayBuffer.copy(data: cached.data))
+      return promise
+    }
+    let artworkRequest = request
+    URLSession.shared.dataTask(with: artworkRequest) { data, response, error in
+      do {
+        if let error { throw error }
+        guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
+              let data, !data.isEmpty, data.count <= 12 * 1024 * 1024 else {
+          throw RuntimeError("Artwork request failed.")
+        }
+        if response.mimeType?.hasPrefix("image/") == true {
+          Self.artworkCache.storeCachedResponse(CachedURLResponse(response: response, data: data), for: artworkRequest)
+        }
+        promise.resolve(result: try ArrayBuffer.copy(data: data))
+      } catch {
+        promise.reject(error: error)
+      }
+    }.resume()
+    return promise
   }
 
   func installedBuild() throws -> Double {

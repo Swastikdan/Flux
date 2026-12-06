@@ -1,5 +1,7 @@
 package com.margelo.nitro.app.fluxlibrary
 
+import android.util.AtomicFile
+import java.io.File
 import android.content.Context
 import com.margelo.nitro.core.ArrayBuffer
 import android.net.nsd.NsdManager
@@ -137,10 +139,23 @@ internal object FluxLan {
     return connection
   }
 
+  private val artworkCacheLock = Any()
+  private const val maxArtworkCacheBytes = 192L * 1024 * 1024
+
   fun artwork(address: String, token: String): ArrayBuffer {
+    val directory = File(AndroidHost.context.cacheDir, "artwork")
+    val hash = MessageDigest.getInstance("SHA-256")
+      .digest("$address\n$token".toByteArray(Charsets.UTF_8))
+      .joinToString("") { "%02x".format(it) }
+    val file = File(directory, hash)
+    val cache = AtomicFile(file)
+    val saved = synchronized(artworkCacheLock) {
+      runCatching { cache.readFully() }.getOrNull()?.also { file.setLastModified(System.currentTimeMillis()) }
+    }
+    if (saved != null) return ArrayBuffer.copy(saved)
     val connection = open(address)
     connection.setRequestProperty("Accept", "image/*")
-    connection.setRequestProperty("Authorization", "Bearer $token")
+    if (token.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
     try {
       check(connection.responseCode in 200..299) { "Server artwork request failed." }
       val output = java.io.ByteArrayOutputStream()
@@ -153,7 +168,31 @@ internal object FluxLan {
           output.write(buffer, 0, count)
         }
       }
-      return ArrayBuffer.copy(output.toByteArray())
+      val bytes = output.toByteArray()
+      if (bytes.isNotEmpty() && connection.contentType.orEmpty().startsWith("image/")) {
+        synchronized(artworkCacheLock) {
+          runCatching {
+            directory.mkdirs()
+            val stream = cache.startWrite()
+            try {
+              stream.write(bytes)
+              cache.finishWrite(stream)
+            } catch (error: java.io.IOException) {
+              cache.failWrite(stream)
+              throw error
+            }
+
+            val files = directory.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.lastModified() }
+            var total = files.sumOf { it.length() }
+            for (entry in files) {
+              if (total <= maxArtworkCacheBytes) break
+              val size = entry.length()
+              if (entry.delete()) total -= size
+            }
+          }
+        }
+      }
+      return ArrayBuffer.copy(bytes)
     } finally {
       connection.disconnect()
     }

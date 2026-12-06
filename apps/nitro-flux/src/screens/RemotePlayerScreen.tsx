@@ -15,14 +15,14 @@ const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left:
 export function RemotePlayerScreen({
   route,
 }: {
-  route: { params: { id: string; season?: number; episode?: number } }
+  route: { params: { id: string; progressId?: string; season?: number; episode?: number } }
 }) {
   const insets = useSafeAreaInsets()
   const { preferences, progressFor, setProgress, isHidden, isFamilyAllowed } = useApp()
-  const { id, season = 1, episode = 1 } = route.params
-  const title = getTitle(id)
-  const blocked = title ? isHidden(id) || !isFamilyAllowed(title) : false
-  const blockedMessage = title && isHidden(id)
+  const { id, progressId = id, season = 1, episode = 1 } = route.params
+  const title = getTitle(progressId) ?? getTitle(id)
+  const blocked = title ? isHidden(progressId) || !isFamilyAllowed(title) : false
+  const blockedMessage = title && isHidden(progressId)
     ? 'This title is hidden. Restore it from Settings → Hidden titles.'
     : 'Kids & Family mode restricts this title. Change the mode in Settings → Kids & family.'
   const webview = useMemo(() => new FluxWebView(), [])
@@ -34,7 +34,7 @@ export function RemotePlayerScreen({
   const [identity] = useState(() => parseOnlineId(id))
   const [url] = useState(() => {
     if (!identity || blocked) return null
-    const saved = progressFor(id)
+    const saved = progressFor(progressId)
     const sameVideo = identity.kind === 'movie' || (saved?.season === season && saved.episode === episode)
     const progress = sameVideo && saved && saved.position < saved.duration * 0.95 ? saved.position : 0
     return vidyEmbedUrl({ mediaType: identity.kind, tmdbId: identity.tmdbId, season, episode }, {
@@ -61,11 +61,11 @@ export function RemotePlayerScreen({
       const now = Date.now()
       if (event.event === 'timeupdate' && now - lastRecorded.current < 2000) return
       lastRecorded.current = now
-      setProgress(id, last.current)
+      setProgress(progressId, last.current)
     })
     return () => {
       active = false
-      if (last.current) setProgress(id, last.current)
+      if (last.current) setProgress(progressId, last.current)
     }
   }, [retry, webview, url, identity, id, season, episode, setProgress])
 

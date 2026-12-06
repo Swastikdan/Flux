@@ -14,9 +14,9 @@ import globeIcon from '@/assets/icons/globe.svg'
 import infoIcon from '@/assets/icons/info.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
-import { type Title } from '@/data/catalog'
+import { titleHasFile, type Title } from '@/data/catalog'
 import { artworkColor, backdropUrl, imageLoader, isArtworkCached, mixHex, posterUrl, warmArtwork } from '@/remote-image'
-import { useApp } from '@/state'
+import { canPlayOnline, useApp } from '@/state'
 import { alphaColor, gradient, rgba, useColors } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { Icon } from '@/components/Icon'
@@ -63,7 +63,7 @@ export function HeroCarousel({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences } = useApp()
+  const { preferences, online } = useApp()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const [ambient, setAmbient] = useState<string | null>(null)
@@ -253,9 +253,11 @@ export function HeroCarousel({
   const minutesLeft = entry
     ? Math.max(1, Math.ceil((entry.duration - entry.position) / 60))
     : 0
-  const actionLabel = ratio >= 0.95
+  const canPlay = current.source === 'online' ? online && canPlayOnline(preferences) :
+    current.source === 'server' ? online && preferences.mode !== 'local' && titleHasFile(current) : titleHasFile(current)
+  const actionLabel = current.source === 'online' ? 'Play online' : ratio >= 0.95
     ? 'Watch again'
-    : resuming ? current.source === 'online' ? 'Continue watching' : `${minutesLeft} min left` : 'Start watching'
+    : resuming ? `${minutesLeft} min left` : 'Start watching'
   const showOnlineBadge = current.source === 'online' && preferences.mode === 'hybrid'
 
   return (
@@ -326,7 +328,7 @@ export function HeroCarousel({
         }}
       >
         <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <Pressable
+          {canPlay ? <Pressable
             onPress={() => onPlay(current)}
             layout={{
               minHeight: 52,
@@ -353,7 +355,7 @@ export function HeroCarousel({
             <Text weight="bold" fontSize={14} color={colors.onBrand}>
               {actionLabel}
             </Text>
-          </Pressable>
+          </Pressable> : null}
           <Pressable
             onPress={() => onOpen(current)}
             layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}

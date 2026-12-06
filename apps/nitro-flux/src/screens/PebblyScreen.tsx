@@ -72,7 +72,7 @@ export function PebblyScreen() {
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader
         title="Pebbly sync"
-        subtitle="Sync Watch Later, Watching, Watched, and Dropped with your Pebbly account."
+        subtitle="Sync your watchlist, watch statuses, and collections with Pebbly."
         onBack={() => navigation.goBack()}
       />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
@@ -86,7 +86,7 @@ export function PebblyScreen() {
               <Text fontSize={13} lineHeight={19} color={colors.muted}>
                 {connected
                   ? `Last synced ${lastSyncLabel(pebbly.lastSyncAt)} · ${host(pebbly.url)}`
-                  : 'Your watchlist and watch status stay synced with Pebbly across devices. Your videos never leave this device.'}
+                  : 'Use a Pebbly device token to link your account.'}
               </Text>
             </View>
           </View>

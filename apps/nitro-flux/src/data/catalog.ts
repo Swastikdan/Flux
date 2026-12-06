@@ -112,6 +112,21 @@ export function episodeName(title: Title, season: number, episode: number) {
   return episodesFor(title, season).find((entry) => entry.episode === episode)?.name ?? `Episode ${episode}`
 }
 
+export function titleHasFile(title: Title, season?: number, episode?: number): boolean {
+  if (title.source === 'online') return false
+  const matches = (item: Episode) => episode == null || item.episode === episode
+  const entries = season == null ? Object.values(title.onlineEpisodes ?? {}).flat() : episodesFor(title, season)
+  if (title.source === 'server') {
+    if (title.kind === 'series' && episode != null && entries.length) {
+      return entries.some((item) => matches(item) && item.fileId != null)
+    }
+    return title.server?.fileId != null || title.server?.playFileId != null ||
+      entries.some((item) => item.fileId != null)
+  }
+  return title.kind === 'movie' ? Boolean(title.filePath) :
+    entries.some((item) => matches(item) && Boolean(item.filePath))
+}
+
 export function nextLibraryEpisode(title: Title, season: number, episode: number) {
   const seasons = (title.seasons ?? []).filter((entry) => entry.number >= season)
   for (const entry of seasons) {
@@ -128,9 +143,23 @@ export function totalEpisodes(title: Title) {
   return title.seasons?.reduce((total, season) => total + season.episodes, 0) ?? 0
 }
 
+export function mediaKey(title: Pick<Title, 'id' | 'kind' | 'tmdbId'>): string {
+  return title.tmdbId ? `${title.kind === 'series' ? 'tv' : 'movie'}:${title.tmdbId}` : title.id
+}
+
+export function uniqueTitles(titles: Title[]): Title[] {
+  const seen = new Set<string>()
+  return titles.filter((title) => {
+    const key = mediaKey(title)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 export function relatedTitles(title: Title, library: Title[], limit = 12): Title[] {
   return library
-    .filter((entry) => entry.id !== title.id)
+    .filter((entry) => mediaKey(entry) !== mediaKey(title))
     .map((entry) => ({ entry, score: entry.genres.filter((genre) => title.genres.includes(genre)).length }))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || b.entry.rating - a.entry.rating)

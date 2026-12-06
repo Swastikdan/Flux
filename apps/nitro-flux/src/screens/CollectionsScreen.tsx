@@ -48,8 +48,8 @@ export function CollectionsScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { customCollections, libraryTitles, isHidden, isFamilyAllowed, serverTmdbCollections } = useApp()
-  const sorted = useMemo<Listing[]>(() => [...tmdbCollections(libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))), ...customCollections, ...serverTmdbCollections.map((entry) => ({ ...entry, overview: '', titleIds: [] }))].sort((a, b) => a.name.localeCompare(b.name)), [customCollections, libraryTitles, isHidden, isFamilyAllowed, serverTmdbCollections])
+  const { customCollections, libraryCatalog, isHidden, isFamilyAllowed, serverTmdbCollections } = useApp()
+  const sorted = useMemo<Listing[]>(() => [...tmdbCollections(libraryCatalog.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))), ...customCollections, ...serverTmdbCollections.map((entry) => ({ ...entry, overview: '', titleIds: [] }))].sort((a, b) => a.name.localeCompare(b.name)), [customCollections, libraryCatalog, isHidden, isFamilyAllowed, serverTmdbCollections])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -60,7 +60,11 @@ export function CollectionsScreen() {
             {sorted.map((collection) => (
               <Pressable
                 key={collection.id}
-                onPress={() => navigation.push('Collection', { id: collection.id })}
+                onPress={() => {
+                  if (customCollections.some((entry) => entry.id === collection.id)) {
+                    navigation.push('CustomCollection', { id: collection.id })
+                  } else navigation.push('Collection', { id: collection.id })
+                }}
                 layout={{ width: '48.5%' }}
                 pressScale={0.97}
               >
@@ -80,7 +84,7 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { progressFor, customCollections, libraryTitles, isHidden, isFamilyAllowed, serverTmdbCollections, serverSession } = useApp()
+  const { progressFor, customCollections, libraryCatalog, isHidden, isFamilyAllowed, serverTmdbCollections, serverSession } = useApp()
   const server = serverTmdbCollections.find((entry) => entry.id === route.params.id)
   const [remote, setRemote] = useState<{ id: string; titles: Title[]; error?: string }>()
   useEffect(() => {
@@ -93,7 +97,7 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
     })
     return () => { active = false }
   }, [server, serverSession])
-  const collection = [...tmdbCollections(libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))), ...customCollections].find((entry) => entry.id === route.params.id)
+  const collection = [...tmdbCollections(libraryCatalog.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))), ...customCollections].find((entry) => entry.id === route.params.id)
   const titles = server && remote?.id === server.id
     ? remote.titles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
     : collection?.titleIds.map(getTitle).filter((title) => title != null) ?? []

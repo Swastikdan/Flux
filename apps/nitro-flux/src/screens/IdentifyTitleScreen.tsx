@@ -8,6 +8,7 @@ import { Notice } from '@/components/Notice'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
+import { useTabSwipe } from '@/components/SwipeTabs'
 import { SearchRowsSkeleton } from '@/components/Skeleton'
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
@@ -20,6 +21,8 @@ import { useApp } from '@/state'
 import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
+
+const IDENTIFY_KINDS = ['movie', 'tv'] as const
 
 /** Library report / Media folders → Identify / edit: choose the TMDB movie or TV show. */
 export function IdentifyTitleScreen({ route }: { route: { params: { id: string } } }) {
@@ -45,6 +48,15 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
   const [searching, setSearching] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { gestures: tabSwipeGestures, contentRef: tabContentRef } = useTabSwipe({
+    tabs: IDENTIFY_KINDS,
+    value: kind,
+    onChange: (nextKind) => {
+      setKind(nextKind)
+      setResults([])
+    },
+    enabled: !busy,
+  })
 
   const siblingCount = useMemo(() => {
     if (!local?.localFolder) return 0
@@ -151,6 +163,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title="Identify title" onBack={() => navigation.goBack()} />
+      <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + keyboardInset + 28, gap: 16 }}>
           <View layout={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 12 }} style={{ background: colors.surface, cornerRadius: 16 }}>
@@ -178,6 +191,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
             ]}
           />
 
+          <View ref={tabContentRef} layout={{ gap: 16 }}>
           <View
             layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 }}
             style={{ background: colors.surface, cornerRadius: 999 }}
@@ -275,8 +289,10 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
                 : 'No movies match that title. Try the release year or a shorter name.'}
             </Text>
           ) : null}
+          </View>
         </ScrollViewContent>
       </ScrollView>
+      </View>
     </View>
   )
 }

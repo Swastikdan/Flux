@@ -18,16 +18,38 @@ export type PebblyItem = {
   updatedAt: number
 }
 
-export type PebblyPushItem = {
+export type PebblyTitle = {
   tmdbId: number
   mediaType: PebblyMediaType
-  inWatchlist: boolean
-  progressStatus?: WatchStatus
   title?: string
   image?: string
   rating?: number
   releaseDate?: string
   overview?: string
+}
+
+export type PebblyPushItem = PebblyTitle & {
+  inWatchlist: boolean
+  progressStatus?: WatchStatus
+}
+
+export type PebblyCollection = {
+  id: string
+  name: string
+  readonly: boolean
+  items: PebblyTitle[]
+}
+
+export type PebblyCollectionChange =
+  | { op: 'create' | 'rename'; id: string; name: string }
+  | { op: 'delete'; id: string }
+  | { op: 'add' | 'remove'; id: string; item: PebblyTitle }
+  | { op: 'reorder'; id: string; items: Pick<PebblyTitle, 'tmdbId' | 'mediaType'>[] }
+
+export class PebblyResponseError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
 }
 
 export class PebblyAuthError extends Error {
@@ -51,14 +73,16 @@ type HttpResponse = {
   ok: boolean
   status: number
   json: () => Promise<unknown>
-  text: () => Promise<string>
 }
 
 async function request(url: string, token: string, init: HttpInit) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 12000)
   let response: HttpResponse
   try {
     response = await fetch(url, {
       ...init,
+      signal: controller.signal,
       headers: {
         Authorization: `Bearer ${token}`,
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
@@ -67,11 +91,13 @@ async function request(url: string, token: string, init: HttpInit) {
     }) as HttpResponse
   } catch {
     throw new Error('Could not reach Pebbly. Check the server address and your connection.')
+  } finally {
+    clearTimeout(timer)
   }
   if (response.status === 401) throw new PebblyAuthError()
   if (!response.ok) {
-    const body = await response.text().catch(() => '')
-    throw new Error(body || `Pebbly returned ${response.status}.`)
+    const body = await response.json().catch(() => null) as { error?: string } | null
+    throw new PebblyResponseError(response.status, body?.error || `Pebbly returned ${response.status}.`)
   }
   return response
 }
@@ -79,7 +105,8 @@ async function request(url: string, token: string, init: HttpInit) {
 export async function loadPebblyWatchlist(baseUrl: string, token: string): Promise<PebblyItem[]> {
   const response = await request(`${pebblyBaseUrl(baseUrl)}/api/flux/watchlist`, token, { method: 'GET' })
   const body = await response.json() as { items?: PebblyItem[] }
-  return Array.isArray(body.items) ? body.items : []
+  if (!Array.isArray(body.items)) throw new Error('Pebbly returned an invalid watchlist.')
+  return body.items
 }
 
 export async function pushPebblyWatchlist(baseUrl: string, token: string, items: PebblyPushItem[]): Promise<PebblyItem[]> {
@@ -89,5 +116,15 @@ export async function pushPebblyWatchlist(baseUrl: string, token: string, items:
     body: JSON.stringify({ items }),
   })
   const body = await response.json() as { items?: PebblyItem[] }
-  return Array.isArray(body.items) ? body.items : []
+  if (!Array.isArray(body.items)) throw new Error('Pebbly returned an invalid watchlist.')
+  return body.items
+}
+
+export async function loadPebblyCollections(baseUrl: string, token: string, change?: PebblyCollectionChange) {
+  const response = await request(`${pebblyBaseUrl(baseUrl)}/api/flux/collections`, token, change ? {
+    method: 'PATCH', body: JSON.stringify(change),
+  } : { method: 'GET' })
+  const body = await response.json() as { collections?: PebblyCollection[] }
+  if (!Array.isArray(body.collections)) throw new Error('Pebbly returned invalid collections.')
+  return body.collections
 }

@@ -18,6 +18,7 @@ import { PebblyScreen } from '@/screens/PebblyScreen'
 import { WatchingModeFlow } from '@/screens/OnboardingScreen'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import { useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
 import {
@@ -814,6 +815,8 @@ function PlaybackSettings() {
   )
 }
 
+const REPORT_FILTERS = ['all', 'review', 'files'] as const
+
 function ReportPage() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -824,6 +827,12 @@ function ReportPage() {
   const [pickKindSheet, setPickKindSheet] = useState(false)
   const [message, setMessage] = useState('')
   const [action, setAction] = useState<Title | null>(null)
+  const { gestures: tabSwipeGestures, contentRef: tabContentRef } = useTabSwipe({
+    tabs: REPORT_FILTERS,
+    value: filter,
+    onChange: setFilter,
+    enabled: !pickKindSheet && !action,
+  })
   const visible = localTitles.filter((title) => !isHidden(title.id))
   const titles = filter === 'review' ? visible.filter((title) => !title.tmdbId) : visible
   const files = libraryRoots.flatMap((folder) => folder.files.map((file) => ({ ...file, folder: folder.name })))
@@ -844,6 +853,7 @@ function ReportPage() {
       <PageHeader title="Library report" onBack={() => navigation.goBack()} right={
         <Chip label={adding ? 'Adding…' : '+ Add'} selected onPress={() => { if (!adding) setPickKindSheet(true) }} />
       } />
+      <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}>
           <Text fontSize={13} color={colors.muted}>Manage videos and title matches.</Text>
@@ -858,6 +868,7 @@ function ReportPage() {
             ]}
           />
           {message ? <Notice message={message} /> : null}
+          <View ref={tabContentRef} layout={{ gap: 12 }}>
           {filter === 'files' ? files.map((file) => (
             <SettingsRow key={file.uri} title={file.name} subtitle={file.folder} value={formatSize(file.size)} />
           )) : titles.map((title) => (
@@ -892,8 +903,10 @@ function ReportPage() {
                 : 'No titles yet. Add a video here, or connect a folder in Settings.'}
             </Text>
           ) : null}
+          </View>
         </ScrollViewContent>
       </ScrollView>
+      </View>
       <BottomSheet open={pickKindSheet} title="Add media folder" onClose={() => setPickKindSheet(false)}>
         <View layout={{ paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
           <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ paddingHorizontal: 6, paddingBottom: 4 }}>

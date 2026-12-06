@@ -11,6 +11,7 @@ import {
   type Title,
 } from '@/data/catalog'
 import { readJson, writeJson } from '@/storage'
+import { FluxLibrary } from 'app-fluxlibrary'
 
 const BASE = 'https://api.themoviedb.org/3'
 let metadataLanguage = 'en-US'
@@ -28,12 +29,32 @@ const CACHE_MS = 10 * 60_000
 
 type CacheEntry = { at: number; value: unknown }
 const cache = new Map<string, CacheEntry>()
+const DETAIL_CACHE_KEY = 'flux.tmdb-details.v1'
+let savedMetadata: Record<string, CacheEntry> | undefined
+let cacheGeneration = 0
+let network: FluxLibrary | undefined
+
+function metadataCache() {
+  return savedMetadata ??= readJson<Record<string, CacheEntry>>(DETAIL_CACHE_KEY, {})
+}
+
+function rememberMetadata(path: string, entry: CacheEntry) {
+  const latest = metadataCache()
+  delete latest[path]
+  latest[path] = entry
+  const keys = Object.keys(latest)
+  for (const key of keys.slice(0, Math.max(0, keys.length - 96))) delete latest[key]
+  writeJson(DETAIL_CACHE_KEY, latest)
+}
 
 const inFlight = new Map<string, Promise<unknown>>()
 
 /** Clears TMDB responses cached in memory; saved library records stay put. */
 export function clearOnlineCache() {
   cache.clear()
+  cacheGeneration += 1
+  savedMetadata = {}
+  writeJson(DETAIL_CACHE_KEY, savedMetadata)
   inFlight.clear()
   homeCache = undefined
   writeJson(HOME_CACHE_KEY, null)
@@ -44,17 +65,25 @@ export async function testTmdbConnection() {
   await get('/configuration')
 }
 
-function get<T>(path: string): Promise<T> {
+function get<T>(path: string, persist = false): Promise<T> {
   const pending = inFlight.get(path)
   if (pending) return pending as Promise<T>
-  const request = requestTmdb<T>(path).finally(() => inFlight.delete(path))
+  const request = requestTmdb<T>(path, persist).finally(() => {
+    if (inFlight.get(path) === request) inFlight.delete(path)
+  })
   inFlight.set(path, request)
   return request
 }
 
-async function requestTmdb<T>(path: string, attempts = 2): Promise<T> {
-  const cached = cache.get(path)
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value as T
+async function requestTmdb<T>(path: string, persist: boolean, attempts = 2): Promise<T> {
+  const saved = persist ? metadataCache()[path] : undefined
+  const cached = cache.get(path) ?? saved
+  if (cached && Date.now() - cached.at < (saved ? 24 * 60 * 60_000 : CACHE_MS)) return cached.value as T
+  if (persist && !(network ??= new FluxLibrary()).isOnline()) {
+    if (cached) return cached.value as T
+    throw new Error('TMDB is unavailable offline.')
+  }
+  const generation = cacheGeneration
   let lastError: unknown = null
   for (let attempt = 0; attempt <= attempts; attempt += 1) {
     if (attempt) await new Promise<void>((resolve) => setTimeout(() => resolve(), 300 * 2 ** (attempt - 1)))
@@ -71,7 +100,10 @@ async function requestTmdb<T>(path: string, attempts = 2): Promise<T> {
         throw lastError
       }
       const value = (await response.json()) as T
-      cache.set(path, { at: Date.now(), value })
+      if (generation !== cacheGeneration) return value
+      const entry = { at: Date.now(), value }
+      if (persist) rememberMetadata(path, entry)
+      cache.set(path, entry)
       if (cache.size > 64) {
         const oldest = cache.keys().next().value
         if (oldest) cache.delete(oldest)
@@ -84,6 +116,7 @@ async function requestTmdb<T>(path: string, attempts = 2): Promise<T> {
       clearTimeout(timer)
     }
   }
+  if (saved) return saved.value as T
   throw lastError instanceof Error ? lastError : new Error('TMDB is unreachable.')
 }
 
@@ -365,6 +398,7 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
   if (!identity || (existing && existing.source !== 'online')) return existing ?? null
   const detail = await get<TmdbMedia>(
     `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${metadataLanguage}&include_image_language=${metadataLanguage.split('-')[0]},null`,
+    true,
   )
   const mapped = toTitle({ ...detail, media_type: identity.kind }, identity.kind)
   if (!mapped) return existing ?? null
@@ -413,16 +447,18 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
 }
 
 export async function fetchOnlineRecommendations(title: Title, limit = 12): Promise<Title[]> {
-  const identity = parseOnlineId(title.id)
-  if (!identity) return []
-  const body = await get<{ results?: TmdbMedia[] }>(
-    `/${identity.kind}/${identity.tmdbId}/recommendations?language=${metadataLanguage}&page=1`,
-  )
-  return (body.results ?? [])
+  if (!title.tmdbId) return []
+  const kind = title.kind === 'series' ? 'tv' : 'movie'
+  const path = `/${kind}/${title.tmdbId}`
+  const query = `language=${metadataLanguage}&page=1`
+  const body = await get<{ results?: TmdbMedia[] }>(`${path}/recommendations?${query}`, true)
+  const results = body.results?.length ? body.results :
+    (await get<{ results?: TmdbMedia[] }>(`${path}/similar?${query}`, true)).results
+  return (results ?? [])
     .filter(isListable)
-    .map((media) => mapMedia(media, identity.kind))
+    .map((media) => mapMedia(media, kind))
     .filter((item): item is Title => Boolean(item))
-    .filter((item) => item.id !== title.id)
+    .filter((item) => item.tmdbId !== title.tmdbId)
     .slice(0, limit)
 }
 
@@ -469,7 +505,7 @@ export async function loadOnlineSeason(title: Title, seasonNumber: number): Prom
       still_path?: string | null
       air_date?: string | null
     }[]
-  }>(`/tv/${identity.tmdbId}/season/${seasonNumber}?language=${metadataLanguage}`)
+  }>(`/tv/${identity.tmdbId}/season/${seasonNumber}?language=${metadataLanguage}`, true)
   const episodes: Episode[] = (body.episodes ?? []).map((entry) => ({
     id: `${title.id}-s${seasonNumber}e${entry.episode_number}`,
     titleId: title.id,

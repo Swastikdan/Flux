@@ -1,6 +1,6 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
-import { gradient, rgba, useColors } from '@/theme'
+import { alphaColor, gradient, rgba, useColors } from '@/theme'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CircleButton } from '@/components/Buttons'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
@@ -121,7 +121,15 @@ export function TitleSkeleton({
 
       <TopFade color={tint} />
       <View layout={{ position: 'absolute', top: insets.top + 12, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
-        <CircleButton icon={chevronLeft} onPress={onBack} size={48} iconSize={22} />
+        <CircleButton
+          icon={chevronLeft}
+          onPress={onBack}
+          size={48}
+          iconSize={22}
+          background={alphaColor(colors.backdrop, 0.52)}
+          color={colors.ink}
+          border={alphaColor(colors.ink, 0.22)}
+        />
         <SkeletonBlock width={48} height={48} radius={999} />
       </View>
 

@@ -20,6 +20,7 @@ export declare class FluxLibrary extends HybridObject {
   trustServer(address: string, fingerprint: string): Promise<string>
   requestServer(address: string, options: string): Promise<string>
   requestServerArtwork(address: string, token: string): Promise<ArrayBuffer>
+  isOnline(): boolean
   installedBuild(): number
   installUpdate(url: string, sha256: string): Promise<string>
   movyCredentials(): Promise<string>

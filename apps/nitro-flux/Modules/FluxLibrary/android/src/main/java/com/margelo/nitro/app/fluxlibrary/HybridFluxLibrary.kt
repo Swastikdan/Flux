@@ -2,6 +2,8 @@ package com.margelo.nitro.app.fluxlibrary
 
 import android.app.Activity
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.margelo.nitro.core.ArrayBuffer
@@ -69,6 +71,12 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
 
   override fun requestServerArtwork(address: String, token: String): Promise<ArrayBuffer> =
     Promise.parallel { FluxLan.artwork(address, token) }
+
+  override fun isOnline(): Boolean {
+    val connectivity = AndroidHost.context.getSystemService(ConnectivityManager::class.java)
+    return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+      ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+  }
 
   override fun installedBuild(): Double = AndroidTransfers.installedBuild()
   override fun installUpdate(url: String, sha256: String): Promise<String> = AndroidTransfers.installUpdate(url, sha256)

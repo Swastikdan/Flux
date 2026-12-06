@@ -13,7 +13,7 @@ import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
 import { Text } from '@/components/Text'
-import { getTitle, type Title } from '@/data/catalog'
+import { getTitle, mediaKey, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
 import { useColors } from '@/theme'
@@ -30,6 +30,10 @@ export function CustomCollectionScreen({
   const insets = useSafeAreaInsets()
   const {
     customCollections,
+    collectionsSynced,
+    isHidden,
+    isFamilyAllowed,
+    onlineCatalogRevision,
     createCollection,
     renameCollection,
     deleteCollection,
@@ -44,15 +48,22 @@ export function CustomCollectionScreen({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [renameValue, setRenameValue] = useState('')
   const collection = customCollections.find((entry) => entry.id === selectedId)
-  const titles = useMemo(
-    () => (collection?.titleIds ?? []).map(getTitle).filter((title): title is Title => Boolean(title)),
-    [collection],
-  )
+  const titles = useMemo(() => {
+    void onlineCatalogRevision
+    return (collection?.titleIds ?? []).map(getTitle)
+      .filter((title): title is Title => Boolean(title && !isHidden(title.id) && isFamilyAllowed(title)))
+  }, [collection, isHidden, isFamilyAllowed, onlineCatalogRevision])
+  const requestedTitle = route.params.add ? getTitle(route.params.add) : undefined
+  const canAdd = requestedTitle && (!collectionsSynced || requestedTitle.tmdbId > 0)
+  const alreadyAdded = requestedTitle && collection?.titleIds.some((id) => {
+    const item = getTitle(id)
+    return item ? mediaKey(item) === mediaKey(requestedTitle) : id === requestedTitle.id
+  })
 
   const create = () => {
     const value = name.trim()
     if (!value) return
-    const id = createCollection(value, route.params.add ? [route.params.add] : [])
+    const id = createCollection(value, canAdd ? [requestedTitle.id] : [])
     setSelectedId(id)
     navigation.setParams?.({ id })
     setCreating(false)
@@ -74,11 +85,11 @@ export function CustomCollectionScreen({
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 28, gap: 12 }}>
           {collection ? (
             <>
-              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {!collection.readonly ? <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <SecondaryButton label="Rename" onPress={() => { setRenameValue(collection.name); setRenameOpen(true) }} />
                 <SecondaryButton label="Delete collection" onPress={() => setDeleteOpen(true)} />
-              </View>
-              {titles.length ? titles.map((title, index) => (
+              </View> : null}
+              {titles.length ? titles.map((title) => (
                 <View key={title.id} layout={{ gap: 8, padding: 12 }} style={{ background: colors.surface, cornerRadius: 16 }}>
                   <Pressable onPress={() => navigation.push('Title', { id: title.id })} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <Poster title={title} width={44} height={64} radius={8} />
@@ -88,11 +99,11 @@ export function CustomCollectionScreen({
                     </View>
                     <Icon source={chevronRight} size={18} color={colors.muted} />
                   </Pressable>
-                  <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                    <SecondaryButton label="Move up" disabled={index === 0} onPress={() => moveCollectionTitle(collection.id, title.id, -1)} />
-                    <SecondaryButton label="Move down" disabled={index === titles.length - 1} onPress={() => moveCollectionTitle(collection.id, title.id, 1)} />
+                  {!collection.readonly ? <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    <SecondaryButton label="Move up" disabled={title.id === collection.titleIds[0]} onPress={() => moveCollectionTitle(collection.id, title.id, -1)} />
+                    <SecondaryButton label="Move down" disabled={title.id === collection.titleIds.at(-1)} onPress={() => moveCollectionTitle(collection.id, title.id, 1)} />
                     <SecondaryButton label="Remove" onPress={() => removeFromCollection(collection.id, title.id)} />
-                  </View>
+                  </View> : null}
                 </View>
               )) : (
                 <EmptyState
@@ -101,8 +112,8 @@ export function CustomCollectionScreen({
                   message="Open any title and choose “Add to collection” to put it here."
                 />
               )}
-              {route.params.add && !collection.titleIds.includes(route.params.add) ? (
-                <PrimaryButton label="Add this title" onPress={() => addToCollection(collection.id, route.params.add!)} />
+              {canAdd && !alreadyAdded && !collection.readonly ? (
+                <PrimaryButton label="Add this title" onPress={() => addToCollection(collection.id, requestedTitle.id)} />
               ) : null}
             </>
           ) : creating ? (
@@ -111,6 +122,7 @@ export function CustomCollectionScreen({
                 <TextInput
                   placeholder="Collection name"
                   defaultValue={name}
+                  onBeforeTextChange={collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined}
                   onTextChanged={(change) => setName(change.text)}
                   layout={{ minHeight: 52 }}
                 />
@@ -172,7 +184,7 @@ export function CustomCollectionScreen({
       <BottomSheet open={renameOpen} title="Rename collection" onClose={() => setRenameOpen(false)}>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
           <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
-            <TextInput defaultValue={renameValue} onTextChanged={(change) => setRenameValue(change.text)} layout={{ minHeight: 52 }} />
+            <TextInput defaultValue={renameValue} onBeforeTextChange={collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined} onTextChanged={(change) => setRenameValue(change.text)} layout={{ minHeight: 52 }} />
           </View>
         </View>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 8 }}>

@@ -67,18 +67,13 @@ function artworkFor(url: string): Artwork {
     load: () => {
       if (bytesPromise) return bytesPromise
       bytesPromise = (async () => {
-        const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), 8000)
         try {
-          const buffer = Platform.OS === 'android' && headers
-            ? await nativeLibrary().requestServerArtwork(url, headers.Authorization.slice('Bearer '.length))
-            : await fetch(url, {
-                headers: headers ?? { Accept: 'image/jpeg,image/png,image/*' },
-                signal: controller.signal,
-              }).then(async (response) => {
+          const buffer = Platform.OS === 'ios' && headers
+            ? await fetch(url, { headers }).then((response) => {
                 if (!response.ok) throw new Error(`Image request failed (${response.status})`)
                 return response.arrayBuffer()
               })
+            : await nativeLibrary().requestServerArtwork(url, headers?.Authorization.slice('Bearer '.length) ?? '')
           entry.ready = true
           if (artwork.get(url) === entry && entry.bytes !== buffer.byteLength) {
             cachedBytes += buffer.byteLength - entry.bytes
@@ -89,8 +84,6 @@ function artworkFor(url: string): Artwork {
         } catch (error) {
           bytesPromise = undefined
           throw error
-        } finally {
-          clearTimeout(timeout)
         }
       })()
       return bytesPromise
