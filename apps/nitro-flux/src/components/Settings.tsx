@@ -3,7 +3,7 @@ import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
-import { alphaColor, useColors } from '@/theme'
+import { alphaColor, glass, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -18,9 +18,11 @@ export function SettingsSectionLabel({ children }: { children: string }) {
 }
 
 export function SettingsGroup({ children }: { children: ReactNode }) {
-  const colors = useColors()
   return (
-    <View layout={{ overflow: 'hidden' }} style={{ background: colors.surface, cornerRadius: 18 }}>
+    <View
+      layout={{ overflow: 'hidden', borderWidth: 0.75 }}
+      style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}
+    >
       {children}
     </View>
   )
@@ -91,8 +93,8 @@ export function SettingsRow({
         <Icon source={chevronRight} size={20} color={colors.muted} />
       ) : null)}
       <View
-        layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 0.33 }}
-        style={{ background: colors.line }}
+        layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 0.5 }}
+        style={{ background: glass.borderSoft }}
       />
     </Pressable>
   )

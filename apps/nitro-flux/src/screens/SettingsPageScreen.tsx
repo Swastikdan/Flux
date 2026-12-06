@@ -1,9 +1,7 @@
-import { MovySettingsScreen } from '@/screens/MovyScreen'
 import { Linking } from 'nitro-ui-core'
 import { ScrollView, ScrollViewContent, TextInput, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
-import downloadIcon from '@/assets/icons/download.svg'
 import moreIcon from '@/assets/icons/more.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import { Chip, CircleButton, PrimaryButton, SecondaryButton, SegmentedControl } from '@/components/Buttons'
@@ -39,8 +37,9 @@ import licenses from '@/data/open-source-licenses.json'
 import { type LibraryFolderKind } from '@/local-library'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { clearOnlineCache, testTmdbConnection } from '@/online'
+import { triggerHaptic } from '@/haptics'
 import { useApp, type Preferences } from '@/state'
-import { useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -52,8 +51,6 @@ const titles: Record<SettingsPage, string> = {
   folders: 'Media folders',
   metadata: 'Metadata',
   pebbly: 'Pebbly sync',
-  downloads: 'Online downloads',
-  'download-accounts': 'Download accounts',
   report: 'Library report',
   scan: 'Scan library',
   licenses: 'Open Source Licenses',
@@ -104,7 +101,6 @@ export function SettingsPageScreen({ route }: { route: { params: { page: Setting
   if (page === 'report') return <ReportPage />
   if (page === 'folders') return <FoldersPage />
   if (page === 'licenses') return <LicensesPage />
-  if (page === 'downloads' || page === 'download-accounts') return <MovySettingsScreen page={page} />
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader
@@ -153,7 +149,7 @@ function LicensesPage() {
             </SettingsGroup>
             {selected.modifications ? <Notice message={selected.modifications} /> : null}
             {selected.notices.map((notice, index) => (
-              <View key={`${notice.file}-${index}`} layout={{ gap: 8, padding: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+              <View key={`${notice.file}-${index}`} layout={{ gap: 8, padding: 14, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}>
                 <Text weight="bold" fontSize={13} color={colors.muted}>{notice.file}</Text>
                 <Text weight="regular" fontSize={13} lineHeight={20} color={colors.ink}>{notice.text}</Text>
               </View>
@@ -167,8 +163,8 @@ function LicensesPage() {
               defaultValue=""
               placeholder={`Search ${licenses.length} packages or licenses`}
               onTextChanged={(change) => setQuery(change.text)}
-              layout={{ height: 48, paddingHorizontal: 16 }}
-              style={{ background: colors.surface, cornerRadius: 12 }}
+              layout={{ height: 48, paddingHorizontal: 16, borderWidth: 0.75 }}
+              style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 12 }}
             />
             <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted}>
               {normalized ? `${filtered.length} matching packages` : 'Search by package or license type.'}
@@ -524,8 +520,8 @@ function PageBody({ page }: { page: SettingsPage }) {
               defaultValue=""
               placeholder="4–6 digit PIN"
               onTextChanged={(change) => setPin(change.text)}
-              layout={{ height: 52, paddingHorizontal: 16 }}
-              style={{ background: colors.surface, cornerRadius: 14 }}
+              layout={{ height: 52, paddingHorizontal: 16, borderWidth: 0.75 }}
+              style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}
             />
             {pinRequest?.mode === 'set' ? (
               <TextInput
@@ -533,8 +529,8 @@ function PageBody({ page }: { page: SettingsPage }) {
                 defaultValue=""
                 placeholder="Confirm PIN"
                 onTextChanged={(change) => setPinConfirm(change.text)}
-                layout={{ height: 52, paddingHorizontal: 16 }}
-                style={{ background: colors.surface, cornerRadius: 14 }}
+                layout={{ height: 52, paddingHorizontal: 16, borderWidth: 0.75 }}
+                style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}
               />
             ) : null}
             {pinError ? <Text weight="medium" fontSize={13} color={colors.danger}>{pinError}</Text> : null}
@@ -546,20 +542,25 @@ function PageBody({ page }: { page: SettingsPage }) {
             <PrimaryButton label={pinRequest?.mode === 'set' ? 'Save PIN' : 'Confirm'} onPress={() => {
               if (!pinRequest) return
               if (!/^\d{4,6}$/.test(pin)) {
+                triggerHaptic('error')
                 setPinError('Enter a 4–6 digit PIN.')
                 return
               }
               if (pinRequest.mode === 'verify') {
                 if (!verifyFamilyPin(pin, preferences.familyPin)) {
+                  triggerHaptic('error')
                   setPinError('That PIN is incorrect.')
                   return
                 }
+                triggerHaptic('success')
                 applyFamilyChange(pinRequest.change)
               } else {
                 if (pin !== pinConfirm) {
+                  triggerHaptic('error')
                   setPinError('The PINs do not match.')
                   return
                 }
+                triggerHaptic('success')
                 applyFamilyChange({ ...pinRequest.change, familyPin: hashFamilyPin(pin) })
               }
               setPinRequest(null)
@@ -589,7 +590,7 @@ function PageBody({ page }: { page: SettingsPage }) {
             <>
               <SettingsGroup>
                 {items.map((title) => (
-              <View key={title.id} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }} style={{ background: colors.surface, cornerRadius: 16 }}>
+              <View key={title.id} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
                 <Poster title={title} width={46} height={69} radius={8} />
                 <View layout={{ flex: 1, gap: 2 }}>
                   <Text weight="bold" fontSize={14} color={colors.ink}>{title.name}</Text>
@@ -776,11 +777,6 @@ function PlaybackSettings() {
                 <Toggle value={preferences.onlineEpisodeSelector} onValueChange={(value) => setPreference('onlineEpisodeSelector', value)} />
               </SettingsRow>
             </SettingsGroup>
-            <SettingsSectionLabel>Downloads</SettingsSectionLabel>
-            <SettingsGroup>
-              <SettingsRow title="Online downloads" icon={downloadIcon} navigation onPress={() => navigation.push('SettingsPage', { page: 'downloads' })} />
-              <SettingsRow title="Download accounts" navigation onPress={() => navigation.push('SettingsPage', { page: 'download-accounts' })} />
-            </SettingsGroup>
           </> : null}
         </ScrollViewContent>
       </ScrollView>
@@ -830,7 +826,10 @@ function ReportPage() {
   const { gestures: tabSwipeGestures, contentRef: tabContentRef } = useTabSwipe({
     tabs: REPORT_FILTERS,
     value: filter,
-    onChange: setFilter,
+    onChange: (next) => {
+      triggerHaptic('selection')
+      setFilter(next)
+    },
     enabled: !pickKindSheet && !action,
   })
   const visible = localTitles.filter((title) => !isHidden(title.id))
@@ -872,7 +871,7 @@ function ReportPage() {
           {filter === 'files' ? files.map((file) => (
             <SettingsRow key={file.uri} title={file.name} subtitle={file.folder} value={formatSize(file.size)} />
           )) : titles.map((title) => (
-            <View key={title.id} layout={{ flexDirection: 'row', alignItems: 'flex-start', paddingRight: 6, paddingVertical: 6 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+            <View key={title.id} layout={{ flexDirection: 'row', alignItems: 'flex-start', paddingRight: 6, paddingVertical: 6, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}>
               <Pressable
                 onPress={() => navigation.push('Title', { id: title.id })}
                 layout={{ flex: 1, flexDirection: 'row', gap: 14, padding: 12 }}
@@ -964,7 +963,7 @@ function ScanPage() {
         <SettingsGroup>
           {libraryRoots.map((folder, index) => (
             <SettingsRow key={folder.uri} title={folder.name} subtitle={folder.kind === 'tv' ? 'TV shows' : 'Movies'} last={index === libraryRoots.length - 1}>
-              <CircleButton icon={refreshIcon} onPress={() => scan(folder.uri)} size={44} iconSize={20} background={colors.elevated} />
+              <CircleButton icon={refreshIcon} onPress={() => scan(folder.uri)} size={44} iconSize={20} />
             </SettingsRow>
           ))}
         </SettingsGroup>

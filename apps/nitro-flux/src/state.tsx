@@ -12,7 +12,6 @@ import {
   getTitle,
   mediaKey,
   registerOnlineTitle,
-  uniqueTitles,
   setScannedTitles,
   setServerTitles as setCatalogServerTitles,
   type Title,
@@ -82,10 +81,6 @@ export type Preferences = {
   playbackRate: number
   audioLanguage: string
   subtitleLanguage: string
-  downloadQuality: '1080p' | '720p' | '4K'
-  downloadsOnWifiOnly: boolean
-  movyAutoCreateAccount: boolean
-  movyAccountCap: 1 | 2 | 3
 
   familyLevel: FamilyLevel
   familyBlockUnrated: boolean
@@ -165,10 +160,12 @@ type AppState = {
   libraryCatalog: Title[]
   onlineCatalogRevision: number
   localCatalogRevision: number
+  hydrateOnlineTitles: (ids: string[]) => void
   serverSession: ServerSession | null
   serverHome: ServerHome | null
   serverTitles: Title[]
   serverTmdbCollections: ServerTmdbCollection[]
+  requestServerCollections: () => void
   serverStatus: 'disconnected' | 'loading' | 'connected' | 'error'
   serverError: string
   connectServer: (address: string, auth: ServerAuth) => Promise<void>
@@ -195,7 +192,6 @@ type AppState = {
   removeFromCollection: (id: string, titleId: string) => void
   moveCollectionTitle: (id: string, titleId: string, direction: -1 | 1) => void
   addLibraryFolder: (kind?: LibraryFolderKind, replaceUri?: string) => Promise<boolean>
-  registerDownloadedFolder: (uri: string, kind: LibraryFolderKind) => Promise<void>
   refreshLibrary: (uri?: string) => Promise<{ scanned: number; videos: number; unavailable: string[]; missing: number }>
   removeLibraryFolder: (uri: string) => void
   deleteLibraryFile: (rootUri: string, fileUri: string) => Promise<void>
@@ -218,17 +214,13 @@ const defaultPreferences: Preferences = {
   playbackRate: 1,
   audioLanguage: 'File default',
   subtitleLanguage: 'English',
-  downloadQuality: '1080p',
-  downloadsOnWifiOnly: true,
-  movyAutoCreateAccount: false,
-  movyAccountCap: 2,
   familyLevel: 'off',
   familyBlockUnrated: true,
   familyRegion: 'US',
   familyPin: '',
   metadataLanguage: 'en-US',
   metadataRegion: 'US',
-  posterSize: 'original',
+  posterSize: 'w500',
   metadataEnabled: true,
   artworkFetching: true,
   serverUrl: '',
@@ -263,16 +255,25 @@ function normalizePreferences(saved: Partial<Preferences>): Preferences {
       : level === 'little' || level === 'older' || level === 'teen' || level === 'off'
         ? level
         : 'off'
-  const { theme: _removedTheme, ...legacy } = saved as Partial<Preferences> & { theme?: unknown }
-  const movyAccountCap = saved.movyAccountCap === 1 || saved.movyAccountCap === 2 || saved.movyAccountCap === 3
-    ? saved.movyAccountCap
-    : defaultPreferences.movyAccountCap
+  const {
+    theme: _removedTheme,
+    downloadQuality: _removedDownloadQuality,
+    downloadsOnWifiOnly: _removedDownloadsOnWifiOnly,
+    movyAutoCreateAccount: _removedMovyAutoCreate,
+    movyAccountCap: _removedMovyAccountCap,
+    ...legacy
+  } = saved as Partial<Preferences> & {
+    theme?: unknown
+    downloadQuality?: unknown
+    downloadsOnWifiOnly?: unknown
+    movyAutoCreateAccount?: unknown
+    movyAccountCap?: unknown
+  }
   return {
     ...defaultPreferences,
     ...legacy,
     // Older Beta builds used two levels; map them onto the reference app's four.
     familyLevel,
-    movyAccountCap,
   }
 }
 
@@ -382,6 +383,31 @@ function applyCollectionChanges(
   return [...byId.values()]
 }
 
+function pebblyWatchlistEqual(a: PebblyWatchlist, b: PebblyWatchlist): boolean {
+  if (a === b) return true
+  if (a.items.length !== b.items.length || a.pending.length !== b.pending.length) return false
+  if ((a.collections?.length ?? -1) !== (b.collections?.length ?? -1)) return false
+  if ((a.collectionQueue?.length ?? 0) !== (b.collectionQueue?.length ?? 0)) return false
+  for (let i = 0; i < a.items.length; i += 1) {
+    const x = a.items[i]!
+    const y = b.items[i]!
+    if (
+      x.tmdbId !== y.tmdbId ||
+      x.mediaType !== y.mediaType ||
+      x.inWatchlist !== y.inWatchlist ||
+      x.progressStatus !== y.progressStatus ||
+      x.updatedAt !== y.updatedAt ||
+      x.title !== y.title ||
+      x.image !== y.image
+    ) {
+      return false
+    }
+  }
+  return JSON.stringify(a.pending) === JSON.stringify(b.pending) &&
+    JSON.stringify(a.collections) === JSON.stringify(b.collections) &&
+    JSON.stringify(a.collectionQueue) === JSON.stringify(b.collectionQueue)
+}
+
 function mergeTitlesById(current: Title[], incoming: Title[]): Title[] {
   if (!incoming.length) return current
   const byId = new Map<string, Title>()
@@ -431,8 +457,12 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [serverHome, setServerHome] = useState<ServerHome | null>(null)
   const [serverTitles, setServerTitlesState] = useState<Title[]>([])
   const [serverTmdbCollections, setServerTmdbCollections] = useState<ServerTmdbCollection[]>([])
+  const [serverCollectionsRequested, setServerCollectionsRequested] = useState(false)
+  const requestServerCollections = useCallback(() => setServerCollectionsRequested(true), [])
+  const serverCatalogEnabled = preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)
+  const appliedServerSession = useRef<ServerSession | null>(null)
   const [serverStatus, setServerStatus] = useState<'disconnected' | 'loading' | 'connected' | 'error'>(
-    () => (getServerSession() ? 'loading' : 'disconnected'),
+    () => (serverSession ? (serverCatalogEnabled ? 'loading' : 'connected') : 'disconnected'),
   )
   const [serverError, setServerError] = useState('')
   const serverRequestRef = useRef(0)
@@ -456,6 +486,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [])
 
   const applyServer = useCallback(async (session: ServerSession) => {
+    appliedServerSession.current = session
     const requestId = ++serverRequestRef.current
     const isCurrent = () => serverRequestRef.current === requestId
     setServerStatus('loading')
@@ -492,7 +523,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     let homeLoaded = false
     let titlesLoaded = false
 
-    const homePromise = loadServerHome(session).then((home) => {
+    const homeResult = await loadServerHome(session).then((home) => {
       if (!isCurrent()) return
       homeLoaded = true
       setServerHome(home)
@@ -501,7 +532,13 @@ export function AppProvider({ children }: PropsWithChildren) {
         ...(home.featured ? [home.featured] : []),
       ])
       setServerStatus('connected')
-    })
+      return null
+    }).catch((error: unknown) => error)
+    if (!isCurrent()) return
+    if (homeResult instanceof ServerUnauthorizedError) {
+      await handleUnauthorized()
+      return
+    }
 
     const titlesPromise = loadServerTitles(session).then((titles) => {
       if (!isCurrent()) return
@@ -521,7 +558,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       }
     })
 
-    const results = await Promise.allSettled([homePromise, titlesPromise, watchlistPromise])
+    const results = await Promise.allSettled([titlesPromise, watchlistPromise])
     if (!isCurrent()) return
 
     const rejected = results.filter((entry): entry is PromiseRejectedResult => entry.status === 'rejected')
@@ -531,7 +568,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       return
     }
     if (!homeLoaded && !titlesLoaded) {
-      const firstError = rejected[0]?.reason
+      const firstError = homeResult ?? rejected[0]?.reason
       setServerStatus('error')
       setServerError(firstError instanceof Error ? firstError.message : 'Could not load the server library.')
       return
@@ -552,10 +589,13 @@ export function AppProvider({ children }: PropsWithChildren) {
         ? current
         : { ...current, connected: true, serverUrl: session.address },
     )
-    void applyServer(session)
-    // Restore the paired server once when the app starts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (serverCatalogEnabled && serverSession && appliedServerSession.current !== serverSession) {
+      void applyServer(serverSession)
+    }
+  }, [applyServer, serverCatalogEnabled, serverSession])
 
   const connectServer = useCallback(async (address: string, auth: ServerAuth) => {
     serverRequestRef.current += 1
@@ -564,9 +604,10 @@ export function AppProvider({ children }: PropsWithChildren) {
     try {
       const session = await authenticateServer(address, auth)
       await connectServerSession(session)
+      const loading = applyServer(session)
       setServerSessionState(session)
       setPreferences((current) => ({ ...current, connected: true, serverUrl: session.address }))
-      await applyServer(session)
+      await loading
     } catch (error) {
       setServerStatus('error')
       setServerError(error instanceof Error ? error.message : 'Could not connect to the server.')
@@ -622,7 +663,8 @@ export function AppProvider({ children }: PropsWithChildren) {
     setHidden((current) => hiding ? [id, ...current] : current.filter((entry) => entry !== id))
   }, [hidden])
 
-  const isHidden = useCallback((id: string) => hidden.includes(id), [hidden])
+  const hiddenSet = useMemo(() => new Set(hidden), [hidden])
+  const isHidden = useCallback((id: string) => hiddenSet.has(id), [hiddenSet])
 
   const rememberSearch = useCallback((query: string) => {
     const trimmed = query.trim()
@@ -648,17 +690,17 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     setServerTmdbCollections([])
-    if (!serverSession || serverStatus !== 'connected' || preferences.mode === 'online' ||
-      preferences.source === 'device' || preferences.source === 'online' || preferences.familyLevel !== 'off') return
+    if (!serverCollectionsRequested || !serverSession || serverStatus !== 'connected' ||
+      !serverCatalogEnabled || preferences.familyLevel !== 'off') return
     let active = true
     void loadServerTmdbCollections(serverSession).then((collections) => {
       if (active) setServerTmdbCollections(collections)
     }).catch(() => {})
     return () => { active = false }
-  }, [serverSession, serverStatus, preferences.mode, preferences.source, preferences.familyLevel])
+  }, [serverCollectionsRequested, serverSession, serverStatus, serverCatalogEnabled, preferences.familyLevel])
 
   const storePebblyWatchlist = useCallback((next: PebblyWatchlist) => {
-    if (JSON.stringify(pebblyWatchlistRef.current) === JSON.stringify(next)) return
+    if (pebblyWatchlistEqual(pebblyWatchlistRef.current, next)) return
     pebblyWatchlistRef.current = next
     writeJson(KEYS.pebblyWatchlist, next)
     setPebblyWatchlist(next)
@@ -751,15 +793,23 @@ export function AppProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (!pebbly.token || !online) return
     const refresh = () => { void syncPebbly().catch(() => {}) }
-    refresh()
+    // Defer initial network/JSON sync past the first interactive Home frames.
+    const initial = setTimeout(refresh, 350)
     const timer = setInterval(refresh, 60_000)
-    return () => clearInterval(timer)
+    return () => {
+      clearTimeout(initial)
+      clearInterval(timer)
+    }
   }, [pebbly.token, online, syncPebbly])
 
   const pebblyItems = useMemo(() => {
     const byKey = new Map<string, PebblyItem | PebblyPushItem>()
     if (!pebbly.token) return byKey
-    for (const item of [...pebblyWatchlist.items, ...pebblyWatchlist.pending]) {
+    for (const item of pebblyWatchlist.items) {
+      rememberPebblyTitle(item)
+      byKey.set(pebblyKey(item), item)
+    }
+    for (const item of pebblyWatchlist.pending) {
       rememberPebblyTitle(item)
       byKey.set(pebblyKey(item), item)
     }
@@ -884,45 +934,117 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [pushCollectionChanges])
 
   const [onlineCatalogRevision, setOnlineCatalogRevision] = useState(0)
-  const savedOnlineIds = useMemo(() => [...new Set([
-    ...watchlist, ...hidden, ...Object.keys(progress), ...customCollections.flatMap((entry) => entry.titleIds),
-  ])].filter((id) => parseOnlineId(id)).sort().join(','), [watchlist, hidden, progress, customCollections])
+  const hydratedOnlineRef = useRef(new Set<string>())
+  const hydratingOnlineRef = useRef(new Set<string>())
+  const hydrationGenerationRef = useRef(0)
+
   useEffect(() => {
-    if (!savedOnlineIds) return
-    let active = true
-    const ids = savedOnlineIds.split(',')
+    hydrationGenerationRef.current += 1
+    hydratedOnlineRef.current.clear()
+    hydratingOnlineRef.current.clear()
+  }, [preferences.metadataLanguage, preferences.metadataRegion])
+
+  const hydrateOnlineTitles = useCallback((ids: string[]) => {
+    if (!online || !ids.length) return
+    const targets: string[] = []
+    for (const id of ids) {
+      if (targets.length >= 20) break
+      if (!parseOnlineId(id)) continue
+      if (hydratedOnlineRef.current.has(id) || hydratingOnlineRef.current.has(id)) continue
+      const existing = getTitle(id)
+      const needsMetadata =
+        !existing ||
+        !existing.posterPath ||
+        /^(?:Movie|TV show) #\d+$/.test(existing.name)
+      if (!needsMetadata) {
+        hydratedOnlineRef.current.add(id)
+        continue
+      }
+      hydratingOnlineRef.current.add(id)
+      targets.push(id)
+    }
+    if (!targets.length) return
+    const generation = hydrationGenerationRef.current
     let cursor = 0
+    let changed = false
     const worker = async () => {
-      while (active && cursor < ids.length) {
-        const before = getTitle(ids[cursor]!)
-        const next = await loadOnlineTitle(ids[cursor++]!).catch(() => null)
-        if (active && next && before !== next) setOnlineCatalogRevision((revision) => revision + 1)
+      while (hydrationGenerationRef.current === generation && cursor < targets.length) {
+        const id = targets[cursor++]!
+        const before = getTitle(id)
+        const next = await loadOnlineTitle(id).catch(() => null)
+        hydratingOnlineRef.current.delete(id)
+        if (next) hydratedOnlineRef.current.add(id)
+        if (hydrationGenerationRef.current === generation && next && before !== next) {
+          changed = true
+        }
       }
     }
-    void Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker))
-    return () => { active = false }
-  }, [online, savedOnlineIds, preferences.metadataLanguage, preferences.metadataRegion])
+    void Promise.all(Array.from({ length: Math.min(4, targets.length) }, worker)).then(() => {
+      if (hydrationGenerationRef.current === generation && changed) {
+        setOnlineCatalogRevision((revision) => revision + 1)
+      }
+    })
+  }, [online])
+
+  const progressOnlineIdsKey = Object.keys(progress).filter((id) => parseOnlineId(id)).join(',')
+  const homeHydrationKey = useMemo(() => {
+    const activeIds = [
+      ...(progressOnlineIdsKey ? progressOnlineIdsKey.split(',') : []),
+      ...watchlist.slice(0, 20),
+    ].filter((id) => parseOnlineId(id))
+    return [...new Set(activeIds)].join(',')
+  }, [progressOnlineIdsKey, watchlist])
+
+  useEffect(() => {
+    if (!online || !homeHydrationKey) return
+    const timer = setTimeout(() => {
+      hydrateOnlineTitles(homeHydrationKey.split(','))
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [online, homeHydrationKey, hydrateOnlineTitles])
 
   const libraryCatalog = useMemo(() => {
     void onlineCatalogRevision
-    const savedTitles = [...watchlist, ...customCollections.flatMap((entry) => entry.titleIds)]
-      .map(getTitle).filter((title): title is Title => Boolean(title))
-    return uniqueTitles([...libraryTitles, ...savedTitles])
+    const seen = new Set<string>()
+    const merged: Title[] = []
+    const add = (title: Title | undefined) => {
+      if (!title) return
+      const key = mediaKey(title)
+      if (seen.has(key)) return
+      seen.add(key)
+      merged.push(title)
+    }
+    for (const title of libraryTitles) add(title)
+    for (const id of watchlist) add(getTitle(id))
+    for (const entry of customCollections) {
+      for (const id of entry.titleIds) add(getTitle(id))
+    }
+    return merged
   }, [libraryTitles, watchlist, customCollections, onlineCatalogRevision])
 
+  const savedTitlesSignatureRef = useRef('')
   useEffect(() => {
-    // Keep metadata for saved titles, including device collections, on cold starts.
+    // Pebbly already persists synced watchlist/collection metadata in KEYS.pebblyWatchlist.
     const ids = new Set([
-      ...deviceWatchlist, ...deviceCollections.flatMap((entry) => entry.titleIds),
-      ...watchlist, ...customCollections.flatMap((entry) => entry.titleIds),
+      ...deviceWatchlist,
+      ...deviceCollections.flatMap((entry) => entry.titleIds),
+      ...Object.keys(progress),
+      ...(pebbly.token ? [] : watchlist),
+      ...(pebbly.token ? [] : customCollections.flatMap((entry) => entry.titleIds)),
     ])
-    const savedById = new Map(cachedSavedTitles.map((title) => [title.id, title]))
-    for (const id of ids) {
-      const title = getTitle(id)
-      if (title?.source === 'online') savedById.set(id, title)
-    }
-    writeJson(KEYS.savedTitles, [...savedById.values()].filter((title) => ids.has(title.id)))
-  }, [cachedSavedTitles, deviceWatchlist, deviceCollections, watchlist, customCollections, libraryCatalog])
+    const signature = `${ids.size}:${onlineCatalogRevision}:${pebbly.token ? 'p' : 'd'}`
+    if (savedTitlesSignatureRef.current === signature) return
+    const timer = setTimeout(() => {
+      savedTitlesSignatureRef.current = signature
+      const savedById = new Map(cachedSavedTitles.map((title) => [title.id, title]))
+      for (const id of ids) {
+        const title = getTitle(id)
+        if (title?.source === 'online') savedById.set(id, title)
+      }
+      writeJson(KEYS.savedTitles, [...savedById.values()].filter((title) => ids.has(title.id)))
+    }, 1200)
+    return () => clearTimeout(timer)
+  }, [cachedSavedTitles, deviceWatchlist, deviceCollections, progress, pebbly.token, watchlist, customCollections, onlineCatalogRevision])
 
   const disconnectPebbly = useCallback(() => {
     const next = { ...pebblyRef.current, token: '', lastSyncAt: null }
@@ -973,17 +1095,6 @@ export function AppProvider({ children }: PropsWithChildren) {
       }, 0),
     }
   }, [libraryRoots, matches, preferences.metadataEnabled])
-
-  const registerDownloadedFolder = useCallback(async (uri: string, kind: LibraryFolderKind) => {
-    const root = await refreshLibraryFolder(uri, kind)
-    if (!root) throw new Error('Choose the download folder again to restore access.')
-    setLibraryRoots((current) => [...current.filter((entry) => entry.uri !== uri), root])
-    setLocalCatalogRevision((revision) => revision + 1)
-    if (preferences.metadataEnabled) {
-      const identified = await matchScannedRoots([root], matches)
-      setMatches((current) => mergeScannedMatches(current, identified))
-    }
-  }, [matches, preferences.metadataEnabled])
 
   const removeLibraryFolder = useCallback((uri: string) => {
     setLibraryRoots((current) => current.filter((entry) => entry.uri !== uri))
@@ -1064,10 +1175,12 @@ export function AppProvider({ children }: PropsWithChildren) {
     libraryCatalog,
     onlineCatalogRevision,
     localCatalogRevision,
+    hydrateOnlineTitles,
     serverSession,
     serverHome,
     serverTitles,
     serverTmdbCollections,
+    requestServerCollections,
     serverStatus,
     serverError,
     connectServer,
@@ -1095,7 +1208,6 @@ export function AppProvider({ children }: PropsWithChildren) {
     moveCollectionTitle,
     addLibraryFolder,
     refreshLibrary,
-    registerDownloadedFolder,
     removeLibraryFolder,
     deleteLibraryFile,
     setLibraryFolderKind,
@@ -1123,10 +1235,12 @@ export function AppProvider({ children }: PropsWithChildren) {
     libraryCatalog,
     onlineCatalogRevision,
     localCatalogRevision,
+    hydrateOnlineTitles,
     serverSession,
     serverHome,
     serverTitles,
     serverTmdbCollections,
+    requestServerCollections,
     serverStatus,
     serverError,
     connectServer,
@@ -1154,7 +1268,6 @@ export function AppProvider({ children }: PropsWithChildren) {
     moveCollectionTitle,
     addLibraryFolder,
     refreshLibrary,
-    registerDownloadedFolder,
     removeLibraryFolder,
     deleteLibraryFile,
     setLibraryFolderKind,

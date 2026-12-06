@@ -1,6 +1,7 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { useMemo } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
-import { alphaColor, gradient, rgba, useColors } from '@/theme'
+import { alphaColor, glass, gradient, rgba, useColors } from '@/theme'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CircleButton } from '@/components/Buttons'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
@@ -24,7 +25,7 @@ export function TitleSkeleton({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const heroFade = Array.from({ length: 24 }, (_, index) => {
+  const heroFade = useMemo(() => Array.from({ length: 24 }, (_, index) => {
     const t = index / 23
     let alpha = 0
     if (t >= 1) alpha = 1
@@ -33,7 +34,7 @@ export function TitleSkeleton({
       alpha = x * x * (3 - 2 * x)
     }
     return rgba(tint, alpha)
-  })
+  }), [tint])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: tint }}>
@@ -126,9 +127,9 @@ export function TitleSkeleton({
           onPress={onBack}
           size={48}
           iconSize={22}
-          background={alphaColor(colors.backdrop, 0.52)}
+          background={glass.hud}
           color={colors.ink}
-          border={alphaColor(colors.ink, 0.22)}
+          border={glass.border}
         />
         <SkeletonBlock width={48} height={48} radius={999} />
       </View>
@@ -136,17 +137,15 @@ export function TitleSkeleton({
       <View
         layout={{
           position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          paddingHorizontal: 20,
-          paddingTop: 12,
-          paddingBottom: Math.max(insets.bottom, 14),
+          left: 16,
+          right: 16,
+          bottom: Math.max(insets.bottom, 12),
+          padding: 8,
           flexDirection: 'row',
           gap: 10,
-          borderWidth: 0.5,
+          borderWidth: 0.75,
         }}
-        style={{ background: tint, borderColor: colors.line }}
+        style={{ background: alphaColor(tint, 0.76), borderColor: glass.border, cornerRadius: 999, boxShadow: glass.dockShadow }}
       >
         <View layout={{ flex: 1 }}>
           <SkeletonBlock width="100%" height={52} radius={999} />

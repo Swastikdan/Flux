@@ -19,7 +19,7 @@ import {
 import type { RootStackParamList } from '@/navigation'
 import { fetchEpisodeCalendar, loadOnlineTitle, onlineId } from '@/online'
 import { useApp } from '@/state'
-import { useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -112,14 +112,14 @@ export function CalendarScreen() {
                     <Pressable
                       key={entry.id}
                       onPress={() => navigation.push('Title', { id: entry.title.id })}
-                      layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 }}
-                      style={{ background: colors.surface, cornerRadius: 16, opacity: label.past ? 0.7 : 1 }}
+                      layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderWidth: 0.75 }}
+                      style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 16, opacity: label.past ? 0.7 : 1 }}
                     >
                       <Poster title={entry.title} width={44} height={66} radius={8} />
                       <View layout={{ flex: 1, gap: 5 }}>
                         <Text weight="bold" fontSize={15} numberOfLines={1} color={colors.ink}>{entry.title.name}</Text>
                         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <View layout={{ paddingHorizontal: 6, paddingVertical: 2 }} style={{ background: colors.hover, cornerRadius: 6 }}>
+                          <View layout={{ paddingHorizontal: 6, paddingVertical: 2, borderWidth: 0.75 }} style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 6 }}>
                             <Text weight="bold" fontSize={10.5} color={colors.muted}>{`S${entry.season} · E${entry.episode}`}</Text>
                           </View>
                           <Text weight="regular" fontSize={12} numberOfLines={1} color={colors.muted} layout={{ flex: 1 }}>

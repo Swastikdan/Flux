@@ -19,6 +19,7 @@ import {
   useState,
   type MutableRefObject,
 } from 'react'
+import { triggerHaptic } from '@/haptics'
 import { timeLabel } from '@/theme'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -74,6 +75,7 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
   const startFractionRef = useRef(0)
   const dragFractionRef = useRef(0)
   const cancelEligibleRef = useRef(false)
+  const prevCancellingRef = useRef(false)
   const lastPanAtRef = useRef(0)
 
   const initialPosSec = Math.max(0, Math.floor(initialPosition))
@@ -175,10 +177,12 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
       const total = durationRef.current
       if (state === GestureRecognizerState.Began) {
         onTouchRef.current?.()
+        triggerHaptic('selection')
         const measured = trackRef.current?.getFrame().width ?? 0
         if (measured > 0) widthRef.current = measured
         scrubbingRef.current = true
         cancelEligibleRef.current = false
+        prevCancellingRef.current = false
         const current = total > 0 ? Math.max(0, Math.min(1, positionRef.current / total)) : 0
         startFractionRef.current = current
         dragFractionRef.current = current
@@ -205,6 +209,10 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
           cancelEligibleRef.current = true
         }
         const cancelling = cancelEligibleRef.current && Math.abs(time - startTime) <= CANCEL_SEEK_SECONDS
+        if (cancelling !== prevCancellingRef.current) {
+          prevCancellingRef.current = cancelling
+          triggerHaptic('selection')
+        }
         applyVisuals(next, total)
         onScrubStateRef.current?.({
           time,

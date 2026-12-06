@@ -7,7 +7,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { alphaColor, useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -44,7 +44,6 @@ export function FloatingMenu({
   onClose: () => void
   children: ReactNode
 }) {
-  const colors = useColors()
   const insets = useSafeAreaInsets()
   const controller = useContext(ViewControllerContext)
   const overlayRef = useRef<ViewRef>(null)
@@ -135,8 +134,9 @@ export function FloatingMenu({
           width,
           maxHeight: maxAvailable,
           overflow: 'hidden',
+          borderWidth: 0.75,
         }}
-        style={{ background: colors.elevated, cornerRadius: 14 }}
+        style={{ background: glass.chrome, borderColor: glass.border, cornerRadius: 18, boxShadow: glass.menuShadow }}
       >
         <ScrollView
           layout={{
@@ -174,12 +174,13 @@ export function FloatingMenuItem({
   return (
     <Pressable
       onPress={onPress}
+      haptic="selection"
       layout={{ height: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14 }}
     >
       {selected ? (
         <View
-          layout={{ position: 'absolute', top: 4, bottom: 4, left: 6, right: 6 }}
-          style={{ background: alphaColor(colors.ink, 0.07), cornerRadius: 10 }}
+          layout={{ position: 'absolute', top: 4, bottom: 4, left: 6, right: 6, borderWidth: 0.75 }}
+          style={{ background: glass.lens, borderColor: glass.borderSoft, cornerRadius: 12 }}
         />
       ) : null}
       {icon ? <Icon source={icon} size={18} color={colors.ink} /> : null}

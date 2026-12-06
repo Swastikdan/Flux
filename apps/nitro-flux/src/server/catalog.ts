@@ -5,6 +5,7 @@ import {
   type SeasonInfo,
   type Title,
 } from '@/data/catalog'
+import { getServerSession } from '@/server/session'
 import {
   serverAuthHeaders,
   serverJson,
@@ -215,10 +216,38 @@ export async function loadServerTmdbTitles(session: ServerSession, collectionId:
   return items.filter(isTopLevel).map((card) => register(titleFromCard(session, card)))
 }
 
-export async function loadServerDetail(
-  session: ServerSession,
-  title: Title,
-): Promise<Title> {
+const detailCache = new WeakMap<ServerSession, Map<string, { at: number; title: Title }>>()
+const detailRequests = new WeakMap<ServerSession, Map<string, Promise<Title>>>()
+
+export function cachedServerDetail(session: ServerSession, id: string) {
+  return detailCache.get(session)?.get(id)?.title
+}
+
+export function loadServerDetail(session: ServerSession, title: Title): Promise<Title> {
+  const cache = detailCache.get(session) ?? new Map<string, { at: number; title: Title }>()
+  detailCache.set(session, cache)
+  const cached = cache.get(title.id)
+  if (cached && Date.now() - cached.at < 60_000) return Promise.resolve(cached.title)
+
+  const requests = detailRequests.get(session) ?? new Map<string, Promise<Title>>()
+  detailRequests.set(session, requests)
+  const pending = requests.get(title.id)
+  if (pending) return pending
+
+  const request = fetchServerDetail(session, title).then((detail) => {
+    cache.delete(title.id)
+    cache.set(title.id, { at: Date.now(), title: detail })
+    if (cache.size > 64) {
+      const oldest = cache.keys().next().value
+      if (oldest !== undefined) cache.delete(oldest)
+    }
+    return detail
+  }).finally(() => requests.delete(title.id))
+  requests.set(title.id, request)
+  return request
+}
+
+async function fetchServerDetail(session: ServerSession, title: Title): Promise<Title> {
   const raw = await serverJson<ApiDetail>(
     session,
     `/api/items/${encodeURIComponent(title.server?.publicId ?? title.id.replace(/^server-/, ''))}`,
@@ -268,7 +297,7 @@ export async function loadServerDetail(
       : undefined,
     onlineSeasonsLoaded: Array.from(bySeason.keys()),
   }
-  return register(detailed)
+  return getServerSession() === session ? register(detailed) : detailed
 }
 
 export async function searchServer(

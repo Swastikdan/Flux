@@ -12,9 +12,10 @@ import { Notice } from '@/components/Notice'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
 import { Text } from '@/components/Text'
+import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
-import { useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -85,8 +86,10 @@ export function ServerConnectScreen() {
       await connectServer(normalized, auth === 'pairing'
         ? { kind: 'pairing', code }
         : { kind: 'password', username, password })
+      triggerHaptic('success')
       setMessage('Connected to Flux Server.')
     } catch (error) {
+      triggerHaptic('error')
       setMessage(error instanceof Error ? error.message : 'Could not connect to the server.')
     } finally {
       setBusy(false)
@@ -103,9 +106,9 @@ export function ServerConnectScreen() {
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 28, gap: 16 }}>
           {connected ? (
-            <View layout={{ gap: 12, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
+            <View layout={{ gap: 12, padding: 16, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}>
               <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View layout={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+                <View layout={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }} style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}>
                   <Icon source={hardDriveIcon} size={19} color={colors.ink} />
                 </View>
                 <View layout={{ flex: 1, gap: 2 }}>
@@ -150,7 +153,7 @@ export function ServerConnectScreen() {
               ) : null}
               <Field key={selectedAddress} label="Server address" placeholder="https://192.168.1.20:8766" value={address} onChange={setAddress} />
 
-              <View layout={{ flexDirection: 'row', padding: 4, gap: 2 }} style={{ background: colors.surface, cornerRadius: 999 }}>
+              <View layout={{ flexDirection: 'row', padding: 4, gap: 2, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 999 }}>
                 {([
                   ['pairing', 'Pairing code'],
                   ['password', 'Account'],
@@ -160,10 +163,11 @@ export function ServerConnectScreen() {
                     <Pressable
                       key={value}
                       onPress={() => setAuth(value)}
-                      layout={{ flex: 1, minHeight: 34, alignItems: 'center', justifyContent: 'center' }}
-                      style={{ background: active ? colors.brand : undefined, cornerRadius: 999 }}
+                      haptic={active ? undefined : 'selection'}
+                      layout={{ flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderWidth: active ? 0.75 : 0 }}
+                      style={{ background: active ? glass.lens : undefined, borderColor: active ? glass.borderStrong : undefined, cornerRadius: 999 }}
                     >
-                      <Text weight="medium" fontSize={13} color={active ? colors.onBrand : colors.muted}>{label}</Text>
+                      <Text weight={active ? 'bold' : 'medium'} fontSize={13} color={active ? colors.ink : colors.muted}>{label}</Text>
                     </Pressable>
                   )
                 })}
@@ -225,7 +229,7 @@ function Field({
   return (
     <View layout={{ gap: 6 }}>
       {label ? <Text weight="medium" fontSize={13} color={colors.muted}>{label}</Text> : null}
-      <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+      <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}>
         <TextInput
           defaultValue={value}
           placeholder={placeholder}

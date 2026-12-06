@@ -16,7 +16,7 @@ import { Text } from '@/components/Text'
 import { getTitle, mediaKey, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
-import { useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -47,6 +47,7 @@ export function CustomCollectionScreen({
   const [renameOpen, setRenameOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [renameValue, setRenameValue] = useState('')
+  const [visibleLimit, setVisibleLimit] = useState(20)
   const collection = customCollections.find((entry) => entry.id === selectedId)
   const titles = useMemo(() => {
     void onlineCatalogRevision
@@ -89,8 +90,8 @@ export function CustomCollectionScreen({
                 <SecondaryButton label="Rename" onPress={() => { setRenameValue(collection.name); setRenameOpen(true) }} />
                 <SecondaryButton label="Delete collection" onPress={() => setDeleteOpen(true)} />
               </View> : null}
-              {titles.length ? titles.map((title) => (
-                <View key={title.id} layout={{ gap: 8, padding: 12 }} style={{ background: colors.surface, cornerRadius: 16 }}>
+              {titles.length ? titles.slice(0, visibleLimit).map((title) => (
+                <View key={title.id} layout={{ gap: 8, padding: 12, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 16 }}>
                   <Pressable onPress={() => navigation.push('Title', { id: title.id })} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <Poster title={title} width={44} height={64} radius={8} />
                     <View layout={{ flex: 1, gap: 2 }}>
@@ -112,13 +113,19 @@ export function CustomCollectionScreen({
                   message="Open any title and choose “Add to collection” to put it here."
                 />
               )}
+              {visibleLimit < titles.length ? (
+                <SecondaryButton
+                  label={`Show more (${titles.length - visibleLimit} remaining)`}
+                  onPress={() => setVisibleLimit((count) => count + 20)}
+                />
+              ) : null}
               {canAdd && !alreadyAdded && !collection.readonly ? (
                 <PrimaryButton label="Add this title" onPress={() => addToCollection(collection.id, requestedTitle.id)} />
               ) : null}
             </>
           ) : creating ? (
             <>
-              <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+              <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}>
                 <TextInput
                   placeholder="Collection name"
                   defaultValue={name}
@@ -141,13 +148,13 @@ export function CustomCollectionScreen({
                       setSelectedId(entry.id)
                       navigation.setParams?.({ id: entry.id })
                     }}
-                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
-                    style={{ background: colors.surface, cornerRadius: 18 }}
+                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 0.75 }}
+                    style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}
                   >
                     {cover ? (
                       <Poster title={cover} width={52} height={52} radius={12} />
                     ) : (
-                      <View layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 12 }}>
+                      <View layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }} style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 12 }}>
                         <Icon source={folderIcon} size={22} color={colors.muted} />
                       </View>
                     )}
@@ -183,7 +190,7 @@ export function CustomCollectionScreen({
 
       <BottomSheet open={renameOpen} title="Rename collection" onClose={() => setRenameOpen(false)}>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-          <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+          <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 0.75 }} style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}>
             <TextInput defaultValue={renameValue} onBeforeTextChange={collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined} onTextChanged={(change) => setRenameValue(change.text)} layout={{ minHeight: 52 }} />
           </View>
         </View>

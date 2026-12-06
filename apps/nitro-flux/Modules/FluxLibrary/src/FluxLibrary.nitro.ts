@@ -23,10 +23,6 @@ export declare class FluxLibrary extends HybridObject {
   isOnline(): boolean
   installedBuild(): number
   installUpdate(url: string, sha256: string): Promise<string>
-  movyCredentials(): Promise<string>
-  checkDownloadFolder(uri: string): Promise<string>
-  enqueueVideo(url: string, name: string, wifiOnly: boolean): Promise<string>
-  videoDownloadStatus(id: string): Promise<string>
-  saveVideoDownload(id: string, folderUri: string, relativePath: string): Promise<string>
-  removeVideoDownload(id: string): Promise<string>
+  /** Triggers subtle semantic haptic feedback on the host platform. */
+  haptic(style: string): void
 }

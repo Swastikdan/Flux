@@ -9,15 +9,17 @@ import {
   type Animator,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import globeIcon from '@/assets/icons/globe.svg'
 import infoIcon from '@/assets/icons/info.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
 import { titleHasFile, type Title } from '@/data/catalog'
+import { triggerHaptic } from '@/haptics'
+import { loadOnlineTitle } from '@/online'
 import { artworkColor, backdropUrl, imageLoader, isArtworkCached, mixHex, posterUrl, warmArtwork } from '@/remote-image'
 import { canPlayOnline, useApp } from '@/state'
-import { alphaColor, gradient, rgba, useColors } from '@/theme'
+import { alphaColor, glass, gradient, rgba, useColors } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
@@ -74,9 +76,10 @@ export function HeroCarousel({
   const crossfadeAnimRef = useRef<Animator | null>(null)
   const contentAnimRef = useRef<Animator | null>(null)
   const crossfadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const switchTokenRef = useRef(0)
-  const skipCrossfadeRef = useRef(false)
-  const current = items[index]
+  const [readyArtUrl, setReadyArtUrl] = useState<string>()
+  const [details, setDetails] = useState<Title>()
+  const slide = items[index]
+  const current = preferences.familyLevel === 'off' && details?.id === slide?.id ? details : slide
   const currentRef = useRef(current)
   currentRef.current = current
   const indexRef = useRef(index)
@@ -88,12 +91,21 @@ export function HeroCarousel({
   onOpenRef.current = onOpen
   const art = current?.backdropPath || current?.posterPath
   const artUrl = current?.backdropPath ? backdropUrl(current.backdropPath) : current?.posterPath ? posterUrl(current.posterPath) : undefined
-  const artUrlRef = useRef(artUrl)
-  artUrlRef.current = artUrl
-  const switchSlideRef = useRef<(index: number, waitForArt?: boolean) => void>(() => {})
+  const artReady = !artUrl || readyArtUrl === artUrl || isArtworkCached(artUrl)
+  const switchSlideRef = useRef<(index: number) => void>(() => {})
   const heroTint = ambient ? mixHex(ambient, colors.canvas, 0.82) : colors.canvas
 
   useEffect(() => {
+    if (!active || slide?.source !== 'online' || preferences.familyLevel !== 'off') return
+    let live = true
+    void loadOnlineTitle(slide.id).then((next) => {
+      if (live && next) setDetails(next)
+    }).catch(() => {})
+    return () => { live = false }
+  }, [active, slide?.id, slide?.source, preferences.familyLevel, preferences.metadataLanguage, preferences.metadataRegion])
+
+  useEffect(() => {
+    if (!active) return
     if (!art) {
       setAmbient(null)
       return
@@ -103,7 +115,7 @@ export function HeroCarousel({
       if (live) setAmbient(color)
     })
     return () => { live = false }
-  }, [art])
+  }, [active, art])
 
   useEffect(() => {
     onAmbient?.(heroTint)
@@ -112,46 +124,40 @@ export function HeroCarousel({
   const next = items[nextIndex]
   const nextArtUrl = next?.backdropPath ? backdropUrl(next.backdropPath) : next?.posterPath ? posterUrl(next.posterPath) : undefined
 
-  const switchSlide = useCallback((targetIndex: number, waitForArt = true) => {
-    const targetItem = items[targetIndex]
-    if (!targetItem) return
-    const targetUrl = targetItem.backdropPath
-      ? backdropUrl(targetItem.backdropPath)
-      : targetItem.posterPath
-        ? posterUrl(targetItem.posterPath)
-        : undefined
-    const token = ++switchTokenRef.current
-
-    const commit = () => {
-      if (switchTokenRef.current !== token) return
-      const prevTitle = currentRef.current
-      const prevUrl = artUrlRef.current
-      if (prevTitle && prevUrl && prevTitle.id !== targetItem.id) {
-        setOutgoingArt({ id: prevTitle.id, url: prevUrl })
-      }
-      skipCrossfadeRef.current = false
-      setIndex(targetIndex)
-    }
-
-    if (!waitForArt || !targetUrl || isArtworkCached(targetUrl)) {
-      commit()
-      return
-    }
-    void warmArtwork(targetUrl).catch(() => undefined).then(commit)
-  }, [items])
+  const switchSlide = (targetIndex: number) => {
+    if (!items[targetIndex] || targetIndex === indexRef.current) return
+    if (current && artUrl && artReady) setOutgoingArt({ id: current.id, url: artUrl })
+    setReadyArtUrl(undefined)
+    indexRef.current = targetIndex
+    setIndex(targetIndex)
+  }
   switchSlideRef.current = switchSlide
+
+  useEffect(() => {
+    if (!active || !outgoingArt || !artUrl || artReady) return
+    let live = true
+    void warmArtwork(artUrl).then(() => {
+      if (live) setReadyArtUrl(artUrl)
+    }).catch(() => {
+      if (live) setOutgoingArt(null)
+    })
+    return () => { live = false }
+  }, [active, artReady, artUrl, outgoingArt])
 
   useLayoutEffect(() => {
     const node = incomingArt.current
-    if (!node || !artUrl) return
     crossfadeAnimRef.current?.stopAnimation(true)
     crossfadeAnimRef.current = null
     if (crossfadeTimerRef.current) {
       clearTimeout(crossfadeTimerRef.current)
       crossfadeTimerRef.current = null
     }
-    if (skipCrossfadeRef.current || !outgoingArt) {
-      skipCrossfadeRef.current = false
+    if (!artUrl) {
+      if (outgoingArt) setOutgoingArt(null)
+      return
+    }
+    if (!node || !artReady) return
+    if (!outgoingArt) {
       node.opacity = 1
       return
     }
@@ -161,12 +167,11 @@ export function HeroCarousel({
     })
     crossfadeAnimRef.current = animator
     animator.startAnimation()
-    const expectedId = outgoingArt.id
     crossfadeTimerRef.current = setTimeout(() => {
       crossfadeTimerRef.current = null
-      setOutgoingArt((value) => (value?.id === expectedId ? null : value))
+      setOutgoingArt((value) => (value === outgoingArt ? null : value))
     }, 190)
-  }, [artUrl, current?.id, outgoingArt])
+  }, [artReady, artUrl, current?.id, outgoingArt])
 
   // The title card fades in on each slide so a swipe never slides the artwork
   // and copy as one block.
@@ -183,15 +188,15 @@ export function HeroCarousel({
   }, [current?.id])
 
   useEffect(() => {
-    if (items.length < 2) return
+    if (!active || items.length < 2) return
     if (nextArtUrl) void warmArtwork(nextArtUrl).catch(() => undefined)
-    if (paused || interacting || !active) return
+    if (paused || interacting) return
     let live = true
     const timer = setTimeout(() => {
-      if (live) switchSlide(nextIndex, true)
+      if (live) switchSlideRef.current(nextIndex)
     }, ADVANCE_MS)
     return () => { live = false; clearTimeout(timer) }
-  }, [index, items.length, nextArtUrl, nextIndex, paused, interacting, active, switchSlide])
+  }, [index, items.length, nextArtUrl, nextIndex, paused, interacting, active])
 
   const gestures = useMemo(() => {
     const tap = new TapGestureRecognizer()
@@ -223,7 +228,8 @@ export function HeroCarousel({
       swipeEndedAt.current = Date.now()
       const direction = x !== 0 ? x : velocity.x
       const step = direction < 0 ? 1 : -1
-      switchSlideRef.current((indexRef.current + step + count) % count, true)
+      triggerHaptic('selection')
+      switchSlideRef.current((indexRef.current + step + count) % count)
     }
     return [tap, pan]
   }, [])
@@ -277,7 +283,7 @@ export function HeroCarousel({
             />
           </View>
         ) : null}
-        {artUrl ? (
+        {artUrl && (!outgoingArt || artReady) ? (
           <View ref={incomingArt} layout={fill}>
             <ArtworkImage
               url={artUrl}
@@ -330,6 +336,7 @@ export function HeroCarousel({
         <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           {canPlay ? <Pressable
             onPress={() => onPlay(current)}
+            haptic="light"
             layout={{
               minHeight: 52,
               flexDirection: 'row',
@@ -338,7 +345,7 @@ export function HeroCarousel({
               gap: 10,
               paddingHorizontal: 24,
             }}
-            style={{ background: colors.brand, cornerRadius: 999 }}
+            style={{ background: colors.brand, cornerRadius: 999, boxShadow: glass.pillShadow }}
           >
             <Icon source={playIcon} size={20} color={colors.onBrand} />
             {resuming ? (
@@ -358,8 +365,9 @@ export function HeroCarousel({
           </Pressable> : null}
           <Pressable
             onPress={() => onOpen(current)}
-            layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}
-            style={{ background: alphaColor(colors.ink, 0.12), cornerRadius: 999 }}
+            haptic="light"
+            layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
+            style={{ background: glass.pill, borderColor: glass.border, cornerRadius: 999 }}
           >
             <Icon source={infoIcon} size={24} color={colors.ink} />
           </Pressable>
@@ -384,6 +392,7 @@ export function HeroCarousel({
           <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
             <Pressable
               onPress={() => setPaused((value) => !value)}
+              haptic="selection"
               pressScale={0.9}
               layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
             >
@@ -397,9 +406,10 @@ export function HeroCarousel({
                 <Pressable
                   key={item.id}
                   onPress={() => {
-                    switchSlide(dotIndex, true)
+                    switchSlide(dotIndex)
                     setPaused(false)
                   }}
+                  haptic="selection"
                   pressScale={0.9}
                   layout={{ height: 44, justifyContent: 'center', paddingHorizontal: 6 }}
                 >

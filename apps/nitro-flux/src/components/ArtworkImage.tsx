@@ -15,12 +15,14 @@ export function ArtworkImage({
   recyclingKey,
   resizeMode = 'cover',
   decodeSize = 'view',
+  shimmer = true,
   fallback,
 }: {
   url: string
   recyclingKey?: string
   resizeMode?: 'cover' | 'contain'
   decodeSize?: ImageDecodeSize
+  shimmer?: boolean
   fallback?: ReactNode
 }) {
   const loader = useMemo(() => imageLoader(url), [url])
@@ -77,7 +79,7 @@ export function ArtworkImage({
   return (
     <View layout={fill}>
       {fallback}
-      {status === 'loading' ? <ShimmerBlock fill radius={0} /> : null}
+      {shimmer && status === 'loading' ? <ShimmerBlock fill radius={0} /> : null}
       {status !== 'failed' ? (
         <View ref={fade} layout={fill} style={{ opacity: status === 'ready' && !shouldAnimate ? 1 : 0 }}>
           <Image

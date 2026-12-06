@@ -17,20 +17,25 @@ let cachedBytes = 0
 
 export const TMDB_BASE = 'https://image.tmdb.org/t/p'
 
-let defaultPosterSize = 'original'
+let defaultPosterSize: 'w342' | 'w500' | 'w780' | 'original' = 'w500'
 
 /** Applies Settings → Metadata → Poster image size. */
 export function setPosterSize(size: 'w342' | 'w500' | 'w780' | 'original') {
   defaultPosterSize = size
 }
 
-export function posterUrl(path: string, size = defaultPosterSize) {
-  if (/^https?:\/\//i.test(path)) return path
+export function posterUrl(path: string, size: string = defaultPosterSize) {
+  if (/^https?:\/\//i.test(path)) {
+    if (/^w\d+$/.test(size) && /\/api\/images\/\d+$/.test(path) && serverHeadersForUrl(path)) {
+      return `${path}?w=${size.slice(1)}`
+    }
+    return path
+  }
   return `${TMDB_BASE}/${size}${path}`
 }
 
 export function backdropUrl(path: string) {
-  return posterUrl(path, 'original')
+  return posterUrl(path, 'w1280')
 }
 
 function ambientSourceUrl(pathOrUrl: string) {

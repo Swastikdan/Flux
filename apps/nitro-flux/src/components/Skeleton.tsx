@@ -1,6 +1,7 @@
 import { View } from 'nitro-ui-renderer'
 import { HERO_HEIGHT } from '@/components/HeroCarousel'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
+import { glass } from '@/theme'
 
 export { SkeletonBlock }
 
@@ -47,6 +48,32 @@ export function SearchRowsSkeleton({ rows = 3 }: { rows?: number }) {
               <SkeletonBlock height={12} radius={3} />
               <SkeletonBlock width="90%" height={12} radius={3} />
               <SkeletonBlock width="58%" height={12} radius={3} />
+            </View>
+          </View>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+export function IdentifyRowsSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <View layout={{ gap: 10 }}>
+      <SkeletonBlock width={196} height={20} radius={5} />
+      {Array.from({ length: rows }, (_, index) => (
+        <View
+          key={index}
+          layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderWidth: 0.75 }}
+          style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 14 }}
+        >
+          <SkeletonBlock width={58} height={87} radius={6} />
+          <View layout={{ flex: 1, gap: 6 }}>
+            <SkeletonBlock width="62%" height={15} radius={4} />
+            <SkeletonBlock width="34%" height={12} radius={3} />
+            <View layout={{ gap: 4, paddingTop: 2 }}>
+              <SkeletonBlock height={11} radius={3} />
+              <SkeletonBlock width="90%" height={11} radius={3} />
+              <SkeletonBlock width="58%" height={11} radius={3} />
             </View>
           </View>
         </View>

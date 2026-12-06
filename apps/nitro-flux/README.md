@@ -92,5 +92,4 @@ a media server; preferences, progress and collections persist through the
 - Android can discover Flux servers over NSD and pair with a self-signed
   server after fingerprint confirmation. Native playback can show skip buttons
   or automatically skip available intro, recap and credits markers.
-- The Android beta supports Movy account sign-in and creation, native transfers
-  into selected movie and TV folders, and GitHub APK updates through Android’s installer.
+- The Android beta supports GitHub APK updates through Android’s installer.

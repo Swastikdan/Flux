@@ -1,13 +1,14 @@
-import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import listVideoIcon from '@/assets/icons/list-video.svg'
 import { Chip } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
-import { GridCard } from '@/components/MediaCard'
+import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
 import { PageHeader } from '@/components/Screen'
 import { useTabSwipe } from '@/components/SwipeTabs'
 import { getTitle, type Title } from '@/data/catalog'
+import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
 import { useColors } from '@/theme'
@@ -25,15 +26,43 @@ export function WatchlistScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { watchlist, progressFor, watchStatusFor } = useApp()
+  const { watchlist, progressFor, watchStatusFor, hydrateOnlineTitles } = useApp()
   const [filter, setFilter] = useState<WatchlistFilter>('all')
   const filterKeys = useMemo(() => filters.map((option) => option.value), [])
-  const items = watchlist.map(getTitle).filter((title): title is Title => Boolean(title))
-  const visible = filter === 'all' ? items : items.filter((title) => watchStatusFor(title.id) === filter)
+  const items = useMemo(
+    () => watchlist.map(getTitle).filter((title): title is Title => Boolean(title)),
+    [watchlist],
+  )
+  const visible = useMemo(
+    () => (filter === 'all' ? items : items.filter((title) => watchStatusFor(title.id) === filter)),
+    [filter, items, watchStatusFor],
+  )
+  const gridItems = useMemo<PosterGridItem[]>(() => visible.map((title) => {
+    const status = watchStatusFor(title.id)
+    const label = status ? watchStatusOption(status).label : 'Watch Later'
+    const entry = progressFor(title.id)
+    return {
+      title,
+      subtitle: title.year ? `${label} · ${title.year}` : label,
+      progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
+      online: title.source === 'online',
+    }
+  }), [visible, watchStatusFor, progressFor])
+
+  const handleVisibleItems = useCallback((slice: PosterGridItem[]) => {
+    const missingIds = slice
+      .filter((entry) => entry.title.source === 'online' && (!entry.title.posterPath || /^(?:Movie|TV show) #\d+$/.test(entry.title.name)))
+      .map((entry) => entry.title.id)
+    if (missingIds.length) hydrateOnlineTitles(missingIds)
+  }, [hydrateOnlineTitles])
+
   const { gestures: tabSwipeGestures, contentRef: tabContentRef } = useTabSwipe({
     tabs: filterKeys,
     value: filter,
-    onChange: setFilter,
+    onChange: (next) => {
+      triggerHaptic('selection')
+      setFilter(next)
+    },
     enabled: items.length > 0,
   })
 
@@ -53,31 +82,23 @@ export function WatchlistScreen() {
             ))}
           </View>
           <View ref={tabContentRef} layout={{ flex: 1 }}>
-          {visible.length ? (
-            <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-              <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 28, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 }}>
-                {visible.map((title) => {
-                  const status = watchStatusFor(title.id)
-                  const label = status ? watchStatusOption(status).label : 'Watch Later'
-                  return (
-                    <GridCard
-                      key={title.id}
-                      title={title}
-                      subtitle={title.year ? `${label} · ${title.year}` : label}
-                      progress={progressFor(title.id) ? progressFor(title.id)!.position / progressFor(title.id)!.duration : undefined}
-                      onPress={() => navigation.push('Title', { id: title.id })}
-                    />
-                  )
-                })}
-              </ScrollViewContent>
-            </ScrollView>
-          ) : (
-            <EmptyState
-              icon={listVideoIcon}
-              title="Nothing here yet"
-              message={`No ${filters.find((option) => option.value === filter)?.label} titles in your watchlist.`}
-            />
-          )}
+            {gridItems.length ? (
+              <PosterGridList
+                items={gridItems}
+                pageSize={20}
+                resetKey={filter}
+                onVisibleItemsChange={handleVisibleItems}
+                topPadding={4}
+                bottomPadding={insets.bottom + 28}
+                onPress={(title) => navigation.push('Title', { id: title.id })}
+              />
+            ) : (
+              <EmptyState
+                icon={listVideoIcon}
+                title="Nothing here yet"
+                message={`No ${filters.find((option) => option.value === filter)?.label} titles in your watchlist.`}
+              />
+            )}
           </View>
         </View>
       ) : (

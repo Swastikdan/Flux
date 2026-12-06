@@ -37,7 +37,7 @@ import { cachedOnlineHome, fetchOnlineTrending, searchOnline } from '@/online'
 import { searchServer } from '@/server/catalog'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
-import { useColors } from '@/theme'
+import { glass, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -152,7 +152,8 @@ export function SearchScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
-  const { showTab } = useTabSwitcher()
+  const { activeTab, showTab } = useTabSwitcher()
+  const active = activeTab === 'search'
   const { preferences, rememberSearch, isHidden, progressFor, progress, libraryTitles, serverSession, onlineCatalogRevision, isFamilyAllowed } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
@@ -169,6 +170,7 @@ export function SearchScreen() {
   const inputRef = useRef<TextInputRef>(null)
 
   useEffect(() => {
+    if (!active) return
     if (!onlineEnabled) {
       setOnlineTrending([])
       setTrendingLoading(false)
@@ -185,16 +187,16 @@ export function SearchScreen() {
       .catch(() => {})
       .finally(() => { if (live) setTrendingLoading(false) })
     return () => { live = false }
-  }, [onlineEnabled])
+  }, [active, onlineEnabled])
 
   useEffect(() => {
+    if (!active) return
     const trimmed = query.trim()
     if (!onlineEnabled || !trimmed) {
       setOnlineResults([])
       setOnlineLoading(false)
       return
     }
-    setOnlineResults([])
     setOnlineLoading(true)
     let live = true
     const timer = setTimeout(() => {
@@ -211,9 +213,10 @@ export function SearchScreen() {
       live = false
       clearTimeout(timer)
     }
-  }, [query, onlineEnabled])
+  }, [active, query, onlineEnabled])
 
   useEffect(() => {
+    if (!active) return
     const trimmed = query.trim()
     if (!serverEnabled || !serverSession || !trimmed) {
       setServerEpisodes([])
@@ -231,7 +234,7 @@ export function SearchScreen() {
       live = false
       clearTimeout(timer)
     }
-  }, [query, serverSession, serverEnabled])
+  }, [active, query, serverSession, serverEnabled])
 
   const localResults = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -250,9 +253,11 @@ export function SearchScreen() {
       }),
     ]
   }, [localResults, onlineResults, isHidden, isFamilyAllowed, onlineEnabled])
-  const episodeResults = serverEnabled ? serverEpisodes
-    .filter(({ title }) => !isHidden(title.id) && isFamilyAllowed(title)) : []
-  const visible = libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
+  const episodeResults = useMemo(() => serverEnabled ? serverEpisodes
+    .filter(({ title }) => !isHidden(title.id) && isFamilyAllowed(title)) : [],
+  [serverEnabled, serverEpisodes, isHidden, isFamilyAllowed])
+  const visible = useMemo(() => libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title)),
+    [libraryTitles, isHidden, isFamilyAllowed])
   const trending = useMemo(
     () => (onlineTrending.length
       ? onlineTrending
@@ -334,6 +339,14 @@ export function SearchScreen() {
 
   useEffect(() => () => searchSource.release(), [searchSource])
 
+  const updateQuery = (text: string) => {
+    if (text.trim() !== query.trim()) {
+      setOnlineResults([])
+      setServerEpisodes([])
+    }
+    setQuery(text)
+  }
+
   const searching = query.trim().length > 0
   const goHome = () => showTab('home')
 
@@ -349,24 +362,26 @@ export function SearchScreen() {
             gap: 12,
             paddingLeft: 16,
             paddingRight: 12,
+            borderWidth: 0.75,
           }}
-          style={{ background: colors.surface, cornerRadius: 999 }}
+          style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 999 }}
         >
           <Icon source={searchIcon} size={18} color={colors.muted} />
           <TextInput
             ref={inputRef}
             placeholder={onlineEnabled && localEnabled ? 'Your library or the online catalog' : onlineEnabled ? 'Search the online catalog' : 'Movies, shows and episodes'}
-            onTextChanged={(change) => setQuery(change.text)}
+            onTextChanged={(change) => updateQuery(change.text)}
             layout={{ minHeight: 52, flex: 1 }}
           />
           {searching ? (
             <Pressable
               onPress={() => {
                 inputRef.current?.setText('')
-                setQuery('')
+                updateQuery('')
               }}
-              layout={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}
-              style={{ background: colors.hover, cornerRadius: 999 }}
+              haptic="light"
+              layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
+              style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
             >
               <Icon source={closeIcon} size={15} color={colors.muted} />
             </Pressable>
@@ -385,7 +400,7 @@ export function SearchScreen() {
             estimatedItemSize={152}
             dataSource={searchSource}
             renderers={searchRenderers}
-            contentPadding={{ top: 4, bottom: insets.bottom + keyboardInset + 32 }}
+            contentPadding={{ top: 4, bottom: insets.bottom + keyboardInset + 96 }}
             showsVerticalScrollIndicator={false}
           />
         ) : (
@@ -408,7 +423,7 @@ export function SearchScreen() {
           <ScrollViewContent
             layout={{
               paddingTop: 8,
-              paddingBottom: insets.bottom + keyboardInset + 32,
+              paddingBottom: insets.bottom + keyboardInset + 96,
               gap: 22,
             }}
           >

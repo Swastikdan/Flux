@@ -6,8 +6,6 @@ export type SettingsPage =
   | 'folders'
   | 'metadata'
   | 'pebbly'
-  | 'downloads'
-  | 'download-accounts'
   | 'report'
   | 'scan'
   | 'licenses'
@@ -28,7 +26,6 @@ export type RootStackParamList = {
   Onboarding: undefined
   Tabs: undefined
   Title: { id: string }
-  DownloadTitle: { id: string; season?: number; episode?: number }
   Player: { id: string; season?: number; episode?: number }
   RemotePlayer: { id: string; progressId?: string; season?: number; episode?: number }
   Watchlist: undefined

@@ -121,28 +121,21 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     throw RuntimeError("APK updates require Android.")
   }
 
-  func movyCredentials() throws -> any Promise<String> {
-    throw RuntimeError("Online downloads require Android.")
-  }
-
-  func checkDownloadFolder(uri: String) throws -> any Promise<String> {
-    throw RuntimeError("Online downloads require Android.")
-  }
-
-  func enqueueVideo(url: String, name: String, wifiOnly: Bool) throws -> any Promise<String> {
-    throw RuntimeError("Online downloads require Android.")
-  }
-
-  func videoDownloadStatus(id: String) throws -> any Promise<String> {
-    throw RuntimeError("Online downloads require Android.")
-  }
-
-  func saveVideoDownload(id: String, folderUri: String, relativePath: String) throws -> any Promise<String> {
-    throw RuntimeError("Online downloads require Android.")
-  }
-
-  func removeVideoDownload(id: String) throws -> any Promise<String> {
-    throw RuntimeError("Online downloads require Android.")
+  func haptic(style: String) throws {
+    DispatchQueue.main.async {
+      switch style {
+      case "selection", "toggleOff":
+        UISelectionFeedbackGenerator().selectionChanged()
+      case "medium", "toggleOn":
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+      case "success":
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+      case "error":
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+      default:
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      }
+    }
   }
 
   private static func scan(uri: String) -> String {

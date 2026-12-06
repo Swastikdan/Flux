@@ -1,5 +1,4 @@
-import downloadIcon from '@/assets/icons/download.svg'
-import { Linking, Platform } from 'nitro-ui-core'
+import { Linking } from 'nitro-ui-core'
 import {
   List,
   PanGestureRecognizer,
@@ -56,11 +55,12 @@ import {
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { fetchOnlineRecommendations, loadOnlineSeason, loadOnlineTitle, onlineId, parseOnlineId } from '@/online'
-import { loadServerDetail } from '@/server/catalog'
+import { cachedServerDetail, loadServerDetail } from '@/server/catalog'
 import { artworkColor, backdropUrl, mixHex, posterUrl } from '@/remote-image'
 import { canPlayOnline, useApp } from '@/state'
+import { triggerHaptic } from '@/haptics'
 import { nativeLibrary } from '@/local-library'
-import { alphaColor, gradient, rgba, useColors, minutesLabel } from '@/theme'
+import { alphaColor, glass, gradient, rgba, useColors, minutesLabel } from '@/theme'
 import { watchStatusOption, watchStatusOptions, type WatchStatus } from '@/watchlist'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -87,7 +87,6 @@ type TitleCellTypes = {
     onRowPress?: () => void
     onRowLongPress: () => void
     onActionPress: () => void
-    onDownload?: () => void
   }
   episodesStatus: { status: 'loading' | 'retry' | 'empty'; season: number; onRetry: () => void }
   moreRow: { items: Title[]; onPress: (item: Title) => void }
@@ -122,7 +121,6 @@ function createTitleDataSource() {
           x.progressValue === y.progressValue &&
           x.isWatched === y.isWatched &&
           Boolean(x.onRowPress) === Boolean(y.onRowPress) &&
-          Boolean(x.onDownload) === Boolean(y.onDownload) &&
           x.selecting === y.selecting &&
           x.isSelected === y.isSelected
         )
@@ -150,14 +148,15 @@ function createTitleDataSource() {
 
 function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
   const colors = useColors()
-  const { episode, progressValue, isWatched, selecting, isSelected, onRowPress, onRowLongPress, onActionPress, onDownload } = data
+  const { episode, progressValue, isWatched, selecting, isSelected, onRowPress, onRowLongPress, onActionPress } = data
   return (
     <View layout={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 20, paddingBottom: 14 }}>
       <Pressable
         onPress={onRowPress}
         onLongPress={onRowLongPress}
+        longHaptic="medium"
         layout={{ flex: 1, flexDirection: 'row', gap: 14, alignItems: 'center', paddingHorizontal: 8, paddingVertical: 12 }}
-        style={{ background: selecting && isSelected ? alphaColor(colors.ink, 0.08) : 'transparent', cornerRadius: 10 }}
+        style={{ background: selecting && isSelected ? glass.pill : 'transparent', cornerRadius: 12 }}
         pressScale={0.98}
       >
         <View layout={{ width: 148, aspectRatio: 16 / 9, overflow: 'hidden' }} style={{ cornerRadius: 8, background: colors.surface }}>
@@ -186,17 +185,17 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
           <Text weight="medium" fontSize={11} color={colors.muted}>{`Episode ${episode.episode}`}</Text>
         </View>
       </Pressable>
-      {onDownload && !selecting ? <CircleButton icon={downloadIcon} size={40} iconSize={18} onPress={onDownload} /> : null}
       <Pressable
         onPress={onActionPress}
+        haptic={selecting ? 'selection' : 'light'}
         pressScale={0.9}
         layout={{ width: 48, height: 48, marginRight: -10, alignItems: 'center', justifyContent: 'center' }}
       >
         <View
-          layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderWidth: selecting ? 1 : 0 }}
+          layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
           style={{
-            background: selecting ? (isSelected ? colors.brand : colors.surface) : (isWatched ? alphaColor(colors.ink, 0.10) : colors.elevated),
-            borderColor: colors.ink,
+            background: selecting ? (isSelected ? colors.brand : glass.surface) : (isWatched ? glass.lens : glass.pill),
+            borderColor: selecting ? (isSelected ? colors.brand : glass.border) : (isWatched ? glass.borderStrong : glass.borderSoft),
             cornerRadius: 999,
           }}
         >
@@ -274,7 +273,6 @@ function MoreStatusRow({ loading }: { loading: boolean }) {
 }
 
 export function TitleScreen({ route }: { route: { params: { id: string } } }) {
-  const [title, setTitle] = useState(() => getTitle(route.params.id))
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -295,6 +293,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     libraryTitles,
     localCatalogRevision,
   } = useApp()
+  const [title, setTitle] = useState(() =>
+    (serverSession && cachedServerDetail(serverSession, route.params.id)) || getTitle(route.params.id),
+  )
   const entry = title ? progressFor(title.id) : undefined
   const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'more')
   const [season, setSeason] = useState(entry?.season ?? title?.seasons?.[0]?.number ?? 1)
@@ -318,8 +319,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const [seasonFailure, setSeasonFailure] = useState<number | null>(null)
   const [seasonRetry, setSeasonRetry] = useState(0)
   const [titleLoading, setTitleLoading] = useState(() => !title && Boolean(parseOnlineId(route.params.id)))
-  const [detailsLoading, setDetailsLoading] = useState(() =>
-    Boolean(title && (title.source === 'online' || title.source === 'server')),
+  const [serverDetailsLoading, setServerDetailsLoading] = useState(() =>
+    Boolean(serverSession && title?.source === 'server' && !title.onlineSeasonsLoaded),
   )
   const [ambient, setAmbient] = useState<string | null>(null)
 
@@ -336,14 +337,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       .then((next) => {
         if (live && next) {
           setTitle({ ...next })
-          if (!current) setTab(next.kind === 'series' ? 'episodes' : 'more')
+          if (!current) {
+            setTab(next.kind === 'series' ? 'episodes' : 'more')
+            setSeason((selected) => next.seasons?.some((entry) => entry.number === selected) ? selected : next.seasons?.[0]?.number ?? selected)
+          }
         }
       })
       .catch(() => {})
       .finally(() => {
         if (live) {
           setTitleLoading(false)
-          setDetailsLoading(false)
         }
       })
     return () => { live = false }
@@ -353,16 +356,21 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     const current = getTitle(route.params.id)
     if (!current || current.source !== 'server') return
     if (!serverSession) {
-      setDetailsLoading(false)
+      setServerDetailsLoading(false)
       return
     }
     let live = true
     void loadServerDetail(serverSession, current)
       .then((next) => {
-        if (live) setTitle({ ...next })
+        if (!live) return
+        setTitle(next)
+        const firstSeason = next.seasons?.[0]?.number
+        if (!current.onlineSeasonsLoaded && !entry?.season && firstSeason !== undefined) {
+          setSeason((selected) => next.seasons?.some((entry) => entry.number === selected) ? selected : firstSeason)
+        }
       })
       .catch(() => {})
-      .finally(() => { if (live) setDetailsLoading(false) })
+      .finally(() => { if (live) setServerDetailsLoading(false) })
     return () => { live = false }
   }, [route.params.id, serverSession])
 
@@ -389,17 +397,23 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     return () => { live = false }
   }, [title?.id, title?.tmdbId, tab, wantsRecommendations, online])
 
-  const ambientPath = title?.backdropPath || title?.posterPath
+  const ambientPath = title?.posterPath || title?.backdropPath
   useEffect(() => {
     if (!ambientPath) {
       setAmbient(null)
       return
     }
     let live = true
-    void artworkColor(ambientPath).then((color) => {
-      if (live) setAmbient(color)
-    })
-    return () => { live = false }
+    // Wait until the stack push transition settles before resizing/reading pixels.
+    const timer = setTimeout(() => {
+      void artworkColor(ambientPath).then((color) => {
+        if (live) setAmbient(color)
+      })
+    }, 220)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
   }, [ambientPath])
 
   useEffect(() => {
@@ -415,7 +429,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const { gestures: tabSwipeGestures, suppressSwipe } = useTabSwipe({
     tabs: detailTabs,
     value: tab,
-    onChange: setTab,
+    onChange: (nextTab) => {
+      triggerHaptic('selection')
+      setTab(nextTab)
+    },
     enabled: Boolean(title) && !selecting && !menuOpen && !watchMenu && !seasonMenu && !selectedPerson,
     animate: false,
   })
@@ -425,8 +442,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [])
 
   const pageTint = ambient ? mixHex(ambient, colors.canvas, 0.80) : colors.canvas
+  const heroFade = useMemo(() => Array.from({ length: 24 }, (_, index) => {
+    const t = index / 23
+    let alpha = 0
+    if (t >= 1) alpha = 1
+    else if (t > 0.52) {
+      const x = (t - 0.52) / 0.48
+      alpha = x * x * (3 - 2 * x)
+    }
+    return rgba(pageTint, alpha)
+  }), [pageTint])
   const related = useMemo(() => {
-    if (!title) return []
+    if (!title || tab !== 'more') return []
     const visible = (item: Title) => !isHidden(item.id) && isFamilyAllowed(item)
     const available = libraryTitles.filter(visible)
     const byKey = new Map(available.map((item) => [mediaKey(item), item]))
@@ -434,7 +461,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       ...(onlineRelated ?? []).map((item) => byKey.get(mediaKey(item)) ?? item).filter(visible),
       ...relatedTitles(title, available),
     ]).slice(0, 12)
-  }, [title, onlineRelated, libraryTitles, isHidden, isFamilyAllowed])
+  }, [title, tab, onlineRelated, libraryTitles, isHidden, isFamilyAllowed])
 
   const isEpisodeWatched = (episodeId: string, seasonNumber: number, episodeNumber: number) => {
     const current = entry?.season === seasonNumber && entry?.episode === episodeNumber
@@ -459,13 +486,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const openWatchMenu = (node: ViewRef | null, align: 'start' | 'end' = 'start') => {
     if (!title) return
     if (!watchStatus) {
+      triggerHaptic('light')
       setWatchStatus(title.id, 'watch-later')
       return
     }
+    triggerHaptic('light')
     const anchor = anchorOf(node)
     if (anchor) setWatchMenu({ anchor, align })
   }
   const toggleSeasonWatched = () => {
+    triggerHaptic('light')
     const ids = episodes.map((episode) => episode.id)
     setWatched((current) => seasonWatched
       ? current.filter((id) => !ids.includes(id))
@@ -575,9 +605,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               if (!selecting) episodeActionsRef.current.startSelection(episode.id)
               else episodeActionsRef.current.toggleSelected(episode.id)
             },
-            onDownload: Platform.OS === 'android' && title.source === 'online' && Boolean(title.tmdbId)
-              ? () => navigation.push('DownloadTitle', { id: title.id, season: episode.season, episode: episode.episode })
-              : undefined,
             onActionPress: () => {
               if (selecting) episodeActionsRef.current.toggleSelected(episode.id)
               else episodeActionsRef.current.markEpisode(episode)
@@ -588,7 +615,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       if (visibleEpisodes.length === 0) {
         const status = title.source === 'online' && !title.onlineSeasonsLoaded?.includes(season)
           ? (seasonFailure === season ? 'retry' : 'loading')
-          : 'empty'
+          : title.source === 'server' && serverDetailsLoading ? 'loading' : 'empty'
         rows.push({
           key: `episodes-status-${season}`,
           type: 'episodesStatus',
@@ -632,6 +659,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     selectedEpisodes,
     season,
     seasonFailure,
+    serverDetailsLoading,
     related,
     onlineRelated,
     online,
@@ -669,18 +697,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         </View>
         <EmptyState title="Title unavailable" />
       </View>
-    )
-  }
-
-  if (detailsLoading) {
-    const skeletonArt = title.backdropPath ? backdropUrl(title.backdropPath) : title.posterPath ? posterUrl(title.posterPath) : undefined
-    return (
-      <TitleSkeleton
-        onBack={() => navigation.goBack()}
-        series={title.kind === 'series'}
-        artUrl={skeletonArt}
-        tint={pageTint}
-      />
     )
   }
 
@@ -725,18 +741,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       : (title.runtime ? minutesLabel(title.runtime) : ''),
   ].filter(Boolean)
   const genres = title.genres.slice(0, 3)
-  const heroFade = Array.from({ length: 24 }, (_, index) => {
-    const t = index / 23
-    let alpha = 0
-    if (t >= 1) alpha = 1
-    else if (t > 0.52) {
-      const x = (t - 0.52) / 0.48
-      alpha = x * x * (3 - 2 * x)
-    }
-    return rgba(pageTint, alpha)
-  })
-  const art = title.backdropPath || title.posterPath
-  const artUrl = title.backdropPath ? backdropUrl(title.backdropPath) : title.posterPath ? posterUrl(title.posterPath) : undefined
+  const artUrl = title.posterPath
+    ? posterUrl(title.posterPath)
+    : title.backdropPath ? backdropUrl(title.backdropPath) : undefined
   const logo = title.logoPath
   const trailer = title.trailer
   const openTrailer = () => {
@@ -777,6 +784,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
   const finishSelected = () => {
     if (!selectedEpisodes.length) return
+    triggerHaptic('success')
     setWatched((current) => [...new Set([...current, ...selectedEpisodes])])
     const last = visibleEpisodes.filter((episode) => selectedEpisodes.includes(episode.id)).at(-1)
     if (last) {
@@ -807,10 +815,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     <View layout={{ paddingBottom: 16 }}>
       <View layout={{ height: 440 + insets.top, overflow: 'hidden' }} style={{ background: pageTint }}>
         {artUrl ? (
-          <ArtworkImage
-            url={artUrl}
-            fallback={title.posterPath && title.backdropPath ? <ArtworkImage url={posterUrl(title.posterPath)} /> : undefined}
-          />
+          <ArtworkImage url={artUrl} resizeMode={title.posterPath ? 'contain' : 'cover'} />
         ) : null}
         <View layout={fill} style={{ background: gradient(heroFade) }} />
         <View
@@ -833,8 +838,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           </View>
           {genres.length ? (
             <View
-              layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}
-              style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
+              layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, borderWidth: 0.75 }}
+              style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
             >
               {genres.map((genre, index) => (
                 <View key={genre} layout={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -875,6 +880,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             <View ref={seasonTrigger} layout={{ flex: 1, flexShrink: 1 }}>
               <Pressable
                 onPress={() => openSeasonMenu('season', seasonTrigger.current)}
+                haptic="light"
                 layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}
               >
                 <Text weight="bold" fontSize={17} color={colors.ink} numberOfLines={1}>{`Season ${season}`}</Text>
@@ -889,8 +895,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   onPress={() => openSeasonMenu('sort', sortTrigger.current)}
                   size={46}
                   iconSize={19}
-                  background={colors.elevated}
+                  background={glass.pill}
                   color={colors.ink}
+                  border={glass.border}
                 />
               </View>
               <View ref={actionsTrigger}>
@@ -899,8 +906,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   onPress={() => openSeasonMenu('actions', actionsTrigger.current)}
                   size={46}
                   iconSize={20}
-                  background={colors.elevated}
+                  background={glass.pill}
                   color={colors.ink}
+                  border={glass.border}
                 />
               </View>
             </View>
@@ -966,8 +974,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       {detailRows.length > 0 ? (
         <View layout={{ paddingHorizontal: 20 }}>
           <View
-            layout={{ overflow: 'hidden', borderWidth: 0.5 }}
-            style={{ background: alphaColor(colors.ink, 0.14), borderColor: alphaColor(colors.ink, 0.18), cornerRadius: 18 }}
+            layout={{ overflow: 'hidden', borderWidth: 0.75 }}
+            style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}
           >
             {detailRows.map((row, index) => (
               <View
@@ -1013,9 +1021,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View layout={{ paddingHorizontal: 20 }}>
           <Pressable
             onPress={() => navigation.push('CustomCollection', { id: collection.id })}
+            haptic="light"
             pressScale={0.98}
-            layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 0.5 }}
-            style={{ background: alphaColor(colors.ink, 0.14), borderColor: alphaColor(colors.ink, 0.18), cornerRadius: 18 }}
+            layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 0.75 }}
+            style={{ background: glass.surface, borderColor: glass.borderSoft, cornerRadius: 18 }}
           >
             <View
               layout={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
@@ -1056,9 +1065,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           onPress={() => navigation.goBack()}
           size={48}
           iconSize={22}
-          background={alphaColor(colors.backdrop, 0.52)}
+          background={glass.hud}
           color={colors.ink}
-          border={alphaColor(colors.ink, 0.22)}
+          border={glass.border}
         />
         <View ref={moreTrigger}>
           <CircleButton
@@ -1066,9 +1075,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             onPress={() => setMenuOpen((value) => !value)}
             size={48}
             iconSize={20}
-            background={alphaColor(colors.backdrop, 0.52)}
+            background={glass.hud}
             color={colors.ink}
-            border={alphaColor(colors.ink, 0.22)}
+            border={glass.border}
           />
         </View>
       </View>
@@ -1120,8 +1129,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View layout={fill}>
           <Pressable onPress={() => setMenuOpen(false)} layout={fill} pressScale={1} pressOpacity={1} />
           <View
-            layout={{ position: 'absolute', top: insets.top + 56, right: 16, width: 228, paddingVertical: 6 }}
-            style={{ background: colors.elevated, cornerRadius: 14 }}
+            layout={{ position: 'absolute', top: insets.top + 56, right: 16, width: 228, paddingVertical: 6, borderWidth: 0.75 }}
+            style={{ background: glass.chrome, borderColor: glass.border, cornerRadius: 18, boxShadow: glass.menuShadow }}
           >
             <MenuRow
               icon={watchStatus ? watchStatusOption(watchStatus).icon : bookmarkIcon}
@@ -1131,12 +1140,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 openWatchMenu(moreTrigger.current, 'end')
               }}
             />
-            {Platform.OS === 'android' && title.source === 'online' && title.kind === 'movie' && title.tmdbId ? (
-              <MenuRow icon={downloadIcon} label="Download" onPress={() => {
-                setMenuOpen(false)
-                navigation.push('DownloadTitle', { id: title.id })
-              }} />
-            ) : null}
             {title.source === 'local' ? (
               <MenuRow
                 icon={searchIcon}
@@ -1209,16 +1212,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View
           layout={{
             position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            paddingHorizontal: 20,
-            paddingTop: 12,
-            paddingBottom: Math.max(insets.bottom, 14),
+            left: 16,
+            right: 16,
+            bottom: Math.max(insets.bottom, 12),
+            padding: 12,
             gap: 10,
-            borderWidth: 0.5,
+            borderWidth: 0.75,
           }}
-          style={{ background: pageTint, borderColor: colors.line }}
+          style={{ background: alphaColor(pageTint, 0.82), borderColor: glass.border, cornerRadius: 28, boxShadow: glass.dockShadow }}
         >
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <CircleButton icon={closeIcon} onPress={() => { setSelecting(false); setSelectedEpisodes([]) }} size={44} iconSize={18} />
@@ -1227,15 +1228,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             </Text>
             <Pressable
               onPress={toggleSelectAll}
-              layout={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}
-              style={{ background: colors.surface, cornerRadius: 999 }}
+              haptic="selection"
+              layout={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderWidth: 0.75 }}
+              style={{ background: glass.pill, borderColor: glass.border, cornerRadius: 999 }}
             >
               <Text weight="bold" fontSize={12} color={colors.ink}>{allVisibleSelected ? 'Clear' : 'Select all'}</Text>
             </Pressable>
           </View>
           <View layout={{ flexDirection: 'row', gap: 10 }}>
             <View layout={{ flex: 1 }}>
-              <PrimaryButton label="Mark as finished" onPress={finishSelected} disabled={!selectedEpisodes.length} />
+              <PrimaryButton label="Mark as finished" onPress={finishSelected} disabled={!selectedEpisodes.length} haptic="success" />
             </View>
           </View>
         </View>
@@ -1243,19 +1245,17 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View
           layout={{
             position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            paddingHorizontal: 20,
-            paddingTop: 12,
-            paddingBottom: Math.max(insets.bottom, 14),
-            borderWidth: 0.5,
+            left: 16,
+            right: 16,
+            bottom: Math.max(insets.bottom, 12),
+            padding: 8,
+            borderWidth: 0.75,
           }}
-          style={{ background: pageTint, borderColor: colors.line }}
+          style={{ background: alphaColor(pageTint, 0.82), borderColor: glass.border, cornerRadius: 24, boxShadow: glass.dockShadow }}
         >
           <View
-            layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}
-            style={{ background: colors.surface, cornerRadius: 16 }}
+            layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10 }}
+            style={{ background: glass.surface, cornerRadius: 16 }}
           >
             <Icon source={eyeOffIcon} size={20} color={colors.muted} />
             <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ flex: 1 }}>
@@ -1267,17 +1267,15 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       <View
         layout={{
           position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          paddingHorizontal: 20,
-          paddingTop: 12,
-          paddingBottom: Math.max(insets.bottom, 14),
+          left: 16,
+          right: 16,
+          bottom: Math.max(insets.bottom, 12),
+          padding: 8,
           flexDirection: 'row',
           gap: 10,
-          borderWidth: 0.5,
+          borderWidth: 0.75,
         }}
-        style={{ background: pageTint, borderColor: colors.line }}
+        style={{ background: alphaColor(pageTint, 0.78), borderColor: glass.border, cornerRadius: 999, boxShadow: glass.dockShadow }}
       >
         {showPlay ? <View layout={{ flex: 1 }}>
           <PrimaryButton label={playLabel} onPress={() => playEpisode(playSeason, playEpisodeNumber)} icon={playIcon} />
@@ -1287,9 +1285,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           onPress={openTrailer}
           size={52}
           iconSize={21}
-          background={alphaColor(colors.ink, 0.14)}
+          background={glass.pill}
           color={colors.ink}
-          border={alphaColor(colors.ink, 0.18)}
+          border={glass.border}
         /> : null}
       </View>
       ) : null}
@@ -1343,8 +1341,8 @@ function FactChip({ label, icon }: { label?: string; icon?: Parameters<typeof Ic
   const colors = useColors()
   return (
     <View
-      layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}
-      style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 999 }}
+      layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, borderWidth: 0.75 }}
+      style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
     >
       {icon ? <Icon source={icon} size={13} color={colors.ink} /> : null}
       {label ? <Text weight="medium" fontSize={12} color={colors.ink}>{label}</Text> : null}
@@ -1358,6 +1356,7 @@ function WatchlistPill({ status, onPress }: { status: WatchStatus | null; onPres
   return (
     <Pressable
       onPress={onPress}
+      haptic="light"
       layout={{
         minHeight: 52,
         flexDirection: 'row',
@@ -1365,11 +1364,11 @@ function WatchlistPill({ status, onPress }: { status: WatchStatus | null; onPres
         justifyContent: 'center',
         gap: 10,
         paddingHorizontal: 22,
-        borderWidth: 0.5,
+        borderWidth: 0.75,
       }}
       style={{
-        background: alphaColor(colors.ink, 0.14),
-        borderColor: alphaColor(colors.ink, 0.18),
+        background: glass.pill,
+        borderColor: glass.border,
         cornerRadius: 999,
       }}
     >
@@ -1384,9 +1383,14 @@ function TabButton({ label, active, onPress }: { label: string; active: boolean;
   return (
     <Pressable
       onPress={onPress}
+      haptic={active ? undefined : 'selection'}
       pressScale={0.95}
-      layout={{ minHeight: 46, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 }}
-      style={{ background: active ? colors.brand : alphaColor(colors.ink, 0.14), cornerRadius: 999 }}
+      layout={{ minHeight: 46, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, borderWidth: 0.75 }}
+      style={{
+        background: active ? colors.brand : glass.pill,
+        borderColor: active ? colors.brand : glass.borderSoft,
+        cornerRadius: 999,
+      }}
     >
       <Text weight={active ? 'bold' : 'medium'} fontSize={14} color={active ? colors.onBrand : colors.ink} numberOfLines={1}>{label}</Text>
     </Pressable>
@@ -1678,6 +1682,7 @@ function MenuRow({
   return (
     <Pressable
       onPress={onPress}
+      haptic="light"
       layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14 }}
     >
       <Icon source={icon} size={17} color={colors.ink} />
