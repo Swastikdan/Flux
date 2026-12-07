@@ -488,6 +488,23 @@ test("falls back to the device when server calls fail", async () => {
   );
 });
 
+test("publishes device Home while LAN is pending and merges when it arrives", async () => {
+  const device = deviceCatalog([]);
+  const server = serverCatalog([]);
+  const serverHome = await server.home();
+  const release = Promise.withResolvers<HomePayload>();
+  const first = Promise.withResolvers<HomePayload>();
+  server.home = () => release.promise;
+  const merged = new MergedCatalog(device as unknown as LocalCatalog, server as unknown as ServerCatalog);
+  const home = merged.home(undefined, first.resolve);
+  try {
+    expect((await first.promise).rows[0]?.items).toEqual([deviceItem]);
+  } finally {
+    release.resolve(serverHome);
+  }
+  expect((await home).rows[0]?.items).toEqual([deviceItem, serverItem]);
+});
+
 test("merges duplicate and untagged titles across both sources", async () => {
   const calls: string[] = [];
   const device = deviceCatalog(calls);

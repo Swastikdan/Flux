@@ -156,8 +156,8 @@ diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigation
 +    outgoingView.isEnabled = false
 +    lateinit var transition: PopTransition
 +    val animator = ValueAnimator.ofFloat(0f, width).apply {
-+      duration = 250L
-+      interpolator = PathInterpolator(0.15f, 0.85f, 0.35f, 1f)
++      duration = 125L
++      interpolator = PathInterpolator(0.2f, 0.9f, 0.3f, 1f)
 +      addUpdateListener {
 +        if (!transition.cancelled) outgoingView.translationX = it.animatedValue as Float
 +      }

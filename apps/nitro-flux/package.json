@@ -1,15 +1,16 @@
 {
   "dependencies": {
-    "nitro-ui-core": "0.3.0",
-    "nitro-ui-renderer": "0.3.0",
-    "nitro-ui-navigation": "0.3.0",
-    "nitro-ui-glass": "0.3.0",
-    "nitro-ui-cli": "0.3.0",
-    "react": "19.3.0",
+    "@tanstack/react-query": "^5.108.6",
+    "app-fluxlibrary": "workspace:*",
     "app-fluxstorage": "workspace:*",
     "app-fluxvideo": "workspace:*",
     "app-fluxwebview": "workspace:*",
-    "app-fluxlibrary": "workspace:*"
+    "nitro-ui-cli": "0.3.0",
+    "nitro-ui-core": "0.3.0",
+    "nitro-ui-glass": "0.3.0",
+    "nitro-ui-navigation": "0.3.0",
+    "nitro-ui-renderer": "0.3.0",
+    "react": "19.3.0"
   },
   "workspaces": [
     "Modules/*"

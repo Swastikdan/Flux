@@ -17,6 +17,13 @@ interface MediaEvents {
 }
 
 interface MediaModule {
+  listLibraryDocuments?: (uri: string) => Promise<{
+    uri: string;
+    name: string;
+    directory: boolean;
+    size: number;
+    modified: number;
+  }[]>;
   addListener<E extends keyof MediaEvents>(event: E, listener: MediaEvents[E]): { remove(): void };
   takeVideo(id: string): Promise<ExternalVideo | null>;
   openPickedVideo?: (uri: string) => Promise<ExternalVideo>;

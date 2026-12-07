@@ -1,15 +1,60 @@
-# Flux for NitroUI
+# Flux for Android (NitroUI)
 
 A native reimplementation of the Flux mobile app built with
-[NitroUI](https://nitro-ui.com), React and TypeScript. It mirrors the current
-mobile UI: onboarding modes, a cinematic home carousel, continue watching,
+[NitroUI](https://nitro-ui.com), React and TypeScript. It includes onboarding modes, the Home carousel,
+continue watching,
 library browsing, search, title pages with seasons and episodes, a player
-surface, watchlist, collections, episode calendar, storage, remote control and
+surface, watchlist, collections, episode calendar, storage and
 the full settings tree.
 
 This app is standalone and excluded from the root Bun workspace so its
 NitroUI/React versions and generated native projects stay independent. It has
 its own `bun.lock` and `node_modules`.
+
+## Android transition
+
+Flux Android releases ship as `Flux-Android-<version>.apk` on GitHub. The
+production package is `app.flux.android`. Install it alongside Flux Beta
+(`com.example.fluxnitro`) or Flux Legacy (`app.flux.mobile`). The first stable
+install starts with a fresh local profile because those apps use different
+package IDs and signing keys. Reconnect your Flux Server or Pebbly account
+and add local folders again. Existing downloads and local-only history stay
+with their original app.
+
+Keep the Expo app in `apps/mobile` available for 30 days from the first Nitro
+Android release. Reopen the installed Expo app or use its last published APK
+for rollback. `bun run build:mobile:legacy` retains the Expo build path.
+
+## Android signing
+
+Use a private release keystore for `app.flux.android` and keep an encrypted,
+recoverable copy outside the repository. Keep using that certificate for
+subsequent GitHub APKs. Store the base64-encoded keystore as the GitHub secret
+`FLUX_ANDROID_KEYSTORE_BASE64` and add secrets
+`FLUX_ANDROID_STORE_PASSWORD`, `FLUX_ANDROID_KEY_ALIAS`, and
+`FLUX_ANDROID_KEY_PASSWORD`. Set the repository variable
+`FLUX_ANDROID_CERT_SHA256` to the expected certificate SHA-256 in lowercase,
+without separators. The release job checks that fingerprint and the package
+ID before it stages the artifact.
+
+For local production builds, provide the same password and alias variables
+and set `FLUX_ANDROID_KEYSTORE` to the absolute keystore path. The build rejects
+the checked-in Beta certificate. For a disposable device build, use
+`FLUX_ANDROID_TEST_SIGNING=1 bun run build:mobile`. The test package is
+`app.flux.android.test`. Debug builds use `app.flux.android.dev`.
+
+## Offline playback and Google Cast
+
+Download Flux Server movies from their title pages and episodes from their
+episode menus. For online titles and episodes, sign in to Movy or create an
+account with your email, then select a quality. **Settings → Downloads** shows progress, cancellation, removal, and
+offline playback. A transfer interrupted by Android can be retried from the
+beginning. Failed online transfers can be queued again from their title.
+Downloaded originals require codecs the phone supports.
+
+Open the settings drawer while playing a local MP4 or M4V to choose a Google
+Cast receiver on the same Wi-Fi network. The drawer controls playback and
+seeking. Closing it ends the Cast session.
 
 ## Run
 
@@ -45,7 +90,7 @@ bun run nitro-ui bundle --output .build/app.js --platform android \
 | Path | Purpose |
 | --- | --- |
 | `src/App.tsx` | Root stack, bottom tabs, native tab icons |
-| `src/state.tsx` | Preferences, watchlist, progress, downloads, hidden titles |
+| `src/state.tsx` | Preferences, watchlist, progress, hidden titles |
 | `src/data/catalog.ts` | Demo library, seasons, episodes, collections, air dates |
 | `src/theme.ts` | Archivo typography, light/dark palette, gradients |
 | `src/components` | Header, pressable, posters, rails, hero carousel, settings controls |
@@ -60,7 +105,7 @@ a media server; preferences, progress and collections persist through the
 
 ## Current scope
 
-- All primary tabs, title pages, collections, calendar, storage, remote,
+- All primary tabs, title pages, collections, calendar, storage,
   settings pages, onboarding and server connection screens are implemented and
   interactive.
 - A paired Flux Server contributes its real catalog: Home shelves, Libraries,
@@ -87,9 +132,9 @@ a media server; preferences, progress and collections persist through the
   skeleton groups pulse natively, and bottom sheets slide up from the bottom
   edge.
 - `bun run build:android` produces the release APK and prints its SHA-256.
-  `bun run icons` regenerates the full, adaptive and monochrome Flux Beta icons
-  from `src/assets/brand`. The installed app is named **Flux Beta**.
+  `bun run icons` regenerates the full, adaptive and monochrome Flux icons
+  from `src/assets/brand`. The installed app is named **Flux** on Android.
 - Android can discover Flux servers over NSD and pair with a self-signed
   server after fingerprint confirmation. Native playback can show skip buttons
   or automatically skip available intro, recap and credits markers.
-- The Android beta supports GitHub APK updates through Android’s installer.
+- The Android app supports GitHub APK updates through Android’s installer.

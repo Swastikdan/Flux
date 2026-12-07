@@ -10,9 +10,11 @@ import settingsFilledIcon from '@/assets/icons/settings-filled.svg'
 import settingsIcon from '@/assets/icons/settings.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
+import { ShimmerVisibility, useShimmerScreenFocus } from '@/components/Shimmer'
 import { triggerHaptic } from '@/haptics'
+import { SheetDockContext } from '@/sheet-dock'
 import { TabSwitcherContext, type AppTab } from '@/tab-context'
-import { alphaColor, glass, useColors } from '@/theme'
+import { alphaColor, useColors, useGlass } from '@/theme'
 import { HomeScreen } from '@/screens/HomeScreen'
 import { LibrariesScreen } from '@/screens/LibrariesScreen'
 import { SearchScreen } from '@/screens/SearchScreen'
@@ -41,15 +43,20 @@ function screenFor(tab: Tab) {
 
 /** The four primary tabs with full-span touch targets and crisp active pill feedback. */
 export function TabsScreen() {
+  const focused = useShimmerScreenFocus()
   const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>(['home'])
+  const [openSheets, setOpenSheets] = useState(0)
   const pages = useRef<Partial<Record<Tab, ViewRef>>>({})
   const trackRef = useRef<ViewRef>(null)
+  const dock = useRef<ViewRef>(null)
   const pill = useRef<ViewRef>(null)
   const animators = useRef<Partial<Record<Tab, Animator>>>({})
   const pillAnimator = useRef<Animator | null>(null)
+  const dockAnimator = useRef<Animator | null>(null)
   const step = useRef(0)
   const colors = useColors()
+  const glass = useGlass()
   const controller = useRootContext()
   const insets = useSafeAreaInsets()
   const bottom = Math.max(insets.bottom, 12)
@@ -65,6 +72,30 @@ export function TabsScreen() {
       return next
     })
   }, [])
+
+  const registerSheet = useCallback(() => {
+    setOpenSheets((count) => count + 1)
+    return () => setOpenSheets((count) => Math.max(0, count - 1))
+  }, [])
+  const sheetDock = useMemo(() => ({ registerSheet }), [registerSheet])
+
+  // A sheet belongs to the screen, but the dock is drawn above every screen.
+  // Fade the dock while staying inside window bounds so Android's VisibleImageView
+  // retains loaded tab icons instead of dropping and re-decoding them on close.
+  useLayoutEffect(() => {
+    const node = dock.current
+    if (!node) return
+    dockAnimator.current?.stopAnimation(true)
+    const hidden = openSheets > 0
+    node.isUserInteractionEnabled = !hidden
+    const animator = node.animate(hidden ? 0.14 : 0.16, AnimationCurve.EaseOut, () => {
+      node.setTranslation(0, hidden ? 10 : 0, 0)
+      node.opacity = hidden ? 0 : 1
+    })
+    dockAnimator.current = animator
+    animator.startAnimation()
+    return () => animator.stopAnimation(true)
+  }, [openSheets])
 
   // Sibling tabs shift a little toward the tapped side while they fade in, cancelling any in-flight tab transition.
   useLayoutEffect(() => {
@@ -139,13 +170,16 @@ export function TabsScreen() {
       animator?.stopAnimation(true)
     }
     pillAnimator.current?.stopAnimation(true)
+    dockAnimator.current?.stopAnimation(true)
     animators.current = {}
     pillAnimator.current = null
+    dockAnimator.current = null
   }, [])
 
   const contextValue = useMemo(() => ({ activeTab: tab, showTab }), [tab, showTab])
 
   return (
+    <SheetDockContext.Provider value={sheetDock}>
     <TabSwitcherContext.Provider value={contextValue}>
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View layout={{ flex: 1 }}>
@@ -159,11 +193,14 @@ export function TabsScreen() {
             style={{ background: colors.canvas }}
             isUserInteractionEnabled={key === tab}
           >
-            {screenFor(key)}
+            <ShimmerVisibility.Provider value={focused && key === tab}>
+              {screenFor(key)}
+            </ShimmerVisibility.Provider>
           </View>
         ))}
       </View>
       <View
+        ref={dock}
         layout={{
           position: 'absolute',
           left: dockMargin,
@@ -174,8 +211,8 @@ export function TabsScreen() {
           borderWidth: 0.75,
         }}
         style={{
-          background: glass.chrome,
-          borderColor: glass.border,
+          background: colors.surface,
+          borderColor: colors.line,
           cornerRadius: 999,
           boxShadow: glass.dockShadow,
         }}
@@ -187,8 +224,8 @@ export function TabsScreen() {
           >
             <View
               ref={pill}
-              layout={{ width: '100%', height: '100%', borderWidth: 0.75 }}
-              style={{ background: glass.lens, borderColor: glass.borderStrong, cornerRadius: 999 }}
+              layout={{ width: '100%', height: '100%' }}
+              style={{ background: alphaColor(colors.ink, 0.12), cornerRadius: 999 }}
             />
           </View>
           {tabs.map((entry) => {
@@ -213,5 +250,6 @@ export function TabsScreen() {
       </View>
     </View>
     </TabSwitcherContext.Provider>
+    </SheetDockContext.Provider>
   )
 }

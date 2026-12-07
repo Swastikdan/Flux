@@ -54,6 +54,25 @@ function sortItems(items: ItemCard[], sort: string) {
   return items;
 }
 
+function publishDevice<T>(
+  result: Promise<T>,
+  signal: AbortSignal | undefined,
+  publish: ((value: T) => void) | undefined,
+) {
+  if (!publish) return result;
+  return result.then((value) => {
+    if (!signal?.aborted) publish(value);
+    return value;
+  });
+}
+
+function offlineFallback<T>(signal: AbortSignal | undefined, fallback: T) {
+  return (error: unknown): T => {
+    if (signal?.aborted) throw error;
+    return fallback;
+  };
+}
+
 /** Presents device and Flux Server titles as one catalog, device copy first. */
 export class MergedCatalog extends LocalCatalog {
   constructor(
@@ -84,11 +103,13 @@ export class MergedCatalog extends LocalCatalog {
     return this.device.image(path);
   }
 
-  override async home(signal?: AbortSignal): Promise<HomePayload> {
+  override async home(signal?: AbortSignal, publish?: (value: HomePayload) => void): Promise<HomePayload> {
     if (!this.server) return this.device.home(signal);
     const [device, server] = await Promise.all([
-      this.device.home(signal),
-      this.server.home(signal).catch(() => null),
+      publishDevice(this.device.home(signal), signal, (value) => {
+        if (value.featured || value.rows.some((row) => row.items.length)) publish?.(value);
+      }),
+      this.server.home(signal).catch(offlineFallback(signal, null)),
     ]);
     if (!server) return device;
     const deviceKeys = new Set([
@@ -121,11 +142,12 @@ export class MergedCatalog extends LocalCatalog {
     signal?: AbortSignal,
     unwatched = false,
     filters?: LibraryFilters,
+    publish?: (value: { items: ItemCard[] }) => void,
   ) {
     if (!this.server) return this.device.items(kind, offset, sort, signal, unwatched, filters);
     const [device, server] = await Promise.all([
-      this.device.items(kind, offset, sort, signal, unwatched, filters),
-      this.server.items(kind, offset, sort, signal, unwatched, filters).catch(() => ({ items: [] })),
+      publishDevice(this.device.items(kind, offset, sort, signal, unwatched, filters), signal, publish),
+      this.server.items(kind, offset, sort, signal, unwatched, filters).catch(offlineFallback(signal, { items: [] })),
     ]);
     const merged = sortItems(mergeItems(device.items, server.items), sort);
     return { items: merged.slice(0, 60) };
@@ -156,11 +178,11 @@ export class MergedCatalog extends LocalCatalog {
     return this.device.deleteItem(id);
   }
 
-  override async search(query: string, signal?: AbortSignal) {
+  override async search(query: string, signal?: AbortSignal, publish?: (value: { titles: ItemCard[]; episodes: ItemCard[] }) => void) {
     if (!this.server) return this.device.search(query, signal);
     const [device, server] = await Promise.all([
-      this.device.search(query, signal),
-      this.server.search(query, signal).catch(() => ({ titles: [], episodes: [] })),
+      publishDevice(this.device.search(query, signal), signal, publish),
+      this.server.search(query, signal).catch(offlineFallback(signal, { titles: [], episodes: [] })),
     ]);
     return {
       titles: mergeItems(device.titles, server.titles),
@@ -214,7 +236,7 @@ export class MergedCatalog extends LocalCatalog {
     if (!this.server) return this.device.watchlist(signal);
     const [device, server] = await Promise.all([
       this.device.watchlist(signal),
-      this.server.watchlist(signal).catch(() => []),
+      this.server.watchlist(signal).catch(offlineFallback(signal, [])),
     ]);
     return mergeItems(device, server);
   }
@@ -258,6 +280,10 @@ export class MergedCatalog extends LocalCatalog {
     const merged = new Map(this.server?.titlesByTmdb() ?? []);
     for (const [key, item] of this.device.titlesByTmdb()) merged.set(key, item);
     return merged;
+  }
+
+  override titleByTmdb(key: string) {
+    return this.device.titleByTmdb(key) ?? this.server?.titleByTmdb(key);
   }
 
   override alternateSource(item: ItemCard) {

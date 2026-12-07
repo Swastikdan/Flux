@@ -4,8 +4,10 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+import { AppState } from "react-native";
 import {
   authenticateServer,
   clearStoredSession,
@@ -19,6 +21,8 @@ import {
   type ServerStatus,
 } from "@/core/server/server-client";
 import { ServerCatalog } from "@/core/server/server-catalog";
+import { useEventCallback } from "@/shared/hooks/use-event-callback";
+import { connectivity } from "@/shared/lib/connectivity";
 
 export type ServerConnectionStatus =
   | "loading"
@@ -46,44 +50,63 @@ export function ServerProvider({ children }: React.PropsWithChildren) {
   const [server, setServer] = useState<ServerStatus | null>(null);
   const [status, setStatus] = useState<ServerConnectionStatus>("loading");
   const [error, setError] = useState<string | null>(null);
-  const dropSession = useCallback(async () => {
+  const currentSession = useRef<ServerSession | null>(null);
+  const revision = useRef(0);
+  const storageWrites = useRef(Promise.resolve());
+  const persistSession = useCallback((value: ServerSession | null) => {
+    const update = storageWrites.current.catch(() => {}).then(() =>
+      value ? saveStoredSession(value) : clearStoredSession(),
+    );
+    storageWrites.current = update;
+    return update;
+  }, []);
+  const dropSession = useCallback(async (expected: ServerSession) => {
+    if (currentSession.current !== expected) return;
+    currentSession.current = null;
+    revision.current++;
     setSession(null);
     setServer(null);
     setStatus("revoked");
-    await clearStoredSession();
-  }, []);
+    await persistSession(null);
+  }, [persistSession]);
+  const onCatalogUnauthorized = useEventCallback((expected: ServerSession) => {
+    void dropSession(expected);
+  });
 
   const verify = useCallback(async (value: ServerSession) => {
     const probed = await probeServer(value.address);
     if (probed.serverId !== value.serverId) {
-      await dropSession();
-      throw new Error(
+      throw new ServerUnauthorizedError(
         "That address now belongs to a different Flux Server. Sign in again.",
       );
     }
     await serverJson(value, "/api/auth/me");
     return probed;
-  }, [dropSession]);
+  }, []);
 
   useEffect(() => {
     let live = true;
+    const request = revision.current;
+    const active = () => live && request === revision.current;
     void (async () => {
       const stored = await loadStoredSession();
-      if (!live) return;
+      if (!active()) return;
       if (!stored) {
         setStatus("disconnected");
         return;
       }
+      currentSession.current = stored;
       setSession(stored);
       try {
         const probed = await verify(stored);
-        if (!live) return;
+        if (!active()) return;
         setServer(probed);
         setStatus("connected");
       } catch (caught) {
-        if (!live) return;
+        if (!active()) return;
         if (caught instanceof ServerUnauthorizedError) {
-          await dropSession();
+          setError(caught.message);
+          await dropSession(stored);
           return;
         }
         setStatus("offline");
@@ -101,27 +124,37 @@ export function ServerProvider({ children }: React.PropsWithChildren) {
 
   const catalog = useMemo(
     () =>
-      session
-        ? new ServerCatalog(session, () => {
-            void dropSession();
-          })
+      session && status === "connected"
+        ? new ServerCatalog(session, () => onCatalogUnauthorized(session))
         : null,
-    [dropSession, session],
+    [onCatalogUnauthorized, session, status],
   );
 
   useEffect(() => {
-    if (catalog && status === "connected")
-      void catalog.refreshCounts().catch(() => {});
-  }, [catalog, status]);
+    if (!catalog) return;
+    const controller = new AbortController();
+    void catalog.refreshCounts(controller.signal).catch(() => {});
+    return () => controller.abort();
+  }, [catalog]);
 
   const connect = useCallback(
     async (address: string, auth: ServerAuth) => {
       const next = await authenticateServer(address, auth);
-      await saveStoredSession(next);
+      const request = ++revision.current;
+      const previous = currentSession.current;
+      currentSession.current = next;
+      try {
+        await persistSession(next);
+      } catch (error) {
+        if (request === revision.current) currentSession.current = previous;
+        throw error;
+      }
+      if (request !== revision.current) return next;
       setSession(next);
       setStatus("connected");
       setError(null);
       const probed = await probeServer(next.address).catch(() => null);
+      if (request !== revision.current) return next;
       setServer(
         probed ?? {
           version: "",
@@ -132,21 +165,24 @@ export function ServerProvider({ children }: React.PropsWithChildren) {
       );
       return next;
     },
-    [],
+    [persistSession],
   );
 
   const disconnect = useCallback(async () => {
-    if (session) {
-      await serverJson(session, "/api/auth/logout", { method: "POST" }).catch(
-        () => {},
-      );
-    }
-    await clearStoredSession();
+    const previous = currentSession.current;
+    currentSession.current = null;
+    revision.current++;
     setSession(null);
     setServer(null);
     setStatus("disconnected");
     setError(null);
-  }, [session]);
+    await persistSession(null);
+    if (previous) {
+      await serverJson(previous, "/api/auth/logout", { method: "POST" }).catch(
+        () => {},
+      );
+    }
+  }, [persistSession]);
 
   const retry = useCallback(async () => {
     const current = session;
@@ -154,15 +190,20 @@ export function ServerProvider({ children }: React.PropsWithChildren) {
       setStatus("disconnected");
       return;
     }
+    if (currentSession.current !== current) return;
+    const request = ++revision.current;
     setStatus("loading");
     try {
       const probed = await verify(current);
+      if (request !== revision.current) return;
       setServer(probed);
       setStatus("connected");
       setError(null);
     } catch (caught) {
+      if (request !== revision.current) return;
       if (caught instanceof ServerUnauthorizedError) {
-        await dropSession();
+        setError(caught.message);
+        await dropSession(current);
         return;
       }
       setStatus("offline");
@@ -173,6 +214,23 @@ export function ServerProvider({ children }: React.PropsWithChildren) {
       );
     }
   }, [dropSession, session, verify]);
+
+  useEffect(() => {
+    if (!session || status !== "offline") return;
+    let online = connectivity.getSnapshot() === true;
+    const onConnectivity = connectivity.subscribe(() => {
+      const next = connectivity.getSnapshot() === true;
+      if (!online && next && AppState.currentState === "active") void retry();
+      online = next;
+    });
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") void retry();
+    });
+    return () => {
+      onConnectivity();
+      appState.remove();
+    };
+  }, [retry, session, status]);
 
   const value = useMemo<ServerContextValue>(
     () => ({

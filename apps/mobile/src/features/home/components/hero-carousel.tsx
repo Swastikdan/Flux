@@ -29,15 +29,19 @@ const ADVANCE_MS = 5000;
 
 // The current slide is a pill that fills while it is on screen; the rest are
 // dots that shrink with distance so long carousels stay one short row.
-function CarouselDot({ selected, distance, progress }: { selected: boolean; distance: number; progress: SharedValue<number> }) {
-  const fillStyle = useAnimatedStyle(() => ({ width: `${progress.get() * 100}%` }));
-  if (selected) {
-    return <View className="h-2 w-6 overflow-hidden rounded-full bg-foreground/40">
-      <Animated.View className="absolute bottom-0 left-0 top-0 rounded-full bg-foreground" style={fillStyle} />
-    </View>;
-  }
-  const size = distance <= 1 ? 8 : distance === 2 ? 6 : 4;
-  return <View className="rounded-full bg-foreground/40" style={{ width: size, height: size }} />;
+function ActiveCarouselDot({ progress }: { progress: SharedValue<number> }) {
+  const fillStyle = useAnimatedStyle(() => ({
+    transformOrigin: "left center",
+    transform: [{ scaleX: progress.get() }],
+  }));
+  return <View className="h-2 w-6 overflow-hidden rounded-full bg-foreground/40">
+    <Animated.View className="absolute inset-0 rounded-full bg-foreground" style={fillStyle} />
+  </View>;
+}
+
+function dotSize(offset: number) {
+  const distance = Math.abs(offset);
+  return distance <= 1 ? 8 : distance === 2 ? 6 : 4;
 }
 
 export function HeroCarousel({
@@ -194,7 +198,9 @@ export function HeroCarousel({
                 accessibilityLabel={`Show ${item.name}. Slide ${index + 1} of ${items.length}`}
                 accessibilityState={{ selected: index === activeIndex }}
               >
-                <CarouselDot selected={index === activeIndex} distance={Math.abs(index - activeIndex)} progress={progress} />
+                {index === activeIndex ? <ActiveCarouselDot progress={progress} /> : (
+                  <View className="aspect-square rounded-full bg-foreground/40" style={{ width: dotSize(index - activeIndex) }} />
+                )}
               </Pressable>
             ))}
           </View>

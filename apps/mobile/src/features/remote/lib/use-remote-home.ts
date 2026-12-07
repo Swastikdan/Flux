@@ -11,7 +11,6 @@ import { prefetchDetails, prefetchImages } from "@/features/remote/lib/prefetch"
 import {
   fetchDetail,
   fetchHome,
-  loadCachedHome,
   peekDetail,
   peekHome,
   remoteOptionsKey,
@@ -21,6 +20,7 @@ import {
   type RemoteTitle,
 } from "@/features/remote/lib/tmdb";
 import { useRemoteNavigation } from "@/features/remote/lib/use-remote-navigation";
+import { useEventCallback } from "@/shared/hooks/use-event-callback";
 import {
   parseRemotePublicId,
   remotePublicId,
@@ -54,62 +54,52 @@ export function useRemoteHome(enabled = true) {
     ],
   );
   const familyKey = remoteOptionsKey(familyOptions);
-  const [homeValue, setHomeValue] = useState<RemoteHome | null>(() =>
-    enabled ? peekHome(familyKey) : null,
-  );
-  const [loading, setLoading] = useState(
-    () => enabled && peekHome(familyKey) == null,
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [revision, setRevision] = useState(0);
-  const [previousState, setPreviousState] = useState(
-    `${enabled}:${familyKey}`,
-  );
-  if (previousState !== `${enabled}:${familyKey}`) {
-    setPreviousState(`${enabled}:${familyKey}`);
-    setHomeValue(enabled ? peekHome(familyKey) : null);
-    setLoading(enabled && peekHome(familyKey) == null);
-    setError(null);
+  const key = `${enabled}:${familyKey}:${preferences.source}`;
+  function initial() {
+    const value = enabled ? peekHome(familyKey) : null;
+    return { key, value, loading: enabled && !value, error: null as string | null };
   }
-  // A disabled online source must not leak saved rows into local screens.
-  const home = enabled ? homeValue : null;
+  const [state, setState] = useState(initial);
+  const [revision, setRevision] = useState(0);
+  let current = state;
+  if (state.key !== key) {
+    current = initial();
+    setState(current);
+  }
+  const { value: home, loading, error } = current;
   const retry = useCallback(() => {
-    setError(null);
+    setState((previous) => previous.error ? { ...previous, error: null } : previous);
     setRevision((value) => value + 1);
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !focused) return;
     let live = true;
     const controller = new AbortController();
-    // Saved rows first so a cold launch does not wait on the network.
-    void loadCachedHome(familyOptions).then((cached) => {
-      if (!live || !cached) return;
-      setHomeValue((current) => current ?? cached);
-      setLoading(false);
-    });
+    const publish = (home: RemoteHome) => {
+      if (!live) return;
+      setState((previous) => previous.key === key
+        ? { key, value: home, loading: false, error: null }
+        : previous);
+    };
     // Home always refreshes; the title screens never do a blocking refresh.
-    void fetchHome(controller.signal, familyOptions)
-      .then((fresh) => {
-        if (!live) return;
-        setHomeValue(fresh);
-        setLoading(false);
-        setError(null);
-      })
+    void fetchHome(controller.signal, familyOptions, publish)
+      .then(publish)
       .catch((reason) => {
         if (!live || controller.signal.aborted) return;
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Could not load online titles.",
-        );
-        setLoading(false);
+        setState((previous) => previous.key === key
+          ? {
+              ...previous,
+              loading: false,
+              error: reason instanceof Error ? reason.message : "Could not load online titles.",
+            }
+          : previous);
       });
     return () => {
       live = false;
       controller.abort();
     };
-  }, [enabled, familyKey, familyOptions, preferences.source, revision]);
+  }, [enabled, familyOptions, focused, key, revision]);
 
   const data = useMemo(
     () => ({
@@ -122,7 +112,8 @@ export function useRemoteHome(enabled = true) {
   );
 
   useEffect(() => {
-    if (!enabled || !home) return;
+    if (!enabled || !focused || !home) return;
+    const controller = new AbortController();
     const urls: (string | null | undefined)[] = [
       home.featured?.backdrop,
       home.featured?.poster,
@@ -132,7 +123,7 @@ export function useRemoteHome(enabled = true) {
         urls.push(title.poster, title.backdrop);
       }
     }
-    prefetchImages(urls, 32);
+    prefetchImages(urls, 24, controller.signal);
     prefetchDetails(
       [
         home.featured,
@@ -141,13 +132,14 @@ export function useRemoteHome(enabled = true) {
           .flatMap((row) => row.items.slice(0, 3)),
       ].filter((title): title is RemoteTitle => Boolean(title)),
       8,
+      false,
+      controller.signal,
     );
-  }, [enabled, home]);
-  const localByTmdb = api.titlesByTmdb();
+    return () => controller.abort();
+  }, [enabled, focused, home]);
   const isLocalTitle = useCallback(
-    (title: RemoteTitle) =>
-      localByTmdb.has(`${title.mediaType}:${title.tmdbId}`),
-    [localByTmdb],
+    (title: RemoteTitle) => Boolean(api.titleByTmdb(`${title.mediaType}:${title.tmdbId}`)),
+    [api],
   );
   const visibleTitle = useCallback(
     (title: RemoteTitle) =>
@@ -191,20 +183,23 @@ export function useRemoteHome(enabled = true) {
   const [carouselDetails, setCarouselDetails] = useState(
     () => new Map<string, RemoteDetail>(),
   );
+  const carouselKeys = carousel.map(({ mediaType, tmdbId }) => `${mediaType}:${tmdbId}`).join(",");
+  const currentCarousel = useEventCallback(() => carousel);
   useEffect(() => {
-    if (!enabled || !carousel.length) return;
+    if (!enabled || !focused) return;
     let live = true;
     const controller = new AbortController();
-    for (const title of carousel) {
-      const key = `${title.mediaType}:${title.tmdbId}`;
-      void fetchDetail(title.mediaType, title.tmdbId, controller.signal)
+    const keys = new Set(carouselKeys.split(","));
+    for (const { mediaType, tmdbId } of currentCarousel()) {
+      const key = `${mediaType}:${tmdbId}`;
+      void fetchDetail(mediaType, tmdbId, controller.signal)
         .then((detail) => {
           if (!live) return;
-          setCarouselDetails((previous) =>
-            previous.get(key) === detail
-              ? previous
-              : new Map(previous).set(key, detail),
-          );
+          setCarouselDetails((previous) => {
+            const current = new Map([...previous].filter(([entry]) => keys.has(entry)));
+            if (current.size === previous.size && previous.get(key) === detail) return previous;
+            return current.set(key, detail);
+          });
         })
         .catch(() => {});
     }
@@ -212,7 +207,7 @@ export function useRemoteHome(enabled = true) {
       live = false;
       controller.abort();
     };
-  }, [enabled, carousel]);
+  }, [enabled, focused, carouselKeys, currentCarousel]);
 
   const carouselItems = useMemo(
     () => {
@@ -261,7 +256,7 @@ export function useRemoteHome(enabled = true) {
       const publicId = String(id);
       const title = lookup.get(publicId);
       if (title) {
-        const local = localByTmdb.get(`${title.mediaType}:${title.tmdbId}`);
+        const local = api.titleByTmdb(`${title.mediaType}:${title.tmdbId}`);
         if (local) {
           router.push({
             pathname: "/item/[id]",
@@ -289,7 +284,7 @@ export function useRemoteHome(enabled = true) {
         });
       }
     },
-    [localByTmdb, lookup, navigation, router],
+    [api, lookup, navigation, router],
   );
 
   const play = useCallback(

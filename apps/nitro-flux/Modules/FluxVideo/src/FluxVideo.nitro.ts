@@ -12,8 +12,9 @@ export declare class FluxVideo extends View {
   /**
    * Load a local file path or remote URL and optionally resume at `startAt`.
    * `headersJson` is a JSON object of HTTP headers for authenticated server streams.
+   * The source callback receives "ready" or "error" for this load.
    */
-  load(source: string, headersJson: string, startAt: number, rate: number, muted: boolean, paused: boolean): void
+  load(source: string, headersJson: string, startAt: number, rate: number, muted: boolean, paused: boolean, onState: (state: string) => void): void
   play(): void
   pause(): void
   seekTo(seconds: number): void

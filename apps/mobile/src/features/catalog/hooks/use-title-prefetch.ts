@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useClient } from "@/core/client/client-provider";
 import type { ItemCard, LocalCatalog } from "@/core/library/catalog-api";
 import {
@@ -16,18 +17,20 @@ import { useEventCallback } from "@/shared/hooks/use-event-callback";
  * work is queued and deduplicated so a whole grid mounting at once does not
  * run every read on the same frame.
  */
-export function prefetchTitleCards(items: ItemCard[], api: LocalCatalog) {
+export function prefetchTitleCards(items: ItemCard[], api: LocalCatalog, signal?: AbortSignal) {
   const localIds: string[] = [];
   const remote: { mediaType: "movie" | "tv"; tmdbId: number }[] = [];
+  const urls: (string | null | undefined)[] = [];
   for (const item of items) {
     if (!item || item.kind === "episode") continue;
-    prefetchImages([item.poster, item.backdrop], 2);
+    urls.push(item.poster, item.backdrop);
     const remoteId = parseRemotePublicId(item.publicId);
     if (remoteId) remote.push(remoteId);
-    else localIds.push(item.publicId);
+    else if (item.source !== "server") localIds.push(item.publicId);
   }
-  if (localIds.length) prefetchLocalDetails(api, localIds);
-  if (remote.length) prefetchDetails(remote, 4, true);
+  prefetchImages(urls, 16, signal);
+  if (localIds.length) prefetchLocalDetails(api, localIds, signal);
+  if (remote.length) prefetchDetails(remote, 4, true, signal);
 }
 
 /**
@@ -61,13 +64,17 @@ const VIEWABILITY = {
  */
 export function useTitlePrefetch() {
   const { api } = useClient();
+  const viewport = useRef<AbortController | null>(null);
+  useEffect(() => () => viewport.current?.abort(), [api]);
   const onViewableItemsChanged = useEventCallback(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
       const items: ItemCard[] = [];
       for (const token of viewableItems) {
         if (token.item) items.push(token.item);
       }
-      if (items.length) prefetchTitleCards(items, api);
+      viewport.current?.abort();
+      viewport.current = new AbortController();
+      if (items.length) prefetchTitleCards(items, api, viewport.current.signal);
     },
   );
   return {

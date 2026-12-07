@@ -11,22 +11,42 @@ import com.margelo.nitroui.runtime.NitroActivity
 
 class MainActivity : NitroActivity() {
   override fun attachBaseContext(base: Context) {
-    val theme = HybridFluxStorage.savedTheme()
-    AppCompatDelegate.setDefaultNightMode(when (theme) {
-      "dark" -> AppCompatDelegate.MODE_NIGHT_YES
-      "light" -> AppCompatDelegate.MODE_NIGHT_NO
-      else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-    })
+    // Flux is dark-only; never follow the system light theme.
+    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
     super.attachBaseContext(base)
-    HybridFluxStorage.syncSystemTheme(theme)
+    HybridFluxStorage.syncSystemTheme("dark")
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     HybridFluxLibrary.installLan(applicationContext)
     super.onCreate(savedInstanceState)
+    capturePebblyLink(intent)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       splashScreen.setOnExitAnimationListener { splash -> splash.remove() }
     }
+  }
+
+  override fun onStart() {
+    HybridFluxStorage.activityVisible = true
+    super.onStart()
+  }
+
+  override fun onStop() {
+    HybridFluxStorage.activityVisible = false
+    super.onStop()
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    capturePebblyLink(intent)
+  }
+
+  /** `flux://pebbly?token=…` is left in storage for the JS hand-off poller. */
+  private fun capturePebblyLink(intent: Intent?) {
+    val uri = intent?.data ?: return
+    if (uri.scheme != "flux" || uri.host != "pebbly") return
+    HybridFluxStorage.savePendingPebblyLink(uri.toString())
   }
 
   @Deprecated("Deprecated in Android")

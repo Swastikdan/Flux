@@ -10,6 +10,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -37,18 +38,18 @@ private constructor(
   private val handler = Handler(Looper.getMainLooper())
   private val progressListeners = mutableSetOf<Callback<(Double, Double) -> Unit>>()
   private val endedListeners = mutableSetOf<Callback<() -> Unit>>()
+  private var sourceListener: Player.Listener? = null
   private var lastRate = 1.0
 
   private val tick = object : Runnable {
     override fun run() {
-      if (progressListeners.isNotEmpty()) {
-        val position = if (player.currentPosition > 0) player.currentPosition / 1000.0 else 0.0
-        val duration = if (player.duration > 0) player.duration / 1000.0 else 0.0
-        for (listener in progressListeners.toList()) {
-          listener.callOnUI(position, duration)
-        }
+      if (progressListeners.isEmpty()) return
+      val position = if (player.currentPosition > 0) player.currentPosition / 1000.0 else 0.0
+      val duration = if (player.duration > 0) player.duration / 1000.0 else 0.0
+      for (listener in progressListeners.toList()) {
+        listener.callOnUI(position, duration)
       }
-      handler.postDelayed(this, 250)
+      if (progressListeners.isNotEmpty()) handler.postDelayed(this, 250)
     }
   }
 
@@ -63,10 +64,17 @@ private constructor(
   init {
     nativeState.bind(this)
     player.addListener(playerListener)
-    handler.post(tick)
   }
 
-  override fun load(source: String, headersJson: String, startAt: Double, rate: Double, muted: Boolean, paused: Boolean) {
+  override fun load(
+    source: String,
+    headersJson: String,
+    startAt: Double,
+    rate: Double,
+    muted: Boolean,
+    paused: Boolean,
+    onState: Callback<(String) -> Unit>,
+  ) {
     val uri = if (source.startsWith("/")) Uri.fromFile(File(source)) else Uri.parse(source)
     val headers = runCatching {
       val json = JSONObject(headersJson.ifBlank { "{}" })
@@ -74,8 +82,18 @@ private constructor(
         for (key in json.keys()) put(key, json.getString(key))
       }
     }.getOrDefault(emptyMap())
+    sourceListener?.let(player::removeListener)
     httpFactory.setDefaultRequestProperties(headers)
     player.setMediaItem(MediaItem.fromUri(uri))
+    sourceListener = object : Player.Listener {
+      override fun onPlaybackStateChanged(playbackState: Int) {
+        if (sourceListener === this && playbackState == Player.STATE_READY) onState.callOnUI("ready")
+      }
+
+      override fun onPlayerError(error: PlaybackException) {
+        if (sourceListener === this) onState.callOnUI("error")
+      }
+    }.also(player::addListener)
     lastRate = rate.coerceIn(0.25, 4.0)
     player.setPlaybackSpeed(lastRate.toFloat())
     player.volume = if (muted) 0f else 1f
@@ -139,9 +157,12 @@ private constructor(
   override fun addOnProgressListener(
     listener: Callback<(Double, Double) -> Unit>
   ): ListenerSubscription {
+    val wasIdle = progressListeners.isEmpty()
     progressListeners.add(listener)
+    if (wasIdle) handler.post(tick)
     val remove: Callback<() -> Unit> = Callback.native {
       progressListeners.remove(listener)
+      if (progressListeners.isEmpty()) handler.removeCallbacks(tick)
       Unit
     }
     return ListenerSubscription(remove)
@@ -160,6 +181,8 @@ private constructor(
     handler.removeCallbacks(tick)
     progressListeners.clear()
     endedListeners.clear()
+    sourceListener?.let(player::removeListener)
+    sourceListener = null
     player.removeListener(playerListener)
     playerView.player = null
     player.release()

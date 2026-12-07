@@ -33,6 +33,7 @@ export function contentHash(text: string) {
 // Hashes of the last-saved content, used to skip rewriting unchanged rows.
 let savedHeaderJson: string | null = null;
 let savedRecords = new Map<number, number>();
+const RESTORE_PAGE_SIZE = 128;
 
 // Serialize saves so an older transaction cannot overwrite newer state.
 let pendingSave: Promise<void> = Promise.resolve();
@@ -88,15 +89,26 @@ export async function loadLibrary(): Promise<LocalState | null> {
     "SELECT value FROM library_state WHERE id = 1",
   );
   if (header) {
-    const rows = await db.getAllAsync<{ id: number; value: string }>(
-      "SELECT id, value FROM media ORDER BY id",
-    );
-    const records = rows.map((r) => JSON.parse(r.value) as LocalState["records"][number]);
+    const records: LocalState["records"] = [];
+    const hashes = new Map<number, number>();
+    let after = Number.MIN_SAFE_INTEGER;
+    while (true) {
+      const rows = await db.getAllAsync<{ id: number; value: string }>(
+        "SELECT id, value FROM media WHERE id > ? ORDER BY id LIMIT ?",
+        after, RESTORE_PAGE_SIZE,
+      );
+      for (const row of rows) {
+        records.push(JSON.parse(row.value) as LocalState["records"][number]);
+        hashes.set(row.id, contentHash(row.value));
+        after = row.id;
+      }
+      if (rows.length < RESTORE_PAGE_SIZE) break;
+    }
     // Prime the incremental-save cache so the first save after launch only
     // writes what actually changed. The stored strings are the exact JSON
     // written by the saves above, so hashing them matches the next save.
     savedHeaderJson = header.value;
-    savedRecords = new Map(rows.map((r) => [r.id, contentHash(r.value)]));
+    savedRecords = hashes;
     return { ...JSON.parse(header.value), records };
   }
   const legacy = await AsyncStorage.getItem("flux.local-library.v1");

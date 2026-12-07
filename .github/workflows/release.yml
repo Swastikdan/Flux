@@ -6,9 +6,8 @@ name: Release
 #   apps the changes touch.
 # - When it is merged, the touched apps are built and published as one
 #   GitHub release:
-#     Android app       apps/mobile             -> Flux-mobile-*.apk
+#     Android app       apps/nitro-flux         -> Flux-Android-*.apk (arm64-v8a)
 #     TV app            apps/tv                 -> Flux-tv-*.apk (Android TV, Google TV, Fire TV)
-#     Nitro Beta app    apps/nitro-flux         -> Flux-Beta-*.apk (arm64-v8a)
 #     Rust macOS app    apps/macos              -> Flux-*-mac-arm64.dmg
 #     Backend (Rust)    apps/server + apps/web  -> flux-server-{linux-x64,macos-arm64}.tar.gz
 #                       apps/server-macos       -> Flux-Server-*-mac-arm64.dmg
@@ -50,7 +49,6 @@ jobs:
       server: ${{ steps.targets.outputs.build_server }}
       mobile: ${{ steps.targets.outputs.build_mobile }}
       tv: ${{ steps.targets.outputs.build_tv }}
-      nitro: ${{ steps.targets.outputs.build_nitro }}
       any: ${{ steps.targets.outputs.any_build }}
       publish: ${{ github.event.action == 'closed' && steps.targets.outputs.any_build == 'true' }}
     steps:
@@ -78,7 +76,6 @@ jobs:
           SERVER: ${{ steps.targets.outputs.build_server }}
           MOBILE: ${{ steps.targets.outputs.build_mobile }}
           TV: ${{ steps.targets.outputs.build_tv }}
-          NITRO: ${{ steps.targets.outputs.build_nitro }}
           ACTION: ${{ github.event.action }}
         run: |
           mark() { [[ "$1" == true ]] && echo "✅ will release" || echo "— no changes"; }
@@ -89,9 +86,8 @@ jobs:
             echo
             echo "| App | Folder | Status |"
             echo "| --- | --- | --- |"
-            echo "| Android app | \`apps/mobile\` | $(mark "$MOBILE") |"
+            echo "| Android app | \`apps/nitro-flux\` | $(mark "$MOBILE") |"
             echo "| TV app | \`apps/tv\` | $(mark "$TV") |"
-            echo "| Nitro Beta app | \`apps/nitro-flux\` | $(mark "$NITRO") |"
             echo "| Rust macOS app | \`apps/macos\` | $(mark "$MACOS") |"
             echo "| Backend + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
             echo
@@ -142,6 +138,11 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
         run: bun run check
+      - name: Check the Android phone app
+        if: needs.plan.outputs.mobile == 'true'
+        run: |
+          (cd apps/nitro-flux && bun install --frozen-lockfile)
+          bun run build:check:mobile
 
   mac-checks:
     name: macOS tests
@@ -221,65 +222,6 @@ jobs:
             "$(jq -er .version <<< "$reservation")" \
             "$(jq -er .buildNumber <<< "$reservation")" >> "$GITHUB_OUTPUT"
 
-  android:
-    name: Android APK
-    needs: [plan, version]
-    if: needs.plan.outputs.mobile == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
-      - run: bun install --frozen-lockfile
-        env:
-          SKIP_FFMPEG: "true"
-      - uses: gradle/actions/setup-gradle@v5
-      - name: Build APK
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3; do
-            if bun run build:mobile; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            echo "::warning::Android build failed on attempt ${attempt}; retrying after a short delay."
-            sleep 20
-          done
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
-          FLUX_SYNC_URL: ${{ vars.FLUX_SYNC_URL }}
-          FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
-          EXPO_PUBLIC_FLUX_UPDATE_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
-          FLUX_ANDROID_ARCHITECTURES: arm64-v8a
-          FLUX_GRADLE_WORKERS: "4"
-          FLUX_GRADLE_JVMARGS: "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: android
-          path: |
-            .build/native/Flux-*.apk
-            .build/native/mobile-update.json
-          retention-days: 3
-          if-no-files-found: error
-
   tv:
     name: TV APK
     needs: [plan, version]
@@ -324,10 +266,10 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-  nitro:
-    name: Nitro Beta APK
+  android:
+    name: Android APK
+    if: needs.plan.outputs.mobile == 'true'
     needs: [plan, version]
-    if: needs.plan.outputs.nitro == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -353,21 +295,38 @@ jobs:
         working-directory: apps/nitro-flux
         run: bun install --frozen-lockfile
       - name: Build APK
-        working-directory: apps/nitro-flux
         env:
           FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
           FLUX_NITRO_VERSION: ${{ needs.version.outputs.version }}
           FLUX_NITRO_VERSION_CODE: ${{ needs.version.outputs.build_number }}
+          FLUX_ANDROID_KEYSTORE_BASE64: ${{ secrets.FLUX_ANDROID_KEYSTORE_BASE64 }}
+          FLUX_ANDROID_STORE_PASSWORD: ${{ secrets.FLUX_ANDROID_STORE_PASSWORD }}
+          FLUX_ANDROID_KEY_ALIAS: ${{ secrets.FLUX_ANDROID_KEY_ALIAS }}
+          FLUX_ANDROID_KEY_PASSWORD: ${{ secrets.FLUX_ANDROID_KEY_PASSWORD }}
+          FLUX_ANDROID_CERT_SHA256: ${{ vars.FLUX_ANDROID_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          bun run build:android
-          mkdir -p ../../.build/nitro
-          cp android/app/build/outputs/apk/release/app-release.apk \
-            "../../.build/nitro/Flux-Beta-${FLUX_RELEASE_VERSION}.apk"
+          : "${FLUX_ANDROID_KEYSTORE_BASE64:?Configure the Android release keystore secret}"
+          [[ "$FLUX_ANDROID_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          umask 077
+          FLUX_ANDROID_KEYSTORE="$(mktemp "$RUNNER_TEMP/flux-signing.XXXXXX")"
+          export FLUX_ANDROID_KEYSTORE
+          trap 'rm -f "$FLUX_ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$FLUX_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$FLUX_ANDROID_KEYSTORE"
+          unset FLUX_ANDROID_KEYSTORE_BASE64 FLUX_ANDROID_TEST_SIGNING
+          bun run build:mobile
+          apk=apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" |
+            grep -Fx "Signer #1 certificate SHA-256 digest: $FLUX_ANDROID_CERT_SHA256"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" |
+            grep "^package: name='app.flux.android' "
+          mkdir -p .build/android
+          cp apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk \
+            ".build/android/Flux-Android-${FLUX_RELEASE_VERSION}.apk"
       - uses: actions/upload-artifact@v7
         with:
-          name: nitro
-          path: .build/nitro/Flux-Beta-*.apk
+          name: android
+          path: .build/android/Flux-Android-*.apk
           retention-days: 3
           if-no-files-found: error
 
@@ -436,13 +395,12 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [plan, version, android, tv, nitro, backend-linux, macos]
+    needs: [plan, version, android, tv, backend-linux, macos]
     if: |
       always() && !cancelled() &&
       needs.version.result == 'success' &&
       (needs.plan.outputs.mobile != 'true' || needs.android.result == 'success') &&
       (needs.plan.outputs.tv != 'true' || needs.tv.result == 'success') &&
-      (needs.plan.outputs.nitro != 'true' || needs.nitro.result == 'success') &&
       (needs.plan.outputs.server != 'true' || needs.backend-linux.result == 'success') &&
       ((needs.plan.outputs.server != 'true' && needs.plan.outputs.macos != 'true') ||
         needs.macos.result == 'success')
@@ -477,34 +435,6 @@ jobs:
             notes_base="$(git rev-list --max-parents=0 HEAD | head -1)"
           fi
           bash scripts/release-notes.sh release "$notes_base" "$RELEASE_SHA" > release-notes.md
-          if [ -f release/mobile-update.json ]; then
-            bash scripts/release-notes.sh --app android "$notes_base" "$RELEASE_SHA" > release/android-notes.md
-            jq --rawfile notes release/android-notes.md '.releaseNotes = $notes' \
-              release/mobile-update.json > release/mobile-update.next.json
-            mv release/mobile-update.next.json release/mobile-update.json
-          fi
-      - name: Publish the Android update policy
-        run: |
-          set -euo pipefail
-          [ -f release/mobile-update.json ] || exit 0
-          version="$(jq -r .latestVersion release/mobile-update.json)"
-          apk="$(jq -r .apkName release/mobile-update.json)"
-          tag="mobile-v${version}"
-          if [ -f release/android-notes.md ]; then
-            notes=(--notes-file release/android-notes.md)
-          else
-            notes=(--notes "Stable Android update policy.")
-          fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "release/$apk" release/mobile-update.json --clobber
-            gh release edit "$tag" "${notes[@]}"
-          else
-            gh release create "$tag" "release/$apk" release/mobile-update.json --target "$RELEASE_SHA" \
-              --latest=false --title "Flux Mobile ${version}" "${notes[@]}"
-          fi
-          gh release view mobile-latest >/dev/null 2>&1 || \
-            gh release create mobile-latest --title "Flux Mobile update policy" --notes "Stable mobile startup update policy." --latest=false
-          gh release upload mobile-latest release/mobile-update.json --clobber
       - name: Publish the TV update policy
         run: |
           set -euo pipefail
@@ -535,7 +465,6 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           cd ..
           assets=(release/*.dmg release/*.apk release/*.tar.gz release/SHA256SUMS)
-          [ -f release/mobile-update.json ] && assets+=(release/mobile-update.json)
           bash scripts/publish-release.sh release-notes.md "${assets[@]}"
 
       - name: Upload itch.io copies

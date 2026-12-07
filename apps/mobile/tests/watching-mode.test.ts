@@ -27,6 +27,7 @@ test("online-only catalog hides existing media and preserves bound utility metho
     home() { throw Error("Local home should not run"); },
     items() { throw Error("Local items should not run"); },
     search() { throw Error("Local search should not run"); },
+    titleByTmdb() { throw Error("Local title lookup should not run"); },
     image() { return this.value; },
   };
   const api = catalogForMode(catalog as unknown as LocalCatalog, "online");
@@ -34,6 +35,7 @@ test("online-only catalog hides existing media and preserves bound utility metho
   expect((await api.items("all")).items).toEqual([]);
   expect((await api.search("movie")).titles).toEqual([]);
   expect(api.titlesByTmdb().size).toBe(0);
+  expect(api.titleByTmdb("movie:1")).toBeUndefined();
   expect(api.collections()).toEqual([]);
   expect(api.counts()).toEqual({ movie: 0, series: 0 });
   expect(api.image("test")).toEqual({ uri: "poster" });

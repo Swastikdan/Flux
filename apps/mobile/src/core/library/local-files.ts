@@ -5,6 +5,9 @@
 
 import { Directory, File } from "expo-file-system";
 import type { LocalFile, LocalRoot } from "@flux/local-library/library";
+import { nativeMedia } from "@/core/native-media/bridge";
+
+const ignoredDirectory = /^(sample|extras?|trailers?|featurettes?)$/i;
 
 /** The last path segment of a file or folder URI, percent-decoded when possible. */
 export function displayName(uri: string) {
@@ -36,21 +39,36 @@ export async function walk(root: LocalRoot): Promise<LocalFile[]> {
       },
     ];
   }
-  const pending = [{ directory: new Directory(root.uri), path: "" }];
+  const pending = [{ uri: root.uri, path: "" }];
   const visited = new Set<string>();
   let inspected = 0;
   while (pending.length) {
-    const { directory, path } = pending.pop()!;
-    if (visited.has(directory.uri)) continue;
-    visited.add(directory.uri);
+    const { uri, path } = pending.pop()!;
+    if (visited.has(uri)) continue;
+    visited.add(uri);
+    if (nativeMedia?.listLibraryDocuments && /^content:\/\/[^/]+\/tree\//.test(uri)) {
+      const entries = await nativeMedia.listLibraryDocuments(uri);
+      for (const entry of entries) {
+        const name = entry.name || displayName(entry.uri);
+        const relativePath = path ? `${path}/${name}` : name;
+        if (entry.directory) {
+          if (!ignoredDirectory.test(name)) pending.push({ uri: entry.uri, path: relativePath });
+        } else {
+          if (++inspected % 100 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+          files.push({ uri: entry.uri, name, relativePath, directoryUri: uri, size: entry.size, modified: entry.modified });
+        }
+      }
+      continue;
+    }
+    const directory = new Directory(uri);
     // Let UI and player events run between directories, including large libraries.
     await new Promise((resolve) => setTimeout(resolve, 0));
     for (const entry of directory.list()) {
       const name = displayName(entry.uri);
       const relativePath = path ? `${path}/${name}` : name;
       if (entry instanceof Directory) {
-        if (!/^(sample|extras?|trailers?|featurettes?)$/i.test(name))
-          pending.push({ directory: entry, path: relativePath });
+        if (!ignoredDirectory.test(name))
+          pending.push({ uri: entry.uri, path: relativePath });
       } else {
         // Yield inside huge folders too, so stat-ing thousands of files
         // never blocks a frame.

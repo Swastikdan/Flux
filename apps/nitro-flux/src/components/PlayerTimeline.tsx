@@ -108,9 +108,7 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
 
   const applyVisuals = useCallback((fraction: number, total: number) => {
     const clamped = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0
-    const measured = trackRef.current?.getFrame().width ?? 0
-    if (measured > 0) widthRef.current = measured
-    const width = widthRef.current
+    const width = widthRef.current ||= trackRef.current?.getFrame().width ?? 0
     if (width > 0) {
       if (fillRef.current) {
         fillRef.current.opacity = 1
@@ -153,15 +151,21 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
 
   useEffect(() => {
     if (!controller) return
+    let frame: number | undefined
     const sub = controller.addOnSizeChangedListener(() => {
       widthRef.current = 0
-      requestAnimationFrame(() => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        frame = undefined
         const total = durationRef.current
         const current = scrubbingRef.current ? dragFractionRef.current * total : positionRef.current
         applyVisuals(total > 0 ? current / total : 0, total)
       })
     })
-    return () => sub.remove()
+    return () => {
+      sub.remove()
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    }
   }, [controller, applyVisuals, positionRef])
 
   const pan = useMemo(() => {
@@ -196,10 +200,8 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
         return
       }
       if (state === GestureRecognizerState.Changed) {
-        onTouchRef.current?.()
-        const width = (trackRef.current?.getFrame().width ?? 0) || widthRef.current
+        const width = widthRef.current ||= trackRef.current?.getFrame().width ?? 0
         if (width <= 0) return
-        widthRef.current = width
         const { x } = gesture.translation(view)
         const next = Math.max(0, Math.min(1, startFractionRef.current + x / width))
         dragFractionRef.current = next

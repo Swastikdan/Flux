@@ -3,17 +3,16 @@
  * - `macos`: the Rust macOS app (`Flux.app`) in `apps/macos`
  * - `server`: the Rust backend (`apps/server`) with the embedded web UI, as
  *   Linux/macOS archives and the `Flux Server.app` menu bar app
- * - `mobile`: the Android app
+ * - `mobile`: the Nitro Android phone app in `apps/nitro-flux`
  * - `tv`: the Android TV / Fire TV app in `apps/tv`
- * - `nitro`: the Flux Beta app in `apps/nitro-flux`
  */
 export function buildTargets(files: string[], target = "", fullBuild = false) {
-  const flags = { macos: false, server: false, mobile: false, tv: false, nitro: false };
+  const flags = { macos: false, server: false, mobile: false, tv: false };
   const all = () => {
-    flags.macos = flags.server = flags.mobile = flags.tv = flags.nitro = true;
+    flags.macos = flags.server = flags.mobile = flags.tv = true;
   };
   if (target && target !== "all") {
-    const key = ({ backend: "server" } as Record<string, string>)[target] ?? target;
+    const key = ({ backend: "server", nitro: "mobile" } as Record<string, string>)[target] ?? target;
     if (!(key in flags)) throw new Error(`Unknown build target: ${target}`);
     flags[key as keyof typeof flags] = true;
   } else if (target === "all" || fullBuild) all();
@@ -25,12 +24,6 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
         )
       )
         all();
-      if (
-        /^(apps\/mobile\/|packages\/(local-library|api-client|media-text)\/|scripts\/native\/|licenses\/mobile-supplemental\.json)/.test(
-          file,
-        )
-      )
-        flags.mobile = true;
       if (
         /^(apps\/web\/|apps\/server\/|apps\/server-macos\/|\.github\/actions\/package-server\/|packages\/(api-client|media-text|server|sqlite|protocol)\/|scripts\/(build-server|package-backend|package-server-macos|publish-release|find-ffmpeg|generate-pwa-icons|build-minimal-ffmpeg|install-(macos-)?ffmpeg)\.)/.test(
           file,
@@ -44,14 +37,13 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
       )
         flags.macos = true;
       if (file.startsWith("apps/tv/")) flags.tv = true;
-      if (file.startsWith("apps/nitro-flux/")) flags.nitro = true;
+      if (file.startsWith("apps/nitro-flux/")) flags.mobile = true;
       if (file.startsWith("packages/media-core/")) {
         flags.macos = true;
         flags.server = true;
         flags.mobile = true;
       }
       if (file === "scripts/generate-icon.ts" || file.startsWith("build/")) {
-        flags.mobile = true;
         flags.macos = true;
       }
     }

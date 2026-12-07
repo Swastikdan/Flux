@@ -8,6 +8,7 @@ import { useOnline } from "@/shared/hooks/use-online";
 import { useEventCallback } from "@/shared/hooks/use-event-callback";
 import { Button } from "@/shared/ui/button";
 import { Loading } from "@/shared/ui/loading";
+import { Notice } from "@/shared/ui/notice";
 import { useAppDialog } from "@/shared/ui/app-dialog";
 import { checkForUpdate, downloadAndInstallUpdate, getInstalledAppInfo, openUnknownAppsSettings, type AppInfo, type UpdateInfo } from "@/features/settings/lib/app-updater";
 import { isUpdateRequired, manifestUpdate, mergeMobilePolicy, fetchMobilePolicy, parseMobileManifest, type MobileUpdateManifest } from "@/features/settings/lib/mobile-update-manifest";
@@ -20,6 +21,8 @@ function useUpdateCoordinator() {
   const online = useOnline();
   const showDialog = useAppDialog();
   const [bootstrapped, setBootstrapped] = useState(false);
+  const [bootstrapError, setBootstrapError] = useState("");
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [policy, setPolicy] = useState<MobileUpdateManifest | null>(null);
   const [legacyUpdate, setLegacyUpdate] = useState<UpdateInfo | null>(null);
@@ -38,12 +41,18 @@ function useUpdateCoordinator() {
   const policyRef = useRef<MobileUpdateManifest | null>(null);
 
   useEffect(() => {
+    let live = true;
     alive.current = true;
-    void Promise.all([getInstalledAppInfo(), AsyncStorage.getItem(POLICY_KEY), AsyncStorage.getItem(DISMISSED_KEY)])
-      .then(([installed, cached, hidden]) => {
-        if (!alive.current) return;
+    const deadline = setTimeout(() => {
+      if (live) setBootstrapError("Checking the installed version is taking longer than expected.");
+    }, 8_000);
+    void AsyncStorage.getItem(DISMISSED_KEY)
+      .then(hidden => { if (live && hidden !== null) setDismissed(value => value ?? hidden); })
+      .catch(() => {});
+    void Promise.all([getInstalledAppInfo(), AsyncStorage.getItem(POLICY_KEY)])
+      .then(([installed, cached]) => {
+        if (!live) return;
         setAppInfo(installed);
-        setDismissed(hidden);
         if (cached) {
           try {
             const validated = parseMobileManifest(JSON.parse(cached));
@@ -51,14 +60,18 @@ function useUpdateCoordinator() {
             setPolicy(validated);
           } catch { /* Invalid cached data cannot impose an update requirement. */ }
         }
+        setBootstrapError("");
+        setBootstrapped(true);
       })
-      .catch(error => { if (alive.current) setUpdateStatusText(String(error)); })
-      .finally(() => { if (alive.current) setBootstrapped(true); });
+      .catch(() => { if (live) setBootstrapError("Could not check the installed version. Try again."); })
+      .finally(() => clearTimeout(deadline));
     return () => {
+      live = false;
+      clearTimeout(deadline);
       alive.current = false;
       activeRequest.current?.abort();
     };
-  }, []);
+  }, [bootstrapAttempt]);
 
   const check = useEventCallback(async (manual = false) => {
     if (!bootstrapped || !online || checking.current || downloading.current || (!manual && Date.now() - lastCheck.current < CHECK_INTERVAL)) return;
@@ -181,6 +194,10 @@ function useUpdateCoordinator() {
     void AsyncStorage.setItem(DISMISSED_KEY, availableUpdate.tagName).catch(() => {});
   };
   return { appInfo, availableUpdate, updateChecking, updateDownloading, updateProgress, updateStatusText, handleCheckUpdate: () => check(true), handleDownloadAndInstall,
+    bootstrapError, retryBootstrap: () => {
+      setBootstrapError("");
+      setBootstrapAttempt(value => value + 1);
+    },
     bootstrapped, required, dismissed, dismiss, install, policy, online, offerOta, otaPending };
 }
 
@@ -209,7 +226,9 @@ export function UpdateProvider({ children }: PropsWithChildren) {
   const optional = state.availableUpdate?.updateType !== "feature";
   const notice = Boolean(!state.offerOta && state.availableUpdate && state.availableUpdate.tagName !== state.dismissed && !path.includes("/player/"));
   return <Context.Provider value={state}>
-    {!state.bootstrapped ? <Loading /> : state.required ? <View className="flex-1 bg-background"><UpdateContent state={state} required /></View> : children}
+    {state.bootstrapError
+      ? <View className="flex-1 justify-center p-6"><Notice kind="error" message={state.bootstrapError} retry={state.retryBootstrap} /></View>
+      : !state.bootstrapped ? <Loading label="Checking installed version" /> : state.required ? <View className="flex-1 bg-background"><UpdateContent state={state} required /></View> : children}
     <Modal transparent={optional} visible={state.bootstrapped && !state.required && notice} animationType="fade" onRequestClose={() => { if (!state.updateDownloading) state.dismiss(); }} supportedOrientations={["portrait", "landscape"]}>
       {optional ? <View className="flex-1 justify-center bg-black/50 px-5"><View className="max-h-[85%] overflow-hidden rounded-[24px] bg-background"><UpdateContent state={state} required={false} /></View></View> : <UpdateContent state={state} required={false} />}
     </Modal>

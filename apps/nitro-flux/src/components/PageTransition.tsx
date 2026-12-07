@@ -1,5 +1,6 @@
 import { View } from 'nitro-ui-renderer'
 import type { ComponentType, ReactNode } from 'react'
+import { ShimmerVisibility, useShimmerScreenFocus } from '@/components/Shimmer'
 import { useColors } from '@/theme'
 
 /**
@@ -8,9 +9,12 @@ import { useColors } from '@/theme'
  */
 export function PageEnter({ children }: { children: ReactNode }) {
   const colors = useColors()
+  const focused = useShimmerScreenFocus()
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      {children}
+      <ShimmerVisibility.Provider value={focused}>
+        {children}
+      </ShimmerVisibility.Provider>
     </View>
   )
 }

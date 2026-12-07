@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import {
   AnimationCurve,
   GestureRecognizerState,
   Image,
+  LongPressGestureRecognizer,
   PanGestureRecognizer,
   TapGestureRecognizer,
   View,
@@ -14,28 +16,43 @@ import globeIcon from '@/assets/icons/globe.svg'
 import infoIcon from '@/assets/icons/info.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
+import starIcon from '@/assets/icons/star.svg'
 import { titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
-import { loadOnlineTitle } from '@/online'
+import { getMetadataPreferences, loadOnlineTitle } from '@/online'
+import { queryClient, queryKeys } from '@/query'
 import { artworkColor, backdropUrl, imageLoader, isArtworkCached, mixHex, posterUrl, warmArtwork } from '@/remote-image'
 import { canPlayOnline, useApp } from '@/state'
-import { alphaColor, canvasFade, gradient, useColors } from '@/theme'
+import { alphaColor, canvasFade, gradient, minutesLabel, useColors, useGlass } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-// Matches the mobile hero: 600dp of key art, a 164dp action overlay and a
-// 5-second rotation.
 export const HERO_HEIGHT = 600
 const OVERLAY_HEIGHT = 164
 const ADVANCE_MS = 5000
+
+function HeroFactChip({ label, icon }: { label?: string; icon?: Parameters<typeof Icon>[0]['source'] }) {
+  const colors = useColors()
+  const glass = useGlass()
+  return (
+    <View
+      layout={{ minHeight: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderWidth: 0.75 }}
+      style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
+    >
+      {icon ? <Icon source={icon} size={12} color={colors.ink} /> : null}
+      {label ? <Text weight="medium" fontSize={11.5} color={colors.ink}>{label}</Text> : null}
+    </View>
+  )
+}
 
 export function HeroCarousel({
   items,
   onOpen,
   onPlay,
+  onLongPress,
   progressFor,
   onAmbient,
   active = true,
@@ -43,14 +60,17 @@ export function HeroCarousel({
   items: Title[]
   onOpen: (title: Title) => void
   onPlay: (title: Title) => void
+  onLongPress?: (title: Title) => void
   progressFor?: (title: Title) => { position: number; duration: number } | undefined
   onAmbient?: (color: string) => void
   /** Pauses rotation while another tab is visible. */
   active?: boolean
 }) {
   const colors = useColors()
+  const glass = useGlass()
   const insets = useSafeAreaInsets()
   const { preferences, online } = useApp()
+  const { language, region } = getMetadataPreferences()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const [ambient, setAmbient] = useState<string | null>(null)
@@ -62,8 +82,17 @@ export function HeroCarousel({
   const contentAnimRef = useRef<Animator | null>(null)
   const crossfadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [readyArtUrl, setReadyArtUrl] = useState<string>()
-  const [details, setDetails] = useState<Title>()
   const slide = items[index]
+
+  const slideDetailQuery = useQuery({
+    queryKey: slide ? queryKeys.onlineTitle(slide.id, language, region) : ['online', 'title', 'none'],
+    queryFn: () => loadOnlineTitle(slide!.id),
+    enabled: Boolean(active && online && slide?.source === 'online' && !slide.onlineDetailsLoaded),
+    initialData: slide?.onlineDetailsLoaded ? slide : undefined,
+    staleTime: 10 * 60_000,
+  })
+
+  const details = slideDetailQuery.data
   const current = preferences.familyLevel === 'off' && details?.id === slide?.id ? details : slide
   const currentRef = useRef(current)
   currentRef.current = current
@@ -74,6 +103,8 @@ export function HeroCarousel({
   const swipeEndedAt = useRef(0)
   const onOpenRef = useRef(onOpen)
   onOpenRef.current = onOpen
+  const onLongPressRef = useRef(onLongPress)
+  onLongPressRef.current = onLongPress
   const isPoster = Boolean(current?.posterPath)
   const art = current?.posterPath || current?.backdropPath
   const artUrl = current?.posterPath ? posterUrl(current.posterPath) : current?.backdropPath ? backdropUrl(current.backdropPath) : undefined
@@ -84,15 +115,6 @@ export function HeroCarousel({
     () => canvasFade(heroTint, isPoster ? 0.24 : 0.34, isPoster ? 0.54 : 0.8),
     [heroTint, isPoster],
   )
-
-  useEffect(() => {
-    if (!active || slide?.source !== 'online' || preferences.familyLevel !== 'off') return
-    let live = true
-    void loadOnlineTitle(slide.id).then((next) => {
-      if (live && next) setDetails(next)
-    }).catch(() => {})
-    return () => { live = false }
-  }, [active, slide?.id, slide?.source, preferences.familyLevel, preferences.metadataLanguage, preferences.metadataRegion])
 
   useEffect(() => {
     if (!active) return
@@ -110,6 +132,7 @@ export function HeroCarousel({
   useEffect(() => {
     onAmbient?.(heroTint)
   }, [heroTint, onAmbient])
+
   const nextIndex = (index + 1) % Math.max(1, items.length)
   const next = items[nextIndex]
   const nextArtUrl = next?.posterPath ? posterUrl(next.posterPath) : next?.backdropPath ? backdropUrl(next.backdropPath) : undefined
@@ -170,23 +193,39 @@ export function HeroCarousel({
     if (!node) return
     contentAnimRef.current?.stopAnimation(true)
     node.opacity = 0
-    const animator = node.animate(0.26, AnimationCurve.EaseOut, () => {
+    const animator = node.animate(0.24, AnimationCurve.EaseOut, () => {
       node.opacity = 1
     })
     contentAnimRef.current = animator
     animator.startAnimation()
   }, [current?.id])
 
+  // Prefetch next slide's full details, logo, and artwork ahead of slide change so
+  // the title card never swaps from plain text to logo image mid-display.
   useEffect(() => {
     if (!active || items.length < 2) return
     if (nextArtUrl) void warmArtwork(nextArtUrl).catch(() => undefined)
+    if (next?.source === 'online' && online) {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.onlineTitle(next.id, language, region),
+        queryFn: () => loadOnlineTitle(next.id),
+        staleTime: 10 * 60_000,
+      }).then(() => {
+        const detailed = queryClient.getQueryData<Title | null>(queryKeys.onlineTitle(next.id, language, region))
+        if (detailed?.logoPath) {
+          void warmArtwork(posterUrl(detailed.logoPath, 'w500')).catch(() => undefined)
+        }
+      }).catch(() => undefined)
+    } else if (next?.logoPath) {
+      void warmArtwork(posterUrl(next.logoPath, 'w500')).catch(() => undefined)
+    }
     if (paused || interacting) return
     let live = true
     const timer = setTimeout(() => {
       if (live) switchSlideRef.current(nextIndex)
     }, ADVANCE_MS)
     return () => { live = false; clearTimeout(timer) }
-  }, [index, items.length, nextArtUrl, nextIndex, paused, interacting, active])
+  }, [index, items.length, next, nextArtUrl, nextIndex, paused, interacting, active, online, language, region])
 
   const gestures = useMemo(() => {
     const tap = new TapGestureRecognizer()
@@ -194,6 +233,17 @@ export function HeroCarousel({
       if (Date.now() - swipeEndedAt.current < 320) return
       const title = currentRef.current
       if (title) onOpenRef.current(title)
+    }
+
+    const longPress = new LongPressGestureRecognizer()
+    longPress.minimumPressDuration = 0.42
+    longPress.onLongPress = ({ state }) => {
+      if (state !== GestureRecognizerState.Began) return
+      const title = currentRef.current
+      if (title && onLongPressRef.current) {
+        triggerHaptic('medium')
+        onLongPressRef.current(title)
+      }
     }
 
     const pan = new PanGestureRecognizer()
@@ -222,7 +272,7 @@ export function HeroCarousel({
       triggerHaptic('selection')
       switchSlideRef.current((indexRef.current + step + count) % count)
     }
-    return [tap, pan]
+    return [tap, longPress, pan]
   }, [])
 
   useEffect(() => () => {
@@ -238,11 +288,15 @@ export function HeroCarousel({
 
   if (!current) return null
 
-  const meta = [
+  const facts = [
     current.kind === 'series' ? 'TV Show' : 'Movie',
-    current.certification,
     current.year ? String(current.year) : '',
-  ].filter(Boolean).join(' • ')
+    current.certification,
+    current.kind === 'series'
+      ? (current.seasons?.length ? `${current.seasons.length} ${current.seasons.length === 1 ? 'Season' : 'Seasons'}` : '')
+      : (current.runtime ? minutesLabel(current.runtime) : ''),
+  ].filter(Boolean)
+  const genres = current.genres.slice(0, 3)
 
   const entry = progressFor?.(current)
   const ratio = entry && entry.duration > 0 ? Math.min(1, entry.position / entry.duration) : 0
@@ -256,6 +310,7 @@ export function HeroCarousel({
     ? 'Watch again'
     : resuming ? `${minutesLeft} min left` : 'Start watching'
   const showOnlineBadge = current.source === 'online' && preferences.mode === 'hybrid'
+  const detailsPending = current.source === 'online' && !current.onlineDetailsLoaded && online && slideDetailQuery.isPending
 
   return (
     <View
@@ -295,20 +350,42 @@ export function HeroCarousel({
             bottom: OVERLAY_HEIGHT + 12,
             paddingHorizontal: 20,
             alignItems: 'center',
-            gap: 12,
+            gap: 10,
           }}
         >
-          <TitleLogo path={current.logoPath} name={current.name} width="88%" height={96} fontSize={28} lineHeight={32} />
-          {!!meta || showOnlineBadge ? (
-            <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%' }}>
-              {!!meta && (
-                <Text weight="bold" fontSize={13} textAlign="center" color={colors.ink}>
-                  {meta}
-                </Text>
-              )}
-              {showOnlineBadge ? <Icon source={globeIcon} size={13} color={colors.ink} /> : null}
+          <TitleLogo
+            path={current.logoPath}
+            name={current.name}
+            width="88%"
+            height={92}
+            fontSize={28}
+            lineHeight={32}
+            detailsPending={detailsPending}
+          />
+          <View layout={{ alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%' }}>
+            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              {showOnlineBadge ? <HeroFactChip icon={globeIcon} /> : null}
+              {facts.map((fact) => (
+                <HeroFactChip key={fact} label={fact} />
+              ))}
+              {current.rating > 0 ? <HeroFactChip icon={starIcon} label={current.rating.toFixed(1)} /> : null}
             </View>
-          ) : null}
+            {genres.length ? (
+              <View
+                layout={{ minHeight: 26, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, borderWidth: 0.75 }}
+                style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
+              >
+                {genres.map((genre, genreIndex) => (
+                  <View key={genre} layout={{ flexDirection: 'row', alignItems: 'center' }}>
+                    {genreIndex > 0 ? (
+                      <View layout={{ width: 1, height: 11, marginHorizontal: 8 }} style={{ background: alphaColor(colors.ink, 0.28) }} />
+                    ) : null}
+                    <Text weight="medium" fontSize={11.5} color={colors.ink}>{genre}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
         </View>
       </View>
       <View layout={fill} gestureRecognizers={gestures} />
@@ -392,7 +469,7 @@ export function HeroCarousel({
               <Icon source={paused ? playIcon : pauseIcon} size={paused ? 14 : 16} color={colors.ink} />
             </Pressable>
             {items.map((item, dotIndex) => {
-              const active = dotIndex === index
+              const activeDot = dotIndex === index
               const distance = Math.abs(dotIndex - index)
               const size = distance <= 1 ? 8 : distance === 2 ? 6 : 4
               return (
@@ -407,9 +484,9 @@ export function HeroCarousel({
                   layout={{ height: 44, justifyContent: 'center', paddingHorizontal: 6 }}
                 >
                   <View
-                    layout={{ height: active ? 8 : size, width: active ? 24 : size }}
+                    layout={{ height: activeDot ? 8 : size, width: activeDot ? 24 : size }}
                     style={{
-                      background: active ? colors.ink : alphaColor(colors.ink, 0.4),
+                      background: activeDot ? colors.ink : alphaColor(colors.ink, 0.4),
                       cornerRadius: 999,
                     }}
                   />

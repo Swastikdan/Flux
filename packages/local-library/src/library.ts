@@ -56,6 +56,9 @@ function seriesLocation(path: string) {
   return { directory: folders.join("/"), season: null };
 }
 
+const RECORD_BATCH_SIZE = 100;
+const yieldToInput = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
 /** The local library owns no network listener and never alters source media. */
 export class LocalLibrary {
   state: LocalState = { version: 1, nextId: 1, roots: [], records: [], series: {} };
@@ -85,8 +88,11 @@ export class LocalLibrary {
       this.revision += 1;
       this.snapshot = null;
       let migrated = false;
-      for (const record of [...this.state.records, ...(this.state.missingFiles ?? [])]) {
-        if (this.migrateRecord(record)) migrated = true;
+      for (const records of [saved.records, saved.missingFiles ?? []]) {
+        for (const [index, record] of records.entries()) {
+          if (index > 0 && index % RECORD_BATCH_SIZE === 0) await yieldToInput();
+          if (this.migrateRecord(record)) migrated = true;
+        }
       }
       if (migrated) await this.persist();
     }
@@ -455,19 +461,25 @@ export class LocalLibrary {
         catch { root.unavailable = true; this.issues.push(`Cannot read ${root.name}. Grant folder access again; its saved library was kept.`); continue; }
         delete root.unavailable;
         this.scanProgress.folders++;
-        const seen = new Set(files.map(f => localFileKey(f.uri)));
-        const excluded = new Set((this.state.excluded || []).map(localFileKey));
+        const seen = new Set<string>();
+        for (const [index, file] of files.entries()) {
+          if (index > 0 && index % RECORD_BATCH_SIZE === 0) await yieldToInput();
+          seen.add(localFileKey(file.uri));
+        }
+        let excludedFiles = this.state.excluded;
+        let excluded = new Set((excludedFiles ?? []).map(localFileKey));
         const recovered = (this.state.missingFiles ?? []).filter(record =>
           record.root === root.uri && seen.has(localFileKey(record.file.uri)) && !excluded.has(localFileKey(record.file.uri))
         );
         if (recovered.length) {
           const ids = new Set(recovered.map(record => record.id));
-          this.state.records.push(...recovered);
+          for (const record of recovered) this.state.records.push(record);
           this.state.missingFiles = this.state.missingFiles?.filter(record => !ids.has(record.id));
         }
         const recordsByFile = new Map<string, LocalRecord>();
         const seriesByDirectory = new Map<string, LocalRecord[]>();
-        for (const record of this.state.records) {
+        for (const [index, record] of this.state.records.entries()) {
+          if (index > 0 && index % RECORD_BATCH_SIZE === 0) await yieldToInput();
           const fileKey = localFileKey(record.file.uri);
           if (!recordsByFile.has(fileKey)) recordsByFile.set(fileKey, record);
           if (record.root !== root.uri || !record.card.parentId || (!record.tmdbId && !record.manualIdentity)) continue;
@@ -479,11 +491,18 @@ export class LocalLibrary {
           siblings.push(record);
           seriesByDirectory.set(directory, siblings);
         }
-        for (const file of files.filter(f => isVideoFile(f.name, mediaRules.mobileVideoExtensions) && !excluded.has(localFileKey(f.uri)))) {
+        for (const [index, file] of files.entries()) {
+          if (index > 0 && index % RECORD_BATCH_SIZE === 0) await yieldToInput();
+          if (excludedFiles !== this.state.excluded) {
+            excludedFiles = this.state.excluded;
+            excluded = new Set((excludedFiles ?? []).map(localFileKey));
+          }
+          if (!isVideoFile(file.name, mediaRules.mobileVideoExtensions)) continue;
+          const fileKey = localFileKey(file.uri);
+          if (excluded.has(fileKey)) continue;
           this.scanProgress.found++;
           this.scanProgress.current = file.name;
           this.publish();
-          const fileKey = localFileKey(file.uri);
           let record = recordsByFile.get(fileKey);
           const parsed = !record || (!record.manualIdentity && record.card.kind === "episode")
             ? parseMediaName(file.relativePath, root.kind, root.name)
@@ -556,7 +575,9 @@ export class LocalLibrary {
       // Make newly discovered files playable before any internet request finishes.
       await this.persist();
       this.changed();
-      for (const record of this.state.records.filter(r => !selected || selected.has(r.root))) {
+      for (const [index, record] of this.state.records.entries()) {
+        if (index > 0 && index % RECORD_BATCH_SIZE === 0) await yieldToInput();
+        if (selected && !selected.has(record.root)) continue;
         this.scanProgress.phase = "Matching titles";
         this.scanProgress.current = record.file.name;
         this.publish();

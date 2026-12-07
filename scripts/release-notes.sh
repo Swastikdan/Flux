@@ -42,13 +42,13 @@ section() {
   if [[ -n "$changes" ]]; then printf "\nWhat's new\n\n%s\n" "$changes"; fi
   printf '\n'
 }
-section 'Android' 'Flux-mobile-*.apk' apps/mobile packages/local-library packages/api-client scripts/native
+section 'Android' 'Flux-Android-*.apk' apps/nitro-flux packages/media-core
 section 'macOS player' 'Flux-[0-9]*-mac-arm64.dmg' apps/macos scripts/package-player-macos.ts
 section 'Server and web player' 'flux-server-*.tar.gz' apps/server apps/server-macos apps/web packages/api-client scripts/package-server-macos.ts scripts/package-backend.sh scripts/build-server.ts
 section 'macOS server menu bar app' 'Flux-Server-*.dmg' apps/server-macos scripts/package-server-macos.ts
 
-if compgen -G "$artifacts/Flux-mobile-*.apk" >/dev/null; then
-  printf 'Install the Android APK on an ARM64 device. Flux checks GitHub for updates and downloads from the itch.io mirror when GitHub is unavailable.\n\n'
+if compgen -G "$artifacts/Flux-Android-*.apk" >/dev/null; then
+  printf 'Install the Android APK on an ARM64 device. Install it alongside any Flux Beta or Expo build. Reconnect your server or Pebbly account and add local folders again.\n\n'
 fi
 if compgen -G "$artifacts/Flux-*-mac-arm64.dmg" >/dev/null; then
   printf 'The Mac apps are ad-hoc signed and not notarized. If macOS blocks one, open System Settings → Privacy & Security and choose Open Anyway.\n\n'

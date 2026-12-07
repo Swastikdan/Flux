@@ -4,7 +4,7 @@ import type { AppMode } from "@/core/client/preferences";
 /** Online-only browsing must not expose retained local media after a mode switch. */
 export function catalogForMode(catalog: LocalCatalog, mode: AppMode): LocalCatalog {
   if (mode !== "online") return catalog;
-  const empty: Pick<LocalCatalog, "home" | "items" | "search" | "collections" | "collectionItems" | "counts" | "titlesByTmdb"> = {
+  const empty: Pick<LocalCatalog, "home" | "items" | "search" | "collections" | "collectionItems" | "counts" | "titlesByTmdb" | "titleByTmdb"> = {
     home: async () => ({ rows: [], featured: null }),
     items: async () => ({ items: [] }),
     search: async () => ({ titles: [], episodes: [] }),
@@ -12,6 +12,7 @@ export function catalogForMode(catalog: LocalCatalog, mode: AppMode): LocalCatal
     collectionItems: () => [],
     counts: () => ({ movie: 0, series: 0 }),
     titlesByTmdb: () => new Map(),
+    titleByTmdb: () => undefined,
   };
   return new Proxy(catalog, {
     get(target, key) {

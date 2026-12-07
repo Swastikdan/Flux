@@ -15,6 +15,7 @@ chmod +x "$work/butler"
 for file in "$1"/*; do
   tag="$release_tag"
   case "${file##*/}" in
+    Flux-Android-*.apk) channel=android-phone-arm64 ;;
     Flux-mobile-v*-Android.apk) channel=android-arm64; tag="mobile-v$version" ;;
     Flux-Server-*-mac-arm64.dmg) channel=server-mac-app ;;
     Flux-*-mac-arm64.dmg) channel=mac-arm64 ;;

@@ -15,6 +15,8 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   private let player = AVPlayer()
   private var timeObserver: Any?
   private var endObserver: NSObjectProtocol?
+  private var failureObserver: NSObjectProtocol?
+  private var statusObserver: NSKeyValueObservation?
   private var lastRate = 1.0
   private var progressListeners: [UUID: any Callback<(Double, Double), Void>] = [:]
   private var endedListeners: [UUID: any Callback<(), Void>] = [:]
@@ -30,20 +32,42 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     }
   }
 
-  func load(source: String, headersJson: String, startAt: Double, rate: Double, muted: Bool, paused: Bool) throws {
-    guard let url = url(for: source) else { return }
+  func load(
+    source: String, headersJson: String, startAt: Double, rate: Double, muted: Bool, paused: Bool,
+    onState: any Callback<(String), Void>
+  ) throws {
+    clearItemObservers()
+    guard let url = url(for: source) else {
+      try? onState.callSync("error")
+      return
+    }
     let headers = (try? JSONSerialization.jsonObject(
       with: Data(headersJson.utf8)
     )) as? [String: String] ?? [:]
     let asset = headers.isEmpty
       ? AVURLAsset(url: url)
       : AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
-    if let endObserver {
-      NotificationCenter.default.removeObserver(endObserver)
-      self.endObserver = nil
-    }
     let item = AVPlayerItem(asset: asset)
     player.replaceCurrentItem(with: item)
+    statusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+      let status = item.status
+      DispatchQueue.main.async { [weak self, weak item] in
+        guard let self, let item, self.player.currentItem === item else { return }
+        switch status {
+        case .readyToPlay: try? onState.callSync("ready")
+        case .failed: try? onState.callSync("error")
+        default: break
+        }
+      }
+    }
+    failureObserver = NotificationCenter.default.addObserver(
+      forName: .AVPlayerItemFailedToPlayToEndTime,
+      object: item,
+      queue: .main
+    ) { [weak self, weak item] _ in
+      guard let self, let item, self.player.currentItem === item else { return }
+      try? onState.callSync("error")
+    }
     player.isMuted = muted
     lastRate = max(0.25, rate)
     if startAt > 0 {
@@ -171,14 +195,24 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
       player.removeTimeObserver(timeObserver)
       self.timeObserver = nil
     }
-    if let endObserver {
-      NotificationCenter.default.removeObserver(endObserver)
-      self.endObserver = nil
-    }
+    clearItemObservers()
     player.pause()
     player.replaceCurrentItem(with: nil)
     progressListeners.removeAll()
     endedListeners.removeAll()
+  }
+
+  private func clearItemObservers() {
+    statusObserver?.invalidate()
+    statusObserver = nil
+    if let endObserver {
+      NotificationCenter.default.removeObserver(endObserver)
+      self.endObserver = nil
+    }
+    if let failureObserver {
+      NotificationCenter.default.removeObserver(failureObserver)
+      self.failureObserver = nil
+    }
   }
 
   private func reportProgress(_ time: CMTime) {

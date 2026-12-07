@@ -11,7 +11,15 @@ import playIcon from '@/assets/icons/play.svg'
 import type { Episode, Title } from '@/data/catalog'
 import { useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
-import { MediaCard, WideCard } from '@/components/MediaCard'
+import {
+  CARD_META_LINE_HEIGHT,
+  CARD_TITLE_LINE_HEIGHT,
+  GRID_GAP,
+  MediaCard,
+  WideCard,
+  useGridCardWidth,
+  warmTitleArt,
+} from '@/components/MediaCard'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
@@ -27,6 +35,8 @@ export type RailItem = {
 
 type CellItem = RailItem & {
   onPress: () => void
+  onLongPress?: () => void
+  cardWidth: number
 }
 
 type RowTypes = {
@@ -35,16 +45,19 @@ type RowTypes = {
   continue: CellItem
 }
 
+const WIDE_CARD_WIDTH = 212
+
 function PosterCell({ item }: { item: CellItem }) {
   return (
-    <View layout={{ paddingRight: 12 }}>
+    <View layout={{ paddingRight: GRID_GAP }}>
       <MediaCard
         title={item.title}
-        width={150}
+        width={item.cardWidth}
         progress={item.progress}
         subtitle={item.label}
         online={item.title.source === 'online'}
         onPress={item.onPress}
+        onLongPress={item.onLongPress}
       />
     </View>
   )
@@ -52,14 +65,15 @@ function PosterCell({ item }: { item: CellItem }) {
 
 function WideCell({ item }: { item: CellItem }) {
   return (
-    <View layout={{ paddingRight: 12 }}>
+    <View layout={{ paddingRight: GRID_GAP }}>
       <WideCard
         title={item.title}
-        width={248}
+        width={WIDE_CARD_WIDTH}
         label={item.label}
         progress={item.progress}
         online={item.title.source === 'online'}
         onPress={item.onPress}
+        onLongPress={item.onLongPress}
       />
     </View>
   )
@@ -67,14 +81,15 @@ function WideCell({ item }: { item: CellItem }) {
 
 function ContinueCell({ item }: { item: CellItem }) {
   return (
-    <View layout={{ paddingRight: 12 }}>
+    <View layout={{ paddingRight: GRID_GAP }}>
       <WideCard
         title={item.title}
-        width={248}
+        width={WIDE_CARD_WIDTH}
         label={item.label}
         progress={item.progress}
         episode={item.episodeInfo ? { stillPath: item.episodeInfo.stillPath } : undefined}
         onPress={item.onPress}
+        onLongPress={item.onLongPress}
       />
     </View>
   )
@@ -104,7 +119,8 @@ const equal = (before: { data: CellItem }, after: { data: CellItem }) => {
     a.season === b.season &&
     a.episode === b.episode &&
     a.episodeInfo?.id === b.episodeInfo?.id &&
-    a.episodeInfo?.stillPath === b.episodeInfo?.stillPath
+    a.episodeInfo?.stillPath === b.episodeInfo?.stillPath &&
+    a.cardWidth === b.cardWidth
   )
 }
 
@@ -120,6 +136,7 @@ export function CatalogRow({
   variant = 'poster',
   onOpen,
   onPlay,
+  onLongPress,
   onSeeAll,
   continueWatching = false,
 }: {
@@ -128,15 +145,25 @@ export function CatalogRow({
   variant?: 'poster' | 'wide' | 'continue'
   onOpen: (title: Title) => void
   onPlay?: (title: Title, season?: number, episode?: number) => void
+  onLongPress?: (item: RailItem) => void
   onSeeAll?: () => void
   continueWatching?: boolean
 }) {
   const colors = useColors()
+  const cardWidth = useGridCardWidth()
   const [source] = useState(createSource)
   const onOpenRef = useRef(onOpen)
   onOpenRef.current = onOpen
   const onPlayRef = useRef(onPlay)
   onPlayRef.current = onPlay
+  const onLongPressRef = useRef(onLongPress)
+  onLongPressRef.current = onLongPress
+
+  useEffect(() => {
+    for (const item of items.slice(0, 6)) {
+      warmTitleArt(item.title)
+    }
+  }, [items])
 
   const data = useMemo<ListItem<RowTypes>[]>(() => {
     const seen = new Set<string>()
@@ -157,11 +184,13 @@ export function CatalogRow({
               onOpenRef.current(item.title)
             }
           },
+          onLongPress: onLongPressRef.current ? () => onLongPressRef.current?.(item) : undefined,
+          cardWidth,
         },
       })
     }
     return result
-  }, [items, variant])
+  }, [cardWidth, items, variant])
 
   useEffect(() => {
     source.replaceData(data)
@@ -169,12 +198,16 @@ export function CatalogRow({
 
   useEffect(() => () => source.release(), [source])
 
-  const height = variant === 'poster' ? 279 : 188
+  const textBlockHeight = 6 + CARD_TITLE_LINE_HEIGHT + CARD_META_LINE_HEIGHT + 12
+  const height = variant === 'poster'
+    ? Math.round(cardWidth * 1.5) + textBlockHeight
+    : Math.round(WIDE_CARD_WIDTH * (9 / 16)) + textBlockHeight
 
   return (
-    <View layout={{ marginBottom: 24, gap: 6 }}>
+    <View layout={{ marginBottom: 20, gap: 6 }}>
       <Pressable
         onPress={() => onSeeAll?.()}
+        haptic="selection"
         disabled={!onSeeAll}
         layout={{
           flexDirection: 'row',
@@ -200,7 +233,7 @@ export function CatalogRow({
       <List
         horizontal
         layout={{ height, flex: 0 }}
-        estimatedItemSize={variant === 'poster' ? 162 : 260}
+        estimatedItemSize={variant === 'poster' ? cardWidth + GRID_GAP : WIDE_CARD_WIDTH + GRID_GAP}
         dataSource={source}
         renderers={renderers}
         contentPadding={{ left: 20, right: 20 }}

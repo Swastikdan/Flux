@@ -1,7 +1,7 @@
 import { Linking } from 'nitro-ui-core'
-import { ScrollView, ScrollViewContent, TextInput, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import cloudIcon from '@/assets/icons/cloud.svg'
 import linkIcon from '@/assets/icons/link.svg'
 import { SecondaryButton, PrimaryButton } from '@/components/Buttons'
@@ -9,6 +9,7 @@ import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import { SkeletonBlock } from '@/components/Skeleton'
 import { Text } from '@/components/Text'
 import type { RootStackParamList } from '@/navigation'
 import { pebblyBaseUrl } from '@/pebbly'
@@ -35,18 +36,38 @@ export function PebblyScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const {
+    online,
     pebbly,
     pebblyPhase,
     pebblyError,
-    connectPebbly,
+    pebblyChallenge,
+    startPebblyDeviceLink,
     disconnectPebbly,
     syncPebbly,
   } = useApp()
-  const [url, setUrl] = useState(pebbly.url)
-  const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
+  const [requestingCode, setRequestingCode] = useState(false)
   const [message, setMessage] = useState('')
   const connected = Boolean(pebbly.token)
+
+  const requestChallenge = async () => {
+    setRequestingCode(true)
+    setMessage('')
+    try {
+      return await startPebblyDeviceLink(pebbly.url)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not reach Pebbly.')
+      return null
+    } finally {
+      setRequestingCode(false)
+    }
+  }
+
+  useEffect(() => {
+    if (connected || !online) return
+    if (pebblyChallenge && pebblyChallenge.expiresAt > Date.now() + 15_000) return
+    void requestChallenge()
+  }, [connected, online])
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
@@ -60,10 +81,24 @@ export function PebblyScreen() {
     }
   }
 
-  const statusHeadline = !connected
-    ? 'Sync with Pebbly'
-    : pebblyPhase === 'syncing'
-      ? 'Syncing…'
+  const openConnectPage = async () => {
+    setMessage('')
+    let challenge = pebblyChallenge && pebblyChallenge.expiresAt > Date.now() + 15_000
+      ? pebblyChallenge
+      : null
+    if (!challenge) {
+      challenge = await requestChallenge()
+    }
+    if (!challenge) return
+    void Linking.openURL(challenge.verificationUrl).catch(() => {
+      setMessage('Could not open the Pebbly website.')
+    })
+  }
+
+  const statusHeadline = pebblyPhase === 'syncing'
+    ? 'Syncing…'
+    : pebblyPhase === 'connecting'
+      ? 'Linking…'
       : pebblyPhase === 'error'
         ? 'Needs attention'
         : 'Up to date'
@@ -77,22 +112,20 @@ export function PebblyScreen() {
       />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: insets.bottom + 28, gap: 16 }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }} style={{ background: colors.surface, cornerRadius: 20 }}>
-            <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
-              <Icon source={cloudIcon} size={24} color={colors.ink} />
-            </View>
-            <View layout={{ flex: 1, gap: 5 }}>
-              <Text weight="bold" fontSize={16} color={colors.ink}>{statusHeadline}</Text>
-              <Text fontSize={13} lineHeight={19} color={colors.muted}>
-                {connected
-                  ? `Last synced ${lastSyncLabel(pebbly.lastSyncAt)} · ${host(pebbly.url)}`
-                  : 'Use a Pebbly device token to link your account.'}
-              </Text>
-            </View>
-          </View>
-
           {connected ? (
             <>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }} style={{ background: colors.surface, cornerRadius: 20 }}>
+                <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+                  <Icon source={cloudIcon} size={24} color={colors.ink} />
+                </View>
+                <View layout={{ flex: 1, gap: 5 }}>
+                  <Text weight="bold" fontSize={16} color={colors.ink}>{statusHeadline}</Text>
+                  <Text fontSize={13} lineHeight={19} color={colors.muted}>
+                    Last synced {lastSyncLabel(pebbly.lastSyncAt)} · {host(pebbly.url)}
+                  </Text>
+                </View>
+              </View>
+
               <SettingsSectionLabel>Connection</SettingsSectionLabel>
               <SettingsGroup>
                 <SettingsRow title="Server" value={host(pebbly.url)} />
@@ -124,42 +157,65 @@ export function PebblyScreen() {
             </>
           ) : (
             <>
-              <View layout={{ gap: 12, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
-                <Text weight="medium" fontSize={13} color={colors.muted}>Pebbly address</Text>
-                <TextInput
-                  defaultValue={url}
-                  placeholder="https://pebbly.swastik.workers.dev"
-                  onTextChanged={(change) => setUrl(change.text)}
-                  layout={{ minHeight: 52, paddingHorizontal: 12 }}
-                  style={{ background: colors.elevated, cornerRadius: 12 }}
+              <View layout={{ gap: 16, padding: 20 }} style={{ background: colors.surface, cornerRadius: 20 }}>
+                <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+                  <Icon source={cloudIcon} size={24} color={colors.ink} />
+                </View>
+                <View layout={{ gap: 6 }}>
+                  <Text weight="bold" fontSize={18} color={colors.ink}>Link your Pebbly account</Text>
+                  <Text fontSize={13} lineHeight={19} color={colors.muted}>
+                    Approve in Pebbly on this device or enter this code at {host(pebblyBaseUrl(pebbly.url))}/connect-flux.
+                  </Text>
+                </View>
+
+                <View
+                  layout={{ paddingVertical: 16, paddingHorizontal: 14, alignItems: 'center', gap: 6 }}
+                  style={{ background: colors.elevated, cornerRadius: 14 }}
+                >
+                  {requestingCode && !pebblyChallenge ? (
+                    <SkeletonBlock width={170} height={30} radius={8} />
+                  ) : (
+                    <Text weight="black" fontSize={26} color={colors.ink}>
+                      {pebblyChallenge?.userCode ?? '---- ----'}
+                    </Text>
+                  )}
+                  <Text weight="medium" fontSize={11.5} color={colors.muted}>
+                    {pebblyPhase === 'connecting'
+                      ? 'Finishing connection…'
+                      : pebblyChallenge
+                        ? 'Waiting for approval…'
+                        : online
+                          ? 'Requesting linking code…'
+                          : 'Offline'}
+                  </Text>
+                </View>
+
+                <PrimaryButton
+                  label={
+                    pebblyPhase === 'connecting'
+                      ? 'Linking…'
+                      : requestingCode && !pebblyChallenge
+                        ? 'Preparing…'
+                        : 'Continue on Pebbly'
+                  }
+                  onPress={() => void openConnectPage()}
+                  disabled={busy || requestingCode || !online || pebblyPhase === 'connecting'}
                 />
-                <Text weight="medium" fontSize={13} color={colors.muted}>Device token</Text>
-                <TextInput
-                  placeholder="flux_…"
-                  onTextChanged={(change) => setToken(change.text)}
-                  layout={{ minHeight: 52, paddingHorizontal: 12 }}
-                  style={{ background: colors.elevated, cornerRadius: 12 }}
-                />
-                <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 2 }}>
+
+                <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
                   <Icon source={linkIcon} size={14} color={colors.muted} />
                   <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted} layout={{ flex: 1 }}>
-                    Generate a token on the Pebbly website, then paste it here. The token is stored on this device.
+                    Flux connects automatically as soon as you tap Approve.
                   </Text>
                 </View>
               </View>
+
               {message || pebblyError ? <Notice message={message || pebblyError} tone="danger" /> : null}
-              <PrimaryButton
-                label={busy ? 'Connecting…' : 'Connect'}
-                onPress={() => void run(() => connectPebbly(url, token))}
-                disabled={busy || !token.trim()}
-              />
+
               <SecondaryButton
-                label="Open Pebbly token page"
-                onPress={() => {
-                  void Linking.openURL(`${pebblyBaseUrl(url)}/connect-flux`).catch(() => {
-                    setMessage('Could not open the Pebbly website.')
-                  })
-                }}
+                label={requestingCode ? 'Generating code…' : 'New code'}
+                onPress={() => void requestChallenge()}
+                disabled={busy || requestingCode || !online || pebblyPhase === 'connecting'}
               />
             </>
           )}

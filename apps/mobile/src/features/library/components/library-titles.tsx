@@ -70,8 +70,8 @@ export function LibraryTitles({
     () => onlineItems.filter((item) => matchesLibraryFilters(item, { genre, maxRuntime })),
     [onlineItems, genre, maxRuntime],
   );
-  const data = useResource(
-    (signal) => api.items(tab, 0, sort, signal, unwatched, filters),
+  const data = useResource<{ items: ItemCard[] }>(
+    (signal, publish) => api.items(tab, 0, sort, signal, unwatched, filters, publish),
     [api, tab, sort, unwatched, genre, maxRuntime],
   );
   const localItems = React.useMemo(
@@ -127,7 +127,7 @@ export function LibraryTitles({
       setMore(false);
     }
   }
-  const loadingGrid = data.loading || (loadingOnline && !items.length);
+  const loadingGrid = !items.length && (data.loading || loadingOnline);
   const gridPhase = useLoadingPhase(loadingGrid);
   return (
     <Reveal phase={gridPhase !== "done" ? gridPhase : data.error ? "state" : "ready"}>

@@ -41,35 +41,41 @@ const dark: AppColors = {
   backdrop: '#000000',
 }
 
+/** Flux is dark-only; every screen and native window shares this palette. */
 export function useColors(): AppColors {
   return dark
 }
 
-export const glass = {
-  /** Translucent dark frosted surface for grouped cards, inputs, and secondary tracks. */
-  surface: 'rgba(24, 24, 30, 0.68)',
-  /** Deeper frosted glass for floating tab docks and overlays. */
-  chrome: 'rgba(18, 18, 24, 0.78)',
-  /** Higher-opacity frosted dark surface (~50% less transparent) for Title dropdown menus. */
-  menu: 'rgba(20, 20, 26, 0.90)',
+const darkGlass = {
+  /** Frosted surface for grouped cards and details panels. */
+  surface: 'rgba(24, 24, 30, 0.92)',
+  /** Deeper frosted surface for floating overlays. */
+  chrome: 'rgba(18, 18, 24, 0.90)',
+  /** Solid 100% opaque dark surface for dropdowns and action menus. */
+  menu: '#14141A',
   /** Elevated glass for overlays above video playback. */
-  hud: 'rgba(14, 14, 18, 0.66)',
+  hud: 'rgba(14, 14, 18, 0.72)',
   /** Translucent capsule fill for chips, circle controls, and secondary pills. */
-  pill: 'rgba(255, 255, 255, 0.10)',
-  /** Active glass lens fill for selected tabs, segments, and menu items. */
-  lens: 'rgba(255, 255, 255, 0.16)',
+  pill: 'rgba(255, 255, 255, 0.12)',
+  /** Active lens fill for selected tabs, segments, and menu items. */
+  lens: 'rgba(255, 255, 255, 0.18)',
   /** Specular outer hairline border. */
   border: 'rgba(255, 255, 255, 0.18)',
   /** Subtle inner hairline for cards and grouped containers. */
   borderSoft: 'rgba(255, 255, 255, 0.11)',
   /** Crisp specular edge for floating capsules and active lenses. */
   borderStrong: 'rgba(255, 255, 255, 0.26)',
-  /** Constant shadow arrays avoid per-render native shadow diffs. */
   dockShadow: [{ offsetX: 0, offsetY: 10, blurRadius: 28, spreadDistance: -4, color: 'rgba(0, 0, 0, 0.56)' }] as const,
   menuShadow: [{ offsetX: 0, offsetY: 8, blurRadius: 24, spreadDistance: -2, color: 'rgba(0, 0, 0, 0.52)' }] as const,
   sheetShadow: [{ offsetX: 0, offsetY: -8, blurRadius: 28, spreadDistance: 0, color: 'rgba(0, 0, 0, 0.58)' }] as const,
   pillShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 14, spreadDistance: -2, color: 'rgba(0, 0, 0, 0.36)' }] as const,
 } as const
+
+export const glass = darkGlass
+
+export function useGlass() {
+  return darkGlass
+}
 
 export const brandBlue = '#0485F7'
 
@@ -93,8 +99,11 @@ export function gradient(
   colors: number[],
   start: { x: number; y: number } = { x: 0, y: 0 },
   end: { x: number; y: number } = { x: 0, y: 1 },
+  locations?: number[],
 ) {
-  return { type: 'linear-gradient' as const, colors, start, end }
+  return locations
+    ? { type: 'linear-gradient' as const, colors, start, end, locations }
+    : { type: 'linear-gradient' as const, colors, start, end }
 }
 
 export function canvasFade(canvas: string, start = 0.24, end = 0.54, stops = 24) {

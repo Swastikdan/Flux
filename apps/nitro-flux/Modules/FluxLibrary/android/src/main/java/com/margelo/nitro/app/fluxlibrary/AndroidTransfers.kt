@@ -29,7 +29,7 @@ internal object AndroidTransfers {
     require(current.protocol == "https" && current.host == "github.com" &&
       current.path.startsWith("/Swastikdan/Flux/releases/download/"))
     val directory = File(context.cacheDir, "updates").apply { mkdirs() }
-    val apk = File(directory, "Flux-Beta-$sha256.apk")
+    val apk = File(directory, "Flux-Android-$sha256.apk")
     val temporary = File.createTempFile("update-", ".part", directory)
     try {
       repeat(6) {
@@ -51,7 +51,7 @@ internal object AndroidTransfers {
           }
           check(digest.digest().joinToString("") { "%02x".format(it) } == sha256) { "APK checksum verification failed." }
           val info = context.packageManager.getPackageArchiveInfo(temporary.path, 0)
-          check(info?.packageName == context.packageName) { "This APK is not a Flux Beta update." }
+          check(info?.packageName == context.packageName) { "This APK is not a Flux update." }
           directory.listFiles()?.filter { it.extension == "apk" && it != apk }?.forEach { it.delete() }
           check(temporary.renameTo(apk)) { "Could not stage the update." }
           return apk

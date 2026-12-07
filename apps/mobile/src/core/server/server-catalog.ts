@@ -51,9 +51,7 @@ interface CachedDetail {
 
 export class ServerCatalog extends LocalCatalog {
   private details = new Map<string, CachedDetail>();
-  private detailOrder: string[] = [];
   private tmdb = new Map<string, ItemCard>();
-  private episodeCache = new Map<number, ItemCard[]>();
   private countsCache = { movie: 0, series: 0 };
 
   constructor(
@@ -87,10 +85,10 @@ export class ServerCatalog extends LocalCatalog {
       source: "server",
     };
     if (mapped.tmdbId != null) {
-      this.tmdb.set(
-        `${mapped.kind === "series" ? "tv" : "movie"}:${mapped.tmdbId}`,
-        mapped,
-      );
+      const key = `${mapped.kind === "series" ? "tv" : "movie"}:${mapped.tmdbId}`;
+      this.tmdb.delete(key);
+      this.tmdb.set(key, mapped);
+      if (this.tmdb.size > 1024) this.tmdb.delete(this.tmdb.keys().next().value!);
     }
     return mapped;
   }
@@ -101,7 +99,6 @@ export class ServerCatalog extends LocalCatalog {
       (card) => this.card(card),
       (path) => this.media(path),
     );
-    if (detail.episodes) this.episodeCache.set(raw.item.id, detail.episodes);
     this.rememberDetail(String(detail.item.publicId), {
       detail,
       serverItemId: raw.item.id,
@@ -111,21 +108,15 @@ export class ServerCatalog extends LocalCatalog {
 
   private rememberDetail(key: string, value: CachedDetail) {
     this.details.delete(key);
-    const index = this.detailOrder.indexOf(key);
-    if (index >= 0) this.detailOrder.splice(index, 1);
     this.details.set(key, value);
-    this.detailOrder.push(key);
-    if (this.detailOrder.length > 64) {
-      const stale = this.detailOrder.shift();
-      if (stale) this.details.delete(stale);
-    }
+    if (this.details.size > 64) this.details.delete(this.details.keys().next().value!);
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     try {
       return await serverJson<T>(this.session, path, init);
     } catch (error) {
-      if (error instanceof ServerUnauthorizedError) this.onUnauthorized();
+      if (!init?.signal?.aborted && error instanceof ServerUnauthorizedError) this.onUnauthorized();
       throw error;
     }
   }
@@ -144,7 +135,7 @@ export class ServerCatalog extends LocalCatalog {
     const payload = await this.request<{
       featured: ApiItemCard | null;
       rows: { key: string; title: string; items: ApiItemCard[] }[];
-    }>("/api/home");
+    }>("/api/home", { signal });
     return {
       featured: payload.featured ? this.card(payload.featured) : null,
       rows: payload.rows.map((row) => ({
@@ -176,7 +167,7 @@ export class ServerCatalog extends LocalCatalog {
     if (filters?.maxRuntime)
       query.set("maxRuntime", String(filters.maxRuntime));
     const payload = await this.request<{ items: ApiItemCard[] }>(
-      `/api/items?${query.toString()}`,
+      `/api/items?${query.toString()}`, { signal },
     );
     return { items: payload.items.map((item) => this.card(item)) };
   }
@@ -191,7 +182,7 @@ export class ServerCatalog extends LocalCatalog {
     const cached = this.details.get(key);
     if (cached) return cached.detail;
     const raw = await this.request<ApiTitleDetail>(
-      `/api/items/${encodeURIComponent(String(detailId(id)))}`,
+      `/api/items/${encodeURIComponent(String(detailId(id)))}`, { signal },
     );
     return this.mapDetail(raw);
   }
@@ -205,7 +196,7 @@ export class ServerCatalog extends LocalCatalog {
     const payload = await this.request<{
       titles: ApiItemCard[];
       episodes: ApiItemCard[];
-    }>(`/api/search?q=${encodeURIComponent(query)}`);
+    }>(`/api/search?q=${encodeURIComponent(query)}`, { signal });
     return {
       titles: payload.titles.map((item) => this.card(item)),
       episodes: payload.episodes.map((item) => this.card(item)),
@@ -277,7 +268,7 @@ export class ServerCatalog extends LocalCatalog {
   override async watchlist(signal?: AbortSignal) {
     if (signal?.aborted) throw new Error("Request cancelled");
     const payload = await this.request<{ items: ApiItemCard[] }>(
-      "/api/items?watchlist=true&limit=60",
+      "/api/items?watchlist=true&limit=60", { signal },
     );
     return payload.items.map((item) => this.card(item));
   }
@@ -345,10 +336,10 @@ export class ServerCatalog extends LocalCatalog {
   }
 
   /** Refresh the totals that the merged library tabs display. */
-  async refreshCounts() {
+  async refreshCounts(signal?: AbortSignal) {
     const [movies, series] = await Promise.all([
-      this.request<{ total: number }>("/api/items?kind=movie&limit=1"),
-      this.request<{ total: number }>("/api/items?kind=series&limit=1"),
+      this.request<{ total: number }>("/api/items?kind=movie&limit=1", { signal }),
+      this.request<{ total: number }>("/api/items?kind=series&limit=1", { signal }),
     ]);
     this.countsCache = {
       movie: Number(movies.total) || 0,
@@ -362,7 +353,11 @@ export class ServerCatalog extends LocalCatalog {
   }
 
   override episodes(id: number) {
-    return this.episodeCache.get(localId(id)) ?? [];
+    const itemId = localId(id);
+    for (const entry of this.details.values()) {
+      if (entry.serverItemId === itemId) return entry.detail.episodes ?? [];
+    }
+    return [];
   }
 
   override report(_filter: "all" | "review" | "files") {

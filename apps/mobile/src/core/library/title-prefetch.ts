@@ -1,5 +1,7 @@
 import { Image } from "expo-image";
+import { audienceVersion } from "@/core/content/audience";
 import type { LocalCatalog,ItemCard,TitleDetail } from "@/core/library/catalog-api";
+import { resourceKey } from "@/core/resources/resource-key";
 
 /**
  * The card the user tapped, kept only long enough to paint its hero on the
@@ -32,40 +34,35 @@ export function peekTitlePreview(id: string | number) {
  * renders real content immediately, and keep the last opened pages warm.
  */
 const details = new Map<string, TitleDetail>();
-const detailOrder: string[] = [];
-const pending = new Set<string>();
-const queue: string[] = [];
+type DetailCatalog = Pick<LocalCatalog, "detail">;
+type DetailJob = { api: DetailCatalog; id: string; key: string; signal?: AbortSignal };
+const queue: DetailJob[] = [];
 const DETAIL_LIMIT = 64;
+const QUEUE_LIMIT = 8;
 let scheduled = false;
 let generation = 0;
 
-function remember(id: string, detail: TitleDetail) {
-    if (details.has(id)) return;
-    details.set(id, detail);
-    detailOrder.push(id);
-    if (detailOrder.length > DETAIL_LIMIT) {
-        const stale = detailOrder.shift();
-        if (stale) details.delete(stale);
-    }
+function detailKey(api: DetailCatalog, id: string | number) {
+    return resourceKey("prefetch-title", [api, audienceVersion(), String(id)]);
 }
 
-export function peekLocalDetail(id: string | number) {
-    return details.get(String(id)) ?? null;
+function remember(key: string, detail: TitleDetail) {
+    details.delete(key);
+    details.set(key, detail);
+    if (details.size > DETAIL_LIMIT) details.delete(details.keys().next().value!);
+}
+
+export function peekLocalDetail(api: DetailCatalog, id: string | number) {
+    return details.get(detailKey(api, id)) ?? null;
 }
 
 /** Keep a detail page opened without a prefetch warm for the next visit. */
-export function rememberLocalDetail(id: string | number, detail: TitleDetail) {
-    const key = String(id);
-    details.delete(key);
-    const index = detailOrder.indexOf(key);
-    if (index >= 0) detailOrder.splice(index, 1);
-    remember(key, detail);
+export function rememberLocalDetail(api: DetailCatalog, id: string | number, detail: TitleDetail) {
+    remember(detailKey(api, id), detail);
 }
 
 export function clearLocalDetailCache() {
     details.clear();
-    detailOrder.length = 0;
-    pending.clear();
     inflight.clear();
     queue.length = 0;
     generation += 1;
@@ -74,27 +71,26 @@ export function clearLocalDetailCache() {
 /** Reads started ahead of the title page, so the page can join them. */
 const inflight = new Map<string, Promise<TitleDetail>>();
 
-function request(api: Pick<LocalCatalog, "detail">, id: string) {
-    let read = inflight.get(id);
+function request({ api, id, key }: DetailJob) {
+    let read = inflight.get(key);
     if (read) return read;
     const requestGeneration = generation;
     read = api.detail(id).then((detail) => {
-        if (requestGeneration === generation) remember(id, detail);
+        if (requestGeneration === generation) remember(key, detail);
         return detail;
     });
-    inflight.set(id, read);
+    inflight.set(key, read);
     void read
         .catch(() => {})
         .finally(() => {
-            if (inflight.get(id) === read) inflight.delete(id);
-            pending.delete(id);
+            if (inflight.get(key) === read) inflight.delete(key);
         });
     return read;
 }
 
 /** A read the title page can wait on instead of starting its own. */
-export function pendingLocalDetail(id: string | number) {
-    return inflight.get(String(id)) ?? null;
+export function pendingLocalDetail(api: DetailCatalog, id: string | number) {
+    return inflight.get(detailKey(api, id)) ?? null;
 }
 
 /**
@@ -102,39 +98,39 @@ export function pendingLocalDetail(id: string | number) {
  * an idle window, so the page usually has it before the tap even completes.
  */
 export function prefetchLocalDetailNow(
-    api: Pick<LocalCatalog, "detail">,
+    api: DetailCatalog,
     raw: string | number,
 ) {
     const id = String(raw);
-    if (details.has(id)) return;
-    const queued = queue.indexOf(id);
+    const key = detailKey(api, id);
+    if (details.has(key)) return;
+    const queued = queue.findIndex((job) => job.key === key);
     if (queued >= 0) queue.splice(queued, 1);
-    pending.add(id);
-    void request(api, id).catch(() => {});
+    void request({ api, id, key }).catch(() => {});
 }
 
-function drain(api: Pick<LocalCatalog, "detail">) {
-    const id = queue.shift();
-    if (!id) {
-        scheduled = false;
-        return;
+function drain() {
+    let next = queue.shift();
+    while (next?.signal?.aborted) next = queue.shift();
+    if (!next) {
+      scheduled = false;
+      return;
     }
-    void request(api, id)
+    void request(next)
         .catch(() => {})
         .finally(() => {
             scheduled = false;
-            if (queue.length) schedule(api);
+            if (queue.length) schedule();
         });
 }
 
-function schedule(api: Pick<LocalCatalog, "detail">) {
+function schedule() {
     if (scheduled) return;
     scheduled = true;
-    const run = () => drain(api);
     if (typeof requestIdleCallback === "function") {
-        requestIdleCallback(run, { timeout: 900 });
+        requestIdleCallback(drain, { timeout: 900 });
     } else {
-        setTimeout(run, 0);
+        setTimeout(drain, 0);
     }
 }
 
@@ -143,14 +139,19 @@ function schedule(api: Pick<LocalCatalog, "detail">) {
  * idle window keeps scrolling smooth even when a whole grid mounts at once.
  */
 export function prefetchLocalDetails(
-    api: Pick<LocalCatalog, "detail">,
+    api: DetailCatalog,
     ids: (string | number)[],
+    signal?: AbortSignal,
 ) {
-    for (const raw of ids) {
+    if (signal?.aborted) return;
+    for (const raw of ids.slice(0, QUEUE_LIMIT)) {
         const id = String(raw);
-        if (details.has(id) || pending.has(id)) continue;
-        pending.add(id);
-        queue.push(id);
+        const key = detailKey(api, id);
+        if (details.has(key) || inflight.has(key)) continue;
+        const index = queue.findIndex((job) => job.key === key);
+        if (index >= 0) queue.splice(index, 1);
+        queue.push({ api, id, key, signal });
+        if (queue.length > QUEUE_LIMIT) queue.shift();
     }
-    if (queue.length) schedule(api);
+    if (queue.length) schedule();
 }

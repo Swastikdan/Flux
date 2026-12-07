@@ -1,6 +1,15 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
+import { View } from 'nitro-ui-renderer'
+import { Component, useEffect, type ErrorInfo, type PropsWithChildren } from 'react'
 import type { RootStackParamList } from '@/navigation'
+import { getMetadataPreferences } from '@/online'
+import { hydrateQueryCache, queryClient } from '@/query'
+import { PrimaryButton } from '@/components/Buttons'
 import { withPageEnter } from '@/components/PageTransition'
+import { Text } from '@/components/Text'
+import { OnlineDownloadScreen } from '@/screens/OnlineDownloadScreen'
+import { DownloadsScreen } from '@/screens/DownloadsScreen'
 import { BrowseScreen } from '@/screens/BrowseScreen'
 import { CalendarScreen } from '@/screens/CalendarScreen'
 import { CollectionScreen, CollectionsScreen } from '@/screens/CollectionsScreen'
@@ -18,6 +27,7 @@ import { TabsScreen } from '@/screens/TabsScreen'
 import { TitleScreen } from '@/screens/TitleScreen'
 import { WatchlistScreen } from '@/screens/WatchlistScreen'
 import { AppProvider, useApp } from '@/state'
+import { useColors } from '@/theme'
 
 const Stack = createStackNavigator<RootStackParamList>()
 
@@ -34,6 +44,34 @@ const PushedServerConnectScreen = withPageEnter(ServerConnectScreen)
 const PushedBrowseScreen = withPageEnter(BrowseScreen)
 const PushedOnlineListScreen = withPageEnter(OnlineListScreen)
 const PushedSettingsPageScreen = withPageEnter(SettingsPageScreen)
+
+function StartupFailure({ retry }: { retry: () => void }) {
+  const colors = useColors()
+  return (
+    <View layout={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16 }} style={{ background: colors.canvas }}>
+      <Text weight="bold" fontSize={24}>Flux could not open</Text>
+      <PrimaryButton label="Retry" onPress={retry} />
+    </View>
+  )
+}
+
+class StartupBoundary extends Component<PropsWithChildren, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: Error, { componentStack }: ErrorInfo) {
+    console.error('Flux render failed', error, componentStack)
+  }
+
+  render() {
+    return this.state.failed
+      ? <StartupFailure retry={() => this.setState({ failed: false })} />
+      : this.props.children
+  }
+}
 
 function Root() {
   const { preferences } = useApp()
@@ -53,6 +91,8 @@ function Root() {
         <Stack.Screen name="Collection" component={PushedCollectionScreen} />
         <Stack.Screen name="CustomCollection" component={PushedCustomCollectionScreen} />
         <Stack.Screen name="Calendar" component={PushedCalendarScreen} />
+        <Stack.Screen name="OnlineDownload" component={OnlineDownloadScreen} />
+        <Stack.Screen name="Downloads" component={DownloadsScreen} />
         <Stack.Screen name="Storage" component={PushedStorageScreen} />
         <Stack.Screen name="LibraryRecovery" component={PushedLibraryRecoveryScreen} />
         <Stack.Screen name="IdentifyTitle" component={PushedIdentifyTitleScreen} />
@@ -66,9 +106,27 @@ function Root() {
 }
 
 export function App() {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        const { language, region } = getMetadataPreferences()
+        hydrateQueryCache(language, region)
+      }, 0)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [])
+
   return (
-    <AppProvider>
-      <Root />
-    </AppProvider>
+    <QueryClientProvider client={queryClient}>
+      <StartupBoundary>
+        <AppProvider>
+          <Root />
+        </AppProvider>
+      </StartupBoundary>
+    </QueryClientProvider>
   )
 }

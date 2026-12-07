@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { AnimationCurve, Image, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { imageLoader, isArtworkCached, posterUrl, warmArtwork } from '@/remote-image'
+import { queryClient, queryKeys } from '@/query'
+import { fetchArtwork, imageLoader, isArtworkCached, posterUrl } from '@/remote-image'
 import { ShimmerBlock } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 
@@ -9,7 +11,7 @@ const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left:
 
 type ImageDecodeSize = 'view' | 'original'
 
-/** Remote artwork: view-sized lazy native decode with a shimmer until cached bytes arrive. */
+/** Remote artwork: TanStack Query backed disk/memory cache with synchronized shimmer until ready. */
 export function ArtworkImage({
   url,
   recyclingKey,
@@ -26,52 +28,46 @@ export function ArtworkImage({
   fallback?: ReactNode
 }) {
   const loader = useMemo(() => imageLoader(url), [url])
-  const [trackedUrl, setTrackedUrl] = useState(url)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(() =>
-    isArtworkCached(url) ? 'ready' : 'loading',
-  )
-  const [shouldAnimate, setShouldAnimate] = useState(false)
-  if (trackedUrl !== url) {
-    const cached = isArtworkCached(url)
-    setTrackedUrl(url)
-    setStatus(cached ? 'ready' : 'loading')
-    setShouldAnimate(!cached)
+  const initialCachedRef = useRef<{ url: string; cached: boolean }>({
+    url,
+    cached: isArtworkCached(url),
+  })
+  if (initialCachedRef.current.url !== url) {
+    initialCachedRef.current = { url, cached: isArtworkCached(url) }
   }
+
+  const enabled = Boolean(url)
+  const { status } = useQuery({
+    queryKey: queryKeys.artwork(url),
+    queryFn: () => fetchArtwork(url),
+    enabled,
+    staleTime: Infinity,
+    gcTime: 15 * 60_000,
+    initialData: () => queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url)),
+  })
+
+  const ready = enabled && (status === 'success' || initialCachedRef.current.cached)
+  const failed = !enabled || status === 'error'
+  const shouldAnimate = !initialCachedRef.current.cached
   const fade = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)
   const effectiveKey = recyclingKey ? `${recyclingKey}:${url}` : url
 
-  useEffect(() => {
-    animatorRef.current?.stopAnimation(true)
-    animatorRef.current = null
-    if (isArtworkCached(url)) {
-      setShouldAnimate(false)
-      setStatus('ready')
-      return
-    }
-    let live = true
-    void warmArtwork(url)
-      .then(() => {
-        if (live) setStatus('ready')
-      })
-      .catch(() => {
-        if (live) setStatus('failed')
-      })
-    return () => {
-      live = false
-    }
-  }, [url])
-
   useLayoutEffect(() => {
     const node = fade.current
-    if (!node || status !== 'ready') return
+    if (!node) return
     animatorRef.current?.stopAnimation(true)
+    if (!ready) {
+      // Reset recycled cells so an outgoing poster never covers the incoming shimmer.
+      node.opacity = 0
+      return
+    }
     if (!shouldAnimate) {
       node.opacity = 1
       return
     }
     node.opacity = 0
-    const animator = node.animate(0.2, AnimationCurve.EaseOut, () => {
+    const animator = node.animate(0.18, AnimationCurve.EaseOut, () => {
       node.opacity = 1
     })
     animatorRef.current = animator
@@ -79,14 +75,14 @@ export function ArtworkImage({
     return () => {
       animator.stopAnimation(true)
     }
-  }, [status, shouldAnimate, url])
+  }, [ready, shouldAnimate, url])
 
   return (
     <View layout={fill}>
-      {fallback}
-      {shimmer && status === 'loading' ? <ShimmerBlock fill radius={0} /> : null}
-      {status !== 'failed' ? (
-        <View ref={fade} layout={fill} style={{ opacity: status === 'ready' && !shouldAnimate ? 1 : 0 }}>
+      {failed ? fallback : null}
+      {shimmer && !ready && !failed ? <ShimmerBlock fill radius={0} /> : null}
+      {!failed ? (
+        <View ref={fade} layout={fill} style={{ opacity: ready && !shouldAnimate ? 1 : 0 }}>
           <Image
             image={loader}
             decodeSize={decodeSize}
@@ -100,13 +96,23 @@ export function ArtworkImage({
   )
 }
 
-export function TitleLogo({ path, name, width, height, fontSize, lineHeight }: {
+export function TitleLogo({
+  path,
+  name,
+  width,
+  height,
+  fontSize,
+  lineHeight,
+  detailsPending = false,
+}: {
   path?: string
   name: string
   width: `${number}%`
   height: number
   fontSize: number
   lineHeight: number
+  /** Wait for title detail check before falling back to text so title logos never pop in over text. */
+  detailsPending?: boolean
 }) {
   const url = path ? posterUrl(path, 'w500') : undefined
   const [loaded, setLoaded] = useState<{ url: string; image: NativeImage }>()
@@ -130,7 +136,7 @@ export function TitleLogo({ path, name, width, height, fontSize, lineHeight }: {
     if (!image || !node) return
     animatorRef.current?.stopAnimation(true)
     node.opacity = 0
-    const animator = node.animate(0.22, AnimationCurve.EaseOut, () => {
+    const animator = node.animate(0.18, AnimationCurve.EaseOut, () => {
       node.opacity = 1
     })
     animatorRef.current = animator
@@ -140,7 +146,7 @@ export function TitleLogo({ path, name, width, height, fontSize, lineHeight }: {
     }
   }, [image])
 
-  const waiting = !image && failedUrl !== url && Boolean(url)
+  const waiting = detailsPending || (!image && failedUrl !== url && Boolean(url))
 
   return (
     <View layout={{ width, height, maxWidth: 520, alignItems: 'center', justifyContent: 'flex-end' }}>
@@ -149,8 +155,8 @@ export function TitleLogo({ path, name, width, height, fontSize, lineHeight }: {
           <Image image={image} resizeMode="contain" recyclingKey={url} layout={fill} />
         </View>
       ) : waiting ? (
-        <View layout={{ height: '100%', justifyContent: 'flex-end' }}>
-          <ShimmerBlock width="62%" height={Math.max(28, Math.round(height * 0.62))} radius={10} />
+        <View layout={{ height: '100%', width: '100%', alignItems: 'center', justifyContent: 'flex-end' }}>
+          <ShimmerBlock width="62%" height={Math.max(28, Math.round(height * 0.56))} radius={10} />
         </View>
       ) : (
         <Text weight="black" fontSize={fontSize} lineHeight={lineHeight} textAlign="center" numberOfLines={2}>{name}</Text>

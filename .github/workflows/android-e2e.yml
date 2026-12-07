@@ -1,4 +1,4 @@
-name: Android E2E
+name: Legacy Expo Android E2E
 
 # Native regression coverage for the Android client. The build workflow proves
 # the app typechecks and bundles; this workflow proves it actually boots and

@@ -1,7 +1,7 @@
 <resources>
-  <style name="NitroUITheme" parent="Theme.Material3.DayNight.NoActionBar">
-    <item name="android:windowLightStatusBar">true</item>
-    <item name="android:windowLightNavigationBar">true</item>
+  <style name="NitroUITheme" parent="Theme.Material3.Dark.NoActionBar">
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
     <item name="android:windowBackground">@color/flux_canvas</item>
     <item name="android:windowSplashScreenBackground">@color/flux_canvas</item>
     <item name="android:statusBarColor">@android:color/transparent</item>

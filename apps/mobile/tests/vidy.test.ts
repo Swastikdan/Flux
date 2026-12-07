@@ -39,6 +39,26 @@ test("iframe delegates autoplay and fullscreen and escapes attribute content", (
   expect(html).toContain('allowfullscreen');
   expect(html).toContain('&quot;&lt;');
 });
+test("the playback wrapper forwards messages only from the trusted iframe", () => {
+  type Message = { source: object; origin: string; data: unknown };
+  const frame = {};
+  const posted: string[] = [];
+  let receive: (event: Message) => void = () => {};
+  const html = vidyEmbedHtml("https://www.vidy.st/movie/1");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  expect(script).toBeDefined();
+  new Function("window", "document", script!)(
+    {
+      ReactNativeWebView: { postMessage: (message: string) => posted.push(message) },
+      addEventListener: (_name: string, listener: typeof receive) => { receive = listener; },
+    },
+    { querySelector: () => ({ contentWindow: frame }), addEventListener: () => {} },
+  );
+  receive({ source: {}, origin: "https://www.vidy.st", data: "another-frame" });
+  receive({ source: frame, origin: "https://example.com", data: "another-origin" });
+  receive({ source: frame, origin: "https://www.vidy.st", data: { type: "PLAYER_EVENT" } });
+  expect(posted).toEqual(['{"type":"PLAYER_EVENT"}']);
+});
 test("every Vidy flag comes from the caller", () => {
   const url = new URL(
     vidyEmbedUrl(

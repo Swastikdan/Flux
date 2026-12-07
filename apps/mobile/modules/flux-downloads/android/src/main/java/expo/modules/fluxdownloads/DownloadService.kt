@@ -174,6 +174,9 @@ class DownloadService : Service() {
   }
 
   override fun onDestroy() {
+    // Keep the saved job and partial files so a new service can resume them.
+    paused = true
+    invalidateWorker()
     releaseLocks()
     super.onDestroy()
   }
@@ -216,15 +219,25 @@ class DownloadService : Service() {
     DownloadEvents.state(job.id, "downloading")
     acquireLocks(job)
     val id = ++runId
-    worker = Thread({ runDownload(job, existing, id) }, "flux-download-${job.id}").apply {
-      start()
-    }
+    val thread = Thread({
+      // A restarted service must let any cancelled range writers close first.
+      synchronized(downloadRunLock) { runDownload(job, existing, id) }
+    }, "flux-download-${job.id}")
+    worker = thread
+    thread.start()
   }
 
   private fun runDownload(job: Job, existing: StateSnapshot?, id: Long) {
     try {
       if (paused || cancelled || id != runId) return
-      val probe = probeDownload(client, job.url)
+      val probeCalls = mutableListOf<Call>()
+      val probe = try {
+        probeDownload(job.url) { request ->
+          trackedCall(request, id).also { probeCalls.add(it) }
+        }
+      } finally {
+        activeCalls.removeAll(probeCalls.toSet())
+      }
       if (paused || cancelled || id != runId) return
       expectedIsExact = probe.expectedBytes != null
       val total = probe.expectedBytes ?: job.expectedBytes ?: existing?.expectedBytes
@@ -240,7 +253,7 @@ class DownloadService : Service() {
       if (usedMulti) {
         saveState("downloading", currentBytes, total, null, "multi", existing?.chunks)
         val complete = downloadMulti(job, total!!, existing?.chunks, id)
-        if (cancelled || paused) return
+        if (cancelled || paused || id != runId) return
         if (!complete) {
           // A chunk failed repeatedly. Restart cleanly with one stream.
           fileFor(job).delete()
@@ -256,6 +269,7 @@ class DownloadService : Service() {
 
       val file = fileFor(job)
       val validation = validateDownload(file, expectedBytes, expectedIsExact)
+      if (cancelled || paused || id != runId) return
       val result = JSONObject()
         .put("id", job.id)
         .put("fileUri", Uri.fromFile(file).toString())
@@ -326,10 +340,10 @@ class DownloadService : Service() {
           builder.header("Range", "bytes=$existing-")
           job.etag?.takeIf { it.isNotBlank() }?.let { builder.header("If-Range", it) }
         }
-        val call = client.newCall(builder.build())
-        activeCalls.add(call)
+        val call = trackedCall(builder.build(), id)
         try {
           call.execute().use { response ->
+            if (paused || cancelled || id != runId) return
             if (existing > 0 && response.code != 206) {
               // The host ignored the range; restart from zero.
               file.delete()
@@ -367,6 +381,7 @@ class DownloadService : Service() {
                   if (job.wifiOnly) ensureStillOnWifi()
                   val read = input.read(buffer)
                   if (read < 0) break
+                  if (paused || cancelled || id != runId) return
                   output.write(buffer, 0, read)
                   existing += read
                   currentBytes = existing
@@ -421,15 +436,16 @@ class DownloadService : Service() {
           while (attempts < 3 && !paused && !cancelled && !fallback.get() && id == runId) {
             attempts += 1
             try {
-              val call = client.newCall(
+              val call = trackedCall(
                 Request.Builder()
                   .url(job.url)
                   .header("Range", "bytes=${chunk.start}-${chunk.end}")
                   .build(),
+                id,
               )
-              activeCalls.add(call)
               try {
                 call.execute().use { response ->
+                  if (paused || cancelled || id != runId) return@execute
                   if (response.code != 206) {
                     throw IOException("The source does not support range downloads.")
                   }
@@ -451,6 +467,7 @@ class DownloadService : Service() {
                         if (job.wifiOnly) ensureStillOnWifi()
                         val read = input.read(buffer)
                         if (read < 0) break
+                        if (paused || cancelled || fallback.get() || id != runId) return@execute
                         output.write(buffer, 0, read)
                         chunkBytes += read
                         currentBytes = done.addAndGet(read.toLong())
@@ -462,6 +479,7 @@ class DownloadService : Service() {
                   if (chunkBytes != chunk.end - chunk.start + 1) {
                     throw IOException("A range ended before the chunk was complete.")
                   }
+                  if (paused || cancelled || id != runId) return@execute
                   chunk.done = true
                   saveState("downloading", currentBytes, total, null, "multi", chunks)
                 }
@@ -710,11 +728,7 @@ class DownloadService : Service() {
   private fun pauseWork() {
     if (currentJob == null) currentJob = store.job()?.let(::parseJob)
     paused = true
-    pendingStart = false
-    pendingJobJson = null
-    runId++
-    worker = null
-    activeCalls.forEach { it.cancel() }
+    invalidateWorker()
     currentJob?.let { job ->
       saveState("paused", currentBytes, expectedBytes, null, null, currentChunks)
       val notification = DownloadNotifications.progress(
@@ -738,13 +752,25 @@ class DownloadService : Service() {
     stopSelf()
   }
 
-  private fun cancelWork() {
-    cancelled = true
+  private fun trackedCall(request: Request, id: Long): Call {
+    val call = client.newCall(request)
+    activeCalls.add(call)
+    // Teardown can race with registration on a range worker.
+    if (paused || cancelled || id != runId) call.cancel()
+    return call
+  }
+
+  private fun invalidateWorker() {
     pendingStart = false
     pendingJobJson = null
     runId++
+    activeCalls.forEach(Call::cancel)
     worker = null
-    activeCalls.forEach { it.cancel() }
+  }
+
+  private fun cancelWork() {
+    cancelled = true
+    invalidateWorker()
     val job = currentJob ?: store.job()?.let(::parseJob)
     job?.let { fileFor(it).delete() }
     store.clearActive()
@@ -852,6 +878,7 @@ class DownloadService : Service() {
     const val EXTRA_JOB = "job"
     const val EXTRA_ID = "id"
     private const val WIFI_GRACE_MS = 8_000L
+    private val downloadRunLock = Any()
   }
 }
 

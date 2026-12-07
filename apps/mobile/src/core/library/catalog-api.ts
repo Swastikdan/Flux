@@ -10,8 +10,8 @@ export interface TitleIdentity {
 }
 /** In-process catalog contract. Implementations never connect to a Flux server. */
 export abstract class LocalCatalog {
-    abstract home(signal?: AbortSignal): Promise<HomePayload>;
-    abstract items(kind: "all" | "movie" | "series", offset?: number, sort?: string, signal?: AbortSignal, unwatched?: boolean, filters?: LibraryFilters): Promise<{
+    abstract home(signal?: AbortSignal, publish?: (value: HomePayload) => void): Promise<HomePayload>;
+    abstract items(kind: "all" | "movie" | "series", offset?: number, sort?: string, signal?: AbortSignal, unwatched?: boolean, filters?: LibraryFilters, publish?: (value: { items: ItemCard[] }) => void): Promise<{
         items: ItemCard[];
     }>;
     readDetail?(id: string | number): TitleDetail | null;
@@ -19,7 +19,7 @@ export abstract class LocalCatalog {
     abstract deleteItem(id: string | number): Promise<{
         ok: boolean;
     }>;
-    abstract search(query: string, signal?: AbortSignal): Promise<{
+    abstract search(query: string, signal?: AbortSignal, publish?: (value: { titles: ItemCard[]; episodes: ItemCard[] }) => void): Promise<{
         titles: ItemCard[];
         episodes: ItemCard[];
     }>;
@@ -60,6 +60,9 @@ export abstract class LocalCatalog {
     abstract titlesByPerson(): Map<string, ItemCard[]>;
     /** Local titles keyed by `tv:123` / `movie:123` for hybrid matching. */
     abstract titlesByTmdb(): Map<string, ItemCard>;
+    titleByTmdb(key: string): ItemCard | undefined {
+        return this.titlesByTmdb().get(key);
+    }
     abstract collections(): {
         id: number;
         name: string;

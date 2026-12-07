@@ -1,9 +1,11 @@
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { EmptyState } from '@/components/EmptyState'
+import { warmTitleArt } from '@/components/MediaCard'
 import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
 import { PageHeader } from '@/components/Screen'
+import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import {
   episodeName,
   getTitle,
@@ -35,6 +37,7 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
   const { progress, progressFor, libraryTitles } = useApp()
   const key = route.params.key
   const label = labels[key] ?? labels.movies
+  const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
 
   const items = useMemo(() => {
     if (key === 'movies') return libraryTitles.filter((title) => title.kind === 'movie')
@@ -75,11 +78,16 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
           items={gridItems}
           topPadding={12}
           bottomPadding={insets.bottom + 28}
-          onPress={(title) => navigation.push('Title', { id: title.id })}
+          onPress={(title) => {
+            warmTitleArt(title)
+            navigation.push('Title', { id: title.id })
+          }}
+          onLongPress={(title) => setContextTarget({ title, continueWatching: key === 'continue' })}
         />
       ) : (
         <EmptyState title="Nothing here yet" message="Titles you add to your library will show up here." />
       )}
+      <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
 }

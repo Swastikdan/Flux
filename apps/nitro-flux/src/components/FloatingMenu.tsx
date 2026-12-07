@@ -7,13 +7,13 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { glass, useColors } from '@/theme'
+import { useColors, useGlass } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const MENU_GAP = 6
+const MENU_GAP = 8
 const EDGE_MARGIN = 12
 const MIN_MENU_HEIGHT = 88
 const MAX_MENU_HEIGHT = 320
@@ -45,6 +45,7 @@ export function FloatingMenu({
   children: ReactNode
 }) {
   const insets = useSafeAreaInsets()
+  const glass = useGlass()
   const controller = useContext(ViewControllerContext)
   const overlayRef = useRef<ViewRef>(null)
   const contentRef = useRef<ViewRef>(null)
@@ -171,6 +172,7 @@ export function FloatingMenuItem({
   onPress: () => void
 }) {
   const colors = useColors()
+  const glass = useGlass()
   return (
     <Pressable
       onPress={onPress}

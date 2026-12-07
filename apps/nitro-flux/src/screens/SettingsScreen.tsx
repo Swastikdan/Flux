@@ -24,11 +24,38 @@ import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
-import { alphaColor, useColors } from '@/theme'
+import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
 const RELEASES = 'https://github.com/Swastikdan/Flux/releases'
+const RELEASE_API = 'https://api.github.com/repos/Swastikdan/Flux/releases'
+
+type AndroidRelease = {
+  tag_name: string
+  html_url: string
+  prerelease: boolean
+  assets: { name: string; browser_download_url: string; digest?: string }[]
+}
+
+async function findAndroidUpdate(signal: AbortSignal) {
+  for (let page = 1; ; page++) {
+    const response = await fetch(`${RELEASE_API}?per_page=30&page=${page}`, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal,
+    })
+    if (!response.ok) throw new Error('Could not check releases')
+    const releases = await response.json() as AndroidRelease[]
+    for (const release of releases) {
+      if (release.prerelease) continue
+      const build = Number(/-build\.(\d+)$/.exec(release.tag_name)?.[1])
+      if (!Number.isSafeInteger(build) || build < 1) continue
+      const asset = release.assets.find((entry) => /^Flux-Android-.+\.apk$/.test(entry.name))
+      if (asset) return { release, build, asset }
+    }
+    if (releases.length < 30) return undefined
+  }
+}
 
 const modeLabels = { local: 'Local only', hybrid: 'Hybrid', online: 'Fully online' }
 const sourceLabels = {
@@ -52,29 +79,21 @@ export function SettingsScreen() {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 8000)
     try {
-      const response = await fetch('https://api.github.com/repos/Swastikdan/Flux/releases/latest', {
-        headers: { Accept: 'application/vnd.github+json' },
-        signal: controller.signal,
-      })
-      if (!response.ok) throw new Error('Could not check releases')
-      const release = await response.json() as {
-        tag_name: string
-        html_url: string
-        assets: { name: string; browser_download_url: string; digest?: string }[]
+      const available = await findAndroidUpdate(controller.signal)
+      if (!available) {
+        setUpdate({ status: 'No Android update found' })
+        return
       }
-      const beta = release.assets.find((asset) => /^Flux-Beta-.+\.apk$/.test(asset.name))
-      const build = Number(/-build\.(\d+)$/.exec(release.tag_name)?.[1])
-      const digest = /^sha256:([a-f0-9]{64})$/.exec(beta?.digest ?? '')?.[1]
+      const { release, build, asset } = available
+      const digest = /^sha256:([a-f0-9]{64})$/.exec(asset.digest ?? '')?.[1]
       const current = Platform.OS === 'android' ? nativeLibrary().installedBuild() : 0
-      setUpdate(beta
-        ? {
-          status: build <= current ? 'Flux Beta is up to date' : `Latest Beta ${release.tag_name}`,
-          url: release.html_url,
-          apk: Platform.OS === 'android' && build > current && digest
-            ? { url: beta.browser_download_url, digest }
-            : undefined,
-        }
-        : { status: 'No Beta APK in the latest release' })
+      setUpdate({
+        status: build <= current ? 'Flux is up to date' : `Latest Android release ${release.tag_name}`,
+        url: release.html_url,
+        apk: Platform.OS === 'android' && build > current && digest
+          ? { url: asset.browser_download_url, digest }
+          : undefined,
+      })
     } catch {
       setUpdate({ status: 'Could not check for updates' })
     } finally {
@@ -88,7 +107,7 @@ export function SettingsScreen() {
     setMessage('')
     try {
       const result = await nativeLibrary().installUpdate(update.apk.url, update.apk.digest)
-      setMessage(result === 'permission' ? 'Allow installs from Flux Beta in Android settings, then tap Install update again.' : 'Confirm the update in the Android installer.')
+      setMessage(result === 'permission' ? 'Allow installs from Flux in Android settings, then tap Install update again.' : 'Confirm the update in the Android installer.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'The update could not be installed.')
     } finally {
@@ -183,6 +202,8 @@ export function SettingsScreen() {
               onPress={() => navigation.navigate('Watchlist')}
               last={preferences.mode === 'online'}
             />
+            {Platform.OS === 'android' ? <SettingsRow title="Downloads" icon={downloadIcon}
+              navigation onPress={() => navigation.navigate('Downloads')} /> : null}
             {preferences.mode !== 'online' ? <>
               <SettingsRow
                 title="Library report"
@@ -243,22 +264,20 @@ export function SettingsScreen() {
 
           <SettingsSectionLabel>About</SettingsSectionLabel>
           <SettingsGroup>
-            <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status ?? 'Flux Beta'} divider={false} />
-            <View layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
-              <View layout={{ flex: 1 }}>
-                <SecondaryButton label={checking ? 'Checking…' : 'Check'} disabled={checking} onPress={() => void checkUpdate()} />
+            <View layout={{ overflow: 'hidden' }} style={{ background: colors.surface, cornerRadius: 6 }}>
+              <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status ?? 'Flux'} divider={false} />
+              <View layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+                <View layout={{ flex: 1 }}>
+                  <SecondaryButton label={checking ? 'Checking…' : 'Check'} disabled={checking} onPress={() => void checkUpdate()} />
+                </View>
+                {update?.apk ? <View layout={{ flex: 1 }}>
+                  <SecondaryButton label={installing ? 'Downloading…' : 'Install update'} disabled={installing} onPress={() => void install()} />
+                </View> : <View layout={{ flex: 1 }}>
+                  <SecondaryButton label="Get from GitHub" onPress={() => {
+                    void Linking.openURL(update?.url ?? RELEASES).catch(() => setMessage('Could not open GitHub.'))
+                  }} />
+                </View>}
               </View>
-              {update?.apk ? <View layout={{ flex: 1 }}>
-                <SecondaryButton label={installing ? 'Downloading…' : 'Install update'} disabled={installing} onPress={() => void install()} />
-              </View> : <View layout={{ flex: 1 }}>
-                <SecondaryButton label="Get from GitHub" onPress={() => {
-                  void Linking.openURL(update?.url ?? RELEASES).catch(() => setMessage('Could not open GitHub.'))
-                }} />
-              </View>}
-              <View
-                layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }}
-                style={{ background: alphaColor(colors.ink, 0.14) }}
-              />
             </View>
             <SettingsRow
               title="Open Source Licenses"

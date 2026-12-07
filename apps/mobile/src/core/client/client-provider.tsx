@@ -14,6 +14,7 @@ import type { LocalCatalog } from "@/core/library/catalog-api";
 import { invalidateLocalResources } from "@/core/resources/use-resource";
 import { defaultPreferences, modePreferences, PREFERENCE_KEY, readJson, writeJson, type Preferences, } from "@/core/client/preferences";
 import { ProgressCoordinator, ProgressQueue, type Progress } from "@/core/client/progress-queue";
+import { connectivity } from "@/shared/lib/connectivity";
 export interface TitleSearchResult {
     id: number;
     title?: string;
@@ -43,6 +44,7 @@ interface ClientContext {
     progress: ProgressCoordinator;
     ready: boolean;
     storageError: string | null;
+    retryStartup(): void;
 }
 const Context = createContext<ClientContext | null>(null);
 export function ClientProvider({ runtime, children, }: React.PropsWithChildren<{
@@ -59,12 +61,9 @@ export function ClientProvider({ runtime, children, }: React.PropsWithChildren<{
         if (preferences.source === "device") return runtime.api;
         return mergedApi;
     }, [mergedApi, preferences.mode, preferences.source, runtime.api, serverCatalog]);
-    const apiRef = useRef(api);
-    useEffect(() => {
-        apiRef.current = api;
-    }, [api]);
     const [ready, setReady] = useState(false);
     const [storageError, setStorageError] = useState<string | null>(null);
+    const [startupAttempt, setStartupAttempt] = useState(0);
     const preferencesRef = useRef(preferences);
     const deviceProgress = useMemo(() => new ProgressQueue({
         load: () => readJson<Progress[]>("flux.progress.this-device", []),
@@ -80,20 +79,17 @@ export function ClientProvider({ runtime, children, }: React.PropsWithChildren<{
         })
         : null, [serverProgressKey]);
     const progress = useMemo(
-        () => new ProgressCoordinator(deviceProgress, serverProgress),
-        [deviceProgress, serverProgress],
+        () => new ProgressCoordinator(deviceProgress, serverProgress, runtime.api, serverCatalog),
+        [deviceProgress, serverProgress, runtime.api, serverCatalog],
     );
     useEffect(() => {
         let live = true;
-        let loaded = false;
-        const scanConnectedFolders = () => {
-            const current = preferencesRef.current;
-            if (loaded && current.onboardingCompleted && current.mode !== "online" && !runtime.needsSetup()) {
-                void runtime.refresh().catch(() => {});
-            }
-        };
+        const deadline = setTimeout(() => {
+            if (live) setStorageError("Device storage is taking longer than expected.");
+        }, 12_000);
         void (async () => {
             const stored = await readJson<Partial<Preferences>>(PREFERENCE_KEY, {});
+            if (!live) return;
             const saved = {
                 ...defaultPreferences,
                 ...stored,
@@ -123,33 +119,63 @@ export function ClientProvider({ runtime, children, }: React.PropsWithChildren<{
             preferencesRef.current = saved;
             if (live)
                 setPreferences(saved);
-            await Promise.all([progress.restore(), loadHiddenTitles()]);
-            await progress.flush(apiRef.current);
+            await Promise.all([deviceProgress.restore(), loadHiddenTitles()]);
             if (live) {
-                loaded = true;
+                setStorageError(null);
                 setReady(true);
-                scanConnectedFolders();
             }
         })().catch(() => {
             if (live)
-                setStorageError("Device storage could not be loaded. Restart the app before making changes.");
-        });
-        let wasBackgrounded = AppState.currentState === "background";
-        const state = AppState.addEventListener("change", (nextState) => {
-            if (nextState === "background") wasBackgrounded = true;
-            if (nextState === "active" && wasBackgrounded) {
-                wasBackgrounded = false;
-                scanConnectedFolders();
-            }
-            void progress.flush(apiRef.current).catch(() => { });
-        });
+                setStorageError("Device storage could not be loaded.");
+        }).finally(() => clearTimeout(deadline));
         return () => {
             live = false;
-            state.remove();
-            void progress.flushLocal().catch(() => { });
-            void progress.flush(apiRef.current).catch(() => { });
+            clearTimeout(deadline);
         };
-    }, [runtime, progress]);
+    }, [runtime, deviceProgress, startupAttempt]);
+    useEffect(() => {
+        void serverProgress?.restore().catch(() => {});
+    }, [serverProgress]);
+    useEffect(() => {
+        if (!ready) return;
+        const flush = () => { void progress.flush(runtime.api).catch(() => {}); };
+        const initial = setTimeout(flush, 250);
+        const state = AppState.addEventListener("change", (nextState) => {
+            if (nextState === "active") flush();
+            else void progress.flushLocal().catch(() => {});
+        });
+        return () => {
+            clearTimeout(initial);
+            state.remove();
+            void progress.flushLocal().catch(() => {});
+        };
+    }, [ready, runtime.api, progress]);
+    useEffect(() => {
+        if (!ready || !preferences.onboardingCompleted ||
+            !hasLocalCatalog(preferences.mode, preferences.source) ||
+            preferences.source === "server" || runtime.needsSetup()) return;
+        const scan = () => {
+            if (AppState.currentState === "active") void runtime.refresh().catch(() => {});
+        };
+        const initial = setTimeout(scan, 250);
+        const periodic = setInterval(scan, 5 * 60_000);
+        const state = AppState.addEventListener("change", next => {
+            if (next === "active") scan();
+        });
+        let wasOnline = connectivity.getSnapshot() === true;
+        const unsubscribe = connectivity.subscribe(() => {
+            const online = connectivity.getSnapshot() === true;
+            const reconnected = online && !wasOnline;
+            wasOnline = online;
+            if (reconnected) scan();
+        });
+        return () => {
+            clearTimeout(initial);
+            clearInterval(periodic);
+            state.remove();
+            unsubscribe();
+        };
+    }, [ready, runtime, preferences.onboardingCompleted, preferences.mode, preferences.source]);
     const updatePreferences = (patch: Partial<Preferences>) => {
         const next = { ...preferencesRef.current, ...patch };
         if (patch.mode && patch.mode !== "hybrid") Object.assign(next, modePreferences(patch.mode));
@@ -173,6 +199,10 @@ export function ClientProvider({ runtime, children, }: React.PropsWithChildren<{
             progress,
             ready,
             storageError,
+            retryStartup: () => {
+                setStorageError(null);
+                setStartupAttempt(value => value + 1);
+            },
         }}>
       {children}
     </Context.Provider>);

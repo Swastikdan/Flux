@@ -25,17 +25,27 @@ import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Coroutine
 import java.io.File
 import java.net.Inet4Address
+import java.util.concurrent.CompletableFuture
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class FluxMediaModule : Module() {
   private val main = Handler(Looper.getMainLooper())
   private val playbackRemux = PlaybackRemux()
+  private val videoReads = Mutex()
   private var incoming: Intent? = null
-  private var externalUri: Uri? = null
+  @Volatile private var externalUri: Uri? = null
   private var castContext: CastContext? = null
   private var server: CastFileServer? = null
+  private var validating: CastRequest? = null
   private var pending: CastRequest? = null
   private var active: CastRequest? = null
   private var loaded = false
@@ -58,6 +68,12 @@ class FluxMediaModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("FluxMedia")
     Events("onCastError")
+
+    AsyncFunction("listLibraryDocuments") Coroutine { rawUri: String ->
+      val resolver = appContext.reactContext?.contentResolver
+        ?: error("Android storage is unavailable.")
+      withContext(Dispatchers.IO) { listLibraryDocuments(resolver, Uri.parse(rawUri)) }
+    }
 
     OnNewIntent { intent ->
       if (videoUri(intent) != null) incoming = intent
@@ -112,18 +128,24 @@ class FluxMediaModule : Module() {
 
     Function("releasePlaybackRemux") { id: String -> playbackRemux.release(id) }
 
-    AsyncFunction("takeVideo") { requestId: String ->
-      val intent = listOfNotNull(incoming, appContext.currentActivity?.intent)
-        .firstOrNull { it.data?.getQueryParameter("id") == requestId }
-      val uri = intent?.let { videoUri(it) }
-      uri?.let(::readVideo)
-    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
+    AsyncFunction("takeVideo") Coroutine { requestId: String ->
+      videoReads.withLock {
+        val uri = withContext(Dispatchers.Main) {
+          listOfNotNull(incoming, appContext.currentActivity?.intent)
+            .firstOrNull { it.data?.getQueryParameter("id") == requestId }
+            ?.let(::videoUri)
+        }
+        withContext(Dispatchers.IO) { uri?.let { readVideo(it) } }
+      }
+    }
 
-    AsyncFunction("openPickedVideo") { rawUri: String ->
+    AsyncFunction("openPickedVideo") Coroutine { rawUri: String ->
       val uri = Uri.parse(rawUri)
       require(uri.scheme == "content" || uri.scheme == "file") { "Choose a video from Android Files." }
-      readVideo(uri, validateType = true)
-    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
+      videoReads.withLock {
+        withContext(Dispatchers.IO) { readVideo(uri, validateType = true) }
+      }
+    }
 
     AsyncFunction("importVideo") { rawUri: String, requestedName: String ->
       val context = appContext.reactContext ?: error("Android storage is unavailable.")
@@ -146,46 +168,40 @@ class FluxMediaModule : Module() {
       }
     }
 
-    AsyncFunction("startCasting") { id: String, rawUri: String, title: String, seconds: Double, promise: Promise ->
-      try {
-        val activity = appContext.currentActivity ?: error("Open Flux before casting.")
-        val uri = Uri.parse(rawUri)
-        require(uri.scheme == "file" || uri.scheme == "content") { "Choose a local video to cast." }
-        val context = appContext.reactContext ?: error("Android context is unavailable.")
-        val mime = context.contentResolver.getType(uri)
-        val name = context.contentResolver.takeIf { uri.scheme == "content" }
-          ?.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-          ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment
-        require(mime == "video/mp4" || name?.endsWith(".mp4", ignoreCase = true) == true) {
-          "Casting currently supports compatible MP4 videos."
-        }
-        localAddress(context)
-        val cast = castContext ?: CastContext.getSharedInstance(activity).also {
-          it.sessionManager.addSessionManagerListener(castListener, CastSession::class.java)
-          castContext = it
-        }
-        pending = CastRequest(id, uri, title, (seconds.coerceAtLeast(0.0) * 1000).toLong())
-        val connected = cast.sessionManager.currentCastSession
-        if (connected?.isConnected == true) load(connected)
-        else {
-          val manager = (activity as? FragmentActivity)?.supportFragmentManager
-            ?: error("Couldn’t open the Cast device picker.")
-          val tag = "FluxCastDevicePicker"
-          if (manager.findFragmentByTag(tag) == null) {
-            val selector = cast.mergedSelector ?: MediaRouteSelector.Builder()
-              .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
-              .build()
-            MediaRouteChooserDialogFragment().apply {
-              routeSelector = selector
-            }.show(manager, tag)
-          }
-        }
-        promise.resolve(null)
-      } catch (error: Exception) {
-        if (pending?.id == id) pending = null
-        promise.reject("CAST_UNAVAILABLE", error.message, error)
+    AsyncFunction("startCasting") Coroutine { id: String, rawUri: String, title: String, seconds: Double ->
+      val uri = Uri.parse(rawUri)
+      require(uri.scheme == "file" || uri.scheme == "content") { "Choose a local video to cast." }
+      val context = appContext.reactContext ?: error("Android context is unavailable.")
+      val request = CastRequest(id, uri, title, (seconds.coerceAtLeast(0.0) * 1000).toLong())
+      withContext(Dispatchers.Main) {
+        pending = null
+        validating = request
       }
-    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
+      try {
+        withContext(Dispatchers.IO) {
+          val mime = context.contentResolver.getType(uri)
+          val name = context.contentResolver.takeIf { uri.scheme == "content" }
+            ?.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment
+          require(mime == "video/mp4" || name?.endsWith(".mp4", ignoreCase = true) == true) {
+            "Casting currently supports compatible MP4 videos."
+          }
+          localAddress(context)
+        }
+        withContext(Dispatchers.Main) {
+          if (validating !== request) return@withContext
+          validating = null
+          pending = request
+          showCastPicker()
+        }
+      } catch (error: Exception) {
+        withContext(NonCancellable + Dispatchers.Main) {
+          if (pending === request) pending = null
+          if (validating === request) validating = null
+        }
+        throw error
+      }
+    }
 
     AsyncFunction("castStatus") { id: String ->
       val remote = castContext?.sessionManager?.currentCastSession?.remoteMediaClient
@@ -197,14 +213,14 @@ class FluxMediaModule : Module() {
           "finished" to (remote.mediaStatus?.idleReason == MediaStatus.IDLE_REASON_FINISHED),
           "position" to lastPosition / 1000.0
         )
-      } else if (pending?.id == id || active?.id == id) {
+      } else if (validating?.id == id || pending?.id == id || active?.id == id) {
         mapOf("active" to false, "position" to lastPosition / 1000.0)
       } else null
     }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
 
     AsyncFunction("castCommand") { id: String, command: String, seconds: Double ->
       if (command == "stop") {
-        if (active?.id == id || pending?.id == id) stopCast()
+        if (active?.id == id || pending?.id == id || validating?.id == id) stopCast()
       } else if (active?.id == id && loaded) {
         val remote = castContext?.sessionManager?.currentCastSession?.remoteMediaClient
         when (command) {
@@ -252,32 +268,67 @@ class FluxMediaModule : Module() {
       ?.firstOrNull { !it.isLoopbackAddress }?.hostAddress ?: error("No local IP address is available.")
   }
 
+  private fun showCastPicker() {
+    val activity = appContext.currentActivity ?: error("Open Flux before casting.")
+    val cast = castContext ?: CastContext.getSharedInstance(activity).also {
+      it.sessionManager.addSessionManagerListener(castListener, CastSession::class.java)
+      castContext = it
+    }
+    val connected = cast.sessionManager.currentCastSession
+    if (connected?.isConnected == true) {
+      load(connected)
+      return
+    }
+    val manager = (activity as? FragmentActivity)?.supportFragmentManager
+      ?: error("Couldn’t open the Cast device picker.")
+    val tag = "FluxCastDevicePicker"
+    if (manager.findFragmentByTag(tag) != null) return
+    val selector = cast.mergedSelector ?: MediaRouteSelector.Builder()
+      .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
+      .build()
+    MediaRouteChooserDialogFragment().apply { routeSelector = selector }.show(manager, tag)
+  }
+
   private fun load(session: CastSession) {
     val request = pending ?: return
     pending = null
     clearCast()
     active = request
-    try {
-      val context = appContext.reactContext ?: error("Android storage is unavailable.")
-      val remote = session.remoteMediaClient ?: error("The TV is not ready.")
-      val stream = CastFileServer(localAddress(context), context.contentResolver, request.uri)
-      server = stream
-      stream.start()
-      val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE)
-      metadata.putString(MediaMetadata.KEY_TITLE, request.title)
-      val media = MediaInfo.Builder(stream.url)
-        .setContentType("video/mp4")
-        .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-        .setMetadata(metadata)
-        .build()
-      lastPosition = request.start
-      remote.load(MediaLoadRequestData.Builder().setMediaInfo(media).setAutoplay(true).setCurrentTime(request.start).build())
-        .setResultCallback { result ->
-          if (active !== request) return@setResultCallback
-          if (result.status.isSuccess) loaded = true else fail("The TV couldn’t play this file.")
+    appContext.mainQueue.launch {
+      var opened: CastFileServer? = null
+      var handedOff = false
+      try {
+        val context = appContext.reactContext ?: error("Android storage is unavailable.")
+        val stream = withContext(Dispatchers.IO) {
+          CastFileServer(localAddress(context), context.contentResolver, request.uri).also {
+            opened = it
+            it.start()
+          }
         }
-    } catch (error: Exception) {
-      fail(error.message ?: "Couldn’t start casting.")
+        if (active !== request) return@launch
+        val remote = session.remoteMediaClient ?: error("The TV is not ready.")
+        server = stream
+        handedOff = true
+        val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE)
+        metadata.putString(MediaMetadata.KEY_TITLE, request.title)
+        val media = MediaInfo.Builder(stream.url)
+          .setContentType("video/mp4")
+          .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
+          .setMetadata(metadata)
+          .build()
+        lastPosition = request.start
+        remote.load(MediaLoadRequestData.Builder().setMediaInfo(media).setAutoplay(true).setCurrentTime(request.start).build())
+          .setResultCallback { result ->
+            if (active !== request) return@setResultCallback
+            if (result.status.isSuccess) loaded = true else fail("The TV couldn’t play this file.")
+          }
+      } catch (error: CancellationException) {
+        throw error
+      } catch (error: Exception) {
+        if (active === request) fail(error.message ?: "Couldn’t start casting.")
+      } finally {
+        if (!handedOff) opened?.let(::stopFileServer)
+      }
     }
   }
 
@@ -286,6 +337,7 @@ class FluxMediaModule : Module() {
       castContext?.sessionManager?.currentCastSession?.remoteMediaClient?.stop()
       castContext?.sessionManager?.endCurrentSession(true)
     }
+    validating = null
     pending = null
     clearCast()
   }
@@ -293,8 +345,12 @@ class FluxMediaModule : Module() {
   private fun clearCast() {
     active = null
     loaded = false
-    server?.stop()
+    server?.let(::stopFileServer)
     server = null
+  }
+
+  private fun stopFileServer(stream: CastFileServer) {
+    CompletableFuture.runAsync { stream.stop() }
   }
 
   private fun fail(message: String) {

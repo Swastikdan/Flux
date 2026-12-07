@@ -40,7 +40,7 @@ if (process.env.EAS_BUILD === "true" && !tmdbToken.trim()) {
   );
 }
 const config: ExpoConfig = {
-  name: "Flux",
+  name: "Flux Legacy",
   slug: "flux-mobile",
   version,
   platforms: ["android"],

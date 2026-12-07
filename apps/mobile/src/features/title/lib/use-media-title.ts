@@ -131,9 +131,7 @@ export function useMediaTitle(
     void libraryRevision;
     if (!inputMediaType || inputTmdbId == null) return null;
     return (
-      api
-        .titlesByTmdb()
-        .get(`${inputMediaType}:${inputTmdbId}`) ?? null
+      api.titleByTmdb(`${inputMediaType}:${inputTmdbId}`) ?? null
     );
   }, [api, inputMediaType, inputTmdbId, libraryRevision]);
 
@@ -141,15 +139,15 @@ export function useMediaTitle(
   const local = useResource(
     (signal) =>
       resolvedLocalId != null
-        ? (pendingLocalDetail(resolvedLocalId) ?? api.detail(resolvedLocalId, signal)).then((detail) => {
-            rememberLocalDetail(resolvedLocalId, detail);
+        ? (pendingLocalDetail(api, resolvedLocalId) ?? api.detail(resolvedLocalId, signal)).then((detail) => {
+            if (!signal.aborted) rememberLocalDetail(api, resolvedLocalId, detail);
             return detail;
           })
         : Promise.resolve(null),
     [api, resolvedLocalId],
     "media-title-local",
     () => resolvedLocalId != null
-      ? peekLocalDetail(resolvedLocalId) ?? api.readDetail?.(resolvedLocalId)
+      ? peekLocalDetail(api, resolvedLocalId) ?? api.readDetail?.(resolvedLocalId)
       : null,
   );
 

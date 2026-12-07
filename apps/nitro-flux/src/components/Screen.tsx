@@ -8,10 +8,10 @@ import { Text } from '@/components/Text'
 
 function HeaderTitle({ title, subtitle }: { title: string; subtitle?: string }) {
   const colors = useColors()
-  const compact = title.length >= 20
+  const compact = title.length >= 8
   return (
     <View layout={{ flex: 1, gap: 4 }}>
-      <Text weight="black" fontSize={compact ? 25 : 30} lineHeight={36} numberOfLines={compact ? 2 : 1} color={colors.ink}>
+      <Text weight="black" fontSize={compact ? 26 : 30} lineHeight={36} numberOfLines={2} color={colors.ink}>
         {title}
       </Text>
       {subtitle ? (

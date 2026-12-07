@@ -1,6 +1,6 @@
 package expo.modules.fluxdownloads
 
-import okhttp3.OkHttpClient
+import okhttp3.Call
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
@@ -14,13 +14,13 @@ internal data class DownloadProbe(
 )
 
 /** Reads content length and byte-range support from the signed URL. */
-internal fun probeDownload(client: OkHttpClient, url: String): DownloadProbe {
+internal fun probeDownload(url: String, newCall: (Request) -> Call): DownloadProbe {
   var expected: Long? = null
   var ranges = false
   var etag: String? = null
   var contentType: String? = null
   try {
-    val head = client.newCall(Request.Builder().url(url).head().build()).execute()
+    val head = newCall(Request.Builder().url(url).head().build()).execute()
     head.use { response ->
       if (response.isSuccessful) {
         expected = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 }
@@ -34,7 +34,7 @@ internal fun probeDownload(client: OkHttpClient, url: String): DownloadProbe {
   }
   if (expected == null || !ranges) {
     try {
-      val range = client.newCall(
+      val range = newCall(
         Request.Builder().url(url).header("Range", "bytes=0-0").build(),
       ).execute()
       range.use { response ->
