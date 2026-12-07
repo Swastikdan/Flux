@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { EmptyState } from '@/components/EmptyState'
 import { warmTitleArt } from '@/components/MediaCard'
 import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
+import { PullToRefresh } from '@/components/PullToRefresh'
 import { LibraryGridSkeleton } from '@/components/Skeleton'
 import { PageHeader } from '@/components/Screen'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
@@ -52,6 +53,10 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
     }
   }), [items, progressFor])
 
+  const handleRefresh = useCallback(async () => {
+    if (online) await homeQuery.refetch()
+  }, [homeQuery, online])
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title={title || 'Online titles'} onBack={() => navigation.goBack()} />
@@ -60,6 +65,8 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
           items={gridItems}
           topPadding={8}
           bottomPadding={insets.bottom + 28}
+          onRefresh={handleRefresh}
+          refreshIndicatorTop={8}
           onPress={(item) => {
             if (!getTitle(item.id)) registerOnlineTitle(item)
             warmTitleArt(item)
@@ -68,7 +75,9 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
           onLongPress={(item) => setContextTarget({ title: item })}
         />
       ) : loaded ? (
-        <EmptyState title="Nothing here yet" message="Online titles will show up here when the catalog is available." />
+        <PullToRefresh onRefresh={handleRefresh} enabled={!contextTarget} indicatorTop={8}>
+          <EmptyState title="Nothing here yet" message="Online titles will show up here when the catalog is available." />
+        </PullToRefresh>
       ) : (
         <View layout={{ flex: 1 }}>
           <LibraryGridSkeleton count={6} />

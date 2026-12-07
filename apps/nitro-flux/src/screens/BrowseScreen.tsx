@@ -1,9 +1,10 @@
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { EmptyState } from '@/components/EmptyState'
 import { warmTitleArt } from '@/components/MediaCard'
 import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
+import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import {
@@ -34,10 +35,20 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { progress, progressFor, libraryTitles } = useApp()
+  const { progress, progressFor, libraryTitles, preferences, refreshLibrary, refreshServer } = useApp()
   const key = route.params.key
   const label = labels[key] ?? labels.movies
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
+  const handleRefresh = useCallback(async () => {
+    const tasks: Promise<unknown>[] = []
+    if (preferences.mode !== 'online' && preferences.source !== 'server' && preferences.source !== 'online') {
+      tasks.push(refreshLibrary())
+    }
+    if (preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)) {
+      tasks.push(refreshServer())
+    }
+    await Promise.allSettled(tasks)
+  }, [preferences.mode, preferences.source, refreshLibrary, refreshServer])
 
   const items = useMemo(() => {
     if (key === 'movies') return libraryTitles.filter((title) => title.kind === 'movie')
@@ -78,6 +89,8 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
           items={gridItems}
           topPadding={12}
           bottomPadding={insets.bottom + 28}
+          onRefresh={handleRefresh}
+          refreshIndicatorTop={8}
           onPress={(title) => {
             warmTitleArt(title)
             navigation.push('Title', { id: title.id })
@@ -85,7 +98,9 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
           onLongPress={(title) => setContextTarget({ title, continueWatching: key === 'continue' })}
         />
       ) : (
-        <EmptyState title="Nothing here yet" message="Titles you add to your library will show up here." />
+        <PullToRefresh onRefresh={handleRefresh} enabled={!contextTarget} indicatorTop={8}>
+          <EmptyState title="Nothing here yet" message="Titles you add to your library will show up here." />
+        </PullToRefresh>
       )}
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>

@@ -14,7 +14,7 @@ import {
   type TextInputRef,
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import closeIcon from '@/assets/icons/close.svg'
 import searchIcon from '@/assets/icons/search.svg'
 import { SecondaryButton } from '@/components/Buttons'
@@ -24,6 +24,7 @@ import { Icon } from '@/components/Icon'
 import { CardText, CARD_META_LINE_HEIGHT, CARD_META_SIZE, GRID_GAP, GridCard, useGridCardWidth, warmTitleArt } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
+import { PullToRefresh } from '@/components/PullToRefresh'
 import { TabHeader } from '@/components/Screen'
 import { LibraryGridSkeleton, SearchRowsSkeleton } from '@/components/Skeleton'
 import { Text } from '@/components/Text'
@@ -161,7 +162,7 @@ export function SearchScreen() {
   const { activeTab, showTab } = useTabSwitcher()
   const cardWidth = useGridCardWidth()
   const active = activeTab === 'search'
-  const { preferences, online, rememberSearch, isHidden, progressFor, progress, libraryTitles, serverSession, onlineCatalogRevision, isFamilyAllowed } = useApp()
+  const { preferences, online, rememberSearch, isHidden, progressFor, progress, libraryTitles, serverSession, onlineCatalogRevision, isFamilyAllowed, refreshLibrary, refreshServer } = useApp()
   const { language } = getMetadataPreferences()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
@@ -346,6 +347,13 @@ export function SearchScreen() {
 
   const searching = query.trim().length > 0
   const goHome = () => showTab('home')
+  const handleRefresh = useCallback(async () => {
+    const tasks: Promise<unknown>[] = []
+    if (onlineEnabled && online) tasks.push(trendingQuery.refetch())
+    if (localEnabled && preferences.source !== 'server') tasks.push(refreshLibrary())
+    if (serverEnabled) tasks.push(refreshServer())
+    await Promise.allSettled(tasks)
+  }, [localEnabled, online, onlineEnabled, preferences.source, refreshLibrary, refreshServer, serverEnabled, trendingQuery])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -411,11 +419,12 @@ export function SearchScreen() {
           </View>
         )
       ) : (
-        <ScrollView
-          layout={{ flex: 1 }}
-          contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
-        >
+        <PullToRefresh onRefresh={handleRefresh} enabled={!contextTarget} indicatorTop={8}>
+          <ScrollView
+            layout={{ flex: 1 }}
+            contentInsetAdjustmentBehavior="never"
+            showsVerticalScrollIndicator={false}
+          >
           <ScrollViewContent
             layout={{
               paddingTop: 8,
@@ -503,7 +512,8 @@ export function SearchScreen() {
               </View>
             ) : null}
           </ScrollViewContent>
-        </ScrollView>
+          </ScrollView>
+        </PullToRefresh>
       )}
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>

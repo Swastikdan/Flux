@@ -80,11 +80,7 @@ export function TitleSkeleton({
               <SkeletonBlock width={92} height={16} />
             </View>
 
-            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {(series ? [100, 132, 84] : [132, 84]).map((width) => (
-                <SkeletonBlock key={width} width={width} height={44} radius={999} />
-              ))}
-            </View>
+            <SkeletonBlock width="100%" height={46} radius={999} />
 
             {series ? (
               <View layout={{ gap: 16 }}>
@@ -110,12 +106,15 @@ export function TitleSkeleton({
                 ))}
               </View>
             ) : (
-              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: GRID_GAP, rowGap: 14 }}>
-                {[0, 1, 2, 3, 4, 5].map((index) => (
-                  <View key={index} layout={{ width: cardWidth, gap: 6 }}>
-                    <SkeletonBlock aspectRatio={2 / 3} />
-                    <SkeletonBlock width="78%" height={12} radius={3} />
-                    <SkeletonBlock width="40%" height={10} radius={3} />
+              <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>
+                {[0, 1, 2, 3, 4].map((index) => (
+                  <View
+                    key={index}
+                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 0.5 }}
+                    style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 6 }}
+                  >
+                    <SkeletonBlock width={72} height={13} radius={4} />
+                    <SkeletonBlock width="58%" height={15} radius={4} />
                   </View>
                 ))}
               </View>

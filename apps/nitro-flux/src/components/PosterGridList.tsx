@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Title } from '@/data/catalog'
 import { GRID_COLUMNS, GRID_GAP, GRID_PADDING, GridCard, useGridCardWidth } from '@/components/MediaCard'
 import { Pressable } from '@/components/Pressable'
+import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
 import { useColors } from '@/theme'
 
@@ -141,6 +142,9 @@ export function PosterGridList({
   onVisibleItemsChange,
   topPadding = 12,
   bottomPadding = 28,
+  onRefresh,
+  refreshing,
+  refreshIndicatorTop = 10,
 }: {
   items: PosterGridItem[]
   onPress: (title: Title) => void
@@ -150,6 +154,9 @@ export function PosterGridList({
   onVisibleItemsChange?: (items: PosterGridItem[]) => void
   topPadding?: number
   bottomPadding?: number
+  onRefresh?: () => void | Promise<unknown>
+  refreshing?: boolean
+  refreshIndicatorTop?: number
 }) {
   const cardWidth = useGridCardWidth()
   const [source] = useState(createGridSource)
@@ -237,7 +244,7 @@ export function PosterGridList({
 
   useEffect(() => () => source.release(), [source])
 
-  return (
+  const list = (
     <List
       layout={{ flex: 1 }}
       estimatedItemSize={Math.round(cardWidth * 1.5) + 52}
@@ -246,5 +253,13 @@ export function PosterGridList({
       contentPadding={{ top: topPadding, bottom: bottomPadding }}
       showsVerticalScrollIndicator={false}
     />
+  )
+
+  if (!onRefresh) return list
+
+  return (
+    <PullToRefresh onRefresh={onRefresh} refreshing={refreshing} indicatorTop={refreshIndicatorTop}>
+      {list}
+    </PullToRefresh>
   )
 }

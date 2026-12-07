@@ -39,7 +39,8 @@ import { GRID_GAP, GRID_PADDING, GridCard, useGridCardWidth, warmTitleArt } from
 import { Poster } from '@/components/Poster'
 import { SkeletonBlock } from '@/components/Skeleton'
 import { Pressable } from '@/components/Pressable'
-import { useTabSwipe } from '@/components/SwipeTabs'
+import { PullToRefresh } from '@/components/PullToRefresh'
+import { SwipeTabBar, TabContentTransition, useTabSwipe, type SwipeTabOption } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { TopFade } from '@/components/TopFade'
@@ -356,7 +357,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     (serverSession && cachedServerDetail(serverSession, route.params.id)) || getTitle(route.params.id),
   )
   const entry = title ? progressFor(title.id) : undefined
-  const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'more')
+  const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'details')
   const [season, setSeason] = useState(entry?.season ?? title?.seasons?.[0]?.number ?? 1)
   const [expanded, setExpanded] = useState(false)
   const [overviewOverflows, setOverviewOverflows] = useState(false)
@@ -411,7 +412,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       const merged = getTitle(next.id) ?? next
       setTitle((prev) => {
         if (!prev) {
-          setTab(merged.kind === 'series' ? 'episodes' : 'more')
+          setTab(merged.kind === 'series' ? 'episodes' : 'details')
           setSeason((selected) => merged.seasons?.some((s) => s.number === selected) ? selected : merged.seasons?.[0]?.number ?? selected)
         }
         return { ...merged }
@@ -531,15 +532,28 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const detailTabs = useMemo<DetailTab[]>(
     () => (
       title?.kind === 'series'
-        ? ['episodes', 'more', 'details']
+        ? ['episodes', 'details', 'more']
         : hasCollectionTab
-          ? ['more', 'details', 'collection']
-          : ['more', 'details']
+          ? ['details', 'more', 'collection']
+          : ['details', 'more']
     ),
     [title?.kind, hasCollectionTab],
   )
+  const detailTabOptions = useMemo<SwipeTabOption<DetailTab>[]>(
+    () => detailTabs.map((key) => ({
+      value: key,
+      label: key === 'episodes' ? 'Episodes' : key === 'details' ? 'Details' : key === 'collection' ? 'Collection' : 'More Like This',
+    })),
+    [detailTabs],
+  )
 
-  const { gestures: tabSwipeGestures, suppressSwipe } = useTabSwipe({
+  useEffect(() => {
+    if (title && !detailTabs.includes(tab)) {
+      setTab(detailTabs[0]!)
+    }
+  }, [title, detailTabs, tab])
+
+  const { gestures: tabSwipeGestures, suppressSwipe, lastDirection } = useTabSwipe({
     tabs: detailTabs,
     value: tab,
     onChange: (nextTab) => {
@@ -549,6 +563,20 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     enabled: Boolean(title) && !selecting && !menuOpen && !watchMenu && !seasonMenu && !selectedPerson && !episodeContext && !contextTarget,
     animate: false,
   })
+
+  const handleRefresh = useCallback(async () => {
+    const tasks: Promise<unknown>[] = []
+    if (onlineMetadataId && online) tasks.push(titleDetailQuery.refetch())
+    if (title?.source === 'server' && serverSession) {
+      tasks.push(
+        loadServerDetail(serverSession, title).then((next) => setTitle(next)),
+      )
+    }
+    if (tab === 'episodes' && title?.source === 'online' && online) tasks.push(seasonQuery.refetch())
+    if (wantsRecommendations && online) tasks.push(relatedQuery.refetch())
+    if (collectionId && online) tasks.push(collectionQuery.refetch())
+    await Promise.allSettled(tasks)
+  }, [collectionId, collectionQuery, online, onlineMetadataId, relatedQuery, seasonQuery, serverSession, tab, title, titleDetailQuery, wantsRecommendations])
 
   const handleOverflowsChange = useCallback((next: boolean) => {
     setOverviewOverflows(next)
@@ -1164,16 +1192,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           onToggle={() => setExpanded((value) => !value)}
         />
 
-        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {title.kind === 'series' ? (
-            <TabButton label="Episodes" active={tab === 'episodes'} onPress={() => setTab('episodes')} />
-          ) : null}
-          <TabButton label="More Like This" active={tab === 'more'} onPress={() => setTab('more')} />
-          <TabButton label="Details" active={tab === 'details'} onPress={() => setTab('details')} />
-          {hasCollectionTab ? (
-            <TabButton label="Collection" active={tab === 'collection'} onPress={() => setTab('collection')} />
-          ) : null}
-        </View>
+        <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} variant="glass" />
 
         {tab === 'episodes' && title.kind === 'series' ? (
           <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -1302,95 +1321,103 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       )
     }
     return (
-      <View layout={{ gap: 22, paddingTop: 4 }}>
-        {title.tagline ? (
-          <View layout={{ paddingHorizontal: 20 }}>
-            <Text weight="medium" fontSize={15} lineHeight={22} color={alphaColor(colors.ink, 0.72)}>
-              {`“${title.tagline}”`}
-            </Text>
-          </View>
-        ) : null}
-
-        {detailRows.length > 0 ? (
-          <View layout={{ paddingHorizontal: 20 }}>
-            <View
-              layout={{ overflow: 'hidden', gap: 2.5 }}
-              style={{ cornerRadius: 20 }}
-            >
-              {detailRows.map((row) => (
-                <View
-                  key={row.label}
-                  layout={{
-                    flexDirection: 'row',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                    paddingHorizontal: 16,
-                    paddingVertical: 14,
-                    borderWidth: 0.5,
-                  }}
-                  style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 6 }}
-                >
-                  <Text weight="medium" fontSize={13} color={colors.muted} layout={{ width: 86, paddingTop: 2 }}>
-                    {row.label}
-                  </Text>
-                  <View layout={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-                    {row.rating != null ? <StarRating rating={row.rating} /> : null}
-                    <Text weight="bold" fontSize={14.5} lineHeight={20} color={colors.ink} layout={{ flexShrink: 1 }}>
-                      {row.value}
-                    </Text>
-                  </View>
-                </View>
-              ))}
+      <TabContentTransition tabKey={tab} direction={lastDirection}>
+        <View layout={{ gap: 22, paddingTop: 4 }}>
+          {title.tagline ? (
+            <View layout={{ paddingHorizontal: 20 }}>
+              <Text weight="medium" fontSize={15} lineHeight={22} color={alphaColor(colors.ink, 0.72)}>
+                {`“${title.tagline}”`}
+              </Text>
             </View>
-          </View>
-        ) : null}
+          ) : null}
 
-        {castList.length > 0 ? (
-          <CastRow
-            people={castList}
-            onSelect={(person) => setSelectedPerson(person)}
-            onHorizontalScroll={suppressSwipe}
-          />
-        ) : null}
-
-        {collection ? (
-          <View layout={{ paddingHorizontal: 20 }}>
-            <Pressable
-              onPress={() => navigation.push('CustomCollection', { id: collection.id })}
-              haptic="light"
-              pressScale={0.98}
-              layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 0.75 }}
-              style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 18 }}
-            >
+          {detailRows.length > 0 ? (
+            <View layout={{ paddingHorizontal: 20 }}>
               <View
-                layout={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
-                style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 12 }}
+                layout={{ overflow: 'hidden', gap: 2.5 }}
+                style={{ cornerRadius: 20 }}
               >
-                <Icon source={collectionsIcon} size={19} color={colors.ink} />
+                {detailRows.map((row) => (
+                  <View
+                    key={row.label}
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'flex-start',
+                      gap: 12,
+                      paddingHorizontal: 16,
+                      paddingVertical: 14,
+                      borderWidth: 0.5,
+                    }}
+                    style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 6 }}
+                  >
+                    <Text weight="medium" fontSize={13} color={colors.muted} layout={{ width: 86, paddingTop: 2 }}>
+                      {row.label}
+                    </Text>
+                    <View layout={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                      {row.rating != null ? <StarRating rating={row.rating} /> : null}
+                      <Text weight="bold" fontSize={14.5} lineHeight={20} color={colors.ink} layout={{ flexShrink: 1 }}>
+                        {row.value}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
               </View>
-              <View layout={{ flex: 1, gap: 2 }}>
-                <Text weight="bold" fontSize={14} color={colors.ink}>{collection.name}</Text>
-                <Text weight="regular" fontSize={12} color={colors.muted}>{`${collection.titleIds.length} titles in this collection`}</Text>
-              </View>
-              <Icon source={chevronRight} size={18} color={colors.muted} />
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
+            </View>
+          ) : null}
+
+          {castList.length > 0 ? (
+            <CastRow
+              people={castList}
+              onSelect={(person) => setSelectedPerson(person)}
+              onHorizontalScroll={suppressSwipe}
+            />
+          ) : null}
+
+          {collection ? (
+            <View layout={{ paddingHorizontal: 20 }}>
+              <Pressable
+                onPress={() => navigation.push('CustomCollection', { id: collection.id })}
+                haptic="light"
+                pressScale={0.98}
+                layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 0.75 }}
+                style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 18 }}
+              >
+                <View
+                  layout={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ background: alphaColor(colors.ink, 0.10), cornerRadius: 12 }}
+                >
+                  <Icon source={collectionsIcon} size={19} color={colors.ink} />
+                </View>
+                <View layout={{ flex: 1, gap: 2 }}>
+                  <Text weight="bold" fontSize={14} color={colors.ink}>{collection.name}</Text>
+                  <Text weight="regular" fontSize={12} color={colors.muted}>{`${collection.titleIds.length} titles in this collection`}</Text>
+                </View>
+                <Icon source={chevronRight} size={18} color={colors.muted} />
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      </TabContentTransition>
     )
   }
 
   return (
     <View layout={{ flex: 1 }} style={{ background: pageTint }}>
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
-        <List
-          layout={{ flex: 1 }}
-          estimatedItemSize={120}
-          dataSource={titleSource}
-          renderers={titleRenderers}
-          contentPadding={{ bottom: 116 }}
-          showsVerticalScrollIndicator={false}
-        />
+        <PullToRefresh
+          onRefresh={handleRefresh}
+          enabled={!selecting && !menuOpen && !watchMenu && !seasonMenu && !selectedPerson && !episodeContext && !contextTarget}
+          indicatorTop={insets.top + 14}
+        >
+          <List
+            layout={{ flex: 1 }}
+            estimatedItemSize={120}
+            dataSource={titleSource}
+            renderers={titleRenderers}
+            contentPadding={{ bottom: 116 }}
+            showsVerticalScrollIndicator={false}
+          />
+        </PullToRefresh>
       </View>
       <TopFade color={pageTint} />
 
@@ -1966,26 +1993,6 @@ function WatchlistPill({
   )
 }
 
-function TabButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  const colors = useColors()
-  const glass = useGlass()
-  return (
-    <Pressable
-      onPress={onPress}
-      haptic={active ? undefined : 'selection'}
-      pressScale={0.95}
-      layout={{ minHeight: 46, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, borderWidth: 0.75 }}
-      style={{
-        background: active ? colors.brand : glass.pill,
-        borderColor: active ? colors.brand : glass.borderSoft,
-        cornerRadius: 999,
-      }}
-    >
-      <Text weight={active ? 'bold' : 'medium'} fontSize={14} color={active ? colors.onBrand : colors.ink} numberOfLines={1}>{label}</Text>
-    </Pressable>
-  )
-}
-
 const STAR_SIZE = 18
 
 function StarRating({ rating }: { rating: number }) {
@@ -2106,8 +2113,12 @@ function CastRow({
 
   const guardGestures = useMemo(() => {
     const pan = new PanGestureRecognizer()
-    pan.gestureRecognizerShouldBegin = () => {
-      onHorizontalScrollRef.current()
+    pan.gestureRecognizerShouldBegin = (recognizer, view) => {
+      const t = recognizer.translation(view)
+      const v = recognizer.velocity(view)
+      if (Math.abs(t.x) > Math.abs(t.y) || Math.abs(v.x) > Math.abs(v.y)) {
+        onHorizontalScrollRef.current()
+      }
       return false
     }
     return [pan]

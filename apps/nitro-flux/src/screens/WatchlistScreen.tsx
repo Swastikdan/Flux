@@ -20,6 +20,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
 import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
 import { Pressable } from '@/components/Pressable'
+import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
@@ -124,7 +125,7 @@ export function WatchlistScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const inputRef = useRef<TextInputRef>(null)
-  const { watchlist, progressFor, watchStatusFor, moodFor, hydrateOnlineTitles } = useApp()
+  const { watchlist, progressFor, watchStatusFor, moodFor, hydrateOnlineTitles, refreshLibrary, refreshServer, preferences } = useApp()
   const [filter, setFilter] = useState<WatchlistFilter>('all')
   const [moodFilter, setMoodFilter] = useState<MoodFilter>('all')
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
@@ -198,6 +199,18 @@ export function WatchlistScreen() {
   }
 
   const closeSheet = () => setSheet(null)
+  const handleRefresh = useCallback(async () => {
+    const tasks: Promise<unknown>[] = []
+    if (preferences.mode !== 'online' && preferences.source !== 'server' && preferences.source !== 'online') {
+      tasks.push(refreshLibrary())
+    }
+    if (preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)) {
+      tasks.push(refreshServer())
+    }
+    const onlineIds = items.filter((item) => item.source === 'online').map((item) => item.id)
+    if (onlineIds.length) hydrateOnlineTitles(onlineIds)
+    await Promise.allSettled(tasks)
+  }, [hydrateOnlineTitles, items, preferences.mode, preferences.source, refreshLibrary, refreshServer])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -270,11 +283,13 @@ export function WatchlistScreen() {
         </View>
 
         {items.length === 0 ? (
-          <EmptyState
-            icon={listVideoIcon}
-            title="Your watchlist is empty"
-            message="Open any movie or show and tap Add to Watchlist to keep it here."
-          />
+          <PullToRefresh onRefresh={handleRefresh} enabled={!sheet} indicatorTop={8}>
+            <EmptyState
+              icon={listVideoIcon}
+              title="Your watchlist is empty"
+              message="Open any movie or show and tap Add to Watchlist to keep it here."
+            />
+          </PullToRefresh>
         ) : gridItems.length ? (
           <PosterGridList
             items={gridItems}
@@ -283,15 +298,19 @@ export function WatchlistScreen() {
             onVisibleItemsChange={handleVisibleItems}
             topPadding={4}
             bottomPadding={insets.bottom + keyboardInset + 28}
+            onRefresh={handleRefresh}
+            refreshIndicatorTop={8}
             onPress={(title) => navigation.push('Title', { id: title.id })}
           />
         ) : (
-          <EmptyState
-            icon={listVideoIcon}
-            title="No titles match"
-            message={searching ? `Nothing matched “${query.trim()}”.` : 'Try another status, type, or mood.'}
-            action={filtered ? { label: 'Clear filters', onPress: clearFilters, primary: false } : undefined}
-          />
+          <PullToRefresh onRefresh={handleRefresh} enabled={!sheet} indicatorTop={8}>
+            <EmptyState
+              icon={listVideoIcon}
+              title="No titles match"
+              message={searching ? `Nothing matched “${query.trim()}”.` : 'Try another status, type, or mood.'}
+              action={filtered ? { label: 'Clear filters', onPress: clearFilters, primary: false } : undefined}
+            />
+          </PullToRefresh>
         )}
       </View>
 
