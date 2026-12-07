@@ -1,0 +1,21 @@
+<svg width="640" height="360" viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="202" y2="526" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3AA3FF"/>
+      <stop offset="1" stop-color="#046CE6"/>
+    </linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".84"/>
+    </linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".76"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".62"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#background)"/>
+  <circle cx="158" cy="154" r="51" fill="url(#front)"/>
+  <circle cx="209" cy="206" r="51" fill="url(#back)"/>
+  <!-- Flux wordmark outlined from the bundled Archivo Black. -->
+  <path fill="#fff" d="M312.00 221.58 L312.00 140.37 L369.81 140.37 L369.81 159.85 L334.98 159.85 L334.98 173.77 L364.92 173.77 L364.92 192.43 L334.98 192.43 L334.98 221.58 Z M379.89 221.58 L379.89 136.00 L400.58 136.00 L400.58 221.58 Z M431.98 223.00 Q422.21 223.00 417.53 216.86 Q412.85 210.72 412.85 199.63 L412.85 159.26 L433.54 159.26 L433.54 196.79 Q433.54 198.68 434.01 200.34 Q434.48 201.99 435.31 203.17 Q436.14 204.35 437.49 205.00 Q438.85 205.65 440.51 205.65 Q443.11 205.65 445.03 204.29 Q446.95 202.93 448.05 200.69 Q449.14 198.45 449.14 195.85 L449.14 159.26 L469.83 159.26 L469.83 221.58 L452.88 221.58 L451.84 212.14 L451.11 212.14 Q449.14 215.56 446.07 218.04 Q443.00 220.52 439.37 221.76 Q435.73 223.00 431.98 223.00 Z M476.59 221.58 L497.69 188.53 L478.67 159.26 L503.00 159.26 L511.73 175.78 L512.15 175.78 L520.88 159.26 L543.75 159.26 L524.41 189.12 L545.00 221.58 L520.88 221.58 L510.48 201.99 L510.07 201.99 L499.56 221.58 Z"/>
+</svg>

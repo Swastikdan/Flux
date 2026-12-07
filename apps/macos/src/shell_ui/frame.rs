@@ -100,7 +100,7 @@ impl PlayerView {
                         .gap(px(10.))
                         .min_w_0()
                         .child(match title.clone() {
-                            None => img("icons/flux-logo.svg").w(px(26.)).h(px(28.)).into_any_element(),
+                            None => img("icons/flux-logo.svg").size(px(28.)).into_any_element(),
                             Some(_) => div()
                                 .id("nav-back")
                                 .relative()

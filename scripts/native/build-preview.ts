@@ -35,6 +35,7 @@ async function run(command: string[], cwd: string) {
   const cwd = resolve(root, "apps/mobile");
   const targetVersion = release.version;
   const out = resolve(root, ".build/native");
+  await generateIcons();
   let ota;
   if (env.FLUX_EXPO_PROJECT_ID) {
     env.EXPO_NO_DOTENV = "1";
@@ -49,9 +50,6 @@ async function run(command: string[], cwd: string) {
   // sideload APKs signed with CN=Android Debug. Keep this identity stable so
   // local and CI previews update each other instead of conflicting.
   await copyFile(previewKeystore, resolve(cwd, "android/app/debug.keystore"));
-  if (process.platform === "darwin") {
-    await generateIcons();
-  }
   await run(
     [
       Bun.env.FLUX_GRADLE_BINARY || "./gradlew",

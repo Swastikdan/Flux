@@ -153,7 +153,7 @@ export function TopNav() {
               aria-label="Flux home"
               className="group flex min-w-0 items-center gap-2.5 rounded-lg p-1 transition-transform active:scale-95"
             >
-              <img src="/icon.svg" alt="" className="h-7 w-[26px] shrink-0" />
+              <img src="/icon.svg" alt="" className="size-7 shrink-0" />
               <span
                 className={cx(
                   "font-sans text-[18px] font-black tracking-[-0.02em]",

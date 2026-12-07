@@ -1,98 +1,96 @@
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 
-/// Rasterise every Flux app icon from the artwork in `apps/web/public` and the
-/// shared mark below. macOS only: it uses `sips` and `iconutil`.
-
-/** Flux accent blue, matching HeroUI's accent and the Rust app theme. */
-const BLUE = "#0485F7";
-const MARK_FRONT =
-  "m24.9706 7.03309c-3.1242-3.1242-8.1896-3.1242-11.3137 0l-11.31375 11.31371c-3.124199 3.1242-3.124199 8.1895 0 11.3137l11.31375 11.3137c3.1241 3.1242 8.1895 3.1242 11.3137 0l5.3982-5.3983c-4.4939-1.7337-7.682-6.0944-7.682-11.1997 0-5.3087 3.4472-9.8123 8.2254-11.3943-.0935-.0982-.1884-.1955-.2848-.292z";
-const MARK_BACK =
-  "m30.3691 35.5798c1.3398.5168 2.7955.8001 4.3174.8001 6.6274 0 12-5.3726 12-12s-5.3726-12-12-12c-1.3185 0-2.5873.2126-3.774.6055 5.9623 6.2681 5.8675 16.1836-.2846 22.3356z";
-
-/** The mark on a transparent square, `inset` = padding as a share of the canvas. */
-function markSvg(fill: string, inset: number, size = 1024): string {
-  const box = 48 / (1 - inset * 2);
-  const pad = (box - 47) / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${-pad} ${-(box - 48) / 2} ${box} ${box}"><g fill="${fill}"><path d="${MARK_FRONT}"/><path d="${MARK_BACK}" opacity=".7"/></g></svg>`;
-}
+const root = join(import.meta.dir, "..");
+const blue = "#2563EB";
+const svgContents = (svg: string) => svg.trim().replace(/^<svg[^>]*>\n?/, "").replace(/<\/svg>$/, "");
 
 export async function generateIcons() {
   if (process.platform !== "darwin") {
     console.log("generateIcons: skipped (needs macOS sips/iconutil).");
     return;
   }
-  const root = process.cwd();
-  const tmp = "/tmp/.flux-icon-gen";
-  await rm(tmp, { recursive: true, force: true });
-  await mkdir(join(tmp, "Flux.iconset"), { recursive: true });
-  const render = async (svg: string, out: string, size?: number) => {
-    const src = join(tmp, "src.svg");
-    await writeFile(src, svg);
-    await mkdir(join(out, ".."), { recursive: true });
-    execSync(`sips -s format png "${src}" --out "${out}" >/dev/null 2>&1`);
-    if (size) execSync(`sips -z ${size} ${size} "${out}" >/dev/null 2>&1`);
-  };
+  const tmp = await mkdtemp(join(tmpdir(), "flux-icons-"));
+  try {
+    const brand = join(root, "apps/nitro-flux/src/assets/brand");
+    const tile = await readFile(join(brand, "flux-beta-full.svg"), "utf8");
+    const masterSvg = tile.replace('width="48" height="48"', 'width="1024" height="1024"');
+    const scratch = join(tmp, "icon.svg");
+    const render = async (svg: string, out: string) => {
+      await writeFile(scratch, svg);
+      execFileSync("sips", ["-s", "format", "png", scratch, "--out", out]);
+    };
 
-  // Android legacy and store icon: the full-bleed blue tile.
-  const tile = join(root, "apps/web/public/app-icon.svg");
-  const master = join(root, "build", "icon.png");
-  execSync(`sips -s format png "${tile}" --out "${master}" >/dev/null 2>&1`);
+    const web = join(root, "apps/web/public");
+    await writeFile(join(web, "app-icon.svg"), masterSvg);
+    await writeFile(join(web, "client-icon.svg"), masterSvg);
+    await writeFile(join(web, "favicon.svg"), tile);
+    await writeFile(join(web, "icon.svg"), tile);
+    const maskable = masterSvg.replace(/>\n/, `>
+<rect width="48" height="48" fill="${blue}"/>
+<g transform="translate(4.8 4.8) scale(.8)">
+`).replace("</svg>", "</g>\n</svg>");
+    await writeFile(join(web, "client-icon-maskable.svg"), maskable);
+    await writeFile(join(root, "apps/macos/assets/icons/flux-logo.svg"), tile);
 
-  // Mac icon: the same tile at 824 of 1024 px, centred, per Apple's icon grid,
-  // so it matches other apps in the Dock and Finder.
-  const box = (48 * 1024) / 824;
-  const pad = (box - 48) / 2;
-  const mac = join(root, "build", "icon-mac.png");
-  const tileSvg = await readFile(tile, "utf8");
-  await render(tileSvg.replace('viewBox="0 0 48 48"', `viewBox="${-pad} ${-pad} ${box} ${box}"`), mac);
-  for (const base of [16, 32, 128, 256, 512])
-    for (const scale of [1, 2])
-      execSync(
-        `sips -z ${base * scale} ${base * scale} "${mac}" --out "${join(tmp, "Flux.iconset", `icon_${base}x${base}${scale === 2 ? "@2x" : ""}.png`)}" >/dev/null 2>&1`,
-      );
-  execSync(`iconutil -c icns "${join(tmp, "Flux.iconset")}" -o "${join(root, "build", "icon.icns")}"`);
+    const master = join(root, "build/icon.png");
+    await render(masterSvg, master);
 
-  // Android adaptive icon: white mark inside the 66% safe zone over the blue
-  // background colour set in app.config.ts, plus a themed monochrome layer.
-  const mobile = join(root, "apps/mobile/assets");
-  await render(markSvg("#ffffff", 0.27), join(mobile, "adaptive-foreground.png"));
-  await render(markSvg("#ffffff", 0.27), join(mobile, "adaptive-monochrome.png"));
-  await render(markSvg(BLUE, 0.04), join(mobile, "splash-icon.png"));
-
-  // Menu bar template icon for the server app (black + alpha).
-  const status = join(root, "apps/server-macos/Resources");
-  await render(markSvg("#000000", 0.06), join(status, "status-icon.png"), 44);
-  await render(markSvg("#000000", 0.06), join(status, "status-icon@2x.png"), 88);
-
-  const res = join(root, "apps/mobile/android/app/src/main/res");
-  if (existsSync(res)) {
-    for (const [dir, size, fg] of [
-      ["mipmap-mdpi", 48, 108],
-      ["mipmap-hdpi", 72, 162],
-      ["mipmap-xhdpi", 96, 216],
-      ["mipmap-xxhdpi", 144, 324],
-      ["mipmap-xxxhdpi", 192, 432],
-    ] as const) {
-      if (!existsSync(join(res, dir))) continue;
-      for (const name of ["ic_launcher", "ic_launcher_round"])
-        execSync(`sips -z ${size} ${size} "${master}" --out "${join(res, dir, `${name}.webp`)}" >/dev/null 2>&1`);
-      await copyFile(join(mobile, "adaptive-foreground.png"), join(tmp, "fg.png"));
-      execSync(`sips -z ${fg} ${fg} "${join(tmp, "fg.png")}" --out "${join(res, dir, "ic_launcher_foreground.webp")}" >/dev/null 2>&1`);
-      execSync(`sips -z ${fg} ${fg} "${join(mobile, "adaptive-monochrome.png")}" --out "${join(res, dir, "ic_launcher_monochrome.webp")}" >/dev/null 2>&1`);
+    // The macOS player and server use the same inset tile for Finder and the Dock.
+    const box = (48 * 1024) / 824;
+    const pad = (box - 48) / 2;
+    const mac = join(root, "build/icon-mac.png");
+    await render(
+      masterSvg.replace('viewBox="0 0 48 48"', `viewBox="${-pad} ${-pad} ${box} ${box}"`),
+      mac,
+    );
+    const iconset = join(tmp, "Flux.iconset");
+    await mkdir(iconset);
+    for (const size of [16, 32, 128, 256, 512]) {
+      for (const scale of [1, 2]) {
+        const pixels = String(size * scale);
+        const name = `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`;
+        execFileSync("sips", ["-z", pixels, pixels, mac, "--out", join(iconset, name)]);
+      }
     }
-  }
+    execFileSync("iconutil", ["-c", "icns", iconset, "-o", join(root, "build/icon.icns")]);
 
-  await rm(tmp, { recursive: true, force: true });
-  console.log("✓ Flux icons generated");
+    const mobile = join(root, "apps/mobile/assets");
+    await copyFile(master, join(mobile, "splash-icon.png"));
+    await render(await readFile(join(brand, "flux-beta-foreground.svg"), "utf8"), join(mobile, "adaptive-foreground.png"));
+    const monochrome = svgContents(await readFile(join(brand, "flux-beta-monochrome.svg"), "utf8"));
+    await render(
+      `<svg width="432" height="432" viewBox="-12 -12 72 72" xmlns="http://www.w3.org/2000/svg">${monochrome}</svg>`,
+      join(mobile, "adaptive-monochrome.png"),
+    );
+
+    // AppKit tints the menu-bar template to match the system appearance.
+    const status = join(root, "apps/server-macos/Resources");
+    for (const [size, name] of [[44, "status-icon.png"], [88, "status-icon@2x.png"]] as const) {
+      await render(
+        `<svg width="${size}" height="${size}" viewBox="7 7 34 34" xmlns="http://www.w3.org/2000/svg"><g fill="black">${monochrome}</g></svg>`,
+        join(status, name),
+      );
+    }
+
+    const tv = join(root, "apps/tv/app/src/main/res");
+    for (const [size, path] of [[192, "mipmap-xhdpi/ic_launcher.png"], [96, "drawable-xhdpi/banner_icon.png"]] as const) {
+      execFileSync("sips", ["-z", String(size), String(size), master, "--out", join(tv, path)]);
+    }
+    await render(
+      await readFile(join(root, "apps/tv/banner.svg"), "utf8"),
+      join(tv, "drawable-xhdpi/banner_art.png"),
+    );
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
 }
 
 if (import.meta.main) {
-  generateIcons().catch((err) => {
-    console.error(err);
+  generateIcons().catch((error) => {
+    console.error(error);
     process.exit(1);
   });
 }
