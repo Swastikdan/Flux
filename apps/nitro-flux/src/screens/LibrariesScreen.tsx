@@ -19,8 +19,9 @@ import { warmTitleArt } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
 import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
 import { Pressable } from '@/components/Pressable'
+import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
-import { useTabSwipe } from '@/components/SwipeTabs'
+import { SwipeTabBar, useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import {
@@ -58,7 +59,7 @@ export function LibrariesScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { activeTab, showTab } = useTabSwitcher()
-  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, collectionsSynced, libraryCatalog: catalog, serverTmdbCollections, requestServerCollections, hydrateOnlineTitles } = useApp()
+  const { preferences, isHidden, isFamilyAllowed, progressFor, customCollections, createCollection, collectionsSynced, libraryCatalog: catalog, serverTmdbCollections, requestServerCollections, hydrateOnlineTitles, refreshLibrary, refreshServer } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const [tab, setTab] = useState<LibraryTab>('all')
@@ -157,6 +158,19 @@ export function LibrariesScreen() {
   }, [activeTab, hydrateOnlineTitles])
 
   const gridResetKey = `${tab}:${sort}:${genre ?? ''}:${maxRuntime ?? ''}:${unwatchedOnly ? '1' : '0'}:${offlineOnly ? '1' : '0'}`
+  const handleRefresh = useCallback(async () => {
+    const tasks: Promise<unknown>[] = []
+    if (preferences.mode !== 'online' && preferences.source !== 'server' && preferences.source !== 'online') {
+      tasks.push(refreshLibrary())
+    }
+    if (preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)) {
+      tasks.push(refreshServer())
+    }
+    if (tab === 'collections') {
+      requestServerCollections()
+    }
+    await Promise.allSettled(tasks)
+  }, [preferences.mode, preferences.source, refreshLibrary, refreshServer, requestServerCollections, tab])
   const create = () => {
     const name = collectionName.trim()
     if (!name) return
@@ -221,100 +235,77 @@ export function LibrariesScreen() {
       />
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
         <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
-          <View
-            layout={{ height: 46, flexDirection: 'row', padding: 3, gap: 2, borderWidth: 1 }}
-            style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
-          >
-            {tabOptions.map((option) => {
-              const active = tab === option.value
-              return (
-                <Pressable
-                  key={option.value}
-                  onPress={() => setTab(option.value)}
-                  haptic={active ? undefined : 'selection'}
-                  layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }}
-                  style={{ background: active ? colors.ink : undefined, cornerRadius: 999 }}
-                >
-                  <Text
-                    weight={active ? 'bold' : 'medium'}
-                    fontSize={13}
-                    color={active ? colors.canvas : colors.muted}
-                    numberOfLines={1}
-                  >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
+          <SwipeTabBar options={tabOptions} value={tab} onChange={setTab} variant="surface" />
         </View>
 
         <View ref={tabContentRef} layout={{ flex: 1 }}>
           {tab === 'collections' ? (
-            <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-              <ScrollViewContent layout={{ paddingBottom: insets.bottom + 94 }}>
-                {custom.length ? (
-                  <View layout={{ paddingHorizontal: 20, gap: 10 }}>
-                    {custom.slice(0, collectionLimit).map((entry) => (
-                      <Pressable
-                        key={entry.id}
-                        onPress={() => entry.automatic ? navigation.navigate('Collection', { id: entry.id }) : navigation.navigate('CustomCollection', { id: entry.id })}
-                        layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
-                        style={{ background: colors.surface, cornerRadius: 18 }}
-                      >
-                        {entry.cover ? (
-                          <Poster title={entry.cover} width={44} height={64} radius={8} />
-                        ) : entry.poster ? (
-                          <View layout={{ width: 44, height: 64, overflow: 'hidden' }} style={{ cornerRadius: 8 }}>
-                            <ArtworkImage url={entry.poster} />
+            <PullToRefresh onRefresh={handleRefresh} enabled={!sheet && !createOpen} indicatorTop={8}>
+              <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+                <ScrollViewContent layout={{ paddingBottom: insets.bottom + 94 }}>
+                  {custom.length ? (
+                    <View layout={{ paddingHorizontal: 20, gap: 10 }}>
+                      {custom.slice(0, collectionLimit).map((entry) => (
+                        <Pressable
+                          key={entry.id}
+                          onPress={() => entry.automatic ? navigation.navigate('Collection', { id: entry.id }) : navigation.navigate('CustomCollection', { id: entry.id })}
+                          layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
+                          style={{ background: colors.surface, cornerRadius: 18 }}
+                        >
+                          {entry.cover ? (
+                            <Poster title={entry.cover} width={44} height={64} radius={8} />
+                          ) : entry.poster ? (
+                            <View layout={{ width: 44, height: 64, overflow: 'hidden' }} style={{ cornerRadius: 8 }}>
+                              <ArtworkImage url={entry.poster} />
+                            </View>
+                          ) : (
+                            <View layout={{ width: 44, height: 64, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 8 }}>
+                              <Icon source={folderIcon} size={20} color={colors.muted} />
+                            </View>
+                          )}
+                          <View layout={{ flex: 1, gap: 2 }}>
+                            <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{entry.name}</Text>
+                            <Text weight="regular" fontSize={12} color={colors.muted}>
+                              {`${entry.count} ${entry.count === 1 ? 'title' : 'titles'} · ${entry.automatic ? 'TMDB' : 'Custom'}`}
+                            </Text>
                           </View>
-                        ) : (
-                          <View layout={{ width: 44, height: 64, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 8 }}>
-                            <Icon source={folderIcon} size={20} color={colors.muted} />
-                          </View>
-                        )}
-                        <View layout={{ flex: 1, gap: 2 }}>
-                          <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{entry.name}</Text>
-                          <Text weight="regular" fontSize={12} color={colors.muted}>
-                            {`${entry.count} ${entry.count === 1 ? 'title' : 'titles'} · ${entry.automatic ? 'TMDB' : 'Custom'}`}
+                          <Icon source={chevronRight} size={18} color={colors.muted} />
+                        </Pressable>
+                      ))}
+                      {collectionLimit < custom.length ? (
+                        <Pressable
+                          onPress={() => setCollectionLimit((count) => count + 20)}
+                          haptic="selection"
+                          layout={{ marginTop: 4, alignItems: 'center', justifyContent: 'center', padding: 12 }}
+                          style={{ background: colors.surface, cornerRadius: 18 }}
+                        >
+                          <Text weight="medium" fontSize={13} color={colors.ink}>
+                            {`Show more collections (${custom.length - collectionLimit} remaining)`}
                           </Text>
-                        </View>
-                        <Icon source={chevronRight} size={18} color={colors.muted} />
-                      </Pressable>
-                    ))}
-                    {collectionLimit < custom.length ? (
+                        </Pressable>
+                      ) : null}
                       <Pressable
-                        onPress={() => setCollectionLimit((count) => count + 20)}
-                        haptic="selection"
-                        layout={{ marginTop: 4, alignItems: 'center', justifyContent: 'center', padding: 12 }}
-                        style={{ background: colors.surface, cornerRadius: 18 }}
+                        onPress={() => setCreateOpen(true)}
+                        layout={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderWidth: 1 }}
+                        style={{ borderColor: colors.line, cornerRadius: 18 }}
                       >
-                        <Text weight="medium" fontSize={13} color={colors.ink}>
-                          {`Show more collections (${custom.length - collectionLimit} remaining)`}
-                        </Text>
+                        <Icon source={plusIcon} size={16} color={colors.ink} />
+                        <Text weight="medium" fontSize={14} color={colors.ink}>New collection</Text>
                       </Pressable>
-                    ) : null}
-                    <Pressable
-                      onPress={() => setCreateOpen(true)}
-                      layout={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderWidth: 1 }}
-                      style={{ borderColor: colors.line, cornerRadius: 18 }}
-                    >
-                      <Icon source={plusIcon} size={16} color={colors.ink} />
-                      <Text weight="medium" fontSize={14} color={colors.ink}>New collection</Text>
-                    </Pressable>
-                  </View>
-                ) : (
-                  <View layout={{ paddingHorizontal: 20, paddingTop: 8, minHeight: 390 }}>
-                    <EmptyState
-                      icon={collectionsIcon}
-                      title="No collections yet"
-                      message="Franchise collections appear here automatically from TMDB. Create your own to group titles for a mood or a movie night."
-                      action={{ label: 'Create collection', onPress: () => setCreateOpen(true) }}
-                    />
-                  </View>
-                )}
-              </ScrollViewContent>
-            </ScrollView>
+                    </View>
+                  ) : (
+                    <View layout={{ paddingHorizontal: 20, paddingTop: 8, minHeight: 390 }}>
+                      <EmptyState
+                        icon={collectionsIcon}
+                        title="No collections yet"
+                        message="Franchise collections appear here automatically from TMDB. Create your own to group titles for a mood or a movie night."
+                        action={{ label: 'Create collection', onPress: () => setCreateOpen(true) }}
+                      />
+                    </View>
+                  )}
+                </ScrollViewContent>
+              </ScrollView>
+            </PullToRefresh>
           ) : gridItems.length ? (
             <PosterGridList
               items={gridItems}
@@ -323,31 +314,35 @@ export function LibrariesScreen() {
               onVisibleItemsChange={handleVisibleItems}
               topPadding={4}
               bottomPadding={insets.bottom + 94}
+              onRefresh={handleRefresh}
+              refreshIndicatorTop={8}
               onPress={open}
               onLongPress={(title) => setContextTarget({ title })}
             />
           ) : (
-            <View layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: insets.bottom + 94 }}>
-              <EmptyState
-                icon={filmIcon}
-                title={filterCount ? 'No titles match this filter' : preferences.mode === 'online' ? 'No saved titles yet' : 'Your library is empty'}
-                message={filterCount
-                  ? 'Clear the filters to see every title again.'
-                  : preferences.mode === 'online'
-                    ? 'Save a movie or show from Search and it will appear here.'
-                    : 'Add a media folder and Flux will bring your movies and shows together here.'}
-                action={filterCount || preferences.mode !== 'online' ? { label: filterCount ? 'Clear filters' : 'Add media folder', onPress: () => {
-                  if (filterCount) {
-                    setGenre(undefined)
-                    setMaxRuntime(undefined)
-                    setUnwatchedOnly(false)
-                    setOfflineFilter(false)
-                  } else {
-                    navigation.navigate('SettingsPage', { page: 'folders' })
-                  }
-                } } : undefined}
-              />
-            </View>
+            <PullToRefresh onRefresh={handleRefresh} enabled={!sheet && !createOpen} indicatorTop={8}>
+              <View layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: insets.bottom + 94 }}>
+                <EmptyState
+                  icon={filmIcon}
+                  title={filterCount ? 'No titles match this filter' : preferences.mode === 'online' ? 'No saved titles yet' : 'Your library is empty'}
+                  message={filterCount
+                    ? 'Clear the filters to see every title again.'
+                    : preferences.mode === 'online'
+                      ? 'Save a movie or show from Search and it will appear here.'
+                      : 'Add a media folder and Flux will bring your movies and shows together here.'}
+                  action={filterCount || preferences.mode !== 'online' ? { label: filterCount ? 'Clear filters' : 'Add media folder', onPress: () => {
+                    if (filterCount) {
+                      setGenre(undefined)
+                      setMaxRuntime(undefined)
+                      setUnwatchedOnly(false)
+                      setOfflineFilter(false)
+                    } else {
+                      navigation.navigate('SettingsPage', { page: 'folders' })
+                    }
+                  } } : undefined}
+                />
+              </View>
+            </PullToRefresh>
           )}
         </View>
       </View>

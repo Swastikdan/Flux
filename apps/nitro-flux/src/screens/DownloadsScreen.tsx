@@ -1,7 +1,8 @@
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, View } from 'nitro-ui-renderer'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { FluxSpinner, PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { Text } from '@/components/Text'
 import { familyAllows } from '@/family'
@@ -67,14 +68,32 @@ export function DownloadsScreen() {
     }
   }
   const visible = items?.filter((item) => familyAllows(item.certification, preferences.familyLevel, preferences.familyBlockUnrated))
+  const handleRefresh = useCallback(async () => {
+    try {
+      const next = JSON.parse(await nativeLibrary().listDownloads()) as OfflineDownload[]
+      setItems(next)
+      setMessage('')
+      setRevision((value) => value + 1)
+    } catch {
+      setMessage('Could not read downloads.')
+    }
+  }, [])
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title="Downloads" onBack={() => navigation.goBack()} />
-      <ScrollView layout={{ flex: 1 }}>
-        <ScrollViewContent layout={{ gap: 16, padding: 20 }}>
-          {message ? <Text color={colors.muted}>{message}</Text> : null}
-          {!visible?.length ? <Text color={colors.muted}>{items ? 'No downloaded videos yet.' : 'Loading downloads…'}</Text> : null}
-          {visible?.map((item) => {
+      <PullToRefresh onRefresh={handleRefresh} indicatorTop={8}>
+        <ScrollView layout={{ flex: 1 }}>
+          <ScrollViewContent layout={{ gap: 16, padding: 20 }}>
+            {message ? <Text color={colors.muted}>{message}</Text> : null}
+            {!items ? (
+              <View layout={{ paddingVertical: 32, alignItems: 'center', gap: 12 }}>
+                <FluxSpinner size={28} />
+                <Text color={colors.muted}>Loading downloads…</Text>
+              </View>
+            ) : !visible?.length ? (
+              <Text color={colors.muted}>No downloaded videos yet.</Text>
+            ) : null}
+            {visible?.map((item) => {
             const fileId = item.status === 'failed' ? retryFileId(item) : undefined
             return (
             <View key={item.key} layout={{ gap: 8 }}>
@@ -99,9 +118,10 @@ export function DownloadsScreen() {
               )}
             </View>
             )
-          })}
-        </ScrollViewContent>
-      </ScrollView>
+            })}
+          </ScrollViewContent>
+        </ScrollView>
+      </PullToRefresh>
     </View>
   )
 }

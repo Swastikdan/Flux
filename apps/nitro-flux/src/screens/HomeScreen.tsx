@@ -24,6 +24,7 @@ import { Icon } from '@/components/Icon'
 import { HomeSkeleton } from '@/components/Skeleton'
 import { HeroCarousel } from '@/components/HeroCarousel'
 import { PrimaryButton } from '@/components/Buttons'
+import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
 import { TopFade } from '@/components/TopFade'
 import { useColors } from '@/theme'
@@ -42,7 +43,7 @@ export function HomeScreen() {
     return () => { focus(); blur() }
   }, [navigation])
   const active = activeTab === 'home' && focused
-  const { preferences, online, progress, progressFor, isHidden, isFamilyAllowed, watchlist, localTitles, localCatalogLoading, serverHome, serverStatus, serverError, refreshServer, libraryTitles, onlineCatalogRevision } = useApp()
+  const { preferences, online, progress, progressFor, isHidden, isFamilyAllowed, watchlist, localTitles, localCatalogLoading, serverHome, serverStatus, serverError, refreshServer, refreshLibrary, libraryTitles, onlineCatalogRevision } = useApp()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
   const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online' && preferences.source !== 'server'
@@ -204,13 +205,22 @@ export function HomeScreen() {
     })
   }
 
+  const handleRefresh = useCallback(async () => {
+    const tasks: Promise<unknown>[] = []
+    if (onlineEnabled && online) tasks.push(homeQuery.refetch())
+    if (serverSelected) tasks.push(refreshServer())
+    if (localEnabled) tasks.push(refreshLibrary())
+    await Promise.allSettled(tasks)
+  }, [homeQuery, localEnabled, online, onlineEnabled, refreshLibrary, refreshServer, serverSelected])
+
   return (
     <View layout={{ flex: 1 }} style={{ background: heroTint ?? colors.canvas }}>
-      <ScrollView
-        layout={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
-      >
+      <PullToRefresh onRefresh={handleRefresh} enabled={!contextTarget} indicatorTop={insets.top + 14}>
+        <ScrollView
+          layout={{ flex: 1 }}
+          contentInsetAdjustmentBehavior="never"
+          showsVerticalScrollIndicator={false}
+        >
         <ScrollViewContent layout={{ paddingBottom: 28 }}>
           {awaitingCatalog ? <HomeSkeleton top={insets.top} /> : heroItems.length ? (
             <HeroCarousel
@@ -313,7 +323,8 @@ export function HomeScreen() {
           ) : null}
           <View layout={{ height: insets.bottom + 88 }} />
         </ScrollViewContent>
-      </ScrollView>
+        </ScrollView>
+      </PullToRefresh>
       <TopFade color={heroTint} />
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>

@@ -166,3 +166,110 @@ index 4f2fbcc..db360e5 100644
 +    onVisibility?.invoke(next, retainImage)
    }
  }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt b/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt
+@@ -70,6 +70,12 @@
+     for (handler in handlers) handler.cancel(host.owner)
+   }
+ 
++  fun hasActivePan(): Boolean =
++    handlers.any {
++      it is HybridPanGestureRecognizer &&
++        (it.state == GestureRecognizerState.BEGAN || it.state == GestureRecognizerState.CHANGED)
++    }
++
+   fun detach() {
+     for (handler in handlers) handler.cancel(host.owner)
+     if (view is GestureHost) view.observeTouch = null else view.setOnTouchListener(null)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
+@@ -4,8 +4,10 @@
+ import android.view.VelocityTracker
+ import android.view.View
+ import android.view.ViewConfiguration
++import android.view.ViewGroup
+ import com.margelo.nitro.core.Callback
+ import com.margelo.nitro.core.callOnUI
++import kotlin.math.abs
+ import kotlin.math.hypot
+ 
+ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGesture {
+@@ -84,6 +86,10 @@
+         }
+         val slop = ViewConfiguration.get(view.context).scaledTouchSlop / density
+         if (state == GestureRecognizerState.POSSIBLE && hypot(dx, dy) > slop) {
++          if (canHitScrollableDescendant(view, startX, startY, dx, dy)) {
++            state = GestureRecognizerState.FAILED
++            return
++          }
+           val accepted = shouldBegin(host.owner, gestureRecognizerShouldBegin)
+           if (!accepted) {
+             state = GestureRecognizerState.FAILED
+@@ -106,6 +112,38 @@
+     }
+   }
+ 
++  private fun canHitScrollableDescendant(
++    view: View,
++    rawX: Float,
++    rawY: Float,
++    dx: Double,
++    dy: Double,
++  ): Boolean {
++    if (view !is ViewGroup) return false
++    val verticalDown = dy > 0 && abs(dy) > abs(dx) * 1.15
++    val horizontal = abs(dx) > abs(dy) * 1.15
++    if (!verticalDown && !horizontal) return false
++    val hDir = if (dx < 0) 1 else -1
++    val location = IntArray(2)
++
++    fun visit(group: ViewGroup): Boolean {
++      for (i in group.childCount - 1 downTo 0) {
++        val child = group.getChildAt(i)
++        if (!child.isShown || child.width <= 0 || child.height <= 0) continue
++        child.getLocationOnScreen(location)
++        val left = location[0].toFloat()
++        val top = location[1].toFloat()
++        if (rawX < left || rawX > left + child.width || rawY < top || rawY > top + child.height) continue
++        if (verticalDown && child.canScrollVertically(-1)) return true
++        if (horizontal && child.canScrollHorizontally(hDir)) return true
++        if (child is ViewGroup && visit(child)) return true
++      }
++      return false
++    }
++
++    return visit(view)
++  }
++
+   override fun cancel(view: HybridViewSpec) {
+     if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
+       emit(GestureRecognizerState.CANCELLED, view)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt b/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
+@@ -101,6 +101,11 @@
+ 
+   override var observeTouch: ((MotionEvent) -> Unit)? = null
+ 
++  override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
++    if ((tag as? ViewState)?.hasActivePan() == true) return true
++    return super.onInterceptTouchEvent(event)
++  }
++
+   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+     if (!isEnabled) return false
+     observeTouch?.invoke(event)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
+@@ -370,6 +370,8 @@
+     gestures?.detach()
+     gestures = gestureRecognizers?.let { GestureDispatcher(this, it) }
+   }
++
++  internal fun hasActivePan(): Boolean = gestures?.hasActivePan() == true
+ 
+   override fun animate(duration: Double, curve: AnimationCurve, animations: Callback<() -> Unit>) =
+     HybridAnimator.capture(duration, curve, null, animations)
