@@ -7,6 +7,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import checkIcon from '@/assets/icons/check.svg'
 import { useColors, useGlass } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
@@ -32,6 +33,8 @@ export function FloatingMenu({
   width,
   height = 0,
   placement = 'auto',
+  surface,
+  borderColor,
   onClose,
   children,
 }: {
@@ -41,10 +44,13 @@ export function FloatingMenu({
   /** Optional height hint before layout measurement completes. */
   height?: number
   placement?: 'auto' | 'below' | 'above'
+  surface?: string
+  borderColor?: string
   onClose: () => void
   children: ReactNode
 }) {
   const insets = useSafeAreaInsets()
+  const colors = useColors()
   const glass = useGlass()
   const controller = useContext(ViewControllerContext)
   const overlayRef = useRef<ViewRef>(null)
@@ -134,23 +140,24 @@ export function FloatingMenu({
           left,
           width,
           maxHeight: maxAvailable,
+          padding: 6,
           overflow: 'hidden',
           borderWidth: 0.75,
         }}
-        style={{ background: glass.menu, borderColor: glass.border, cornerRadius: 18, boxShadow: glass.menuShadow }}
+        style={{ background: surface ?? colors.surface, borderColor: borderColor ?? colors.line, cornerRadius: 22, boxShadow: glass.menuShadow }}
       >
         <ScrollView
           layout={{
             flex: 0,
             width: '100%',
             height: resolvedHeight,
-            maxHeight: maxAvailable,
+            maxHeight: maxAvailable - 12,
           }}
           contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator
+          showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent layout={{ width: '100%' }}>
-            <View ref={contentRef} layout={{ width: '100%' }}>
+            <View ref={contentRef} layout={{ width: '100%', overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 16 }}>
               {children}
             </View>
           </ScrollViewContent>
@@ -164,29 +171,30 @@ export function FloatingMenuItem({
   label,
   icon,
   selected = false,
+  background,
   onPress,
 }: {
   label: string
   icon?: Parameters<typeof Icon>[0]['source']
   selected?: boolean
+  background?: string
   onPress: () => void
 }) {
   const colors = useColors()
-  const glass = useGlass()
+  const contentColor = selected ? colors.onBrand : colors.ink
   return (
     <Pressable
       onPress={onPress}
       haptic="selection"
-      layout={{ height: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14 }}
+      pressScale={0.985}
+      layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10 }}
+      style={{ background: selected ? colors.brand : (background ?? colors.elevated), cornerRadius: 6 }}
     >
-      {selected ? (
-        <View
-          layout={{ position: 'absolute', top: 4, bottom: 4, left: 6, right: 6, borderWidth: 0.75 }}
-          style={{ background: glass.lens, borderColor: glass.borderSoft, cornerRadius: 12 }}
-        />
-      ) : null}
-      {icon ? <Icon source={icon} size={18} color={colors.ink} /> : null}
-      <Text weight="medium" fontSize={14} color={colors.ink} layout={{ flex: 1 }}>{label}</Text>
+      {icon ? <Icon source={icon} size={18} color={contentColor} /> : null}
+      <Text weight={selected ? 'bold' : 'medium'} fontSize={14} color={contentColor} layout={{ flex: 1 }} numberOfLines={1}>
+        {label}
+      </Text>
+      {selected ? <Icon source={checkIcon} size={16} color={colors.onBrand} /> : null}
     </Pressable>
   )
 }

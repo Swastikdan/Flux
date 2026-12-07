@@ -10,6 +10,9 @@ export type AppColors = {
   surface: string
   elevated: string
   hover: string
+  surfaceLow: string
+  tonal: string
+  onTonal: string
   ink: string
   muted: string
   quiet: string
@@ -22,17 +25,19 @@ export type AppColors = {
   backdrop: string
 }
 
-// Mirrors the HeroUI Native tokens used by apps/mobile (variables.css plus the
-// monochrome accent override in global.css), so both apps paint the same.
+// Material 3 Expressive dark tonal ladder aligned with Android colors.xml.
 const dark: AppColors = {
   canvas: '#060607',
-  surface: '#18181B',
-  elevated: '#232325',
-  hover: '#27272A',
+  surface: '#1F1F26',
+  elevated: '#2A2A34',
+  hover: '#3C3C49',
+  surfaceLow: '#141418',
+  tonal: '#32323D',
+  onTonal: '#FCFCFC',
   ink: '#FCFCFC',
-  muted: '#9F9FA9',
-  quiet: '#9F9FA9',
-  line: '#28282C',
+  muted: '#A6A6B2',
+  quiet: '#A6A6B2',
+  line: '#40404D',
   brand: '#FCFCFC',
   onBrand: '#18181B',
   danger: '#DB3B3E',
@@ -87,6 +92,18 @@ export function rgba(hex: string, alpha: number): number {
   return ((r << 24) | (g << 16) | (b << 8) | Math.round(alpha * 255)) >>> 0
 }
 
+export function mixHex(a: string, b: string, amountOfB: number): string {
+  const parse = (hex: string) => {
+    const value = parseInt(hex.replace('#', ''), 16)
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+  }
+  const [ar, ag, ab] = parse(a)
+  const [br, bg, bb] = parse(b)
+  const clamped = Math.max(0, Math.min(1, amountOfB))
+  const mix = (x: number, y: number) => Math.round(x * (1 - clamped) + y * clamped)
+  return `#${[mix(ar, br), mix(ag, bg), mix(ab, bb)].map((value) => value.toString(16).padStart(2, '0')).join('')}`
+}
+
 export function alphaColor(hex: string, alpha: number): string {
   const value = parseInt(hex.replace('#', ''), 16)
   const r = (value >> 16) & 255
@@ -104,6 +121,34 @@ export function gradient(
   return locations
     ? { type: 'linear-gradient' as const, colors, start, end, locations }
     : { type: 'linear-gradient' as const, colors, start, end }
+}
+
+/**
+ * Builds an opaque top-to-bottom backdrop gradient that stays solid at `tint`
+ * until `holdFraction` (aligning seamlessly with hero artwork fade-outs) and
+ * then eases smoothly into `canvas` with zero alpha-premultiplication banding.
+ */
+export function artworkBackdropGradient(
+  tint: string,
+  canvas: string,
+  holdFraction = 0,
+  stops = 18,
+) {
+  const start = Math.max(0, Math.min(0.95, holdFraction))
+  const colors: number[] = []
+  const locations: number[] = []
+  if (start > 0.01) {
+    colors.push(rgba(tint, 1))
+    locations.push(0)
+  }
+  for (let index = 0; index < stops; index += 1) {
+    const t = index / (stops - 1)
+    const ease = t * t * (3 - 2 * t)
+    const loc = start + (1 - start) * t
+    colors.push(rgba(mixHex(tint, canvas, ease), 1))
+    locations.push(loc)
+  }
+  return gradient(colors, { x: 0, y: 0 }, { x: 0, y: 1 }, locations)
 }
 
 export function canvasFade(canvas: string, start = 0.24, end = 0.54, stops = 24) {

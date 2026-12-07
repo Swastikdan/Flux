@@ -4,7 +4,7 @@ import filmIcon from '@/assets/icons/film.svg'
 import globeIcon from '@/assets/icons/globe.svg'
 import tvIcon from '@/assets/icons/tv.svg'
 import { posterUrl } from '@/remote-image'
-import { gradient, rgba, useColors, useGlass } from '@/theme'
+import { gradient, rgba, useColors } from '@/theme'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { useApp } from '@/state'
 import { watchStatusOption } from '@/watchlist'
@@ -40,7 +40,6 @@ export function Poster({
   watched?: boolean
 }) {
   const colors = useColors()
-  const glass = useGlass()
   const { watchStatusFor } = useApp()
   const watchStatus = watchStatusFor(title.id)
   const status = watchStatus ? watchStatusOption(watchStatus) : null
@@ -88,9 +87,9 @@ export function Poster({
             justifyContent: 'center',
             borderWidth: 0.75,
           }}
-          style={{ background: 'rgba(0,0,0,0.64)', borderColor: glass.border, cornerRadius: 999 }}
+          style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
         >
-          <Icon source={globeIcon} size={12} color="#FFFFFF" />
+          <Icon source={globeIcon} size={12} color={colors.ink} />
         </View>
       ) : null}
       {status || watched ? (
@@ -105,7 +104,7 @@ export function Poster({
             justifyContent: 'center',
             borderWidth: 0.75,
           }}
-          style={{ background: colors.brand, borderColor: glass.border, cornerRadius: 999 }}
+          style={{ background: colors.brand, borderColor: colors.line, cornerRadius: 999 }}
         >
           <Icon source={status?.icon ?? checkIcon} size={12} color={colors.onBrand} />
         </View>

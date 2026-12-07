@@ -43,6 +43,7 @@ export function SettingsRow({
   selected,
   navigation = false,
   danger = false,
+  surface,
   last: _last = false,
   divider: _divider = true,
   children,
@@ -56,6 +57,7 @@ export function SettingsRow({
   selected?: boolean
   navigation?: boolean
   danger?: boolean
+  surface?: string
   last?: boolean
   divider?: boolean
   children?: ReactNode
@@ -75,7 +77,7 @@ export function SettingsRow({
         paddingVertical: 14,
       }}
       style={{
-        background: selected ? alphaColor(colors.ink, 0.08) : colors.surface,
+        background: selected ? alphaColor(colors.ink, 0.10) : (surface ?? colors.surface),
         cornerRadius: 6,
       }}
     >

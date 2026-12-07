@@ -69,7 +69,7 @@ export function Pressable({
         if (current.onLongPress) {
           timer.current = setTimeout(() => {
             longFired.current = true
-            if (stateRef.current.longHaptic) triggerHaptic(stateRef.current.longHaptic)
+            triggerHaptic(stateRef.current.longHaptic ?? 'longPress')
             stateRef.current.onLongPress?.()
           }, 520)
         }

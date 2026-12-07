@@ -12,6 +12,7 @@ import { Icon } from '@/components/Icon'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
+import { SettingsGroup } from '@/components/Settings'
 import { Text } from '@/components/Text'
 import { getTitle, mediaKey, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
@@ -90,23 +91,27 @@ export function CustomCollectionScreen({
                 <SecondaryButton label="Rename" onPress={() => { setRenameValue(collection.name); setRenameOpen(true) }} />
                 <SecondaryButton label="Delete collection" onPress={() => setDeleteOpen(true)} />
               </View> : null}
-              {titles.length ? titles.slice(0, visibleLimit).map((title) => (
-                <View key={title.id} layout={{ gap: 8, padding: 12 }} style={{ background: colors.surface, cornerRadius: 16 }}>
-                  <Pressable onPress={() => navigation.push('Title', { id: title.id })} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <Poster title={title} width={44} height={64} radius={8} />
-                    <View layout={{ flex: 1, gap: 2 }}>
-                      <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{title.name}</Text>
-                      <Text weight="regular" fontSize={12} color={colors.muted}>{`${title.year} · ${title.kind === 'series' ? 'TV Show' : 'Movie'}`}</Text>
+              {titles.length ? (
+                <SettingsGroup>
+                  {titles.slice(0, visibleLimit).map((title) => (
+                    <View key={title.id} layout={{ gap: 10, paddingHorizontal: 14, paddingVertical: 12 }} style={{ background: colors.surface, cornerRadius: 6 }}>
+                      <Pressable onPress={() => navigation.push('Title', { id: title.id })} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                        <Poster title={title} width={44} height={64} radius={8} />
+                        <View layout={{ flex: 1, gap: 2 }}>
+                          <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{title.name}</Text>
+                          <Text weight="regular" fontSize={12} color={colors.muted}>{`${title.year} · ${title.kind === 'series' ? 'TV Show' : 'Movie'}`}</Text>
+                        </View>
+                        <Icon source={chevronRight} size={18} color={colors.muted} />
+                      </Pressable>
+                      {!collection.readonly ? <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        <SecondaryButton label="Move up" disabled={title.id === collection.titleIds[0]} onPress={() => moveCollectionTitle(collection.id, title.id, -1)} />
+                        <SecondaryButton label="Move down" disabled={title.id === collection.titleIds.at(-1)} onPress={() => moveCollectionTitle(collection.id, title.id, 1)} />
+                        <SecondaryButton label="Remove" onPress={() => removeFromCollection(collection.id, title.id)} />
+                      </View> : null}
                     </View>
-                    <Icon source={chevronRight} size={18} color={colors.muted} />
-                  </Pressable>
-                  {!collection.readonly ? <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                    <SecondaryButton label="Move up" disabled={title.id === collection.titleIds[0]} onPress={() => moveCollectionTitle(collection.id, title.id, -1)} />
-                    <SecondaryButton label="Move down" disabled={title.id === collection.titleIds.at(-1)} onPress={() => moveCollectionTitle(collection.id, title.id, 1)} />
-                    <SecondaryButton label="Remove" onPress={() => removeFromCollection(collection.id, title.id)} />
-                  </View> : null}
-                </View>
-              )) : (
+                  ))}
+                </SettingsGroup>
+              ) : (
                 <EmptyState
                   icon={folderIcon}
                   title="No titles in this collection yet"
@@ -139,35 +144,39 @@ export function CustomCollectionScreen({
             </>
           ) : (
             <>
-              {customCollections.map((entry) => {
-                const cover = entry.titleIds.map(getTitle).find((title): title is Title => Boolean(title))
-                return (
-                  <Pressable
-                    key={entry.id}
-                    onPress={() => {
-                      setSelectedId(entry.id)
-                      navigation.setParams?.({ id: entry.id })
-                    }}
-                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
-                    style={{ background: colors.surface, cornerRadius: 18 }}
-                  >
-                    {cover ? (
-                      <Poster title={cover} width={52} height={52} radius={12} />
-                    ) : (
-                      <View layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 12 }}>
-                        <Icon source={folderIcon} size={22} color={colors.muted} />
-                      </View>
-                    )}
-                    <View layout={{ flex: 1, gap: 2 }}>
-                      <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{entry.name}</Text>
-                      <Text weight="regular" fontSize={12} color={colors.muted}>
-                        {entry.titleIds.length === 1 ? '1 title' : `${entry.titleIds.length} titles`}
-                      </Text>
-                    </View>
-                    <Icon source={chevronRight} size={18} color={colors.muted} />
-                  </Pressable>
-                )
-              })}
+              {customCollections.length ? (
+                <SettingsGroup>
+                  {customCollections.map((entry) => {
+                    const cover = entry.titleIds.map(getTitle).find((title): title is Title => Boolean(title))
+                    return (
+                      <Pressable
+                        key={entry.id}
+                        onPress={() => {
+                          setSelectedId(entry.id)
+                          navigation.setParams?.({ id: entry.id })
+                        }}
+                        layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}
+                        style={{ background: colors.surface, cornerRadius: 6 }}
+                      >
+                        {cover ? (
+                          <Poster title={cover} width={52} height={52} radius={12} />
+                        ) : (
+                          <View layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 12 }}>
+                            <Icon source={folderIcon} size={22} color={colors.muted} />
+                          </View>
+                        )}
+                        <View layout={{ flex: 1, gap: 2 }}>
+                          <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{entry.name}</Text>
+                          <Text weight="regular" fontSize={12} color={colors.muted}>
+                            {entry.titleIds.length === 1 ? '1 title' : `${entry.titleIds.length} titles`}
+                          </Text>
+                        </View>
+                        <Icon source={chevronRight} size={18} color={colors.muted} />
+                      </Pressable>
+                    )
+                  })}
+                </SettingsGroup>
+              ) : null}
               {!customCollections.length ? (
                 <EmptyState
                   icon={folderIcon}

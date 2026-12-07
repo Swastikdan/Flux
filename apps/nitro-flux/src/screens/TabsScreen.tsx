@@ -1,5 +1,5 @@
-import { AnimationCurve, Keyboard, View, useRootContext, useSafeAreaInsets, type Animator, type ViewRef } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AnimationCurve, Keyboard, View, useSafeAreaInsets, type Animator, type ViewRef } from 'nitro-ui-renderer'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import homeFilledIcon from '@/assets/icons/home-filled.svg'
 import homeIcon from '@/assets/icons/home.svg'
 import libraryFilledIcon from '@/assets/icons/library-filled.svg'
@@ -11,6 +11,7 @@ import settingsIcon from '@/assets/icons/settings.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { ShimmerVisibility, useShimmerScreenFocus } from '@/components/Shimmer'
+import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import { SheetDockContext } from '@/sheet-dock'
 import { TabSwitcherContext, type AppTab } from '@/tab-context'
@@ -22,17 +23,188 @@ import { SettingsScreen } from '@/screens/SettingsScreen'
 
 type Tab = AppTab
 
-const tabs: { key: Tab; icon: typeof homeIcon; activeIcon: typeof homeIcon }[] = [
-  { key: 'home', icon: homeIcon, activeIcon: homeFilledIcon },
-  { key: 'libraries', icon: libraryIcon, activeIcon: libraryFilledIcon },
-  { key: 'search', icon: searchIcon, activeIcon: searchFilledIcon },
-  { key: 'settings', icon: settingsIcon, activeIcon: settingsFilledIcon },
+const tabs: { key: Tab; label: string; labelWidth: number; icon: typeof homeIcon; activeIcon: typeof homeIcon }[] = [
+  { key: 'home', label: 'Home', labelWidth: 46, icon: homeIcon, activeIcon: homeFilledIcon },
+  { key: 'libraries', label: 'Library', labelWidth: 54, icon: libraryIcon, activeIcon: libraryFilledIcon },
+  { key: 'search', label: 'Search', labelWidth: 54, icon: searchIcon, activeIcon: searchFilledIcon },
+  { key: 'settings', label: 'Settings', labelWidth: 64, icon: settingsIcon, activeIcon: settingsFilledIcon },
 ]
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const tabBarPadding = 5
-const tabBarHeight = 62
-const dockMargin = 18
+const dockMargin = 16
+const tabBarHeight = 60
+const tabBarPadding = 6
+const TAB_PILL_TRANSITION_MS = 230
+
+function initialTabWeights(active: Tab): Record<Tab, number> {
+  return {
+    home: active === 'home' ? 1 : 0,
+    libraries: active === 'libraries' ? 1 : 0,
+    search: active === 'search' ? 1 : 0,
+    settings: active === 'settings' ? 1 : 0,
+  }
+}
+
+const BottomTabDock = memo(function BottomTabDock({
+  activeTab,
+  hidden,
+  bottomInset,
+  onSelect,
+}: {
+  activeTab: Tab
+  hidden: boolean
+  bottomInset: number
+  onSelect: (tab: Tab) => void
+}) {
+  const colors = useColors()
+  const glass = useGlass()
+  const dockRef = useRef<ViewRef>(null)
+  const dockAnimatorRef = useRef<Animator | null>(null)
+  const [weights, setWeights] = useState<Record<Tab, number>>(() => initialTabWeights(activeTab))
+  const weightsRef = useRef(weights)
+  weightsRef.current = weights
+
+  // A sheet belongs to the screen, but the dock is drawn above every screen.
+  // Fade the dock while staying inside window bounds so Android's VisibleImageView
+  // retains loaded tab icons instead of dropping and re-decoding them on close.
+  useLayoutEffect(() => {
+    const node = dockRef.current
+    if (!node) return
+    dockAnimatorRef.current?.stopAnimation(true)
+    node.isUserInteractionEnabled = !hidden
+    const animator = node.animate(hidden ? 0.14 : 0.16, AnimationCurve.EaseOut, () => {
+      node.setTranslation(0, hidden ? 10 : 0, 0)
+      node.opacity = hidden ? 0 : 1
+    })
+    dockAnimatorRef.current = animator
+    animator.startAnimation()
+    return () => animator.stopAnimation(true)
+  }, [hidden])
+
+  useEffect(() => {
+    const start = { ...weightsRef.current }
+    const target = initialTabWeights(activeTab)
+    const needsAnimation = tabs.some((entry) => Math.abs(start[entry.key] - target[entry.key]) > 0.005)
+    if (!needsAnimation) return
+
+    let frame = 0
+    let cancelled = false
+    const startedAt = Date.now()
+    const tick = () => {
+      if (cancelled) return
+      const elapsed = Date.now() - startedAt
+      const raw = Math.min(1, elapsed / TAB_PILL_TRANSITION_MS)
+      const eased = 1 - Math.pow(1 - raw, 3)
+      const next: Record<Tab, number> = {
+        home: start.home + (target.home - start.home) * eased,
+        libraries: start.libraries + (target.libraries - start.libraries) * eased,
+        search: start.search + (target.search - start.search) * eased,
+        settings: start.settings + (target.settings - start.settings) * eased,
+      }
+      weightsRef.current = next
+      setWeights(next)
+      if (raw < 1) {
+        frame = requestAnimationFrame(tick)
+      }
+    }
+    frame = requestAnimationFrame(tick)
+    return () => {
+      cancelled = true
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [activeTab])
+
+  useEffect(() => () => {
+    dockAnimatorRef.current?.stopAnimation(true)
+    dockAnimatorRef.current = null
+  }, [])
+
+  return (
+    <View
+      ref={dockRef}
+      layout={{
+        position: 'absolute',
+        left: dockMargin,
+        right: dockMargin,
+        bottom: Math.max(bottomInset, 12),
+        height: tabBarHeight,
+        padding: tabBarPadding,
+        borderWidth: 0.75,
+        justifyContent: 'center',
+      }}
+      style={{
+        background: colors.surface,
+        borderColor: colors.line,
+        cornerRadius: 999,
+        boxShadow: glass.dockShadow,
+      }}
+    >
+      <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+        {tabs.map((entry) => {
+          const active = activeTab === entry.key
+          const p = weights[entry.key]
+          const labelOpacity = p <= 0.1 ? 0 : Math.min(1, (p - 0.1) / 0.9)
+          const pillFill = p > 0.02 ? alphaColor(colors.brand, p) : undefined
+          return (
+            <Pressable
+              key={entry.key}
+              onPress={() => onSelect(entry.key)}
+              pressScale={0.94}
+              pressOpacity={0.85}
+              layout={{
+                height: 48,
+                flexGrow: 1 + 0.55 * p,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <View
+                layout={{
+                  height: 48,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: Math.round(12 + 5 * p),
+                }}
+                style={{
+                  background: pillFill,
+                  cornerRadius: 999,
+                }}
+              >
+                <Icon
+                  source={active ? entry.activeIcon : entry.icon}
+                  size={21}
+                  color={p > 0.48 ? colors.onBrand : colors.muted}
+                />
+                <View
+                  layout={{
+                    width: Math.round(entry.labelWidth * p),
+                    marginLeft: Math.round(7 * p),
+                    overflow: 'hidden',
+                    justifyContent: 'center',
+                  }}
+                  style={{ opacity: labelOpacity }}
+                >
+                  <View layout={{ width: entry.labelWidth, justifyContent: 'center' }}>
+                    <Text
+                      weight="bold"
+                      fontSize={13.5}
+                      lineHeight={18}
+                      color={colors.onBrand}
+                      numberOfLines={1}
+                    >
+                      {entry.label}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </Pressable>
+          )
+        })}
+      </View>
+    </View>
+  )
+})
 
 function screenFor(tab: Tab) {
   if (tab === 'home') return <HomeScreen />
@@ -41,26 +213,17 @@ function screenFor(tab: Tab) {
   return <SettingsScreen />
 }
 
-/** The four primary tabs with full-span touch targets and crisp active pill feedback. */
+/** The four primary tabs with expanding active icon+label pill transitions. */
 export function TabsScreen() {
   const focused = useShimmerScreenFocus()
   const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>(['home'])
   const [openSheets, setOpenSheets] = useState(0)
   const pages = useRef<Partial<Record<Tab, ViewRef>>>({})
-  const trackRef = useRef<ViewRef>(null)
-  const dock = useRef<ViewRef>(null)
-  const pill = useRef<ViewRef>(null)
   const animators = useRef<Partial<Record<Tab, Animator>>>({})
-  const pillAnimator = useRef<Animator | null>(null)
-  const dockAnimator = useRef<Animator | null>(null)
   const step = useRef(0)
   const colors = useColors()
-  const glass = useGlass()
-  const controller = useRootContext()
   const insets = useSafeAreaInsets()
-  const bottom = Math.max(insets.bottom, 12)
-  const activeIndex = tabs.findIndex((entry) => entry.key === tab)
   const showTab = useCallback((next: Tab) => {
     setTab((currentTab) => {
       if (next === currentTab) return currentTab
@@ -78,24 +241,6 @@ export function TabsScreen() {
     return () => setOpenSheets((count) => Math.max(0, count - 1))
   }, [])
   const sheetDock = useMemo(() => ({ registerSheet }), [registerSheet])
-
-  // A sheet belongs to the screen, but the dock is drawn above every screen.
-  // Fade the dock while staying inside window bounds so Android's VisibleImageView
-  // retains loaded tab icons instead of dropping and re-decoding them on close.
-  useLayoutEffect(() => {
-    const node = dock.current
-    if (!node) return
-    dockAnimator.current?.stopAnimation(true)
-    const hidden = openSheets > 0
-    node.isUserInteractionEnabled = !hidden
-    const animator = node.animate(hidden ? 0.14 : 0.16, AnimationCurve.EaseOut, () => {
-      node.setTranslation(0, hidden ? 10 : 0, 0)
-      node.opacity = hidden ? 0 : 1
-    })
-    dockAnimator.current = animator
-    animator.startAnimation()
-    return () => animator.stopAnimation(true)
-  }, [openSheets])
 
   // Sibling tabs shift a little toward the tapped side while they fade in, cancelling any in-flight tab transition.
   useLayoutEffect(() => {
@@ -126,54 +271,11 @@ export function TabsScreen() {
     }
   }, [tab, loaded])
 
-  useLayoutEffect(() => {
-    const node = pill.current
-    const slot = node?.parent
-    if (!node || !slot) return
-
-    let width = controller.view.getFrame().width
-    const trackWidth = () => {
-      const measured = trackRef.current?.getFrame().width ?? 0
-      return measured > 0 ? measured : Math.max(0, width - dockMargin * 2 - tabBarPadding * 2)
-    }
-    const offset = () => activeIndex * trackWidth() / tabs.length
-    // Read the visible position before stopping so a quick tap can redirect the slide.
-    const pillFrame = node.getFrameInWindow()
-    const slotFrame = slot.getFrameInWindow()
-    const current = pillFrame.x + (pillFrame.width - slotFrame.width) / 2 - slotFrame.x
-    pillAnimator.current?.stopAnimation(true)
-    pillAnimator.current = null
-    const target = offset()
-    if (trackWidth() > 0 && Math.abs(current - target) > 0.5) {
-      node.setTranslation(current, 0, 0)
-      const animator = node.animate(0.2, AnimationCurve.EaseInOut, () => {
-        node.setTranslation(target, 0, 0)
-      })
-      pillAnimator.current = animator
-      animator.startAnimation()
-    } else {
-      node.setTranslation(target, 0, 0)
-    }
-
-    const subscription = controller.addOnSizeChangedListener((size) => {
-      if (size.width === width) return
-      width = size.width
-      pillAnimator.current?.stopAnimation(true)
-      pillAnimator.current = null
-      node.setTranslation(offset(), 0, 0)
-    })
-    return () => subscription.remove()
-  }, [activeIndex, controller])
-
   useEffect(() => () => {
     for (const animator of Object.values(animators.current)) {
       animator?.stopAnimation(true)
     }
-    pillAnimator.current?.stopAnimation(true)
-    dockAnimator.current?.stopAnimation(true)
     animators.current = {}
-    pillAnimator.current = null
-    dockAnimator.current = null
   }, [])
 
   const contextValue = useMemo(() => ({ activeTab: tab, showTab }), [tab, showTab])
@@ -199,55 +301,12 @@ export function TabsScreen() {
           </View>
         ))}
       </View>
-      <View
-        ref={dock}
-        layout={{
-          position: 'absolute',
-          left: dockMargin,
-          right: dockMargin,
-          bottom,
-          height: tabBarHeight,
-          padding: tabBarPadding,
-          borderWidth: 0.75,
-        }}
-        style={{
-          background: colors.surface,
-          borderColor: colors.line,
-          cornerRadius: 999,
-          boxShadow: glass.dockShadow,
-        }}
-      >
-        <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
-          <View
-            layout={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '25%', alignItems: 'center', justifyContent: 'center' }}
-            isUserInteractionEnabled={false}
-          >
-            <View
-              ref={pill}
-              layout={{ width: '100%', height: '100%' }}
-              style={{ background: alphaColor(colors.ink, 0.12), cornerRadius: 999 }}
-            />
-          </View>
-          {tabs.map((entry) => {
-            const active = tab === entry.key
-            return (
-              <Pressable
-                key={entry.key}
-                onPress={() => showTab(entry.key)}
-                pressScale={0.94}
-                pressOpacity={0.76}
-                layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Icon
-                  source={active ? entry.activeIcon : entry.icon}
-                  size={25}
-                  color={active ? colors.ink : alphaColor(colors.ink, 0.7)}
-                />
-              </Pressable>
-            )
-          })}
-        </View>
-      </View>
+      <BottomTabDock
+        activeTab={tab}
+        hidden={openSheets > 0}
+        bottomInset={insets.bottom}
+        onSelect={showTab}
+      />
     </View>
     </TabSwitcherContext.Provider>
     </SheetDockContext.Provider>

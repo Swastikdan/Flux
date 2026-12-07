@@ -38,6 +38,7 @@ import subtitlesIcon from '@/assets/icons/subtitles.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { Chip, CircleButton, PrimaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
+import { FluxSpinner } from '@/components/PullToRefresh'
 import {
   AudioPanel,
   BoostBadge,
@@ -64,7 +65,8 @@ import { playbackSource } from '@/media-source'
 import { triggerHaptic } from '@/haptics'
 import { usePlayerLayout } from '@/player-layout'
 import { posterUrl } from '@/remote-image'
-import { loadServerDetail, loadServerPlayback, reportServerProgress, serverTranscodeUrl } from '@/server/catalog'
+import { loadServerDetail, loadServerPlayback, reportServerProgress, type ServerPlayback } from '@/server/catalog'
+import { mobileFallbackQuality, playbackClock, playbackRequest, type PlaybackSource } from '@/server/playback-source'
 import { useApp } from '@/state'
 import { gradient, rgba, timeLabel } from '@/theme'
 
@@ -329,7 +331,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const playingRef = useRef(playing)
   durationRef.current = duration
   playingRef.current = playing
-  const startAt = useRef(initial)
+  const startAt = useRef(initial || undefined)
   const firstTarget = useRef(!entry?.season && !entry?.episode)
   const video = useMemo(() => new FluxVideo(), [])
   const playerLayout = usePlayerLayout(video)
@@ -341,12 +343,13 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [drawerSeason, setDrawerSeason] = useState(season)
   const [tracks, setTracks] = useState<Tracks>({})
   const pendingTrackDefaults = useRef(false)
-  const [stream, setStream] = useState<{ url: string; headers: Record<string, string>; startAt: number } | undefined>()
+  const [stream, setStream] = useState<PlaybackSource>()
+  const activeStream = useRef<PlaybackSource | undefined>(undefined)
   const [sourceError, setSourceError] = useState('')
   const [sourceAttempt, setSourceAttempt] = useState(0)
   const [serverItemId, setServerItemId] = useState<number | undefined>(title?.server?.itemId)
   const [serverFileId, setServerFileId] = useState<number | undefined>(title?.server?.fileId ?? title?.server?.playFileId ?? undefined)
-  const [serverTranscoded, setServerTranscoded] = useState(false)
+  const [serverPlayback, setServerPlayback] = useState<ServerPlayback>()
   const [mediaReady, setMediaReady] = useState(false)
   const [skipMarkers, setSkipMarkers] = useState<SkipMarkers | null>(null)
   const [activeSkip, setActiveSkip] = useState<SkipMarkerKind | null>(null)
@@ -439,6 +442,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     const title = inputTitle ?? getTitle(route.params.id)
     setMediaReady(false)
     setStream(undefined)
+    setServerPlayback(undefined)
     setSourceError('')
     if (!title) {
       setSourceError('This title could not be opened.')
@@ -447,7 +451,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     if (!inputTitle) setTitle(title)
     if (title.source !== 'server') {
       const url = playbackSource(title, season, episode)
-      setStream(url ? { url, headers: {}, startAt: startAt.current } : undefined)
+      setStream(url ? { kind: 'local', url, headers: {}, startAt: startAt.current ?? 0 } : undefined)
       setSourceError(url ? '' : 'This video file is unavailable.')
       setServerItemId(title.server?.itemId)
       return
@@ -489,10 +493,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       }
       const playback = await loadServerPlayback(serverSession, current, season, episode)
       if (!live) return
-      setStream({ url: playback.url, headers: playback.headers, startAt: startAt.current || playback.position })
+      setServerPlayback(playback)
+      setStream({ kind: 'original', url: playback.url, headers: playback.headers, startAt: startAt.current ?? playback.position })
       setServerItemId(playback.itemId)
       setServerFileId(playback.fileId)
-      setServerTranscoded(false)
       if (playback.duration > 0) setDuration(playback.duration)
     })().catch((error) => {
       if (live) setSourceError(error instanceof Error ? error.message : 'This title could not be opened.')
@@ -506,36 +510,53 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   useEffect(() => {
     if (!stream) return
     let live = true
+    let ready = false
+    positionRef.current = stream.startAt
+    timelineRef.current?.syncPosition(stream.startAt, durationRef.current)
     setMediaReady(false)
+    setSourceError('')
     setEnded(false)
     setAutoNextCancelled(false)
     setCountdown(10)
     pendingTrackDefaults.current = true
-    const fallback = isServerTitle && !serverTranscoded && serverSession && serverFileId
-      ? serverTranscodeUrl(serverSession, serverFileId, 720)
+    const fallback = serverPlayback && (stream.kind === 'original' || stream.kind === 'prepared')
+      ? stream.kind === 'original' && serverPlayback.preparedUrl
+        ? { kind: 'prepared' as const, url: serverPlayback.preparedUrl }
+        : {
+            kind: 'live' as const,
+            url: serverPlayback.conversionUrl,
+            quality: mobileFallbackQuality(serverPlayback.qualities.map(({ id }) => id)),
+          }
       : null
     const fail = (message: string) => {
       if (!live) return
       live = false
       clearTimeout(timeout)
       if (fallback) {
-        setServerTranscoded(true)
-        setStream({ url: fallback, headers: stream.headers, startAt: Math.max(positionRef.current, stream.startAt) })
+        setStream({ ...fallback, headers: stream.headers, startAt: positionRef.current })
         return
       }
       video.pause()
       setSourceError(message)
     }
-    const timeout = setTimeout(
+    let timeout = setTimeout(
       () => fail('This video took too long to open.'),
       fallback ? 8_000 : 20_000,
     )
     try {
-      video.load(stream.url, JSON.stringify(stream.headers), stream.startAt, speedRef.current, false, !playingRef.current, (state) => {
+      const request = playbackRequest(stream)
+      video.load(request.url, JSON.stringify(stream.headers), request.startAt, speedRef.current, false, !playingRef.current, (state) => {
         if (!live) return
-        if (state === 'ready') {
+        if (state === 'unseekable' && fallback && durationRef.current > 0) {
+          fail('Seeking is unavailable for this video.')
+        } else if (state === 'ready' || state === 'unseekable') {
           clearTimeout(timeout)
+          ready = true
+          activeStream.current = stream
           setMediaReady(true)
+        } else if (state === 'buffering' && ready && fallback) {
+          clearTimeout(timeout)
+          timeout = setTimeout(() => fail('Playback stalled.'), 8_000)
         } else if (state === 'error') {
           fail('This video could not be played.')
         }
@@ -545,15 +566,19 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     }
     return () => {
       live = false
+      activeStream.current = undefined
       clearTimeout(timeout)
     }
-  }, [video, stream, isServerTitle, serverTranscoded, serverSession, serverFileId])
+  }, [video, stream, serverPlayback])
 
   const sleepChoiceRef = useRef(sleepChoice)
   sleepChoiceRef.current = sleepChoice
 
   useEffect(() => {
-    const progressSub = video.addOnProgressListener((next, total) => {
+    const progressSub = video.addOnProgressListener((position, nativeDuration) => {
+      const source = activeStream.current
+      if (!source) return
+      const { position: next, duration: total } = playbackClock(source, position, nativeDuration, durationRef.current)
       positionRef.current = next
       if (total > 0) {
         if (Math.abs(total - durationRef.current) > 0.5) {
@@ -785,12 +810,15 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
 
   const seek = useCallback((value: number) => {
     const total = durationRef.current
-    const next = Math.min(total, Math.max(0, value))
+    const max = stream?.kind === 'live' ? Math.max(0, total - 0.25) : total
+    const next = Math.min(max, Math.max(0, value))
     positionRef.current = next
     timelineRef.current?.syncPosition(next, total)
     setEnded(false)
-    void video.seekTo(next)
-  }, [video])
+    if (!stream) startAt.current = next
+    else if (stream.kind === 'live') setStream({ ...stream, startAt: next })
+    else void video.seekTo(next)
+  }, [stream, video])
 
   useEffect(() => {
     if (preferences.skipMarkers !== 'automatic' || !activeSkip || !playing || resumePrompt || scrubbing || skippedRef.current.has(activeSkip)) return
@@ -890,7 +918,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     longPress.onLongPress = ({ state }) => {
       if (state === GestureRecognizerState.Began) {
         if (!ended) {
-          triggerHaptic('medium')
+          triggerHaptic('longPress')
           setBoosting(true)
         }
         return
@@ -1023,7 +1051,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       return
     }
     saveProgress()
-    startAt.current = 0
+    startAt.current = undefined
     video.pause()
     const nextEp = episodesFor(title, nextSeason).find((item) => item.episode === nextNumber)
     const nextDuration = Math.max(nextEp?.runtime ?? 0, title.runtime, 0) * 60
@@ -1115,9 +1143,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         ) : null}
 
         {openingVideo ? (
-          <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-            <View layout={{ paddingHorizontal: 14, paddingVertical: 8 }} style={{ background: 'rgba(0,0,0,0.65)', cornerRadius: 999 }}>
-              <Text weight="medium" fontSize={13} color="rgba(255,255,255,0.85)">Loading playback…</Text>
+          <View isUserInteractionEnabled={false} layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+            <View
+              layout={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
+              style={{ background: 'rgba(14, 14, 18, 0.78)', borderColor: 'rgba(255, 255, 255, 0.14)', cornerRadius: 20 }}
+            >
+              <FluxSpinner size={30} />
             </View>
           </View>
         ) : null}
@@ -1376,9 +1407,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
               revealControls()
             }}
             onRestart={() => {
-              positionRef.current = 0
-              timelineRef.current?.syncPosition(0, durationRef.current)
-              void video.seekTo(0)
+              seek(0)
               setResumePrompt(false)
               setPlaying(true)
               revealControls()
@@ -1498,34 +1527,40 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                             position={() => positionRef.current} onPlaying={() => setPlaying(false)} />
                         ) : null}
 
-                      {title.source === 'server' && serverSession && serverFileId ? (
+                      {serverPlayback && stream ? (
                         <View layout={{ gap: 8 }}>
                           <Text weight="medium" fontSize={13} color="#9F9FA9">Quality</Text>
                           <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                             <Chip
                               label="Original"
-                              selected={!serverTranscoded}
+                              selected={stream.kind === 'original'}
                               onPress={() => {
-                                if (!serverTranscoded) return
-                                void loadServerPlayback(serverSession, title, season, episode).then((playback) => {
-                                  setServerTranscoded(false)
-                                  setStream({ url: playback.url, headers: playback.headers, startAt: positionRef.current })
-                                }).catch(() => {})
+                                if (stream.kind === 'original') return
+                                setStream({ kind: 'original', url: serverPlayback.url, headers: stream.headers, startAt: positionRef.current })
                               }}
                             />
                             <Chip
-                              label="720p"
-                              selected={serverTranscoded}
+                              label="Compatible"
+                              selected={stream.kind === 'prepared' || (stream.kind === 'live' && !stream.quality)}
                               onPress={() => {
-                                if (serverTranscoded) return
-                                setServerTranscoded(true)
-                                setStream({
-                                  url: serverTranscodeUrl(serverSession, serverFileId, 720),
-                                  headers: stream?.headers ?? {},
-                                  startAt: positionRef.current,
-                                })
+                                if (stream.kind === 'prepared' || (stream.kind === 'live' && !stream.quality)) return
+                                const startAt = positionRef.current
+                                setStream(serverPlayback.preparedUrl
+                                  ? { kind: 'prepared', url: serverPlayback.preparedUrl, headers: stream.headers, startAt }
+                                  : { kind: 'live', url: serverPlayback.conversionUrl, headers: stream.headers, startAt })
                               }}
                             />
+                            {serverPlayback.qualities.map(({ id, label }) => (
+                              <Chip
+                                key={id}
+                                label={label}
+                                selected={stream.kind === 'live' && stream.quality === id}
+                                onPress={() => {
+                                  if (stream.kind === 'live' && stream.quality === id) return
+                                  setStream({ kind: 'live', url: serverPlayback.conversionUrl, quality: id, headers: stream.headers, startAt: positionRef.current })
+                                }}
+                              />
+                            ))}
                           </View>
                         </View>
                       ) : null}

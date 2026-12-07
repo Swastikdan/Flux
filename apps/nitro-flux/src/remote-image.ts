@@ -3,6 +3,9 @@ import { nativeLibrary } from '@/local-library'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { queryClient, queryKeys } from '@/query'
 import { serverHeadersForUrl } from '@/server/transport'
+import { mixHex, type AppColors } from '@/theme'
+
+export { mixHex }
 
 type Artwork = {
   loader: ImageLoader
@@ -164,19 +167,100 @@ export function isArtworkCached(url: string): boolean {
   return Boolean(queryClient.getQueryData(queryKeys.artwork(url)))
 }
 
-export function mixHex(a: string, b: string, amountOfB: number): string {
-  const parse = (hex: string) => {
-    const value = parseInt(hex.replace('#', ''), 16)
-    return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
-  }
-  const [ar, ag, ab] = parse(a)
-  const [br, bg, bb] = parse(b)
-  const mix = (x: number, y: number) => Math.round(x * (1 - amountOfB) + y * amountOfB)
-  return `#${[mix(ar, br), mix(ag, bg), mix(ab, bb)].map((value) => value.toString(16).padStart(2, '0')).join('')}`
-}
-
 const ambientCache = new Map<string, string>()
 const MAX_AMBIENT = 128
+
+/** Synchronously returns a previously computed average artwork hex if cached. */
+export function cachedArtworkColor(pathOrUrl: string): string | null {
+  return ambientCache.get(ambientSourceUrl(pathOrUrl)) ?? null
+}
+
+export type ArtworkPalette = {
+  backdrop: string
+  surface: string
+  elevated: string
+  tonal: string
+  tonalActive: string
+  border: string
+  borderActive: string
+}
+
+function normalizeArtworkHue(ambient: string | null): string | null {
+  if (!ambient) return null
+  const value = parseInt(ambient.replace('#', ''), 16)
+  if (!Number.isFinite(value)) return null
+  let r = (value >> 16) & 255
+  let g = (value >> 8) & 255
+  let b = value & 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  if (max < 96) {
+    if (max - min < 6) {
+      r = 66
+      g = 68
+      b = 76
+    } else {
+      const boost = 96 / Math.max(1, max)
+      r = Math.min(255, Math.round(r * boost))
+      g = Math.min(255, Math.round(g * boost))
+      b = Math.min(255, Math.round(b * boost))
+    }
+  }
+  const avg = (r + g + b) / 3
+  r = Math.max(0, Math.min(255, Math.round(avg + (r - avg) * 1.28)))
+  g = Math.max(0, Math.min(255, Math.round(avg + (g - avg) * 1.28)))
+  b = Math.max(0, Math.min(255, Math.round(avg + (b - avg) * 1.28)))
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  if (lum > 118) {
+    const scale = 118 / lum
+    r = Math.round(r * scale)
+    g = Math.round(g * scale)
+    b = Math.round(b * scale)
+  } else if (lum < 48) {
+    const scale = 48 / Math.max(1, lum)
+    r = Math.min(255, Math.round(r * scale))
+    g = Math.min(255, Math.round(g * scale))
+    b = Math.min(255, Math.round(b * scale))
+  }
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * Turns a raw poster average hex into a balanced, rich upper-screen backdrop tint
+ * that carries the poster's color mood while keeping white foreground text crisp.
+ */
+export function mixArtworkColor(ambient: string | null, canvas: string): string {
+  const toned = normalizeArtworkHue(ambient)
+  return toned ? mixHex(toned, canvas, 0.54) : canvas
+}
+
+/**
+ * Builds opaque Material You tonal container colors derived from the artwork hue
+ * so interactive buttons, chips, and docks match the poster without transparency.
+ */
+export function artworkPalette(ambient: string | null, colors: AppColors): ArtworkPalette {
+  const toned = normalizeArtworkHue(ambient)
+  if (!toned) {
+    return {
+      backdrop: colors.canvas,
+      surface: colors.surface,
+      elevated: colors.elevated,
+      tonal: colors.tonal,
+      tonalActive: colors.hover,
+      border: colors.line,
+      borderActive: mixHex(colors.hover, colors.ink, 0.24),
+    }
+  }
+  return {
+    backdrop: mixHex(toned, colors.canvas, 0.54),
+    surface: mixHex('#1E1E24', toned, 0.28),
+    elevated: mixHex('#272730', toned, 0.34),
+    tonal: mixHex('#2B2B34', toned, 0.42),
+    tonalActive: mixHex('#363642', toned, 0.50),
+    border: mixHex('#40404D', toned, 0.44),
+    borderActive: mixHex('#585868', toned, 0.48),
+  }
+}
 
 /** Average artwork color from a small thumbnail, used as the ambient background behind heroes. */
 export async function artworkColor(pathOrUrl: string): Promise<string | null> {

@@ -93,22 +93,24 @@ export async function testTmdbConnection() {
   await get('/configuration')
 }
 
-function get<T>(path: string, persist = false, signal?: AbortSignal): Promise<T> {
-  if (signal) return requestTmdb<T>(path, persist, 1, signal)
-  const pending = inFlight.get(path)
-  if (pending) return pending as Promise<T>
-  const request = requestTmdb<T>(path, persist).finally(() => {
+function get<T>(path: string, persist = false, signal?: AbortSignal, force = false): Promise<T> {
+  if (signal) return requestTmdb<T>(path, persist, 1, signal, force)
+  if (!force) {
+    const pending = inFlight.get(path)
+    if (pending) return pending as Promise<T>
+  }
+  const request = requestTmdb<T>(path, persist, 1, undefined, force).finally(() => {
     if (inFlight.get(path) === request) inFlight.delete(path)
   })
   inFlight.set(path, request)
   return request
 }
 
-async function requestTmdb<T>(path: string, persist: boolean, attempts = 1, signal?: AbortSignal): Promise<T> {
+async function requestTmdb<T>(path: string, persist: boolean, attempts = 1, signal?: AbortSignal, force = false): Promise<T> {
   if (signal?.aborted) throw new Error('Request cancelled.')
   const saved = persist ? metadataCache()[path] : undefined
   const cached = cache.get(path) ?? saved
-  if (cached && Date.now() - cached.at < (saved ? 24 * 60 * 60_000 : CACHE_MS)) return cached.value as T
+  if (!force && cached && Date.now() - cached.at < (saved ? 24 * 60 * 60_000 : CACHE_MS)) return cached.value as T
   if (persist && !(network ??= new FluxLibrary()).isOnline()) {
     if (cached) return cached.value as T
     throw new Error('TMDB is unavailable offline.')
@@ -325,13 +327,13 @@ export function cachedOnlineHome(language = metadataLanguage, region = metadataR
   return legacyHome
 }
 
-export async function fetchOnlineTrending(): Promise<Title[]> {
+export async function fetchOnlineTrending(force = false): Promise<Title[]> {
   const { language } = getMetadataPreferences()
-  const body = await get<{ results?: TmdbMedia[] }>(`/trending/all/day?language=${language}`)
+  const body = await get<{ results?: TmdbMedia[] }>(`/trending/all/day?language=${language}`, false, undefined, force)
   return listTitles(body, 'movie')
 }
 
-export async function fetchOnlineHome(language: string, region: string, signal?: AbortSignal): Promise<OnlineHome> {
+export async function fetchOnlineHome(language: string, region: string, signal?: AbortSignal, force = false): Promise<OnlineHome> {
   const generation = cacheGeneration
   const queryKey = queryKeys.onlineHome(language, region)
   const saved = cachedOnlineHome(language, region)
@@ -355,7 +357,7 @@ export async function fetchOnlineHome(language: string, region: string, signal?:
     const results: (Title[] | undefined)[] = []
     const previous = rows.get(shelf.key)?.items ?? []
     return shelf.lists.map(async ([path, kind], index) => {
-      const body = await get<{ results?: TmdbMedia[] }>(`${path}?language=${encodeURIComponent(language)}`, false, signal)
+      const body = await get<{ results?: TmdbMedia[] }>(`${path}?language=${encodeURIComponent(language)}`, false, signal, force)
       if (!current()) return
       results[index] = (Array.isArray(body.results) ? body.results : [])
         .filter(isListable)
@@ -420,7 +422,7 @@ export async function tmdbImdbId(kind: 'movie' | 'tv', id: number) {
 }
 
 /** Fill a list title with full detail, artwork, trailers and TV seasons. */
-export async function loadOnlineTitle(id: string): Promise<Title | null> {
+export async function loadOnlineTitle(id: string, force = false): Promise<Title | null> {
   const identity = parseOnlineId(id)
   const existing = getTitle(id)
   if (!identity || (existing && existing.source !== 'online')) return existing ?? null
@@ -429,6 +431,8 @@ export async function loadOnlineTitle(id: string): Promise<Title | null> {
   const detail = await get<TmdbMedia>(
     `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${language}&include_image_language=${language.split('-')[0]},null`,
     true,
+    undefined,
+    force,
   )
   const mapped = toTitle({ ...detail, media_type: identity.kind }, identity.kind)
   if (!mapped) return existing ?? null
@@ -490,13 +494,13 @@ export type OnlineCollection = {
   parts: Title[]
 }
 
-export async function fetchOnlineCollection(collectionId: number): Promise<OnlineCollection> {
+export async function fetchOnlineCollection(collectionId: number, force = false): Promise<OnlineCollection> {
   const body = await get<{
     id?: number
     name?: string
     overview?: string
     parts?: TmdbMedia[]
-  }>(`/collection/${collectionId}?language=${metadataLanguage}`, true)
+  }>(`/collection/${collectionId}?language=${metadataLanguage}`, true, undefined, force)
   const seen = new Set<number>()
   const parts: Title[] = []
   for (const media of body.parts ?? []) {
@@ -518,14 +522,14 @@ export async function fetchOnlineCollection(collectionId: number): Promise<Onlin
   }
 }
 
-export async function fetchOnlineRecommendations(title: Title, limit = 12): Promise<Title[]> {
+export async function fetchOnlineRecommendations(title: Title, limit = 12, force = false): Promise<Title[]> {
   if (!title.tmdbId) return []
   const kind = title.kind === 'series' ? 'tv' : 'movie'
   const path = `/${kind}/${title.tmdbId}`
   const query = `language=${metadataLanguage}&page=1`
-  const body = await get<{ results?: TmdbMedia[] }>(`${path}/recommendations?${query}`, true)
+  const body = await get<{ results?: TmdbMedia[] }>(`${path}/recommendations?${query}`, true, undefined, force)
   const results = body.results?.length ? body.results :
-    (await get<{ results?: TmdbMedia[] }>(`${path}/similar?${query}`, true)).results
+    (await get<{ results?: TmdbMedia[] }>(`${path}/similar?${query}`, true, undefined, force)).results
   return (results ?? [])
     .filter(isListable)
     .map((media) => mapMedia(media, kind))
@@ -568,6 +572,7 @@ export async function fetchTmdbSeasonEpisodes(
 export async function loadOnlineSeason(
   titleOrId: Pick<Title, 'id'> & Partial<Pick<Title, 'runtime' | 'posterPath'>>,
   seasonNumber: number,
+  force = false,
 ): Promise<Episode[]> {
   const identity = parseOnlineId(titleOrId.id)
   if (!identity || identity.kind !== 'tv') return []
@@ -580,7 +585,7 @@ export async function loadOnlineSeason(
       still_path?: string | null
       air_date?: string | null
     }[]
-  }>(`/tv/${identity.tmdbId}/season/${seasonNumber}?language=${metadataLanguage}`, true)
+  }>(`/tv/${identity.tmdbId}/season/${seasonNumber}?language=${metadataLanguage}`, true, undefined, force)
   const current = getTitle(titleOrId.id)
   const fallbackRuntime = current?.runtime ?? titleOrId.runtime ?? 0
   const fallbackPoster = current?.posterPath ?? titleOrId.posterPath ?? ''
@@ -714,15 +719,15 @@ export async function loadPersonDetails(person: { id?: number; name: string }): 
   }
 }
 
-export async function fetchEpisodeCalendar(title: Title, from: string, to: string): Promise<CalendarEpisode[]> {
-  const detail = await loadOnlineTitle(title.id) ?? title
+export async function fetchEpisodeCalendar(title: Title, from: string, to: string, force = false): Promise<CalendarEpisode[]> {
+  const detail = await loadOnlineTitle(title.id, force) ?? title
   const currentYear = new Date().getFullYear()
   const seasons = (detail.seasons ?? []).filter((season) =>
     season.number > 0 && season.year >= currentYear - 1 && season.year <= currentYear + 1,
   )
   const output: CalendarEpisode[] = []
   await Promise.all(seasons.map(async (season) => {
-    const episodes = await loadOnlineSeason(detail, season.number).catch(() => [])
+    const episodes = await loadOnlineSeason(detail, season.number, force).catch(() => [])
     for (const episode of episodes) {
       if (!episode.airDate || episode.airDate < from || episode.airDate > to) continue
       output.push({

@@ -21,9 +21,19 @@ import { titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
 import { getMetadataPreferences, loadOnlineTitle } from '@/online'
 import { queryClient, queryKeys } from '@/query'
-import { artworkColor, backdropUrl, imageLoader, isArtworkCached, mixHex, posterUrl, warmArtwork } from '@/remote-image'
+import {
+  artworkColor,
+  artworkPalette,
+  backdropUrl,
+  cachedArtworkColor,
+  imageLoader,
+  isArtworkCached,
+  posterUrl,
+  warmArtwork,
+  type ArtworkPalette,
+} from '@/remote-image'
 import { canPlayOnline, useApp } from '@/state'
-import { alphaColor, canvasFade, gradient, minutesLabel, useColors, useGlass } from '@/theme'
+import { alphaColor, canvasFade, gradient, mixHex, minutesLabel, rgba, useColors } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
@@ -34,13 +44,22 @@ export const HERO_HEIGHT = 600
 const OVERLAY_HEIGHT = 164
 const ADVANCE_MS = 5000
 
-function HeroFactChip({ label, icon }: { label?: string; icon?: Parameters<typeof Icon>[0]['source'] }) {
+function HeroFactChip({
+  label,
+  icon,
+  background,
+  borderColor,
+}: {
+  label?: string
+  icon?: Parameters<typeof Icon>[0]['source']
+  background: string
+  borderColor: string
+}) {
   const colors = useColors()
-  const glass = useGlass()
   return (
     <View
-      layout={{ minHeight: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderWidth: 0.75 }}
-      style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
+      layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderWidth: 1 }}
+      style={{ background, borderColor, cornerRadius: 10 }}
     >
       {icon ? <Icon source={icon} size={12} color={colors.ink} /> : null}
       {label ? <Text weight="medium" fontSize={11.5} color={colors.ink}>{label}</Text> : null}
@@ -62,12 +81,11 @@ export function HeroCarousel({
   onPlay: (title: Title) => void
   onLongPress?: (title: Title) => void
   progressFor?: (title: Title) => { position: number; duration: number } | undefined
-  onAmbient?: (color: string) => void
+  onAmbient?: (palette: ArtworkPalette) => void
   /** Pauses rotation while another tab is visible. */
   active?: boolean
 }) {
   const colors = useColors()
-  const glass = useGlass()
   const insets = useSafeAreaInsets()
   const { preferences, online } = useApp()
   const { language, region } = getMetadataPreferences()
@@ -110,10 +128,20 @@ export function HeroCarousel({
   const artUrl = current?.posterPath ? posterUrl(current.posterPath) : current?.backdropPath ? backdropUrl(current.backdropPath) : undefined
   const artReady = !artUrl || readyArtUrl === artUrl || isArtworkCached(artUrl)
   const switchSlideRef = useRef<(index: number) => void>(() => {})
-  const heroTint = ambient ? mixHex(ambient, colors.canvas, 0.80) : colors.canvas
+  const effectiveAmbient = ambient ?? (art ? cachedArtworkColor(art) : null)
+  const palette = useMemo(() => artworkPalette(effectiveAmbient, colors), [effectiveAmbient, colors])
+  const heroTint = palette.backdrop
   const artFade = useMemo(
-    () => canvasFade(heroTint, isPoster ? 0.24 : 0.34, isPoster ? 0.54 : 0.8),
+    () => canvasFade(heroTint, isPoster ? 0.24 : 0.30, isPoster ? 0.56 : 0.72, 18),
     [heroTint, isPoster],
+  )
+  const bottomFade = useMemo(
+    () => canvasFade(colors.canvas, 0, 1, 18),
+    [colors.canvas],
+  )
+  const topFeather = useMemo(
+    () => [rgba(heroTint, 0.42), rgba(heroTint, 0)],
+    [heroTint],
   )
 
   useEffect(() => {
@@ -122,6 +150,8 @@ export function HeroCarousel({
       setAmbient(null)
       return
     }
+    const immediate = cachedArtworkColor(art)
+    if (immediate) setAmbient(immediate)
     let live = true
     void artworkColor(art).then((color) => {
       if (live) setAmbient(color)
@@ -130,8 +160,8 @@ export function HeroCarousel({
   }, [active, art])
 
   useEffect(() => {
-    onAmbient?.(heroTint)
-  }, [heroTint, onAmbient])
+    onAmbient?.(palette)
+  }, [palette, onAmbient])
 
   const nextIndex = (index + 1) % Math.max(1, items.length)
   const next = items[nextIndex]
@@ -241,7 +271,7 @@ export function HeroCarousel({
       if (state !== GestureRecognizerState.Began) return
       const title = currentRef.current
       if (title && onLongPressRef.current) {
-        triggerHaptic('medium')
+        triggerHaptic('longPress')
         onLongPressRef.current(title)
       }
     }
@@ -340,6 +370,16 @@ export function HeroCarousel({
           </View>
         ) : null}
         {!isPoster ? <View layout={fill} style={{ background: gradient(artFade) }} /> : null}
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 184 }}
+          style={{ background: gradient(bottomFade) }}
+        />
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 48 }}
+          style={{ background: gradient(topFeather) }}
+        />
 
         <View
           ref={contentRef}
@@ -364,21 +404,21 @@ export function HeroCarousel({
           />
           <View layout={{ alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%' }}>
             <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-              {showOnlineBadge ? <HeroFactChip icon={globeIcon} /> : null}
+              {showOnlineBadge ? <HeroFactChip icon={globeIcon} background={palette.tonal} borderColor={palette.border} /> : null}
               {facts.map((fact) => (
-                <HeroFactChip key={fact} label={fact} />
+                <HeroFactChip key={fact} label={fact} background={palette.tonal} borderColor={palette.border} />
               ))}
-              {current.rating > 0 ? <HeroFactChip icon={starIcon} label={current.rating.toFixed(1)} /> : null}
+              {current.rating > 0 ? <HeroFactChip icon={starIcon} label={current.rating.toFixed(1)} background={palette.tonal} borderColor={palette.border} /> : null}
             </View>
             {genres.length ? (
               <View
-                layout={{ minHeight: 26, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, borderWidth: 0.75 }}
-                style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 999 }}
+                layout={{ minHeight: 28, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, borderWidth: 1 }}
+                style={{ background: palette.tonal, borderColor: palette.border, cornerRadius: 10 }}
               >
                 {genres.map((genre, genreIndex) => (
                   <View key={genre} layout={{ flexDirection: 'row', alignItems: 'center' }}>
                     {genreIndex > 0 ? (
-                      <View layout={{ width: 1, height: 11, marginHorizontal: 8 }} style={{ background: alphaColor(colors.ink, 0.28) }} />
+                      <View layout={{ width: 1, height: 11, marginHorizontal: 8 }} style={{ background: mixHex(palette.tonal, colors.ink, 0.26) }} />
                     ) : null}
                     <Text weight="medium" fontSize={11.5} color={colors.ink}>{genre}</Text>
                   </View>
@@ -436,8 +476,8 @@ export function HeroCarousel({
           <Pressable
             onPress={() => onOpen(current)}
             haptic="light"
-            layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}
-            style={{ background: alphaColor(colors.ink, 0.14), cornerRadius: 999 }}
+            layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 1 }}
+            style={{ background: palette.tonal, borderColor: palette.border, cornerRadius: 999 }}
           >
             <Icon source={infoIcon} size={24} color={colors.ink} />
           </Pressable>

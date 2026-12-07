@@ -11,7 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNod
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
-import { alphaColor, useColors, useGlass } from '@/theme'
+import { useColors } from '@/theme'
 
 export type SwipeTabOption<T extends string> = {
   value: T
@@ -198,15 +198,18 @@ export function SwipeTabBar<T extends string>({
   options,
   value,
   onChange,
-  variant = 'surface',
+  variant: _variant = 'surface',
+  surface,
+  borderColor,
 }: {
   options: readonly SwipeTabOption<T>[]
   value: T
   onChange: (next: T) => void
   variant?: 'surface' | 'glass'
+  surface?: string
+  borderColor?: string
 }) {
   const colors = useColors()
-  const glass = useGlass()
   const controller = useRootContext()
   const trackRef = useRef<ViewRef>(null)
   const pillRef = useRef<ViewRef>(null)
@@ -270,17 +273,17 @@ export function SwipeTabBar<T extends string>({
     animatorRef.current = null
   }, [])
 
-  const trackBg = variant === 'glass' ? glass.pill : colors.surface
-  const trackBorder = variant === 'glass' ? glass.borderSoft : colors.line
-  const activeBg = variant === 'glass' ? colors.brand : colors.ink
-  const activeText = variant === 'glass' ? colors.onBrand : colors.canvas
-  const inactiveText = variant === 'glass' ? alphaColor(colors.ink, 0.78) : colors.muted
+  const trackBg = surface ?? colors.surface
+  const trackBorder = borderColor ?? colors.line
+  const activeBg = colors.brand
+  const activeText = colors.onBrand
+  const inactiveText = colors.muted
   const slotWidth = `${100 / count}%` as `${number}%`
   const baseFontSize = count >= 4 ? 12 : 12.5
 
   return (
     <View
-      layout={{ height: 46, flexDirection: 'row', padding: 3, borderWidth: 1 }}
+      layout={{ height: 48, flexDirection: 'row', padding: 4, borderWidth: 1 }}
       style={{ background: trackBg, borderColor: trackBorder, cornerRadius: 999 }}
     >
       <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>

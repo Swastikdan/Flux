@@ -46,17 +46,39 @@ function mockRequests(responses: Response[]) {
   return requests
 }
 
-test('creates one account and signs in with the same credentials', async () => {
-  const requests = mockRequests([new Response(null, { status: 204 }), Response.json(account)])
-  expect(await signInDownloadAccount(true)).toEqual(account)
-  expect(native.promptDownloadAccount).toHaveBeenCalledWith(true)
+test('creates one account automatically and signs in with the generated credentials', async () => {
+  let registeredBody: { username: string; email: string; password: string } | undefined
+  const requests: Request[] = []
+  globalThis.fetch = mock(async (url: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(url, init)
+    requests.push(req)
+    const path = new URL(req.url).pathname
+    if (path === '/v1/auth/register') {
+      registeredBody = await req.clone().json() as { username: string; email: string; password: string }
+      return new Response(null, { status: 204 })
+    }
+    if (path === '/v1/auth/login') {
+      return Response.json({ token: account.token, username: registeredBody?.username ?? '' })
+    }
+    throw new Error('Unexpected request')
+  }) as typeof fetch
+
+  const created = await signInDownloadAccount(true)
+  expect(native.promptDownloadAccount).not.toHaveBeenCalled()
   expect(requests.map((request) => new URL(request.url).pathname)).toEqual(['/v1/auth/register', '/v1/auth/login'])
-  expect(await requests[0]!.json()).toEqual(JSON.parse(credentials))
+  expect(registeredBody?.username).toMatch(/^flux[a-z2-9]{10}$/)
+  expect(registeredBody?.email).toBe(`${registeredBody?.username}@flux.app`)
+  expect(registeredBody?.password.length).toBe(18)
   expect(await requests[1]!.json()).toEqual({
-    username: account.username, password: 'test-password', deviceName: 'Flux for Android', deviceId: account.deviceId,
+    username: registeredBody!.username,
+    password: registeredBody!.password,
+    deviceName: 'Flux for Android',
+    deviceId: account.deviceId,
   })
-  expect(JSON.parse(stored.get(accountKey)!)).toEqual(account)
-  expect(downloadAccount()).toEqual(account)
+  const expected = { username: registeredBody!.username, token: account.token, deviceId: account.deviceId }
+  expect(created).toEqual(expected)
+  expect(JSON.parse(stored.get(accountKey)!)).toEqual(expected)
+  expect(downloadAccount()).toEqual(expected)
 })
 
 test('an existing account signs in without sending a registration request', async () => {
@@ -73,12 +95,10 @@ test('a missing Movy account reports a login error instead of a title error', as
   expect(downloadAccount()).toBeUndefined()
 })
 
-test('a cancelled dialog and invalid email send no request', async () => {
+test('a cancelled sign-in dialog sends no request', async () => {
   const requests = mockRequests([])
   native.promptDownloadAccount.mockResolvedValueOnce('')
-  expect(await signInDownloadAccount(true)).toBeUndefined()
-  native.promptDownloadAccount.mockResolvedValueOnce(JSON.stringify({ ...JSON.parse(credentials), email: 'invalid' }))
-  await expect(signInDownloadAccount(true)).rejects.toThrow('Enter a valid email address.')
+  expect(await signInDownloadAccount(false)).toBeUndefined()
   expect(requests).toHaveLength(0)
 })
 

@@ -4,6 +4,7 @@ export type HapticStyle =
   | 'selection'
   | 'light'
   | 'medium'
+  | 'longPress'
   | 'toggleOn'
   | 'toggleOff'
   | 'success'

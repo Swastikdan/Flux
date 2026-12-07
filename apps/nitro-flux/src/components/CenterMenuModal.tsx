@@ -118,15 +118,15 @@ export function CenterMenuModal({
         ref={card}
         layout={{
           width: '100%',
-          maxWidth: 320,
-          paddingVertical: 8,
-          paddingHorizontal: 6,
+          maxWidth: 336,
+          paddingVertical: 12,
+          paddingHorizontal: 10,
           borderWidth: 0.75,
         }}
         style={{
-          background: glass.menu,
-          borderColor: glass.border,
-          cornerRadius: 20,
+          background: colors.surface,
+          borderColor: colors.line,
+          cornerRadius: 28,
           boxShadow: glass.menuShadow,
           opacity: 0,
         }}

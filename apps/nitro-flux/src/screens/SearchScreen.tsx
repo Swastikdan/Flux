@@ -37,7 +37,7 @@ import {
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { cachedOnlineHome, fetchOnlineTrending, getMetadataPreferences, searchOnline } from '@/online'
-import { queryKeys } from '@/query'
+import { queryClient, queryKeys } from '@/query'
 import { searchServer } from '@/server/catalog'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
@@ -72,31 +72,35 @@ function SearchResultRow({
     ? `${title.name} • S${episode.season} E${episode.episode}`
     : [title.certification, title.year ? String(title.year) : '', title.runtime ? `${title.runtime}min` : ''].filter(Boolean).join(' • ')
   return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      haptic="light"
-      longHaptic="medium"
-      layout={{ flexDirection: 'row', gap: 16, paddingHorizontal: 20, paddingVertical: 8 }}
-      pressScale={0.98}
-    >
-      <Poster
-        title={title}
-        path={episode?.stillPath}
-        width={episode ? 136 : 96}
-        aspectRatio={episode ? 16 / 9 : 2 / 3}
-        online={title.source === 'online'}
-        watched={watched && !episode}
-      />
-      <View layout={{ flex: 1, gap: 4, paddingTop: 4 }}>
-        <CardText title={episode ? episode.name : title.name} subtitle={facts || undefined} />
-        {!!(episode?.overview ?? title.overview) && (
-          <Text weight="regular" fontSize={CARD_META_SIZE} lineHeight={CARD_META_LINE_HEIGHT} numberOfLines={3} color={colors.muted}>
-            {episode?.overview ?? title.overview}
-          </Text>
-        )}
-      </View>
-    </Pressable>
+    <View layout={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+      <Pressable
+        onPress={onPress}
+        onLongPress={onLongPress}
+        haptic="light"
+        longHaptic="longPress"
+        layout={{ flexDirection: 'row', gap: 14, padding: 10, borderWidth: 0.5 }}
+        style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 18 }}
+        pressScale={0.98}
+      >
+        <Poster
+          title={title}
+          path={episode?.stillPath}
+          width={episode ? 132 : 88}
+          aspectRatio={episode ? 16 / 9 : 2 / 3}
+          radius={10}
+          online={title.source === 'online'}
+          watched={watched && !episode}
+        />
+        <View layout={{ flex: 1, gap: 4, paddingTop: 2 }}>
+          <CardText title={episode ? episode.name : title.name} subtitle={facts || undefined} />
+          {!!(episode?.overview ?? title.overview) && (
+            <Text weight="regular" fontSize={CARD_META_SIZE} lineHeight={CARD_META_LINE_HEIGHT} numberOfLines={3} color={colors.muted}>
+              {episode?.overview ?? title.overview}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+    </View>
   )
 }
 
@@ -349,11 +353,17 @@ export function SearchScreen() {
   const goHome = () => showTab('home')
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = []
-    if (onlineEnabled && online) tasks.push(trendingQuery.refetch())
+    if (onlineEnabled && online) {
+      tasks.push(
+        fetchOnlineTrending(true).then((fresh) => {
+          queryClient.setQueryData(queryKeys.onlineTrending(language), fresh)
+        }),
+      )
+    }
     if (localEnabled && preferences.source !== 'server') tasks.push(refreshLibrary())
     if (serverEnabled) tasks.push(refreshServer())
     await Promise.allSettled(tasks)
-  }, [localEnabled, online, onlineEnabled, preferences.source, refreshLibrary, refreshServer, serverEnabled, trendingQuery])
+  }, [language, localEnabled, online, onlineEnabled, preferences.source, refreshLibrary, refreshServer, serverEnabled])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>

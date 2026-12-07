@@ -67,20 +67,70 @@ async function request<T>(path: string, account?: Account, body?: object): Promi
   }
 }
 
-export async function signInDownloadAccount(create = false) {
-  const raw = await nativeLibrary().promptDownloadAccount(create)
-  if (!raw) return
-  const { username, email, password } = JSON.parse(raw) as { username: string; email?: string; password: string }
-  if (!username || !password) throw new Error('Enter your Movy username and password.')
-  if (create) {
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.')
-    await request('/auth/register', undefined, { username, email, password })
+const USERNAME_ALPHABET = 'abcdefghijkmnopqrstuvwxyz23456789'
+const PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%'
+
+function randomString(alphabet: string, length: number) {
+  const bytes = new Uint32Array(length)
+  const webCrypto = (globalThis as { crypto?: { getRandomValues?: (arr: Uint32Array) => Uint32Array } }).crypto
+  if (typeof webCrypto?.getRandomValues === 'function') {
+    webCrypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < length; i += 1) bytes[i] = Math.floor(Math.random() * 0x100000000)
   }
+  let value = ''
+  for (let i = 0; i < length; i += 1) {
+    value += alphabet[bytes[i]! % alphabet.length]!
+  }
+  return value
+}
+
+export function generateDownloadCredentials() {
+  const username = `flux${randomString(USERNAME_ALPHABET, 10)}`
+  return {
+    username,
+    email: `${username}@flux.app`,
+    password: randomString(PASSWORD_ALPHABET, 18),
+  }
+}
+
+function getOrCreateDeviceId() {
   let deviceId = readText(DEVICE)
   if (!deviceId) {
     deviceId = `flux-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
     writeText(DEVICE, deviceId)
   }
+  return deviceId
+}
+
+export async function signInDownloadAccount(create = false) {
+  let username: string
+  let password: string
+  if (create) {
+    let generated = generateDownloadCredentials()
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        await request('/auth/register', undefined, generated)
+        break
+      } catch (error) {
+        if (attempt < 2 && error instanceof Error && error.message.includes('already registered')) {
+          generated = generateDownloadCredentials()
+          continue
+        }
+        throw error
+      }
+    }
+    username = generated.username
+    password = generated.password
+  } else {
+    const raw = await nativeLibrary().promptDownloadAccount(false)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as { username: string; password: string }
+    username = parsed.username
+    password = parsed.password
+    if (!username || !password) throw new Error('Enter your Movy username and password.')
+  }
+  const deviceId = getOrCreateDeviceId()
   const login = () => request<{ token: string; username: string }>('/auth/login', undefined, {
     username, password, deviceId, deviceName: 'Flux for Android',
   })

@@ -12,7 +12,7 @@ import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
-import { Pressable } from '@/components/Pressable'
+import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
 import { FluxLogo } from '@/components/Brand'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
@@ -129,35 +129,21 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
 
           {step === 'mode' ? (
             <>
-              <View layout={{ gap: 12 }}>
+              <SettingsGroup>
                 {modes.map((entry) => {
                   const active = mode === entry.value
                   return (
-                    <Pressable
+                    <SettingsRow
                       key={entry.value}
+                      title={entry.label}
+                      subtitle={entry.description}
+                      icon={entry.icon}
+                      selected={active}
                       onPress={() => setMode(entry.value)}
-                      haptic="selection"
-                      layout={{ padding: 18, gap: 8, borderWidth: 1.5 }}
-                      style={{
-                        background: colors.surface,
-                        borderColor: active ? colors.brand : colors.line,
-                        cornerRadius: 18,
-                      }}
-                    >
-                      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                        <View
-                          layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
-                          style={{ background: active ? colors.brand : colors.elevated, cornerRadius: 999 }}
-                        >
-                          <Icon source={entry.icon} size={17} color={active ? colors.onBrand : colors.ink} />
-                        </View>
-                        <Text weight="bold" fontSize={19} color={colors.ink}>{entry.label}</Text>
-                      </View>
-                      <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>{entry.description}</Text>
-                    </Pressable>
+                    />
                   )
                 })}
-              </View>
+              </SettingsGroup>
               <PrimaryButton
                 label={mode === 'online' || libraryRoots.length ? 'Continue' : 'Configure'}
                 onPress={() => setStep('setup')}
@@ -165,39 +151,30 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
             </>
           ) : (
             <>
-              <View layout={{ gap: 8, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
-                <Text weight="bold" fontSize={16} color={colors.ink}>Flux Server</Text>
-                <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
-                  {preferences.connected
+              <SettingsSectionLabel>Connections</SettingsSectionLabel>
+              <SettingsGroup>
+                <SettingsRow
+                  title="Flux Server"
+                  subtitle={preferences.connected
                     ? `Connected to ${preferences.serverUrl.replace(/^https?:\/\//, '')}. Pick it as the library source in Settings.`
                     : 'Optional: connect a Flux Server to browse its library from this app.'}
-                </Text>
-                <SecondaryButton
-                  label={preferences.connected ? 'Manage server' : 'Connect server'}
+                  icon={hardDriveIcon}
+                  value={preferences.connected ? 'Connected' : 'Off'}
+                  navigation
                   onPress={() => navigation.push('ServerConnect')}
                 />
-              </View>
-
-              <View layout={{ gap: 8, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View
-                    layout={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
-                    style={{ background: colors.elevated, cornerRadius: 999 }}
-                  >
-                    <Icon source={cloudIcon} size={17} color={colors.ink} />
-                  </View>
-                  <Text weight="bold" fontSize={16} color={colors.ink}>Pebbly sync</Text>
-                </View>
-                <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
-                  {pebblyConnected
-                    ? `Enabled (${pebbly.url.replace(/^https?:\/\//, '')}). Your watchlist, watch statuses, and collections stay in sync.`
-                    : 'Optional: enable Pebbly sync to back up your watchlist, watch statuses, and collections.'}
-                </Text>
-                <SecondaryButton
-                  label={pebblyConnected ? 'Manage Pebbly sync' : 'Enable Pebbly sync'}
+                <SettingsRow
+                  title="Pebbly sync"
+                  subtitle={pebblyConnected
+                    ? `Enabled (${pebbly.url.replace(/^https?:\/\//, '')}). Watchlist, watch statuses, and collections stay in sync.`
+                    : 'Optional: back up your watchlist, watch statuses, and collections.'}
+                  icon={cloudIcon}
+                  value={pebblyConnected ? 'On' : 'Off'}
+                  navigation
                   onPress={() => navigation.push('SettingsPage', { page: 'pebbly' })}
+                  last
                 />
-              </View>
+              </SettingsGroup>
 
               {mode !== 'online' ? (
                 <>

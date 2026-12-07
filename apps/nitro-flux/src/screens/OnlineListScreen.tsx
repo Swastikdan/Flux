@@ -12,7 +12,7 @@ import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleCon
 import { getTitle, registerOnlineTitle, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { cachedOnlineHome, fetchOnlineHome, getMetadataPreferences } from '@/online'
-import { queryKeys } from '@/query'
+import { queryClient, queryKeys } from '@/query'
 import { useApp } from '@/state'
 import { useColors } from '@/theme'
 
@@ -54,8 +54,10 @@ export function OnlineListScreen({ route }: { route: { params: { key: string } }
   }), [items, progressFor])
 
   const handleRefresh = useCallback(async () => {
-    if (online) await homeQuery.refetch()
-  }, [homeQuery, online])
+    if (!online) return
+    const fresh = await fetchOnlineHome(language, region, undefined, true)
+    queryClient.setQueryData(queryKeys.onlineHome(language, region), fresh)
+  }, [language, online, region])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>

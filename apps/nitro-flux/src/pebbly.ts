@@ -163,19 +163,45 @@ export async function startPebblyLink(baseUrl: string, deviceName?: string): Pro
     userCode?: string
     verificationUrl?: string
     expiresIn?: number
+    expiresAt?: number | string
     interval?: number
     error?: string
   } | null
   if (!response.ok || !body?.deviceCode || !body.userCode || !body.verificationUrl) {
     throw new Error(body?.error || `Pebbly returned ${response.status}.`)
   }
+  const now = Date.now()
+  let expiresAt = now + Math.max(30, Number(body.expiresIn) || 600) * 1000
+  if (typeof body.expiresAt === 'number' && Number.isFinite(body.expiresAt)) {
+    expiresAt = body.expiresAt > 1e12 ? body.expiresAt : body.expiresAt * 1000
+  } else if (typeof body.expiresAt === 'string') {
+    const parsed = Date.parse(body.expiresAt)
+    if (Number.isFinite(parsed)) expiresAt = parsed
+  }
   return {
     url: base,
     deviceCode: body.deviceCode,
     userCode: body.userCode,
     verificationUrl: body.verificationUrl,
-    expiresAt: Date.now() + (body.expiresIn ?? 600) * 1000,
+    expiresAt,
     interval: Math.max(2, body.interval ?? 2),
+  }
+}
+
+export async function cancelPebblyLinkRequest(baseUrl: string, deviceCode: string): Promise<void> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 5000)
+  try {
+    await fetch(`${pebblyBaseUrl(baseUrl)}/api/flux/device-code`, {
+      method: 'DELETE',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceCode }),
+    })
+  } catch {
+    // Best-effort cleanup; ignore if unsupported or offline.
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -184,11 +210,27 @@ export async function pollPebblyLink(baseUrl: string, deviceCode: string): Promi
     method: 'POST',
     body: JSON.stringify({ deviceCode }),
   })
-  const body = await response.json().catch(() => null) as PebblyDevicePollResult | null
-  if (!body || !body.status) {
-    throw new Error(`Pebbly returned ${response.status}.`)
+  const body = await response.json().catch(() => null) as {
+    status?: string
+    token?: string
+    error?: string
+  } | null
+  if (body?.status === 'approved' && body.token) {
+    return { status: 'approved', token: body.token }
   }
-  return body
+  if (body?.status === 'authorization_pending' || body?.status === 'pending' || response.status === 428) {
+    return { status: 'authorization_pending' }
+  }
+  if (body?.status === 'expired' || body?.status === 'expired_token' || response.status === 410 || response.status === 404) {
+    return { status: 'expired_token', error: body?.error || 'The linking code expired. Request a new code.' }
+  }
+  if (body?.status === 'consumed' || body?.status === 'invalid') {
+    return { status: body.status, error: body.error }
+  }
+  if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+    return { status: 'invalid', error: body?.error || `Pebbly returned ${response.status}.` }
+  }
+  throw new Error(body?.error || `Pebbly returned ${response.status}.`)
 }
 
 async function request(url: string, token: string, init: HttpInit) {

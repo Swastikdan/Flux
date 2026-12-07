@@ -21,6 +21,7 @@ import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
+import { SettingsGroup } from '@/components/Settings'
 import { SwipeTabBar, useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
@@ -244,40 +245,42 @@ export function LibrariesScreen() {
               <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
                 <ScrollViewContent layout={{ paddingBottom: insets.bottom + 94 }}>
                   {custom.length ? (
-                    <View layout={{ paddingHorizontal: 20, gap: 10 }}>
-                      {custom.slice(0, collectionLimit).map((entry) => (
-                        <Pressable
-                          key={entry.id}
-                          onPress={() => entry.automatic ? navigation.navigate('Collection', { id: entry.id }) : navigation.navigate('CustomCollection', { id: entry.id })}
-                          layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
-                          style={{ background: colors.surface, cornerRadius: 18 }}
-                        >
-                          {entry.cover ? (
-                            <Poster title={entry.cover} width={44} height={64} radius={8} />
-                          ) : entry.poster ? (
-                            <View layout={{ width: 44, height: 64, overflow: 'hidden' }} style={{ cornerRadius: 8 }}>
-                              <ArtworkImage url={entry.poster} />
+                    <View layout={{ paddingHorizontal: 20, gap: 12 }}>
+                      <SettingsGroup>
+                        {custom.slice(0, collectionLimit).map((entry) => (
+                          <Pressable
+                            key={entry.id}
+                            onPress={() => entry.automatic ? navigation.navigate('Collection', { id: entry.id }) : navigation.navigate('CustomCollection', { id: entry.id })}
+                            layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}
+                            style={{ background: colors.surface, cornerRadius: 6 }}
+                          >
+                            {entry.cover ? (
+                              <Poster title={entry.cover} width={44} height={64} radius={8} />
+                            ) : entry.poster ? (
+                              <View layout={{ width: 44, height: 64, overflow: 'hidden' }} style={{ cornerRadius: 8 }}>
+                                <ArtworkImage url={entry.poster} />
+                              </View>
+                            ) : (
+                              <View layout={{ width: 44, height: 64, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 8 }}>
+                                <Icon source={folderIcon} size={20} color={colors.muted} />
+                              </View>
+                            )}
+                            <View layout={{ flex: 1, gap: 2 }}>
+                              <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{entry.name}</Text>
+                              <Text weight="regular" fontSize={12} color={colors.muted}>
+                                {`${entry.count} ${entry.count === 1 ? 'title' : 'titles'} · ${entry.automatic ? 'TMDB' : 'Custom'}`}
+                              </Text>
                             </View>
-                          ) : (
-                            <View layout={{ width: 44, height: 64, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 8 }}>
-                              <Icon source={folderIcon} size={20} color={colors.muted} />
-                            </View>
-                          )}
-                          <View layout={{ flex: 1, gap: 2 }}>
-                            <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{entry.name}</Text>
-                            <Text weight="regular" fontSize={12} color={colors.muted}>
-                              {`${entry.count} ${entry.count === 1 ? 'title' : 'titles'} · ${entry.automatic ? 'TMDB' : 'Custom'}`}
-                            </Text>
-                          </View>
-                          <Icon source={chevronRight} size={18} color={colors.muted} />
-                        </Pressable>
-                      ))}
+                            <Icon source={chevronRight} size={18} color={colors.muted} />
+                          </Pressable>
+                        ))}
+                      </SettingsGroup>
                       {collectionLimit < custom.length ? (
                         <Pressable
                           onPress={() => setCollectionLimit((count) => count + 20)}
                           haptic="selection"
-                          layout={{ marginTop: 4, alignItems: 'center', justifyContent: 'center', padding: 12 }}
-                          style={{ background: colors.surface, cornerRadius: 18 }}
+                          layout={{ alignItems: 'center', justifyContent: 'center', padding: 14, borderWidth: 0.75 }}
+                          style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
                         >
                           <Text weight="medium" fontSize={13} color={colors.ink}>
                             {`Show more collections (${custom.length - collectionLimit} remaining)`}
@@ -286,11 +289,12 @@ export function LibrariesScreen() {
                       ) : null}
                       <Pressable
                         onPress={() => setCreateOpen(true)}
-                        layout={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderWidth: 1 }}
-                        style={{ borderColor: colors.line, cornerRadius: 18 }}
+                        haptic="light"
+                        layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderWidth: 0.75 }}
+                        style={{ background: colors.elevated, borderColor: colors.line, cornerRadius: 999 }}
                       >
                         <Icon source={plusIcon} size={16} color={colors.ink} />
-                        <Text weight="medium" fontSize={14} color={colors.ink}>New collection</Text>
+                        <Text weight="bold" fontSize={14} color={colors.ink}>New collection</Text>
                       </Pressable>
                     </View>
                   ) : (

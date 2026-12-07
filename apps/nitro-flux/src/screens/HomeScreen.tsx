@@ -13,8 +13,9 @@ import {
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { cachedOnlineHome, fetchOnlineHome, getMetadataPreferences, loadOnlineTitle } from '@/online'
-import { queryKeys } from '@/query'
+import { queryClient, queryKeys } from '@/query'
 import { warmTitleArt } from '@/components/MediaCard'
+import { artworkPalette, type ArtworkPalette } from '@/remote-image'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { canPlayOnline, useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
@@ -22,7 +23,7 @@ import filmIcon from '@/assets/icons/film.svg'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { Icon } from '@/components/Icon'
 import { HomeSkeleton } from '@/components/Skeleton'
-import { HeroCarousel } from '@/components/HeroCarousel'
+import { HeroCarousel, HERO_HEIGHT } from '@/components/HeroCarousel'
 import { PrimaryButton } from '@/components/Buttons'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
@@ -50,7 +51,7 @@ export function HomeScreen() {
   const serverSelected = preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)
   const serverEnabled = serverSelected && Boolean(serverHome)
   const { language, region } = getMetadataPreferences()
-  const [heroTint, setHeroTint] = useState<string>()
+  const [heroPalette, setHeroPalette] = useState<ArtworkPalette>()
   const [familyFeatured, setFamilyFeatured] = useState<{ key: string; titles: Title[] }>()
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
 
@@ -207,15 +208,34 @@ export function HomeScreen() {
 
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = []
-    if (onlineEnabled && online) tasks.push(homeQuery.refetch())
+    if (onlineEnabled && online) {
+      tasks.push(
+        fetchOnlineHome(language, region, undefined, true).then((fresh) => {
+          queryClient.setQueryData(queryKeys.onlineHome(language, region), fresh)
+        }),
+      )
+    }
     if (serverSelected) tasks.push(refreshServer())
     if (localEnabled) tasks.push(refreshLibrary())
     await Promise.allSettled(tasks)
-  }, [homeQuery, localEnabled, online, onlineEnabled, refreshLibrary, refreshServer, serverSelected])
+  }, [language, localEnabled, online, onlineEnabled, refreshLibrary, refreshServer, region, serverSelected])
+
+  const activePalette = useMemo(
+    () => heroPalette ?? artworkPalette(null, colors),
+    [colors, heroPalette],
+  )
+  const backdropTint = activePalette.backdrop
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: heroTint ?? colors.canvas }}>
-      <PullToRefresh onRefresh={handleRefresh} enabled={!contextTarget} indicatorTop={insets.top + 14}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+      <PullToRefresh
+        onRefresh={handleRefresh}
+        enabled={!contextTarget}
+        indicatorTop={insets.top + 14}
+        topTint={backdropTint}
+        capsuleColor={activePalette.tonal}
+        capsuleBorder={activePalette.border}
+      >
         <ScrollView
           layout={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
@@ -230,7 +250,7 @@ export function HomeScreen() {
               onPlay={play}
               onLongPress={(title) => setContextTarget({ title, onPlay: () => play(title) })}
               progressFor={(title) => progressFor(title.id)}
-              onAmbient={setHeroTint}
+              onAmbient={setHeroPalette}
             />
           ) : (
             <View layout={{ height: insets.top + 24 }} />
@@ -325,7 +345,7 @@ export function HomeScreen() {
         </ScrollViewContent>
         </ScrollView>
       </PullToRefresh>
-      <TopFade color={heroTint} />
+      <TopFade color={backdropTint} />
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )

@@ -76,6 +76,8 @@ type ApiPlayback = {
   fileId: number
   itemId: number | null
   native?: { streamUrl: string; preferredAudioLanguage: string }
+  optimization?: { status: string }
+  qualities?: Array<{ id: string; label: string }>
   title?: string
   subtitle?: string | null
   seasonNumber?: number | null
@@ -342,6 +344,9 @@ export async function searchServer(
 
 export type ServerPlayback = {
   url: string
+  preparedUrl?: string
+  conversionUrl: string
+  qualities: NonNullable<ApiPlayback['qualities']>
   headers: Record<string, string>
   itemId: number
   fileId: number
@@ -373,6 +378,9 @@ export async function loadServerPlayback(
   if (!raw.native?.streamUrl) throw new Error(raw.reason || 'The server did not return a stream.')
   return {
     url: serverMediaUrl(session, raw.native.streamUrl),
+    preparedUrl: raw.optimization?.status === 'done' ? serverMediaUrl(session, `/api/stream/${raw.fileId}`) : undefined,
+    conversionUrl: serverMediaUrl(session, `/api/stream/${raw.fileId}/transcode`),
+    qualities: raw.qualities?.filter(({ id }) => id !== 'original') ?? [],
     headers: serverAuthHeaders(session),
     itemId: raw.itemId ?? itemId,
     fileId: raw.fileId,
@@ -381,10 +389,6 @@ export async function loadServerPlayback(
     reason: raw.reason,
     next: raw.next ?? null,
   }
-}
-
-export function serverTranscodeUrl(session: ServerSession, fileId: number, quality = 720) {
-  return serverMediaUrl(session, `/api/stream/${fileId}/transcode?quality=${quality}`)
 }
 
 export async function reportServerProgress(

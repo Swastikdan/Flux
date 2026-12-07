@@ -8,7 +8,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { triggerHaptic } from '@/haptics'
-import { useGlass } from '@/theme'
+import { gradient, rgba, useColors, useGlass } from '@/theme'
 
 const TRIGGER_PULL = 68
 const MAX_PULL = 112
@@ -146,14 +146,21 @@ export function PullToRefresh({
   refreshing = false,
   enabled = true,
   indicatorTop = 10,
+  topTint,
+  capsuleColor,
+  capsuleBorder,
   children,
 }: {
   onRefresh: () => void | Promise<unknown>
   refreshing?: boolean
   enabled?: boolean
   indicatorTop?: number
+  topTint?: string
+  capsuleColor?: string
+  capsuleBorder?: string
   children: ReactNode
 }) {
+  const colors = useColors()
   const glass = useGlass()
   const [pending, setPending] = useState(false)
   const activeRefreshing = refreshing || pending
@@ -359,8 +366,25 @@ export function PullToRefresh({
     for (const gesture of gestures) gesture.dispose()
   }, [gestures])
 
+  const pullWashColor = topTint ?? colors.surface
+
   return (
     <View layout={{ flex: 1, overflow: 'hidden' }} gestureRecognizers={enabled ? gestures : undefined}>
+      <View
+        isUserInteractionEnabled={false}
+        layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: indicatorTop + MAX_PULL + 32 }}
+        style={{
+          background: gradient(
+            [
+              rgba(pullWashColor, topTint ? 1 : 0.94),
+              rgba(pullWashColor, topTint ? 0.65 : 0.42),
+              rgba(pullWashColor, 0),
+            ],
+            { x: 0, y: 0 },
+            { x: 0, y: 1 },
+          ),
+        }}
+      />
       <View ref={contentRef} layout={{ flex: 1 }}>
         {children}
       </View>
@@ -381,11 +405,11 @@ export function PullToRefresh({
             height: 46,
             alignItems: 'center',
             justifyContent: 'center',
-            borderWidth: 0.75,
+            borderWidth: 1,
           }}
           style={{
-            background: glass.menu,
-            borderColor: glass.border,
+            background: capsuleColor ?? colors.tonal,
+            borderColor: capsuleBorder ?? colors.line,
             cornerRadius: 999,
             boxShadow: glass.pillShadow,
             opacity: activeRefreshing ? 1 : 0,

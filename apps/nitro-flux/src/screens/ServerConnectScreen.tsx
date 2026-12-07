@@ -6,11 +6,11 @@ import { ScrollView, ScrollViewContent, TextInput, View, useSafeAreaInsets } fro
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useState } from 'react'
 import hardDriveIcon from '@/assets/icons/hard-drive.svg'
-import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { PrimaryButton, SecondaryButton, SegmentedControl } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
-import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
+import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList } from '@/navigation'
@@ -106,9 +106,9 @@ export function ServerConnectScreen() {
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 28, gap: 16 }}>
           {connected ? (
-            <View layout={{ gap: 12, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View layout={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+            <SettingsGroup>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }} style={{ background: colors.surface, cornerRadius: 6 }}>
+                <View layout={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
                   <Icon source={hardDriveIcon} size={19} color={colors.ink} />
                 </View>
                 <View layout={{ flex: 1, gap: 2 }}>
@@ -119,59 +119,65 @@ export function ServerConnectScreen() {
                 </View>
                 <View layout={{ width: 10, height: 10 }} style={{ background: colors.success, cornerRadius: 999 }} />
               </View>
-              <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
-                Hybrid mode combines this server with folders on this device. The device copy is shown when a title exists in both places.
-              </Text>
-              <View layout={{ flexDirection: 'row', gap: 8 }}>
-                {serverStatus !== 'connected' ? (
+              <View layout={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }} style={{ background: colors.surface, cornerRadius: 6 }}>
+                <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
+                  Hybrid mode combines this server with folders on this device. The device copy is shown when a title exists in both places.
+                </Text>
+                <View layout={{ flexDirection: 'row', gap: 8 }}>
+                  {serverStatus !== 'connected' ? (
+                    <View layout={{ flex: 1 }}>
+                      <SecondaryButton
+                        label={serverStatus === 'loading' ? 'Checking…' : 'Retry'}
+                        disabled={busy || serverStatus === 'loading'}
+                        onPress={() => void retryServer()}
+                      />
+                    </View>
+                  ) : null}
                   <View layout={{ flex: 1 }}>
-                    <SecondaryButton
-                      label={serverStatus === 'loading' ? 'Checking…' : 'Retry'}
-                      disabled={busy || serverStatus === 'loading'}
-                      onPress={() => void retryServer()}
-                    />
+                    <SecondaryButton label="Disconnect" onPress={async () => { await disconnectServer(); setMessage('Disconnected.') }} />
                   </View>
-                ) : null}
-                <View layout={{ flex: 1 }}>
-                  <SecondaryButton label="Disconnect" onPress={async () => { await disconnectServer(); setMessage('Disconnected.') }} />
                 </View>
               </View>
-            </View>
+            </SettingsGroup>
           ) : null}
 
           {!connected ? (
             <>
               {Platform.OS === 'android' ? (
-                <View layout={{ gap: 8 }}>
+                <View layout={{ gap: 10 }}>
                   <SecondaryButton label={searching ? 'Finding nearby servers…' : 'Find nearby servers'}
                     disabled={searching} onPress={() => setSearchRound((round) => round + 1)} />
-                  {servers.map((server) => (
-                    <SecondaryButton key={server.address} label={`${server.name} · ${server.address}`}
-                      onPress={() => { setAddress(server.address); setSelectedAddress(server.address) }} />
-                  ))}
+                  {servers.length ? (
+                    <>
+                      <SettingsSectionLabel>Nearby servers</SettingsSectionLabel>
+                      <SettingsGroup>
+                        {servers.map((server, index) => (
+                          <SettingsRow
+                            key={server.address}
+                            title={server.name}
+                            subtitle={server.address}
+                            icon={hardDriveIcon}
+                            selected={address === server.address}
+                            navigation
+                            onPress={() => { setAddress(server.address); setSelectedAddress(server.address) }}
+                            last={index === servers.length - 1}
+                          />
+                        ))}
+                      </SettingsGroup>
+                    </>
+                  ) : null}
                 </View>
               ) : null}
               <Field key={selectedAddress} label="Server address" placeholder="https://192.168.1.20:8766" value={address} onChange={setAddress} />
 
-              <View layout={{ flexDirection: 'row', padding: 4, gap: 2 }} style={{ background: colors.surface, cornerRadius: 999 }}>
-                {([
-                  ['pairing', 'Pairing code'],
-                  ['password', 'Account'],
-                ] as const).map(([value, label]) => {
-                  const active = auth === value
-                  return (
-                    <Pressable
-                      key={value}
-                      onPress={() => setAuth(value)}
-                      haptic={active ? undefined : 'selection'}
-                      layout={{ flex: 1, minHeight: 34, alignItems: 'center', justifyContent: 'center' }}
-                      style={{ background: active ? colors.brand : undefined, cornerRadius: 999 }}
-                    >
-                      <Text weight="medium" fontSize={13} color={active ? colors.onBrand : colors.muted}>{label}</Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
+              <SegmentedControl
+                options={[
+                  { value: 'pairing', label: 'Pairing code' },
+                  { value: 'password', label: 'Account' },
+                ]}
+                value={auth}
+                onChange={setAuth}
+              />
 
               {auth === 'pairing' ? (
                 <>

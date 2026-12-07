@@ -24,13 +24,17 @@ export type BrowseKey =
   | 'continue'
   | 'next'
 
+export type OnlineDownloadRouteParams = OnlineDownloadRef & {
+  episodes?: Array<{ season: number; episode: number; name: string }>
+}
+
 export type RootStackParamList = {
   Onboarding: undefined
   Tabs: undefined
   Title: { id: string }
   Player: { id: string; season?: number; episode?: number; offline?: { uri: string; name: string } }
   Downloads: undefined
-  OnlineDownload: OnlineDownloadRef
+  OnlineDownload: OnlineDownloadRouteParams
   RemotePlayer: { id: string; progressId?: string; season?: number; episode?: number }
   Watchlist: undefined
   Collections: undefined

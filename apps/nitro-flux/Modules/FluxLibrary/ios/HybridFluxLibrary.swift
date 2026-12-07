@@ -154,7 +154,7 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
       switch style {
       case "selection", "toggleOff":
         UISelectionFeedbackGenerator().selectionChanged()
-      case "medium", "toggleOn":
+      case "medium", "longPress", "toggleOn":
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
       case "success":
         UINotificationFeedbackGenerator().notificationOccurred(.success)

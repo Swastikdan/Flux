@@ -12,8 +12,9 @@ import {
 } from 'nitro-ui-renderer'
 import type { Image as NativeImage, ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
-import { useColors } from '@/theme'
+import { alphaColor, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -299,9 +300,9 @@ export function BottomSheet({
           borderWidth: 0.33,
         }}
         style={{
-          background: colors.elevated,
+          background: colors.surface,
           borderColor: colors.line,
-          cornerRadius: expanded ? 28 : 24,
+          cornerRadius: 28,
           maskedCorners: expanded
             ? ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
             : ['topLeft', 'topRight'],
@@ -312,17 +313,17 @@ export function BottomSheet({
           layout={{ height: 28, alignItems: 'center', justifyContent: 'center' }}
           gestureRecognizers={[dragGesture]}
         >
-          <View layout={{ width: 40, height: 4 }} style={{ background: colors.hover, cornerRadius: 2 }} />
+          <View layout={{ width: 36, height: 4 }} style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }} />
         </View>
         <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 12 }}>
           <Text weight="bold" fontSize={22} color={colors.ink} layout={{ flex: 1 }}>{title}</Text>
           <Pressable
             onPress={closeSheet}
             haptic="light"
-            layout={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-            style={{ background: colors.surface, cornerRadius: 999 }}
+            layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+            style={{ background: colors.elevated, cornerRadius: 999 }}
           >
-            <Icon source={resolvedCloseIcon ?? closeIcon} size={22} color={colors.ink} />
+            <Icon source={resolvedCloseIcon ?? closeIcon} size={20} color={colors.ink} />
           </Pressable>
         </View>
         {scrollable ? (
@@ -353,26 +354,28 @@ export function SheetRow({
   onPress: () => void
 }) {
   const colors = useColors()
+  const ink = active && role === 'radio' ? colors.onBrand : colors.ink
   return (
     <Pressable
       onPress={onPress}
       haptic={role === 'switch' ? (active ? 'toggleOff' : 'toggleOn') : 'selection'}
       layout={{
-        minHeight: 52,
+        minHeight: 54,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 12,
         paddingHorizontal: 14,
+        marginBottom: 4,
       }}
       style={{
-        background: active ? colors.hover : undefined,
-        cornerRadius: 12,
+        background: active && role === 'radio' ? colors.brand : colors.elevated,
+        cornerRadius: 14,
       }}
     >
       <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        {icon ? <Icon source={icon} size={19} color={colors.ink} /> : null}
-        <Text weight="medium" fontSize={15} color={colors.ink}>{label}</Text>
+        {icon ? <Icon source={icon} size={19} color={ink} /> : null}
+        <Text weight={active ? 'bold' : 'medium'} fontSize={15} color={ink}>{label}</Text>
       </View>
       {role === 'switch' ? (
         <View
@@ -384,8 +387,10 @@ export function SheetRow({
             style={{ background: active ? colors.onBrand : colors.muted, cornerRadius: 999 }}
           />
         </View>
+      ) : active && role === 'radio' ? (
+        <Icon source={checkIcon} size={18} color={colors.onBrand} />
       ) : (
-        <Text weight="regular" fontSize={14} color={active ? colors.ink : colors.muted}>{active && role === 'radio' ? '✓' : value ?? ''}</Text>
+        <Text weight="regular" fontSize={14} color={colors.muted}>{value ?? ''}</Text>
       )}
     </Pressable>
   )

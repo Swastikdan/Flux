@@ -55,15 +55,15 @@ function ActionRow({
       onPress={onPress}
       haptic="light"
       layout={{
-        minHeight: 46,
+        minHeight: 48,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
         paddingHorizontal: 14,
       }}
       style={{
-        background: active ? colors.hover : 'transparent',
-        cornerRadius: 12,
+        background: active ? colors.hover : colors.elevated,
+        cornerRadius: 6,
       }}
     >
       <Icon source={icon} size={18} color={tint} />
@@ -208,7 +208,7 @@ export function TitleContextMenu({
           <ActionRow label="Cancel" icon={infoIcon} onPress={() => setConfirmMode(null)} />
         </View>
       ) : confirmMode === 'watchlist' ? (
-        <View layout={{ gap: 2 }}>
+        <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
           {watchStatusOptions
             .filter((option) => !option.seriesOnly || title.kind === 'series')
             .map((option) => (
@@ -238,7 +238,7 @@ export function TitleContextMenu({
           ) : null}
         </View>
       ) : confirmMode === 'mood' ? (
-        <View layout={{ gap: 2 }}>
+        <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
           {watchMoodOptions.map((option) => (
             <ActionRow
               key={option.value}
@@ -264,7 +264,7 @@ export function TitleContextMenu({
           />
         </View>
       ) : (
-        <View layout={{ gap: 2 }}>
+        <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
           {canPlay && onPlay ? (
             <ActionRow
               label={isStarted ? 'Continue watching' : title.source === 'online' ? 'Play online' : 'Play'}

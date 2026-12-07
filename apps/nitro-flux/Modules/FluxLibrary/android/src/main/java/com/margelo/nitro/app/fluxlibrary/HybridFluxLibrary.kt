@@ -147,6 +147,7 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
     val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return
     val constant = when (style) {
       "selection" -> HapticFeedbackConstants.CLOCK_TICK
+      "longPress" -> HapticFeedbackConstants.LONG_PRESS
       "medium" -> HapticFeedbackConstants.CONTEXT_CLICK
       "toggleOn" -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.CONTEXT_CLICK
       "toggleOff" -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.TOGGLE_OFF else HapticFeedbackConstants.CLOCK_TICK

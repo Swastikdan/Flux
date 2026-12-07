@@ -16,6 +16,7 @@ import { getPlaybackPreferences } from "@/lib/playback-preferences";
 import { vidyEmbedUrl } from "@/lib/vidy";
 import { TitleActions } from "@/components/title/title-actions";
 import { TitleCastDetails } from "@/components/title/title-cast-details";
+import { SeriesDownloadModal } from "@/components/title/title-download-modal";
 import { TitleEpisodes } from "@/components/title/title-episodes";
 import { TitleHero } from "@/components/title/title-hero";
 import { TitleRemoveModal } from "@/components/title/title-remove-modal";
@@ -39,7 +40,9 @@ export function TitleDetailView({
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [subtitleOpen, setSubtitleOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
   const [onlineOpen, setOnlineOpen] = useState(false);
+  const hasDownloadableEpisodes = Boolean(episodes?.some((ep) => Boolean(ep.fileId)));
   const similar = useQuery(queries.similar(item.id));
 
   const seasonList = seasons && seasons.length > 0
@@ -127,6 +130,7 @@ export function TitleDetailView({
             setCollectionOpen={setCollectionOpen}
             setSubtitleOpen={setSubtitleOpen}
             setDeleteOpen={setDeleteOpen}
+            onDownloadSeries={hasDownloadableEpisodes ? () => setDownloadOpen(true) : undefined}
           />
         }
       />
@@ -141,6 +145,7 @@ export function TitleDetailView({
             activeEpisode={activeEpisode}
             watchMutation={watchMutation}
             clearWatchMutation={clearWatchMutation}
+            onDownloadSeason={() => setDownloadOpen(true)}
           />
         )}
 
@@ -232,6 +237,17 @@ export function TitleDetailView({
       />
 
       <TitleRemoveModal item={item} deleteOpen={deleteOpen} setDeleteOpen={setDeleteOpen} />
+
+      {item.kind === "series" && episodes && (
+        <SeriesDownloadModal
+          title={item.name}
+          seasons={seasonList}
+          initialSeason={selectedSeason}
+          episodes={episodes}
+          open={downloadOpen}
+          onOpenChange={setDownloadOpen}
+        />
+      )}
     </div>
   );
 }

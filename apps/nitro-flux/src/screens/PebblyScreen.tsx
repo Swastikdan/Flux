@@ -48,7 +48,23 @@ export function PebblyScreen() {
   const [busy, setBusy] = useState(false)
   const [requestingCode, setRequestingCode] = useState(false)
   const [message, setMessage] = useState('')
+  const [now, setNow] = useState(() => Date.now())
   const connected = Boolean(pebbly.token)
+
+  useEffect(() => {
+    if (connected || !pebblyChallenge) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [connected, pebblyChallenge])
+
+  const remainingSeconds = pebblyChallenge
+    ? Math.max(0, Math.ceil((pebblyChallenge.expiresAt - now) / 1000))
+    : 0
+  const activeChallenge = pebblyChallenge && remainingSeconds > 0 ? pebblyChallenge : null
+  const expiryText = remainingSeconds > 0
+    ? `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, '0')}`
+    : ''
 
   const requestChallenge = async () => {
     setRequestingCode(true)
@@ -172,21 +188,25 @@ export function PebblyScreen() {
                   layout={{ paddingVertical: 16, paddingHorizontal: 14, alignItems: 'center', gap: 6 }}
                   style={{ background: colors.elevated, cornerRadius: 14 }}
                 >
-                  {requestingCode && !pebblyChallenge ? (
+                  {requestingCode && !activeChallenge ? (
                     <SkeletonBlock width={170} height={30} radius={8} />
                   ) : (
                     <Text weight="black" fontSize={26} color={colors.ink}>
-                      {pebblyChallenge?.userCode ?? '---- ----'}
+                      {activeChallenge?.userCode ?? '---- ----'}
                     </Text>
                   )}
                   <Text weight="medium" fontSize={11.5} color={colors.muted}>
                     {pebblyPhase === 'connecting'
                       ? 'Finishing connection…'
-                      : pebblyChallenge
-                        ? 'Waiting for approval…'
-                        : online
+                      : activeChallenge
+                        ? `Waiting for approval · Expires in ${expiryText}`
+                        : requestingCode
                           ? 'Requesting linking code…'
-                          : 'Offline'}
+                          : !online
+                            ? 'Offline'
+                            : pebblyError
+                              ? 'Code expired · Request a new code'
+                              : 'Tap New code to generate a linking code'}
                   </Text>
                 </View>
 

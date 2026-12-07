@@ -64,17 +64,18 @@ export function SecondaryButton({
       haptic={haptic}
       disabled={disabled}
       layout={{
-        minHeight: 52,
+        minHeight: 50,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 9,
-        paddingHorizontal: 24,
+        paddingHorizontal: 22,
+        borderWidth: 0.75,
       }}
-      style={{ background: colors.elevated, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
+      style={{ background: colors.tonal, borderColor: colors.line, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
     >
-      {icon ? <Icon source={icon} size={19} color={colors.ink} /> : null}
-      <Text weight="bold" fontSize={15} color={colors.ink}>{label}</Text>
+      {icon ? <Icon source={icon} size={19} color={colors.onTonal} /> : null}
+      <Text weight="bold" fontSize={14.5} color={colors.onTonal}>{label}</Text>
     </Pressable>
   )
 }
@@ -135,9 +136,10 @@ export function Chip({
       onPress={onPress}
       haptic="selection"
       pressScale={0.95}
-      layout={{ paddingHorizontal: 15, paddingVertical: 8, minHeight: 42, justifyContent: 'center' }}
+      layout={{ paddingHorizontal: 15, paddingVertical: 8, minHeight: 40, justifyContent: 'center', borderWidth: 0.75 }}
       style={{
         background: selected ? colors.brand : colors.surface,
+        borderColor: selected ? colors.brand : colors.line,
         cornerRadius: 999,
       }}
     >
@@ -160,8 +162,8 @@ export function SegmentedControl<T extends string>({
   const colors = useColors()
   return (
     <View
-      layout={{ flexDirection: 'row', padding: 4, gap: 2 }}
-      style={{ background: colors.surface, cornerRadius: 999 }}
+      layout={{ flexDirection: 'row', padding: 4, gap: 2, borderWidth: 0.75 }}
+      style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
     >
       {options.map((option) => {
         const active = option.value === value

@@ -6,6 +6,7 @@ import { PrimaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
+import { SettingsGroup, SettingsSectionLabel } from '@/components/Settings'
 import { Text } from '@/components/Text'
 import type { LibraryRoot } from '@/local-library'
 import { useApp } from '@/state'
@@ -55,22 +56,28 @@ export function LibraryRecoveryScreen() {
           {message ? <Notice message={message} /> : null}
 
           {libraryRoots.length ? (
-            <Text weight="bold" fontSize={15} color={colors.ink} layout={{ paddingTop: 8 }}>Library locations</Text>
+            <>
+              <SettingsSectionLabel>Library locations</SettingsSectionLabel>
+              <SettingsGroup>
+                {libraryRoots.map((folder) => (
+                  <View
+                    key={folder.uri}
+                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}
+                    style={{ background: colors.surface, cornerRadius: 6 }}
+                  >
+                    <View layout={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+                      <Icon source={folderIcon} size={18} color={colors.muted} />
+                    </View>
+                    <View layout={{ flex: 1, gap: 2 }}>
+                      <Text weight="medium" fontSize={14.5} color={colors.ink} numberOfLines={2}>{folder.name}</Text>
+                      <Text weight="regular" fontSize={12} color={unavailable.includes(folder.uri) ? colors.amber : colors.muted}>{unavailable.includes(folder.uri) ? 'Unavailable' : `${folder.files.length} videos`}</Text>
+                    </View>
+                    <PrimaryButton label="Reconnect" onPress={() => run(folder)} disabled={busy} full={false} />
+                  </View>
+                ))}
+              </SettingsGroup>
+            </>
           ) : <Text fontSize={13} tone="muted">No library locations to reconnect.</Text>}
-          {libraryRoots.map((folder) => (
-            <View
-              key={folder.uri}
-              layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
-              style={{ background: colors.surface, cornerRadius: 14 }}
-            >
-              <Icon source={folderIcon} size={20} color={colors.muted} />
-              <View layout={{ flex: 1, gap: 2 }}>
-                <Text weight="medium" fontSize={14} color={colors.ink} numberOfLines={2}>{folder.name}</Text>
-                <Text weight="regular" fontSize={11} color={unavailable.includes(folder.uri) ? colors.amber : colors.muted}>{unavailable.includes(folder.uri) ? 'Unavailable' : `${folder.files.length} videos`}</Text>
-              </View>
-              <PrimaryButton label="Reconnect" onPress={() => run(folder)} disabled={busy} full={false} />
-            </View>
-          ))}
 
         </ScrollViewContent>
       </ScrollView>

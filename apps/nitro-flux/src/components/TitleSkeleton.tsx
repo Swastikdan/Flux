@@ -1,7 +1,8 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
-import { alphaColor, canvasFade, gradient, rgba, useColors, useGlass } from '@/theme'
+import { artworkBackdropGradient, canvasFade, gradient, rgba, useColors, useGlass } from '@/theme'
+import { artworkPalette, type ArtworkPalette } from '@/remote-image'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CircleButton } from '@/components/Buttons'
 import { GRID_GAP, useGridCardWidth } from '@/components/MediaCard'
@@ -18,23 +19,37 @@ export function TitleSkeleton({
   series,
   artUrl,
   tint,
+  palette: providedPalette,
 }: {
   onBack: () => void
   series: boolean
   artUrl?: string
   tint: string
+  palette?: ArtworkPalette
 }) {
   const colors = useColors()
   const glass = useGlass()
   const insets = useSafeAreaInsets()
   const cardWidth = useGridCardWidth()
-  const posterFade = useMemo(() => canvasFade(tint, 0.24, 0.54), [tint])
+  const palette = useMemo(() => providedPalette ?? artworkPalette(null, colors), [colors, providedPalette])
+  const heroHeight = 440 + insets.top
+  const backdropHeight = heroHeight + 176
+  const posterFade = useMemo(() => canvasFade(tint, 0.28, 0.58, 18), [tint])
+  const screenBackdrop = useMemo(
+    () => artworkBackdropGradient(tint, colors.canvas, heroHeight / backdropHeight, 18),
+    [backdropHeight, colors.canvas, heroHeight, tint],
+  )
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: tint }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+      <View
+        isUserInteractionEnabled={false}
+        layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: backdropHeight }}
+        style={{ background: screenBackdrop }}
+      />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingBottom: 116 }}>
-          <View layout={{ height: 440 + insets.top, overflow: 'hidden' }} style={{ background: tint }}>
+          <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
             {artUrl ? (
               <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
                 <ArtworkImage url={artUrl} resizeMode="cover" />
@@ -44,8 +59,8 @@ export function TitleSkeleton({
               <SkeletonBlock fill radius={0} />
             )}
             <View
-              layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 90 }}
-              style={{ background: gradient([rgba(tint, 0.86), rgba(tint, 0)]) }}
+              layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
+              style={{ background: gradient([rgba(tint, 0.48), rgba(tint, 0)]) }}
             />
             <View layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}>
               <View layout={{ width: '78%', height: 92, maxWidth: 520, justifyContent: 'flex-end', alignItems: 'center' }}>
@@ -57,12 +72,12 @@ export function TitleSkeleton({
           <View layout={{ paddingHorizontal: 20, gap: 18, paddingTop: 16 }}>
             <View layout={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
               <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                <SkeletonBlock width={64} height={28} radius={999} />
-                <SkeletonBlock width={48} height={28} radius={999} />
-                <SkeletonBlock width={84} height={28} radius={999} />
-                <SkeletonBlock width={54} height={28} radius={999} />
+                <SkeletonBlock width={64} height={28} radius={10} />
+                <SkeletonBlock width={48} height={28} radius={10} />
+                <SkeletonBlock width={84} height={28} radius={10} />
+                <SkeletonBlock width={54} height={28} radius={10} />
               </View>
-              <SkeletonBlock width={180} height={28} radius={999} />
+              <SkeletonBlock width={180} height={28} radius={10} />
             </View>
 
             <View layout={{ alignItems: 'center' }}>
@@ -80,7 +95,7 @@ export function TitleSkeleton({
               <SkeletonBlock width={92} height={16} />
             </View>
 
-            <SkeletonBlock width="100%" height={46} radius={999} />
+            <SkeletonBlock width="100%" height={46} radius={16} />
 
             {series ? (
               <View layout={{ gap: 16 }}>
@@ -110,8 +125,8 @@ export function TitleSkeleton({
                 {[0, 1, 2, 3, 4].map((index) => (
                   <View
                     key={index}
-                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 0.5 }}
-                    style={{ background: glass.pill, borderColor: glass.borderSoft, cornerRadius: 6 }}
+                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 1 }}
+                    style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 6 }}
                   >
                     <SkeletonBlock width={72} height={13} radius={4} />
                     <SkeletonBlock width="58%" height={15} radius={4} />
@@ -130,9 +145,9 @@ export function TitleSkeleton({
           onPress={onBack}
           size={48}
           iconSize={22}
-          background={glass.hud}
+          background={palette.tonal}
           color={colors.ink}
-          border={glass.border}
+          border={palette.border}
         />
         <SkeletonBlock width={48} height={48} radius={999} />
       </View>
@@ -146,9 +161,9 @@ export function TitleSkeleton({
           padding: 8,
           flexDirection: 'row',
           gap: 10,
-          borderWidth: 0.75,
+          borderWidth: 1,
         }}
-        style={{ background: alphaColor(tint, 0.76), borderColor: glass.border, cornerRadius: 999, boxShadow: glass.dockShadow }}
+        style={{ background: palette.surface, borderColor: palette.border, cornerRadius: 999, boxShadow: glass.dockShadow }}
       >
         <View layout={{ flex: 1 }}>
           <SkeletonBlock width="100%" height={52} radius={999} />

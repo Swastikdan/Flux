@@ -2,7 +2,6 @@ import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
 import filmIcon from '@/assets/icons/film.svg'
-import folderIcon from '@/assets/icons/folder.svg'
 import hardDriveIcon from '@/assets/icons/hard-drive.svg'
 import { BottomSheet } from '@/components/BottomSheet'
 import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
@@ -10,6 +9,7 @@ import { Notice } from '@/components/Notice'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
+import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
 import { scannedTitleId } from '@/local-library'
@@ -71,49 +71,57 @@ export function StorageScreen() {
       <PageHeader title="Storage" onBack={() => navigation.goBack()} />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20, gap: 14 }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }} style={{ background: colors.surface, cornerRadius: 18 }}>
-            <Icon source={hardDriveIcon} size={26} color={colors.muted} />
-            <View layout={{ flex: 1, gap: 2 }}>
-              <Text weight="bold" fontSize={24} color={colors.ink}>{formatSize(total)}</Text>
-              <Text weight="regular" fontSize={13} color={colors.muted}>Library video storage</Text>
+          <SettingsGroup>
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }} style={{ background: colors.surface, cornerRadius: 6 }}>
+              <View layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+                <Icon source={hardDriveIcon} size={22} color={colors.ink} />
+              </View>
+              <View layout={{ flex: 1, gap: 2 }}>
+                <Text weight="bold" fontSize={24} color={colors.ink}>{formatSize(total)}</Text>
+                <Text weight="regular" fontSize={13} color={colors.muted}>Library video storage</Text>
+              </View>
             </View>
-          </View>
-
-          <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4, minHeight: 42 }}>
-            <Text weight="medium" fontSize={14} color={colors.ink}>Watched videos only</Text>
-            <Toggle value={watchedOnly} onValueChange={setWatchedOnly} />
-          </View>
+            <SettingsRow title="Watched videos only" last>
+              <Toggle value={watchedOnly} onValueChange={setWatchedOnly} />
+            </SettingsRow>
+          </SettingsGroup>
 
           {visibleFolders.map((folder) => {
             const files = folder.files
             return (
               <View key={folder.uri} layout={{ gap: 8 }}>
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Icon source={folderIcon} size={18} color={colors.muted} />
-                  <Text weight="bold" fontSize={14} color={colors.ink} layout={{ flex: 1 }}>{folder.name}</Text>
+                <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4 }}>
+                  <SettingsSectionLabel>{folder.name}</SettingsSectionLabel>
                   <Text weight="medium" fontSize={12} color={colors.muted}>{formatSize(files.reduce((sum, file) => sum + (file.size || 0), 0))}</Text>
                 </View>
-                {files.map((file) => {
-                  const progress = progressFor(scannedTitleId(file.uri))
-                  const watched = Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
-                  return (
-                    <View key={file.uri} layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <Pressable onPress={() => navigation.navigate('Title', { id: scannedTitleId(file.uri) })}
-                        layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}
-                        style={{ background: colors.surface, cornerRadius: 12 }}>
-                        <Icon source={filmIcon} size={18} color={colors.muted} />
-                        <View layout={{ flex: 1, gap: 2 }}>
-                          <Text weight="medium" fontSize={13} numberOfLines={1} color={colors.ink}>{file.name}</Text>
-                          <Text weight="regular" fontSize={11} color={colors.muted}>{`${formatSize(file.size || 0)}${watched ? ' · Watched' : ''}`}</Text>
-                        </View>
-                      </Pressable>
-                      <SecondaryButton label="Delete" onPress={() => {
-                        setError('')
-                        setSelected({ root: folder.uri, uri: file.uri, name: file.name })
-                      }} />
-                    </View>
-                  )
-                })}
+                <SettingsGroup>
+                  {files.map((file, index) => {
+                    const progress = progressFor(scannedTitleId(file.uri))
+                    const watched = Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
+                    return (
+                      <SettingsRow
+                        key={file.uri}
+                        title={file.name}
+                        subtitle={`${formatSize(file.size || 0)}${watched ? ' · Watched' : ''}`}
+                        icon={filmIcon}
+                        onPress={() => navigation.navigate('Title', { id: scannedTitleId(file.uri) })}
+                        last={index === files.length - 1}
+                      >
+                        <Pressable
+                          onPress={() => {
+                            setError('')
+                            setSelected({ root: folder.uri, uri: file.uri, name: file.name })
+                          }}
+                          haptic="light"
+                          layout={{ paddingHorizontal: 12, paddingVertical: 8 }}
+                          style={{ background: colors.elevated, cornerRadius: 999 }}
+                        >
+                          <Text weight="bold" fontSize={12} color={colors.danger}>Delete</Text>
+                        </Pressable>
+                      </SettingsRow>
+                    )
+                  })}
+                </SettingsGroup>
               </View>
             )
           })}

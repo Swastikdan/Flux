@@ -8,6 +8,7 @@ import { Notice } from '@/components/Notice'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
+import { SettingsGroup, SettingsSectionLabel } from '@/components/Settings'
 import { useTabSwipe } from '@/components/SwipeTabs'
 import { SearchRowsSkeleton } from '@/components/Skeleton'
 import { IdentifyRowsSkeleton } from '@/components/Skeleton'
@@ -171,18 +172,20 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <ScrollViewContent layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + keyboardInset + 28, gap: 16 }}>
-          <View layout={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 12 }} style={{ background: colors.surface, cornerRadius: 16 }}>
-            <Poster title={local} width={58} height={87} radius={6} />
-            <View layout={{ flex: 1, gap: 3 }}>
-              <Text weight="bold" fontSize={16} numberOfLines={2} color={colors.ink}>{local.name}</Text>
-              <Text weight="regular" fontSize={12} color={colors.muted}>
-                {`${local.kind === 'series' ? 'TV show' : 'Movie'}${local.year ? ` · ${local.year}` : ''}`}
-              </Text>
-              <Text weight="regular" fontSize={12} color={local.tmdbId ? colors.muted : colors.amber}>
-                {local.tmdbId ? 'Identified with TMDB' : 'Choose the correct title'}
-              </Text>
+          <SettingsGroup>
+            <View layout={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 14 }} style={{ background: colors.surface, cornerRadius: 6 }}>
+              <Poster title={local} width={58} height={87} radius={8} />
+              <View layout={{ flex: 1, gap: 3 }}>
+                <Text weight="bold" fontSize={16} numberOfLines={2} color={colors.ink}>{local.name}</Text>
+                <Text weight="regular" fontSize={12} color={colors.muted}>
+                  {`${local.kind === 'series' ? 'TV show' : 'Movie'}${local.year ? ` · ${local.year}` : ''}`}
+                </Text>
+                <Text weight="regular" fontSize={12} color={local.tmdbId ? colors.muted : colors.amber}>
+                  {local.tmdbId ? 'Identified with TMDB' : 'Choose the correct title'}
+                </Text>
+              </View>
             </View>
-          </View>
+          </SettingsGroup>
 
           <SegmentedControl
             value={kind}
@@ -267,27 +270,29 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
             <IdentifyRowsSkeleton rows={3} />
           ) : results.length ? (
             <View layout={{ gap: 10 }}>
-              <Text weight="bold" fontSize={17} color={colors.ink}>Choose the matching title</Text>
-              {results.map((result) => (
-                <Pressable
-                  key={result.id}
-                  onPress={() => void choose(result)}
-                  haptic="light"
-                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12 }}
-                  style={{ background: colors.surface, cornerRadius: 14 }}
-                >
-                  <Poster title={result} width={58} height={87} radius={6} />
-                  <View layout={{ flex: 1, gap: 4 }}>
-                    <Text weight="bold" fontSize={15} numberOfLines={2} color={colors.ink}>{result.name}</Text>
-                    <Text weight="regular" fontSize={12} color={colors.muted}>
-                      {[result.year ? String(result.year) : '', result.rating ? `${result.rating.toFixed(1)} rating` : ''].filter(Boolean).join(' · ')}
-                    </Text>
-                    <Text weight="regular" fontSize={12} lineHeight={17} numberOfLines={3} color={colors.muted}>
-                      {result.overview || 'No synopsis available.'}
-                    </Text>
-                  </View>
-                </Pressable>
-              ))}
+              <SettingsSectionLabel>Choose the matching title</SettingsSectionLabel>
+              <SettingsGroup>
+                {results.map((result) => (
+                  <Pressable
+                    key={result.id}
+                    onPress={() => void choose(result)}
+                    haptic="light"
+                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 }}
+                    style={{ background: colors.surface, cornerRadius: 6 }}
+                  >
+                    <Poster title={result} width={58} height={87} radius={8} />
+                    <View layout={{ flex: 1, gap: 4 }}>
+                      <Text weight="bold" fontSize={15} numberOfLines={2} color={colors.ink}>{result.name}</Text>
+                      <Text weight="regular" fontSize={12} color={colors.muted}>
+                        {[result.year ? String(result.year) : '', result.rating ? `${result.rating.toFixed(1)} rating` : ''].filter(Boolean).join(' · ')}
+                      </Text>
+                      <Text weight="regular" fontSize={12} lineHeight={17} numberOfLines={3} color={colors.muted}>
+                        {result.overview || 'No synopsis available.'}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </SettingsGroup>
             </View>
           ) : query.trim() ? (
             <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>

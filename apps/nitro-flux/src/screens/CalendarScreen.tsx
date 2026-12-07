@@ -10,6 +10,7 @@ import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
+import { SettingsGroup } from '@/components/Settings'
 import { Text } from '@/components/Text'
 import {
   dateFromOffset,
@@ -41,7 +42,7 @@ export function CalendarScreen() {
   const { libraryTitles, watchlist, progress, isHidden, isFamilyAllowed } = useApp()
   const [entries, setEntries] = useState<Entry[]>([])
   const [failures, setFailures] = useState(0)
-  const loadCalendar = useCallback(async () => {
+  const loadCalendar = useCallback(async (force = false) => {
     const ids = [...new Set([
       ...watchlist, ...Object.keys(progress),
       ...libraryTitles.filter((title) => title.kind === 'series').map((title) => title.id),
@@ -56,12 +57,12 @@ export function CalendarScreen() {
         const id = queue.shift()
         if (!id) return
         const title = getTitle(id)
-        const online = id.startsWith('online-tv-') ? await loadOnlineTitle(id) :
-          title?.kind === 'series' && title.tmdbId > 0 ? await loadOnlineTitle(onlineId('tv', title.tmdbId)) : null
+        const online = id.startsWith('online-tv-') ? await loadOnlineTitle(id, force) :
+          title?.kind === 'series' && title.tmdbId > 0 ? await loadOnlineTitle(onlineId('tv', title.tmdbId), force) : null
         const show = title ?? online
         if (!show) continue
         try {
-          const calendar = await fetchEpisodeCalendar(show, from, to)
+          const calendar = await fetchEpisodeCalendar(show, from, to, force)
           for (const episode of calendar) {
             collected.push({
               id: `${id}:${episode.season}:${episode.episode}`,
@@ -91,7 +92,7 @@ export function CalendarScreen() {
   }, [loadCalendar])
 
   const handleRefresh = useCallback(async () => {
-    const { collected, failed } = await loadCalendar()
+    const { collected, failed } = await loadCalendar(true)
     setEntries(collected)
     setFailures(failed)
   }, [loadCalendar])
@@ -121,28 +122,30 @@ export function CalendarScreen() {
                       <Text weight="bold" fontSize={17} color={label.past ? colors.muted : colors.ink}>{label.name}</Text>
                       <Text weight="medium" fontSize={13} color={colors.muted}>{label.date}</Text>
                     </View>
-                    {entries.map((entry) => (
-                      <Pressable
-                        key={entry.id}
-                        onPress={() => navigation.push('Title', { id: entry.title.id })}
-                        layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 }}
-                        style={{ background: colors.surface, cornerRadius: 16, opacity: label.past ? 0.7 : 1 }}
-                      >
-                        <Poster title={entry.title} width={44} height={66} radius={8} />
-                        <View layout={{ flex: 1, gap: 5 }}>
-                          <Text weight="bold" fontSize={15} numberOfLines={1} color={colors.ink}>{entry.title.name}</Text>
-                          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                            <View layout={{ paddingHorizontal: 6, paddingVertical: 2 }} style={{ background: colors.hover, cornerRadius: 6 }}>
-                              <Text weight="bold" fontSize={10.5} color={colors.muted}>{`S${entry.season} · E${entry.episode}`}</Text>
+                    <SettingsGroup>
+                      {entries.map((entry) => (
+                        <Pressable
+                          key={entry.id}
+                          onPress={() => navigation.push('Title', { id: entry.title.id })}
+                          layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}
+                          style={{ background: colors.surface, cornerRadius: 6, opacity: label.past ? 0.7 : 1 }}
+                        >
+                          <Poster title={entry.title} width={44} height={66} radius={8} />
+                          <View layout={{ flex: 1, gap: 5 }}>
+                            <Text weight="bold" fontSize={15} numberOfLines={1} color={colors.ink}>{entry.title.name}</Text>
+                            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <View layout={{ paddingHorizontal: 6, paddingVertical: 2 }} style={{ background: colors.elevated, cornerRadius: 6 }}>
+                                <Text weight="bold" fontSize={10.5} color={colors.muted}>{`S${entry.season} · E${entry.episode}`}</Text>
+                              </View>
+                              <Text weight="regular" fontSize={12} numberOfLines={1} color={colors.muted} layout={{ flex: 1 }}>
+                                {entry.name}
+                              </Text>
                             </View>
-                            <Text weight="regular" fontSize={12} numberOfLines={1} color={colors.muted} layout={{ flex: 1 }}>
-                              {entry.name}
-                            </Text>
                           </View>
-                        </View>
-                        <Icon source={chevronRight} size={18} color={colors.muted} />
-                      </Pressable>
-                    ))}
+                          <Icon source={chevronRight} size={18} color={colors.muted} />
+                        </Pressable>
+                      ))}
+                    </SettingsGroup>
                   </View>
                 )
               })}

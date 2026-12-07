@@ -71,8 +71,8 @@ function StatusChip({
       onPress={onPress}
       haptic={active ? undefined : 'selection'}
       pressScale={0.95}
-      layout={{ minHeight: 36, paddingHorizontal: 13, justifyContent: 'center' }}
-      style={{ background: active ? colors.brand : colors.surface, cornerRadius: 999 }}
+      layout={{ minHeight: 38, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 0.75 }}
+      style={{ background: active ? colors.brand : colors.surface, borderColor: active ? colors.brand : colors.line, cornerRadius: 999 }}
     >
       <Text weight={active ? 'bold' : 'medium'} fontSize={12.5} color={active ? colors.onBrand : colors.ink}>
         {label}
@@ -225,8 +225,9 @@ export function WatchlistScreen() {
             gap: 10,
             paddingLeft: 14,
             paddingRight: 10,
+            borderWidth: 0.75,
           }}
-          style={{ background: colors.surface, cornerRadius: 999 }}
+          style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
         >
           <Icon source={searchIcon} size={17} color={colors.muted} />
           <TextInput

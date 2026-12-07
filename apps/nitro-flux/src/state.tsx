@@ -47,6 +47,7 @@ import { isWatchMood, isWatchStatus, type WatchMood, type WatchStatus } from '@/
 import {
   PEBBLY_LINK_KEY,
   PEBBLY_URL,
+  cancelPebblyLinkRequest,
   loadPebblyWatchlist,
   loadPebblyCollections,
   parsePebblyLink,
@@ -915,31 +916,60 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
   }, [storePebblyWatchlist])
 
+  const expirePebblyChallenge = useCallback((message = 'The linking code expired. Request a new code.') => {
+    pebblyChallengeRef.current = null
+    removeValue(KEYS.pebblyChallenge)
+    setPebblyChallenge(null)
+    if (!pebblyRef.current.token) {
+      setPebblyPhase('error')
+      setPebblyError(message)
+    }
+  }, [])
+
   const startPebblyDeviceLink = useCallback(async (url?: string) => {
+    const previous = pebblyChallengeRef.current
+    if (previous) {
+      void cancelPebblyLinkRequest(previous.url, previous.deviceCode)
+    }
     setPebblyError('')
     const challenge = await startPebblyLink(url ?? pebblyRef.current.url)
     pebblyChallengeRef.current = challenge
     setPebblyChallenge(challenge)
+    if (!pebblyRef.current.token) setPebblyPhase('off')
     return challenge
   }, [])
 
   const cancelPebblyLink = useCallback(() => {
+    const previous = pebblyChallengeRef.current
+    if (previous) {
+      void cancelPebblyLinkRequest(previous.url, previous.deviceCode)
+    }
     pebblyChallengeRef.current = null
+    removeValue(KEYS.pebblyChallenge)
     setPebblyChallenge(null)
     setPebblyError('')
     if (!pebblyRef.current.token) setPebblyPhase('off')
   }, [])
+
+  useEffect(() => {
+    if (!pebblyChallenge || pebbly.token) return
+    const remaining = pebblyChallenge.expiresAt - Date.now()
+    if (remaining <= 0) {
+      expirePebblyChallenge()
+      return
+    }
+    const timer = setTimeout(() => {
+      expirePebblyChallenge()
+    }, remaining)
+    return () => clearTimeout(timer)
+  }, [pebblyChallenge, pebbly.token, expirePebblyChallenge])
 
   const pollPebblyDeviceLink = useCallback(async () => {
     if (pebblyPollPromise.current) return pebblyPollPromise.current
     const active = pebblyChallengeRef.current
     if (!active || pebblyRef.current.token) return 'terminal' as const
     if (active.expiresAt <= Date.now()) {
-      pebblyChallengeRef.current = null
-      removeValue(KEYS.pebblyChallenge)
-      setPebblyChallenge(null)
-      setPebblyPhase('error')
-      setPebblyError('The linking code expired. Request a new code.')
+      expirePebblyChallenge()
       return 'terminal' as const
     }
     const task = (async (): Promise<'approved' | 'pending' | 'terminal'> => {
@@ -964,11 +994,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         return 'approved'
       }
       if (result.status === 'expired_token' || result.status === 'consumed' || result.status === 'invalid') {
-        pebblyChallengeRef.current = null
-        removeValue(KEYS.pebblyChallenge)
-        setPebblyChallenge(null)
-        setPebblyPhase('error')
-        setPebblyError(result.error || 'The linking code is no longer valid.')
+        expirePebblyChallenge(result.error || 'The linking code is no longer valid.')
         return 'terminal'
       }
       return 'pending'
@@ -979,7 +1005,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     } finally {
       if (pebblyPollPromise.current === task) pebblyPollPromise.current = null
     }
-  }, [syncPebbly])
+  }, [syncPebbly, expirePebblyChallenge])
 
   const pollPebblyDeviceLinkPublic = useCallback(async () => {
     const status = await pollPebblyDeviceLink()

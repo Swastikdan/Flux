@@ -87,7 +87,11 @@ private constructor(
     player.setMediaItem(MediaItem.fromUri(uri))
     sourceListener = object : Player.Listener {
       override fun onPlaybackStateChanged(playbackState: Int) {
-        if (sourceListener === this && playbackState == Player.STATE_READY) onState.callOnUI("ready")
+        if (sourceListener !== this) return
+        when (playbackState) {
+          Player.STATE_READY -> onState.callOnUI(if (player.isCurrentMediaItemSeekable) "ready" else "unseekable")
+          Player.STATE_BUFFERING -> onState.callOnUI("buffering")
+        }
       }
 
       override fun onPlayerError(error: PlaybackException) {
