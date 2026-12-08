@@ -82,6 +82,15 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
 
   override fun listDownloads(): Promise<String> = Promise.parallel { OfflineDownloads.list(AndroidHost.context) }
 
+  override fun pauseDownload(key: String): Promise<String> = Promise.parallel {
+    OfflineDownloads.pause(AndroidHost.context, key)
+    ""
+  }
+
+  override fun resumeDownload(key: String): Promise<String> = Promise.parallel {
+    OfflineDownloads.resume(AndroidHost.context, key)
+  }
+
   override fun removeDownload(key: String): Promise<String> = Promise.parallel {
     OfflineDownloads.remove(AndroidHost.context, key)
     ""

@@ -78,29 +78,52 @@ class OfflineDownloads : Service() {
   private fun transfer(key: String, run: String, address: String, token: String) {
     val directory = directory(this)
     val part = File(directory, "$run.part")
+    var keepPartOnExit = false
     try {
       val name = synchronized(lock) {
-        if (active[key] != run) return
+        if (active[key] != run) {
+          keepPartOnExit = record(this, key)?.optString("status") == "paused"
+          return
+        }
         val record = record(this, key) ?: return
         change(this, key, record.put("status", "downloading"))
         record.getString("name")
       }
       val extension = synchronized(lock) { record(this, key)?.getString("extension") } ?: return
       val destination = File(directory, "$run.$extension")
-      val connection = openDownload(address, token)
+      val existingBytes = if (part.isFile) part.length().coerceAtLeast(0L) else 0L
+      val connection = openDownload(address, token, existingBytes)
       try {
-        check(connection.responseCode == 200) { "The server returned HTTP ${connection.responseCode}." }
-        val expected = connection.contentLengthLong
+        val code = connection.responseCode
+        check(code == 200 || (existingBytes > 0L && code == 206)) { "The server returned HTTP $code." }
+        val appending = existingBytes > 0L && code == 206
+        val contentLength = connection.contentLengthLong
+        val expected = if (appending) {
+          parseContentRangeTotal(connection.getHeaderField("Content-Range"))
+            ?: if (contentLength >= 0L) existingBytes + contentLength else -1L
+        } else {
+          contentLength
+        }
         check(connection.contentType?.substringBefore(';')?.let {
           it.startsWith("video/") || it == "application/octet-stream" || it == "application/mp4"
         } == true) { "The server did not return a video." }
-        var bytes = 0L
+        var bytes = if (appending) existingBytes else 0L
         var reportedAt = 0L
+        if (appending && expected > 0L) {
+          synchronized(lock) {
+            if (active[key] == run) progress[key] = bytes to expected
+          }
+        }
         connection.inputStream.use { input ->
-          part.outputStream().buffered().use { output ->
+          java.io.FileOutputStream(part, appending).buffered().use { output ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
-              if (Thread.currentThread().isInterrupted || synchronized(lock) { active[key] != run }) return
+              if (Thread.currentThread().isInterrupted || synchronized(lock) { active[key] != run }) {
+                synchronized(lock) {
+                  keepPartOnExit = record(this, key)?.optString("status") == "paused"
+                }
+                return
+              }
               val count = input.read(buffer)
               if (count < 0) break
               output.write(buffer, 0, count)
@@ -117,10 +140,14 @@ class OfflineDownloads : Service() {
         }
         check(bytes > 0 && (expected < 0 || bytes == expected)) { "The download was incomplete." }
         synchronized(lock) {
-          if (active[key] != run) return
+          if (active[key] != run) {
+            keepPartOnExit = record(this, key)?.optString("status") == "paused"
+            return
+          }
           val entry = record(this, key) ?: return
           check(part.renameTo(destination)) { "Could not save the video." }
           try {
+            pausedSources.remove(key)
             change(this, key, entry.put("status", "completed").put("name", name)
               .put("file", destination.name).put("bytes", bytes))
           } catch (error: Exception) {
@@ -133,7 +160,11 @@ class OfflineDownloads : Service() {
       }
     } catch (error: Exception) {
       synchronized(lock) {
-        if (active[key] == run) {
+        val paused = record(this, key)?.optString("status") == "paused"
+        if (paused) {
+          keepPartOnExit = true
+        } else if (active[key] == run) {
+          pausedSources.remove(key)
           record(this, key)?.let {
             change(this, key, it.put("status", "failed")
               .put("error", if (token.isBlank()) "Could not download this online video." else
@@ -142,21 +173,30 @@ class OfflineDownloads : Service() {
         }
       }
     } finally {
-      synchronized(lock) {
+      val shouldDeletePart = synchronized(lock) {
         if (active[key] == run) {
           active.remove(key)
           progress.remove(key)
         }
+        !keepPartOnExit && record(this, key)?.optString("status") != "paused"
       }
-      part.delete()
+      if (shouldDeletePart) part.delete()
     }
   }
 
   companion object {
-    private fun openDownload(address: String, token: String): HttpURLConnection {
+    private fun parseContentRangeTotal(header: String?): Long? {
+      if (header == null) return null
+      val slash = header.lastIndexOf('/')
+      if (slash < 0) return null
+      return header.substring(slash + 1).trim().toLongOrNull()
+    }
+
+    private fun openDownload(address: String, token: String, rangeStart: Long = 0L): HttpURLConnection {
       if (token.isNotBlank()) return FluxLan.open(address).apply {
         setRequestProperty("Authorization", "Bearer $token")
         setRequestProperty("Accept-Encoding", "identity")
+        if (rangeStart > 0L) setRequestProperty("Range", "bytes=$rangeStart-")
       }
       var url = URL(address)
       repeat(6) {
@@ -166,6 +206,7 @@ class OfflineDownloads : Service() {
           connectTimeout = 8000
           readTimeout = 12000
           setRequestProperty("Accept-Encoding", "identity")
+          if (rangeStart > 0L) setRequestProperty("Range", "bytes=$rangeStart-")
         }
         try {
           if (connection.responseCode !in 300..399) return connection
@@ -182,6 +223,7 @@ class OfflineDownloads : Service() {
     private val lock = Any()
     private val active = mutableMapOf<String, String>()
     private val progress = mutableMapOf<String, Pair<Long, Long>>()
+    private val pausedSources = mutableMapOf<String, Pair<String, String>>()
     private val extensions = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "mpeg", "mpg", "3gp", "ogv")
 
     private fun store(context: Context) = context.getSharedPreferences("flux.offline.downloads", Context.MODE_PRIVATE)
@@ -198,10 +240,26 @@ class OfflineDownloads : Service() {
       synchronized(lock) {
         val saved = record(context, key)
         if (active.containsKey(key) || (saved?.optString("status") == "completed" && File(directory(context), saved.optString("file")).isFile)) return
-        saved?.optString("run")?.takeIf { it.isNotEmpty() }?.let { File(directory(context), "$it.part").delete() }
-        val run = UUID.randomUUID().toString()
-        change(context, key, JSONObject().put("key", key).put("name", name.take(240))
-          .put("certification", certification).put("extension", extension).put("status", "queued").put("run", run))
+        val existingRun = saved?.optString("run")?.takeIf { it.isNotEmpty() }
+        val canContinuePaused = saved?.optString("status") == "paused" &&
+          existingRun != null &&
+          File(directory(context), "$existingRun.part").isFile
+        val run = if (canContinuePaused) {
+          existingRun!!
+        } else {
+          existingRun?.let { File(directory(context), "$it.part").delete() }
+          UUID.randomUUID().toString()
+        }
+        pausedSources[key] = address to token
+        val entry = JSONObject().put("key", key).put("name", name.take(240))
+          .put("certification", certification).put("extension", extension).put("status", "queued").put("run", run)
+        if (canContinuePaused) {
+          val bytes = saved?.optLong("bytes", -1L) ?: -1L
+          val total = saved?.optLong("total", -1L) ?: -1L
+          if (bytes > 0L) entry.put("bytes", bytes)
+          if (total > 0L) entry.put("total", total)
+        }
+        change(context, key, entry)
         active[key] = run
         try {
           context.startForegroundService(Intent(context, OfflineDownloads::class.java)
@@ -213,6 +271,40 @@ class OfflineDownloads : Service() {
       }
     }
 
+    fun pause(context: Context, key: String) = synchronized(lock) {
+      val saved = record(context, key) ?: return@synchronized
+      val status = saved.optString("status")
+      if (status != "queued" && status != "downloading") return@synchronized
+      val currentProgress = progress.remove(key)
+      active.remove(key)
+      val next = JSONObject(saved.toString()).put("status", "paused")
+      if (currentProgress != null) {
+        next.put("bytes", currentProgress.first)
+        if (currentProgress.second > 0L) next.put("total", currentProgress.second)
+      }
+      change(context, key, next)
+    }
+
+    fun resume(context: Context, key: String): String = synchronized(lock) {
+      val saved = record(context, key) ?: return@synchronized "missing"
+      if (saved.optString("status") != "paused") return@synchronized "ok"
+      if (active.containsKey(key)) return@synchronized "ok"
+      val source = pausedSources[key] ?: return@synchronized "missing-source"
+      val run = saved.optString("run").takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString()
+      val next = JSONObject(saved.toString()).put("status", "queued").put("run", run)
+      change(context, key, next)
+      active[key] = run
+      try {
+        context.startForegroundService(Intent(context, OfflineDownloads::class.java)
+          .putExtra("key", key).putExtra("run", run).putExtra("address", source.first).putExtra("token", source.second))
+        "ok"
+      } catch (error: Exception) {
+        active.remove(key)
+        change(context, key, JSONObject(saved.toString()).put("status", "paused"))
+        throw error
+      }
+    }
+
     fun list(context: Context): String = synchronized(lock) {
       val rows = JSONArray()
       for ((key, raw) in store(context).all) {
@@ -221,6 +313,7 @@ class OfflineDownloads : Service() {
         when {
           item.optString("status") == "completed" && file?.isFile == true ->
             item.put("uri", Uri.fromFile(file).toString())
+          item.optString("status") == "paused" -> Unit
           active[key] == null && item.optString("status") != "failed" ->
             item.put("status", "failed").put("error", "The download was interrupted or the file is missing.")
         }
@@ -236,6 +329,7 @@ class OfflineDownloads : Service() {
       if (file?.exists() == true) check(file.delete()) { "Could not delete the downloaded video." }
       active.remove(key)
       progress.remove(key)
+      pausedSources.remove(key)
       val part = record.optString("run").takeIf { it.isNotEmpty() }?.let { File(directory(context), "$it.part") }
       part?.delete()
       check(store(context).edit().remove(key).commit()) { "Could not remove the download." }

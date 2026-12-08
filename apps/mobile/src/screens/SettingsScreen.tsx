@@ -118,6 +118,7 @@ export function SettingsScreen() {
   const [message, setMessage] = useState('')
   const [sourceSheet, setSourceSheet] = useState(false)
   const reviewCount = localTitles.filter((title) => !title.tmdbId && !hidden.includes(title.id)).length
+  const showLibrarySource = preferences.mode === 'hybrid' || (preferences.mode === 'local' && preferences.connected)
   const push = (page: SettingsPage) => navigation.push('SettingsPage', { page })
   const goHome = () => showTab('home')
 
@@ -150,15 +151,18 @@ export function SettingsScreen() {
                   : 'Not connected'}
               navigation
               onPress={() => navigation.navigate('ServerConnect')}
+              last={!showLibrarySource}
             />
-            <SettingsRow
-              title="Library source"
-              icon={libraryIcon}
-              value={sourceLabels[preferences.source]}
-              navigation
-              onPress={() => setSourceSheet(true)}
-              last
-            />
+            {showLibrarySource ? (
+              <SettingsRow
+                title="Library source"
+                icon={libraryIcon}
+                value={sourceLabels[preferences.source]}
+                navigation
+                onPress={() => setSourceSheet(true)}
+                last
+              />
+            ) : null}
           </SettingsGroup>
 
           <SettingsSectionLabel>Kids & family</SettingsSectionLabel>
@@ -289,11 +293,8 @@ export function SettingsScreen() {
           {message ? <Notice message={message} /> : null}
         </ScrollViewContent>
       </ScrollView>
-      <BottomSheet open={sourceSheet} title="Library source" onClose={() => setSourceSheet(false)}>
-        {(preferences.mode === 'online'
-          ? (['online'] as const)
-          : (['all', 'device', 'server', ...(preferences.mode === 'local' ? [] : ['online'] as const)] as const)
-        ).map((source) => (
+      <BottomSheet open={showLibrarySource && sourceSheet} title="Library source" onClose={() => setSourceSheet(false)}>
+        {(['all', 'device', 'server', ...(preferences.mode === 'local' ? [] : ['online'] as const)] as const).map((source) => (
           <SheetRow
             key={source}
             label={sourceLabels[source]}

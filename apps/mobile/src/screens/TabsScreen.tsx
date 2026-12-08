@@ -1,4 +1,4 @@
-import { AnimationCurve, Keyboard, View, useRootContext, useSafeAreaInsets, type Animator, type ViewRef } from 'nitro-ui-renderer'
+import { AnimationCurve, Keyboard, PanGestureRecognizer, View, useRootContext, useSafeAreaInsets, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import homeFilledIcon from '@/assets/icons/home-filled.svg'
 import homeIcon from '@/assets/icons/home.svg'
@@ -31,13 +31,14 @@ const tabs: { key: Tab; label: string; icon: typeof homeIcon; activeIcon: typeof
 ]
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const dockMargin = 16
-const tabBarHeight = 58
+const tabBarHeight = 52
+const pillHeight = 44
 const tabBarPadding = 4
 const TAB_PILL_DURATION = 0.23
-const TAB_GAP = 4
-const ACTIVE_TAB_WEIGHT = 1.55
-const PILL_WIDTH = 120
+const TAB_GAP = 2
+const ACTIVE_TAB_WEIGHT = 2.0
+const PILL_WIDTH = 104
+const MAX_DOCK_WIDTH = 272
 
 const BottomTabDock = memo(function BottomTabDock({
   activeTab,
@@ -56,6 +57,8 @@ const BottomTabDock = memo(function BottomTabDock({
   const dockAnimatorRef = useRef<Animator | null>(null)
   const motionAllowed = useContext(MotionAllowed)
   const controller = useRootContext()
+  const [screenWidth, setScreenWidth] = useState(() => controller.view.getFrame().width || 390)
+  const dockWidth = Math.min(MAX_DOCK_WIDTH, Math.max(240, screenWidth - 32))
   const trackRef = useRef<ViewRef>(null)
   const pillRef = useRef<ViewRef>(null)
   const labelRef = useRef<ViewRef>(null)
@@ -71,8 +74,8 @@ const BottomTabDock = memo(function BottomTabDock({
     if (!node) return
     dockAnimatorRef.current?.stopAnimation(true)
     node.isUserInteractionEnabled = !hidden
-    const animator = node.animate(hidden ? 0.14 : 0.16, AnimationCurve.EaseOut, () => {
-      node.setTranslation(0, hidden ? 10 : 0, 0)
+    const animator = node.animate(hidden ? 0.16 : 0.18, AnimationCurve.EaseOut, () => {
+      node.setTranslation(0, hidden ? 68 : 0, 0)
       node.opacity = hidden ? 0 : 1
     })
     dockAnimatorRef.current = animator
@@ -127,7 +130,8 @@ const BottomTabDock = memo(function BottomTabDock({
     }
 
     place(true)
-    const subscription = controller.addOnSizeChangedListener(() => {
+    const subscription = controller.addOnSizeChangedListener((size) => {
+      if (size.width > 0) setScreenWidth(size.width)
       if (frame !== undefined) cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => place(false))
     })
@@ -135,7 +139,7 @@ const BottomTabDock = memo(function BottomTabDock({
       if (frame !== undefined) cancelAnimationFrame(frame)
       subscription.remove()
     }
-  }, [activeIndex, controller, motionAllowed])
+  }, [activeIndex, controller, motionAllowed, dockWidth])
 
   useEffect(() => () => {
     dockAnimatorRef.current?.stopAnimation(true)
@@ -148,8 +152,8 @@ const BottomTabDock = memo(function BottomTabDock({
       ref={dockRef}
       layout={{
         position: 'absolute',
-        left: dockMargin,
-        right: dockMargin,
+        left: Math.round((screenWidth - dockWidth) / 2),
+        width: dockWidth,
         bottom: Math.max(bottomInset, 12),
         height: tabBarHeight,
         padding: tabBarPadding,
@@ -167,7 +171,7 @@ const BottomTabDock = memo(function BottomTabDock({
         <View
           ref={pillRef}
           isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', left: 0, top: 0, width: PILL_WIDTH, height: 48 }}
+          layout={{ position: 'absolute', left: 0, top: 0, width: PILL_WIDTH, height: pillHeight }}
           style={{ background: colors.brand, cornerRadius: 999, opacity: 0 }}
         />
         {tabs.map((entry) => {
@@ -179,23 +183,23 @@ const BottomTabDock = memo(function BottomTabDock({
               pressScale={0.94}
               pressOpacity={0.85}
               layout={{
-                height: 48,
+                height: pillHeight,
                 width: 0,
                 flexGrow: active ? ACTIVE_TAB_WEIGHT : 1,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6,
+                gap: 5,
               }}
             >
               <Icon
                 source={active ? entry.activeIcon : entry.icon}
-                size={20}
+                size={19}
                 color={active ? colors.onBrand : colors.muted}
               />
               {active ? (
                 <View ref={labelRef}>
-                  <Text weight="bold" fontSize={13} lineHeight={17} color={colors.onBrand} numberOfLines={1}>
+                  <Text weight="bold" fontSize={12.5} lineHeight={16} color={colors.onBrand} numberOfLines={1}>
                     {entry.label}
                   </Text>
                 </View>
@@ -221,12 +225,14 @@ export function TabsScreen() {
   const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>(['home'])
   const [openSheets, setOpenSheets] = useState(0)
+  const [scrollHidden, setScrollHidden] = useState(false)
   const pages = useRef<Partial<Record<Tab, ViewRef>>>({})
   const animators = useRef<Partial<Record<Tab, Animator>>>({})
   const step = useRef(0)
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const showTab = useCallback((next: Tab) => {
+    setScrollHidden(false)
     setTab((currentTab) => {
       if (next === currentTab) return currentTab
       triggerHaptic('selection')
@@ -237,6 +243,22 @@ export function TabsScreen() {
       return next
     })
   }, [])
+
+  const scrollGestures = useMemo(() => {
+    const pan = new PanGestureRecognizer()
+    pan.gestureRecognizerShouldBegin = (recognizer, view) => {
+      const { x, y } = recognizer.translation(view)
+      if (Math.abs(y) > Math.abs(x) * 1.25 && Math.abs(y) > 10) {
+        setScrollHidden(y < 0)
+      }
+      return false
+    }
+    return [pan]
+  }, [])
+
+  useEffect(() => () => {
+    for (const gesture of scrollGestures) gesture.dispose()
+  }, [scrollGestures])
 
   const registerSheet = useCallback(() => {
     setOpenSheets((count) => count + 1)
@@ -286,7 +308,7 @@ export function TabsScreen() {
     <SheetDockContext.Provider value={sheetDock}>
     <TabSwitcherContext.Provider value={contextValue}>
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <View layout={{ flex: 1 }}>
+      <View layout={{ flex: 1 }} gestureRecognizers={scrollGestures}>
         {loaded.map((key) => (
           <View
             key={key}
@@ -305,7 +327,7 @@ export function TabsScreen() {
       </View>
       <BottomTabDock
         activeTab={tab}
-        hidden={openSheets > 0}
+        hidden={openSheets > 0 || scrollHidden}
         bottomInset={insets.bottom}
         onSelect={showTab}
       />

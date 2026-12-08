@@ -196,17 +196,18 @@ diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRe
  import kotlin.math.hypot
  
  class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGesture {
-@@ -84,6 +86,10 @@
-         }
-         val slop = ViewConfiguration.get(view.context).scaledTouchSlop / density
-         if (state == GestureRecognizerState.POSSIBLE && hypot(dx, dy) > slop) {
+@@ -88,7 +90,11 @@
+           if (!accepted) {
+             state = GestureRecognizerState.FAILED
+             return
+           }
 +          if (canHitScrollableDescendant(view, startX, startY, dx, dy)) {
 +            state = GestureRecognizerState.FAILED
 +            return
 +          }
-           val accepted = shouldBegin(host.owner, gestureRecognizerShouldBegin)
-           if (!accepted) {
-             state = GestureRecognizerState.FAILED
+           view.parent?.requestDisallowInterceptTouchEvent(true)
+           emit(GestureRecognizerState.BEGAN, host.owner)
+         } else if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
 @@ -106,6 +112,38 @@
      }
    }

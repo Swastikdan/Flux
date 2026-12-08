@@ -173,7 +173,7 @@ export async function queueOnlineDownload(account: Account, ref: OnlineDownloadR
   requesting.add(key)
   try {
     const items = JSON.parse(await nativeLibrary().listDownloads()) as OfflineDownload[]
-    if (items.some((item) => item.key === key && item.status !== 'failed')) return
+    if (items.some((item) => item.key === key && item.status !== 'failed' && item.status !== 'paused')) return
     // The provider charges one download credit per successful POST.
     const reply = await request<{ url: string; filename: string }>(
       `/user/${encodeURIComponent(account.username)}/downloads`, account, { ...parameters(ref), quality },

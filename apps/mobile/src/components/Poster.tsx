@@ -8,6 +8,7 @@ import { ArtworkImage } from '@/components/ArtworkImage'
 import { useApp } from '@/state'
 import { watchStatusOption } from '@/watchlist'
 import { Icon } from '@/components/Icon'
+import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -23,6 +24,7 @@ export function Poster({
   overlay,
   online: _online = false,
   watched = false,
+  showBadge,
 }: {
   title: { id: string; name: string; posterPath: string; kind?: 'movie' | 'series' }
   /** Override the title poster, for example with an episode still. */
@@ -37,11 +39,13 @@ export function Poster({
   /** Hybrid sources mark online titles with a globe. */
   online?: boolean
   watched?: boolean
+  showBadge?: boolean
 }) {
   const colors = useColors()
   const { watchStatusFor } = useApp()
   const watchStatus = watchStatusFor(title.id)
   const status = watchStatus ? watchStatusOption(watchStatus) : null
+  const badgeVisible = showBadge ?? (width === undefined || width >= 80)
   const art = path ?? title.posterPath
   return (
     <View
@@ -74,21 +78,25 @@ export function Poster({
           style={{ background: gradient([rgba('#000000', 0), rgba('#000000', 0.55)]) }}
         />
       ) : null}
-      {status || watched ? (
+      {badgeVisible && (status || watched) ? (
         <View
           layout={{
             position: 'absolute',
             top: 6,
             right: 6,
-            width: 22,
-            height: 22,
+            maxWidth: '88%',
+            height: 20,
+            paddingHorizontal: 7,
+            flexDirection: 'row',
             alignItems: 'center',
-            justifyContent: 'center',
-            borderWidth: 0.75,
+            gap: 4,
           }}
-          style={{ background: colors.brand, borderColor: colors.line, cornerRadius: 999 }}
+          style={{ background: colors.brand, cornerRadius: 999 }}
         >
-          <Icon source={status?.icon ?? checkIcon} size={12} color={colors.onBrand} />
+          <Icon source={status?.icon ?? checkIcon} size={11} color={colors.onBrand} />
+          <Text weight="bold" fontSize={9.5} lineHeight={12} color={colors.onBrand} numberOfLines={1} layout={{ flexShrink: 1 }}>
+            {status?.label ?? 'Seen'}
+          </Text>
         </View>
       ) : null}
       {progress !== undefined && progress > 0 ? (

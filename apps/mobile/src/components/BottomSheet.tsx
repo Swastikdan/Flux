@@ -5,6 +5,7 @@ import {
   ScrollView,
   ScrollViewContent,
   View,
+  useKeyboardInset,
   useRootContext,
   useSafeAreaInsets,
   type Animator,
@@ -14,7 +15,7 @@ import type { Image as NativeImage, ImageLoader } from 'nitro-ui-renderer/hybrid
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
-import { alphaColor, useColors } from '@/theme'
+import { alphaColor, useColors, useGlass } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -37,7 +38,9 @@ export function BottomSheet({
   children: ReactNode
 }) {
   const colors = useColors()
+  const glass = useGlass()
   const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const controller = useRootContext()
   const { registerSheet } = useSheetDock()
   const [visible, setVisible] = useState(open)
@@ -139,7 +142,7 @@ export function BottomSheet({
       }
       if (state === GestureRecognizerState.Changed) {
         const { y } = recognizer.translation(view)
-        const offset = expanded ? Math.max(0, y) : y
+        const offset = expanded ? Math.max(0, y) : !scrollable ? Math.max(-24, y) : y
         panel.setTranslation(0, offset, 0)
         if (background) {
           const fade = expanded
@@ -155,6 +158,11 @@ export function BottomSheet({
       }
       const { y } = recognizer.translation(view)
       const velocity = recognizer.velocity(view)
+      if (!scrollable) {
+        if (y > 72 || velocity.y > 620) closeSheet()
+        else springBack()
+        return
+      }
       if (expanded) {
         if (y > 84 || velocity.y > 650) setExpanded(null)
         else springBack()
@@ -171,7 +179,7 @@ export function BottomSheet({
       springBack()
     }
     return pan
-  }, [open, expanded, controller, insets.top, insets.bottom, onClose])
+  }, [open, expanded, scrollable, controller, insets.top, insets.bottom, onClose])
 
   useEffect(() => () => dragGesture.dispose(), [dragGesture])
 
@@ -211,6 +219,25 @@ export function BottomSheet({
     if (!background || !panel) return
 
     if (open) {
+      if (!scrollable) {
+        panel.setTranslation(0, 18, 0)
+        panel.setScale(0.95, 0.95, 1)
+        panel.opacity = 0
+        background.opacity = 0
+        const nextScrim = background.animate(0.16, AnimationCurve.EaseOut, () => {
+          background.opacity = 1
+        })
+        const nextSheet = panel.animate(0.18, AnimationCurve.EaseOut, () => {
+          panel.setTranslation(0, 0, 0)
+          panel.setScale(1, 1, 1)
+          panel.opacity = 1
+        })
+        scrimAnim.current = nextScrim
+        sheetAnim.current = nextSheet
+        nextScrim.startAnimation()
+        nextSheet.startAnimation()
+        return
+      }
       let attempt = 0
       const animateIn = () => {
         if (transitionId.current !== token) return
@@ -222,6 +249,7 @@ export function BottomSheet({
         }
         frameHandle.current = null
         panel.setTranslation(0, height > 0 ? height : 600, 0)
+        panel.setScale(1, 1, 1)
         panel.opacity = 1
         background.opacity = 0
         const nextScrim = background.animate(0.18, AnimationCurve.EaseOut, () => {
@@ -238,6 +266,27 @@ export function BottomSheet({
       }
       // The sheet mounts transparent so the first frame cannot flash at rest.
       frameHandle.current = requestAnimationFrame(animateIn)
+      return
+    }
+
+    if (!scrollable) {
+      const nextScrim = background.animate(0.14, AnimationCurve.EaseOut, () => {
+        background.opacity = 0
+      })
+      const nextSheet = panel.animate(0.14, AnimationCurve.EaseOut, () => {
+        panel.setTranslation(0, 14, 0)
+        panel.setScale(0.96, 0.96, 1)
+        panel.opacity = 0
+      })
+      scrimAnim.current = nextScrim
+      sheetAnim.current = nextSheet
+      nextScrim.startAnimation()
+      nextSheet.startAnimation()
+      closeTimer.current = setTimeout(() => {
+        if (transitionId.current !== token) return
+        closeTimer.current = null
+        setVisible(false)
+      }, 150)
       return
     }
 
@@ -258,7 +307,7 @@ export function BottomSheet({
       closeTimer.current = null
       setVisible(false)
     }, 230)
-  }, [open, visible])
+  }, [open, visible, scrollable])
 
   useEffect(() => {
     if (!open) setExpanded(null)
@@ -270,15 +319,39 @@ export function BottomSheet({
   }, [])
 
   if (!visible) return null
-  const contentMaxHeight = expanded ? Math.max(120, expanded.height - 112) : 520
+  const screenHeight = controller.view.getFrame().height || 844
+  const compactFloating = !scrollable
+  const floating = compactFloating || Boolean(expanded)
+  const contentMaxHeight = compactFloating
+    ? Math.max(180, screenHeight - insets.top - insets.bottom - keyboardInset - 150)
+    : expanded
+      ? Math.max(120, expanded.height - 112)
+      : 520
   return (
-    <View layout={fill}>
+    <View
+      layout={compactFloating ? {
+        ...fill,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 20,
+        paddingTop: insets.top + 16,
+        paddingBottom: Math.max(insets.bottom, 16) + keyboardInset + 16,
+      } : fill}
+    >
       <View ref={scrim} layout={fill} style={{ background: 'rgba(0,0,0,0.66)', opacity: 0 }}>
         <Pressable onPress={closeSheet} layout={fill} pressScale={1} pressOpacity={1} />
       </View>
       <View
         ref={sheet}
-        layout={expanded ? {
+        layout={compactFloating ? {
+          width: '100%',
+          maxWidth: 420,
+          paddingTop: 6,
+          paddingHorizontal: 12,
+          paddingBottom: 14,
+          borderWidth: 0.33,
+          overflow: 'hidden',
+        } : expanded ? {
           position: 'absolute',
           left: 20,
           right: 20,
@@ -303,18 +376,35 @@ export function BottomSheet({
           background: colors.surface,
           borderColor: colors.line,
           cornerRadius: 28,
-          maskedCorners: expanded
+          maskedCorners: floating
             ? ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
             : ['topLeft', 'topRight'],
+          boxShadow: floating ? glass.menuShadow : glass.sheetShadow,
           opacity: 0,
         }}
       >
-        <View
-          layout={{ height: 28, alignItems: 'center', justifyContent: 'center' }}
-          gestureRecognizers={[dragGesture]}
-        >
-          <View layout={{ width: 36, height: 4 }} style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }} />
-        </View>
+        {scrollable ? (
+          <View layout={{ height: 28 }} gestureRecognizers={[dragGesture]}>
+            <Pressable
+              onPress={() => {
+                if (expanded) setExpanded(null)
+                else expandSheet()
+              }}
+              pressScale={1}
+              pressOpacity={0.85}
+              layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <View layout={{ width: 36, height: 4 }} style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }} />
+            </Pressable>
+          </View>
+        ) : (
+          <View
+            layout={{ height: 22, alignItems: 'center', justifyContent: 'center' }}
+            gestureRecognizers={[dragGesture]}
+          >
+            <View layout={{ width: 36, height: 4 }} style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }} />
+          </View>
+        )}
         <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 12 }}>
           <Text weight="bold" fontSize={22} color={colors.ink} layout={{ flex: 1 }}>{title}</Text>
           <Pressable
