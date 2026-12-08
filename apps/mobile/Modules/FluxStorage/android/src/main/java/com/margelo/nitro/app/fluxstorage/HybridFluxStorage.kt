@@ -35,8 +35,16 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         if (field == value) return
         field = value
         notifyMotionListener()
+        activityListener?.callOnUI(value)
       }
     override fun isForeground(): Boolean = activityVisible
+
+    private var activityListener: Callback<(Boolean) -> Unit>? = null
+
+    override fun setActivityListener(listener: Callback<(Boolean) -> Unit>?) {
+      activityListener = listener
+      listener?.callOnUI(activityVisible)
+    }
 
     private var motionListener: Callback<(Boolean) -> Unit>? = null
     private val motionObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -66,6 +74,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     /** Hand-off from Pebbly's /connect-flux page; JS consumes and clears it. */
     fun savePendingPebblyLink(link: String) {
       write(PENDING_PEBBLY_LINK_KEY, link)
+      if (activityVisible) activityListener?.callOnUI(true)
     }
 
     fun syncSystemTheme(theme: String) {

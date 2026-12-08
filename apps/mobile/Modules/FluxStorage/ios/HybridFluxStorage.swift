@@ -22,6 +22,19 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
 
   static func isForeground() -> Bool { UIApplication.shared.applicationState != .background }
 
+  private static var activityObservers: [NSObjectProtocol] = []
+
+  static func setActivityListener(listener: (any Callback<Bool, Void>)?) {
+    let center = NotificationCenter.default
+    for observer in activityObservers { center.removeObserver(observer) }
+    activityObservers.removeAll()
+    guard let listener else { return }
+    let update: () -> Void = { _ = try? listener.callSync(Self.isForeground()) }
+    activityObservers = [UIApplication.didEnterBackgroundNotification, UIApplication.didBecomeActiveNotification]
+      .map { name in center.addObserver(forName: name, object: nil, queue: .main) { _ in update() } }
+    update()
+  }
+
   static func setMotionListener(listener: (any Callback<Bool, Void>)?) {
     let center = NotificationCenter.default
     for observer in motionObservers { center.removeObserver(observer) }
