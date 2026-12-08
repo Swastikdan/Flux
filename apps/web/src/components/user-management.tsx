@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { accountRequest, type AccountUser } from "@/auth";
 import { Button } from "@heroui/react";
-import { Pencil } from "lucide-react";
+import { PenLine as Pencil } from "@keyline-icons/react";
 import { PageLoader } from "@/components/page-loader";
 import { UserAvatar } from "@/components/user-avatar";
 import { SettingsCard, SettingsEmpty, SettingsItem, SettingsNote, SettingsTag } from "@/components/settings/section";

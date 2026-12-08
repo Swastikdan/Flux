@@ -2,7 +2,7 @@
 /// banner, genres, logo or name, meta line, ratings, overview, and actions.
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Sparkles, Star } from "lucide-react";
+import { ArrowLeft, Sparkles, Star } from "@keyline-icons/react";
 import type { TitleDetail } from "@/client";
 import { ArtworkImage } from "@/components/artwork-image";
 import { LoadingImage } from "@/components/loading-image";

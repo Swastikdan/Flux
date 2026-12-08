@@ -92,7 +92,9 @@ workflows:
       or:
         - and:
             - equal: [main, << pipeline.git.branch >>]
-            - equal: [test, << pipeline.parameters.macos-task >>]
+            - or:
+                - equal: [test, << pipeline.parameters.macos-task >>]
+                - equal: [package, << pipeline.parameters.macos-task >>]
         - and:
             - equal: [release, << pipeline.git.branch >>]
             - equal: [package, << pipeline.parameters.macos-task >>]

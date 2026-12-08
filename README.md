@@ -19,7 +19,7 @@ A simpler alternative to Plex and Emby—no vendor accounts, cloud relays, ad-su
 ### 1. Local-first playback (no server required)
 
 * **macOS (`apps/macos`)**: Native Rust desktop app built with GPUI and `libmpv`. Point it at local media folders for direct playback, or connect it to a Flux Server as a client.
-* **Android (`apps/nitro-flux`)**: Native NitroUI app for local folders, Flux Server, and online discovery. See the [Android transition](apps/nitro-flux/README.md#android-transition) for install and rollback details.
+* **Android (`apps/mobile`)**: Native NitroUI app for local folders, Flux Server, and online discovery. See the [Android transition](apps/mobile/README.md#android-transition) for install and migration details.
 
 ### 2. Optional server & browser UI (`apps/server`)
 
@@ -131,8 +131,7 @@ adb install -r Flux-tv-<version>.apk
 | `apps/web` | Static browser SPA served by `apps/server` |
 | `apps/macos` | Native macOS player and server client (Rust, GPUI + `libmpv`) |
 | `apps/server-macos` | macOS menu bar wrapper (`Flux Server.app`) |
-| `apps/nitro-flux` | Main Android phone app (NitroUI) |
-| `apps/mobile` | Legacy Expo Android app, retained for rollback |
+| `apps/mobile` | Android phone app (NitroUI) |
 | `apps/tv` | Android TV / Google TV / Fire TV app (Kotlin, Compose for TV) |
 | `packages/` | Shared workspaces (`api-client`, `local-library`, `media-text`, `sync-client`) |
 | `services/sync` | Optional sync backend (Cloudflare Worker + D1 or Docker + SQLite, Clerk sign-in) |
@@ -145,7 +144,7 @@ For manual server or web runs, point `FLUX_DATA_DIR` and `FLUX_LOG_DIR` at an ig
 
 Run the commands below from the repository root. The Android phone app also
 needs its standalone dependencies installed with
-`(cd apps/nitro-flux && bun install --frozen-lockfile)`.
+`(cd apps/mobile && bun install --frozen-lockfile)`.
 
 ```sh
 # Run
@@ -185,14 +184,13 @@ bun run build:mac                    # Flux.app (stable)
 bun run build:mac:beta               # Flux Beta.app
 bun run build:mac-apps               # Flux.app + server + Flux Server.app
 bun run build:mobile                 # Nitro Android APK
-bun run build:mobile:legacy          # Legacy Expo rollback APK
 ```
 
-See [docs/TESTING.md](docs/TESTING.md) for coverage floors and mobile build checks (`bun run build:check:mobile`).
+See [docs/TESTING.md](docs/TESTING.md) for test commands and mobile build checks (`bun run build:check:mobile`).
 
 ## Release
 
-Pull requests from `main` to `release` run the full validation workflow in `.github/workflows/release.yml`. Run `bun run build:check` for workspace checks and server assembly, and `bun run build:check:mobile` for the Nitro Android typecheck and bundle.
+Pull requests from `main` to `release` run tests and build packages for the affected apps. The release workflow reserves a version and publishes packages from the merged commit. Run `bun run build:check` for workspace checks, the Android check, and server assembly. Run `bun run build:check:mobile` for the Android typecheck, tests, and bundle.
 
 When GitHub Actions abandons or cancels a macOS release job, the workflow can
 run the same tests or packaging on CircleCI. Configure an API-triggered

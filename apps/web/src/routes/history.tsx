@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Clock3, Trash2, X } from "lucide-react";
+import { Clock3, Bin2 as Trash2, X } from "@keyline-icons/react";
 import { Button } from "@heroui/react";
 import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";

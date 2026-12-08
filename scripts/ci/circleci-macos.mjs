@@ -6,11 +6,11 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const {
   CIRCLECI_TOKEN, CIRCLECI_PROJECT_SLUG, CIRCLECI_PIPELINE_DEFINITION_ID,
-  RELEASE_SHA, FLUX_RELEASE_VERSION = "", FLUX_BUILD_NUMBER = "",
+  RELEASE_SHA, RELEASE_BRANCH, FLUX_RELEASE_VERSION = "", FLUX_BUILD_NUMBER = "",
   FLUX_ITCH_DOWNLOAD_ORIGIN = "", BUILD_MACOS, BUILD_SERVER,
 } = process.env;
 const task = process.argv[2];
-const branch = task === "test" ? "main" : "release";
+const branch = RELEASE_BRANCH ?? (task === "test" ? "main" : "release");
 const buildMac = BUILD_MACOS === "true";
 const buildServer = BUILD_SERVER === "true";
 

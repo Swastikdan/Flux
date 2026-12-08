@@ -4,7 +4,7 @@
 /// be paged with two quiet circular buttons that appear only when there is more
 /// to see.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "@keyline-icons/react";
 import { Poster } from "@/components/poster";
 import { cx } from "@/lib/cx";
 import type { ItemCard } from "@/client";

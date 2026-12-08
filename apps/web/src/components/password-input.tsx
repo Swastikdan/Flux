@@ -1,7 +1,7 @@
 /// Password and secret-token field with a show/hide toggle.
 import { useState, type ComponentProps } from "react";
 import { Input } from "@heroui/react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "@keyline-icons/react";
 import { cx } from "@/lib/cx";
 
 export function PasswordInput({

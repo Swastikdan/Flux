@@ -1,6 +1,6 @@
 /// Season and multi-episode download modal for series pages on the web app.
 import { useEffect, useMemo, useState } from "react";
-import { Check, Download } from "lucide-react";
+import { Check, Download } from "@keyline-icons/react";
 import { Button, Modal } from "@heroui/react";
 import type { TitleDetail } from "@/client";
 import { cx } from "@/lib/cx";

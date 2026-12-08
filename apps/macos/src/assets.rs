@@ -1,6 +1,5 @@
 //! Icons compiled into the binary, served to GPUI's `svg()` element. The
-//! files are the web app's own icons (Video.js neutral set for the player,
-//! lucide for everything else), copied by `tools/extract-icons.ts`.
+//! files are the shared Keyline icon set, copied by `tools/extract-icons.ts`.
 
 use std::{
     borrow::Cow,

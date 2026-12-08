@@ -1,7 +1,7 @@
 'use client';
 
 import { SeekButton as SeekButtonPrimitive } from '@videojs/react';
-import { RotateCcw, RotateCw } from 'lucide-react';
+import { RotateCcw, RotateCw } from "@keyline-icons/react";
 
 import { Button } from '@/components/videojs/ui/button';
 import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';

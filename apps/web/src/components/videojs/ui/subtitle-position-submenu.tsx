@@ -1,7 +1,7 @@
 'use client';
 
 import { Menu } from '@videojs/react';
-import { ChevronsUpDown } from 'lucide-react';
+import { ChevronsUpDown } from "@keyline-icons/react";
 import { MenuChevron } from '@/components/videojs/ui/menu-chevron';
 import {
   menuBackItemClass,

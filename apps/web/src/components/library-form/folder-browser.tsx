@@ -2,7 +2,7 @@
 /// browser over the server's filesystem, and a manual path entry.
 import { useMemo } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { AlertCircle, ArrowUp, Check, ChevronRight, Folder, FolderPlus, Plus } from "lucide-react";
+import { CircleAlert as AlertCircle, ArrowUp, Check, ChevronRight, Folder, FolderPlus, Plus } from "@keyline-icons/react";
 import { Button, Input } from "@heroui/react";
 import type { api } from "@/client";
 import { cx } from "@/lib/cx";

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Modal } from "@heroui/react";
-import { Captions, Check, Download, X } from "lucide-react";
+import { Captions, Check, Download, X } from "@keyline-icons/react";
 import { api } from "@/client";
 import type { SubtitleSearchResult } from "@flux/api-client";
 import { mediaLanguageName } from "@flux/media-text";

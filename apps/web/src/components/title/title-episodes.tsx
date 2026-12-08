@@ -1,7 +1,7 @@
 /// Episodes card on a series page: season picker plus one row per episode with
 /// play, watched, and clear-progress controls.
 import { useNavigate } from "@tanstack/react-router";
-import { CheckCircle2, Circle, Download, Play, Trash2 } from "lucide-react";
+import { CircleCheck as CheckCircle2, Circle, Download, Play, Bin2 as Trash2 } from "@keyline-icons/react";
 import { ListBox, Select } from "@heroui/react";
 import type { TitleDetail } from "@/client";
 import { ArtworkImage } from "@/components/artwork-image";

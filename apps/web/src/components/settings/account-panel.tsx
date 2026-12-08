@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
+import { LogOut } from "@keyline-icons/react";
 import { Button, buttonVariants } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";
 import { accountRequest, logout, type AccountUser, type AuthDevice } from "@/auth";

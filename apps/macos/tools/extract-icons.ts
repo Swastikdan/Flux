@@ -1,7 +1,9 @@
-/// Copies the web app's own icons into the GPUI app as SVG files.
+/// Copies the Keyline icon set into the GPUI app as SVG files.
 ///
-/// - Player chrome: Video.js "neutral" icons (what the web player renders).
-/// - Everything else: lucide-react, the web app's icon set.
+/// The web app and this app share one icon language: every glyph comes from
+/// `@keyline-icons/react`, with the rounded (default) corners. Player
+/// transport controls use the filled cut so they read at small sizes, while
+/// everything else uses the stroke cut.
 ///
 /// Run from the repository root: `bun apps/macos/tools/extract-icons.ts`.
 /// Packages resolve through apps/web so the versions match the web app.
@@ -21,95 +23,84 @@ const { renderToStaticMarkup } = await import(resolve("react-dom/server"));
 // colour itself only needs to be opaque.
 const opaque = (svg: string) => svg.replaceAll("currentColor", "#fff");
 
-// app name -> Video.js neutral icon
-const videojs: Record<string, string> = {
-  play: "PlayIcon",
-  pause: "PauseIcon",
-  restart: "RestartIcon",
-  seek: "SeekIcon",
-  "volume": "VolumeHighIcon",
-  "volume-low": "VolumeLowIcon",
-  mute: "VolumeOffIcon",
-  subtitles: "CaptionsOffIcon",
-  "subtitles-on": "CaptionsOnIcon",
-  fullscreen: "FullscreenEnterIcon",
-  "fullscreen-exit": "FullscreenExitIcon",
-  settings: "GearIcon",
-  speed: "SpeedIcon",
-  audio: "SpeechIcon",
-  check: "CheckIcon",
-  "chevron-right": "ChevronIcon",
-  pip: "PipEnterIcon",
-  spinner: "SpinnerIcon",
+// asset stem -> [Keyline export, style]
+const keyline: Record<string, [string, "stroke" | "fill"]> = {
+  "arrow-left": ["ArrowLeft", "stroke"],
+  "arrow-right": ["ArrowRight", "stroke"],
+  "arrow-up-down": ["ArrowUpDown", "stroke"],
+  audio: ["AudioLines", "stroke"],
+  "audio-lines": ["AudioLines", "stroke"],
+  back: ["RotateCcw", "stroke"],
+  bookmark: ["Bookmark", "stroke"],
+  captions: ["Captions", "stroke"],
+  chapters: ["ListVideo", "stroke"],
+  check: ["Check", "stroke"],
+  "chevron-down": ["ChevronDown", "stroke"],
+  "chevron-left": ["ChevronLeft", "stroke"],
+  "chevron-right": ["ChevronRight", "stroke"],
+  circle: ["Circle", "stroke"],
+  "circle-check": ["CircleCheck", "stroke"],
+  clock: ["Clock3", "stroke"],
+  close: ["X", "stroke"],
+  cog: ["Cog", "stroke"],
+  drama: ["MaskTheater", "stroke"],
+  ellipsis: ["MoreHorizontal", "stroke"],
+  eye: ["Eye", "stroke"],
+  "eye-off": ["EyeOff", "stroke"],
+  film: ["Film", "stroke"],
+  folder: ["Folder", "stroke"],
+  "folder-heart": ["Layers", "stroke"],
+  "folder-plus": ["FolderPlus", "stroke"],
+  forward: ["RotateCw", "stroke"],
+  fullscreen: ["Fullscreen", "stroke"],
+  "fullscreen-exit": ["FullscreenExit", "stroke"],
+  heart: ["Heart", "stroke"],
+  home: ["Home", "stroke"],
+  layers: ["Layers", "stroke"],
+  library: ["LibraryBig", "stroke"],
+  list: ["List", "stroke"],
+  minus: ["Minus", "stroke"],
+  monitor: ["Monitor", "stroke"],
+  moon: ["Moon", "stroke"],
+  more: ["MoreVertical", "stroke"],
+  mute: ["VolumeOff", "stroke"],
+  palette: ["Palette", "stroke"],
+  pause: ["Pause", "fill"],
+  pip: ["PictureInPicture", "stroke"],
+  play: ["Play", "fill"],
+  "play-outline": ["Play", "stroke"],
+  plus: ["Plus", "stroke"],
+  refresh: ["RefreshCw", "stroke"],
+  restart: ["RotateCcw", "stroke"],
+  search: ["Search", "stroke"],
+  seek: ["RotateCw", "stroke"],
+  server: ["Server", "stroke"],
+  settings: ["Settings", "stroke"],
+  shield: ["Shield", "stroke"],
+  "skip-forward": ["SkipForward", "stroke"],
+  smile: ["FaceSmile", "stroke"],
+  speed: ["Gauge", "stroke"],
+  spinner: ["LoaderCircle", "stroke"],
+  star: ["Star", "stroke"],
+  subtitles: ["CaptionsOff", "stroke"],
+  "subtitles-on": ["Captions", "stroke"],
+  sun: ["Sun", "stroke"],
+  swords: ["Swords", "stroke"],
+  trash: ["Bin2", "stroke"],
+  "trending-up": ["TrendingUp", "stroke"],
+  tv: ["Tv", "stroke"],
+  volume: ["Volume", "stroke"],
+  "volume-low": ["VolumeLow", "stroke"],
+  "wand-sparkles": ["WandSparkles", "stroke"],
 };
 
-const neutral = await import(resolve("@videojs/react/icons/neutral"));
-for (const [name, exported] of Object.entries(videojs)) {
-  const component = neutral[exported];
-  if (!component) throw new Error(`@videojs/react/icons/neutral has no ${exported}`);
-  writeFileSync(join(out, `${name}.svg`), opaque(renderToStaticMarkup(createElement(component))));
-}
+const stroke = await import(resolve("@keyline-icons/react"));
+const fill = await import(resolve("@keyline-icons/react/fill"));
 
-// app name -> lucide icon (all used by apps/web, plus the player's close/more)
-const lucide: Record<string, string> = {
-  close: "x",
-  more: "ellipsis-vertical",
-  back: "rotate-ccw",
-  forward: "rotate-cw",
-  "chevron-left": "chevron-left",
-  "arrow-left": "arrow-left",
-  chapters: "list-video",
-  folder: "folder",
-  "folder-plus": "folder-plus",
-  film: "film",
-  plus: "plus",
-  minus: "minus",
-  home: "house",
-  library: "library",
-  tv: "tv",
-  search: "search",
-  bookmark: "bookmark",
-  heart: "heart",
-  star: "star",
-  "eye-off": "eye-off",
-  layers: "layers",
-  clock: "clock-3",
-  trash: "trash-2",
-  refresh: "refresh-cw",
-  "skip-forward": "skip-forward",
-  "arrow-up-down": "arrow-up-down",
-  server: "server",
-  "folder-heart": "folder-heart",
-  circle: "circle",
-  "circle-check": "circle-check",
-  ellipsis: "ellipsis",
-  "arrow-right": "arrow-right",
-  "chevron-down": "chevron-down",
-  "trending-up": "trending-up",
-  captions: "captions",
-  "audio-lines": "audio-lines",
-  palette: "palette",
-  "play-outline": "play",
-  "list": "list",
-  "shield": "shield",
-};
-
-const lucideDir = join(resolve("lucide-react"), "../../esm/icons");
-for (const [name, icon] of Object.entries(lucide)) {
-  // Renamed icons are re-exports (`trash-2` → `trash`); follow them.
-  let file = join(lucideDir, `${icon}.mjs`);
-  const alias = (await Bun.file(file).text()).match(/export \{ default \} from '\.\/(.+?)\.mjs'/);
-  if (alias) file = join(lucideDir, `${alias[1]}.mjs`);
-  const { __iconData } = await import(file);
-  const body = __iconData.node
-    .map(([tag, attrs]: [string, Record<string, string>]) => {
-      const { key: _key, ...rest } = attrs;
-      return `<${tag} ${Object.entries(rest).map(([k, v]) => `${k}="${v}"`).join(" ")}/>`;
-    })
-    .join("");
-  writeFileSync(
-    join(out, `${name}.svg`),
-    `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`,
-  );
+for (const [stem, [exported, style]] of Object.entries(keyline)) {
+  const component = (style === "fill" ? fill : stroke)[exported];
+  if (!component) throw new Error(`@keyline-icons/react has no ${exported}`);
+  const svg = opaque(renderToStaticMarkup(createElement(component, { size: 24 })));
+  writeFileSync(join(out, `${stem}.svg`), svg);
 }
-console.log(`Wrote ${Object.keys(videojs).length + Object.keys(lucide).length} icons to ${out}`);
+console.log(`Wrote ${Object.keys(keyline).length} Keyline icons to ${out}`);

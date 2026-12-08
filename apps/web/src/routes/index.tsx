@@ -3,7 +3,7 @@ import { getSignedInUser } from "@/auth";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ArrowUpDown, FolderPlus } from "lucide-react";
+import { ArrowRight, ArrowUpDown, FolderPlus } from "@keyline-icons/react";
 import { queries } from "@/queries";
 import { Row } from "@/components/row";
 import { HomeHero } from "@/components/home-hero";

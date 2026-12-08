@@ -2,7 +2,7 @@
 /// active playback sessions and signed-in devices, and trickplay generation.
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCw, ChevronDown, Monitor, Smartphone, Square, ShieldOff } from "lucide-react";
+import { RotateCw, ChevronDown, Monitor, Smartphone, Square, ShieldOff } from "@keyline-icons/react";
 import { api } from "@/client";
 import { queries } from "@/queries";
 import { Button, ProgressBar } from "@heroui/react";

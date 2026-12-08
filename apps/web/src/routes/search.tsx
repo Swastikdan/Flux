@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { SearchField } from "@heroui/react";
-import { ArrowRight, Compass, UserRound } from "lucide-react";
+import { ArrowRight, Compass, User as UserRound } from "@keyline-icons/react";
 import { queries } from "@/queries";
 import { SearchResultCard } from "@/components/search-result-card";
 import { Row } from "@/components/row";

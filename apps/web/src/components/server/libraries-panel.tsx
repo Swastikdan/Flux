@@ -3,7 +3,7 @@
 /// server; the server enforces that boundary.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2, ScanLine, Pencil, RotateCw, X, Library as LibraryIcon } from "lucide-react";
+import { Bin2 as Trash2, ScanLine, PenLine as Pencil, RotateCw, X, LibraryBig as LibraryIcon } from "@keyline-icons/react";
 import { api, type LibraryItem } from "@/client";
 import { queries } from "@/queries";
 import { Button, Modal } from "@heroui/react";

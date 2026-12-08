@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Input } from "@heroui/react";
-import { RotateCw } from "lucide-react";
+import { RotateCw } from "@keyline-icons/react";
 import { api, type ServerSettings } from "@/client";
 import { queries } from "@/queries";
 import { SettingsCard, SettingsNote, SettingsRow, SettingsSection } from "@/components/settings/section";

@@ -1,6 +1,6 @@
 /// Metadata section of the server preferences: TMDB token, metadata
 /// language/region, cache upkeep, and community skip markers.
-import { RotateCw, Check } from "lucide-react";
+import { RotateCw, Check } from "@keyline-icons/react";
 import { Button, ListBox, Select } from "@heroui/react";
 import { api, type SettingsResponse } from "@/client";
 import { PasswordInput } from "@/components/password-input";

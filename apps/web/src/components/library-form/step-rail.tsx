@@ -1,5 +1,5 @@
 /// Progress rail at the top of the library wizard.
-import { Clapperboard } from "lucide-react";
+import { Clapperboard } from "@keyline-icons/react";
 import { cx } from "@/lib/cx";
 
 /** Two-step progress rail. Both steps stay reachable after a type is chosen. */

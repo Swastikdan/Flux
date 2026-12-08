@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -14,7 +14,7 @@ export async function generateIcons() {
   }
   const tmp = await mkdtemp(join(tmpdir(), "flux-icons-"));
   try {
-    const brand = join(root, "apps/nitro-flux/src/assets/brand");
+    const brand = join(root, "apps/mobile/src/assets/brand");
     const tile = await readFile(join(brand, "flux-beta-full.svg"), "utf8");
     const masterSvg = tile.replace('width="48" height="48"', 'width="1024" height="1024"');
     const scratch = join(tmp, "icon.svg");
@@ -57,14 +57,7 @@ export async function generateIcons() {
     }
     execFileSync("iconutil", ["-c", "icns", iconset, "-o", join(root, "build/icon.icns")]);
 
-    const mobile = join(root, "apps/mobile/assets");
-    await copyFile(master, join(mobile, "splash-icon.png"));
-    await render(await readFile(join(brand, "flux-beta-foreground.svg"), "utf8"), join(mobile, "adaptive-foreground.png"));
     const monochrome = svgContents(await readFile(join(brand, "flux-beta-monochrome.svg"), "utf8"));
-    await render(
-      `<svg width="432" height="432" viewBox="-12 -12 72 72" xmlns="http://www.w3.org/2000/svg">${monochrome}</svg>`,
-      join(mobile, "adaptive-monochrome.png"),
-    );
 
     // AppKit tints the menu-bar template to match the system appearance.
     const status = join(root, "apps/server-macos/Resources");

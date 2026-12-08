@@ -8,7 +8,7 @@ if [[ "${1:-}" == "--app" ]]; then
   base="${3:?}"
   head="${4:?}"
   case "$app" in
-    android) paths=(apps/mobile packages/local-library packages/api-client scripts/native) ;;
+    android) paths=(apps/mobile packages/media-core) ;;
     macos) paths=(apps/macos scripts/package-player-macos.ts) ;;
     server) paths=(apps/server apps/server-macos apps/web packages/api-client scripts/package-server-macos.ts scripts/package-backend.sh scripts/build-server.ts) ;;
     *) echo "Unknown release app: $app" >&2; exit 1 ;;
@@ -42,13 +42,13 @@ section() {
   if [[ -n "$changes" ]]; then printf "\nWhat's new\n\n%s\n" "$changes"; fi
   printf '\n'
 }
-section 'Android' 'Flux-Android-*.apk' apps/nitro-flux packages/media-core
+section 'Android' 'Flux-Android-*.apk' apps/mobile packages/media-core
 section 'macOS player' 'Flux-[0-9]*-mac-arm64.dmg' apps/macos scripts/package-player-macos.ts
 section 'Server and web player' 'flux-server-*.tar.gz' apps/server apps/server-macos apps/web packages/api-client scripts/package-server-macos.ts scripts/package-backend.sh scripts/build-server.ts
 section 'macOS server menu bar app' 'Flux-Server-*.dmg' apps/server-macos scripts/package-server-macos.ts
 
 if compgen -G "$artifacts/Flux-Android-*.apk" >/dev/null; then
-  printf 'Install the Android APK on an ARM64 device. Install it alongside any Flux Beta or Expo build. Reconnect your server or Pebbly account and add local folders again.\n\n'
+  printf 'Install the Android APK on an ARM64 device. If you are moving from Flux Beta or the old Expo app, reconnect your server or Pebbly account and add local folders again.\n\n'
 fi
 if compgen -G "$artifacts/Flux-*-mac-arm64.dmg" >/dev/null; then
   printf 'The Mac apps are ad-hoc signed and not notarized. If macOS blocks one, open System Settings → Privacy & Security and choose Open Anyway.\n\n'

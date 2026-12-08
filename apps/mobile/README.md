@@ -1,157 +1,135 @@
-# Mobile app
+# Flux for Android (NitroUI)
 
-This Expo app is the rollback build. The main Android phone app lives in [apps/nitro-flux](../nitro-flux/README.md#android-transition).
+The Flux mobile app is built with
+[NitroUI](https://nitro-ui.com), React and TypeScript. It includes onboarding modes, the Home carousel,
+continue watching,
+library browsing, search, title pages with seasons and episodes, a player
+surface, watchlist, collections, episode calendar, storage and
+the full settings tree.
 
-A standalone Android library and player. Files and watch progress stay on the device. Flux uses TMDB and IntroDB for optional metadata, artwork, and skip markers. Expo delivers compatible app updates and GitHub delivers APKs.
+This app is standalone and excluded from the root Bun workspace so its
+NitroUI/React versions and generated native projects stay independent. It has
+its own `bun.lock` and `node_modules`.
 
-## Run a development build
+## Android transition
 
-Follow the [root setup](../../README.md#develop-locally) for Bun and Node.js.
-With JDK 17, the Android SDK, and an emulator or USB-debuggable device available,
-run `bun run android:mobile:legacy` from the repo root. Confirm the app opens and can
-select a local media folder. After the development build is installed, use
-`bun run dev:mobile` to start Metro when working on JavaScript. Rebuild the dev
-client after changing native dependencies or Expo plugins.
+Flux Android releases ship as `Flux-Android-<version>.apk` on GitHub. The
+production package is `app.flux.android`. Install it alongside Flux Beta
+(`com.example.fluxnitro`) or Flux Legacy (`app.flux.mobile`). The first stable
+install starts with a fresh local profile because those apps use different
+package IDs and signing keys. Reconnect your Flux Server or Pebbly account
+and add local folders again. Existing downloads and local-only history stay
+with their original app.
 
-## Source layout
+NitroUI is the only mobile app built from this repository. If you need data
+from an earlier install, reopen that app before removing it.
 
-- `src/app`: thin Expo Router adapters. `(tabs)` contains Home, Libraries, Search, and Settings; title details and playback use the root stack.
-- `src/features/<feature>`: each screen with its own `components`, `hooks`, and `lib` where needed. Home, Library, Search, Title, Player, Settings, and Library Report each have a named `*-screen.tsx` entry.
-- `src/features/catalog`: artwork, rows, title browsing, and playback-label logic shared by the catalog screens.
-- `src/core/library`: local runtime, catalog API adapter, and device database.
-- `src/core/client`: app-wide client provider, preferences, and watch-progress queue.
-- `src/core/resources`: resource loading and invalidation.
-- `src/core/mobile-provider.tsx`: startup, fonts, splash readiness, and app lifecycle.
-- `src/shared/ui`: individual reusable controls such as `button.tsx`, `media-card.tsx`, `poster-image.tsx`, and `page-header.tsx`.
-- `src/shared/hooks`, `src/shared/lib`, `src/shared/navigation`: helpers genuinely shared across features.
-- `src/shared/theme.ts`: colors, typography, and shape tokens.
-- `tests`: mobile regression and architecture checks.
+## Android signing
 
-Use `@/` for imports from mobile `src` (for example, `@/shared/theme`). Shared code comes from real workspace packages: import `@flux/api-client`, `@flux/api-client/types`, `@flux/local-library/library`, or `@flux/local-library/metadata`. Do not add path aliases for those names; Expo Metro and Bun resolve them through the workspace links created by `bun install`. Keep asset/configuration filesystem paths relative.
+Use a private release keystore for `app.flux.android` and keep an encrypted,
+recoverable copy outside the repository. Keep using that certificate for
+subsequent GitHub APKs. Store the base64-encoded keystore as the GitHub secret
+`FLUX_ANDROID_KEYSTORE_BASE64` and add secrets
+`FLUX_ANDROID_STORE_PASSWORD`, `FLUX_ANDROID_KEY_ALIAS`, and
+`FLUX_ANDROID_KEY_PASSWORD`. Set the repository variable
+`FLUX_ANDROID_CERT_SHA256` to the expected certificate SHA-256 in lowercase,
+without separators. The release job checks that fingerprint and the package
+ID before it stages the artifact.
 
-Use kebab-case for files and folders. React component symbols remain PascalCase. Expo Router keeps its required `_layout.tsx` and `index.tsx` names; dynamic routes use `[id].tsx` and `[file-id].tsx`. The player still opens at `/player/<id>`.
+For local production builds, provide the same password and alias variables
+and set `FLUX_ANDROID_KEYSTORE` to the absolute keystore path. The build rejects
+the checked-in Beta certificate. For a disposable device build, use
+`FLUX_ANDROID_TEST_SIGNING=1 bun run build:mobile`. The test package is
+`app.flux.android.test`. Debug builds use `app.flux.android.dev`.
 
-Keep routes focused on URL parameters and navigation. Put a screen's components and playback, settings, or catalog logic in that feature. Extract a component when it has its own responsibility or is reused; import shared UI directly from its file. Avoid catch-all `ui.tsx` files and feature code in generic client folders. File import logic belongs to Library, so Library Report never imports the Settings screen.
+## Offline playback and Google Cast
 
-`packages/local-library` owns reusable indexing, metadata, and persistence contracts. `packages/api-client/src/types.ts` supplies shared media data types. No mobile UI is imported from another app or shared package. The local API runs in process; `/api/...` strings are dispatch keys, never network requests.
+Download Flux Server movies from their title pages and episodes from their
+episode menus. For online titles and episodes, sign in to Movy or create an
+account with your email, then select a quality. **Settings → Downloads** shows progress, cancellation, removal, and
+offline playback. A transfer interrupted by Android can be retried from the
+beginning. Failed online transfers can be queued again from their title.
+Downloaded originals require codecs the phone supports.
 
-## Build and verify
+Open the settings drawer while playing a local MP4 or M4V to choose a Google
+Cast receiver on the same Wi-Fi network. The drawer controls playback and
+seeking. Closing it ends the Cast session.
 
-From the repository root:
+## Run
 
 ```sh
+cd apps/mobile
 bun install
-bun run typecheck:native
-bun run test:native
-bun run bundle:native
-bun run build:mobile:legacy
+bun run start
 ```
 
-APK builds use JDK 17 and Android SDK tooling. `expo prebuild` generates the ignored Android project. Keep native configuration in `app.config.ts` and config plugins. The shared-inputs plugin tracks local-library and media type changes for Gradle bundle caching.
+Press `a` for Android or `i` for iOS. The native projects live in `android/`
+and `ios/` and are checked in. Android needs JDK 17, Android SDK 36, NDK
+29.0.14206865, CMake 3.22.1 and Ninja; iOS needs Xcode 27 on an Apple Silicon
+Mac.
 
-CI and local preview builds target `arm64-v8a`. Override `FLUX_ANDROID_ARCHITECTURES` for other devices. APKs use the repository's preview signing key; production signing belongs to the EAS production profile. Build output is ignored under `.build/native`.
+Build without a device:
 
-Check folder/file access, manual identification, embedded/imported subtitles, watch progress after restart, next-episode playback, Android Back, the landscape player lock (portrait shell restored on exit), and PiP on a real device before release.
+```sh
+ANDROID_HOME=/path/to/android-sdk \
+GRADLE_USER_HOME=/path/to/gradle-cache \
+bun run nitro-ui android --build-only --abi arm64-v8a
+```
 
-## Android updates
+## Verify
 
-The first OTA-capable APK is delivered through the existing GitHub update feed. After installing it, users can download compatible updates under **Settings → App update**. Changes to the Android runtime or the APK update policy still go through GitHub APK releases. A mandatory APK takes priority in the app.
+From the repository root, run `bun run build:check:mobile`.
 
-GitHub Actions uses the `FLUX_EXPO_PROJECT_ID` repository variable and the `EXPO_TOKEN` secret to publish to the Expo `production` channel, which tracks the `production` branch. It compares the candidate runtime with the latest published APK, then compares exported code and assets with the latest OTA for that runtime. To publish an APK manually, run **Build & Release** with the `mobile` target and enable **Publish a new Android APK even when OTA is compatible**.
+## Source map
 
-## Tablet layout
+| Path | Purpose |
+| --- | --- |
+| `src/App.tsx` | Root stack, bottom tabs, native tab icons |
+| `src/state.tsx` | Preferences, watchlist, progress, hidden titles |
+| `src/data/catalog.ts` | Demo library, seasons, episodes, collections, air dates |
+| `src/theme.ts` | Archivo typography, light/dark palette, gradients |
+| `src/components` | Header, pressable, posters, rails, hero carousel, settings controls |
+| `src/screens` | Home, Libraries, Search, Settings, Title, Player and library tools |
 
-Windows whose shortest side is at least 600dp (Android's `sw600dp` tablet
-breakpoint) get the tablet layout, defined in `src/shared/hooks/use-app-layout.ts`:
+Artwork is loaded from TMDB's public image CDN with native `ImageLoader` and
+`fetch`. Online mode uses the live TMDB catalog (Home shelves, search, title
+details, seasons and recommendations). The bundled library, progress and
+watchlist records are local demo data so the interface can be exercised without
+a media server; preferences, progress and collections persist through the
+`FluxStorage` Nitro module (SharedPreferences / UserDefaults).
 
-- The shell rotates freely on tablets; phones stay portrait.
-- A navigation rail on the leading edge replaces the bottom tab bar. Tab scenes
-  lay out against the width beside the rail (`useAppLayout().width`), never the
-  raw window width.
-- Poster grids (`gridColumns`) add columns as the width grows.
-- Title pages center their body at up to 880pt (`usePageInset`) and settings
-  read as a centered 720pt column.
-- The home hero scales with the window and uses backdrop art in wide layouts.
+## Current scope
 
-## Player interaction
-
-The player is landscape-only: the device locks to landscape the moment the
-player opens and the app shell's orientation is restored on exit. The chrome
-follows the reference design (its portrait mockups read as this layout when
-rotated upright): the seek bar runs along the bottom with the elapsed time at
-its left end and the remaining time at its right end, Speed / Lock / Episodes
-/ Audio & Subtitles / Next Episode sit in a bottom row just under it, the
-episode title is top-center, fit / PiP / settings sit top-left and the close
-button top-right. Pinch with two fingers to zoom (75–300%); fit mode stays
-independent of zoom. Swipe up or down on the left half of the video to adjust
-brightness (in-app dimming) and on the right half to adjust volume; each
-indicator is a vertical bar hugging its screen edge and is only visible while
-the gesture is in progress. Double-tap the left or right side to seek backward
-or forward; the double tap skips one interval (10 seconds by default), and every
-further same-side tap within about a second adds another interval, so repeated
-taps accumulate a larger skip. Seek feedback appears on the tapped side with
-the running total. Hold anywhere on the video to play at 2×; releasing restores
-the previous speed. A single tap still toggles the controls. Scrubbing previews
-the selected timestamp with a trick-play thumbnail and commits a single seek on
-release; dragging back near the starting position shows "Release to cancel"
-and releasing keeps the original position. Embedded MP4 `chpl` and
-Matroska/WebM chapter markers appear on the timeline with their title while
-scrubbing, and crossing a chapter boundary while scrubbing gives a haptic tick.
-Controls
-stay available while buffering. During the credits the next-episode countdown
-runs behind "Watch credits" / "Next Episode" pills in the bottom-right.
-
-Local-file read-ahead targets 30% of the duration, bounded to 30–120 seconds and
-64 MB. Playback can resume once one second is buffered. The native decoder may
-reach the memory limit before the time target; this is not a guarantee that a
-third of a large movie is held in memory. The timeline displays actual buffering.
-
-## UI and bundled metadata
-
-Mobile styling uses Tailwind CSS v4 through Uniwind. Keep `global.css` at the app root and import it from the root layout. HeroUI Native supplies native controls; use granular imports such as `heroui-native/button`. Icons live in `src/shared/ui/icons.tsx` and use individual Hugeicons imports so unused icons stay out of the bundle.
-
-Set `TMDB_TOKEN` or `EXPO_PUBLIC_TMDB_TOKEN` in the build environment. Preview APK builds and EAS builds fail when it is missing. GitHub Android builds read the repository secret of the same name (with `TMDB_ACCESS_TOKEN` and `VITE_PUBLIC_TMDB_ACCESS_TOKEN` supported as aliases). Credentials are embedded in Expo config; they are readable from the distributed app, so use a TMDB client credential.
-
-Collections and credits are cached with metadata and backfilled on the next online scan. Collection and person views show only local titles. Skip Intro appears during a valid saved intro window when automatic skipping is off; titles without community markers do not show a skip button. Cached markers and local playback remain available offline.
-
-## Versions and startup updates
-
-`bun run build:mobile:legacy` allocates the next mobile patch version before creating
-an APK (`1.0.8` → `1.0.9`). It reads published mobile versions, CI draft
-reservations, and `.build/native/mobile-version`; it needs an authenticated
-GitHub CLI with repository release access (or `GH_TOKEN`) and network access to
-avoid silently reusing a release version. Development starts and bundle checks
-do not increment versions. Failed new builds can leave gaps. Use
-`FLUX_VERSION_BUMP=minor` or `major`, or an explicit newer
-`FLUX_MOBILE_VERSION`, when needed. Android's internal versionCode is derived
-from that semantic version. Patch/minor components are limited to 99; bump the
-next component instead of overflowing. Existing Android codes remain ordered
-below the next semantic version.
-
-Configure `mobile-release.json` before pushing:
-
-- `optional`: dismissible update notice.
-- `feature`: dismissible notice highlighting the release notes.
-- `necessary`: the new version becomes the minimum supported version. Users on
-  an older version cannot enter the app until they update. A cached requirement
-  remains enforced offline, after installer cancellation, and after restart.
-
-Set `message` and `releaseNotes` for user-facing copy. Optional/feature releases
-inherit the previously published minimum; lowering the configured minimum does
-not remove a known requirement. A new installation with no cached requirement
-continues offline when the update service cannot be reached. Notices wait until
-playback exits. Settings shares the same updater and provides manual retry.
-
-The GitHub workflow offers update-type and patch/minor/major inputs for manual
-runs. Push builds use the config file. Local builds and CI reserve `mobile-vX.Y.Z` as a draft
-before building; retries of that run reuse the version, while a published
-version cannot be rebuilt in place. Once the APK exists, the release job
-publishes it and its SHA-256 manifest, then updates the `mobile-latest` policy
-asset. Keep the preview signing key stable for in-place installation. Direct
-EAS production builds remain a separate signing/distribution path; publish
-startup-update APKs through the repository's mobile build workflow.
-
-The first release containing this coordinator enables startup enforcement;
-older installed APKs cannot be forced to adopt behavior they do not contain.
-Verify optional dismissal, required-update Back behavior, offline restart,
-unknown-app permission denial, cancellation, and successful upgrade on a device.
+- All primary tabs, title pages, collections, calendar, storage,
+  settings pages, onboarding and server connection screens are implemented and
+  interactive.
+- A paired Flux Server contributes its real catalog: Home shelves, Libraries,
+  Search, title details, seasons and episodes. Pairing codes and account login
+  use the server's `/api/auth` endpoints, and the session persists through
+  `FluxStorage`.
+- Server titles stream from `/api/stream` with the paired bearer token. Watch
+  progress and watchlist changes are written back to the server. Direct
+  playback is attempted first; if the codec is unsupported, the player falls
+  back to the server's live 720p transcode.
+- Hybrid and Fully online modes also fetch the live TMDB catalog; local mode
+  keeps the bundled library.
+- Local titles play in a native AVPlayer / ExoPlayer surface with real
+  progress, seeking, speed, locking, episode switching and landscape playback.
+  `Add media folder` opens the native folder picker, recursively scans video
+  files (`FluxLibrary`), persists the folder and feeds the scanned paths into
+  Home, Libraries, Search and the player. When metadata is enabled, scans match
+  recognizable titles against TMDB and group matching movies into collections.
+  Storage can delete individual videos after confirmation.
+- Online titles open the same Vidy iframe used by the mobile app in a native
+  WKWebView / Android WebView.
+- Tabs switch with a short shift/fade instead of a hard cut, with no swipe
+  gesture between them. Page headers use the tightened Archivo Black face,
+  skeleton groups pulse natively, and bottom sheets slide up from the bottom
+  edge.
+- `bun run build:android` produces the release APK and prints its SHA-256.
+  `bun run icons` regenerates the full, adaptive and monochrome Flux icons
+  from `src/assets/brand`. The installed app is named **Flux** on Android.
+- Android can discover Flux servers over NSD and pair with a self-signed
+  server after fingerprint confirmation. Native playback can show skip buttons
+  or automatically skip available intro, recap and credits markers.
+- The Android app supports GitHub APK updates through Android’s installer.

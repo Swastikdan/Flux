@@ -5,17 +5,7 @@
 import { useRef, useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  CheckCircle2,
-  Film,
-  Info,
-  MoreVertical,
-  Play,
-  Star,
-  Tv,
-  XCircle,
-} from "lucide-react";
+import { Check, CircleCheck as CheckCircle2, Film, Info, MoreVertical, Play, Star, Tv, CircleX as XCircle } from "@keyline-icons/react";
 import { Dropdown } from "@heroui/react";
 import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";

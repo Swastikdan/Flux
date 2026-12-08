@@ -3,7 +3,7 @@
 import { Button, Slider, Tooltip } from '@heroui/react';
 import { selectVolume } from '@videojs/core/dom';
 import { usePlayer } from '@videojs/react/video';
-import { Volume1, Volume2, VolumeX } from 'lucide-react';
+import { VolumeLow as Volume1, Volume as Volume2, VolumeX } from "@keyline-icons/react";
 
 import { cn } from '@/lib/resolve-class-name';
 

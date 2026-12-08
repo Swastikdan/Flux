@@ -18,12 +18,9 @@ apps/web/src/routeTree.gen.ts
 .DS_Store
 
 # Native app build output and signing material
-apps/mobile/.expo/
-apps/mobile/android/
 *.jks
 *.keystore
-!scripts/native/debug.keystore
-!scripts/native/preview.keystore
+!apps/tv/preview.keystore
 
 # Icons regenerated from SVG during packaging
 /build/icon.icns
@@ -60,5 +57,5 @@ GEMINI.md
 skills/
 skills-lock.json
 HANDOFF*.md
-apps/nitro-flux/PERFORMANCE_PLAN.md
+apps/mobile/PERFORMANCE_PLAN.md
 NITRO_FLUX_REPORT.md

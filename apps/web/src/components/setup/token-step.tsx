@@ -1,7 +1,7 @@
 /// First-run metadata step: connect a TMDB read access token.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowRight, Check, CheckCircle2, Sparkles } from "lucide-react";
+import { CircleAlert as AlertCircle, ArrowRight, Check, CircleCheck as CheckCircle2, Sparkles } from "@keyline-icons/react";
 import { api } from "@/client";
 import { queries } from "@/queries";
 import { Button } from "@heroui/react";

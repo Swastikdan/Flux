@@ -3,24 +3,7 @@
 /// refresh, download, clear progress, hide, remove).
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Bookmark,
-  Captions,
-  CheckCircle2,
-  Circle,
-  Download,
-  Globe,
-  EyeOff,
-  FolderHeart,
-  MoreHorizontal,
-  Play,
-  RotateCcw,
-  RotateCw,
-  Star,
-  Trash2,
-  Video,
-  Wrench,
-} from "lucide-react";
+import { Bookmark, Captions, CircleCheck as CheckCircle2, Circle, Download, Globe, EyeOff, Layers as FolderHeart, MoreHorizontal, Play, RotateCcw, RotateCw, Star, Bin2 as Trash2, Video, Wrench } from "@keyline-icons/react";
 import { Dropdown } from "@heroui/react";
 import { api, type TitleDetail } from "@/client";
 import { cx } from "@/lib/cx";

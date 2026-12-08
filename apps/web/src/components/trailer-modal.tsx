@@ -6,7 +6,7 @@
 /// overrides it explicitly and passes `origin` to the player.
 import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { X } from "@keyline-icons/react";
 
 export function TrailerModal({
   open,

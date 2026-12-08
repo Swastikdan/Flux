@@ -2,7 +2,7 @@
 /// revoking access.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Laptop, Smartphone } from "lucide-react";
+import { Check, Copy, Laptop, Smartphone } from "@keyline-icons/react";
 import { Button } from "@heroui/react";
 import {
   accountRequest,

@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LibraryItem } from "@/client";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@keyline-icons/react";
 import { api } from "@/client";
 import { FolderBrowser } from "@/components/library-form/folder-browser";
 import { LibrarySummary } from "@/components/library-form/library-summary";

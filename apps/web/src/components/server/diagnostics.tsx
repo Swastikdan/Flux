@@ -2,7 +2,7 @@
 /// and downloadable crash reports.
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Download, Copy, ChevronDown } from "lucide-react";
+import { CircleCheck as CheckCircle2, Download, Copy, ChevronDown } from "@keyline-icons/react";
 import { queries } from "@/queries";
 import { Button, ListBox, SearchField, Select, Switch, buttonVariants } from "@heroui/react";
 import { cx } from "@/lib/cx";

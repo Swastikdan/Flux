@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Video } from "lucide-react";
+import { Video } from "@keyline-icons/react";
 import { queries } from "@/queries";
 import type { TitleDetail } from "@/client";
 import { TrailerModal } from "@/components/trailer-modal";

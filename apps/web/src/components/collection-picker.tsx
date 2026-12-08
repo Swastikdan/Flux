@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Modal } from "@heroui/react";
-import { Check, FolderHeart, Plus, X } from "lucide-react";
+import { Check, Layers as FolderHeart, Plus, X } from "@keyline-icons/react";
 import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";
 
