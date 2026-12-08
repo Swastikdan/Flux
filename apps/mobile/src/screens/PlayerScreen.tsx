@@ -63,6 +63,7 @@ import type { RootStackParamList } from '@/navigation'
 import { CastControls } from '@/screens/RemoteScreen'
 import { playbackSource } from '@/media-source'
 import { triggerHaptic } from '@/haptics'
+import { offlineUriFor } from '@/offline-downloads'
 import { usePlayerLayout } from '@/player-layout'
 import { posterUrl } from '@/remote-image'
 import { loadServerDetail, loadServerPlayback, reportServerProgress, type ServerPlayback } from '@/server/catalog'
@@ -247,7 +248,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const controller = useContext(ViewControllerContext)
   const insets = useSafeAreaInsets()
   const colors = useColors()
-  const { preferences, setPreference, serverSession } = useApp()
+  const { preferences, setPreference, serverSession, offlineDownloads, offlineDownloadsLoaded } = useApp()
   const { progressFor, setProgress } = usePlaybackProgress()
   const entry = title ? progressFor(title.id) : undefined
   const initialSeason = route.params.season ?? entry?.season ?? title?.seasons?.[0]?.number ?? 1
@@ -444,6 +445,8 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     return () => clearInterval(timer)
   }, [playing, mediaReady, resumePrompt, drawer, speedPanel, audioPanel, scrubbing, ended, sourceError])
 
+  const offlineUri = offlineUriFor(offlineDownloads, title, season, episode)
+
   const inputTitle = useRef(title).current
   useEffect(() => {
     const title = inputTitle ?? getTitle(route.params.id)
@@ -456,6 +459,15 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       return
     }
     if (!inputTitle) setTitle(title)
+    if (offlineUri) {
+      setStream({ kind: 'local', url: offlineUri, headers: {}, startAt: startAt.current ?? 0 })
+      setSourceError('')
+      setServerItemId(title.server?.itemId)
+      return
+    }
+    if (!offlineDownloadsLoaded && title.source !== 'local') {
+      return
+    }
     if (title.source !== 'server') {
       const url = playbackSource(title, season, episode)
       setStream(url ? { kind: 'local', url, headers: {}, startAt: startAt.current ?? 0 } : undefined)
@@ -512,7 +524,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       live = false
       clearTimeout(timeout)
     }
-  }, [inputTitle, route.params.id, route.params.season, route.params.episode, season, episode, serverSession, sourceAttempt])
+  }, [inputTitle, route.params.id, route.params.season, route.params.episode, season, episode, serverSession, sourceAttempt, offlineUri, offlineDownloadsLoaded])
 
   useEffect(() => {
     if (!stream) return

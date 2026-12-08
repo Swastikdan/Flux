@@ -17,6 +17,7 @@ import { Text } from '@/components/Text'
 import { titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList } from '@/navigation'
+import { titleHasOfflineDownload } from '@/offline-downloads'
 import { canPlayOnline, useApp, usePlaybackProgress } from '@/state'
 import { useColors } from '@/theme'
 import {
@@ -98,6 +99,7 @@ export function TitleContextMenu({
     customCollections,
     collectionsSynced,
     deleteLibraryFile,
+    offlineDownloads,
   } = useApp()
   const { progressFor, setProgress } = usePlaybackProgress()
   const [confirmMode, setConfirmMode] = useState<'hide' | 'delete' | 'watchlist' | 'mood' | null>(null)
@@ -120,12 +122,13 @@ export function TitleContextMenu({
   const watchOption = watchStatus ? watchStatusOption(watchStatus) : null
   const mood = title ? moodFor(title.id) : null
   const moodOption = mood ? watchMoodOption(mood) : null
+  const hasOffline = title ? titleHasOfflineDownload(offlineDownloads, title) : false
   const canPlay = title
-    ? title.source === 'online'
+    ? hasOffline || (title.source === 'online'
       ? online && canPlayOnline(preferences)
       : title.source === 'server'
         ? online && preferences.mode !== 'local' && titleHasFile(title)
-        : titleHasFile(title)
+        : titleHasFile(title))
     : false
   const canDeleteFile = Boolean(title && title.source === 'local' && title.filePath && title.localFolder?.rootUri)
 
@@ -148,7 +151,7 @@ export function TitleContextMenu({
 
   const modalTitle =
     confirmMode === 'hide'
-      ? 'Remove this title?'
+      ? 'Hide this title?'
       : confirmMode === 'delete'
         ? 'Delete from device?'
         : confirmMode === 'watchlist'
@@ -170,7 +173,7 @@ export function TitleContextMenu({
             It will be hidden from Home, Search, and Libraries. You can restore it in Settings → Hidden titles.
           </Text>
           <ActionRow
-            label="Remove this title"
+            label="Hide this title"
             icon={eyeOffIcon}
             danger
             onPress={() => {
@@ -268,7 +271,7 @@ export function TitleContextMenu({
         <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
           {canPlay && onPlay ? (
             <ActionRow
-              label={isStarted ? 'Continue watching' : title.source === 'online' ? 'Play online' : 'Play'}
+              label={isStarted ? 'Continue watching' : !hasOffline && title.source === 'online' ? 'Play online' : 'Play'}
               icon={playIcon}
               onPress={() => {
                 closeAll()
@@ -335,7 +338,7 @@ export function TitleContextMenu({
             />
           ) : null}
           <ActionRow
-            label="Remove this title"
+            label="Hide this title"
             icon={eyeOffIcon}
             danger
             onPress={() => setConfirmMode('hide')}

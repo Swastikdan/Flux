@@ -47,5 +47,5 @@ export type RootStackParamList = {
   ServerConnect: undefined
   Browse: { key: BrowseKey }
   OnlineList: { key: string }
-  SettingsPage: { page: SettingsPage }
+  SettingsPage: { page: SettingsPage; returnOnSync?: boolean }
 }

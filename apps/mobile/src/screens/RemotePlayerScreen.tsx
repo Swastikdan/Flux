@@ -3,11 +3,13 @@ import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import { CircleButton, PrimaryButton } from '@/components/Buttons'
+import { FluxSpinner } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
 import { getTitle } from '@/data/catalog'
 import { parseOnlineId } from '@/online'
 import { usePlayerLayout } from '@/player-layout'
 import { useApp, usePlaybackProgress } from '@/state'
+import { useColors } from '@/theme'
 import { parseVidyBridgeMessage, vidyEmbedHtml, vidyEmbedUrl } from '@/vidy'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -18,6 +20,7 @@ export function RemotePlayerScreen({
   route: { params: { id: string; progressId?: string; season?: number; episode?: number } }
 }) {
   const insets = useSafeAreaInsets()
+  const colors = useColors()
   const { preferences, isHidden, isFamilyAllowed } = useApp()
   const { progressFor, setProgress } = usePlaybackProgress()
   const { id, progressId = id, season = 1, episode = 1 } = route.params
@@ -106,10 +109,25 @@ export function RemotePlayerScreen({
     setRetry((value) => value + 1)
   }
 
+  const showLoading = !blocked && !error && Boolean(url) && (!ready || !opened)
+
   return (
     <View ref={frame} layout={{ flex: 1 }} style={{ background: '#000000' }}>
-      {!blocked && !error && url ? <FluxWebViewHost key={retry} webview={webview} layout={fill} /> : null}
-      {!ready ? <View layout={fill} style={{ background: '#000000' }} /> : null}
+      {!blocked && !error && url ? (
+        <View layout={fill} style={{ opacity: ready && opened ? 1 : 0 }} isUserInteractionEnabled={ready && opened}>
+          <FluxWebViewHost key={retry} webview={webview} layout={fill} />
+        </View>
+      ) : null}
+      {showLoading ? (
+        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24 }} style={{ background: '#000000' }}>
+          <View
+            layout={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center', borderWidth: 0.75 }}
+            style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 20 }}
+          >
+            <FluxSpinner size={30} />
+          </View>
+        </View>
+      ) : null}
       {ready && (blocked || error || !url) ? (
         <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }} style={{ background: '#000000' }}>
           <Text weight="bold" fontSize={16} color="#FFFFFF" textAlign="center">{blocked ? blockedMessage : error || 'Online playback is unavailable for this title.'}</Text>
@@ -123,16 +141,6 @@ export function RemotePlayerScreen({
           ) : (
             <PrimaryButton label="Back" full={false} onPress={close} />
           )}
-        </View>
-      ) : null}
-      {ready && !blocked && !error && url && !opened ? (
-        <View
-          isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', top: Math.max(insets.top + 8, 60), right: Math.max(insets.right + 8, 12), gap: 8, alignItems: 'flex-end' }}
-        >
-          <Text weight="medium" fontSize={14} color="#FFFFFF">
-            Opening online player…
-          </Text>
         </View>
       ) : null}
       {ready ? (

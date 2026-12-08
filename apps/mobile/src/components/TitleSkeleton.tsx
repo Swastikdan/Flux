@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
@@ -8,6 +9,39 @@ import { CircleButton } from '@/components/Buttons'
 import { GRID_GAP, useGridCardWidth } from '@/components/MediaCard'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
 import { TopFade } from '@/components/TopFade'
+
+export function EpisodeRowSkeleton({
+  horizontalPadding = 20,
+  showAction = Platform.OS === 'android',
+}: {
+  horizontalPadding?: number
+  showAction?: boolean
+}) {
+  const colors = useColors()
+  return (
+    <View layout={{ paddingHorizontal: horizontalPadding, paddingBottom: 8 }}>
+      <View
+        layout={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 10, borderWidth: 0.75 }}
+        style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 18 }}
+      >
+        <SkeletonBlock width={142} aspectRatio={16 / 9} radius={12} />
+        <View layout={{ flex: 1, gap: 6 }}>
+          <View layout={{ height: 18, justifyContent: 'center' }}>
+            <SkeletonBlock width="70%" height={14} radius={4} />
+          </View>
+          <View layout={{ gap: 6 }}>
+            <SkeletonBlock width="94%" height={12} radius={3} />
+            <SkeletonBlock width="72%" height={12} radius={3} />
+          </View>
+          <View layout={{ height: 14, justifyContent: 'center' }}>
+            <SkeletonBlock width={60} height={11} radius={3} />
+          </View>
+        </View>
+        {showAction ? <SkeletonBlock width={38} height={38} radius={999} /> : null}
+      </View>
+    </View>
+  )
+}
 
 /**
  * First paint for a title whose detail is still arriving. It mirrors the real
@@ -101,25 +135,17 @@ export function TitleSkeleton({
             {series ? (
               <View layout={{ gap: 16 }}>
                 <View layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <SkeletonBlock width={92} height={17} />
-                    <SkeletonBlock width={28} height={15} />
-                  </View>
+                  <SkeletonBlock width={132} height={44} radius={14} />
                   <View layout={{ flexDirection: 'row', gap: 8 }}>
                     <SkeletonBlock width={44} height={44} radius={999} />
                     <SkeletonBlock width={44} height={44} radius={999} />
                   </View>
                 </View>
-                {[0, 1, 2, 3].map((index) => (
-                  <View key={index} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <SkeletonBlock width={148} aspectRatio={16 / 9} />
-                    <View layout={{ flex: 1, gap: 8 }}>
-                      <SkeletonBlock width="74%" height={14} />
-                      <SkeletonBlock width="90%" height={11} />
-                      <SkeletonBlock width="55%" height={11} />
-                    </View>
-                  </View>
-                ))}
+                <View>
+                  {[0, 1, 2, 3].map((index) => (
+                    <EpisodeRowSkeleton key={index} horizontalPadding={0} />
+                  ))}
+                </View>
               </View>
             ) : (
               <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>

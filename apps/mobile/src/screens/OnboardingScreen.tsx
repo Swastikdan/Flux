@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useState } from 'react'
@@ -17,6 +16,8 @@ import { FluxLogo } from '@/components/Brand'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList } from '@/navigation'
+import { fetchOnlineHome, getMetadataPreferences } from '@/online'
+import { queryClient, queryKeys } from '@/query'
 import { useApp, type WatchingMode } from '@/state'
 import type { LibraryFolderKind } from '@/local-library'
 import { useColors } from '@/theme'
@@ -52,7 +53,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences, setPreference, libraryRoots, addLibraryFolder, pebbly } = useApp()
+  const { preferences, setPreference, libraryRoots, addLibraryFolder, pebbly, online } = useApp()
   const [mode, setMode] = useState<WatchingMode>(preferences.mode)
   const [step, setStep] = useState<'mode' | 'setup'>('mode')
   const [busy, setBusy] = useState(false)
@@ -60,8 +61,15 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
   const [message, setMessage] = useState('')
   const pebblyConnected = Boolean(pebbly.token)
 
-  // Keep query referenced so unused-import checks don't happen; Onboarding only needs app state.
-  void useQuery
+  useEffect(() => {
+    if (onClose || !online || mode === 'local') return
+    const { language, region } = getMetadataPreferences()
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.onlineHome(language, region),
+      queryFn: ({ signal }) => fetchOnlineHome(language, region, signal),
+      staleTime: 5 * 60_000,
+    }).catch(() => {})
+  }, [onClose, online, mode])
 
   const addFolder = async (kind: LibraryFolderKind) => {
     setKindSheet(false)
@@ -171,7 +179,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
                   icon={cloudIcon}
                   value={pebblyConnected ? 'On' : 'Off'}
                   navigation
-                  onPress={() => navigation.push('SettingsPage', { page: 'pebbly' })}
+                  onPress={() => navigation.push('SettingsPage', { page: 'pebbly', returnOnSync: !onClose })}
                   last
                 />
               </SettingsGroup>

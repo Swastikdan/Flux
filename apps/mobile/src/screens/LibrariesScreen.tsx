@@ -31,6 +31,7 @@ import {
   type Title,
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
+import { titleHasOfflineDownload } from '@/offline-downloads'
 import { useApp, usePlaybackProgress } from '@/state'
 import { triggerHaptic } from '@/haptics'
 import { useTabSwitcher } from '@/tab-context'
@@ -60,7 +61,7 @@ export function LibrariesScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { activeTab, showTab } = useTabSwitcher()
-  const { preferences, isHidden, isFamilyAllowed, customCollections, createCollection, collectionsSynced, libraryCatalog: catalog, serverTmdbCollections, requestServerCollections, hydrateOnlineTitles, refreshLibrary, refreshServer } = useApp()
+  const { preferences, isHidden, isFamilyAllowed, customCollections, createCollection, collectionsSynced, libraryCatalog: catalog, serverTmdbCollections, requestServerCollections, hydrateOnlineTitles, refreshLibrary, refreshServer, offlineDownloads } = useApp()
   const { progressFor } = usePlaybackProgress()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
@@ -101,7 +102,7 @@ export function LibrariesScreen() {
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
       .filter((title) => !genre || title.genres.includes(genre))
       .filter((title) => tab === 'shows' || !maxRuntime || title.runtime <= maxRuntime)
-      .filter((title) => !offlineOnly || (title.source === 'local' && titleHasFile(title)))
+      .filter((title) => !offlineOnly || (title.source === 'local' && titleHasFile(title)) || titleHasOfflineDownload(offlineDownloads, title))
       .filter((title) => {
         if (!unwatchedOnly) return true
         const entry = progressFor(title.id)
@@ -113,7 +114,7 @@ export function LibrariesScreen() {
       if (sort === 'rating') return b.rating - a.rating
       return b.addedAt - a.addedAt
     })
-  }, [tab, sort, unwatchedOnly, genre, maxRuntime, offlineOnly, isHidden, isFamilyAllowed, progressFor, catalog])
+  }, [tab, sort, unwatchedOnly, genre, maxRuntime, offlineOnly, isHidden, isFamilyAllowed, progressFor, catalog, offlineDownloads])
 
   const open = useCallback((title: Title) => {
     warmTitleArt(title)

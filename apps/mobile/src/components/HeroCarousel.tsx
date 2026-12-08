@@ -16,8 +16,9 @@ import infoIcon from '@/assets/icons/info.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
 import starIcon from '@/assets/icons/star.svg'
-import { titleHasFile, type Title } from '@/data/catalog'
+import { episodesFor, titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
+import { offlineUriFor } from '@/offline-downloads'
 import { getMetadataPreferences, loadOnlineTitle } from '@/online'
 import { queryClient, queryKeys } from '@/query'
 import {
@@ -64,7 +65,7 @@ export function HeroCarousel({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences, online } = useApp()
+  const { preferences, online, offlineDownloads } = useApp()
   const { language, region } = getMetadataPreferences()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -193,11 +194,19 @@ export function HeroCarousel({
     }, 190)
   }, [artReady, artUrl, current?.id, outgoingArt])
 
-  // The title card fades in on each slide so a swipe never slides the artwork
-  // and copy as one block.
+  const previousContentId = useRef<string | undefined>(undefined)
+  // The title card fades in on slide switches so a swipe never slides the artwork
+  // and copy as one block, while initial mount renders immediately with the rest of Home.
   useLayoutEffect(() => {
     const node = contentRef.current
+    const id = current?.id
     if (!node) return
+    if (!previousContentId.current || previousContentId.current === id) {
+      previousContentId.current = id
+      node.opacity = 1
+      return
+    }
+    previousContentId.current = id
     contentAnimRef.current?.stopAnimation(true)
     node.opacity = 0
     const animator = node.animate(0.24, AnimationCurve.EaseOut, () => {
@@ -311,9 +320,14 @@ export function HeroCarousel({
   const minutesLeft = entry
     ? Math.max(1, Math.ceil((entry.duration - entry.position) / 60))
     : 0
-  const canPlay = current.source === 'online' ? online && canPlayOnline(preferences) :
-    current.source === 'server' ? online && preferences.mode !== 'local' && titleHasFile(current) : titleHasFile(current)
-  const actionLabel = current.source === 'online' ? 'Play online' : ratio >= 0.95
+  const targetSeason = current.kind === 'series' ? (current.seasons?.[0]?.number ?? 1) : undefined
+  const targetEpisode = current.kind === 'series' && targetSeason != null
+    ? (episodesFor(current, targetSeason)[0]?.episode ?? 1)
+    : undefined
+  const hasOffline = Boolean(offlineUriFor(offlineDownloads, current, targetSeason, targetEpisode))
+  const canPlay = hasOffline || (current.source === 'online' ? online && canPlayOnline(preferences) :
+    current.source === 'server' ? online && preferences.mode !== 'local' && titleHasFile(current) : titleHasFile(current))
+  const actionLabel = !hasOffline && current.source === 'online' ? 'Play online' : ratio >= 0.95
     ? 'Watch again'
     : resuming ? `${minutesLeft} min left` : 'Start watching'
   const detailsPending = current.source === 'online' && !current.onlineDetailsLoaded && online && slideDetailQuery.isPending

@@ -1,7 +1,7 @@
 import { Linking } from 'nitro-ui-core'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import cloudIcon from '@/assets/icons/cloud.svg'
 import linkIcon from '@/assets/icons/link.svg'
 import { SecondaryButton, PrimaryButton } from '@/components/Buttons'
@@ -31,7 +31,7 @@ function lastSyncLabel(value: number | null) {
   return new Date(value).toLocaleDateString()
 }
 
-export function PebblyScreen() {
+export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean } = {}) {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -50,6 +50,20 @@ export function PebblyScreen() {
   const [message, setMessage] = useState('')
   const [now, setNow] = useState(() => Date.now())
   const connected = Boolean(pebbly.token)
+  const wasDisconnectedRef = useRef(!connected)
+  const returnedRef = useRef(false)
+
+  useEffect(() => {
+    if (!connected) wasDisconnectedRef.current = true
+  }, [connected])
+
+  useEffect(() => {
+    if (!returnOnSync || !wasDisconnectedRef.current || returnedRef.current) return
+    if (connected && pebblyPhase === 'connected') {
+      returnedRef.current = true
+      navigation.goBack()
+    }
+  }, [returnOnSync, connected, pebblyPhase, navigation])
 
   useEffect(() => {
     if (connected || !pebblyChallenge) return
