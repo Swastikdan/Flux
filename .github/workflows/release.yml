@@ -2,11 +2,11 @@ name: Release
 
 # Releases come only from a pull request that merges `main` into `release`.
 #
-# - While the pull request is open, this workflow checks the code and lists the
-#   apps the changes touch.
+# - While the pull request is open, this workflow tests and packages the
+#   affected apps. The separate TV validation workflow builds and tests TV.
 # - When it is merged, the touched apps are built and published as one
 #   GitHub release:
-#     Android app       apps/nitro-flux         -> Flux-Android-*.apk (arm64-v8a)
+#     Android app       apps/mobile              -> Flux-Android-*.apk (arm64-v8a)
 #     TV app            apps/tv                 -> Flux-tv-*.apk (Android TV, Google TV, Fire TV)
 #     Rust macOS app    apps/macos              -> Flux-*-mac-arm64.dmg
 #     Backend (Rust)    apps/server + apps/web  -> flux-server-{linux-x64,macos-arm64}.tar.gz
@@ -51,6 +51,7 @@ jobs:
       tv: ${{ steps.targets.outputs.build_tv }}
       any: ${{ steps.targets.outputs.any_build }}
       publish: ${{ github.event.action == 'closed' && steps.targets.outputs.any_build == 'true' }}
+      source_sha: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,7 +87,7 @@ jobs:
             echo
             echo "| App | Folder | Status |"
             echo "| --- | --- | --- |"
-            echo "| Android app | \`apps/nitro-flux\` | $(mark "$MOBILE") |"
+            echo "| Android app | \`apps/mobile\` | $(mark "$MOBILE") |"
             echo "| TV app | \`apps/tv\` | $(mark "$TV") |"
             echo "| Rust macOS app | \`apps/macos\` | $(mark "$MACOS") |"
             echo "| Backend + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
@@ -141,7 +142,7 @@ jobs:
       - name: Check the Android phone app
         if: needs.plan.outputs.mobile == 'true'
         run: |
-          (cd apps/nitro-flux && bun install --frozen-lockfile)
+          (cd apps/mobile && bun install --frozen-lockfile)
           bun run build:check:mobile
 
   mac-checks:
@@ -162,7 +163,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-      # GitHub-hosted macOS runner first; CircleCI when none picks it up in 5 minutes.
+      # GitHub-hosted macOS runner first, with CircleCI as the fallback.
       - name: Test the macOS player on GitHub
         id: github
         env:
@@ -180,7 +181,7 @@ jobs:
 
   verification:
     name: Release verification
-    needs: [plan, checks, mac-checks]
+    needs: [plan, checks, mac-checks, android, backend-linux, macos]
     if: always() && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     steps:
@@ -191,15 +192,25 @@ jobs:
           CHECKS: ${{ needs.checks.result }}
           NEED_MAC: ${{ needs.plan.outputs.macos }}
           MAC: ${{ needs.mac-checks.result }}
+          NEED_ANDROID: ${{ needs.plan.outputs.mobile }}
+          ANDROID: ${{ needs.android.result }}
+          NEED_SERVER: ${{ needs.plan.outputs.server }}
+          LINUX: ${{ needs.backend-linux.result }}
+          MAC_PACKAGES: ${{ needs.macos.result }}
         run: |
           test "$PLAN" = success
           if [ "$ANY_BUILD" = true ]; then test "$CHECKS" = success; fi
           if [ "$NEED_MAC" = true ]; then test "$MAC" = success; fi
+          if [ "$NEED_ANDROID" = true ]; then test "$ANDROID" = success; fi
+          if [ "$NEED_SERVER" = true ]; then test "$LINUX" = success; fi
+          if [ "$NEED_MAC" = true ] || [ "$NEED_SERVER" = true ]; then
+            test "$MAC_PACKAGES" = success
+          fi
 
   version:
-    name: Reserve version
+    name: Set build version
     needs: plan
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.any == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -208,15 +219,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.plan.outputs.source_sha }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - id: reserve
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          RELEASE_SHA: ${{ needs.plan.outputs.source_sha }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
         run: |
+          if [ "$PUBLISH" != true ]; then
+            printf 'version=%s\nbuild_number=1\n' "$(jq -er .version package.json)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           reservation="$(bun scripts/release-refs.ts)"
           printf 'version=%s\nbuild_number=%s\n' \
             "$(jq -er .version <<< "$reservation")" \
@@ -225,7 +241,7 @@ jobs:
   tv:
     name: TV APK
     needs: [plan, version]
-    if: needs.plan.outputs.tv == 'true'
+    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.tv == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -234,7 +250,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.plan.outputs.source_sha }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -275,7 +291,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.plan.outputs.source_sha }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
@@ -292,7 +308,7 @@ jobs:
         env:
           SKIP_FFMPEG: "true"
       - name: Install Nitro dependencies
-        working-directory: apps/nitro-flux
+        working-directory: apps/mobile
         run: bun install --frozen-lockfile
       - name: Build APK
         env:
@@ -315,15 +331,16 @@ jobs:
           printf '%s' "$FLUX_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$FLUX_ANDROID_KEYSTORE"
           unset FLUX_ANDROID_KEYSTORE_BASE64 FLUX_ANDROID_TEST_SIGNING
           bun run build:mobile
-          apk=apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk
+          apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" |
             grep -Fx "Signer #1 certificate SHA-256 digest: $FLUX_ANDROID_CERT_SHA256"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" |
             grep "^package: name='app.flux.android' "
           mkdir -p .build/android
-          cp apps/nitro-flux/android/app/build/outputs/apk/release/app-release.apk \
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
             ".build/android/Flux-Android-${FLUX_RELEASE_VERSION}.apk"
       - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.publish == 'true'
         with:
           name: android
           path: .build/android/Flux-Android-*.apk
@@ -339,7 +356,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.plan.outputs.source_sha }}
       - uses: ./.github/actions/package-server
         with:
           platform: linux-x64
@@ -358,7 +375,8 @@ jobs:
       actions: write
       contents: read
     env:
-      RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      RELEASE_SHA: ${{ needs.plan.outputs.source_sha }}
+      RELEASE_BRANCH: ${{ github.event.action == 'closed' && 'release' || 'main' }}
       FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
       FLUX_BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
       BUILD_MACOS: ${{ needs.plan.outputs.macos }}
@@ -366,13 +384,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.plan.outputs.source_sha }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-      # GitHub-hosted macOS runner first; CircleCI when none picks it up in 5 minutes.
+      # GitHub-hosted macOS runner first, with CircleCI as the fallback.
       - name: Build the macOS release packages on GitHub
         id: github
         env:
@@ -398,6 +416,7 @@ jobs:
     needs: [plan, version, android, tv, backend-linux, macos]
     if: |
       always() && !cancelled() &&
+      needs.plan.outputs.publish == 'true' &&
       needs.version.result == 'success' &&
       (needs.plan.outputs.mobile != 'true' || needs.android.result == 'success') &&
       (needs.plan.outputs.tv != 'true' || needs.tv.result == 'success') &&
@@ -421,6 +440,32 @@ jobs:
         with:
           path: release
           merge-multiple: true
+      - name: Verify the staged release assets
+        env:
+          BUILD_ANDROID: ${{ needs.plan.outputs.mobile }}
+          BUILD_TV: ${{ needs.plan.outputs.tv }}
+          BUILD_MACOS: ${{ needs.plan.outputs.macos }}
+          BUILD_SERVER: ${{ needs.plan.outputs.server }}
+        run: |
+          set -euo pipefail
+          cd release
+          require_asset() {
+            if [ ! -s "$1" ]; then
+              echo "::error::Missing or empty release asset $1"
+              exit 1
+            fi
+          }
+          if [ "$BUILD_ANDROID" = true ]; then require_asset "Flux-Android-${FLUX_RELEASE_VERSION}.apk"; fi
+          if [ "$BUILD_TV" = true ]; then
+            require_asset "Flux-tv-${FLUX_RELEASE_VERSION}.apk"
+            require_asset tv-update.json
+          fi
+          if [ "$BUILD_MACOS" = true ]; then require_asset "Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg"; fi
+          if [ "$BUILD_SERVER" = true ]; then
+            require_asset "Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg"
+            require_asset flux-server-linux-x64.tar.gz
+            require_asset flux-server-macos-arm64.tar.gz
+          fi
       - name: Generate release notes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -428,7 +473,7 @@ jobs:
           set -euo pipefail
           # Measure from the last published release so a failed publish never
           # hides changes. Fall back to the first commit for the first release.
-          previous="$(git tag --list 'v*-build.*' --sort=-creatordate | head -1)"
+          previous="$(git for-each-ref --count=1 --sort=-creatordate --format='%(refname:short)' 'refs/tags/v*-build.*')"
           if [ -n "$previous" ]; then
             notes_base="$(git rev-list -n1 "$previous")"
           else
@@ -461,7 +506,7 @@ jobs:
           shopt -s nullglob
           cd release
           files=(*.dmg *.apk *.tar.gz)
-          [ ${#files[@]} -gt 0 ] || { echo "::warning::Nothing to publish."; exit 0; }
+          [ ${#files[@]} -gt 0 ]
           sha256sum "${files[@]}" > SHA256SUMS
           cd ..
           assets=(release/*.dmg release/*.apk release/*.tar.gz release/SHA256SUMS)

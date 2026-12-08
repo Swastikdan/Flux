@@ -1,5 +1,5 @@
 /// Appearance settings: light, dark, or system theme, with app-shell swatches.
-import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { Check, Monitor, Moon, Sun } from "@keyline-icons/react";
 import { useTheme } from "@/lib/use-theme";
 import { cx } from "@/lib/cx";
 import { SettingsPage, SettingsSection } from "@/components/settings/section";

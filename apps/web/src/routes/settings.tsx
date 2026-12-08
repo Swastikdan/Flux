@@ -5,7 +5,7 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button, buttonVariants } from "@heroui/react";
-import { Plus, UserPlus } from "lucide-react";
+import { Plus, UserPlus } from "@keyline-icons/react";
 import { accountRequest, getSignedInUser, type AccountUser, type AuthDevice } from "@/auth";
 import { getClientRuntime } from "@/runtime-config";
 import { queries } from "@/queries";

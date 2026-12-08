@@ -2,7 +2,7 @@
 /// browser's own artwork cache estimate and controls.
 import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCw } from "lucide-react";
+import { RotateCw } from "@keyline-icons/react";
 import { api } from "@/client";
 import { queries } from "@/queries";
 import { Button, Input } from "@heroui/react";

@@ -3,34 +3,11 @@
 ///
 /// The shelves follow the cinema reference; the grid stays the canonical place
 /// to browse every title, with the same filters and sort.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ListBox, Select } from "@heroui/react";
-import {
-  ArrowRight,
-  Baby,
-  Clapperboard,
-  Drama,
-  Eye,
-  Film,
-  FolderOpen,
-  Ghost,
-  Heart,
-  Landmark,
-  Laugh,
-  Music,
-  Plus,
-  Rocket,
-  Shield,
-  Sparkles,
-  Sun,
-  Swords,
-  TrendingUp,
-  WandSparkles,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, BabyBoy as Baby, Clapperboard, MaskTheater as Drama, Eye, Film, FolderOpen, Ghost, Heart, Landmark, FaceLaugh as Laugh, MusicNote as Music, Plus, Rocket, Shield, Sparkles, Sun, Swords, TrendingUp, WandSparkles, X, type IconProps } from "@keyline-icons/react";
 import { queries } from "@/queries";
 import { Poster } from "@/components/poster";
 import { RankedPoster } from "@/components/ranked-poster";
@@ -41,7 +18,7 @@ import { Page } from "@/components/page";
 import { State } from "@/components/state";
 import { getSignedInUser } from "@/auth";
 
-type GenreVisual = { icon: LucideIcon; glow: string };
+type GenreVisual = { icon: ComponentType<IconProps>; glow: string };
 
 /// Genre cards are a visual index, not another poster shelf. Match the common
 /// TMDB genres to one icon and one tint so the grid reads at a glance.

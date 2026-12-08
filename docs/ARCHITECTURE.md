@@ -8,7 +8,7 @@ How Flux's processes, data, auth, and playback fit together. For the HTTP contra
 | --- | --- |
 | Browser playback | The [watch route](../apps/web/src/routes/watch/$fileId.tsx) mounts the [browser player](../apps/web/src/components/player/browser-watch-player.tsx). Neighboring hooks handle live seeking, media recovery, subtitle cues, and episode navigation. |
 | Web offline cache | [Asset prefetch](../apps/web/src/lib/asset-prefetch.ts) owns the fetch queue and cache budget. The [metadata index](../apps/web/src/lib/asset-prefetch-index.ts) stores asset sizes, access times, and the reconciliation timestamp. |
-| Mobile playback | The [playback screen](../apps/mobile/src/features/player/playback-screen.tsx) coordinates the native player, source changes, and progress. [Components](../apps/mobile/src/features/player/components/) render controls and overlays. [Hooks](../apps/mobile/src/features/player/hooks/) handle track preferences, skip markers, gestures, and episode lists. |
+| Mobile playback | The [player screen](../apps/mobile/src/screens/PlayerScreen.tsx) coordinates native playback, source changes, and progress. [FluxVideo](../apps/mobile/Modules/FluxVideo/) bridges the platform players. |
 | Mac player | [PlayerView](../apps/macos/src/app/mod.rs) holds app state. Playback, window rendering, setup, and the UI update loop live beside it. The [native bridge](../apps/macos/native/) contains separate playback and preview cores. [Shell pages](../apps/macos/src/shell_ui/mod.rs) and [settings pages](../apps/macos/src/settings_ui/mod.rs) are grouped by screen. |
 | TV player | The [player screen](../apps/tv/app/src/main/java/app/flux/tv/ui/screens/Player.kt) owns the Media3 session and remote focus. [Controls](../apps/tv/app/src/main/java/app/flux/tv/ui/screens/PlayerControls.kt) render the transport and timeline. [Tracks](../apps/tv/app/src/main/java/app/flux/tv/ui/screens/PlayerTracks.kt) build and render audio and subtitle choices. |
 | Server HTTP | [Route composition](../apps/server/src/routes/mod.rs) applies shared guards. The auth, admin, catalog, media, and sync modules register their endpoints. The [TLS listener](../apps/server/src/tls.rs) delegates certificate loading to its [certificate module](../apps/server/src/tls/certificate.rs). |
@@ -38,7 +38,7 @@ How Flux's processes, data, auth, and playback fit together. For the HTTP contra
 - The **server** (`apps/server`) is one Rust process (axum + tokio + SQLite) serving the API and the built web UI. Media probing runs `ffprobe`/`ffmpeg` as child processes so HTTP stays responsive.
 - The **web UI** (`apps/web`) is a static single-file build embedded into (and served by) the server. In development, Vite serves the web UI and proxies `/api/*` to the server.
 - The **Mac app** (`apps/macos`) is a native Rust app (GPUI + libmpv) that plays local folders directly and can also connect to a Flux server as a client.
-- The **mobile app** (`apps/mobile`) has its own on-device SQLite library and can also connect to a Flux Server.
+- The **mobile app** (`apps/mobile`) persists its on-device library and preferences through native storage and can also connect to a Flux Server.
 
 ## Process model (server)
 
@@ -100,6 +100,6 @@ Search runs on SQLite FTS5 with a `LIKE` fallback (`src/search.rs`). Matching is
 
 ## Mobile catalog sources
 
-For the on-device library, Storage Access folders → on-device `flux-library.db` (`packages/local-library` owns indexing/metadata/skip contracts; `src/core/library` adapts them to Expo SQLite) → expo-video playback of original URIs. Filename parsing, subtitle result normalization and language labels come from `packages/media-core`, which the Rust server and macOS app consume through the same rules file. TMDB artwork/metadata and IntroDB skip markers are cached enrichments that work offline after first fetch.
+The [local library](../apps/mobile/src/local-library.ts) uses native folder access to scan files and builds titles from the scan results. Native playback opens original device URIs. Filename parsing and language labels use the shared rules in `packages/media-core`.
 
-The [server catalog adapter](../apps/mobile/src/core/server/server-catalog.ts) provides the same catalog interface for connected Flux Servers. Mobile uses `@/` for its own source and workspace package names for shared code.
+The [server catalog adapter](../apps/mobile/src/server/catalog.ts) maps a connected Flux Server’s catalog to the app’s title model. Mobile uses `@/` for its own source and workspace package names for shared code.

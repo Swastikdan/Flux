@@ -126,7 +126,8 @@ are refused.
 
 Release builds read `FLUX_SYNC_URL` (a repository variable) and use it as the
 default server; **Custom server** lets anyone use their own, and **Change**
-switches at any time. For a local Expo rollback build, run `FLUX_SYNC_URL=https://sync.example.com bun run build:mobile:legacy`.
+switches at any time in clients that support Flux Sync. The NitroUI mobile app
+uses Pebbly sync.
 
 ## Optional hardening
 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ListBox, Modal, Select, Switch } from "@heroui/react";
-import { Check, X } from "lucide-react";
+import { Check, X } from "@keyline-icons/react";
 import { accountRequest, type AccountUser } from "@/auth";
 import { UserAvatar } from "@/components/user-avatar";
 import { AccessRulesFieldset, type Rule } from "@/components/users/access-rules-fieldset";

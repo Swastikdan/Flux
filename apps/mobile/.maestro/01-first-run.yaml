@@ -1,13 +1,17 @@
-appId: app.flux.mobile
-name: First run lands on media folder setup
-tags:
-  - smoke
+appId: app.flux.android.test
+name: First run reaches Flux Home
 ---
-# A fresh install has no library, so the Home tab redirects to folder setup.
-# This is the cheapest assertion that the app boots, mounts its providers and
-# renders a real screen instead of a redbox or a blank surface.
 - launchApp:
     clearState: true
-- assertVisible: "Media folders"
-- assertVisible:
-    id: "add-media-folder"
+- assertVisible: Choose how you watch
+- tapOn: Fully online
+- tapOn: Continue
+- assertVisible: Your next watch awaits.
+- tapOn: Start watching
+- assertVisible: Home
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- assertVisible: Home
+- launchApp
+- assertVisible: Home

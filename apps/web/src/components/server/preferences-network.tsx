@@ -1,7 +1,7 @@
 /// Network section of the server preferences: who can connect, LAN
 /// addresses, log level, this client's server, and reported playback issues.
 import { Link } from "@tanstack/react-router";
-import { Copy, Check } from "lucide-react";
+import { Copy, Check } from "@keyline-icons/react";
 import { Button, ListBox, Select, buttonVariants } from "@heroui/react";
 import type { SettingsResponse } from "@/client";
 import { getApiBase, getConfiguredServerBase, hasServerOverride, serverCandidateKind } from "@/server-config";

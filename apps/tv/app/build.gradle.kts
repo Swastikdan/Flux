@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-/** The ignored repository `.env` supplies the TMDB token, same as the mobile app. */
+/** The ignored repository `.env` supplies the TMDB token, for TV metadata requests. */
 fun rootEnv(key: String): String? {
     val file = File(rootDir, "../../.env").takeIf { it.isFile } ?: return null
     return file.readLines().firstNotNullOfOrNull { line ->
@@ -17,7 +17,7 @@ fun rootEnv(key: String): String? {
 
 val tmdbToken = listOf("TMDB_TOKEN", "TMDB_ACCESS_TOKEN", "VITE_PUBLIC_TMDB_ACCESS_TOKEN")
     .firstNotNullOfOrNull { System.getenv(it)?.ifBlank { null } ?: rootEnv(it) } ?: ""
-val previewKeystore = File(rootDir, "../../scripts/native/preview.keystore")
+val previewKeystore = File(rootDir, "preview.keystore")
 
 android {
     namespace = "app.flux.tv"
@@ -36,7 +36,7 @@ android {
     }
 
     signingConfigs {
-        // Stable sideload identity shared with mobile previews (not CN=Android Debug).
+        // Stable sideload identity for TV updates.
         create("preview") {
             storeFile = previewKeystore
             storePassword = "android"

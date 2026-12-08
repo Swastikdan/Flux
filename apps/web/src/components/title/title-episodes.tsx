@@ -1,7 +1,7 @@
 /// Episodes card on a series page: season picker plus one row per episode with
 /// play, watched, and clear-progress controls.
 import { useNavigate } from "@tanstack/react-router";
-import { CheckCircle2, Circle, Play, Trash2 } from "lucide-react";
+import { CircleCheck as CheckCircle2, Circle, Download, Play, Bin2 as Trash2 } from "@keyline-icons/react";
 import { ListBox, Select } from "@heroui/react";
 import type { TitleDetail } from "@/client";
 import { ArtworkImage } from "@/components/artwork-image";
@@ -37,21 +37,37 @@ export function TitleEpisodes({
   activeEpisode,
   watchMutation,
   clearWatchMutation,
+  onDownloadSeason,
 }: TitleWatchMutations & {
   seasonList: Array<{ number: number; name?: string }>;
   selectedSeason: number;
   setSelectedSeason: (season: number) => void;
   filteredEpisodes: Episode[];
   activeEpisode: Episode | null;
+  onDownloadSeason?: () => void;
 }) {
   const navigate = useNavigate();
+  const hasDownloadableEpisodes = filteredEpisodes.some((ep) => Boolean(ep.fileId));
 
   return (
     <section className="rounded-xl border border-border bg-surface overflow-hidden">
       <header className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-        <h2 className="font-sans text-lg font-bold tracking-[-0.03em] text-foreground">
-          Episodes
-        </h2>
+        <div className="flex items-center gap-3">
+          <h2 className="font-sans text-lg font-bold tracking-[-0.03em] text-foreground">
+            Episodes
+          </h2>
+          {hasDownloadableEpisodes && onDownloadSeason && (
+            <button
+              type="button"
+              onClick={onDownloadSeason}
+              title={`Download Season ${selectedSeason}`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface-secondary/70 px-3 text-xs font-semibold text-foreground transition-colors hover:bg-surface-secondary"
+            >
+              <Download size={13} aria-hidden />
+              <span>Download season</span>
+            </button>
+          )}
+        </div>
 
         {seasonList.length > SEASON_TABS_MAX && (
           <Select
@@ -178,6 +194,17 @@ export function TitleEpisodes({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-0.5 self-center pr-0.5">
+                  {ep.fileId && (
+                    <a
+                      href={`/api/download/${ep.fileId}`}
+                      download=""
+                      aria-label={`Download ${displayTitle}`}
+                      title="Download episode"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted/70 transition-[background-color,color,transform] duration-150 hover:bg-surface-secondary hover:text-foreground active:scale-95"
+                    >
+                      <Download size={14} />
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => watchMutation.mutate({ itemId: ep.id, played: !played })}

@@ -2,7 +2,7 @@
 /// episode), a bridge that mirrors the skin's controls visibility, the
 /// "stopped by the server owner" notice, and the right-click menu.
 import { useEffect } from "react";
-import { Activity, ArrowLeft } from "lucide-react";
+import { Activity, ArrowLeft } from "@keyline-icons/react";
 import type { NextEpisode } from "@flux/api-client";
 import { usePlayer } from "@videojs/react/video";
 import { selectControls } from "@videojs/core/dom";

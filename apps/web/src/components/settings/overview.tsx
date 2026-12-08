@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Skeleton, buttonVariants } from "@heroui/react";
-import { Camera, ChevronRight, Film, MonitorSmartphone, Plus, Tv } from "lucide-react";
+import { Camera, ChevronRight, Film, MonitorSmartphone, Plus, Tv } from "@keyline-icons/react";
 import { accountRequest, listDevices, type AccountUser, type AuthDevice } from "@/auth";
 import { queries } from "@/queries";
 import type { LibraryItem } from "@/client";

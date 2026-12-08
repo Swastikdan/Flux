@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Film, MonitorPlay, Star, Tv } from "lucide-react";
+import { Film, Monitor2Play as MonitorPlay, Star, Tv } from "@keyline-icons/react";
 import type { ItemCard } from "@/client";
 import { cx } from "@/lib/cx";
 import { ArtworkImage } from "@/components/artwork-image";

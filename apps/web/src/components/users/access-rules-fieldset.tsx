@@ -3,7 +3,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Button, Input, ListBox, Select } from "@heroui/react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Bin2 as Trash2 } from "@keyline-icons/react";
 import type { AccountUser } from "@/auth";
 import { queries } from "@/queries";
 import { ERROR_TEXT } from "@/components/users/shared";

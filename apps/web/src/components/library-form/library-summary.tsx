@@ -1,6 +1,6 @@
 /// Sidebar for step 2 of the library wizard: library name, metadata
 /// language, the chosen folders, errors, and the submit button.
-import { AlertCircle, Folder, FolderPlus, X } from "lucide-react";
+import { CircleAlert as AlertCircle, Folder, FolderPlus, X } from "@keyline-icons/react";
 import { Button, Input } from "@heroui/react";
 import { DEFAULT_NAMES, LANGUAGE_OPTIONS, type MediaType } from "@/components/library-form/options";
 

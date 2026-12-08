@@ -3,29 +3,13 @@
 /// refresh, download, clear progress, hide, remove).
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Bookmark,
-  Captions,
-  CheckCircle2,
-  Circle,
-  Download,
-  Globe,
-  EyeOff,
-  FolderHeart,
-  MoreHorizontal,
-  Play,
-  RotateCcw,
-  RotateCw,
-  Star,
-  Trash2,
-  Video,
-  Wrench,
-} from "lucide-react";
+import { Bookmark, Captions, CircleCheck as CheckCircle2, Circle, Download, Globe, EyeOff, Layers as FolderHeart, MoreHorizontal, Play, RotateCcw, RotateCw, Star, Bin2 as Trash2, Video, Wrench } from "@keyline-icons/react";
 import { Dropdown } from "@heroui/react";
 import { api, type TitleDetail } from "@/client";
 import { cx } from "@/lib/cx";
 import type { useItemFlags } from "@/lib/use-item-flags";
 import type { TitleWatchMutations } from "@/components/title/use-title-watch";
+import { triggerFileDownload } from "@/components/title/title-download-modal";
 
 type Episode = NonNullable<TitleDetail["episodes"]>[number];
 
@@ -46,6 +30,7 @@ export function TitleActions({
   setCollectionOpen,
   setSubtitleOpen,
   setDeleteOpen,
+  onDownloadSeries,
 }: TitleWatchMutations & {
   detail: TitleDetail;
   activeEpisode: Episode | null;
@@ -61,6 +46,7 @@ export function TitleActions({
   setCollectionOpen: (open: boolean) => void;
   setSubtitleOpen: (open: boolean) => void;
   setDeleteOpen: (open: boolean) => void;
+  onDownloadSeries?: () => void;
 }) {
   const { item, trailer, file, unmatched } = detail;
   const { flags, toggleWatchlist, toggleFavorite, setHidden } = itemFlags;
@@ -151,10 +137,9 @@ export function TitleActions({
                   else if (key === "subtitles") setSubtitleOpen(true);
                   else if (key === "refresh") refreshMutation.mutate();
                   else if (key === "download" && file?.fileId) {
-                    const anchor = document.createElement("a");
-                    anchor.href = `/api/download/${file.fileId}`;
-                    anchor.download = "";
-                    anchor.click();
+                    triggerFileDownload(file.fileId);
+                  } else if (key === "download-series") {
+                    onDownloadSeries?.();
                   } else if (key === "clear-watch") clearWatchMutation.mutate(item.id);
                   else if (key === "hide") {
                     setHidden(true);
@@ -192,6 +177,12 @@ export function TitleActions({
                   <Dropdown.Item id="download" textValue="Download original">
                     <Download size={14} className="shrink-0 text-muted" />
                     <span>Download original</span>
+                  </Dropdown.Item>
+                )}
+                {item.kind === "series" && onDownloadSeries && (
+                  <Dropdown.Item id="download-series" textValue="Download season">
+                    <Download size={14} className="shrink-0 text-muted" />
+                    <span>Download season</span>
                   </Dropdown.Item>
                 )}
                 {item.watch && (

@@ -1,6 +1,6 @@
 /// Static choices and pure helpers for the library wizard: media types,
 /// default names, metadata languages, folder shortcuts, and path crumbs.
-import { Film, FolderOpen, HardDrive, Home, Tv } from "lucide-react";
+import { Film, FolderOpen, HardDrive, Home, Tv } from "@keyline-icons/react";
 
 export type MediaType = "movies" | "tv";
 

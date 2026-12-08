@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SkipForward } from "lucide-react";
+import { SkipForward } from "@keyline-icons/react";
 import type { NextEpisode } from "@flux/api-client";
 
 import { artworkUrl } from "@/lib/artwork-url";

@@ -2,6 +2,9 @@
 
 Reviewed on December 6, 2026 at `bc56f7f`, with the Android worktree edits present during the review. Scope covers the two phone apps, Flux Mobile (Expo) and Flux Beta (Nitro), from app entry through Home, catalog, folder scans, sync, images, playback, and downloads where supported.
 
+The code links and commands in this report refer to the two-app layout at the
+reviewed revision. The current phone app lives in `apps/mobile`.
+
 ## Implementation
 
 - Mobile now hands off the splash to a visible app shell, restores required state independently of network replay, and waits for the matching verified LAN catalog before sending saved server progress. Device and online shelves become usable independently. Pending requests and speculative queues are bounded, and stale results are scoped to their source and family policy.
@@ -80,10 +83,9 @@ P0 covers launch and Home availability. P1 covers bounded work, native lifecycle
 
 ## Android phone cutover
 
-The main phone APK now comes from NitroUI. Expo remains a separately
-installable rollback build for 30 days after the first Nitro Android release.
-See the [transition notes](../apps/nitro-flux/README.md#android-transition) for
-package identity, retained data, and signing.
+The phone APK comes from NitroUI in `apps/mobile`. See the [transition
+notes](../apps/mobile/README.md#android-transition) for package identity,
+retained data, and signing.
 
 The Android runtime now caches its packaged bytecode in Android's code cache,
 which the OS invalidates on upgrades. The first launch populates the cache
@@ -132,3 +134,56 @@ package installed alongside Beta on the Android 16 ARM64 emulator.
 - The Cast receiver picker opened from offline playback after Wi-Fi was
   restored. The online episode menu opened the Movy sign-in dialog. There
   was no physical Cast receiver or Movy test account for a live transfer.
+## Follow-up for the current NitroUI app
+
+Home already publishes online shelves as they arrive, retains usable local
+content while remote sources load, and loads hero details separately. Home and
+its shelf screen now share a single refresh through TanStack Query. Successful
+empty results clear old shelves, while failed or malformed responses retain
+cached items. Online search forwards cancellation to the request. Home builds
+one library ID index for Continue Watching.
+
+| Priority | Finding | Next change and proof |
+| --- | --- | --- |
+| 1 | Online playback shows Retry after a silent embed but leaves the WebView mounted on timeout. [Remote player](../apps/mobile/src/screens/RemotePlayerScreen.tsx#L54) | End the timed-out attempt and detach the WebView, then create a fresh one on Retry. Test silent embeds, late events, playback progress flush, Retry, and Back. |
+| 2 | Every tab-dock animation frame calls `setWeights` and changes `flexGrow` and label padding. Android runs this animation through React and Yoga on each frame. [Tab dock](../apps/mobile/src/screens/TabsScreen.tsx#L87) | Resolve tab layout once per selection and animate the pill and label with native translation, scale, and opacity. Preserve the 230 ms cubic ease-out, tab hit targets, and interruption from the current visual position. Trace rapid tab changes while Home is loading and compare React commits and missed frames. |
+| 3 | Each visible shimmer block has its own gradient layer and animator. The stack and tab already gate hidden screens, while app background and reduced-motion settings still need explicit handling. [Shimmer](../apps/mobile/src/components/Shimmer.tsx#L34) | Keep stable placeholder geometry and stop sweeps when the app backgrounds or the system requests reduced motion. Preserve the 900 ms sweep and 500 ms gap for foreground motion. Measure a loading Home frame trace before combining gradients across blocks. |
+| 4 | The persisted query cache is capped, but a write scans and serializes the query set on the app thread. Artwork tracks encoded bytes, with active views able to retain decoded bitmaps beyond that budget. [Query persistence](../apps/mobile/src/query.ts#L106) · [Artwork cache](../apps/mobile/src/remote-image.ts#L54) | Measure serialization time and decoded image memory under sustained scrolling. If writes affect frame time, skip unchanged entries and batch writes after interaction. Test reopening offline, repeated browse cycles, and retained PSS after leaving artwork-heavy screens. |
+| 5 | Retained tabs subscribe to a single app context. Progress and sync updates can therefore wake screens that do not use the changed field. [App state](../apps/mobile/src/state.tsx#L1465) · [Mounted tabs](../apps/mobile/src/screens/TabsScreen.tsx#L284) | Profile during playback and sync. Start by isolating progress subscriptions if they dominate commits. Keep the existing native lists and tab scroll state, and verify Continue Watching still updates after playback. |
+
+### Implemented follow-up
+
+- The remote player releases the current WebView on timeout or load error.
+  Retry creates a fresh attempt. Each attempt ignores late events and flushes
+  its latest progress on close.
+- The tab dock calculates its layout once per selection and moves its pill and
+  label with native translation, scale, and opacity. Rapid switches start from
+  the pill’s displayed position.
+- Shimmer retains its foreground sweep. App visibility and the system motion
+  setting pause the scheduler and its native animators.
+- Query persistence reuses unchanged serialization. The artwork cache checks
+  its encoded-byte budget when a fetch settles, and reused loaders route
+  requests back through the tracked entry. Decoded-image reuse stays enabled.
+- Playback progress has its own subscription. Regular progress ticks leave
+  settings and navigation context consumers alone, and saved title metadata
+  is rebuilt only when the online progress IDs or other catalog inputs change.
+
+### Android verification
+
+The test-signed ARM64 release APK passed first-run setup, rapid tab switches,
+Search and Settings, same-process warm resume, and a cold restart on Android
+16. An instrumented APK with a silent first embed and a scripted retry
+confirmed WebView destruction after 20 seconds, creation of a new WebView on
+Retry, and persistence of the final progress event on Back. Screenshots of a
+delayed catalog confirmed animated shimmer with system animations enabled and
+static placeholders with animations disabled. The app resumed in the same
+process after backgrounding.
+
+The InstaBox Bun benchmark measured 30 cache flushes with 80 cached queries
+and one changed entry per flush. Median time fell from 0.36 ms to 0.10 ms.
+This measures serialization and payload assembly with storage mocked.
+
+The matched emulator exercise measured 61 ms before and 57 ms after at the
+95th percentile, and 38 ms before and 42 ms after at the median. App PSS after
+the artwork workload was 131 MiB before and 134 MiB after. These emulator runs
+do not establish a device-wide frame pacing or memory improvement.

@@ -1,7 +1,7 @@
 /// Server-backed watchlist, favorites, and hidden-title lists.
 import { createFileRoute, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, EyeOff, Heart, RotateCcw } from "lucide-react";
+import { Bookmark, EyeOff, Heart, RotateCcw } from "@keyline-icons/react";
 import { api } from "@/client";
 import { queries } from "@/queries";
 import { Poster } from "@/components/poster";

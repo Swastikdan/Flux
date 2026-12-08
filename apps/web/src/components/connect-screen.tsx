@@ -2,15 +2,7 @@
 /// backend could not start. The address is verified before it is saved, then
 /// the page reloads so every query and media URL uses the new server.
 import { useState } from "react";
-import {
-  AlertCircle,
-  ArrowRight,
-  CheckCircle2,
-  Loader2,
-  Server,
-  ShieldAlert,
-  Wifi,
-} from "lucide-react";
+import { CircleAlert as AlertCircle, ArrowRight, CircleCheck as CheckCircle2, LoaderCircle as Loader2, Server, ShieldAlert, Wifi } from "@keyline-icons/react";
 import { Button, Input } from "@heroui/react";
 import { BackButton } from "@/components/back-button";
 import { cx } from "@/lib/cx";

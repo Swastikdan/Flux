@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Disc3 } from "lucide-react";
+import { Disc as Disc3 } from "@keyline-icons/react";
 
 /// Shared empty/error state for several routes, matching the macOS app's
 /// `EmptyState`: an icon in a ringed tile, a short title, one sentence, and

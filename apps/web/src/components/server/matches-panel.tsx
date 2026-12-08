@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Film, Check } from "lucide-react";
+import { SquareArrowUpRight as ExternalLink, Film, Check } from "@keyline-icons/react";
 import { api, type ReviewEntry } from "@/client";
 import { queries } from "@/queries";
 import { Button, Input, Modal, SearchField } from "@heroui/react";

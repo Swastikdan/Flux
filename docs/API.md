@@ -188,9 +188,8 @@ without reusing the web player's DOM components. For typical flows:
   download progress, resume, and deletion.
 - Progress: send periodic and lifecycle progress updates to `/api/progress`.
 
-Expo Video is the recommended native decoder surface in the mobile app plan;
-the React Native client will implement its own controls and use the same server
-playback contract. Verify Bearer headers, redirects, and range requests on
+The mobile app uses the FluxVideo Nitro module with Media3/ExoPlayer on
+Android and AVPlayer on iOS. Verify Bearer headers, redirects, and range requests on
 physical iOS and Android devices before relying on native playback for release.
 
 ## Web connection addresses

@@ -3,7 +3,7 @@
 /// works without internet.
 import { createFileRoute, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { UserRound } from "lucide-react";
+import { User as UserRound } from "@keyline-icons/react";
 import { queries } from "@/queries";
 import { Page } from "@/components/page";
 import { PosterGridSkeleton } from "@/components/skeletons";

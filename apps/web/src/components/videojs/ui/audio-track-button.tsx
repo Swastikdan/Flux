@@ -1,7 +1,7 @@
 'use client';
 
 import { Menu } from '@videojs/react';
-import { AudioLines } from 'lucide-react';
+import { AudioLines } from "@keyline-icons/react";
 
 import { Button } from '@/components/videojs/ui/button';
 import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';

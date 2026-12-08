@@ -2,10 +2,10 @@
 /// centered, and Search and Settings on the right. The bar floats over
 /// the Home hero when present and switches to a solid bar after the first
 /// scroll.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Home, Library, Search, FolderHeart, Clock3, Settings, type LucideIcon } from "lucide-react";
+import { Home, LibraryBig as Library, Search, Layers as FolderHeart, Clock3, Settings, type IconProps } from "@keyline-icons/react";
 import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
 import { BackButton } from "@/components/back-button";
@@ -153,7 +153,7 @@ export function TopNav() {
               aria-label="Flux home"
               className="group flex min-w-0 items-center gap-2.5 rounded-lg p-1 transition-transform active:scale-95"
             >
-              <img src="/icon.svg" alt="" className="h-7 w-[26px] shrink-0" />
+              <img src="/icon.svg" alt="" className="size-7 shrink-0" />
               <span
                 className={cx(
                   "font-sans text-[18px] font-black tracking-[-0.02em]",
@@ -227,7 +227,7 @@ export function TopNav() {
 /** One nav pill, shared by the shelves and the right-hand actions. */
 function navPillProps(
   label: string,
-  Icon: LucideIcon,
+  Icon: ComponentType<IconProps>,
   active: boolean,
   overHero: boolean,
   title = label,

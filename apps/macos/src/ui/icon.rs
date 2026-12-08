@@ -1,7 +1,7 @@
 //! Typed icon library for the Flux player UI.
 //!
 //! This module mirrors the SVG files in `apps/macos/assets/icons`, which
-//! are extracted from the web app by `tools/extract-icons.ts`. That script is
+//! are extracted from the shared Keyline set by `tools/extract-icons.ts`. That script is
 //! the source of truth for the icon set and is intended to emit this file
 //! alongside the assets. When an SVG is added, renamed or removed, update the
 //! enum, [`Icon::path`], [`Icon::asset_stem`] and [`Icon::all`] in the same

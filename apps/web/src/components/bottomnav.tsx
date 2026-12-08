@@ -3,7 +3,7 @@
 /// server control share one destination because they share one dashboard.
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { FolderHeart, Home, Library, Clock3, UserRound } from "lucide-react";
+import { Layers as FolderHeart, Home, LibraryBig as Library, Clock3, User as UserRound } from "@keyline-icons/react";
 import { cx } from "@/lib/cx";
 import { accountRequest, getSignedInUser, type AccountUser } from "@/auth";
 import { UserAvatar } from "@/components/user-avatar";

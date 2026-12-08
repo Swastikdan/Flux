@@ -1,7 +1,7 @@
 /// The one back affordance used everywhere: a quiet icon button that matches
 /// the app header. Chrome-less screens (connection, setup) reuse it so going
 /// back never looks like a different control.
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@keyline-icons/react";
 import { cx } from "@/lib/cx";
 
 export function BackButton({

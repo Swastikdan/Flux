@@ -1,6 +1,6 @@
 /// Final first-run step: summary, addresses for other devices, and finish.
 import { useState } from "react";
-import { ArrowRight, Check, Copy, FolderPlus, Globe, Server, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, Copy, FolderPlus, Globe, Server, ShieldCheck } from "@keyline-icons/react";
 import { accountRequest } from "@/auth";
 import { type ServerStatus } from "@/client";
 import { Button } from "@heroui/react";

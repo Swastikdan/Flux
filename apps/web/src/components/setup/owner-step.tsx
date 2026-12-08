@@ -1,6 +1,6 @@
 /// First-run step 1: create the owner (administrator) account.
 import { useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@keyline-icons/react";
 import { accountRequest } from "@/auth";
 import { Button, Input } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";

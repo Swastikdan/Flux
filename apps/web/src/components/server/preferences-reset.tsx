@@ -1,6 +1,6 @@
 /// "Reset local data" section of the maintenance preferences, with its
 /// type-RESET-to-confirm dialog.
-import { Trash2, RotateCw } from "lucide-react";
+import { Bin2 as Trash2, RotateCw } from "@keyline-icons/react";
 import { Button, Input, Modal } from "@heroui/react";
 import { SettingsCard, SettingsNote, SettingsRow, SettingsSection } from "@/components/settings/section";
 import type { ServerPreferences } from "@/components/server/use-server-preferences";

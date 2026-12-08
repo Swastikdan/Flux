@@ -16,8 +16,10 @@ validation locally with `./gradlew :app:testDebugUnitTest :app:lintRelease
 server credentials.
 
 The release APK (`app/build/outputs/apk/release/`) is R8-shrunk and signed with
-`scripts/native/preview.keystore`, so it sideloads on Fire TV (`adb install`).
+`apps/tv/preview.keystore`, so it sideloads on Fire TV (`adb install`).
 The TMDB token comes from `TMDB_TOKEN` (env or the repo's `.env`).
+UI icons are generated from the shared Keyline set with
+`bun apps/tv/tools/extract-icons.ts` from the repo root.
 
 - Servers on the same network appear on the connect screen (`_flux._tcp`).
 - Flux Server's LAN certificate is trusted after you confirm its SHA-256

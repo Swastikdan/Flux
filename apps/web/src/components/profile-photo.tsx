@@ -2,7 +2,7 @@
 /// browser before upload, so the server only ever stores a small avatar.
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Camera, Trash2 } from "lucide-react";
+import { CircleAlert as AlertCircle, Camera, Bin2 as Trash2 } from "@keyline-icons/react";
 import { Button } from "@heroui/react";
 import { accountRequest, type AccountUser } from "@/auth";
 import { UserAvatar } from "@/components/user-avatar";

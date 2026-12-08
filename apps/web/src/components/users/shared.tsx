@@ -1,5 +1,5 @@
 /// Pieces shared by the user roster and its create/edit dialogs.
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "@keyline-icons/react";
 import type { AccountUser } from "@/auth";
 import { SettingsTag } from "@/components/settings/section";
 

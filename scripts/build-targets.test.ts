@@ -4,20 +4,11 @@ const selected = (files: string[], target = "") =>
   Object.entries(buildTargets(files, target))
     .filter(([, value]) => value)
     .map(([key]) => key);
-test("legacy Expo changes do not trigger a release", () => {
-  for (const file of [
-    "apps/mobile/src/app/_layout.tsx",
-    "packages/local-library/src/library.ts",
-    "scripts/native/build-preview.ts",
-    "licenses/mobile-supplemental.json",
-  ])
-    expect(selected([file])).toEqual([]);
-});
 test("Nitro changes release only the Android phone app", () => {
   for (const file of [
-    "apps/nitro-flux/src/App.tsx",
-    "apps/nitro-flux/scripts/build-android-release.sh",
-    "apps/nitro-flux/android/app/build.gradle.kts",
+    "apps/mobile/src/App.tsx",
+    "apps/mobile/scripts/build-android-release.sh",
+    "apps/mobile/android/app/build.gradle.kts",
   ])
     expect(selected([file])).toEqual(["mobile"]);
 });

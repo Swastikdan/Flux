@@ -10,7 +10,7 @@ import {
   ToggleButtonGroup,
 } from "@heroui/react";
 import { api } from "@/client";
-import { Search, Check, X, Film, Tv, AlertCircle } from "lucide-react";
+import { Search, Check, X, Film, Tv, CircleAlert as AlertCircle } from "@keyline-icons/react";
 import { LoadingImage } from "@/components/loading-image";
 
 export function cleanSearchTitle(raw: string): string {

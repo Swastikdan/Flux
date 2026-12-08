@@ -1,7 +1,7 @@
 /// "Top cast" and file "Details" cards below the title hero.
 import type { Dispatch, SetStateAction } from "react";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, HardDrive, Users } from "lucide-react";
+import { ChevronRight, HardDrive, Users } from "@keyline-icons/react";
 import type { TitleDetail } from "@/client";
 import { LoadingImage } from "@/components/loading-image";
 import { cx } from "@/lib/cx";

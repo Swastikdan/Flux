@@ -1,7 +1,7 @@
 'use client';
 
 import { Menu } from '@videojs/react';
-import { ListVideo } from 'lucide-react';
+import { ListVideo } from "@keyline-icons/react";
 
 import { MenuChevron } from '@/components/videojs/ui/menu-chevron';
 import {

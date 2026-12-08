@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import type { CSSProperties } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { SkipForward } from "lucide-react";
+import { SkipForward } from "@keyline-icons/react";
 
 import { VideoPlayer, Video } from "@videojs/react/video";
 

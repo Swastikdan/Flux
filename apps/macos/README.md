@@ -111,7 +111,7 @@ that touches this folder is merged.
 | `src/shell_ui.rs` | Top navigation, Home hero carousel, Library page, title hero pages |
 | `src/settings_ui.rs` | Settings navigation, preference controls, and library maintenance |
 | `src/theme.rs` | Flux HeroUI dark/light tokens |
-| `assets/icons/` | The web app's icons (Video.js neutral for the player, lucide elsewhere); regenerate with `bun apps/macos/tools/extract-icons.ts` from the repo root |
+| `assets/icons/` | Shared Keyline icon set; regenerate with `bun apps/macos/tools/extract-icons.ts` from the repo root |
 
 ## Verify
 

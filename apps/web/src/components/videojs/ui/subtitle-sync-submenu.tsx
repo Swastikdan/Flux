@@ -1,7 +1,7 @@
 'use client';
 
 import { Menu } from '@videojs/react';
-import { Timer } from 'lucide-react';
+import { Timer } from "@keyline-icons/react";
 import { MenuChevron } from '@/components/videojs/ui/menu-chevron';
 import {
   menuBackItemClass,

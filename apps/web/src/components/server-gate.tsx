@@ -4,7 +4,7 @@
 /// first-run state.
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, RefreshCw, WifiOff } from "lucide-react";
+import { LoaderCircle as Loader2, RefreshCw, WifiX as WifiOff } from "@keyline-icons/react";
 import { ConnectScreen } from "@/components/connect-screen";
 import { PairScreen } from "@/components/pair-screen";
 import {

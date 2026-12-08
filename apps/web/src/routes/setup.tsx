@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, ArrowLeft } from "lucide-react";
+import { CircleAlert as AlertCircle, ArrowLeft } from "@keyline-icons/react";
 import { accountRequest, type AccountUser, type SetupState } from "@/auth";
 import { queries } from "@/queries";
 import { LibraryFolderForm } from "@/components/library-folder-form";

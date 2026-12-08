@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Modal } from "@heroui/react";
-import { X } from "lucide-react";
+import { X } from "@keyline-icons/react";
 import { accountRequest } from "@/auth";
 import { PasswordInput } from "@/components/password-input";
 import { ERROR_TEXT } from "@/components/users/shared";

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderHeart, Plus, Trash2, X } from "lucide-react";
+import { Layers as FolderHeart, Plus, Bin2 as Trash2, X } from "@keyline-icons/react";
 import { Button, Input } from "@heroui/react";
 import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";

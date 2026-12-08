@@ -1,24 +1,14 @@
 {
-  "extends": "expo/tsconfig.base",
+  "extends": "nitro-ui-cli/tsconfig.json",
+  "include": [
+    "src"
+  ],
   "compilerOptions": {
-    "strict": true,
-    "noEmit": true,
-    "allowImportingTsExtensions": true,
     "paths": {
-      "@/global.css": ["./global.css"],
-      "@scripts/*": ["../../scripts/*"],
-      "@/*": [
-        "./src/*"
+      "@/*": ["./src/*"],
+      "@flux/media-core": [
+        "../../packages/media-core/src/index.ts"
       ]
     }
-  },
-  "include": [
-    "**/*.ts",
-    "**/*.tsx"
-  ],
-  "exclude": [
-    "scripts",
-    "tests",
-    "node_modules"
-  ]
+  }
 }
