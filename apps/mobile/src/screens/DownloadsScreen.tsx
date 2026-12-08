@@ -15,7 +15,7 @@ import { getTitle } from '@/data/catalog'
 import { familyAllows } from '@/family'
 import { nativeLibrary } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
-import { downloadPercent, forgetOfflineMeta, parseOfflineKey } from '@/offline-downloads'
+import { downloadPercent, parseOfflineKey } from '@/offline-downloads'
 import { onlineId } from '@/online'
 import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
 import { useApp } from '@/state'
@@ -25,7 +25,7 @@ export function DownloadsScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences, serverSession, offlineDownloads, offlineDownloadsLoaded, refreshDownloads } = useApp()
+  const { preferences, serverSession, offlineDownloads, offlineDownloadsLoaded, refreshDownloads, pauseDownload, resumeDownload, cancelDownload } = useApp()
   const [message, setMessage] = useState('')
   const [removing, setRemoving] = useState<string>()
   const items = offlineDownloadsLoaded ? offlineDownloads : undefined
@@ -37,13 +37,20 @@ export function DownloadsScreen() {
 
   const remove = async (item: OfflineDownload) => {
     try {
-      await nativeLibrary().removeDownload(item.key)
-      forgetOfflineMeta(item.key)
-      await refreshDownloads()
+      await cancelDownload(item.key)
     } catch {
       setMessage('Could not remove this download.')
     } finally {
       setRemoving(undefined)
+    }
+  }
+  const togglePause = async (item: OfflineDownload) => {
+    setMessage('')
+    try {
+      if (item.status === 'paused') await resumeDownload(item)
+      else await pauseDownload(item.key)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not update the download.')
     }
   }
   const retryFileId = (item: OfflineDownload) => {
@@ -94,9 +101,11 @@ export function DownloadsScreen() {
               const percent = downloadPercent(item)
               const statusText = item.error || (item.status === 'downloading'
                 ? (percent > 0 ? `Downloading · ${percent}%` : 'Downloading…')
-                : item.status === 'queued'
-                  ? 'Queued'
-                  : 'Available offline')
+                : item.status === 'paused'
+                  ? (percent > 0 ? `Paused · ${percent}%` : 'Paused')
+                  : item.status === 'queued'
+                    ? 'Queued'
+                    : 'Available offline')
               return (
                 <SettingsGroup key={item.key}>
                   <View
@@ -119,11 +128,11 @@ export function DownloadsScreen() {
                     <View layout={{ flex: 1, gap: 4 }}>
                       <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={2}>{item.name}</Text>
                       <Text weight="regular" fontSize={12.5} color={item.error ? colors.danger : colors.muted}>{statusText}</Text>
-                      {item.status === 'downloading' ? (
+                      {item.status === 'downloading' || item.status === 'paused' ? (
                         <View layout={{ height: 4, marginTop: 4, overflow: 'hidden' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
                           <View
                             layout={{ height: 4, width: `${Math.max(4, percent)}%` }}
-                            style={{ background: colors.brand, cornerRadius: 999 }}
+                            style={{ background: item.status === 'paused' ? colors.muted : colors.brand, cornerRadius: 999 }}
                           />
                         </View>
                       ) : null}
@@ -157,6 +166,12 @@ export function DownloadsScreen() {
                         }}
                       />
                     ) : null}
+                    {item.status === 'downloading' || item.status === 'queued' || item.status === 'paused' ? (
+                      <SecondaryButton
+                        label={item.status === 'paused' ? 'Resume download' : 'Pause download'}
+                        onPress={() => void togglePause(item)}
+                      />
+                    ) : null}
                     {fileId ? <PrimaryButton label="Retry download" onPress={() => void retry(item, fileId)} /> : null}
                     {removing === item.key ? (
                       <View layout={{ flexDirection: 'row', gap: 8 }}>
@@ -169,7 +184,7 @@ export function DownloadsScreen() {
                       </View>
                     ) : (
                       <SecondaryButton
-                        label={item.status === 'downloading' || item.status === 'queued' ? 'Cancel download' : 'Remove download'}
+                        label={item.status === 'downloading' || item.status === 'queued' || item.status === 'paused' ? 'Cancel download' : 'Remove download'}
                         onPress={() => setRemoving(item.key)}
                       />
                     )}

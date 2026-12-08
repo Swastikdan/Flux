@@ -64,8 +64,9 @@ import {
   type PebblyItem,
   type PebblyPushItem,
 } from '@/pebbly'
-import { downloadedTitleIds, pruneOfflineMeta } from '@/offline-downloads'
-import type { OfflineDownload } from '@/server/downloads'
+import { downloadedTitleIds, forgetOfflineMeta, parseOfflineKey, pruneOfflineMeta } from '@/offline-downloads'
+import { downloadAccount, queueOnlineDownload } from '@/online-downloads'
+import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
 import { getServerSession } from '@/server/session'
 import {
   authenticateServer,
@@ -174,6 +175,9 @@ type AppState = {
   offlineDownloads: OfflineDownload[]
   offlineDownloadsLoaded: boolean
   refreshDownloads: () => Promise<OfflineDownload[]>
+  pauseDownload: (key: string) => Promise<void>
+  resumeDownload: (item: OfflineDownload) => Promise<void>
+  cancelDownload: (key: string) => Promise<void>
   onlineCatalogRevision: number
   localCatalogRevision: number
   hydrateOnlineTitles: (ids: string[]) => void
@@ -529,6 +533,17 @@ export function AppProvider({ children }: PropsWithChildren) {
     }, 750)
     return () => clearInterval(timer)
   }, [hasPendingDownloads, refreshDownloads])
+  const pauseDownload = useCallback(async (key: string) => {
+    if (Platform.OS !== 'android') return
+    await nativeLibrary().pauseDownload(key)
+    await refreshDownloads()
+  }, [refreshDownloads])
+  const cancelDownload = useCallback(async (key: string) => {
+    if (Platform.OS !== 'android') return
+    await nativeLibrary().removeDownload(key)
+    forgetOfflineMeta(key)
+    await refreshDownloads()
+  }, [refreshDownloads])
   useEffect(() => {
     const timer = setInterval(() => {
       if (isForeground()) setOnline(nativeLibrary().isOnline())
@@ -594,6 +609,32 @@ export function AppProvider({ children }: PropsWithChildren) {
     () => (serverSession ? (serverCatalogEnabled ? 'loading' : 'connected') : 'disconnected'),
   )
   const [serverError, setServerError] = useState('')
+  const resumeDownload = useCallback(async (item: OfflineDownload) => {
+    if (Platform.OS !== 'android') return
+    const result = await nativeLibrary().resumeDownload(item.key)
+    if (result === 'missing-source') {
+      const parsed = parseOfflineKey(item.key)
+      if (parsed?.kind === 'server' && serverSession && serverSession.serverId === parsed.serverId && serverSession.user.id === parsed.userId) {
+        await queueServerDownload(serverSession, parsed.fileId, item.name, item.certification)
+      } else if (parsed?.kind === 'movy') {
+        const account = downloadAccount()
+        if (!account) throw new Error('Sign in to your Movy download account to resume.')
+        const title = getTitle(onlineId(parsed.mediaType, parsed.tmdbId))
+        await queueOnlineDownload(account, {
+          title: title?.name ?? item.name.split(' · ')[0] ?? 'Video',
+          mediaType: parsed.mediaType,
+          tmdbId: parsed.tmdbId,
+          year: title?.year,
+          season: parsed.season,
+          episode: parsed.episode,
+          certification: item.certification,
+        }, parsed.quality)
+      } else {
+        throw new Error('Could not resume this download.')
+      }
+    }
+    await refreshDownloads()
+  }, [refreshDownloads, serverSession])
   const serverRequestRef = useRef(0)
   const pebblyRef = useRef(pebbly)
   pebblyRef.current = pebbly
@@ -1541,6 +1582,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     offlineDownloads,
     offlineDownloadsLoaded,
     refreshDownloads,
+    pauseDownload,
+    resumeDownload,
+    cancelDownload,
     onlineCatalogRevision,
     localCatalogRevision,
     hydrateOnlineTitles,
@@ -1609,6 +1653,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     offlineDownloads,
     offlineDownloadsLoaded,
     refreshDownloads,
+    pauseDownload,
+    resumeDownload,
+    cancelDownload,
     onlineCatalogRevision,
     localCatalogRevision,
     hydrateOnlineTitles,

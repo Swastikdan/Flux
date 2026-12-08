@@ -1,4 +1,3 @@
-import { Platform } from 'nitro-ui-core'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
@@ -12,7 +11,7 @@ import { TopFade } from '@/components/TopFade'
 
 export function EpisodeRowSkeleton({
   horizontalPadding = 20,
-  showAction = Platform.OS === 'android',
+  showAction = false,
 }: {
   horizontalPadding?: number
   showAction?: boolean
@@ -21,8 +20,8 @@ export function EpisodeRowSkeleton({
   return (
     <View layout={{ paddingHorizontal: horizontalPadding, paddingBottom: 8 }}>
       <View
-        layout={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 10, borderWidth: 0.75 }}
-        style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 18 }}
+        layout={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 10 }}
+        style={{ background: colors.surface, cornerRadius: 18 }}
       >
         <SkeletonBlock width={142} aspectRatio={16 / 9} radius={12} />
         <View layout={{ flex: 1, gap: 6 }}>
@@ -116,7 +115,7 @@ export function TitleSkeleton({
             </View>
 
             <View layout={{ alignItems: 'center' }}>
-              <SkeletonBlock width={194} height={52} radius={999} />
+              <SkeletonBlock width={176} height={46} radius={999} />
             </View>
 
             <View layout={{ gap: 8, minHeight: 132 }}>
@@ -130,7 +129,7 @@ export function TitleSkeleton({
               <SkeletonBlock width={92} height={16} />
             </View>
 
-            <SkeletonBlock width="100%" height={46} radius={16} />
+            <SkeletonBlock width="100%" height={48} radius={999} />
 
             {series ? (
               <View layout={{ gap: 16 }}>

@@ -87,6 +87,14 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     throw RuntimeError("Offline downloads are available on Android.")
   }
 
+  func pauseDownload(key: String) throws -> any Promise<String> {
+    throw RuntimeError("Offline downloads are available on Android.")
+  }
+
+  func resumeDownload(key: String) throws -> any Promise<String> {
+    throw RuntimeError("Offline downloads are available on Android.")
+  }
+
   func removeDownload(key: String) throws -> any Promise<String> {
     throw RuntimeError("Offline downloads are available on Android.")
   }

@@ -6,7 +6,7 @@ export type OfflineDownload = {
   key: string
   name: string
   certification: string
-  status: 'queued' | 'downloading' | 'completed' | 'failed'
+  status: 'queued' | 'downloading' | 'paused' | 'completed' | 'failed'
   bytes?: number
   total?: number
   uri?: string

@@ -273,8 +273,8 @@ export function SwipeTabBar<T extends string>({
     animatorRef.current = null
   }, [])
 
-  const trackBg = surface ?? colors.surface
-  const trackBorder = borderColor ?? colors.line
+  const trackBg = surface ?? colors.elevated
+  const trackBorder = borderColor
   const activeBg = colors.brand
   const activeText = colors.onBrand
   const inactiveText = colors.muted
@@ -283,7 +283,7 @@ export function SwipeTabBar<T extends string>({
 
   return (
     <View
-      layout={{ height: 48, flexDirection: 'row', padding: 4, borderWidth: 1 }}
+      layout={{ height: 48, flexDirection: 'row', padding: 4, borderWidth: trackBorder ? 0.75 : undefined }}
       style={{ background: trackBg, borderColor: trackBorder, cornerRadius: 999 }}
     >
       <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>

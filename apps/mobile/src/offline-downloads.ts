@@ -98,8 +98,9 @@ export function parseOfflineKey(key: string): ParsedDownloadKey | null {
 }
 
 const STATUS_PRIORITY: Record<OfflineDownload['status'], number> = {
-  completed: 3,
-  downloading: 2,
+  completed: 4,
+  downloading: 3,
+  paused: 2,
   queued: 1,
   failed: 0,
 }
@@ -216,10 +217,36 @@ export function downloadedTitleIds(downloads: OfflineDownload[]): string[] {
   return [...ids]
 }
 
+export function offlineDownloadsForTitle(
+  downloads: OfflineDownload[],
+  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'server' | 'onlineEpisodes'> | undefined,
+): OfflineDownload[] {
+  if (!title || !downloads.length) return []
+  return downloads.filter((item) => {
+    const parsed = parseOfflineKey(item.key)
+    if (parsed?.kind === 'movy') {
+      const expectedMediaType = title.kind === 'series' ? 'tv' : 'movie'
+      return title.tmdbId > 0 && parsed.tmdbId === title.tmdbId && parsed.mediaType === expectedMediaType
+    }
+    const meta = readMetaMap()[item.key]
+    if (meta) {
+      return meta.titleId === title.id || (title.tmdbId > 0 && meta.tmdbId === title.tmdbId && meta.kind === title.kind)
+    }
+    if (parsed?.kind === 'server') {
+      if (title.kind === 'series') {
+        return Object.values(title.onlineEpisodes ?? {}).flat().some((entry) => entry.fileId === parsed.fileId)
+      }
+      const movieFileId = title.server?.fileId ?? title.server?.playFileId
+      return movieFileId != null && movieFileId === parsed.fileId
+    }
+    return false
+  })
+}
+
 export function downloadPercent(item: OfflineDownload | undefined): number {
   if (!item) return 0
   if (item.status === 'completed') return 100
-  if (item.status === 'downloading' && item.total && item.total > 0) {
+  if ((item.status === 'downloading' || item.status === 'paused') && item.total && item.total > 0) {
     return Math.min(99, Math.max(0, Math.floor(((item.bytes ?? 0) / item.total) * 100)))
   }
   return 0

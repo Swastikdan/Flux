@@ -397,7 +397,7 @@ export function LibrariesScreen() {
         ) : null}
       </BottomSheet>
 
-      <BottomSheet open={sheet === 'genre'} title="Genre" onClose={() => setSheet('filter')}>
+      <BottomSheet open={sheet === 'genre'} title="Genre" scrollable={genreList.length > 12} onClose={() => setSheet('filter')}>
         <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8, paddingBottom: 12 }}>
           <Chip label="Any genre" selected={!genre} onPress={() => { setGenre(undefined); setSheet('filter') }} />
           {genreList.map((value) => (

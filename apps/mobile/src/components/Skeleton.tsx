@@ -62,25 +62,33 @@ export function IdentifyRowsSkeleton({ rows = 3 }: { rows?: number }) {
   const colors = useColors()
   return (
     <View layout={{ gap: 10 }}>
-      <SkeletonBlock width={196} height={20} radius={5} />
-      {Array.from({ length: rows }, (_, index) => (
-        <View
-          key={index}
-          layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12 }}
-          style={{ background: colors.surface, cornerRadius: 14 }}
-        >
-          <SkeletonBlock width={58} height={87} radius={6} />
-          <View layout={{ flex: 1, gap: 6 }}>
-            <SkeletonBlock width="62%" height={15} radius={4} />
-            <SkeletonBlock width="34%" height={12} radius={3} />
-            <View layout={{ gap: 4, paddingTop: 2 }}>
-              <SkeletonBlock height={11} radius={3} />
-              <SkeletonBlock width="90%" height={11} radius={3} />
-              <SkeletonBlock width="58%" height={11} radius={3} />
+      <View layout={{ marginTop: 14, marginLeft: 2, height: 18, justifyContent: 'center' }}>
+        <SkeletonBlock width={164} height={13} radius={4} />
+      </View>
+      <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>
+        {Array.from({ length: rows }, (_, index) => (
+          <View
+            key={index}
+            layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 }}
+            style={{ background: colors.surface, cornerRadius: 6 }}
+          >
+            <SkeletonBlock width={58} height={87} radius={8} />
+            <View layout={{ flex: 1, gap: 4 }}>
+              <View layout={{ height: 18, justifyContent: 'center' }}>
+                <SkeletonBlock width="64%" height={15} radius={4} />
+              </View>
+              <View layout={{ height: 15, justifyContent: 'center' }}>
+                <SkeletonBlock width="38%" height={12} radius={3} />
+              </View>
+              <View layout={{ gap: 5, paddingTop: 1 }}>
+                <SkeletonBlock height={12} radius={3} />
+                <SkeletonBlock width="92%" height={12} radius={3} />
+                <SkeletonBlock width="58%" height={12} radius={3} />
+              </View>
             </View>
           </View>
-        </View>
-      ))}
+        ))}
+      </View>
     </View>
   )
 }

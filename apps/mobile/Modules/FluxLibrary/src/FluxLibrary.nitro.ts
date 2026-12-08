@@ -22,6 +22,8 @@ export declare class FluxLibrary extends HybridObject {
   requestServerArtwork(address: string, token: string): Promise<ArrayBuffer>
   queueDownload(key: string, url: string, token: string, name: string, filename: string, certification: string): Promise<string>
   listDownloads(): Promise<string>
+  pauseDownload(key: string): Promise<string>
+  resumeDownload(key: string): Promise<string>
   removeDownload(key: string): Promise<string>
   promptDownloadAccount(create: boolean): Promise<string>
   startCast(uri: string, title: string, seconds: number): Promise<string>

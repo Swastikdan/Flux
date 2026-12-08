@@ -18,6 +18,7 @@ const {
   downloadPercent,
   forgetOfflineMeta,
   offlineDownloadFor,
+  offlineDownloadsForTitle,
   offlineUriFor,
   pruneOfflineMeta,
   rememberOfflineMeta,
@@ -149,4 +150,25 @@ test('matches server downloads by fileId and persisted metadata and prunes remov
   forgetOfflineMeta(key)
   // Still matches serverSeries by fileId even without metadata
   expect(offlineUriFor(downloads, serverSeries, 1, 1)).toBe('file:///offline/srv-ep1.mkv')
+})
+
+test('computes percent for paused downloads and lists title downloads', () => {
+  const paused: OfflineDownload = {
+    key: JSON.stringify(['movy', 'tv', 1396, 1, 2, '1080p']),
+    name: 'Breaking Bad · S1 E2 · 1080p',
+    certification: 'TV-MA',
+    status: 'paused',
+    bytes: 55,
+    total: 100,
+  }
+  const other: OfflineDownload = {
+    key: JSON.stringify(['movy', 'movie', 999, undefined, undefined, '720p']),
+    name: 'Other · 720p',
+    certification: 'PG-13',
+    status: 'downloading',
+    bytes: 10,
+    total: 100,
+  }
+  expect(downloadPercent(paused)).toBe(55)
+  expect(offlineDownloadsForTitle([paused, other], onlineSeries)).toEqual([paused])
 })
