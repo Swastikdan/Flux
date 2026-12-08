@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import {
   createContext,
   useCallback,
@@ -63,6 +64,8 @@ import {
   type PebblyItem,
   type PebblyPushItem,
 } from '@/pebbly'
+import { downloadedTitleIds, pruneOfflineMeta } from '@/offline-downloads'
+import type { OfflineDownload } from '@/server/downloads'
 import { getServerSession } from '@/server/session'
 import {
   authenticateServer,
@@ -168,6 +171,9 @@ type AppState = {
   localCatalogLoading: boolean
   libraryTitles: Title[]
   libraryCatalog: Title[]
+  offlineDownloads: OfflineDownload[]
+  offlineDownloadsLoaded: boolean
+  refreshDownloads: () => Promise<OfflineDownload[]>
   onlineCatalogRevision: number
   localCatalogRevision: number
   hydrateOnlineTitles: (ids: string[]) => void
@@ -491,6 +497,38 @@ export function AppProvider({ children }: PropsWithChildren) {
     normalizePreferences(readJson<Partial<Preferences>>(KEYS.preferences, {})),
   )
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
+  const [offlineDownloads, setOfflineDownloads] = useState<OfflineDownload[]>([])
+  const [offlineDownloadsLoaded, setOfflineDownloadsLoaded] = useState(() => Platform.OS !== 'android')
+  const refreshDownloads = useCallback(async (): Promise<OfflineDownload[]> => {
+    if (Platform.OS !== 'android') {
+      setOfflineDownloadsLoaded(true)
+      return []
+    }
+    try {
+      const next = JSON.parse(await nativeLibrary().listDownloads()) as OfflineDownload[]
+      setOfflineDownloads(next)
+      setOfflineDownloadsLoaded(true)
+      pruneOfflineMeta(next)
+      return next
+    } catch {
+      setOfflineDownloadsLoaded(true)
+      return []
+    }
+  }, [])
+  useEffect(() => {
+    void refreshDownloads()
+  }, [refreshDownloads])
+  const hasPendingDownloads = useMemo(
+    () => offlineDownloads.some((item) => item.status === 'queued' || item.status === 'downloading'),
+    [offlineDownloads],
+  )
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !hasPendingDownloads) return
+    const timer = setInterval(() => {
+      if (isForeground()) void refreshDownloads()
+    }, 750)
+    return () => clearInterval(timer)
+  }, [hasPendingDownloads, refreshDownloads])
   useEffect(() => {
     const timer = setInterval(() => {
       if (isForeground()) setOnline(nativeLibrary().isOnline())
@@ -1311,6 +1349,13 @@ export function AppProvider({ children }: PropsWithChildren) {
     return () => clearTimeout(timer)
   }, [online, homeHydrationKey, hydrateOnlineTitles])
 
+  const downloadedIds = useMemo(() => downloadedTitleIds(offlineDownloads), [offlineDownloads])
+  const downloadedIdsKey = downloadedIds.join(',')
+  const downloadedCompletedCount = useMemo(
+    () => offlineDownloads.filter((item) => item.status === 'completed' && item.uri).length,
+    [offlineDownloads],
+  )
+
   const libraryCatalog = useMemo(() => {
     void onlineCatalogRevision
     const seen = new Set<string>()
@@ -1324,20 +1369,24 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
     for (const title of libraryTitles) add(title)
     for (const id of watchlist) add(getTitle(id))
+    if (preferences.mode !== 'local') {
+      for (const id of downloadedIds) add(getTitle(id))
+    }
     for (const entry of customCollections) {
       for (const id of entry.titleIds) add(getTitle(id))
     }
     return merged
-  }, [libraryTitles, watchlist, customCollections, onlineCatalogRevision])
+  }, [libraryTitles, watchlist, downloadedIds, preferences.mode, customCollections, onlineCatalogRevision])
 
   const savedTitlesSignatureRef = useRef('')
   const savedOnlineIds = useMemo(() => new Set([
     ...deviceWatchlist,
     ...(progressOnlineIdsKey ? progressOnlineIdsKey.split(',') : []),
     ...watchlist,
+    ...downloadedIds,
     ...deviceCollections.flatMap((entry) => entry.titleIds),
     ...customCollections.flatMap((entry) => entry.titleIds),
-  ].filter((id) => parseOnlineId(id))), [deviceWatchlist, progressOnlineIdsKey, watchlist, deviceCollections, customCollections])
+  ].filter((id) => parseOnlineId(id))), [deviceWatchlist, progressOnlineIdsKey, watchlist, downloadedIds, deviceCollections, customCollections])
   useEffect(() => setSavedOnlineTitleIds(savedOnlineIds), [savedOnlineIds])
   useEffect(() => {
     // Pebbly already persists synced watchlist/collection metadata in KEYS.pebblyWatchlist.
@@ -1345,11 +1394,13 @@ export function AppProvider({ children }: PropsWithChildren) {
       ...deviceWatchlist,
       ...deviceCollections.flatMap((entry) => entry.titleIds),
       ...(progressOnlineIdsKey ? progressOnlineIdsKey.split(',') : []),
+      ...downloadedIds,
       ...(pebbly.token ? [] : watchlist),
       ...(pebbly.token ? [] : customCollections.flatMap((entry) => entry.titleIds)),
     ])
-    const signature = JSON.stringify([Array.from(ids), onlineCatalogRevision, Boolean(pebbly.token)])
+    const signature = JSON.stringify([Array.from(ids), onlineCatalogRevision, downloadedIdsKey, downloadedCompletedCount, Boolean(pebbly.token)])
     if (savedTitlesSignatureRef.current === signature) return
+    const delay = downloadedIds.length > 0 ? 150 : 1200
     const timer = setTimeout(() => {
       savedTitlesSignatureRef.current = signature
       const titles: Title[] = []
@@ -1358,9 +1409,9 @@ export function AppProvider({ children }: PropsWithChildren) {
         if (title?.source === 'online') titles.push(title)
       }
       writeJson(KEYS.savedTitles, titles)
-    }, 1200)
+    }, delay)
     return () => clearTimeout(timer)
-  }, [deviceWatchlist, deviceCollections, progressOnlineIdsKey, pebbly.token, watchlist, customCollections, onlineCatalogRevision])
+  }, [deviceWatchlist, deviceCollections, progressOnlineIdsKey, downloadedIds, downloadedIdsKey, downloadedCompletedCount, pebbly.token, watchlist, customCollections, onlineCatalogRevision])
 
   const disconnectPebbly = useCallback(() => {
     const next = { ...pebblyRef.current, token: '', lastSyncAt: null }
@@ -1487,6 +1538,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     localCatalogLoading,
     libraryTitles,
     libraryCatalog,
+    offlineDownloads,
+    offlineDownloadsLoaded,
+    refreshDownloads,
     onlineCatalogRevision,
     localCatalogRevision,
     hydrateOnlineTitles,
@@ -1552,6 +1606,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     localCatalogLoading,
     libraryTitles,
     libraryCatalog,
+    offlineDownloads,
+    offlineDownloadsLoaded,
+    refreshDownloads,
     onlineCatalogRevision,
     localCatalogRevision,
     hydrateOnlineTitles,

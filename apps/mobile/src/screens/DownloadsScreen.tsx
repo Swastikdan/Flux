@@ -11,49 +11,35 @@ import { FluxSpinner, PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup } from '@/components/Settings'
 import { Text } from '@/components/Text'
+import { getTitle } from '@/data/catalog'
 import { familyAllows } from '@/family'
 import { nativeLibrary } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
+import { downloadPercent, forgetOfflineMeta, parseOfflineKey } from '@/offline-downloads'
+import { onlineId } from '@/online'
 import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
 import { useApp } from '@/state'
-import { isForeground } from '@/storage'
 import { alphaColor, useColors } from '@/theme'
 
 export function DownloadsScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences, serverSession } = useApp()
-  const [items, setItems] = useState<OfflineDownload[]>()
+  const { preferences, serverSession, offlineDownloads, offlineDownloadsLoaded, refreshDownloads } = useApp()
   const [message, setMessage] = useState('')
-  const [revision, setRevision] = useState(0)
   const [removing, setRemoving] = useState<string>()
+  const items = offlineDownloadsLoaded ? offlineDownloads : undefined
   useEffect(() => {
-    let live = true
-    let timer: ReturnType<typeof setTimeout>
-    const refresh = async () => {
-      let pending = true
-      try {
-        if (isForeground()) {
-          const next = JSON.parse(await nativeLibrary().listDownloads()) as OfflineDownload[]
-          pending = next.some((item) => item.status === 'queued' || item.status === 'downloading')
-          if (live) setItems(next)
-        }
-      } catch {
-        pending = false
-        if (live) { setItems([]); setMessage('Could not read downloads.') }
-      } finally {
-        if (live && pending) timer = setTimeout(refresh, 1000)
-      }
-    }
-    void refresh()
-    return () => { live = false; clearTimeout(timer) }
-  }, [revision])
+    void refreshDownloads().catch(() => {
+      setMessage('Could not read downloads.')
+    })
+  }, [refreshDownloads])
 
   const remove = async (item: OfflineDownload) => {
     try {
       await nativeLibrary().removeDownload(item.key)
-      setItems((current) => current?.filter((entry) => entry.key !== item.key))
+      forgetOfflineMeta(item.key)
+      await refreshDownloads()
     } catch {
       setMessage('Could not remove this download.')
     } finally {
@@ -61,15 +47,16 @@ export function DownloadsScreen() {
     }
   }
   const retryFileId = (item: OfflineDownload) => {
-    const [serverId, userId, fileId] = JSON.parse(item.key) as [string, number, number]
-    return serverSession?.serverId === serverId && serverSession?.user.id === userId ? fileId : undefined
+    const parsed = parseOfflineKey(item.key)
+    if (parsed?.kind !== 'server') return undefined
+    return serverSession?.serverId === parsed.serverId && serverSession?.user.id === parsed.userId ? parsed.fileId : undefined
   }
   const retry = async (item: OfflineDownload, fileId: number) => {
     if (!serverSession) return
     setMessage('')
     try {
       await queueServerDownload(serverSession, fileId, item.name, item.certification)
-      setRevision((value) => value + 1)
+      await refreshDownloads()
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not retry the download.')
     }
@@ -77,14 +64,12 @@ export function DownloadsScreen() {
   const visible = items?.filter((item) => familyAllows(item.certification, preferences.familyLevel, preferences.familyBlockUnrated))
   const handleRefresh = useCallback(async () => {
     try {
-      const next = JSON.parse(await nativeLibrary().listDownloads()) as OfflineDownload[]
-      setItems(next)
+      await refreshDownloads()
       setMessage('')
-      setRevision((value) => value + 1)
     } catch {
       setMessage('Could not read downloads.')
     }
-  }, [])
+  }, [refreshDownloads])
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title="Downloads" subtitle="Videos saved on this device for offline playback" onBack={() => navigation.goBack()} />
@@ -106,11 +91,7 @@ export function DownloadsScreen() {
             ) : null}
             {visible?.map((item) => {
               const fileId = item.status === 'failed' ? retryFileId(item) : undefined
-              const percent = item.status === 'downloading' && item.total && item.total > 0
-                ? Math.min(99, Math.floor((item.bytes ?? 0) / item.total * 100))
-                : item.status === 'completed'
-                  ? 100
-                  : 0
+              const percent = downloadPercent(item)
               const statusText = item.error || (item.status === 'downloading'
                 ? (percent > 0 ? `Downloading · ${percent}%` : 'Downloading…')
                 : item.status === 'queued'
@@ -156,9 +137,24 @@ export function DownloadsScreen() {
                       <PrimaryButton
                         label="Play offline"
                         icon={playIcon}
-                        onPress={() => navigation.push('Player', {
-                          id: `offline:${item.key}`, offline: { uri: item.uri!, name: item.name },
-                        })}
+                        onPress={() => {
+                          const parsed = parseOfflineKey(item.key)
+                          const realTitle = parsed?.kind === 'movy'
+                            ? getTitle(onlineId(parsed.mediaType, parsed.tmdbId))
+                            : undefined
+                          if (realTitle) {
+                            navigation.push('Player', {
+                              id: realTitle.id,
+                              season: parsed?.kind === 'movy' ? parsed.season : undefined,
+                              episode: parsed?.kind === 'movy' ? parsed.episode : undefined,
+                            })
+                          } else {
+                            navigation.push('Player', {
+                              id: `offline:${item.key}`,
+                              offline: { uri: item.uri!, name: item.name },
+                            })
+                          }
+                        }}
                       />
                     ) : null}
                     {fileId ? <PrimaryButton label="Retry download" onPress={() => void retry(item, fileId)} /> : null}

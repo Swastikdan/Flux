@@ -4,6 +4,7 @@ import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   episodeName,
+  episodesFor,
   getTitle,
   nextLibraryEpisode,
   registerOnlineTitle,
@@ -12,10 +13,11 @@ import {
   type Title,
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
+import { offlineUriFor } from '@/offline-downloads'
 import { cachedOnlineHome, fetchOnlineHome, getMetadataPreferences, loadOnlineTitle } from '@/online'
-import { queryKeys } from '@/query'
+import { queryClient, queryKeys } from '@/query'
 import { warmTitleArt } from '@/components/MediaCard'
-import { artworkPalette, type ArtworkPalette } from '@/remote-image'
+import { artworkColor, artworkPalette, backdropUrl, cachedArtworkColor, isArtworkCached, posterUrl, warmArtwork, type ArtworkPalette } from '@/remote-image'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { canPlayOnline, useApp, usePlaybackProgress } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
@@ -44,7 +46,7 @@ export function HomeScreen() {
     return () => { focus(); blur() }
   }, [navigation])
   const active = activeTab === 'home' && focused
-  const { preferences, online, isHidden, isFamilyAllowed, watchlist, localTitles, localCatalogLoading, serverHome, serverStatus, serverError, refreshServer, refreshLibrary, libraryTitles, onlineCatalogRevision } = useApp()
+  const { preferences, online, isHidden, isFamilyAllowed, watchlist, localTitles, localCatalogLoading, serverHome, serverStatus, serverError, refreshServer, refreshLibrary, libraryTitles, offlineDownloads, onlineCatalogRevision } = useApp()
   const { progress, progressFor } = usePlaybackProgress()
   const onlineEnabled = preferences.mode !== 'local' &&
     (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
@@ -78,12 +80,23 @@ export function HomeScreen() {
   }
   const play = (title: Title, season?: number, episode?: number) => {
     const entry = progressFor(title.id)
+    const targetSeason = title.kind === 'series' ? (season ?? entry?.season ?? title.seasons?.[0]?.number ?? 1) : undefined
+    const targetEpisode = title.kind === 'series'
+      ? (episode ?? entry?.episode ?? (targetSeason != null ? episodesFor(title, targetSeason)[0]?.episode : undefined) ?? 1)
+      : undefined
     const params = {
       id: title.id,
       season: season ?? entry?.season,
       episode: episode ?? entry?.episode,
     }
-    if (title.source === 'online' && online && canPlayOnline(preferences)) {
+    const hasOffline = Boolean(offlineUriFor(offlineDownloads, title, targetSeason, targetEpisode))
+    if (hasOffline) {
+      navigation.navigate('Player', {
+        id: title.id,
+        season: targetSeason,
+        episode: targetEpisode,
+      })
+    } else if (title.source === 'online' && online && canPlayOnline(preferences)) {
       if (!getTitle(title.id)) registerOnlineTitle(title)
       navigation.navigate('RemotePlayer', params)
     } else if (title.source === 'local' ? titleHasFile(title) : title.source === 'server' && online && preferences.mode !== 'local') {
@@ -183,12 +196,75 @@ export function HomeScreen() {
     items: row.items.filter(visibleTitle).map((title) => ({ title })),
   })) : [], [onlineEnabled, onlineRows, visibleTitle])
 
+  const firstHero = heroItems[0]
+  const firstHeroArt = firstHero?.posterPath || firstHero?.backdropPath
+  const firstHeroArtUrl = firstHero?.posterPath
+    ? posterUrl(firstHero.posterPath)
+    : firstHero?.backdropPath
+      ? backdropUrl(firstHero.backdropPath)
+      : undefined
+  const firstHeroAlreadyWarm = Boolean(
+    firstHero &&
+    (!firstHeroArtUrl || isArtworkCached(firstHeroArtUrl)) &&
+    (firstHero.source !== 'online' || firstHero.onlineDetailsLoaded) &&
+    (!firstHeroArt || cachedArtworkColor(firstHeroArt)),
+  )
+  const [warmedHeroId, setWarmedHeroId] = useState<string | null>(null)
+  const initialCatalogPending =
+    (localEnabled && localCatalogLoading) ||
+    onlineLoading ||
+    (serverSelected && serverStatus === 'loading' && !serverHome)
+
+  useEffect(() => {
+    if (initialCatalogPending || !firstHero || !online || firstHeroAlreadyWarm || warmedHeroId === firstHero.id) {
+      return
+    }
+    let live = true
+    const finish = () => {
+      if (live) setWarmedHeroId(firstHero.id)
+    }
+    const timer = setTimeout(finish, 2500)
+    const tasks: Promise<unknown>[] = []
+    if (firstHeroArtUrl) {
+      tasks.push(warmArtwork(firstHeroArtUrl).catch(() => undefined))
+    }
+    if (firstHeroArt) {
+      tasks.push(artworkColor(firstHeroArt).catch(() => undefined))
+    }
+    if (firstHero.source === 'online' && !firstHero.onlineDetailsLoaded) {
+      tasks.push(
+        queryClient.prefetchQuery({
+          queryKey: queryKeys.onlineTitle(firstHero.id, language, region),
+          queryFn: () => loadOnlineTitle(firstHero.id),
+          staleTime: 10 * 60_000,
+        }).then(() => {
+          const detailed = queryClient.getQueryData<Title | null>(queryKeys.onlineTitle(firstHero.id, language, region))
+          if (detailed?.logoPath) {
+            return warmArtwork(posterUrl(detailed.logoPath, 'w500')).catch(() => undefined)
+          }
+        }).catch(() => undefined),
+      )
+    } else if (firstHero.logoPath) {
+      tasks.push(warmArtwork(posterUrl(firstHero.logoPath, 'w500')).catch(() => undefined))
+    }
+    void Promise.allSettled(tasks).then(finish)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [initialCatalogPending, firstHero, firstHeroArt, firstHeroArtUrl, firstHeroAlreadyWarm, warmedHeroId, online, language, region])
+
+  const heroWarming = Boolean(
+    !initialCatalogPending &&
+    firstHero &&
+    online &&
+    !firstHeroAlreadyWarm &&
+    warmedHeroId !== firstHero.id,
+  )
+
   const hasContent = heroItems.length || continueItems.length || nextItems.length || watchlistItems.length ||
     localShelf.length || serverShelves?.some((row) => row.items.length) || onlineShelves.some((row) => row.items.length)
-  const awaitingCatalog = !hasContent && (
-    (localEnabled && localCatalogLoading) || onlineLoading ||
-    (serverSelected && serverStatus === 'loading' && !serverHome)
-  )
+  const awaitingCatalog = initialCatalogPending || heroWarming
   const remoteFailure = serverSelected && !serverHome && serverStatus === 'error'
     ? { message: serverError || 'Could not load the server library.', retry: () => void refreshServer() }
     : onlineError

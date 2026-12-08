@@ -92,12 +92,12 @@ function optionLabel(options: [string, string][], value: string) {
   return options.find(([option]) => option === value)?.[1] ?? value
 }
 
-export function SettingsPageScreen({ route }: { route: { params: { page: SettingsPage } } }) {
+export function SettingsPageScreen({ route }: { route: { params: { page: SettingsPage; returnOnSync?: boolean } } }) {
   const page = route.params.page
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   if (page === 'watching-mode') return <WatchingModeFlow onClose={() => navigation.goBack()} />
-  if (page === 'pebbly') return <PebblyScreen />
+  if (page === 'pebbly') return <PebblyScreen returnOnSync={route.params.returnOnSync} />
   if (page === 'report') return <ReportPage />
   if (page === 'folders') return <FoldersPage />
   if (page === 'licenses') return <LicensesPage />
@@ -604,7 +604,7 @@ function PageBody({ page }: { page: SettingsPage }) {
                 onPress={() => hidden.forEach(toggleHidden)} />
             </>
           ) : (
-            <EmptyState title="No hidden titles" message="To hide a title, choose “Remove this title” from its menu." />
+            <EmptyState title="No hidden titles" message="To hide a title, choose “Hide this title” from its menu." />
           )}
         </ScrollViewContent>
       </ScrollView>
