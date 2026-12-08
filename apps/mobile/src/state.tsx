@@ -1,3 +1,4 @@
+import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import {
   createContext,
@@ -500,39 +501,62 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [preferences, setPreferences] = useState<Preferences>(() =>
     normalizePreferences(readJson<Partial<Preferences>>(KEYS.preferences, {})),
   )
+  const [foreground, setForeground] = useState(isForeground)
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
+  const handlePebblyLink = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => {
+    FluxStorage.setActivityListener((visible) => {
+      setForeground(visible)
+      if (visible) handlePebblyLink.current?.()
+    })
+    return () => FluxStorage.setActivityListener()
+  }, [])
+
   const [offlineDownloads, setOfflineDownloads] = useState<OfflineDownload[]>([])
   const [offlineDownloadsLoaded, setOfflineDownloadsLoaded] = useState(() => Platform.OS !== 'android')
+  const downloadSnapshot = useRef<{ raw: string; items: OfflineDownload[] } | undefined>(undefined)
+  const downloadRequest = useRef(0)
   const refreshDownloads = useCallback(async (): Promise<OfflineDownload[]> => {
-    if (Platform.OS !== 'android') {
-      setOfflineDownloadsLoaded(true)
-      return []
-    }
+    if (Platform.OS !== 'android') return []
+    const request = ++downloadRequest.current
     try {
-      const next = JSON.parse(await nativeLibrary().listDownloads()) as OfflineDownload[]
-      setOfflineDownloads(next)
-      setOfflineDownloadsLoaded(true)
-      pruneOfflineMeta(next)
-      return next
+      const raw = await nativeLibrary().listDownloads()
+      const previous = downloadSnapshot.current
+      if (raw === previous?.raw) return previous.items
+      const items = JSON.parse(raw) as OfflineDownload[]
+      if (request === downloadRequest.current) {
+        downloadSnapshot.current = { raw, items }
+        setOfflineDownloads(items)
+        if (!previous) pruneOfflineMeta(items)
+      }
+      return items
     } catch {
-      setOfflineDownloadsLoaded(true)
       return []
+    } finally {
+      setOfflineDownloadsLoaded(true)
     }
   }, [])
   useEffect(() => {
-    void refreshDownloads()
-  }, [refreshDownloads])
+    if (foreground) void refreshDownloads()
+  }, [foreground, refreshDownloads])
   const hasPendingDownloads = useMemo(
     () => offlineDownloads.some((item) => item.status === 'queued' || item.status === 'downloading'),
     [offlineDownloads],
   )
   useEffect(() => {
-    if (Platform.OS !== 'android' || !hasPendingDownloads) return
-    const timer = setInterval(() => {
-      if (isForeground()) void refreshDownloads()
-    }, 750)
-    return () => clearInterval(timer)
-  }, [hasPendingDownloads, refreshDownloads])
+    if (!foreground || !hasPendingDownloads) return
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    const tick = async () => {
+      if (isForeground()) await refreshDownloads()
+      if (active) timer = setTimeout(tick, 750)
+    }
+    timer = setTimeout(tick, 750)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [foreground, hasPendingDownloads, refreshDownloads])
   const pauseDownload = useCallback(async (key: string) => {
     if (Platform.OS !== 'android') return
     await nativeLibrary().pauseDownload(key)
@@ -545,11 +569,12 @@ export function AppProvider({ children }: PropsWithChildren) {
     await refreshDownloads()
   }, [refreshDownloads])
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (isForeground()) setOnline(nativeLibrary().isOnline())
-    }, 3000)
+    if (!foreground) return
+    const refresh = () => setOnline(nativeLibrary().isOnline())
+    refresh()
+    const timer = setInterval(refresh, 3000)
     return () => clearInterval(timer)
-  }, [])
+  }, [foreground])
   const [progress, setProgressState] = useState<Record<string, Progress>>(() =>
     Object.fromEntries(Object.entries(readJson<Record<string, Progress>>(KEYS.progress, {}))
       .filter(([, item]) => item && Number.isFinite(item.position) && Number.isFinite(item.duration))),
@@ -1097,7 +1122,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [pollPebblyDeviceLink])
 
   useEffect(() => {
-    if (!pebblyChallenge || pebbly.token || !online) return
+    if (!foreground || !pebblyChallenge || pebbly.token || !online) return
     let inFlight = false
     const tick = () => {
       if (inFlight || !isForeground()) return
@@ -1111,21 +1136,17 @@ export function AppProvider({ children }: PropsWithChildren) {
     tick()
     const timer = setInterval(tick, Math.max(2000, pebblyChallenge.interval * 1000))
     return () => clearInterval(timer)
-  }, [pebblyChallenge, pebbly.token, online, pollPebblyDeviceLink])
+  }, [foreground, pebblyChallenge, pebbly.token, online, pollPebblyDeviceLink])
 
-  // The Pebbly website hands return signals back through flux://pebbly. The
-  // native shell stores that URL (Nitro has no incoming Linking event), so
-  // consume it here and complete linking no matter which screen launched the app.
+  // Android stores the incoming Pebbly link before notifying the activity listener.
   useEffect(() => {
     let inFlight = false
-    let lastAttempt = 0
+    let active = true
+    let timer: ReturnType<typeof setTimeout> | undefined
     const consume = () => {
-      if (inFlight || !isForeground() || Date.now() - lastAttempt < 1500) return
+      if (!active || inFlight || !isForeground()) return
       const raw = readText(PEBBLY_LINK_KEY)
-      if (!raw) {
-        lastAttempt = 0
-        return
-      }
+      if (!raw) return
       const link = parsePebblyLink(raw)
       removeValue(PEBBLY_LINK_KEY)
       if (!link) {
@@ -1137,7 +1158,6 @@ export function AppProvider({ children }: PropsWithChildren) {
         if (pebblyRef.current.token || !pebblyChallengeRef.current) return
       }
       inFlight = true
-      lastAttempt = Date.now()
       const finish = 'token' in link
         ? connectPebbly(link.url, link.token).catch(() => {
             if (!pebblyRef.current.token) writeText(PEBBLY_LINK_KEY, raw)
@@ -1155,15 +1175,23 @@ export function AppProvider({ children }: PropsWithChildren) {
             })
       void finish.finally(() => {
         inFlight = false
+        if (active) {
+          clearTimeout(timer)
+          timer = setTimeout(consume, 1500)
+        }
       })
     }
+    handlePebblyLink.current = consume
     consume()
-    const timer = setInterval(consume, 750)
-    return () => clearInterval(timer)
+    return () => {
+      active = false
+      clearTimeout(timer)
+      handlePebblyLink.current = undefined
+    }
   }, [connectPebbly, pollPebblyDeviceLink])
 
   useEffect(() => {
-    if (!pebbly.token || !online) return
+    if (!foreground || !pebbly.token || !online) return
     const refresh = () => {
       if (isForeground()) void syncPebbly().catch(() => {})
     }
@@ -1174,7 +1202,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       clearTimeout(initial)
       clearInterval(timer)
     }
-  }, [pebbly.token, online, syncPebbly])
+  }, [foreground, pebbly.token, online, syncPebbly])
 
   const pebblyItems = useMemo(() => {
     const byKey = new Map<string, PebblyItem | PebblyPushItem>()
@@ -1487,19 +1515,32 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const refreshLibrary = useCallback(async (uri?: string) => {
     const targets = uri ? libraryRoots.filter((entry) => entry.uri === uri) : libraryRoots
-    const refreshed = await Promise.all(targets.map((entry) => refreshLibraryFolder(entry.uri, entry.kind ?? 'movies')))
-    const available = refreshed.filter((entry): entry is LibraryRoot => Boolean(entry))
-    const byUri = new Map(available.map((entry) => [entry.uri, entry]))
-    setLibraryRoots((current) => current.map((entry) => byUri.get(entry.uri) ?? entry))
+    const scanned = new Map<LibraryRoot, LibraryRoot>()
+    for (let start = 0; start < targets.length; start += 2) {
+      await Promise.all(targets.slice(start, start + 2).map(async (entry) => {
+        const updated = await refreshLibraryFolder(entry)
+        if (updated) scanned.set(entry, updated)
+      }))
+    }
+    const available = targets.flatMap((entry) => {
+      const updated = scanned.get(entry)
+      return updated ? [updated] : []
+    })
+    if (targets.some((entry) => scanned.has(entry) && scanned.get(entry) !== entry)) {
+      setLibraryRoots((current) => {
+        const next = current.map((entry) => scanned.get(entry) ?? entry)
+        return next.some((entry, index) => entry !== current[index]) ? next : current
+      })
+    }
     const identified = preferences.metadataEnabled ? await matchScannedRoots(available, matches) : {}
     setMatches((current) => mergeScannedMatches(current, identified))
     return {
-      scanned: byUri.size,
-      videos: [...byUri.values()].reduce((count, root) => count + root.files.length, 0),
-      unavailable: targets.filter((root) => !byUri.has(root.uri)).map((root) => root.uri),
+      scanned: scanned.size,
+      videos: available.reduce((count, root) => count + root.files.length, 0),
+      unavailable: targets.filter((root) => !scanned.has(root)).map((root) => root.uri),
       missing: targets.reduce((count, root) => {
-        const updated = byUri.get(root.uri)
-        if (!updated) return count
+        const updated = scanned.get(root)
+        if (!updated || updated === root) return count
         const found = new Set(updated.files.map((file) => file.uri))
         return count + root.files.filter((file) => !found.has(file.uri)).length
       }, 0),

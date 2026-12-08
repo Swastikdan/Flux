@@ -32,16 +32,15 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
   }
 
   override fun scanFolder(uri: String): Promise<String> = Promise.parallel {
-    val context = AndroidHost.context
     val tree = Uri.parse(uri)
     val files = JSONArray()
-    val rootName = queryName(tree) ?: "Media folder"
     val rootId = try {
       DocumentsContract.getTreeDocumentId(tree)
     } catch (_: IllegalArgumentException) {
       ""
     }
     if (rootId.isEmpty()) throw IllegalArgumentException("Choose a media folder again.")
+    val rootName = queryName(tree, rootId) ?: "Media folder"
     scanChildren(tree, rootId, "", files, 0)
     JSONObject()
       .put("name", rootName)
@@ -169,13 +168,8 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
     }
   }
 
-  private fun queryName(uri: Uri): String? {
+  private fun queryName(uri: Uri, documentId: String): String? {
     val context = AndroidHost.context
-    val documentId = try {
-      DocumentsContract.getTreeDocumentId(uri)
-    } catch (_: IllegalArgumentException) {
-      return null
-    }
     val documentUri = DocumentsContract.buildDocumentUriUsingTree(uri, documentId)
     context.contentResolver.query(
       documentUri,
@@ -193,31 +187,22 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
     if (depth > 24 || output.length() >= 5000) return
     val context = AndroidHost.context
     val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
-    val columns = arrayOf(
-      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-      DocumentsContract.Document.COLUMN_MIME_TYPE,
-      DocumentsContract.Document.COLUMN_SIZE,
-      DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-    )
-    val cursor = try {
-      context.contentResolver.query(childrenUri, columns, null, null, null)
-    } catch (_: SecurityException) {
-      null
-    } ?: if (depth == 0) throw SecurityException("Choose the media folder again to restore access.") else return
+    val cursor = context.contentResolver.query(childrenUri, childColumns, null, null, null)
+      ?: error("The storage provider could not list the media folder.")
     cursor.use {
       while (it.moveToNext() && output.length() < 5000) {
         val documentId = it.getString(0) ?: continue
         val name = it.getString(1) ?: continue
         val mime = it.getString(2) ?: ""
-        val size = if (it.isNull(3)) 0L else it.getLong(3)
-        val modified = if (it.isNull(4)) 0L else it.getLong(4)
+        val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
+        if (!directory && !isVideo(name, mime)) continue
         val relative = if (parent.isEmpty()) name else "$parent/$name"
-        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+        if (directory) {
           scanChildren(tree, documentId, relative, output, depth + 1)
           continue
         }
-        if (!isVideo(name, mime)) continue
+        val size = if (it.isNull(3)) 0L else it.getLong(3)
+        val modified = if (it.isNull(4)) 0L else it.getLong(4)
         val fileUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
         output.put(
           JSONObject()
@@ -234,10 +219,18 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
   private fun isVideo(name: String, mime: String): Boolean {
     if (mime.startsWith("video/")) return true
     val extension = name.substringAfterLast('.', "").lowercase()
-    return extension in setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "ts", "m2ts", "wmv", "flv")
+    return extension in videoExtensions
   }
 
   companion object : HybridFluxLibrarySpec.Companion {
+    private val videoExtensions = setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "ts", "m2ts", "wmv", "flv")
+    private val childColumns = arrayOf(
+      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      DocumentsContract.Document.COLUMN_MIME_TYPE,
+      DocumentsContract.Document.COLUMN_SIZE,
+      DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+    )
     private const val REQUEST_FOLDER = 0x51F1
     private object Pending {
       var promise: Promise<String>? = null

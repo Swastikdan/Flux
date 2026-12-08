@@ -21,7 +21,7 @@ import org.json.JSONObject
 /** A serial Android foreground queue. Authentication stays in memory. */
 class OfflineDownloads : Service() {
   private val worker = Executors.newSingleThreadExecutor()
-  private val owned = mutableMapOf<String, String>()
+  private val owned = mutableMapOf<String, Transfer>()
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,19 +39,22 @@ class OfflineDownloads : Service() {
     else startForeground(61, notification)
 
     val key = intent?.getStringExtra("key")
-    val run = intent?.getStringExtra("run")
+    val attempt = intent?.getStringExtra("attempt")
     val address = intent?.getStringExtra("address")
     val token = intent?.getStringExtra("token")
-    if (key == null || run == null || address == null || token == null) {
+    if (key == null || attempt == null || address == null || token == null) {
       stopSelf(startId)
       return START_NOT_STICKY
     }
-    synchronized(lock) { owned[key] = run }
+    val job = synchronized(lock) {
+      active[key]?.takeIf { it.attempt == attempt }?.also { owned[key] = it }
+    }
+    // Keep stopSelfResult ordered with earlier commands, even if this job was paused while queued.
     worker.execute {
       try {
-        transfer(key, run, address, token)
+        if (job != null) transfer(key, job, address, token)
       } finally {
-        synchronized(lock) { if (owned[key] == run) owned.remove(key) }
+        synchronized(lock) { if (owned[key] === job) owned.remove(key) }
         stopSelfResult(startId)
       }
     }
@@ -64,8 +67,9 @@ class OfflineDownloads : Service() {
 
   override fun onDestroy() {
     synchronized(lock) {
-      for ((key, run) in owned) {
-        if (active[key] == run) {
+      for ((key, job) in owned) {
+        if (active[key] === job) {
+          job.cancelled = true
           active.remove(key)
           progress.remove(key)
         }
@@ -75,21 +79,17 @@ class OfflineDownloads : Service() {
     super.onDestroy()
   }
 
-  private fun transfer(key: String, run: String, address: String, token: String) {
+  private fun transfer(key: String, job: Transfer, address: String, token: String) {
+    val run = job.run
     val directory = directory(this)
     val part = File(directory, "$run.part")
-    var keepPartOnExit = false
     try {
-      val name = synchronized(lock) {
-        if (active[key] != run) {
-          keepPartOnExit = record(this, key)?.optString("status") == "paused"
-          return
-        }
+      val extension = synchronized(lock) {
+        if (active[key] !== job) return
         val record = record(this, key) ?: return
         change(this, key, record.put("status", "downloading"))
-        record.getString("name")
+        record.getString("extension")
       }
-      val extension = synchronized(lock) { record(this, key)?.getString("extension") } ?: return
       val destination = File(directory, "$run.$extension")
       val existingBytes = if (part.isFile) part.length().coerceAtLeast(0L) else 0L
       val connection = openDownload(address, token, existingBytes)
@@ -111,27 +111,23 @@ class OfflineDownloads : Service() {
         var reportedAt = 0L
         if (appending && expected > 0L) {
           synchronized(lock) {
-            if (active[key] == run) progress[key] = bytes to expected
+            if (active[key] === job) progress[key] = bytes to expected
           }
         }
         connection.inputStream.use { input ->
-          java.io.FileOutputStream(part, appending).buffered().use { output ->
+          java.io.FileOutputStream(part, appending).use { output ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
-              if (Thread.currentThread().isInterrupted || synchronized(lock) { active[key] != run }) {
-                synchronized(lock) {
-                  keepPartOnExit = record(this, key)?.optString("status") == "paused"
-                }
-                return
-              }
+              if (job.cancelled || Thread.currentThread().isInterrupted) return
               val count = input.read(buffer)
               if (count < 0) break
+              if (job.cancelled) return
               output.write(buffer, 0, count)
               bytes += count
               val now = android.os.SystemClock.elapsedRealtime()
               if (now - reportedAt >= 750) {
                 synchronized(lock) {
-                  if (active[key] == run) progress[key] = bytes to expected
+                  if (active[key] === job) progress[key] = bytes to expected
                 }
                 reportedAt = now
               }
@@ -140,16 +136,14 @@ class OfflineDownloads : Service() {
         }
         check(bytes > 0 && (expected < 0 || bytes == expected)) { "The download was incomplete." }
         synchronized(lock) {
-          if (active[key] != run) {
-            keepPartOnExit = record(this, key)?.optString("status") == "paused"
-            return
-          }
+          if (active[key] !== job) return
           val entry = record(this, key) ?: return
           check(part.renameTo(destination)) { "Could not save the video." }
           try {
             pausedSources.remove(key)
-            change(this, key, entry.put("status", "completed").put("name", name)
+            change(this, key, entry.put("status", "completed")
               .put("file", destination.name).put("bytes", bytes))
+            progress.remove(key)
           } catch (error: Exception) {
             destination.delete()
             throw error
@@ -160,10 +154,7 @@ class OfflineDownloads : Service() {
       }
     } catch (error: Exception) {
       synchronized(lock) {
-        val paused = record(this, key)?.optString("status") == "paused"
-        if (paused) {
-          keepPartOnExit = true
-        } else if (active[key] == run) {
+        if (active[key] === job) {
           pausedSources.remove(key)
           record(this, key)?.let {
             change(this, key, it.put("status", "failed")
@@ -174,14 +165,22 @@ class OfflineDownloads : Service() {
       }
     } finally {
       val shouldDeletePart = synchronized(lock) {
-        if (active[key] == run) {
+        if (active[key] === job) {
           active.remove(key)
           progress.remove(key)
         }
-        !keepPartOnExit && record(this, key)?.optString("status") != "paused"
+        val saved = record(this, key)
+        val retain = saved?.optString("run") == run &&
+          (saved.optString("status") == "paused" || active[key]?.run == run)
+        !retain
       }
       if (shouldDeletePart) part.delete()
     }
+  }
+
+  private class Transfer(val run: String) {
+    val attempt: String = UUID.randomUUID().toString()
+    @Volatile var cancelled = false
   }
 
   companion object {
@@ -221,7 +220,7 @@ class OfflineDownloads : Service() {
     }
 
     private val lock = Any()
-    private val active = mutableMapOf<String, String>()
+    private val active = mutableMapOf<String, Transfer>()
     private val progress = mutableMapOf<String, Pair<Long, Long>>()
     private val pausedSources = mutableMapOf<String, Pair<String, String>>()
     private val extensions = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "mpeg", "mpg", "3gp", "ogv")
@@ -260,12 +259,14 @@ class OfflineDownloads : Service() {
           if (total > 0L) entry.put("total", total)
         }
         change(context, key, entry)
-        active[key] = run
         try {
-          context.startForegroundService(Intent(context, OfflineDownloads::class.java)
-            .putExtra("key", key).putExtra("run", run).putExtra("address", address).putExtra("token", token))
+          startTransfer(context, key, run, address, token)
         } catch (error: Exception) {
-          active.remove(key)
+          if (canContinuePaused && saved != null) change(context, key, saved)
+          else {
+            pausedSources.remove(key)
+            change(context, key, entry.put("status", "failed").put("error", "Could not start the download."))
+          }
           throw error
         }
       }
@@ -275,14 +276,27 @@ class OfflineDownloads : Service() {
       val saved = record(context, key) ?: return@synchronized
       val status = saved.optString("status")
       if (status != "queued" && status != "downloading") return@synchronized
-      val currentProgress = progress.remove(key)
-      active.remove(key)
-      val next = JSONObject(saved.toString()).put("status", "paused")
+      val currentProgress = progress[key]
+      val next = saved.put("status", "paused")
       if (currentProgress != null) {
         next.put("bytes", currentProgress.first)
         if (currentProgress.second > 0L) next.put("total", currentProgress.second)
       }
       change(context, key, next)
+      active.remove(key)?.cancelled = true
+      progress.remove(key)
+    }
+
+    private fun startTransfer(context: Context, key: String, run: String, address: String, token: String) {
+      val job = Transfer(run)
+      active[key] = job
+      try {
+        context.startForegroundService(Intent(context, OfflineDownloads::class.java)
+          .putExtra("key", key).putExtra("attempt", job.attempt).putExtra("address", address).putExtra("token", token))
+      } catch (error: Exception) {
+        active.remove(key)
+        throw error
+      }
     }
 
     fun resume(context: Context, key: String): String = synchronized(lock) {
@@ -293,23 +307,21 @@ class OfflineDownloads : Service() {
       val run = saved.optString("run").takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString()
       val next = JSONObject(saved.toString()).put("status", "queued").put("run", run)
       change(context, key, next)
-      active[key] = run
       try {
-        context.startForegroundService(Intent(context, OfflineDownloads::class.java)
-          .putExtra("key", key).putExtra("run", run).putExtra("address", source.first).putExtra("token", source.second))
+        startTransfer(context, key, run, source.first, source.second)
         "ok"
       } catch (error: Exception) {
-        active.remove(key)
-        change(context, key, JSONObject(saved.toString()).put("status", "paused"))
+        change(context, key, saved)
         throw error
       }
     }
 
     fun list(context: Context): String = synchronized(lock) {
       val rows = JSONArray()
+      val directory = File(context.filesDir, "offline")
       for ((key, raw) in store(context).all) {
         val item = (raw as? String)?.let(::JSONObject) ?: continue
-        val file = item.optString("file").takeIf { it.isNotEmpty() }?.let { File(directory(context), it) }
+        val file = item.optString("file").takeIf { it.isNotEmpty() }?.let { File(directory, it) }
         when {
           item.optString("status") == "completed" && file?.isFile == true ->
             item.put("uri", Uri.fromFile(file).toString())
@@ -327,7 +339,7 @@ class OfflineDownloads : Service() {
       val record = record(context, key) ?: return@synchronized
       val file = record.optString("file").takeIf { it.isNotEmpty() }?.let { File(directory(context), it) }
       if (file?.exists() == true) check(file.delete()) { "Could not delete the downloaded video." }
-      active.remove(key)
+      active.remove(key)?.cancelled = true
       progress.remove(key)
       pausedSources.remove(key)
       val part = record.optString("run").takeIf { it.isNotEmpty() }?.let { File(directory(context), "$it.part") }

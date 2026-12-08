@@ -7,6 +7,7 @@ export * from '#nitro/FluxStorage'
 @Android({ language: 'kotlin', implementation: { className: 'HybridFluxStorage' } })
 export declare class FluxStorage extends HybridObject {
   static isForeground(): boolean
+  static setActivityListener(listener?: (visible: boolean) => void): void
   static setMotionListener(listener?: (enabled: boolean) => void): void
   static read(key: string): string
   static write(key: string, value: string): void

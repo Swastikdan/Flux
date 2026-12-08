@@ -109,7 +109,10 @@ export function SettingsScreen() {
       const result = await nativeLibrary().installUpdate(update.apk.url, update.apk.digest)
       setMessage(result === 'permission' ? 'Allow installs from Flux in Android settings, then tap Install update again.' : 'Confirm the update in the Android installer.')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'The update could not be installed.')
+      const detail = error instanceof Error
+        ? error.message.replace(/^(?:java|javax|android)(?:\.[\w$]+)+:\s*/, '')
+        : ''
+      setMessage(detail || 'The update could not be installed.')
     } finally {
       setInstalling(false)
     }
