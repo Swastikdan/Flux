@@ -3,7 +3,7 @@ import type { View } from 'nitro-ui-renderer/hybrids'
 
 export * from '#nitro/FluxWebView'
 
-/** Native WKWebView / Android WebView for the online Vidy player. */
+/** Native WKWebView / Android WebView for online playback. */
 @iOS({ language: 'swift', implementation: { className: 'HybridFluxWebView' } })
 @Android({ language: 'kotlin', implementation: { className: 'HybridFluxWebView' } })
 export declare class FluxWebView extends View {
