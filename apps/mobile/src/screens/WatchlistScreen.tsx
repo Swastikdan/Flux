@@ -22,7 +22,6 @@ import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
-import { useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { getTitle, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
@@ -43,11 +42,11 @@ type Stack = StackNavigationProp<RootStackParamList>
 type WatchlistFilter = 'all' | WatchStatus
 type MoodFilter = 'all' | WatchMood | 'none'
 type TypeFilter = 'all' | 'movie' | 'series'
-type Sheet = 'mood' | 'type' | null
+type Sheet = 'status' | 'mood' | 'type' | null
 
-const statusFilters: { value: WatchlistFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  ...watchStatusOptions.map((option) => ({ value: option.value, label: option.label })),
+const statusFilters: { value: WatchlistFilter; label: string; icon: typeof listVideoIcon }[] = [
+  { value: 'all', label: 'All status', icon: listVideoIcon },
+  ...watchStatusOptions.map((option) => ({ value: option.value, label: option.label, icon: option.icon })),
 ]
 
 const typeFilters: { value: TypeFilter; label: string }[] = [
@@ -55,31 +54,6 @@ const typeFilters: { value: TypeFilter; label: string }[] = [
   { value: 'movie', label: 'Movies' },
   { value: 'series', label: 'TV Shows' },
 ]
-
-function StatusChip({
-  label,
-  active,
-  onPress,
-}: {
-  label: string
-  active: boolean
-  onPress: () => void
-}) {
-  const colors = useColors()
-  return (
-    <Pressable
-      onPress={onPress}
-      haptic={active ? undefined : 'selection'}
-      pressScale={0.95}
-      layout={{ minHeight: 38, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 0.75 }}
-      style={{ background: active ? colors.brand : colors.surface, borderColor: active ? colors.brand : colors.line, cornerRadius: 999 }}
-    >
-      <Text weight={active ? 'bold' : 'medium'} fontSize={12.5} color={active ? colors.onBrand : colors.ink}>
-        {label}
-      </Text>
-    </Pressable>
-  )
-}
 
 function FilterButton({
   icon,
@@ -99,11 +73,13 @@ function FilterButton({
       haptic="light"
       pressScale={0.96}
       layout={{
-        minHeight: 40,
+        flex: 1,
+        minHeight: 38,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 7,
-        paddingHorizontal: 12,
+        justifyContent: 'center',
+        gap: 5,
+        paddingHorizontal: 9,
         borderWidth: 0.75,
       }}
       style={{
@@ -112,9 +88,11 @@ function FilterButton({
         cornerRadius: 999,
       }}
     >
-      <Icon source={icon} size={16} color={colors.ink} />
-      <Text weight="medium" fontSize={12.5} color={colors.ink}>{label}</Text>
-      <Icon source={chevronDownIcon} size={14} color={colors.muted} />
+      <Icon source={icon} size={13} color={colors.ink} />
+      <Text weight="medium" fontSize={12} color={colors.ink} numberOfLines={1} layout={{ flexShrink: 1 }}>
+        {label}
+      </Text>
+      <Icon source={chevronDownIcon} size={12} color={colors.muted} />
     </Pressable>
   )
 }
@@ -133,7 +111,6 @@ export function WatchlistScreen() {
   const [query, setQuery] = useState('')
   const [sheet, setSheet] = useState<Sheet>(null)
 
-  const filterKeys = useMemo(() => statusFilters.map((option) => option.value), [])
   const items = useMemo(
     () => watchlist.map(getTitle).filter((title): title is Title => Boolean(title)),
     [watchlist],
@@ -174,16 +151,7 @@ export function WatchlistScreen() {
     if (missingIds.length) hydrateOnlineTitles(missingIds)
   }, [hydrateOnlineTitles])
 
-  const { gestures: tabSwipeGestures, contentRef: tabContentRef } = useTabSwipe({
-    tabs: filterKeys,
-    value: filter,
-    onChange: (next) => {
-      triggerHaptic('selection')
-      setFilter(next)
-    },
-    enabled: items.length > 0 && !searching,
-  })
-
+  const statusOption = statusFilters.find((option) => option.value === filter) ?? statusFilters[0]!
   const moodOption = moodFilter !== 'all' && moodFilter !== 'none' ? watchMoodOption(moodFilter) : null
   const moodLabel = moodFilter === 'all' ? 'All moods' : moodFilter === 'none' ? 'No mood' : moodOption!.label
   const typeLabel = typeFilters.find((option) => option.value === typeFilter)?.label ?? 'All types'
@@ -253,23 +221,14 @@ export function WatchlistScreen() {
         </View>
       </View>
 
-      <View ref={tabContentRef} layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
-        <View layout={{ paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {statusFilters.map((option) => (
-            <StatusChip
-              key={option.value}
-              label={option.label}
-              active={filter === option.value}
-              onPress={() => {
-                if (filter === option.value) return
-                triggerHaptic('selection')
-                setFilter(option.value)
-              }}
-            />
-          ))}
-        </View>
-
-        <View layout={{ paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', gap: 8 }}>
+      <View layout={{ flex: 1 }}>
+        <View layout={{ paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', gap: 6 }}>
+          <FilterButton
+            icon={statusOption.icon}
+            label={statusOption.label}
+            active={filter !== 'all'}
+            onPress={() => setSheet('status')}
+          />
           <FilterButton
             icon={typeIcon}
             label={typeLabel}
@@ -315,6 +274,23 @@ export function WatchlistScreen() {
           </PullToRefresh>
         )}
       </View>
+
+      <BottomSheet open={sheet === 'status'} title="Status" onClose={closeSheet}>
+        {statusFilters.map((option) => (
+          <SheetRow
+            key={option.value}
+            label={option.label}
+            icon={option.icon}
+            role="radio"
+            active={filter === option.value}
+            onPress={() => {
+              triggerHaptic('selection')
+              setFilter(option.value)
+              closeSheet()
+            }}
+          />
+        ))}
+      </BottomSheet>
 
       <BottomSheet open={sheet === 'mood'} title="Mood" onClose={closeSheet}>
         <SheetRow

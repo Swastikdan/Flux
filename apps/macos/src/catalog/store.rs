@@ -98,7 +98,11 @@ impl Catalog {
                path TEXT NOT NULL, kind TEXT NOT NULL, start_seconds REAL NOT NULL, end_seconds REAL NOT NULL,
                PRIMARY KEY(path, kind));
              CREATE TABLE IF NOT EXISTS skip_lookups (
-               path TEXT PRIMARY KEY, status TEXT NOT NULL, imdb_id TEXT, expires_at INTEGER NOT NULL);",
+               path TEXT PRIMARY KEY, status TEXT NOT NULL, imdb_id TEXT, expires_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS skip_behavior (
+               series_key TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('intro', 'recap')),
+               skip_count INTEGER NOT NULL DEFAULT 0, watch_count INTEGER NOT NULL DEFAULT 0,
+               updated_at INTEGER NOT NULL, PRIMARY KEY(series_key, kind));",
         )?;
         let credentials = Arc::new(crate::credentials::Credentials::new(&dir));
         let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), identify_queued: Default::default(), sync_on: Default::default(), sync_edits: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };

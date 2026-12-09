@@ -57,6 +57,33 @@ directory.
 override the data and log directories. `FLUX_NO_UI=1` or `--no-ui` serves the
 API only.
 
+### Docker Compose
+
+From the repository root on a Linux Docker host:
+
+```sh
+FLUX_MEDIA_DIR="$HOME/Movies" docker compose up --build -d --wait
+```
+
+Open [localhost:8765/setup](http://localhost:8765/setup) and use `/media` as
+the library root in Flux. Set `FLUX_MEDIA_DIR` to the host folder containing
+your media. It is mounted read-only. If omitted, Compose uses an empty local
+folder under `.data/docker-media`.
+
+The image packages the web UI, Rust API, FFmpeg and ffprobe. The named
+`flux-data` volume keeps the database, settings, caches and logs across
+rebuilds and `docker compose down`. The container's user (UID 10001) needs read
+and directory traversal permissions on the media folder.
+
+Compose uses host networking so the browser can reach Flux's loopback-only
+setup and administration. Use `FLUX_HTTP_PORT` to pick a free HTTP port if
+8765 is in use. For a headless Linux host, forward that loopback port over SSH
+from your workstation, for example `ssh -L 8765:127.0.0.1:8765 user@server`,
+and open the same setup URL locally. For other devices on the network, enable
+Flux's [LAN HTTPS listener](#lan-access-and-pairing) after setup.
+
+Docker Desktop 4.34+ requires enabling [host networking](https://docs.docker.com/engine/network/drivers/host/#docker-desktop) under **Settings → Resources → Network**.
+
 ## First-run setup
 
 1. Open `http://localhost:8765/setup` on the machine running the server. The

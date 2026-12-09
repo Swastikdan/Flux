@@ -31,14 +31,14 @@ const tabs: { key: Tab; label: string; icon: typeof homeIcon; activeIcon: typeof
 ]
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const tabBarHeight = 52
-const pillHeight = 44
-const tabBarPadding = 4
+const tabBarHeight = 68
+const pillHeight = 58
+const tabBarPadding = 5
 const TAB_PILL_DURATION = 0.23
 const TAB_GAP = 2
-const ACTIVE_TAB_WEIGHT = 2.0
-const PILL_WIDTH = 104
-const MAX_DOCK_WIDTH = 272
+const ACTIVE_TAB_WEIGHT = 1.9
+const PILL_WIDTH = 136
+const MAX_DOCK_WIDTH = 352
 
 const BottomTabDock = memo(function BottomTabDock({
   activeTab,
@@ -58,7 +58,7 @@ const BottomTabDock = memo(function BottomTabDock({
   const motionAllowed = useContext(MotionAllowed)
   const controller = useRootContext()
   const [screenWidth, setScreenWidth] = useState(() => controller.view.getFrame().width || 390)
-  const dockWidth = Math.min(MAX_DOCK_WIDTH, Math.max(240, screenWidth - 32))
+  const dockWidth = Math.min(MAX_DOCK_WIDTH, Math.max(300, screenWidth - 28))
   const trackRef = useRef<ViewRef>(null)
   const pillRef = useRef<ViewRef>(null)
   const labelRef = useRef<ViewRef>(null)
@@ -75,7 +75,7 @@ const BottomTabDock = memo(function BottomTabDock({
     dockAnimatorRef.current?.stopAnimation(true)
     node.isUserInteractionEnabled = !hidden
     const animator = node.animate(hidden ? 0.16 : 0.18, AnimationCurve.EaseOut, () => {
-      node.setTranslation(0, hidden ? 68 : 0, 0)
+      node.setTranslation(0, hidden ? 86 : 0, 0)
       node.opacity = hidden ? 0 : 1
     })
     dockAnimatorRef.current = animator
@@ -156,7 +156,7 @@ const BottomTabDock = memo(function BottomTabDock({
         width: dockWidth,
         bottom: Math.max(bottomInset, 12),
         height: tabBarHeight,
-        padding: tabBarPadding,
+        paddingHorizontal: tabBarPadding,
         borderWidth: 0.75,
         justifyContent: 'center',
       }}
@@ -167,11 +167,11 @@ const BottomTabDock = memo(function BottomTabDock({
         boxShadow: glass.dockShadow,
       }}
     >
-      <View ref={trackRef} layout={{ flexDirection: 'row', alignItems: 'center', gap: TAB_GAP }}>
+      <View ref={trackRef} layout={{ height: tabBarHeight, flexDirection: 'row', alignItems: 'center', gap: TAB_GAP }}>
         <View
           ref={pillRef}
           isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', left: 0, top: 0, width: PILL_WIDTH, height: pillHeight }}
+          layout={{ position: 'absolute', left: 0, top: tabBarPadding, width: PILL_WIDTH, height: pillHeight }}
           style={{ background: colors.brand, cornerRadius: 999, opacity: 0 }}
         />
         {tabs.map((entry) => {
@@ -182,24 +182,25 @@ const BottomTabDock = memo(function BottomTabDock({
               onPress={() => onSelect(entry.key)}
               pressScale={0.94}
               pressOpacity={0.85}
+              allowableMovement={24}
               layout={{
-                height: pillHeight,
+                height: tabBarHeight,
                 width: 0,
                 flexGrow: active ? ACTIVE_TAB_WEIGHT : 1,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 5,
+                gap: 6,
               }}
             >
               <Icon
                 source={active ? entry.activeIcon : entry.icon}
-                size={19}
+                size={24}
                 color={active ? colors.onBrand : colors.muted}
               />
               {active ? (
-                <View ref={labelRef}>
-                  <Text weight="bold" fontSize={12.5} lineHeight={16} color={colors.onBrand} numberOfLines={1}>
+                <View ref={labelRef} isUserInteractionEnabled={false}>
+                  <Text weight="bold" fontSize={15.5} lineHeight={20} color={colors.onBrand} numberOfLines={1}>
                     {entry.label}
                   </Text>
                 </View>

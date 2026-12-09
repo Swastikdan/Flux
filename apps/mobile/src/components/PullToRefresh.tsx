@@ -14,108 +14,46 @@ const TRIGGER_PULL = 68
 const MAX_PULL = 112
 const MIN_REFRESH_MS = 480
 
-/** Custom dual-orb Flux reloading indicator powered by native UI animations. */
+const SPOKES = Array.from({ length: 12 }, (_, index) => ({
+  angle: index * 30,
+  opacity: 0.18 + (0.82 * index) / 11,
+}))
+
+/** iOS-style 12-spoke radial activity spinner. */
 export function FluxSpinner({
   active = true,
   size = 24,
+  color,
   rotorRef: externalRotorRef,
 }: {
   active?: boolean
   size?: number
+  color?: string
   rotorRef?: React.RefObject<ViewRef | null>
 }) {
+  const colors = useColors()
   const internalRotorRef = useRef<ViewRef>(null)
   const rotorRef = externalRotorRef ?? internalRotorRef
-  const orbARef = useRef<ViewRef>(null)
-  const orbBRef = useRef<ViewRef>(null)
-  const rotateAnimRef = useRef<Animator | null>(null)
-  const pulseAnimARef = useRef<Animator | null>(null)
-  const pulseAnimBRef = useRef<Animator | null>(null)
 
   useEffect(() => {
-    if (!active) {
-      rotateAnimRef.current?.stopAnimation(true)
-      rotateAnimRef.current = null
-      pulseAnimARef.current?.stopAnimation(true)
-      pulseAnimARef.current = null
-      pulseAnimBRef.current?.stopAnimation(true)
-      pulseAnimBRef.current = null
-      if (orbARef.current) {
-        orbARef.current.setScale(1, 1, 1)
-        orbARef.current.opacity = 1
-      }
-      if (orbBRef.current) {
-        orbBRef.current.setScale(1, 1, 1)
-        orbBRef.current.opacity = 1
-      }
-      return
-    }
+    if (!active) return
 
-    let live = true
-    let spinTimer: ReturnType<typeof setTimeout> | null = null
-    let pulseTimer: ReturnType<typeof setTimeout> | null = null
-    let expandedA = true
-
-    const spin = () => {
-      if (!live) return
-      const rotor = rotorRef.current
-      if (!rotor) return
-      rotateAnimRef.current?.stopAnimation(true)
-      rotor.setRotation(0)
-      const anim = rotor.animate(0.72, AnimationCurve.Linear, () => {
-        rotor.setRotation(360)
-      })
-      rotateAnimRef.current = anim
-      anim.startAnimation()
-      spinTimer = setTimeout(spin, 720)
-    }
-
-    const pulse = () => {
-      if (!live) return
-      const orbA = orbARef.current
-      const orbB = orbBRef.current
-      if (orbA && orbB) {
-        pulseAnimARef.current?.stopAnimation(true)
-        pulseAnimBRef.current?.stopAnimation(true)
-        const scaleA = expandedA ? 1.16 : 0.82
-        const scaleB = expandedA ? 0.82 : 1.16
-        const alphaA = expandedA ? 1 : 0.72
-        const alphaB = expandedA ? 0.72 : 1
-        expandedA = !expandedA
-        const animA = orbA.animate(0.42, AnimationCurve.EaseInOut, () => {
-          orbA.setScale(scaleA, scaleA, 1)
-          orbA.opacity = alphaA
-        })
-        const animB = orbB.animate(0.42, AnimationCurve.EaseInOut, () => {
-          orbB.setScale(scaleB, scaleB, 1)
-          orbB.opacity = alphaB
-        })
-        pulseAnimARef.current = animA
-        pulseAnimBRef.current = animB
-        animA.startAnimation()
-        animB.startAnimation()
-      }
-      pulseTimer = setTimeout(pulse, 420)
-    }
-
-    spin()
-    pulse()
+    let angle = 0
+    rotorRef.current?.setRotation(0)
+    const timer = setInterval(() => {
+      angle = (angle + 30) % 360
+      rotorRef.current?.setRotation(angle)
+    }, 65)
 
     return () => {
-      live = false
-      if (spinTimer) clearTimeout(spinTimer)
-      if (pulseTimer) clearTimeout(pulseTimer)
-      rotateAnimRef.current?.stopAnimation(true)
-      rotateAnimRef.current = null
-      pulseAnimARef.current?.stopAnimation(true)
-      pulseAnimARef.current = null
-      pulseAnimBRef.current?.stopAnimation(true)
-      pulseAnimBRef.current = null
+      clearInterval(timer)
     }
   }, [active, rotorRef])
 
-  const orbSize = Math.max(7, Math.round(size * 0.4))
-  const edge = Math.round(size * 0.08)
+  const spokeColor = color ?? colors.ink
+  const spokeWidth = Math.max(2, Math.round(size * 0.095))
+  const spokeHeight = Math.max(5, Math.round(size * 0.28))
+  const spokeLeft = (size - spokeWidth) / 2
 
   return (
     <View
@@ -123,16 +61,18 @@ export function FluxSpinner({
       isUserInteractionEnabled={false}
       layout={{ width: size, height: size }}
     >
-      <View
-        ref={orbARef}
-        layout={{ position: 'absolute', top: edge, left: edge, width: orbSize, height: orbSize }}
-        style={{ background: '#2563EB', cornerRadius: 999 }}
-      />
-      <View
-        ref={orbBRef}
-        layout={{ position: 'absolute', bottom: edge, right: edge, width: orbSize, height: orbSize }}
-        style={{ background: '#60A5FA', cornerRadius: 999 }}
-      />
+      {SPOKES.map((spoke) => (
+        <View
+          key={spoke.angle}
+          layout={{ position: 'absolute', top: 0, bottom: 0, left: spokeLeft, width: spokeWidth }}
+          style={{ rotate: spoke.angle }}
+        >
+          <View
+            layout={{ width: spokeWidth, height: spokeHeight }}
+            style={{ background: spokeColor, cornerRadius: 999, opacity: spoke.opacity }}
+          />
+        </View>
+      ))}
     </View>
   )
 }

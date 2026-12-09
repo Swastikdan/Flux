@@ -322,6 +322,34 @@ try {
       const rescanned = await (await request(`/items/${item.id}`)).json() as TitleDetail;
       assert.equal(rescanned.file?.fileId, fileId, "A rescan should preserve the file ID.");
       assert.equal(rescanned.item.watch?.position, 1, "A rescan should preserve watch progress.");
+      // Learned skip-intro/recap behavior endpoint round-trip.
+      const skipsBefore = await (await request(`/skip-segments/${fileId}`)).json() as {
+        seriesKey?: string | null;
+        behavior?: { intro?: { skipCount: number; autoSkip: boolean } };
+      };
+      assert.ok(skipsBefore.seriesKey, "Skip segments payload should include seriesKey.");
+      assert.equal(skipsBefore.behavior?.intro?.autoSkip, false);
+      for (let i = 1; i <= 3; i++) {
+        const res = await (await request(`/skip-segments/${fileId}/behavior`, { kind: "intro", action: "skip" })).json() as {
+          skipCount: number;
+          autoSkip: boolean;
+        };
+        assert.equal(res.skipCount, i);
+        assert.equal(res.autoSkip, i >= 3);
+      }
+      const skipsAfter = await (await request(`/skip-segments/${fileId}`)).json() as {
+        behavior?: { intro?: { skipCount: number; autoSkip: boolean } };
+      };
+      assert.equal(skipsAfter.behavior?.intro?.autoSkip, true);
+      const watchedBack = await (await request(`/skip-segments/${fileId}/behavior`, { kind: "intro", action: "watch" })).json() as {
+        skipCount: number;
+        watchCount: number;
+        autoSkip: boolean;
+      };
+      assert.equal(watchedBack.skipCount, 1);
+      assert.equal(watchedBack.watchCount, 1);
+      assert.equal(watchedBack.autoSkip, false);
+
       console.log("Rescan preserved the item, file and watch progress.");
       console.log("Playback smoke passed (browser and native direct play, live conversion and remux, opt-in preparation, cache eviction, byte-range streams).");
     } catch (error) {

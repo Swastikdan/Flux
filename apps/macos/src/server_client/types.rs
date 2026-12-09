@@ -306,6 +306,26 @@ pub struct ServerPlay {
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ServerSkipBehaviorState {
+    #[serde(default)]
+    pub skip_count: u32,
+    #[serde(default)]
+    pub watch_count: u32,
+    #[serde(default)]
+    pub auto_skip: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerSkipBehavior {
+    #[serde(default)]
+    pub intro: Option<ServerSkipBehaviorState>,
+    #[serde(default)]
+    pub recap: Option<ServerSkipBehaviorState>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ServerSkips {
     #[serde(default)]
     pub intro: Option<ServerSegment>,
@@ -313,6 +333,10 @@ pub struct ServerSkips {
     pub recap: Option<ServerSegment>,
     #[serde(default)]
     pub outro: Option<ServerSegment>,
+    #[serde(default)]
+    pub series_key: Option<String>,
+    #[serde(default)]
+    pub behavior: Option<ServerSkipBehavior>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

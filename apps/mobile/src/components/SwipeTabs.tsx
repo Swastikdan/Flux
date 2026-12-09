@@ -18,6 +18,57 @@ export type SwipeTabOption<T extends string> = {
   label: string
 }
 
+export type TabSwipeController<T extends string> = {
+  tabsRef: React.RefObject<readonly T[]>
+  valueRef: React.RefObject<T>
+  onChangeRef: React.RefObject<(next: T) => void>
+  enabledRef: React.RefObject<boolean>
+  suppressUntilRef: React.RefObject<number>
+}
+
+function shouldBeginTabSwipe<T extends string>(
+  controller: Pick<TabSwipeController<T>, 'tabsRef' | 'valueRef' | 'enabledRef' | 'suppressUntilRef'>,
+  recognizer: PanGestureRecognizer,
+  view: Parameters<NonNullable<PanGestureRecognizer['gestureRecognizerShouldBegin']>>[1],
+): boolean {
+  if (!controller.enabledRef.current || Date.now() < controller.suppressUntilRef.current) return false
+  const list = controller.tabsRef.current
+  if (list.length < 2) return false
+  const index = list.indexOf(controller.valueRef.current)
+  if (index < 0) return false
+  const translation = recognizer.translation(view)
+  const velocity = recognizer.velocity(view)
+  const absTx = Math.abs(translation.x)
+  const absTy = Math.abs(translation.y)
+  const hasTranslation = absTx > 0 || absTy > 0
+  const dominantX = hasTranslation ? absTx : Math.abs(velocity.x)
+  const dominantY = hasTranslation ? absTy : Math.abs(velocity.y)
+  if (dominantX <= dominantY * 1.15) return false
+  const direction = translation.x !== 0 ? translation.x : velocity.x
+  if (direction === 0) return false
+  return direction < 0 ? index < list.length - 1 : index > 0
+}
+
+function resolveTabSwipeTarget<T extends string>(
+  controller: Pick<TabSwipeController<T>, 'tabsRef' | 'valueRef' | 'enabledRef' | 'suppressUntilRef'>,
+  recognizer: PanGestureRecognizer,
+  view: Parameters<NonNullable<PanGestureRecognizer['onPan']>>[1],
+): T | undefined {
+  if (!controller.enabledRef.current || Date.now() < controller.suppressUntilRef.current) return undefined
+  const { x, y } = recognizer.translation(view)
+  const velocity = recognizer.velocity(view)
+  const absX = Math.abs(x)
+  const absY = Math.abs(y)
+  const absVx = Math.abs(velocity.x)
+  if ((absX < 34 && absVx < 300) || (absX < absY * 0.85 && absVx < 360)) return undefined
+  const list = controller.tabsRef.current
+  const index = list.indexOf(controller.valueRef.current)
+  if (index < 0) return undefined
+  const direction = x !== 0 ? x : velocity.x
+  const step = direction < 0 ? 1 : -1
+  return list[index + step]
+}
+
 /**
  * Horizontal pan gesture recognizer for switching between peer tabs, with live
  * finger tracking on `contentRef` and directional transition animations.
@@ -106,26 +157,8 @@ export function useTabSwipe<T extends string>({
       animator.startAnimation()
     }
 
-    pan.gestureRecognizerShouldBegin = (recognizer, view) => {
-      if (!enabledRef.current || Date.now() < suppressUntilRef.current) return false
-      const list = tabsRef.current
-      if (list.length < 2) return false
-      const index = list.indexOf(valueRef.current)
-      if (index < 0) return false
-
-      const translation = recognizer.translation(view)
-      const velocity = recognizer.velocity(view)
-      const absTx = Math.abs(translation.x)
-      const absTy = Math.abs(translation.y)
-      const hasTranslation = absTx > 0 || absTy > 0
-      const dominantX = hasTranslation ? absTx : Math.abs(velocity.x)
-      const dominantY = hasTranslation ? absTy : Math.abs(velocity.y)
-      if (dominantX <= dominantY * 1.15) return false
-
-      const direction = translation.x !== 0 ? translation.x : velocity.x
-      if (direction === 0) return false
-      return direction < 0 ? index < list.length - 1 : index > 0
-    }
+    pan.gestureRecognizerShouldBegin = (recognizer, view) =>
+      shouldBeginTabSwipe({ tabsRef, valueRef, enabledRef, suppressUntilRef }, recognizer, view)
 
     pan.onPan = (recognizer, view) => {
       const state = recognizer.state
@@ -149,30 +182,7 @@ export function useTabSwipe<T extends string>({
         settleBack()
         return
       }
-      if (!enabledRef.current || Date.now() < suppressUntilRef.current) {
-        settleBack()
-        return
-      }
-      const { x, y } = recognizer.translation(view)
-      const velocity = recognizer.velocity(view)
-      const absX = Math.abs(x)
-      const absY = Math.abs(y)
-      const absVx = Math.abs(velocity.x)
-      if ((absX < 34 && absVx < 300) || (absX < absY * 0.85 && absVx < 360)) {
-        settleBack()
-        return
-      }
-
-      const list = tabsRef.current
-      const index = list.indexOf(valueRef.current)
-      if (index < 0) {
-        settleBack()
-        return
-      }
-
-      const direction = x !== 0 ? x : velocity.x
-      const step = direction < 0 ? 1 : -1
-      const next = list[index + step]
+      const next = resolveTabSwipeTarget({ tabsRef, valueRef, enabledRef, suppressUntilRef }, recognizer, view)
       if (next !== undefined) {
         dragOffsetRef.current = 0
         onChangeRef.current(next)
@@ -191,6 +201,82 @@ export function useTabSwipe<T extends string>({
   }, [gestures])
 
   return { gestures, contentRef, suppressSwipe, lastDirection: lastStepRef.current }
+}
+
+/** Shared state for scoped tab-swipe regions that exclude upper hero/header areas. */
+export function useTabSwipeController<T extends string>({
+  tabs,
+  value,
+  onChange,
+  enabled = true,
+}: {
+  tabs: readonly T[]
+  value: T
+  onChange: (next: T) => void
+  enabled?: boolean
+}) {
+  const tabsRef = useRef(tabs)
+  const valueRef = useRef(value)
+  const onChangeRef = useRef(onChange)
+  const enabledRef = useRef(enabled)
+  const suppressUntilRef = useRef(0)
+  const prevValueRef = useRef(value)
+  const lastStepRef = useRef(0)
+
+  tabsRef.current = tabs
+  valueRef.current = value
+  onChangeRef.current = onChange
+  enabledRef.current = enabled
+
+  if (prevValueRef.current !== value) {
+    const prevIndex = tabs.indexOf(prevValueRef.current)
+    const nextIndex = tabs.indexOf(value)
+    if (prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex) {
+      lastStepRef.current = nextIndex > prevIndex ? 1 : -1
+    }
+    prevValueRef.current = value
+  }
+
+  const suppressSwipe = useCallback(() => {
+    suppressUntilRef.current = Date.now() + 400
+  }, [])
+
+  const controller = useMemo<TabSwipeController<T>>(
+    () => ({ tabsRef, valueRef, onChangeRef, enabledRef, suppressUntilRef }),
+    [],
+  )
+
+  return { controller, suppressSwipe, lastDirection: lastStepRef.current }
+}
+
+/** Attaches a horizontal tab-swipe recognizer to a single region or list cell. */
+export function TabSwipeArea<T extends string>({
+  controller,
+  children,
+}: {
+  controller: TabSwipeController<T>
+  children: ReactNode
+}) {
+  const gestures = useMemo(() => {
+    const pan = new PanGestureRecognizer()
+    pan.gestureRecognizerShouldBegin = (recognizer, view) => shouldBeginTabSwipe(controller, recognizer, view)
+    pan.onPan = (recognizer, view) => {
+      if (recognizer.state !== GestureRecognizerState.Ended) return
+      const next = resolveTabSwipeTarget(controller, recognizer, view)
+      if (next !== undefined) controller.onChangeRef.current(next)
+    }
+    return [pan]
+  }, [controller])
+
+  useEffect(() => () => {
+    for (const gesture of gestures) gesture.dispose()
+  }, [gestures])
+
+  return (
+    <View gestureRecognizers={gestures}>
+      {children}
+    </View>
+  )
 }
 
 /** Unified real tab strip with a spring-sliding active pill indicator. */

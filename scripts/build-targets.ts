@@ -25,7 +25,7 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
       )
         all();
       if (
-        /^(apps\/web\/|apps\/server\/|apps\/server-macos\/|\.github\/actions\/package-server\/|packages\/(api-client|media-text|server|sqlite|protocol)\/|scripts\/(build-server|package-backend|package-server-macos|publish-release|find-ffmpeg|generate-pwa-icons|build-minimal-ffmpeg|install-(macos-)?ffmpeg)\.)/.test(
+        /^(apps\/web\/|apps\/server\/|apps\/server-macos\/|\.github\/actions\/package-server\/|packages\/(api-client|media-text|server|sqlite|protocol)\/|scripts\/(build-server|package-backend|package-server-macos|precompress-web|publish-release|find-ffmpeg|generate-pwa-icons|build-minimal-ffmpeg|install-(macos-)?ffmpeg)\.)/.test(
           file,
         )
       )

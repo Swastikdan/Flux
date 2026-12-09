@@ -41,15 +41,15 @@ export function SearchRowsSkeleton({ rows = 3 }: { rows?: number }) {
         <SkeletonBlock width={156} height={22} radius={5} />
       </View>
       {Array.from({ length: rows }, (_, index) => (
-        <View key={index} layout={{ flexDirection: 'row', gap: 16, paddingHorizontal: 20, paddingVertical: 8 }}>
-          <SkeletonBlock width={96} aspectRatio={2 / 3} />
-          <View layout={{ flex: 1, gap: 7, paddingTop: 4 }}>
-            <SkeletonBlock width="68%" height={17} radius={4} />
-            <SkeletonBlock width="38%" height={12} radius={3} />
-            <View layout={{ gap: 5, paddingTop: 2 }}>
-              <SkeletonBlock height={12} radius={3} />
-              <SkeletonBlock width="90%" height={12} radius={3} />
-              <SkeletonBlock width="58%" height={12} radius={3} />
+        <View key={index} layout={{ flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingVertical: 6 }}>
+          <SkeletonBlock width={64} aspectRatio={2 / 3} radius={10} />
+          <View layout={{ flex: 1, gap: 5, paddingTop: 2 }}>
+            <SkeletonBlock width="68%" height={15} radius={4} />
+            <SkeletonBlock width="38%" height={11} radius={3} />
+            <View layout={{ gap: 4, paddingTop: 2 }}>
+              <SkeletonBlock height={11} radius={3} />
+              <SkeletonBlock width="90%" height={11} radius={3} />
+              <SkeletonBlock width="58%" height={11} radius={3} />
             </View>
           </View>
         </View>

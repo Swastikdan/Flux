@@ -14,6 +14,7 @@ mod episodes;
 mod http;
 mod hydrate;
 mod identity;
+mod listeners;
 mod logger;
 mod matcher;
 mod media;
@@ -33,12 +34,6 @@ mod tls;
 mod trash;
 mod trickplay;
 mod tmdb;
-
-use std::net::{SocketAddr, TcpListener};
-use std::time::Duration;
-
-use anyhow::Context;
-use axum::Extension;
 
 use serde_json::json;
 
@@ -81,7 +76,7 @@ async fn main() -> anyhow::Result<()> {
     let cfg = config::init()?;
     logger::set_level(&std::env::var("FLUX_LOG_LEVEL").unwrap_or_else(|_| cfg.log_level.clone()));
 
-    let lan = std::env::var("FLUX_LOCAL_ONLY").is_err() && cfg.bind_address == "0.0.0.0";
+    let lan = listeners::lan_enabled(&cfg);
     let dev_admin_requested = args.iter().any(|arg| arg == "--dev-admin") || truthy_env("FLUX_DEV_ADMIN");
     #[cfg(feature = "dev-admin")]
     if dev_admin_requested && paths::is_dev() && !lan {
@@ -102,50 +97,8 @@ async fn main() -> anyhow::Result<()> {
 
     let ui = !args.iter().any(|a| a == "--no-ui") && !truthy_env("FLUX_NO_UI");
     let app = routes::app(ui);
-    let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(cfg.port);
-    let listener = TcpListener::bind(("127.0.0.1", port))?;
-    listener.set_nonblocking(true)?;
-    let port = listener.local_addr()?.port();
-    let mut lan_urls = Vec::new();
-    let mut https_port = 0;
-    let mut advertisement = None;
-    let lan_server = if lan {
-        let lan_port = match std::env::var("FLUX_LAN_PORT") {
-            Ok(value) => value.parse().context("Invalid FLUX_LAN_PORT")?,
-            Err(_) if cfg.https_port != 0 => cfg.https_port,
-            Err(_) => port.checked_add(1).context("Set FLUX_LAN_PORT when PORT is 65535")?,
-        };
-        let lan_listener = TcpListener::bind(("0.0.0.0", lan_port))?;
-        lan_listener.set_nonblocking(true)?;
-        let lan_port = lan_listener.local_addr()?.port();
-        https_port = lan_port;
-        let hostname = hostname::get()?.to_string_lossy().into_owned();
-        let ips = tls::lan_ips()?;
-        let tls_config = tls::load(&hostname, &ips).await?;
-        let server = axum_server::from_tcp_rustls(lan_listener, tls_config)?;
-        lan_urls = ips.iter().map(|ip| format!("https://{ip}:{lan_port}")).collect();
-        println!("▸ LAN certificate SHA-256: {}", tls::fingerprint().unwrap_or_default());
-        tls::watch();
-        if !ips.is_empty() {
-            match discovery::Advertisement::start(&hostname, &ips, lan_port) {
-                Ok(service) => advertisement = Some(service),
-                Err(err) => logger::write("warn", "server", "Local discovery unavailable", Some(json!({ "message": err.to_string() }))),
-            }
-        }
-        Some(server)
-    } else {
-        None
-    };
-    for url in &lan_urls {
-        println!("▸ LAN → {url}");
-        logger::write("info", "server", "LAN playback address", Some(json!({ "url": url })));
-    }
-    runtime::set(runtime::Binding {
-        bind: if lan { "0.0.0.0".into() } else { "127.0.0.1".into() },
-        port,
-        https_port,
-        lan_urls,
-    });
+    let listeners = listeners::Listeners::bind(&cfg, lan).await?;
+    let port = listeners.port;
 
     scan::start_periodic();
     optimize::start();
@@ -182,36 +135,13 @@ async fn main() -> anyhow::Result<()> {
     logger::write("info", "server", &format!("Flux v{APP_VERSION} listening"), Some(json!({ "url": format!("http://localhost:{port}"), "runtime": "rust" })));
     println!("▸ Flux v{APP_VERSION} → http://localhost:{port}");
 
-    let local_handle = axum_server::Handle::new();
-    let lan_handle = axum_server::Handle::new();
-    let servers = async {
-        let local = axum_server::from_tcp(listener)?
-            .handle(local_handle.clone())
-            .serve(app.clone().into_make_service_with_connect_info::<SocketAddr>());
-        let secure = async {
-            if let Some(server) = lan_server {
-                server.handle(lan_handle.clone())
-                    .serve(app.layer(Extension(http::Https)).into_make_service_with_connect_info::<SocketAddr>())
-                    .await?;
-            }
-            Ok(())
-        };
-        tokio::try_join!(local, secure)?;
-        Ok::<_, std::io::Error>(())
-    };
-    tokio::pin!(servers);
-    let result = tokio::select! {
-        result = &mut servers => result,
-        _ = shutdown_signal() => {
+    let result = listeners
+        .serve(app, async {
+            shutdown_signal().await;
             logger::write("info", "server", "shutting down", None);
             worker_shutdown.cancel();
-            drop(advertisement.take());
-            let deadline = Some(Duration::from_secs(2));
-            local_handle.graceful_shutdown(deadline);
-            lan_handle.graceful_shutdown(deadline);
-            servers.await
-        }
-    };
+        })
+        .await;
     worker_shutdown.cancel();
     trickplay_worker.await?;
     result?;

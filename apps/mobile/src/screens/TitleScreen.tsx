@@ -13,7 +13,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import arrowUpDownIcon from '@/assets/icons/arrow-up-down.svg'
 import bookmarkIcon from '@/assets/icons/bookmark.svg'
 import checkIcon from '@/assets/icons/check.svg'
@@ -49,7 +49,14 @@ import { FluxSpinner, PullToRefresh } from '@/components/PullToRefresh'
 import { SkeletonBlock } from '@/components/Skeleton'
 import { Pressable } from '@/components/Pressable'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
-import { SwipeTabBar, TabContentTransition, useTabSwipe, type SwipeTabOption } from '@/components/SwipeTabs'
+import {
+  SwipeTabBar,
+  TabContentTransition,
+  TabSwipeArea,
+  useTabSwipeController,
+  type SwipeTabOption,
+  type TabSwipeController,
+} from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { TopFade } from '@/components/TopFade'
@@ -58,12 +65,16 @@ import {
   episodeName,
   episodesFor,
   getTitle,
+  mergeHybridEpisodes,
+  mergeHybridSeasons,
   relatedTitles,
   mediaKey,
   registerOnlineTitle,
   titleHasFile,
   uniqueTitles,
   totalEpisodes,
+  type Episode,
+  type SeasonInfo,
   type Title,
 } from '@/data/catalog'
 import type { OnlineDownloadRouteParams, RootStackParamList } from '@/navigation'
@@ -142,14 +153,21 @@ type TitleCellTypes = {
   details: { version: string; render: () => React.ReactNode }
 }
 
+const TitleSwipeContext = createContext<TabSwipeController<DetailTab> | null>(null)
+
+function TitleSwipeRow({ children }: { children: React.ReactNode }) {
+  const controller = useContext(TitleSwipeContext)
+  return controller ? <TabSwipeArea controller={controller}>{children}</TabSwipeArea> : <>{children}</>
+}
+
 const titleRenderers: ListRenderers<TitleCellTypes> = {
   header: ({ item }) => item.data.render(),
-  episode: ({ item }) => <EpisodeListRow data={item.data} />,
-  episodesStatus: ({ item }) => <EpisodesStatusRow data={item.data} />,
-  collectionHeader: ({ item }) => <CollectionHeaderRow data={item.data} />,
-  moreRow: ({ item }) => <MoreRow data={item.data} />,
-  moreStatus: ({ item }) => <MoreStatusRow data={item.data} />,
-  details: ({ item }) => item.data.render(),
+  episode: ({ item }) => <TitleSwipeRow><EpisodeListRow data={item.data} /></TitleSwipeRow>,
+  episodesStatus: ({ item }) => <TitleSwipeRow><EpisodesStatusRow data={item.data} /></TitleSwipeRow>,
+  collectionHeader: ({ item }) => <TitleSwipeRow><CollectionHeaderRow data={item.data} /></TitleSwipeRow>,
+  moreRow: ({ item }) => <TitleSwipeRow><MoreRow data={item.data} /></TitleSwipeRow>,
+  moreStatus: ({ item }) => <TitleSwipeRow><MoreStatusRow data={item.data} /></TitleSwipeRow>,
+  details: ({ item }) => <TitleSwipeRow>{item.data.render()}</TitleSwipeRow>,
 }
 
 function createTitleDataSource() {
@@ -514,7 +532,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     localCatalogRevision,
     refreshLibrary,
   } = useApp()
-  const { progressFor, setProgress } = usePlaybackProgress()
+  const { progressFor, isEpisodeWatched: isEpisodeWatchedSaved, setEpisodeWatched, setEpisodesWatched } = usePlaybackProgress()
   const [title, setTitle] = useState(() =>
     (serverSession && cachedServerDetail(serverSession, route.params.id)) || getTitle(route.params.id),
   )
@@ -525,7 +543,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const [overviewOverflows, setOverviewOverflows] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [watchMenu, setWatchMenu] = useState<{ anchor: MenuAnchor; align: 'start' | 'end' } | null>(null)
-  const [watched, setWatched] = useState<string[]>([])
   const [episodeSort, setEpisodeSort] = useState<'oldest' | 'newest'>('oldest')
   const [seasonMenu, setSeasonMenu] = useState<{ kind: 'season' | 'sort' | 'actions'; anchor: MenuAnchor } | null>(null)
   const [episodeContext, setEpisodeContext] = useState<EpisodeSummary | null>(null)
@@ -555,10 +572,15 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   })
   const onlineIdentity = parseOnlineId(route.params.id)
   const isOnlineId = Boolean(onlineIdentity)
+  const allowStreaming = online && canPlayOnline(preferences) && Boolean(title?.tmdbId)
+  const onlineSeriesId = title?.kind === 'series' && title.tmdbId > 0 ? onlineId('tv', title.tmdbId) : null
   const onlineMetadataId = isOnlineId
     ? route.params.id
-    : title?.kind === 'movie' && title.tmdbId && title.tmdbCollection === undefined && preferences.metadataEnabled
-      ? onlineId('movie', title.tmdbId)
+    : title?.tmdbId && (
+        (title.kind === 'series' && allowStreaming) ||
+        (title.kind === 'movie' && title.tmdbCollection === undefined && preferences.metadataEnabled)
+      )
+      ? onlineId(title.kind === 'series' ? 'tv' : 'movie', title.tmdbId)
       : null
 
   useEffect(() => {
@@ -616,23 +638,33 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     return () => { live = false }
   }, [route.params.id, serverSession])
 
+  const onlineSeriesTitle = title?.source === 'online'
+    ? title
+    : onlineSeriesId
+      ? (titleDetailQuery.data ?? getTitle(onlineSeriesId))
+      : undefined
+
+  const seasonTargetId = onlineSeriesId ?? title?.id ?? route.params.id
   const seasonQuery = useQuery({
-    queryKey: queryKeys.onlineSeason(title?.id ?? route.params.id, season, language),
+    queryKey: queryKeys.onlineSeason(seasonTargetId, season, language),
     queryFn: async () => {
-      const targetId = title?.id ?? route.params.id
       const episodes = await loadOnlineSeason(
-        title ?? { id: targetId },
+        onlineSeriesTitle ?? { id: seasonTargetId, runtime: title?.runtime, posterPath: title?.posterPath },
         season,
       )
-      const next = getTitle(targetId)
-      if (next) setTitle({ ...next })
+      if (isOnlineId) {
+        const next = getTitle(seasonTargetId)
+        if (next) setTitle({ ...next })
+      }
       return episodes
     },
     enabled: Boolean(
       online &&
       tab === 'episodes' &&
-      (title ? title.source === 'online' && title.kind === 'series' : onlineIdentity?.kind === 'tv') &&
-      !title?.onlineSeasonsLoaded?.includes(season),
+      (title
+        ? title.kind === 'series' && (title.source === 'online' || (allowStreaming && title.tmdbId > 0))
+        : onlineIdentity?.kind === 'tv') &&
+      !onlineSeriesTitle?.onlineSeasonsLoaded?.includes(season),
     ),
     retry: 0,
     staleTime: 10 * 60_000,
@@ -727,7 +759,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     }
   }, [title, detailTabs, tab])
 
-  const { gestures: tabSwipeGestures, suppressSwipe, lastDirection } = useTabSwipe({
+  const { controller: tabSwipeController, suppressSwipe, lastDirection } = useTabSwipeController({
     tabs: detailTabs,
     value: tab,
     onChange: (nextTab) => {
@@ -735,7 +767,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       setTab(nextTab)
     },
     enabled: Boolean(title) && !selecting && !menuOpen && !watchMenu && !seasonMenu && !selectedPerson && !episodeContext && !contextTarget && !downloadSheetOpen && !manageDownloadsOpen && !onlineDownloadTarget,
-    animate: false,
   })
 
   const handleRefresh = useCallback(async () => {
@@ -759,13 +790,19 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         loadServerDetail(serverSession, title).then((next) => setTitle(next)),
       )
     }
-    if (tab === 'episodes' && title?.source === 'online' && online) {
-      const targetId = title.id ?? route.params.id
+    if (tab === 'episodes' && online && title?.kind === 'series' && (title.source === 'online' || (allowStreaming && title.tmdbId > 0))) {
+      const targetId = onlineSeriesId ?? title.id
       tasks.push(
-        loadOnlineSeason(title, season, true).then((episodes) => {
+        loadOnlineSeason(
+          onlineSeriesTitle ?? { id: targetId, runtime: title.runtime, posterPath: title.posterPath },
+          season,
+          true,
+        ).then((episodes) => {
           queryClient.setQueryData(queryKeys.onlineSeason(targetId, season, language), episodes)
-          const next = getTitle(targetId)
-          if (next) setTitle({ ...next })
+          if (isOnlineId) {
+            const next = getTitle(targetId)
+            if (next) setTitle({ ...next })
+          }
         }),
       )
     }
@@ -850,21 +887,38 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       .sort((a, b) => (a.year || 9999) - (b.year || 9999))
   }, [title, tab, collectionId, collectionQuery.data, collectionLoading, libraryTitles, isHidden, isFamilyAllowed])
 
-  const isEpisodeWatched = (episodeId: string, seasonNumber: number, episodeNumber: number) => {
-    const current = entry?.season === seasonNumber && entry?.episode === episodeNumber
-    const progressValue = current && entry ? entry.position / entry.duration : 0
-    const beforeCurrent = entry?.season === seasonNumber && entry.episode != null && episodeNumber < entry.episode
-    return beforeCurrent || watched.includes(episodeId) || (current ? progressValue > 0.95 : false)
-  }
+  const isEpisodeWatched = useCallback((seasonNumber: number, episodeNumber: number) =>
+    Boolean(title && isEpisodeWatchedSaved(title.id, seasonNumber, episodeNumber)),
+  [title, isEpisodeWatchedSaved])
 
-  const episodes = useMemo(() => title && title.kind === 'series' ? episodesFor(title, season) : [], [title, season])
+  const onlineSeriesEpisodes = useMemo(
+    () => (allowStreaming && onlineSeriesId
+      ? (seasonQuery.data ?? onlineSeriesTitle?.onlineEpisodes?.[season] ?? [])
+      : []),
+    [allowStreaming, onlineSeriesId, seasonQuery.data, onlineSeriesTitle?.onlineEpisodes, season],
+  )
+
+  const episodes = useMemo(() => {
+    if (!title || title.kind !== 'series') return []
+    const baseEpisodes = episodesFor(title, season)
+    if (title.source !== 'online' && allowStreaming && onlineSeriesEpisodes.length > 0) {
+      return mergeHybridEpisodes(baseEpisodes, onlineSeriesEpisodes)
+    }
+    return baseEpisodes
+  }, [title, season, allowStreaming, onlineSeriesEpisodes])
 
   const visibleEpisodes = useMemo(
     () => (episodeSort === 'newest' ? [...episodes].reverse() : episodes),
     [episodes, episodeSort],
   )
-  const seasonWatched = episodes.length > 0 && episodes.every((episode) => isEpisodeWatched(episode.id, episode.season, episode.episode))
-  const seasonOptions = title?.seasons ?? []
+  const seasonWatched = episodes.length > 0 && episodes.every((episode) => isEpisodeWatched(episode.season, episode.episode))
+  const seasonOptions = useMemo(() => {
+    if (!title) return []
+    if (title.source !== 'online' && allowStreaming && onlineSeriesTitle?.seasons?.length) {
+      return mergeHybridSeasons(title.seasons, onlineSeriesTitle.seasons)
+    }
+    return title.seasons ?? []
+  }, [title, allowStreaming, onlineSeriesTitle?.seasons])
   const activeSeason = seasonOptions.find((item) => item.number === season) ?? seasonOptions[0]
   const openSeasonMenu = (kind: 'season' | 'sort' | 'actions', node: ViewRef | null) => {
     const anchor = anchorOf(node)
@@ -882,11 +936,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     if (anchor) setWatchMenu({ anchor, align })
   }
   const toggleSeasonWatched = () => {
+    if (!title) return
     triggerHaptic('light')
-    const ids = episodes.map((episode) => episode.id)
-    setWatched((current) => seasonWatched
-      ? current.filter((id) => !ids.includes(id))
-      : [...new Set([...current, ...ids])])
+    setEpisodesWatched(title.id, episodes, !seasonWatched)
     setSeasonMenu(null)
   }
   const collection = title ? customCollections.find((item) => item.titleIds.includes(title.id)) : undefined
@@ -951,6 +1003,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     watchMood ?? '',
     tab,
     season,
+    seasonOptions.length,
     episodes.length,
     activeSeason?.episodes ?? '',
     selecting ? '1' : '0',
@@ -974,14 +1027,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     title.runtime,
     title.rating,
     title.country,
-    title.seasons?.length ?? 0,
+    seasonOptions.length,
+    totalEpisodes({ ...title, seasons: seasonOptions }),
     cast.map((p) => `${p.name}:${p.character}:${p.profile ?? ''}`).join(','),
     collection?.id ?? '',
     collection?.name ?? '',
     collection?.titleIds.length ?? 0,
   ].join('|') : ''
 
-  const allowStreaming = online && canPlayOnline(preferences) && Boolean(title?.tmdbId)
   const localPlaybackTitle = title?.source === 'online' && preferences.mode !== 'online'
     ? libraryTitles.find((item) => item.source === 'local' && mediaKey(item) === mediaKey(title))
     : title?.source !== 'online' ? title : undefined
@@ -1001,7 +1054,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         seenEpisodes.add(episode.id)
         const current = entry?.season === episode.season && entry?.episode === episode.episode
         const progressValue = current && entry && entry.duration > 0 ? entry.position / entry.duration : 0
-        const isWatched = isEpisodeWatched(episode.id, episode.season, episode.episode)
+        const isWatched = isEpisodeWatched(episode.season, episode.episode)
         const isSelected = selectedEpisodes.includes(episode.id)
         const epDownload = offlineDownloadFor(offlineDownloads, title, episode.season, episode.episode)
         const epHasOffline = epDownload?.status === 'completed' && Boolean(epDownload.uri)
@@ -1038,7 +1091,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         })
       }
       if (visibleEpisodes.length === 0) {
-        const status = title.source === 'online' && !title.onlineSeasonsLoaded?.includes(season)
+        const onlineSeasonPending = Boolean(
+          (title.source === 'online' || (allowStreaming && title.tmdbId > 0)) &&
+          !onlineSeriesTitle?.onlineSeasonsLoaded?.includes(season),
+        )
+        const status = onlineSeasonPending
           ? (seasonQuery.isError ? 'retry' : online ? 'loading' : 'empty')
           : title.source === 'server' && serverDetailsLoading && online ? 'loading' : 'empty'
         rows.push({
@@ -1122,11 +1179,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     tab,
     visibleEpisodes,
     entry,
-    watched,
+    isEpisodeWatched,
     selecting,
     selectedEpisodes,
     season,
     online,
+    onlineSeriesTitle,
     seasonQuery.isError,
     serverDetailsLoading,
     related,
@@ -1204,7 +1262,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
 
   const resumeSeason = entry?.season ?? season
-  const resumeEpisode = entry?.episode ?? episodesFor(title, resumeSeason)[0]?.episode ?? 1
+  const resumeEpisode = entry?.episode
+    ?? (resumeSeason === season
+      ? episodes[0]?.episode
+      : (episodesFor(title, resumeSeason)[0]?.episode ?? onlineSeriesTitle?.onlineEpisodes?.[resumeSeason]?.[0]?.episode))
+    ?? 1
   const finished = entry ? entry.position / entry.duration >= 0.95 : false
   const started = entry ? entry.position > 0 && !finished : false
   const localFileAt = (seasonNumber: number, episodeNumber: number) =>
@@ -1357,18 +1419,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     void Linking.openURL(url).catch(() => {})
   }
   const markEpisode = (episode: { id: string; season: number; episode: number }) => {
-    const isWatched = watched.includes(episode.id)
-    if (isWatched) {
-      setWatched((current) => current.filter((id) => id !== episode.id))
-      return
-    }
-    setWatched((current) => [...current, episode.id])
-    setProgress(title.id, {
-      position: title.runtime * 60,
-      duration: title.runtime * 60,
-      season: episode.season,
-      episode: episode.episode,
-    })
+    const epWatched = isEpisodeWatched(episode.season, episode.episode)
+    setEpisodeWatched(title.id, episode.season, episode.episode, !epWatched)
   }
   const toggleSelected = (id: string) => {
     setSelectedEpisodes((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id])
@@ -1385,17 +1437,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const finishSelected = () => {
     if (!selectedEpisodes.length) return
     triggerHaptic('success')
-    setWatched((current) => [...new Set([...current, ...selectedEpisodes])])
-    const last = visibleEpisodes.filter((episode) => selectedEpisodes.includes(episode.id)).at(-1)
-    if (last) {
-      const duration = Math.max(last.runtime, title.runtime, 1) * 60
-      setProgress(title.id, {
-        position: duration,
-        duration,
-        season: last.season,
-        episode: last.episode,
-      })
-    }
+    const chosen = visibleEpisodes.filter((episode) => selectedEpisodes.includes(episode.id))
+    setEpisodesWatched(title.id, chosen, true)
     setSelecting(false)
     setSelectedEpisodes([])
   }
@@ -1534,48 +1577,52 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           onToggle={() => setExpanded((value) => !value)}
         />
 
-        <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} variant="surface" surface={colors.elevated} />
+        <TabSwipeArea controller={tabSwipeController}>
+          <View layout={{ gap: 18 }}>
+            <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} variant="surface" surface={colors.elevated} />
 
-        {tab === 'episodes' && title.kind === 'series' ? (
-          <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <View ref={seasonTrigger} layout={{ flex: 1, flexShrink: 1 }}>
-              <Pressable
-                onPress={() => openSeasonMenu('season', seasonTrigger.current)}
-                haptic="light"
-                layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingHorizontal: 16 }}
-                style={{ background: colors.tonal, cornerRadius: 999 }}
-              >
-                <Text weight="bold" fontSize={14.5} color={colors.ink} numberOfLines={1}>{`Season ${season}`}</Text>
-                <Text weight="medium" fontSize={13.5} color={colors.muted}>{`(${activeSeason?.episodes ?? episodes.length})`}</Text>
-                <Icon source={chevronDownIcon} size={17} color={colors.muted} />
-              </Pressable>
-            </View>
-            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 3, overflow: 'hidden' }} style={{ cornerRadius: 999 }}>
-              <View ref={sortTrigger}>
-                <Pressable
-                  onPress={() => openSeasonMenu('sort', sortTrigger.current)}
-                  haptic="light"
-                  pressScale={0.95}
-                  layout={{ width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }}
-                  style={{ background: colors.tonal, cornerRadius: 10 }}
-                >
-                  <Icon source={arrowUpDownIcon} size={18} color={colors.ink} />
-                </Pressable>
+            {tab === 'episodes' && title.kind === 'series' ? (
+              <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <View ref={seasonTrigger} layout={{ flex: 1, flexShrink: 1 }}>
+                  <Pressable
+                    onPress={() => openSeasonMenu('season', seasonTrigger.current)}
+                    haptic="light"
+                    layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingHorizontal: 16 }}
+                    style={{ background: colors.tonal, cornerRadius: 999 }}
+                  >
+                    <Text weight="bold" fontSize={14.5} color={colors.ink} numberOfLines={1}>{`Season ${season}`}</Text>
+                    <Text weight="medium" fontSize={13.5} color={colors.muted}>{`(${activeSeason?.episodes ?? episodes.length})`}</Text>
+                    <Icon source={chevronDownIcon} size={17} color={colors.muted} />
+                  </Pressable>
+                </View>
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 3, overflow: 'hidden' }} style={{ cornerRadius: 999 }}>
+                  <View ref={sortTrigger}>
+                    <Pressable
+                      onPress={() => openSeasonMenu('sort', sortTrigger.current)}
+                      haptic="light"
+                      pressScale={0.95}
+                      layout={{ width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                      style={{ background: colors.tonal, cornerRadius: 10 }}
+                    >
+                      <Icon source={arrowUpDownIcon} size={18} color={colors.ink} />
+                    </Pressable>
+                  </View>
+                  <View ref={actionsTrigger}>
+                    <Pressable
+                      onPress={() => openSeasonMenu('actions', actionsTrigger.current)}
+                      haptic="light"
+                      pressScale={0.95}
+                      layout={{ width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                      style={{ background: colors.tonal, cornerRadius: 10 }}
+                    >
+                      <Icon source={moreIcon} size={19} color={colors.ink} />
+                    </Pressable>
+                  </View>
+                </View>
               </View>
-              <View ref={actionsTrigger}>
-                <Pressable
-                  onPress={() => openSeasonMenu('actions', actionsTrigger.current)}
-                  haptic="light"
-                  pressScale={0.95}
-                  layout={{ width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }}
-                  style={{ background: colors.tonal, cornerRadius: 10 }}
-                >
-                  <Icon source={moreIcon} size={19} color={colors.ink} />
-                </Pressable>
-              </View>
-            </View>
+            ) : null}
           </View>
-        ) : null}
+        </TabSwipeArea>
       </View>
     </View>
   )
@@ -1602,10 +1649,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           value: title.kind === 'series' ? `${title.runtime} min / ep` : minutesLabel(title.runtime),
         }
       : null,
-    title.kind === 'series' && title.seasons?.length
+    title.kind === 'series' && seasonOptions.length
       ? {
           label: 'Seasons',
-          value: `${title.seasons.length} (${totalEpisodes(title)} episodes)`,
+          value: `${seasonOptions.length} (${totalEpisodes({ ...title, seasons: seasonOptions })} episodes)`,
         }
       : null,
     title.genres.length > 0
@@ -1745,7 +1792,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
+      <View layout={{ flex: 1 }}>
         <PullToRefresh
           onRefresh={handleRefresh}
           enabled={!selecting && !menuOpen && !watchMenu && !seasonMenu && !selectedPerson && !episodeContext && !contextTarget && !downloadSheetOpen && !manageDownloadsOpen && !onlineDownloadTarget}
@@ -1754,14 +1801,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           capsuleColor={palette.tonal}
           capsuleBorder={palette.border}
         >
-          <List
-            layout={{ flex: 1 }}
-            estimatedItemSize={120}
-            dataSource={titleSource}
-            renderers={titleRenderers}
-            contentPadding={{ bottom: 116 }}
-            showsVerticalScrollIndicator={false}
-          />
+          <TitleSwipeContext.Provider value={tabSwipeController}>
+            <List
+              layout={{ flex: 1 }}
+              estimatedItemSize={120}
+              dataSource={titleSource}
+              renderers={titleRenderers}
+              contentPadding={{ bottom: 116 }}
+              showsVerticalScrollIndicator={false}
+            />
+          </TitleSwipeContext.Provider>
         </PullToRefresh>
       </View>
       <TopFade color={colors.canvas} />
@@ -2133,7 +2182,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         onClose={() => setEpisodeContext(null)}
       >
         {episodeContext ? (() => {
-          const epWatched = isEpisodeWatched(episodeContext.id, episodeContext.season, episodeContext.episode)
+          const epWatched = isEpisodeWatched(episodeContext.season, episodeContext.episode)
           const fileId = episodesFor(title, episodeContext.season).find((entry) => entry.episode === episodeContext.episode)?.fileId
           const epDownload = offlineDownloadFor(offlineDownloads, title, episodeContext.season, episodeContext.episode)
           const epDownloaded = epDownload?.status === 'completed' && Boolean(epDownload.uri)
@@ -2282,6 +2331,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         {downloadSheetOpen && canDownloadSeries ? (
           <SeriesDownloadSheet
             title={title}
+            seasonOptions={seasonOptions}
             initialSeason={season}
             canDownloadServer={canDownload}
             canDownloadOnline={canDownloadOnline}
@@ -3275,6 +3325,7 @@ function MenuRow({
 
 function SeriesDownloadSheet({
   title,
+  seasonOptions,
   initialSeason,
   canDownloadServer,
   canDownloadOnline,
@@ -3285,6 +3336,7 @@ function SeriesDownloadSheet({
   onDownloadOnline,
 }: {
   title: Title
+  seasonOptions: SeasonInfo[]
   initialSeason: number
   canDownloadServer: boolean
   canDownloadOnline: boolean
@@ -3295,11 +3347,12 @@ function SeriesDownloadSheet({
   onDownloadOnline: (items: Array<{ season: number; episode: number; name: string }>) => void
 }) {
   const colors = useColors()
-  const seasons = title.seasons?.length ? title.seasons : [{ number: initialSeason, episodes: 0, year: title.year }]
+  const seasons = seasonOptions.length ? seasonOptions : [{ number: initialSeason, episodes: 0, year: title.year }]
   const [dlSeason, setDlSeason] = useState(initialSeason)
   const [pickedIds, setPickedIds] = useState<string[]>([])
   const [loadingSeason, setLoadingSeason] = useState(false)
   const [seasonError, setSeasonError] = useState('')
+  const [onlineSeasonCache, setOnlineSeasonCache] = useState<Record<number, Episode[]>>({})
 
   useEffect(() => {
     setDlSeason(initialSeason)
@@ -3307,15 +3360,26 @@ function SeriesDownloadSheet({
   }, [initialSeason])
 
   useEffect(() => {
-    if (title.source !== 'online' || !online || title.onlineSeasonsLoaded?.includes(dlSeason)) return
+    const wantsOnlineEpisodes = (title.source === 'online' || (canDownloadOnline && title.tmdbId > 0)) && online
+    if (!wantsOnlineEpisodes) return
+    const targetId = title.source === 'online' ? title.id : onlineId('tv', title.tmdbId)
+    const targetTitle = getTitle(targetId)
+    if (targetTitle?.onlineSeasonsLoaded?.includes(dlSeason)) {
+      const loaded = targetTitle.onlineEpisodes?.[dlSeason]
+      if (loaded?.length) setOnlineSeasonCache((prev) => ({ ...prev, [dlSeason]: loaded }))
+      return
+    }
     let live = true
     setLoadingSeason(true)
     setSeasonError('')
-    void loadOnlineSeason(title, dlSeason)
-      .then(() => {
+    void loadOnlineSeason(targetTitle ?? { id: targetId, runtime: title.runtime, posterPath: title.posterPath }, dlSeason)
+      .then((loaded) => {
         if (!live) return
-        const next = getTitle(title.id)
-        if (next) onSyncTitle(next)
+        setOnlineSeasonCache((prev) => ({ ...prev, [dlSeason]: loaded }))
+        if (title.source === 'online') {
+          const next = getTitle(title.id)
+          if (next) onSyncTitle(next)
+        }
       })
       .catch(() => {
         if (live) setSeasonError('Could not load episodes for this season.')
@@ -3324,9 +3388,16 @@ function SeriesDownloadSheet({
         if (live) setLoadingSeason(false)
       })
     return () => { live = false }
-  }, [title, dlSeason, online, onSyncTitle])
+  }, [title, dlSeason, online, canDownloadOnline, onSyncTitle])
 
-  const seasonEpisodes = useMemo(() => episodesFor(title, dlSeason), [title, dlSeason])
+  const seasonEpisodes = useMemo(() => {
+    const base = episodesFor(title, dlSeason)
+    const remote = onlineSeasonCache[dlSeason]
+    if (title.source !== 'online' && canDownloadOnline && remote?.length) {
+      return mergeHybridEpisodes(base, remote)
+    }
+    return base
+  }, [title, dlSeason, canDownloadOnline, onlineSeasonCache])
   const serverTargets = useMemo(
     () => seasonEpisodes.filter((ep) => typeof ep.fileId === 'number'),
     [seasonEpisodes],

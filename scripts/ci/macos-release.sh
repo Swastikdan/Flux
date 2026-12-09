@@ -30,10 +30,8 @@ case "${1:-}" in
       cp "dist/player-mac/Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg" dist/release-mac/
     fi
     if [[ "${BUILD_SERVER:-false}" == true ]]; then
-      node scripts/install-ffmpeg.mjs
-      bun run build:server
-      bun run build:server:mac
       bash scripts/package-backend.sh macos-arm64 bundle dist/release-mac
+      bun run build:server:mac
       cp "dist/server-mac/Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg" dist/release-mac/
     fi
     ;;

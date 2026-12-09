@@ -7,6 +7,7 @@ mock.module('app-fluxstorage', () => ({
 }))
 
 const { fetchOnlineHome, searchOnline } = await import('@/online')
+const { mergeHybridEpisodes, mergeHybridSeasons } = await import('@/data/catalog')
 const { cnoPlayerHtml, cnoWatchUrl, parseCnoProgress } = await import('@/cno-player')
 const { queryClient } = await import('@/query')
 const originalFetch = globalThis.fetch
@@ -49,6 +50,50 @@ test('a superseded search aborts the transport', async () => {
   controller.abort()
   await expect(search).rejects.toThrow('Request cancelled.')
   expect(transportAborted).toHaveBeenCalledTimes(1)
+})
+
+test('hybrid merging keeps offline episodes and reveals remaining online seasons and episodes', () => {
+  const seasons = mergeHybridSeasons(
+    [{ number: 1, episodes: 3, year: 2024 }],
+    [{ number: 1, episodes: 20, year: 2024 }, { number: 2, episodes: 16, year: 2025 }],
+  )
+  expect(seasons).toEqual([
+    { number: 1, episodes: 20, year: 2024 },
+    { number: 2, episodes: 16, year: 2025 },
+  ])
+
+  const localEpisodes = [1, 2, 3].map((ep) => ({
+    id: `local-s1e${ep}`,
+    titleId: 'local-series-1',
+    season: 1,
+    episode: ep,
+    name: `Episode ${ep}`,
+    overview: '',
+    runtime: 0,
+    stillPath: '',
+    filePath: `content://ep-${ep}.mkv`,
+  }))
+  const onlineEpisodes = Array.from({ length: 20 }, (_, i) => {
+    const ep = i + 1
+    return {
+      id: `online-s1e${ep}`,
+      titleId: 'online-tv-1',
+      season: 1,
+      episode: ep,
+      name: `Remote ${ep}`,
+      overview: `Plot ${ep}`,
+      runtime: 42,
+      stillPath: `/still-${ep}.jpg`,
+    }
+  })
+
+  const merged = mergeHybridEpisodes(localEpisodes, onlineEpisodes)
+  expect(merged).toHaveLength(20)
+  expect(merged[0]?.filePath).toBe('content://ep-1.mkv')
+  expect(merged[0]?.name).toBe('Remote 1')
+  expect(merged[3]?.id).toBe('online-s1e4')
+  expect(merged[3]?.filePath).toBeUndefined()
+  expect(merged[19]?.episode).toBe(20)
 })
 
 test('online playback frames CNO movie and episode watch URLs', () => {

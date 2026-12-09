@@ -371,9 +371,10 @@ impl PlayerView {
     /// and kept on screen while it is hidden, so a skip is always one click.
     pub(super) fn render_actions(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let visible = self.controls_wanted();
-        let skip = self.skip_action();
+        let skip = self.active_segment();
+        let auto_skip = self.auto_skip.as_ref();
         let next = self.next_episode.is_some() && visible;
-        if skip.is_none() && !next {
+        if skip.is_none() && auto_skip.is_none() && !next {
             return None;
         }
         let action = |id: &'static str, label: String, primary: bool| {
@@ -408,11 +409,60 @@ impl PlayerView {
                         this.play_next(window, cx);
                     })))
                 })
-                .when_some(skip, |el, (label, end)| {
-                    el.child(action("skip-intro", label.into(), true).on_click(cx.listener(move |this, _, window, cx| {
+                .when_some(auto_skip, |el, cd| {
+                    let total = flux_media_core::markers::AUTO_SKIP_COUNTDOWN_SECONDS as f32;
+                    let progress = (cd.elapsed.as_secs_f32() / total).clamp(0.0, 1.0);
+                    let remaining = (total - cd.elapsed.as_secs_f32()).ceil().max(1.0) as u64;
+                    let kind = cd.kind;
+                    let end = cd.end;
+                    el.child(action("watch-intro", kind.watch_label().into(), false).on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.run_skip(label, end, window, cx);
+                        this.cancel_auto_skip(kind, cx);
                     })))
+                    .child(
+                        div()
+                            .id("skip-intro")
+                            .h(px(40.))
+                            .px(px(20.))
+                            .relative()
+                            .overflow_hidden()
+                            .flex()
+                            .items_center()
+                            .rounded_full()
+                            .cursor_pointer()
+                            .bg(white(0.97))
+                            .text_color(black(0.95))
+                            .hover(|s| s.bg(white(0.85)))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.run_skip(Some(kind), kind.skip_label(), end, window, cx);
+                            }))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left_0()
+                                    .w(gpui_kit::relative(progress))
+                                    .bg(rgba(0x00000024)),
+                            )
+                            .child(
+                                div()
+                                    .relative()
+                                    .text_size(px(16.))
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child(format!("{} · {remaining}s", kind.skip_label())),
+                            ),
+                    )
+                })
+                .when(auto_skip.is_none(), |el| {
+                    el.when_some(skip, |el, (kind, label, end)| {
+                        el.child(action("skip-intro", label.into(), true).on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.run_skip(Some(kind), label, end, window, cx);
+                        })))
+                    })
                 }),
         )
     }

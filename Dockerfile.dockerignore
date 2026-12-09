@@ -1,0 +1,16 @@
+.git
+**/.env
+**/.env.*
+**/.DS_Store
+**/node_modules
+**/target
+**/dist
+**/.build
+**/.data
+**/.data-*
+**/.turbo
+**/.tanstack
+**/*.log
+**/*.jks
+**/*.keystore
+apps/web/src/routeTree.gen.ts

@@ -1,29 +1,59 @@
 /// Small helpers for the browser player: per-series skip memory (so repeated
 /// intro/recap/next-episode skips become automatic) and the diagnostics path.
-import type { PlayPath } from "@flux/api-client";
+import {
+  applySkipBehavior,
+  AUTO_SKIP_THRESHOLD,
+  type LearnedSkipKind,
+  type PlayPath,
+  type SkipBehaviorAction,
+  type SkipBehaviorState,
+} from "@flux/api-client";
 
 const NEXT_SKIP_KEY = "flux:next-episode-skips:v1";
 const SEGMENT_SKIP_KEY = "flux:segment-skips:v1";
 
-function readSegmentSkips(): Record<string, number> {
+type StoredSegmentBehavior = number | SkipBehaviorState;
+
+function readSegmentSkips(): Record<string, StoredSegmentBehavior> {
   try {
-    return JSON.parse(localStorage.getItem(SEGMENT_SKIP_KEY) ?? "{}") as Record<string, number>;
+    return JSON.parse(localStorage.getItem(SEGMENT_SKIP_KEY) ?? "{}") as Record<string, StoredSegmentBehavior>;
   } catch {
     return {};
   }
 }
 
-export function segmentSkipCount(series: string, kind: "intro" | "recap"): number {
-  if (typeof localStorage === "undefined") return 0;
-  return readSegmentSkips()[`${series}:${kind}`] ?? 0;
+export function getLocalSkipBehavior(series: string, kind: LearnedSkipKind): SkipBehaviorState {
+  if (typeof localStorage === "undefined" || !series) {
+    return { skipCount: 0, watchCount: 0, autoSkip: false };
+  }
+  const entry = readSegmentSkips()[`${series}:${kind}`];
+  if (typeof entry === "number") {
+    const skipCount = Math.max(0, Math.min(4, Math.floor(entry)));
+    return { skipCount, watchCount: 0, autoSkip: skipCount >= AUTO_SKIP_THRESHOLD };
+  }
+  if (entry && typeof entry === "object") {
+    const skipCount = Math.max(0, Math.min(4, Math.floor(entry.skipCount ?? 0)));
+    const watchCount = Math.max(0, Math.floor(entry.watchCount ?? 0));
+    return { skipCount, watchCount, autoSkip: skipCount >= AUTO_SKIP_THRESHOLD };
+  }
+  return { skipCount: 0, watchCount: 0, autoSkip: false };
 }
 
-export function rememberSegmentSkip(series: string, kind: "intro" | "recap" | "outro"): void {
-  if (typeof localStorage === "undefined") return;
+export function saveLocalSkipBehavior(series: string, kind: LearnedSkipKind, state: SkipBehaviorState): void {
+  if (typeof localStorage === "undefined" || !series) return;
   const skips = readSegmentSkips();
-  const key = `${series}:${kind}`;
-  skips[key] = (skips[key] ?? 0) + 1;
+  skips[`${series}:${kind}`] = state;
   localStorage.setItem(SEGMENT_SKIP_KEY, JSON.stringify(skips));
+}
+
+export function recordLocalSkipBehavior(
+  series: string,
+  kind: LearnedSkipKind,
+  action: SkipBehaviorAction,
+): SkipBehaviorState {
+  const next = applySkipBehavior(getLocalSkipBehavior(series, kind), action);
+  saveLocalSkipBehavior(series, kind, next);
+  return next;
 }
 
 

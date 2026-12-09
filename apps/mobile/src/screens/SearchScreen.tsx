@@ -78,20 +78,20 @@ function SearchResultRow({
         onLongPress={onLongPress}
         haptic="light"
         longHaptic="longPress"
-        layout={{ flexDirection: 'row', gap: 14, padding: 10, borderWidth: 0.5 }}
-        style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 18 }}
+        layout={{ flexDirection: 'row', gap: 12, padding: 9, borderWidth: 0.5 }}
+        style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 16 }}
         pressScale={0.98}
       >
         <Poster
           title={title}
           path={episode?.stillPath}
-          width={episode ? 132 : 88}
+          width={episode ? 116 : 64}
           aspectRatio={episode ? 16 / 9 : 2 / 3}
           radius={10}
           online={title.source === 'online'}
           watched={watched && !episode}
         />
-        <View layout={{ flex: 1, gap: 4, paddingTop: 2 }}>
+        <View layout={{ flex: 1, gap: 3, paddingTop: 1 }}>
           <CardText title={episode ? episode.name : title.name} subtitle={facts || undefined} />
           {!!(episode?.overview ?? title.overview) && (
             <Text weight="regular" fontSize={CARD_META_SIZE} lineHeight={CARD_META_LINE_HEIGHT} numberOfLines={3} color={colors.muted}>
@@ -412,7 +412,7 @@ export function SearchScreen() {
         ) : searchListItems.length ? (
           <List
             layout={{ flex: 1 }}
-            estimatedItemSize={152}
+            estimatedItemSize={114}
             dataSource={searchSource}
             renderers={searchRenderers}
             contentPadding={{ top: 4, bottom: insets.bottom + keyboardInset + 96 }}

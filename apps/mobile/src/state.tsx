@@ -232,7 +232,7 @@ const defaultPreferences: Preferences = {
   backgroundPlay: false,
   onlineAutoplay: true,
   seekSeconds: 10,
-  skipMarkers: 'off',
+  skipMarkers: 'button',
   playbackRate: 1,
   audioLanguage: 'File default',
   subtitleLanguage: 'English',
@@ -253,6 +253,7 @@ const defaultPreferences: Preferences = {
 const KEYS = {
   preferences: 'flux.preferences.v1',
   progress: 'flux.progress.v1',
+  watchedEpisodes: 'flux.watched-episodes.v1',
   watchlist: 'flux.watchlist.v1',
   watchStatuses: 'flux.watchlist.status.v1',
   moods: 'flux.watchlist.moods.v1',
@@ -272,6 +273,13 @@ type PlaybackProgress = {
   progress: Record<string, Progress>
   progressFor: (id: string) => Progress | undefined
   setProgress: (id: string, progress: Progress) => void
+  isEpisodeWatched: (id: string, season: number, episode: number) => boolean
+  setEpisodeWatched: (id: string, season: number, episode: number, watched: boolean) => void
+  setEpisodesWatched: (id: string, episodes: ReadonlyArray<{ season: number; episode: number }>, watched: boolean) => void
+}
+
+function episodeWatchKey(season: number, episode: number) {
+  return `s${season}e${episode}`
 }
 
 const PlaybackProgressContext = createContext<PlaybackProgress | null>(null)
@@ -299,7 +307,7 @@ function normalizePreferences(value: unknown): Preferences {
     ...validated,
     mode: saved.mode === 'local' || saved.mode === 'online' ? saved.mode : 'hybrid',
     source: saved.source === 'device' || saved.source === 'server' || saved.source === 'online' ? saved.source : 'all',
-    skipMarkers: saved.skipMarkers === 'button' || saved.skipMarkers === 'automatic' ? saved.skipMarkers : 'off',
+    skipMarkers: saved.skipMarkers === 'off' || saved.skipMarkers === 'automatic' ? saved.skipMarkers : 'button',
     posterSize: saved.posterSize === 'w342' || saved.posterSize === 'w780' || saved.posterSize === 'original' ? saved.posterSize : 'w500',
     // Older Beta builds used two levels; map them onto the reference app's four.
     familyLevel,
@@ -577,6 +585,13 @@ export function AppProvider({ children }: PropsWithChildren) {
     Object.fromEntries(Object.entries(readJson<Record<string, Progress>>(KEYS.progress, {}))
       .filter(([, item]) => item && Number.isFinite(item.position) && Number.isFinite(item.duration))),
   )
+  const [watchedEpisodes, setWatchedEpisodes] = useState<Record<string, string[]>>(() =>
+    Object.fromEntries(
+      Object.entries(readJson<Record<string, unknown>>(KEYS.watchedEpisodes, {}))
+        .filter(([, value]) => Array.isArray(value))
+        .map(([id, value]) => [id, (value as unknown[]).filter((entry): entry is string => typeof entry === 'string')]),
+    ),
+  )
   const [deviceWatchlist, setWatchlist] = useState(() => readStringList(KEYS.watchlist))
   const [deviceWatchStatuses, setWatchStatuses] = useState<Record<string, WatchStatus>>(() => {
     const saved = readJson<Record<string, unknown>>(KEYS.watchStatuses, {})
@@ -664,6 +679,7 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   usePersistedJson(KEYS.preferences, preferences)
   usePersistedJson(KEYS.progress, progress)
+  usePersistedJson(KEYS.watchedEpisodes, watchedEpisodes)
   usePersistedJson(KEYS.watchlist, deviceWatchlist)
   usePersistedJson(KEYS.watchStatuses, deviceWatchStatuses)
   usePersistedJson(KEYS.moods, moods)
@@ -836,10 +852,78 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const setProgress = useCallback((id: string, next: Progress) => {
     setProgressState((current) => ({ ...current, [id]: next }))
+    if (next.season != null && next.episode != null && next.duration > 0 && next.position / next.duration >= 0.95) {
+      const key = episodeWatchKey(next.season, next.episode)
+      setWatchedEpisodes((current) => {
+        const list = current[id] ?? []
+        return list.includes(key) ? current : { ...current, [id]: [...list, key] }
+      })
+    }
   }, [])
 
   const progressFor = useCallback((id: string) => progress[id], [progress])
-  const playbackProgress = useMemo(() => ({ progress, progressFor, setProgress }), [progress, progressFor, setProgress])
+
+  const isEpisodeWatched = useCallback((id: string, season: number, episode: number) => {
+    if (watchedEpisodes[id]?.includes(episodeWatchKey(season, episode))) return true
+    const entry = progress[id]
+    return Boolean(
+      entry &&
+      entry.season === season &&
+      entry.episode === episode &&
+      entry.duration > 0 &&
+      entry.position / entry.duration >= 0.95,
+    )
+  }, [progress, watchedEpisodes])
+
+  const setEpisodesWatched = useCallback((
+    id: string,
+    episodes: ReadonlyArray<{ season: number; episode: number }>,
+    watched: boolean,
+  ) => {
+    if (!episodes.length) return
+    const keys = episodes.map((item) => episodeWatchKey(item.season, item.episode))
+    const keySet = new Set(keys)
+    setWatchedEpisodes((current) => {
+      const existing = current[id] ?? []
+      if (watched) {
+        const merged = [...new Set([...existing, ...keys])]
+        return merged.length === existing.length ? current : { ...current, [id]: merged }
+      }
+      const filtered = existing.filter((entry) => !keySet.has(entry))
+      if (filtered.length === existing.length) return current
+      if (filtered.length === 0) {
+        const next = { ...current }
+        delete next[id]
+        return next
+      }
+      return { ...current, [id]: filtered }
+    })
+    if (!watched) {
+      setProgressState((current) => {
+        const entry = current[id]
+        if (
+          !entry ||
+          entry.season == null ||
+          entry.episode == null ||
+          entry.duration <= 0 ||
+          entry.position / entry.duration < 0.95 ||
+          !keySet.has(episodeWatchKey(entry.season, entry.episode))
+        ) {
+          return current
+        }
+        return { ...current, [id]: { ...entry, position: 0 } }
+      })
+    }
+  }, [])
+
+  const setEpisodeWatched = useCallback((id: string, season: number, episode: number, watched: boolean) => {
+    setEpisodesWatched(id, [{ season, episode }], watched)
+  }, [setEpisodesWatched])
+
+  const playbackProgress = useMemo(
+    () => ({ progress, progressFor, setProgress, isEpisodeWatched, setEpisodeWatched, setEpisodesWatched }),
+    [progress, progressFor, setProgress, isEpisodeWatched, setEpisodeWatched, setEpisodesWatched],
+  )
 
   const toggleHidden = useCallback((id: string) => {
     const hiding = !hidden.includes(id)

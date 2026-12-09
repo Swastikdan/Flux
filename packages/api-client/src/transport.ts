@@ -28,6 +28,8 @@ import type {
   ServerStatus,
   SessionsResponse,
   SettingsResponse,
+  SkipBehaviorAction,
+  SkipBehaviorResponse,
   SkipSegments,
   SubtitleSearchResult,
   SubtitleTrack,
@@ -175,6 +177,11 @@ export interface FluxClient {
     /** Manifest for the desktop native player: original bytes, no preparation. */
     playNative(fileId: number): Promise<Playability>;
     skipSegments(fileId: number): Promise<{ enabled: boolean } & SkipSegments>;
+    reportSkipBehavior(
+      fileId: number,
+      kind: "intro" | "recap",
+      action: SkipBehaviorAction,
+    ): Promise<SkipBehaviorResponse>;
     subtitles(fileId: number): Promise<{ tracks: SubtitleTrack[] }>;
     searchSubtitles(
       fileId: number,
@@ -457,6 +464,11 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
     playNative: (fileId) => get<Playability>(`/api/play/${fileId}?native=1`),
     skipSegments: (fileId) =>
       get<{ enabled: boolean } & SkipSegments>(`/api/skip-segments/${fileId}`),
+    reportSkipBehavior: (fileId, kind, action) =>
+      send<SkipBehaviorResponse>(`/api/skip-segments/${fileId}/behavior`, "POST", {
+        kind,
+        action,
+      }),
     subtitles: (fileId) =>
       get<{ tracks: SubtitleTrack[] }>(`/api/subtitles/${fileId}`),
     searchSubtitles: (fileId, language) =>

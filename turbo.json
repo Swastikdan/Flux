@@ -51,12 +51,15 @@
         "transit"
       ],
       "env": [
+        "FLUX_PORT",
         "NODE_ENV",
+        "PORT",
         "VITE_*"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        ".env*"
+        ".env*",
+        "$TURBO_ROOT$/scripts/precompress-web.ts"
       ],
       "outputs": [
         "$TURBO_ROOT$/dist/web/**",
@@ -64,6 +67,9 @@
       ]
     },
     "assemble:server": {
+      "dependsOn": [
+        "@flux/web#build"
+      ],
       "cache": false,
       "passThroughEnv": [
         "*"

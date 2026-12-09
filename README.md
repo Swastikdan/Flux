@@ -90,6 +90,8 @@ Keep `flux-server`, `ffmpeg`, and `web/` together in the same folder. The server
 
 For access away from home, put Flux behind a reverse proxy such as Caddy, or give it your own certificate, then set its public address in **Settings → Server → Network → Remote access** ([remote access](docs/SERVER_SETUP.md#remote-access)).
 
+You can also run the server and web UI together with [Docker Compose](docs/SERVER_SETUP.md#docker-compose).
+
 See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) for `Flux Server.app`, backups, migrations, headless services, and troubleshooting.
 
 ## TV app (Android TV, Google TV, Fire TV)

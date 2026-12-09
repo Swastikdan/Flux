@@ -3,9 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
+use flux_media_core::markers::{apply_skip_behavior, SkipBehaviorAction, SkipBehaviorState};
 use rusqlite::{params, OptionalExtension};
 
-use super::{now, Catalog, SegmentKind, SegmentWindow, SkipSegments, TitleKey};
+use super::{now, Catalog, SegmentKind, SegmentWindow, SkipBehaviorMap, SkipSegments, TitleKey};
 
 impl Catalog {
     // MARK: Skip markers
@@ -106,6 +107,63 @@ impl Catalog {
 
     pub fn record_skip_lookup(&self, path: &Path, status: &str, imdb: Option<&str>, ttl_seconds: i64) {
         let _ = write_skip_lookup(&self.db.lock(), path, status, imdb, ttl_seconds);
+    }
+
+    pub fn skip_behavior(&self, series_key: &str) -> SkipBehaviorMap {
+        let db = self.db.lock();
+        let Ok(mut stmt) = db.prepare("SELECT kind, skip_count, watch_count FROM skip_behavior WHERE series_key = ?1") else {
+            return SkipBehaviorMap::default();
+        };
+        let Ok(rows) = stmt.query_map(params![series_key], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+        }) else {
+            return SkipBehaviorMap::default();
+        };
+        let mut map = SkipBehaviorMap::default();
+        for (kind, skip_count, watch_count) in rows.flatten() {
+            let state = SkipBehaviorState::from_counts(skip_count.max(0) as u32, watch_count.max(0) as u32);
+            match kind.as_str() {
+                "intro" => map.intro = state,
+                "recap" => map.recap = state,
+                _ => {}
+            }
+        }
+        map
+    }
+
+    pub fn record_skip_behavior(
+        &self,
+        series_key: &str,
+        kind: SegmentKind,
+        action: SkipBehaviorAction,
+    ) -> SkipBehaviorState {
+        if !kind.is_learned() {
+            return SkipBehaviorState::default();
+        }
+        let kind_str = kind.label();
+        let db = self.db.lock();
+        let current = db
+            .query_row(
+                "SELECT skip_count, watch_count FROM skip_behavior WHERE series_key = ?1 AND kind = ?2",
+                params![series_key, kind_str],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .map(|(s, w)| SkipBehaviorState::from_counts(s.max(0) as u32, w.max(0) as u32))
+            .unwrap_or_default();
+        let next = apply_skip_behavior(current, action);
+        let _ = db.execute(
+            "INSERT INTO skip_behavior(series_key, kind, skip_count, watch_count, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(series_key, kind) DO UPDATE SET
+               skip_count = excluded.skip_count,
+               watch_count = excluded.watch_count,
+               updated_at = excluded.updated_at",
+            params![series_key, kind_str, next.skip_count as i64, next.watch_count as i64, now()],
+        );
+        next
     }
 
     /// Playable files with a matched IMDb id:

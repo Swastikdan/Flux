@@ -241,6 +241,7 @@ pub fn dedupe_cards(cards: Vec<ServerCard>) -> Vec<ServerCard> {
 pub struct RemotePlayback {
     pub client: ServerClient,
     pub item_id: i64,
+    pub file_id: i64,
 }
 
 pub fn fetch_catalog(
@@ -268,7 +269,7 @@ pub fn fetch_catalog(
         let Some(mut progress) = progress_of(Some(watch)).filter(Progress::resumable) else { continue };
         progress.credits_start = *credits.entry(file_id).or_insert_with(|| {
             let skips = client.skips(file_id).ok()?;
-            skip_segments(skips).outro.map(|marker| marker.start)
+            skip_segments(&skips).outro.map(|marker| marker.start)
         });
         watch.played |= progress.reached_credits();
     }
@@ -282,11 +283,26 @@ pub fn segment_window(value: Option<super::server_client::ServerSegment>) -> Opt
     })
 }
 
-pub fn skip_segments(value: super::server_client::ServerSkips) -> crate::catalog::SkipSegments {
+pub fn skip_segments(value: &super::server_client::ServerSkips) -> crate::catalog::SkipSegments {
     crate::catalog::SkipSegments {
-        intro: segment_window(value.intro),
-        recap: segment_window(value.recap),
-        outro: segment_window(value.outro),
+        intro: segment_window(value.intro.clone()),
+        recap: segment_window(value.recap.clone()),
+        outro: segment_window(value.outro.clone()),
+    }
+}
+
+pub fn skip_behavior(value: &super::server_client::ServerSkips) -> crate::catalog::SkipBehaviorMap {
+    let to_state = |s: &Option<super::server_client::ServerSkipBehaviorState>| {
+        s.as_ref()
+            .map(|b| flux_media_core::markers::SkipBehaviorState::from_counts(b.skip_count, b.watch_count))
+            .unwrap_or_default()
+    };
+    match &value.behavior {
+        Some(behavior) => crate::catalog::SkipBehaviorMap {
+            intro: to_state(&behavior.intro),
+            recap: to_state(&behavior.recap),
+        },
+        None => Default::default(),
     }
 }
 

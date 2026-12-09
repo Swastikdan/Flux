@@ -5,6 +5,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use futures_util::{StreamExt, stream};
+use flux_media_core::markers::{SkipBehaviorAction, SkipBehaviorState, apply_skip_behavior};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -276,6 +277,89 @@ async fn refresh(series: Option<i64>) -> Value {
     json!({ "checked": checked, "found": found })
 }
 
+pub fn series_key_for_item(conn: &rusqlite::Connection, item: i64) -> Option<String> {
+    let row = db::one(
+        conn,
+        "SELECT i.id, i.kind, i.tmdb_id, i.parent_id, s.tmdb_id AS series_tmdb_id
+         FROM items i LEFT JOIN items s ON s.id = i.parent_id WHERE i.id = ?",
+        [item],
+    )?;
+    match row.str("kind")?.as_str() {
+        "episode" => {
+            if let Some(tmdb_id) = row.i64("series_tmdb_id").filter(|id| *id > 0) {
+                Some(format!("tmdb:tv:{tmdb_id}"))
+            } else {
+                row.i64("parent_id").map(|parent| format!("item:{parent}"))
+            }
+        }
+        "movie" => {
+            if let Some(tmdb_id) = row.i64("tmdb_id").filter(|id| *id > 0) {
+                Some(format!("tmdb:movie:{tmdb_id}"))
+            } else {
+                Some(format!("item:{item}"))
+            }
+        }
+        _ => None,
+    }
+}
+
+pub fn read_behavior(conn: &rusqlite::Connection, user_id: i64, series_key: &str) -> Value {
+    let mut intro = SkipBehaviorState::default();
+    let mut recap = SkipBehaviorState::default();
+    for row in db::all(
+        conn,
+        "SELECT kind, skip_count, watch_count FROM user_skip_behavior WHERE user_id = ? AND series_key = ?",
+        (user_id, series_key),
+    ) {
+        let state = SkipBehaviorState::from_counts(
+            row.i64("skip_count").unwrap_or(0).max(0) as u32,
+            row.i64("watch_count").unwrap_or(0).max(0) as u32,
+        );
+        match row.str("kind").as_deref() {
+            Some("intro") => intro = state,
+            Some("recap") => recap = state,
+            _ => {}
+        }
+    }
+    json!({
+        "intro": intro,
+        "recap": recap,
+    })
+}
+
+pub fn record_behavior(
+    conn: &rusqlite::Connection,
+    user_id: i64,
+    series_key: &str,
+    kind: &str,
+    action: SkipBehaviorAction,
+) -> anyhow::Result<SkipBehaviorState> {
+    anyhow::ensure!(matches!(kind, "intro" | "recap"), "unsupported segment kind");
+    let current = db::one(
+        conn,
+        "SELECT skip_count, watch_count FROM user_skip_behavior WHERE user_id = ? AND series_key = ? AND kind = ?",
+        (user_id, series_key, kind),
+    )
+    .map(|row| {
+        SkipBehaviorState::from_counts(
+            row.i64("skip_count").unwrap_or(0).max(0) as u32,
+            row.i64("watch_count").unwrap_or(0).max(0) as u32,
+        )
+    })
+    .unwrap_or_default();
+    let next = apply_skip_behavior(current, action);
+    conn.execute(
+        "INSERT INTO user_skip_behavior (user_id, series_key, kind, skip_count, watch_count, updated_at)
+         VALUES (?, ?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(user_id, series_key, kind) DO UPDATE SET
+           skip_count = excluded.skip_count,
+           watch_count = excluded.watch_count,
+           updated_at = datetime('now')",
+        (user_id, series_key, kind, next.skip_count as i64, next.watch_count as i64),
+    )?;
+    Ok(next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,5 +375,39 @@ mod tests {
         assert!(clamp(window, Some(12.0), "intro").is_none());
         assert!(normalize(&json!({"start_sec": 0, "end_sec": 601}), "recap").is_none());
         assert!(normalize(&json!({"start_sec": 150, "end_sec": 300}), "outro").is_none());
+    }
+
+    #[test]
+    fn persists_and_learns_user_skip_behavior() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY);
+             INSERT INTO users (id) VALUES (1);
+             CREATE TABLE user_skip_behavior (
+               user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+               series_key TEXT NOT NULL,
+               kind TEXT NOT NULL CHECK (kind IN ('intro', 'recap')),
+               skip_count INTEGER NOT NULL DEFAULT 0,
+               watch_count INTEGER NOT NULL DEFAULT 0,
+               updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+               PRIMARY KEY (user_id, series_key, kind)
+             );",
+        ).unwrap();
+        for _ in 0..2 {
+            let s = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip).unwrap();
+            assert!(!s.auto_skip);
+        }
+        let armed = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip).unwrap();
+        assert!(armed.auto_skip);
+        assert_eq!(armed.skip_count, 3);
+
+        let b = read_behavior(&conn, 1, "tmdb:tv:1399");
+        assert_eq!(b["intro"]["autoSkip"], json!(true));
+        assert_eq!(b["recap"]["autoSkip"], json!(false));
+
+        let watched = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Watch).unwrap();
+        assert!(!watched.auto_skip);
+        assert_eq!(watched.skip_count, 1);
+        assert_eq!(watched.watch_count, 1);
     }
 }

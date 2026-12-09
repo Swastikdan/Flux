@@ -213,3 +213,20 @@ fn scans_groups_and_keeps_state_when_root_disappears() {
     assert_eq!(personal.rating(&show), 0);
     std::fs::remove_dir_all(base).unwrap();
 }
+
+#[test]
+fn skip_behavior_learns_and_persists() {
+    let dir = tempfile::tempdir().unwrap();
+    let catalog = Catalog::open_in(dir.path().join("data")).unwrap();
+    let key = "tmdb:tv:1399";
+    for _ in 0..2 {
+        let s = catalog.record_skip_behavior(key, super::SegmentKind::Intro, flux_media_core::markers::SkipBehaviorAction::Skip);
+        assert!(!s.auto_skip);
+    }
+    let s = catalog.record_skip_behavior(key, super::SegmentKind::Intro, flux_media_core::markers::SkipBehaviorAction::Skip);
+    assert!(s.auto_skip);
+    assert!(catalog.skip_behavior(key).is_auto_skip(super::SegmentKind::Intro));
+    let w = catalog.record_skip_behavior(key, super::SegmentKind::Intro, flux_media_core::markers::SkipBehaviorAction::Watch);
+    assert!(!w.auto_skip);
+    assert!(!catalog.skip_behavior(key).is_auto_skip(super::SegmentKind::Intro));
+}

@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::{agent, call_response, read_error, ServerError};
-use super::{ServerDetail, ServerHome, ServerItems, ServerPlay, ServerSession, ServerSkips};
+use super::{ServerDetail, ServerHome, ServerItems, ServerPlay, ServerSession, ServerSkipBehaviorState, ServerSkips};
 
 const MAX_ARTWORK_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -60,6 +60,18 @@ impl ServerClient {
 
     pub fn skips(&self, file_id: i64) -> Result<ServerSkips, ServerError> {
         self.get(&format!("/api/skip-segments/{file_id}"))
+    }
+
+    pub fn report_skip_behavior(&self, file_id: i64, kind: &str, action: &str) -> Result<ServerSkipBehaviorState, ServerError> {
+        let request = self
+            .agent
+            .post(&self.url(&format!("/api/skip-segments/{file_id}/behavior")))
+            .set("Authorization", &format!("Bearer {}", self.session.token))
+            .send_json(serde_json::json!({
+                "kind": kind,
+                "action": action,
+            }));
+        call_response(request)
     }
 
     pub fn progress(&self, item_id: i64, position: f64, duration: Option<f64>, played: bool) -> Result<(), ServerError> {

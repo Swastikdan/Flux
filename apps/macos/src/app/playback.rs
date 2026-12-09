@@ -44,6 +44,65 @@ impl PlayerView {
         *self.segments.lock() = Some((path.to_path_buf(), self.catalog.stored_segments(path, None)));
     }
 
+    pub(super) fn load_local_skip_behavior(&mut self, path: &Path) {
+        self.skip_series_key = self
+            .items
+            .iter()
+            .find(|i| i.path == path)
+            .map(|item| {
+                let is_movie = !self.tv_library_ids().contains(&item.library_id);
+                let key = if is_movie {
+                    TitleKey::Movie(item.path.clone())
+                } else {
+                    TitleKey::Show(item.show_key())
+                };
+                if let Some(meta) = self.metas.get(&key).filter(|m| m.tmdb_id > 0) {
+                    if is_movie {
+                        format!("tmdb:movie:{}", meta.tmdb_id)
+                    } else {
+                        format!("tmdb:tv:{}", meta.tmdb_id)
+                    }
+                } else if is_movie {
+                    format!("movie:{}", item.path.display())
+                } else {
+                    format!("show:{}", item.show_key())
+                }
+            })
+            .or_else(|| self.identity.as_ref().map(|id| format!("show:{}", id.title.to_lowercase())));
+        self.skip_behavior = self
+            .skip_series_key
+            .as_deref()
+            .map(|key| self.catalog.skip_behavior(key))
+            .unwrap_or_default();
+    }
+
+    pub(super) fn record_skip_behavior(
+        &mut self,
+        kind: SegmentKind,
+        action: flux_media_core::markers::SkipBehaviorAction,
+    ) {
+        if self.standalone_file || !kind.is_learned() {
+            return;
+        }
+        let next = flux_media_core::markers::apply_skip_behavior(self.skip_behavior.get(kind), action);
+        self.skip_behavior.set(kind, next);
+        if let Some(remote) = &self.remote_playback {
+            let client = remote.client.clone();
+            let file_id = remote.file_id;
+            let kind_str = kind.label().to_string();
+            let action_str = match action {
+                flux_media_core::markers::SkipBehaviorAction::Skip => "skip",
+                flux_media_core::markers::SkipBehaviorAction::Watch => "watch",
+            };
+            std::thread::spawn(move || {
+                let _ = client.report_skip_behavior(file_id, &kind_str, action_str);
+            });
+        } else if let Some(series_key) = &self.skip_series_key {
+            let updated = self.catalog.record_skip_behavior(series_key, kind, action);
+            self.skip_behavior.set(kind, updated);
+        }
+    }
+
     pub(super) fn refresh_playback_segments(&mut self, path: &Path, duration: f64) {
         if self.catalog.setting("skip_markers").as_deref() == Some("off") {
             return;
@@ -108,23 +167,54 @@ impl PlayerView {
     }
 
     /// Saved markers take precedence over named chapters.
-    pub fn skip_action(&self) -> Option<(&'static str, f64)> {
+    pub fn active_segment(&self) -> Option<(SegmentKind, &'static str, f64)> {
         if self.standalone_file {
             return None;
         }
-        self.effective_segments().active(self.state.position)
-            .map(|(kind, marker)| (kind.skip_label(), marker.end))
-            .or_else(|| self.chapter_markers.then(|| self.chapter_skip()).flatten())
+        let candidate = self
+            .effective_segments()
+            .active(self.state.position)
+            .map(|(kind, marker)| (kind, marker.end))
+            .or_else(|| self.chapter_markers.then(|| self.chapter_skip_detail()).flatten())?;
+        if self.dismissed_skips[candidate.0.index()] {
+            return None;
+        }
+        Some((candidate.0, candidate.0.skip_label(), candidate.1))
+    }
+
+    pub fn skip_action(&self) -> Option<(&'static str, f64)> {
+        self.active_segment().map(|(_, label, end)| (label, end))
     }
 
     /// Skip intro / skip credits: on credits with a next episode, play it.
-    pub(super) fn run_skip(&mut self, label: &str, end: f64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn run_skip(&mut self, kind: Option<SegmentKind>, label: &str, end: f64, window: &mut Window, cx: &mut Context<Self>) {
+        self.auto_skip = None;
+        if let Some(kind) = kind {
+            self.dismissed_skips[kind.index()] = true;
+            if kind.is_learned() {
+                self.entered_segments[kind.index()] = None;
+            }
+        }
         if label.contains("credits") && self.next_episode.is_some() {
             self.autoplay_fired = true;
             self.play_next(window, cx);
         } else {
             let _ = self.player.seek_to(end);
         }
+        if let Some(kind) = kind.filter(|k| k.is_learned()) {
+            self.record_skip_behavior(kind, flux_media_core::markers::SkipBehaviorAction::Skip);
+        }
+        self.poke();
+        cx.notify();
+    }
+
+    pub(super) fn cancel_auto_skip(&mut self, kind: SegmentKind, cx: &mut Context<Self>) {
+        self.auto_skip = None;
+        self.dismissed_skips[kind.index()] = true;
+        if kind.is_learned() {
+            self.entered_segments[kind.index()] = None;
+        }
+        self.record_skip_behavior(kind, flux_media_core::markers::SkipBehaviorAction::Watch);
         self.poke();
         cx.notify();
     }
@@ -307,6 +397,12 @@ impl PlayerView {
         self.sub_was_busy = false;
         self.marker_editor = None;
         self.segments = Default::default();
+        self.skip_series_key = None;
+        self.skip_behavior = Default::default();
+        *self.remote_skip_behavior.lock() = None;
+        self.auto_skip = None;
+        self.dismissed_skips = [false; 3];
+        self.entered_segments = [None; 2];
         self.state = PlaybackState::default();
         self.identity = None;
         self.next_episode = None;
@@ -328,12 +424,12 @@ impl PlayerView {
     }
 
     /// A skip for the chapter under the playhead when it is an intro,
-    /// recap or credits chapter. Returns (label, end of the chapter).
-    fn chapter_skip(&self) -> Option<(&'static str, f64)> {
+    /// recap or credits chapter. Returns (kind, end of the chapter).
+    fn chapter_skip_detail(&self) -> Option<(SegmentKind, f64)> {
         let chapters = &self.state.chapters;
         let index = chapters.iter().rposition(|c| c.time <= self.state.position + 0.1)?;
         let end = chapters.get(index + 1).map(|c| c.time).unwrap_or(self.state.duration);
-        Some((chapter_kind(&chapters[index].title)?.skip_label(), end))
+        Some((chapter_kind(&chapters[index].title)?, end))
     }
 
     pub fn prompt_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -12,10 +12,7 @@ case "$contents" in
     ;;
   bundle)
     node scripts/install-ffmpeg.mjs
-    if [ ! -f dist/web/index.html ]; then
-      bun run build:web
-    fi
-    bun run turbo run assemble:server --filter=@flux/server
+    bun run build:server
     tar -czf "$output/flux-server-$platform.tar.gz" -C dist/server .
     ;;
   *) exit 1 ;;

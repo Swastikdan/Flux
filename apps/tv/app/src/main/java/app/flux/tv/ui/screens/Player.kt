@@ -5,15 +5,22 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +73,7 @@ import app.flux.tv.core.Http
 import app.flux.tv.core.ServerSession
 import app.flux.tv.server.PlayInfo
 import app.flux.tv.server.Playback
+import app.flux.tv.server.Segment
 import app.flux.tv.ui.Archivo
 import app.flux.tv.ui.ErrorView
 import app.flux.tv.ui.Loading
@@ -165,6 +173,10 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
     val seekFocus = remember { FocusRequester() }
     val panelFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
+    var dismissedKinds by remember(info.fileId) { mutableStateOf(emptySet<String>()) }
+    var autoSkipKind by remember(info.fileId) { mutableStateOf<String?>(null) }
+    var autoSkipRemainingMs by remember(info.fileId) { mutableLongStateOf(AUTO_SKIP_COUNTDOWN_MS) }
+    var enteredSegment by remember(info.fileId) { mutableStateOf<Pair<String, Double>?>(null) }
 
     fun report(paused: Boolean) {
         val itemId = info.itemId ?: return
@@ -262,7 +274,76 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
         }
     }
 
-    val segment = info.segments.firstOrNull { position / 1000.0 >= it.start && position / 1000.0 < it.end - 1 }
+    val segment = info.segments.firstOrNull {
+        it.kind !in dismissedKinds && position / 1000.0 >= it.start && position / 1000.0 < it.end - 1
+    }
+
+    fun skipSegment(target: Segment) {
+        dismissedKinds = dismissedKinds + target.kind
+        autoSkipKind = null
+        enteredSegment = null
+        player.seekTo((target.end * 1000).toLong())
+        position = player.currentPosition
+        scope.launch(Dispatchers.IO) {
+            Playback.reportSkipBehavior(session, info.fileId, target.kind, "skip")
+        }
+    }
+
+    fun watchSegment(target: Segment) {
+        dismissedKinds = dismissedKinds + target.kind
+        autoSkipKind = null
+        enteredSegment = null
+        scope.launch(Dispatchers.IO) {
+            Playback.reportSkipBehavior(session, info.fileId, target.kind, "watch")
+        }
+    }
+
+    LaunchedEffect(segment?.kind, position, playing, panel) {
+        val posSec = position / 1000.0
+        val current = segment
+        if (current != null) {
+            if (enteredSegment?.first != current.kind && playing) {
+                enteredSegment = current.kind to posSec
+            }
+        } else {
+            val entered = enteredSegment
+            if (entered != null) {
+                enteredSegment = null
+                val def = info.segments.firstOrNull { it.kind == entered.first }
+                if (def != null && !def.autoSkip && def.kind !in dismissedKinds && posSec - entered.second >= 3.0) {
+                    scope.launch(Dispatchers.IO) {
+                        Playback.reportSkipBehavior(session, info.fileId, def.kind, "watch")
+                    }
+                }
+            }
+        }
+        if (current != null && current.autoSkip && panel == null) {
+            if (autoSkipKind != current.kind) {
+                autoSkipKind = current.kind
+                autoSkipRemainingMs = AUTO_SKIP_COUNTDOWN_MS
+            }
+        } else {
+            autoSkipKind = null
+        }
+    }
+
+    LaunchedEffect(autoSkipKind, playing, panel) {
+        val kind = autoSkipKind ?: return@LaunchedEffect
+        var last = System.currentTimeMillis()
+        while (autoSkipKind == kind) {
+            delay(50)
+            val now = System.currentTimeMillis()
+            val delta = now - last
+            last = now
+            if (!playing || panel != null) continue
+            val next = autoSkipRemainingMs - delta
+            if (next <= 0L) {
+                info.segments.firstOrNull { it.kind == kind }?.let(::skipSegment)
+                break
+            }
+            autoSkipRemainingMs = next
+        }
+    }
 
     fun seekBy(ms: Long) {
         player.seekTo((player.currentPosition + ms).coerceIn(0, player.duration.coerceAtLeast(0)))
@@ -286,8 +367,11 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
                     Key.MediaPrevious -> { info.previousFileId?.let(onPlay); true }
                     else -> if (!controls && panel == null) {
                         if (segment != null && event.key in SkipKeys) {
-                            player.seekTo((segment.end * 1000).toLong())
-                            position = player.currentPosition
+                            skipSegment(segment)
+                            return@onPreviewKeyEvent true
+                        }
+                        if (segment != null && segment.autoSkip && event.key == Key.DirectionLeft) {
+                            watchSegment(segment)
                             return@onPreviewKeyEvent true
                         }
                         when (event.key) {
@@ -339,15 +423,53 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
         if (buffering && error == null) Loading()
 
         if (segment != null && !controls && panel == null) {
-            Text(
-                "Press OK to skip ${segment.kind}",
-                style = TextStyle(color = Color.Black, fontFamily = Archivo, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 40.dp, bottom = 40.dp)
-                    .background(Color.White, RoundedCornerShape(50))
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-            )
+            if (segment.autoSkip && autoSkipKind == segment.kind) {
+                val secs = ((autoSkipRemainingMs + 999L) / 1000L).coerceAtLeast(1L)
+                val fraction = (1f - autoSkipRemainingMs.toFloat() / AUTO_SKIP_COUNTDOWN_MS.toFloat()).coerceIn(0f, 1f)
+                Row(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 40.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Watch ${segment.kind} (←)",
+                        style = TextStyle(color = Color.White, fontFamily = Archivo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier
+                            .background(Color(0xCC27272A), RoundedCornerShape(50))
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(IntrinsicSize.Max)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .height(44.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .background(Color(0x24000000)),
+                        )
+                        Text(
+                            "Skip ${segment.kind} · ${secs}s (OK)",
+                            style = TextStyle(color = Color.Black, fontFamily = Archivo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    "Press OK to skip ${segment.kind}",
+                    style = TextStyle(color = Color.Black, fontFamily = Archivo, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 40.dp, bottom = 40.dp)
+                        .background(Color.White, RoundedCornerShape(50))
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                )
+            }
         }
 
         if (error != null || stopped) {
@@ -378,7 +500,16 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
                 onZoom = { zoom = !zoom },
                 sleep = SleepTimer.label(),
                 onSleep = { SleepTimer.next(); lastInput = System.currentTimeMillis() },
-                skip = segment?.let { window -> "Skip ${window.kind}" to { player.seekTo((window.end * 1000).toLong()) } },
+                watchSegment = segment?.takeIf { it.autoSkip }?.let { w -> "Watch ${w.kind}" to { watchSegment(w) } },
+                skip = segment?.let { w ->
+                    val label = if (w.autoSkip && autoSkipKind == w.kind) {
+                        val secs = ((autoSkipRemainingMs + 999L) / 1000L).coerceAtLeast(1L)
+                        "Skip ${w.kind} · ${secs}s"
+                    } else {
+                        "Skip ${w.kind}"
+                    }
+                    label to { skipSegment(w) }
+                },
                 onBack = onClose,
             )
         }
@@ -409,6 +540,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
     }
 }
 
+private const val AUTO_SKIP_COUNTDOWN_MS = 4_000L
 private val SkipKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 /** Survives moving to the next episode, so "60 min" keeps counting across a binge. */

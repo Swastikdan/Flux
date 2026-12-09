@@ -19,6 +19,7 @@ type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   disabled?: boolean
   pressScale?: number
   pressOpacity?: number
+  allowableMovement?: number
 }
 
 type FrameLike = { x: number; y: number; width: number; height: number }
@@ -37,6 +38,7 @@ export function Pressable({
   disabled = false,
   pressScale = 0.97,
   pressOpacity = 0.85,
+  allowableMovement = 8,
   style,
   ...props
 }: PressableProps) {
@@ -51,7 +53,7 @@ export function Pressable({
   const recognizer = useMemo(() => {
     const gesture = new LongPressGestureRecognizer()
     gesture.minimumPressDuration = 0
-    gesture.allowableMovement = 8
+    gesture.allowableMovement = allowableMovement
     gesture.onLongPress = ({ state }, view) => {
       if (disabled) return
       const current = stateRef.current
@@ -98,7 +100,7 @@ export function Pressable({
       longFired.current = false
     }
     return gesture
-  }, [disabled])
+  }, [allowableMovement, disabled])
 
   useEffect(() => {
     return () => {
