@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebMessage
@@ -42,7 +43,7 @@ private constructor(
   override fun load(html: String, url: String, onEvent: Callback<(String) -> Unit>) {
     port?.close()
     port = null
-    val origin = "https://www.vidy.st"
+    val origin = "https://beta.cno.to"
     webView.webViewClient = object : WebViewClient() {
       override fun onPageFinished(view: WebView, finishedUrl: String) {
         if (finishedUrl.trimEnd('/') != origin || port != null) return
@@ -57,7 +58,7 @@ private constructor(
       }
 
       override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-        request.isForMainFrame || request.url.scheme != "https"
+        request.isForMainFrame || (request.url.scheme != "https" && request.url.scheme != "about")
 
       override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (request.isForMainFrame || request.url.toString() == url) onEvent.callOnUI("load-error")
@@ -128,6 +129,7 @@ private constructor(
       webView.webChromeClient = WebChromeClient()
       webView.overScrollMode = WebView.OVER_SCROLL_NEVER
       webView.setBackgroundColor(Color.BLACK)
+      CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
       webView.settings.apply {
         setSupportMultipleWindows(true)
         javaScriptEnabled = true

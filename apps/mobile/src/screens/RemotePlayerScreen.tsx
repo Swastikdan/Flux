@@ -5,12 +5,12 @@ import chevronLeft from '@/assets/icons/chevron-left.svg'
 import { CircleButton, PrimaryButton } from '@/components/Buttons'
 import { FluxSpinner } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
+import { cnoPlayerHtml, cnoWatchUrl, parseCnoProgress } from '@/cno-player'
 import { getTitle } from '@/data/catalog'
 import { parseOnlineId } from '@/online'
 import { usePlayerLayout } from '@/player-layout'
 import { useApp, usePlaybackProgress } from '@/state'
 import { useColors } from '@/theme'
-import { parseVidyBridgeMessage, vidyEmbedHtml, vidyEmbedUrl } from '@/vidy'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -44,11 +44,12 @@ export function RemotePlayerScreen({
     if (!identity || blocked) return null
     const saved = progressFor(progressId)
     const sameVideo = identity.kind === 'movie' || (saved?.season === season && saved.episode === episode)
-    const progress = sameVideo && saved && saved.position < saved.duration * 0.95 ? saved.position : 0
-    return vidyEmbedUrl({ mediaType: identity.kind, tmdbId: identity.tmdbId, season, episode }, {
-      autoplay: preferences.onlineAutoplay, episodeSelector: preferences.onlineEpisodeSelector, autoNext: preferences.autoNext, progress, color: 'FCFCFC',
+    const position = sameVideo && saved && saved.position < saved.duration * 0.95 ? saved.position : 0
+    return cnoWatchUrl({
+      ...identity, title: title?.name, season, episode, position,
     })
   })
+  const [autoplay] = useState(preferences.onlineAutoplay)
 
   useEffect(() => {
     if (!url || !identity || blocked) return () => webview.releasePlayback()
@@ -60,7 +61,6 @@ export function RemotePlayerScreen({
     const stop = () => {
       if (!active) return
       active = false
-      clearTimeout(timer)
       webview.releasePlayback()
       if (last) setProgress(progressId, last)
     }
@@ -69,39 +69,42 @@ export function RemotePlayerScreen({
       stop()
       setError(message)
     }
-    const timer = setTimeout(() => fail('No response from the online player.'), 20_000)
-    const loadError = 'Vidy could not load. Check your connection and retry.'
+    const loadError = 'CNO could not load. Check your connection and retry.'
     const onEvent = (message: string) => {
       if (!active) return
       if (message === 'load-error') {
         fail(loadError)
         return
       }
-      const event = parseVidyBridgeMessage(message)
-      if (!event || event.tmdbId !== identity.tmdbId || event.mediaType !== identity.kind) return
+      if (message === 'frame-loaded') {
+        if (!observed) {
+          observed = true
+          setOpened(true)
+        }
+        return
+      }
+      const progress = parseCnoProgress(message, identity)
+      if (!progress) return
       if (!observed) {
         observed = true
-        clearTimeout(timer)
         setOpened(true)
       }
-      if (event.duration <= 0) return
       last = {
-        position: event.currentTime, duration: event.duration,
-        season: identity.kind === 'tv' ? event.season ?? season : undefined,
-        episode: identity.kind === 'tv' ? event.episode ?? episode : undefined,
+        position: progress.position, duration: progress.duration,
+        season: progress.season, episode: progress.episode,
       }
       const now = Date.now()
-      if (event.event === 'timeupdate' && now - lastRecorded < 2000) return
+      if (progress.event === 'timeupdate' && now - lastRecorded < 2000) return
       lastRecorded = now
       setProgress(progressId, last)
     }
     try {
-      webview.load(vidyEmbedHtml(url), url, onEvent)
+      webview.load(cnoPlayerHtml(url, autoplay), url, onEvent)
     } catch {
       fail(loadError)
     }
     return stop
-  }, [webview, url, identity, blocked, progressId, season, episode, setProgress])
+  }, [webview, url, identity, blocked, progressId, autoplay, setProgress])
 
   const reopen = () => {
     setError('')

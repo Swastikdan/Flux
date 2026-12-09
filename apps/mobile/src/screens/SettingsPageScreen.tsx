@@ -770,11 +770,8 @@ function PlaybackSettings() {
           {hasOnline ? <>
             <SettingsSectionLabel>Online playback</SettingsSectionLabel>
             <SettingsGroup>
-              <SettingsRow title="Autoplay online">
+              <SettingsRow title="Autoplay online" last>
                 <Toggle value={preferences.onlineAutoplay} onValueChange={(value) => setPreference('onlineAutoplay', value)} />
-              </SettingsRow>
-              <SettingsRow title="Online episode picker" last>
-                <Toggle value={preferences.onlineEpisodeSelector} onValueChange={(value) => setPreference('onlineEpisodeSelector', value)} />
               </SettingsRow>
             </SettingsGroup>
           </> : null}

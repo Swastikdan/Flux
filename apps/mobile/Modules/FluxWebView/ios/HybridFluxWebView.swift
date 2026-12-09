@@ -3,6 +3,8 @@ internal import NitroUIRenderer
 internal import UIKit
 internal import WebKit
 
+private let cnoOrigin = URL(string: "https://beta.cno.to")
+
 final class HybridFluxWebView: HybridFluxWebViewSpec {
   typealias AllowedChildrenType = Never
 
@@ -33,7 +35,7 @@ final class HybridFluxWebView: HybridFluxWebViewSpec {
     view.navigationDelegate = delegate
     view.uiDelegate = delegate
     controller.add(delegate, name: "fluxPlayback")
-    view.loadHTMLString(html, baseURL: URL(string: "https://www.vidy.st"))
+    view.loadHTMLString(html, baseURL: cnoOrigin)
   }
 
   func setFullscreen(landscape: Bool) throws {
@@ -75,7 +77,7 @@ private final class FluxPlaybackBridge: NSObject, WKScriptMessageHandler, WKNavi
     guard let frame = action.targetFrame else { decisionHandler(.cancel); return }
     let target = action.request.url
     let allowed = frame.isMainFrame
-      ? target?.absoluteString == "about:blank" || target?.absoluteString == "https://www.vidy.st/" || target?.absoluteString == "https://www.vidy.st"
+      ? target?.absoluteString == "about:blank" || target == cnoOrigin || target?.absoluteString == "https://beta.cno.to/"
       : target?.scheme == "https" || target?.scheme == "about"
     decisionHandler(allowed ? .allow : .cancel)
   }

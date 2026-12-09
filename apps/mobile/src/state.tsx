@@ -88,7 +88,6 @@ export type Preferences = {
   autoSubtitles: boolean
   backgroundPlay: boolean
   onlineAutoplay: boolean
-  onlineEpisodeSelector: boolean
   seekSeconds: number
   skipMarkers: 'off' | 'button' | 'automatic'
   playbackRate: number
@@ -232,7 +231,6 @@ const defaultPreferences: Preferences = {
   autoSubtitles: true,
   backgroundPlay: false,
   onlineAutoplay: true,
-  onlineEpisodeSelector: true,
   seekSeconds: 10,
   skipMarkers: 'off',
   playbackRate: 1,

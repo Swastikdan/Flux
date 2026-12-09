@@ -120,8 +120,8 @@ a media server; preferences, progress and collections persist through the
   Home, Libraries, Search and the player. When metadata is enabled, scans match
   recognizable titles against TMDB and group matching movies into collections.
   Storage can delete individual videos after confirmation.
-- Online titles open the same Vidy iframe used by the mobile app in a native
-  WKWebView / Android WebView.
+- Online titles open a CNO watch page in an iframe hosted by WKWebView or the
+  Android WebView.
 - Tabs switch with a short shift/fade instead of a hard cut, with no swipe
   gesture between them. Page headers use the tightened Archivo Black face,
   skeleton groups pulse natively, and bottom sheets slide up from the bottom
