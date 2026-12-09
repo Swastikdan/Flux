@@ -156,6 +156,7 @@ static WATCH: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/watch/\d+$").unwrap(
 static HISTORY: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/history(?:/\d+)?$").unwrap());
 static FLAGS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/items/\d+/flags$").unwrap());
 static SUBTITLE_DOWNLOAD: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/subtitles/\d+/download$").unwrap());
+static SKIP_BEHAVIOR: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/skip-segments/\d+/behavior$").unwrap());
 static COLLECTIONS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/collections(?:/-?\d+)?(?:/items/\d+)?$").unwrap());
 
 pub enum Denied {
@@ -180,8 +181,9 @@ pub fn guard(method: &str, path: &str, user: Option<&User>) -> Result<(), Denied
     let clear_history = is("DELETE") && HISTORY.is_match(path);
     let flags = is("PUT") && FLAGS.is_match(path);
     let subtitle = is("POST") && SUBTITLE_DOWNLOAD.is_match(path);
+    let skip_behavior = is("POST") && SKIP_BEHAVIOR.is_match(path);
     let collections = COLLECTIONS.is_match(path);
-    if !(viewer || progress || clear_watch || clear_history || flags || subtitle || collections) {
+    if !(viewer || progress || clear_watch || clear_history || flags || subtitle || skip_behavior || collections) {
         return Err(Denied::Admin);
     }
     let conn = db::conn();

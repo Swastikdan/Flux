@@ -21,6 +21,7 @@ test("backend and web UI changes release the server", () => {
     "apps/server/src/auth.rs",
     "apps/server/Cargo.lock",
     "scripts/build-server.ts",
+    "scripts/precompress-web.ts",
     "apps/web/src/routes/index.tsx",
     "scripts/install-macos-ffmpeg.mjs",
     "scripts/install-ffmpeg.mjs",

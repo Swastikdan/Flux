@@ -99,6 +99,77 @@ impl PlayerView {
                 || self.state.error != state.error
                 || (self.next_episode.is_some() && near_episode_end(&self.state) != near_episode_end(&state));
             self.state = state;
+            let remote_behavior = {
+                let mut slot = self.remote_skip_behavior.lock();
+                if slot.as_ref().is_some_and(|(p, _, _)| self.media.as_ref() == Some(p)) {
+                    slot.take()
+                } else {
+                    None
+                }
+            };
+            if let Some((_, series_key, behavior)) = remote_behavior {
+                self.skip_series_key = series_key;
+                self.skip_behavior = behavior;
+                overlay_changed = true;
+            }
+            if !self.standalone_file && self.state.loaded {
+                let active = self.active_segment();
+                for kind in [crate::catalog::SegmentKind::Intro, crate::catalog::SegmentKind::Recap] {
+                    let idx = kind.index();
+                    if active.is_some_and(|(k, _, _)| k == kind) {
+                        if self.entered_segments[idx].is_none() && !self.state.paused && !self.state.buffering {
+                            self.entered_segments[idx] = Some((Instant::now(), self.state.position));
+                        }
+                    } else if let Some((entered_at, entered_pos)) = self.entered_segments[idx].take() {
+                        if !self.dismissed_skips[idx]
+                            && !self.skip_behavior.is_auto_skip(kind)
+                            && entered_at.elapsed() >= Duration::from_secs(4)
+                            && self.state.position - entered_pos >= 3.0
+                        {
+                            self.record_skip_behavior(kind, flux_media_core::markers::SkipBehaviorAction::Watch);
+                        }
+                    }
+                }
+                if let Some((kind, _, end)) = active.filter(|(k, _, _)| self.skip_behavior.is_auto_skip(*k)) {
+                    let counting = !self.state.paused
+                        && !self.state.buffering
+                        && !self.state.ended
+                        && self.menu.is_none()
+                        && self.marker_editor.is_none()
+                        && self.scrub_fraction.is_none();
+                    let now = Instant::now();
+                    let countdown_limit = Duration::from_secs(flux_media_core::markers::AUTO_SKIP_COUNTDOWN_SECONDS);
+                    let finished = match &mut self.auto_skip {
+                        Some(cd) if cd.kind == kind => {
+                            cd.end = end;
+                            if counting {
+                                cd.elapsed += now.saturating_duration_since(cd.last_tick);
+                            }
+                            cd.last_tick = now;
+                            overlay_changed = true;
+                            cd.elapsed >= countdown_limit
+                        }
+                        slot => {
+                            *slot = Some(super::AutoSkipCountdown {
+                                kind,
+                                end,
+                                elapsed: Duration::ZERO,
+                                last_tick: now,
+                            });
+                            overlay_changed = true;
+                            false
+                        }
+                    };
+                    if finished {
+                        self.run_skip(Some(kind), kind.skip_label(), end, window, cx);
+                        overlay_changed = true;
+                    }
+                } else if self.auto_skip.take().is_some() {
+                    overlay_changed = true;
+                }
+            } else if self.auto_skip.take().is_some() {
+                overlay_changed = true;
+            }
             overlay_changed |= previous_skip != self.skip_action();
             if self.state.loaded {
                 let paused_now = self.state.paused || self.state.ended;
@@ -275,6 +346,7 @@ impl PlayerView {
             || self.hover_fraction.is_some()
             || self.osd.is_some()
             || self.autoplay_at.is_some()
+            || self.auto_skip.is_some()
             || self.dragging_volume
             || self.volume_hover
             || self.sub_was_busy

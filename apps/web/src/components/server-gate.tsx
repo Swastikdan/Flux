@@ -10,14 +10,13 @@ import { PairScreen } from "@/components/pair-screen";
 import {
   activateServerUrl,
   clearServerUrl,
-  findReachableAlternative,
   getApiBase,
   getConfiguredServerBase,
   hasServerOverride,
-  probeServer,
   rememberServerCandidate,
   setServerUrl,
 } from "@/server-config";
+import { findReachableAlternative, probeServer } from "@/server-probe";
 import { getClientRuntime } from "@/runtime-config";
 import { accountRequest, isLocalPage, type SetupState, getAuthDevice } from "@/auth";
 import { reportConnectionHealth, subscribeConnectionHealth, type ConnectionHealth } from "@/lib/connection-health";

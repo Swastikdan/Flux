@@ -8,7 +8,7 @@ mod stream;
 
 use std::path::PathBuf;
 
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Router;
 use rusqlite::Connection;
 
@@ -20,6 +20,7 @@ pub fn routes() -> Router {
         .route("/api/play/{file_id}", get(play::play))
         .route("/api/playability/{file_id}", get(play::playability))
         .route("/api/skip-segments/{file_id}", get(play::skip_markers))
+        .route("/api/skip-segments/{file_id}/behavior", post(play::report_skip_behavior))
         .route("/api/trickplay/{file_id}/track.vtt", get(play::trickplay_track))
         .route("/api/trickplay/{file_id}/{filename}", get(play::trickplay_sprite))
         .route("/api/stream/{file_id}", get(stream::stream))

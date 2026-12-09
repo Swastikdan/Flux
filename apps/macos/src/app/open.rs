@@ -154,6 +154,7 @@ impl PlayerView {
                 self.remote_playback = Some(crate::server_ui::RemotePlayback {
                     client: client.clone(),
                     item_id: play.item_id.unwrap_or_default(),
+                    file_id: play.file_id,
                 });
                 self.autoplay_at = None;
                 self.autoplay_cancelled = false;
@@ -169,12 +170,20 @@ impl PlayerView {
                 self.chapter_markers = self.catalog.setting("chapter_markers").as_deref() != Some("off");
                 self.segments = Default::default();
                 self.manual_segments = Default::default();
+                self.skip_series_key = None;
+                self.skip_behavior = Default::default();
+                *self.remote_skip_behavior.lock() = None;
+                self.auto_skip = None;
+                self.dismissed_skips = [false; 3];
+                self.entered_segments = [None; 2];
                 let slot = self.segments.clone();
+                let behavior_slot = self.remote_skip_behavior.clone();
                 let file_id = play.file_id;
                 let segment_path = path.clone();
                 std::thread::spawn(move || {
                     if let Ok(skips) = client.skips(file_id) {
-                        *slot.lock() = Some((segment_path, crate::server_ui::skip_segments(skips)));
+                        *slot.lock() = Some((segment_path.clone(), crate::server_ui::skip_segments(&skips)));
+                        *behavior_slot.lock() = Some((segment_path, skips.series_key.clone(), crate::server_ui::skip_behavior(&skips)));
                     }
                 });
                 self.media = Some(path);
@@ -276,11 +285,18 @@ impl PlayerView {
                 self.state = self.player.snapshot();
                 self.marker_editor = None;
                 self.chapter_markers = self.catalog.setting("chapter_markers").as_deref() != Some("off");
+                *self.remote_skip_behavior.lock() = None;
+                self.auto_skip = None;
+                self.dismissed_skips = [false; 3];
+                self.entered_segments = [None; 2];
                 if standalone {
                     self.segments = Default::default();
                     self.manual_segments = Default::default();
+                    self.skip_series_key = None;
+                    self.skip_behavior = Default::default();
                 } else {
                     self.load_segments(&path);
+                    self.load_local_skip_behavior(&path);
                     if self.state.loaded && self.state.duration.is_finite() && self.state.duration > 0. {
                         self.refresh_playback_segments(&path, self.state.duration);
                     }

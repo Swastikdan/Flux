@@ -20,7 +20,9 @@ if (!info?.isFile()) {
 const body = await readFile(index);
 const brotli = brotliCompressSync(body, {
   params: {
-    [constants.BROTLI_PARAM_QUALITY]: 11,
+    // For the single-file bundle, quality 10 costs about 2% in size and
+    // avoids most of quality 11's compression time.
+    [constants.BROTLI_PARAM_QUALITY]: 10,
     [constants.BROTLI_PARAM_SIZE_HINT]: body.byteLength,
   },
 });

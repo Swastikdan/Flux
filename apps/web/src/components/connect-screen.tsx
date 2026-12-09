@@ -16,9 +16,9 @@ import {
   isLoopbackServerUrl,
   isSecurePage,
   normalizeServerUrl,
-  probeServer,
   rememberServerCandidate,
 } from "@/server-config";
+import { probeServer } from "@/server-probe";
 
 interface ConnectScreenProps {
   /** Error from the automatic probe that showed this screen. */

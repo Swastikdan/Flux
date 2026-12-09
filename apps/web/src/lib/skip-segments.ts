@@ -31,3 +31,11 @@ export function segmentAt(
 export function skipLabel(kind: SkipSegmentKind): string {
   return kind === "outro" ? "Skip ending" : `Skip ${kind}`;
 }
+
+export function watchLabel(kind: SkipSegmentKind): string {
+  return kind === "outro" ? "Watch ending" : `Watch ${kind}`;
+}
+
+export function isLearnedSkipKind(kind: SkipSegmentKind | null | undefined): kind is "intro" | "recap" {
+  return kind === "intro" || kind === "recap";
+}

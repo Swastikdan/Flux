@@ -69,6 +69,7 @@ internal fun PlayerControls(
     onZoom: () -> Unit,
     sleep: String,
     onSleep: () -> Unit,
+    watchSegment: Pair<String, () -> Unit>? = null,
     skip: Pair<String, () -> Unit>?,
     onBack: () -> Unit,
 ) {
@@ -116,6 +117,7 @@ internal fun PlayerControls(
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                watchSegment?.let { (label, action) -> TextButton(label, action) }
                 skip?.let { (label, action) -> TextButton(label, action) }
                 TextButton(sleep, onSleep)
                 ControlButton(R.drawable.ic_tune, "Audio", onAudio)

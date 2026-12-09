@@ -89,6 +89,55 @@ impl SegmentKind {
             Self::Outro => "Skip credits",
         }
     }
+
+    pub fn watch_label(self) -> &'static str {
+        match self {
+            Self::Intro => "Watch intro",
+            Self::Recap => "Watch recap",
+            Self::Outro => "Watch credits",
+        }
+    }
+
+    pub fn is_learned(self) -> bool {
+        matches!(self, Self::Intro | Self::Recap)
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            Self::Intro => 0,
+            Self::Recap => 1,
+            Self::Outro => 2,
+        }
+    }
+}
+
+/// Learned auto-skip behavior for a series (intro and recap).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SkipBehaviorMap {
+    pub intro: flux_media_core::markers::SkipBehaviorState,
+    pub recap: flux_media_core::markers::SkipBehaviorState,
+}
+
+impl SkipBehaviorMap {
+    pub fn get(self, kind: SegmentKind) -> flux_media_core::markers::SkipBehaviorState {
+        match kind {
+            SegmentKind::Intro => self.intro,
+            SegmentKind::Recap => self.recap,
+            SegmentKind::Outro => Default::default(),
+        }
+    }
+
+    pub fn set(&mut self, kind: SegmentKind, state: flux_media_core::markers::SkipBehaviorState) {
+        match kind {
+            SegmentKind::Intro => self.intro = state,
+            SegmentKind::Recap => self.recap = state,
+            SegmentKind::Outro => {}
+        }
+    }
+
+    pub fn is_auto_skip(self, kind: SegmentKind) -> bool {
+        kind.is_learned() && self.get(kind).auto_skip
+    }
 }
 
 /// One skip window in seconds.

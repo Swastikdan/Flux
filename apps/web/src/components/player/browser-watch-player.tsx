@@ -18,8 +18,9 @@ import { probeBrowserCaps, type PlayPath } from "@flux/api-client";
 import { queries } from "@/queries";
 import { useScreenWakeLock } from "@/lib/use-screen-wake-lock";
 import { getPlaybackPreferences, savePlaybackPreferences } from "@/lib/playback-preferences";
+import { AUTO_SKIP_COUNTDOWN_SECONDS } from "@flux/api-client";
 import { subtitleTrackLabel } from "@/lib/subtitle-label";
-import { skipLabel, type SkipSegmentKind } from "@/lib/skip-segments";
+import { skipLabel, watchLabel, type SkipSegmentKind } from "@/lib/skip-segments";
 import { webKitMediaSource } from "@/components/player/live-media-source";
 import { PlaybackStatsOverlay } from "@/components/player/playback-stats-overlay";
 import { PlaybackStatusCard } from "@/components/player/playback-status-card";
@@ -380,8 +381,16 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     playbackPathRef,
   });
 
-  const { handleEnded, playNextEpisode, handleTimeUpdate, skipCurrentSegment } = useEpisodeNavigation({
+  const {
+    handleEnded,
+    playNextEpisode,
+    handleTimeUpdate,
+    skipCurrentSegment,
+    watchCurrentSegment,
+    autoSkipCountdown,
+  } = useEpisodeNavigation({
     videoRef,
+    fileId,
     play,
     skipSegmentsQuery,
     duration,
@@ -494,7 +503,36 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
                   playNextEpisode={playNextEpisode}
                 />
 
-                {activeSkipSegment && !(activeSkipSegment === "outro" && nextEpisode) && (
+                {autoSkipCountdown ? (
+                  <div className="pointer-events-auto absolute bottom-24 right-6 z-40 flex items-center gap-2.5 sm:bottom-20 sm:right-8">
+                    <button
+                      type="button"
+                      onClick={(event) => { event.stopPropagation(); watchCurrentSegment(); }}
+                      className="inline-flex h-11 items-center rounded-full border border-white/20 bg-zinc-900/85 px-5 text-sm font-semibold text-white shadow-xl backdrop-blur-md transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      aria-label={watchLabel(autoSkipCountdown.kind)}
+                    >
+                      {watchLabel(autoSkipCountdown.kind)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(event) => { event.stopPropagation(); skipCurrentSegment(); }}
+                      className="relative inline-flex h-11 items-center gap-2 overflow-hidden rounded-full bg-white px-5 text-sm font-bold text-black shadow-xl transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      aria-label={skipLabel(autoSkipCountdown.kind)}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-0 left-0 bg-black/15 transition-[width] duration-75"
+                        style={{
+                          width: `${Math.min(100, Math.max(0, (1 - autoSkipCountdown.remainingMs / (AUTO_SKIP_COUNTDOWN_SECONDS * 1000)) * 100))}%`,
+                        }}
+                      />
+                      <span className="relative inline-flex items-center gap-2">
+                        <SkipForward size={17} />
+                        {skipLabel(autoSkipCountdown.kind)} · {Math.max(1, Math.ceil(autoSkipCountdown.remainingMs / 1000))}s
+                      </span>
+                    </button>
+                  </div>
+                ) : activeSkipSegment && !(activeSkipSegment === "outro" && nextEpisode) && (
                   <button
                     type="button"
                     onClick={(event) => { event.stopPropagation(); skipCurrentSegment(); }}

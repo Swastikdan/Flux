@@ -87,6 +87,14 @@ struct HeldSeek {
     started: Instant,
 }
 
+#[derive(Clone, Debug)]
+pub struct AutoSkipCountdown {
+    pub kind: crate::catalog::SegmentKind,
+    pub end: f64,
+    pub elapsed: Duration,
+    pub last_tick: Instant,
+}
+
 /// Seconds the "Playing next" card waits before autoplay.
 const AUTOPLAY_COUNTDOWN: Duration = Duration::from_secs(8);
 
@@ -206,6 +214,12 @@ pub struct PlayerView {
     /// IntroDB markers for the open file; filled at open and by the lookup thread.
     pub segments: Arc<parking_lot::Mutex<Option<(PathBuf, crate::catalog::SkipSegments)>>>,
     pub manual_segments: crate::catalog::SkipSegments,
+    pub skip_series_key: Option<String>,
+    pub skip_behavior: crate::catalog::SkipBehaviorMap,
+    pub remote_skip_behavior: Arc<parking_lot::Mutex<Option<(PathBuf, Option<String>, crate::catalog::SkipBehaviorMap)>>>,
+    pub auto_skip: Option<AutoSkipCountdown>,
+    pub dismissed_skips: [bool; 3],
+    pub entered_segments: [Option<(Instant, f64)>; 2],
     pub marker_editor: Option<crate::marker_ui::MarkerEditor>,
     chapter_markers: bool,
     /// Autoplay countdown start once the episode ends; `None` when idle.

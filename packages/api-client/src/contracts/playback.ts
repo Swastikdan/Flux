@@ -136,10 +136,52 @@ export interface Playability {
   watch: { position: number; duration: number | null; played: boolean } | null;
 }
 
+export type LearnedSkipKind = "intro" | "recap";
+export type SkipBehaviorAction = "skip" | "watch";
+
+export const AUTO_SKIP_THRESHOLD = 3;
+export const MAX_SKIP_SCORE = 4;
+export const AUTO_SKIP_COUNTDOWN_SECONDS = 4;
+
+export interface SkipBehaviorState {
+  skipCount: number;
+  watchCount: number;
+  autoSkip: boolean;
+}
+
+export type SkipBehaviorMap = Partial<Record<LearnedSkipKind, SkipBehaviorState>>;
+
+export interface SkipBehaviorResponse extends SkipBehaviorState {
+  seriesKey: string;
+  kind: LearnedSkipKind;
+}
+
+export function applySkipBehavior(
+  current: Partial<SkipBehaviorState> | null | undefined,
+  action: SkipBehaviorAction,
+): SkipBehaviorState {
+  const rawSkip = typeof current?.skipCount === "number" && Number.isFinite(current.skipCount) ? Math.floor(current.skipCount) : 0;
+  const rawWatch = typeof current?.watchCount === "number" && Number.isFinite(current.watchCount) ? Math.floor(current.watchCount) : 0;
+  const skipCount = Math.max(0, Math.min(MAX_SKIP_SCORE, rawSkip));
+  const watchCount = Math.max(0, rawWatch);
+  const nextSkip = action === "skip"
+    ? Math.min(MAX_SKIP_SCORE, skipCount + 1)
+    : skipCount >= AUTO_SKIP_THRESHOLD
+      ? Math.max(0, skipCount - 2)
+      : 0;
+  return {
+    skipCount: nextSkip,
+    watchCount: action === "watch" ? watchCount + 1 : watchCount,
+    autoSkip: nextSkip >= AUTO_SKIP_THRESHOLD,
+  };
+}
+
 export interface SkipSegments {
   intro: { start: number; end: number } | null;
   recap: { start: number; end: number } | null;
   outro: { start: number; end: number } | null;
+  seriesKey?: string | null;
+  behavior?: SkipBehaviorMap;
 }
 
 export interface SubtitleTrack {

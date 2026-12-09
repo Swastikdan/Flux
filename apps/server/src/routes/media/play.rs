@@ -180,19 +180,82 @@ pub(super) async fn playability(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Qu
     }))
 }
 
-pub(super) async fn skip_markers(Path(id): Path<i64>) -> Response {
+pub(super) async fn skip_markers(ctx: Ctx, Path(id): Path<i64>) -> Response {
     let enabled = config::get().skip_segments_enabled;
     let mut segments = [None; 3];
-    if enabled {
-        let row = get_file(&db::conn(), id);
+    let mut series_key = None;
+    let mut behavior = json!({
+        "intro": flux_media_core::markers::SkipBehaviorState::default(),
+        "recap": flux_media_core::markers::SkipBehaviorState::default(),
+    });
+    let item_info = {
+        let conn = db::conn();
+        let row = get_file(&conn, id);
         if let Some(row) = row
             && let Some(item_id) = row.i64("item_id")
         {
-            segments = skip_segments::get(item_id, row.f64("duration")).await;
+            series_key = skip_segments::series_key_for_item(&conn, item_id);
+            if let Some(user) = ctx.user()
+                && let Some(ref key) = series_key
+            {
+                behavior = skip_segments::read_behavior(&conn, user.id, key);
+            }
+            Some((item_id, row.f64("duration")))
+        } else {
+            None
         }
+    };
+    if enabled && let Some((item_id, duration)) = item_info {
+        segments = skip_segments::get(item_id, duration).await;
     }
     let [intro, recap, outro] = segments;
-    ok(json!({ "enabled": enabled, "intro": intro, "recap": recap, "outro": outro }))
+    ok(json!({
+        "enabled": enabled,
+        "intro": intro,
+        "recap": recap,
+        "outro": outro,
+        "seriesKey": series_key,
+        "behavior": behavior,
+    }))
+}
+
+#[derive(Deserialize)]
+pub(super) struct SkipBehaviorBody {
+    kind: String,
+    action: flux_media_core::markers::SkipBehaviorAction,
+}
+
+pub(super) async fn report_skip_behavior(
+    ctx: Ctx,
+    Path(id): Path<i64>,
+    axum::Json(body): axum::Json<SkipBehaviorBody>,
+) -> Response {
+    let Some(user) = ctx.user() else {
+        return api_error("Sign in required.", 401);
+    };
+    if !matches!(body.kind.as_str(), "intro" | "recap") {
+        return api_error("kind must be intro or recap", 422);
+    }
+    let conn = db::conn();
+    let Some(row) = get_file(&conn, id) else {
+        return api_error("Not found", 404);
+    };
+    let Some(item_id) = row.i64("item_id") else {
+        return api_error("Not found", 404);
+    };
+    let Some(series_key) = skip_segments::series_key_for_item(&conn, item_id) else {
+        return api_error("Not found", 404);
+    };
+    match skip_segments::record_behavior(&conn, user.id, &series_key, &body.kind, body.action) {
+        Ok(state) => ok(json!({
+            "seriesKey": series_key,
+            "kind": body.kind,
+            "skipCount": state.skip_count,
+            "watchCount": state.watch_count,
+            "autoSkip": state.auto_skip,
+        })),
+        Err(error) => api_error(&error.to_string(), 422),
+    }
 }
 
 pub(super) async fn trickplay_track(Path(id): Path<i64>) -> Response {
