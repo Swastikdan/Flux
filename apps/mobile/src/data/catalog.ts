@@ -151,6 +151,49 @@ export function episodesFor(title: Title, seasonNumber: number): Episode[] {
   return title.onlineEpisodes?.[seasonNumber] ?? []
 }
 
+/** Combines local/server seasons with TMDB seasons so missing online seasons and full episode counts appear in hybrid mode. */
+export function mergeHybridSeasons(
+  localSeasons: SeasonInfo[] = [],
+  onlineSeasons: SeasonInfo[] = [],
+): SeasonInfo[] {
+  const byNumber = new Map<number, SeasonInfo>()
+  for (const season of onlineSeasons) {
+    byNumber.set(season.number, season)
+  }
+  for (const season of localSeasons) {
+    const remote = byNumber.get(season.number)
+    byNumber.set(season.number, remote ? {
+      number: season.number,
+      episodes: Math.max(season.episodes, remote.episodes),
+      year: remote.year || season.year,
+    } : season)
+  }
+  return Array.from(byNumber.values()).sort((a, b) => a.number - b.number)
+}
+
+/** Merges offline/local episodes with TMDB episodes so downloaded episodes keep local files while missing ones remain streamable online. */
+export function mergeHybridEpisodes(
+  localEpisodes: Episode[],
+  onlineEpisodes: Episode[],
+): Episode[] {
+  const byEpisode = new Map<number, Episode>()
+  for (const episode of onlineEpisodes) {
+    byEpisode.set(episode.episode, episode)
+  }
+  for (const local of localEpisodes) {
+    const remote = byEpisode.get(local.episode)
+    byEpisode.set(local.episode, remote ? {
+      ...local,
+      name: !local.name || /^Episode \d+$/i.test(local.name) ? (remote.name || local.name) : local.name,
+      overview: local.overview || remote.overview,
+      runtime: local.runtime > 0 ? local.runtime : remote.runtime,
+      stillPath: local.stillPath || remote.stillPath,
+      airDate: local.airDate ?? remote.airDate,
+    } : local)
+  }
+  return Array.from(byEpisode.values()).sort((a, b) => a.episode - b.episode)
+}
+
 export function episodeName(title: Title, season: number, episode: number) {
   return episodesFor(title, season).find((entry) => entry.episode === episode)?.name ?? `Episode ${episode}`
 }

@@ -22,6 +22,9 @@ import javax.net.ssl.HttpsURLConnection
 
 internal object AndroidTransfers {
   private val context get() = AndroidHost.context
+  @Volatile private var updatePercent: Int = -1
+
+  fun updateProgress(): Double = updatePercent.toDouble()
 
   @Suppress("DEPRECATION")
   private fun PackageInfo.buildNumber(): Long =
@@ -126,6 +129,7 @@ internal object AndroidTransfers {
           FileOutputStream(partial, append).use { output ->
             if (!append) digest.reset()
             var bytes = if (append) offset else 0L
+            if (expected > 0L) updatePercent = ((bytes * 100) / expected).toInt().coerceIn(0, 100)
             while (true) {
               val count = try {
                 input.read(buffer)
@@ -136,6 +140,7 @@ internal object AndroidTransfers {
               output.write(buffer, 0, count)
               digest.update(buffer, 0, count)
               bytes += count
+              if (expected > 0L) updatePercent = ((bytes * 100) / expected).toInt().coerceIn(0, 100)
             }
             if (bytes == 0L || (expected >= 0L && bytes != expected)) throw InterruptedDownload()
           }
@@ -166,6 +171,7 @@ internal object AndroidTransfers {
     if (apk.isFile) {
       hashFile(apk, digest, buffer)
       if (digest.matches(sha256)) {
+        updatePercent = 100
         verifyUpdate(apk)
         return apk
       }
@@ -174,6 +180,7 @@ internal object AndroidTransfers {
       if (file != partial && (file.name.endsWith(".part.apk") || file.extension == "part")) file.delete()
     }
 
+    updatePercent = 0
     if (partial.isFile) hashFile(partial, digest, buffer)
     for (attempt in 1..3) {
       try {
@@ -188,6 +195,7 @@ internal object AndroidTransfers {
       partial.delete()
       error("APK checksum verification failed.")
     }
+    updatePercent = 100
     check(partial.renameTo(apk)) { "Could not stage the update." }
     directory.listFiles()?.forEach { file ->
       if (file.extension == "apk" && file != apk) file.delete()
@@ -198,16 +206,21 @@ internal object AndroidTransfers {
 
   fun installUpdate(url: String, sha256: String): Promise<String> {
     val result = Promise<String>()
+    updatePercent = -1
     Promise.parallel {
       if (!context.packageManager.canRequestPackageInstalls()) {
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")) to "permission"
       } else {
-        val apk = downloadUpdate(url, sha256)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
-        Intent(Intent.ACTION_VIEW).apply {
-          setDataAndType(uri, "application/vnd.android.package-archive")
-          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } to "installer"
+        try {
+          val apk = downloadUpdate(url, sha256)
+          val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
+          Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          } to "installer"
+        } finally {
+          updatePercent = -1
+        }
       }
     }.then { (intent, status) ->
       try {

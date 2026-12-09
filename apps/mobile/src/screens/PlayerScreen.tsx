@@ -1,6 +1,17 @@
 import { Platform } from 'nitro-ui-core'
-import { validatedSkipMarkers, type SkipMarkerKind, type SkipMarkers } from '@flux/media-core'
-import { loadSkipMarkers } from '@/skip-markers'
+import {
+  AUTO_SKIP_COUNTDOWN_SECONDS,
+  applySkipBehavior,
+  isLearnedSkipKind,
+  validatedSkipMarkers,
+  watchSegmentLabel,
+  type LearnedSkipKind,
+  type SkipBehaviorAction,
+  type SkipBehaviorMap,
+  type SkipMarkerKind,
+  type SkipMarkers,
+} from '@flux/media-core'
+import { loadSkipMarkers, reportSkipBehavior } from '@/skip-markers'
 import { FluxVideo, FluxVideoHost } from 'app-fluxvideo'
 import {
   AnimationCurve,
@@ -360,9 +371,19 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [serverPlayback, setServerPlayback] = useState<ServerPlayback>()
   const [mediaReady, setMediaReady] = useState(false)
   const [skipMarkers, setSkipMarkers] = useState<SkipMarkers | null>(null)
+  const [skipSeriesKey, setSkipSeriesKey] = useState('')
+  const [skipBehavior, setSkipBehavior] = useState<SkipBehaviorMap>({})
   const [activeSkip, setActiveSkip] = useState<SkipMarkerKind | null>(null)
+  const [autoSkipCountdown, setAutoSkipCountdown] = useState<{
+    kind: LearnedSkipKind
+    end: number
+    remainingMs: number
+  } | null>(null)
   const checkedMarkers = useMemo(() => validatedSkipMarkers(skipMarkers, mediaReady ? duration : null), [skipMarkers, mediaReady, duration])
   const skippedRef = useRef(new Set<SkipMarkerKind>())
+  const enteredSegmentsRef = useRef<Partial<Record<LearnedSkipKind, { enteredAt: number; enteredPos: number }>>>({})
+  const skipBehaviorRef = useRef(skipBehavior)
+  skipBehaviorRef.current = skipBehavior
 
   const isServerTitle = title?.source === 'server'
   const markerKind = title?.kind
@@ -373,15 +394,50 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   useEffect(() => {
     let active = true
     skippedRef.current.clear()
+    enteredSegmentsRef.current = {}
     setActiveSkip(null)
+    setAutoSkipCountdown(null)
     setSkipMarkers(null)
+    setSkipSeriesKey('')
+    setSkipBehavior({})
     if (preferences.skipMarkers !== 'off' && markerKind) {
-      void loadSkipMarkers(markerKind, markerTmdbId ?? 0, season, episode, isServerTitle ? serverSession : null, isServerTitle ? markerFileId : undefined)
-        .then((markers) => { if (active) setSkipMarkers(markers) })
+      void loadSkipMarkers(
+        markerKind,
+        markerTmdbId ?? 0,
+        season,
+        episode,
+        isServerTitle ? serverSession : null,
+        isServerTitle ? markerFileId : undefined,
+        title?.id,
+      )
+        .then((loaded) => {
+          if (!active || !loaded) return
+          setSkipMarkers(loaded.markers)
+          setSkipSeriesKey(loaded.seriesKey)
+          setSkipBehavior(loaded.behavior)
+        })
         .catch(() => {})
     }
     return () => { active = false }
-  }, [preferences.skipMarkers, markerKind, markerTmdbId, season, episode, isServerTitle, serverSession, markerFileId])
+  }, [preferences.skipMarkers, markerKind, markerTmdbId, season, episode, isServerTitle, serverSession, markerFileId, title?.id])
+
+  const recordSkipAction = useCallback((kind: LearnedSkipKind, action: SkipBehaviorAction) => {
+    setSkipBehavior((prev) => ({
+      ...prev,
+      [kind]: applySkipBehavior(prev[kind], action),
+    }))
+    void reportSkipBehavior(
+      skipSeriesKey,
+      kind,
+      action,
+      isServerTitle ? serverSession : null,
+      isServerTitle ? markerFileId : undefined,
+    ).then((saved) => {
+      setSkipBehavior((prev) => ({ ...prev, [kind]: saved }))
+    }).catch(() => {})
+  }, [isServerTitle, markerFileId, serverSession, skipSeriesKey])
+  const recordSkipActionRef = useRef(recordSkipAction)
+  recordSkipActionRef.current = recordSkipAction
 
   const loadedTitle = useRef(title)
   const nextEpisode = useMemo(() => {
@@ -606,12 +662,34 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         }
       }
       timelineRef.current?.syncPosition(next, total > 0 ? total : durationRef.current)
-      const kind = total > 0 && preferences.skipMarkers !== 'off'
+      const rawKind = total > 0 && preferences.skipMarkers !== 'off'
         ? (['recap', 'intro', 'outro'] as const).find((entry) => {
           const marker = checkedMarkers[entry]
-          return marker && next >= marker.start && next < marker.end && marker.end <= total
+          return marker && next >= marker.start && marker.end > marker.start && next < marker.end && marker.end <= total
         })
         : undefined
+      const kind = rawKind && !skippedRef.current.has(rawKind) ? rawKind : undefined
+      for (const learned of ['intro', 'recap'] as const) {
+        if (kind === learned) {
+          if (!enteredSegmentsRef.current[learned] && playingRef.current) {
+            enteredSegmentsRef.current[learned] = { enteredAt: Date.now(), enteredPos: next }
+          }
+        } else {
+          const entered = enteredSegmentsRef.current[learned]
+          if (entered) {
+            delete enteredSegmentsRef.current[learned]
+            const autoArmed = preferences.skipMarkers === 'automatic' || Boolean(skipBehaviorRef.current[learned]?.autoSkip)
+            if (
+              !skippedRef.current.has(learned)
+              && !autoArmed
+              && Date.now() - entered.enteredAt >= 4000
+              && next - entered.enteredPos >= 3
+            ) {
+              recordSkipActionRef.current(learned, 'watch')
+            }
+          }
+        }
+      }
       setActiveSkip(kind ?? null)
       if (!pendingTrackDefaults.current || total <= 0) return
       const loaded: Tracks = JSON.parse(video.getTracks())
@@ -839,14 +917,79 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     else void video.seekTo(next)
   }, [stream, video])
 
-  useEffect(() => {
-    if (preferences.skipMarkers !== 'automatic' || !activeSkip || !playing || resumePrompt || scrubbing || skippedRef.current.has(activeSkip)) return
-    const marker = checkedMarkers[activeSkip]
-    if (!marker || positionRef.current < marker.start || positionRef.current >= marker.end) return
-    skippedRef.current.add(activeSkip)
+  const skipSegment = useCallback((kind: SkipMarkerKind) => {
+    const marker = checkedMarkers[kind]
+    skippedRef.current.add(kind)
+    if (isLearnedSkipKind(kind)) {
+      delete enteredSegmentsRef.current[kind]
+      recordSkipAction(kind, 'skip')
+    }
+    setAutoSkipCountdown(null)
     setActiveSkip(null)
-    seek(marker.end)
-  }, [activeSkip, checkedMarkers, playing, preferences.skipMarkers, resumePrompt, scrubbing, seek])
+    if (marker && positionRef.current >= marker.start && positionRef.current < marker.end) {
+      seek(marker.end)
+    }
+  }, [checkedMarkers, recordSkipAction, seek])
+  const skipSegmentRef = useRef(skipSegment)
+  skipSegmentRef.current = skipSegment
+
+  const watchSegment = useCallback((kind: LearnedSkipKind) => {
+    skippedRef.current.add(kind)
+    delete enteredSegmentsRef.current[kind]
+    setAutoSkipCountdown(null)
+    setActiveSkip(null)
+    recordSkipAction(kind, 'watch')
+  }, [recordSkipAction])
+
+  useEffect(() => {
+    if (!mediaReady || !activeSkip || preferences.skipMarkers === 'off' || locked || resumePrompt || drawer || scrubbing || ended || skippedRef.current.has(activeSkip)) {
+      setAutoSkipCountdown((prev) => (prev ? null : prev))
+      return
+    }
+    const marker = checkedMarkers[activeSkip]
+    if (!marker || positionRef.current < marker.start || positionRef.current >= marker.end) {
+      setAutoSkipCountdown((prev) => (prev ? null : prev))
+      return
+    }
+    if (activeSkip === 'outro') {
+      setAutoSkipCountdown((prev) => (prev ? null : prev))
+      if (preferences.skipMarkers === 'automatic' && playing) {
+        skipSegment(activeSkip)
+      }
+      return
+    }
+    const shouldAuto = preferences.skipMarkers === 'automatic' || Boolean(skipBehavior[activeSkip]?.autoSkip)
+    if (!shouldAuto) {
+      setAutoSkipCountdown((prev) => (prev ? null : prev))
+      return
+    }
+    setAutoSkipCountdown((prev) =>
+      prev && prev.kind === activeSkip
+        ? (prev.end === marker.end ? prev : { ...prev, end: marker.end })
+        : { kind: activeSkip, end: marker.end, remainingMs: AUTO_SKIP_COUNTDOWN_SECONDS * 1000 },
+    )
+  }, [activeSkip, checkedMarkers, drawer, ended, locked, mediaReady, playing, preferences.skipMarkers, resumePrompt, scrubbing, skipBehavior, skipSegment])
+
+  const activeAutoKind = autoSkipCountdown?.kind ?? null
+  useEffect(() => {
+    if (!activeAutoKind || !playing || locked || resumePrompt || drawer || scrubbing || ended) return
+    let last = Date.now()
+    const timer = setInterval(() => {
+      const now = Date.now()
+      const delta = now - last
+      last = now
+      setAutoSkipCountdown((prev) => {
+        if (!prev || prev.kind !== activeAutoKind) return prev
+        const nextRemaining = prev.remainingMs - delta
+        if (nextRemaining <= 0) {
+          setTimeout(() => skipSegmentRef.current(activeAutoKind), 0)
+          return null
+        }
+        return { ...prev, remainingMs: nextRemaining }
+      })
+    }, 50)
+    return () => clearInterval(timer)
+  }, [activeAutoKind, drawer, ended, locked, playing, resumePrompt, scrubbing])
 
   const seekWithFeedback = useCallback((delta: number) => {
     touchControls()
@@ -1623,17 +1766,76 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             </View>
           </View>
         ) : null}
-        {mediaReady && activeSkip && preferences.skipMarkers === 'button' && !locked && !resumePrompt && !drawer && !scrubbing && !ended ? (
+        {mediaReady && autoSkipCountdown && preferences.skipMarkers !== 'off' && !locked && !resumePrompt && !drawer && !scrubbing && !ended ? (
+          <View
+            layout={{
+              position: 'absolute',
+              right: Math.max(insets.right, 16) + 12,
+              bottom: bottomBase + 116,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <WatchSkipButton
+              kind={autoSkipCountdown.kind}
+              onPress={() => watchSegment(autoSkipCountdown.kind)}
+            />
+            <CountdownSkipButton
+              kind={autoSkipCountdown.kind}
+              remainingMs={autoSkipCountdown.remainingMs}
+              onPress={() => skipSegment(autoSkipCountdown.kind)}
+            />
+          </View>
+        ) : mediaReady && activeSkip && preferences.skipMarkers !== 'off' && !locked && !resumePrompt && !drawer && !scrubbing && !ended ? (
           <View layout={{ position: 'absolute', right: Math.max(insets.right, 16) + 12, bottom: bottomBase + 116 }}>
-            <CircleSkipButton kind={activeSkip} onPress={() => {
-              const marker = checkedMarkers[activeSkip]
-              if (marker && positionRef.current >= marker.start && positionRef.current < marker.end) seek(marker.end)
-              setActiveSkip(null)
-            }} />
+            <CircleSkipButton kind={activeSkip} onPress={() => skipSegment(activeSkip)} />
           </View>
         ) : null}
       </>}
     </View>
+  )
+}
+
+function WatchSkipButton({ kind, onPress }: { kind: LearnedSkipKind; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      haptic="selection"
+      layout={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center', borderWidth: 0.75 }}
+      style={{ background: 'rgba(42, 42, 52, 0.92)', borderColor: line, cornerRadius: 999 }}
+    >
+      <Text weight="bold" fontSize={14} color={ink}>{watchSegmentLabel(kind)}</Text>
+    </Pressable>
+  )
+}
+
+function CountdownSkipButton({
+  kind,
+  remainingMs,
+  onPress,
+}: {
+  kind: LearnedSkipKind
+  remainingMs: number
+  onPress: () => void
+}) {
+  const baseLabel = { intro: 'Skip intro', recap: 'Skip recap' }[kind]
+  const totalMs = AUTO_SKIP_COUNTDOWN_SECONDS * 1000
+  const fillFraction = Math.max(0, Math.min(1, 1 - remainingMs / totalMs))
+  const seconds = Math.max(1, Math.ceil(remainingMs / 1000))
+  return (
+    <Pressable
+      onPress={onPress}
+      haptic="light"
+      layout={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center', overflow: 'hidden' }}
+      style={{ background: '#FCFCFC', cornerRadius: 999 }}
+    >
+      <View
+        layout={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(fillFraction * 100)}%` }}
+        style={{ background: 'rgba(0, 0, 0, 0.14)' }}
+      />
+      <Text weight="bold" fontSize={14} color="#18181B">{`${baseLabel} · ${seconds}s`}</Text>
+    </Pressable>
   )
 }
 

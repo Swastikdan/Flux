@@ -74,6 +74,10 @@ export function SettingsScreen() {
   const [update, setUpdate] = useState<{ status: string; url?: string; apk?: { url: string; digest: string } }>()
   const [checking, setChecking] = useState(false)
   const [installing, setInstalling] = useState(false)
+  const [downloadPercent, setDownloadPercent] = useState<number | null>(null)
+  const downloadLabel = installing
+    ? downloadPercent == null ? 'Downloading…' : `Downloading… ${downloadPercent}%`
+    : undefined
   const checkUpdate = async () => {
     setChecking(true)
     const controller = new AbortController()
@@ -104,16 +108,27 @@ export function SettingsScreen() {
   const install = async () => {
     if (!update?.apk || installing) return
     setInstalling(true)
+    setDownloadPercent(null)
     setMessage('')
+    const poll = Platform.OS === 'android'
+      ? setInterval(() => {
+          try {
+            const percent = Math.round(nativeLibrary().updateProgress())
+            if (percent >= 0) setDownloadPercent(percent)
+          } catch {}
+        }, 250)
+      : null
     try {
       const result = await nativeLibrary().installUpdate(update.apk.url, update.apk.digest)
       setMessage(result === 'permission' ? 'Allow installs from Flux in Android settings, then tap Install update again.' : 'Confirm the update in the Android installer.')
     } catch (error) {
       const detail = error instanceof Error
-        ? error.message.replace(/^(?:java|javax|android)(?:\.[\w$]+)+:\s*/, '')
+        ? error.message.replace(/^(?:java|javax|android)(?:\.[\w$]+)+:\s*/, '').split('\n')[0]?.trim() ?? ''
         : ''
       setMessage(detail || 'The update could not be installed.')
     } finally {
+      if (poll) clearInterval(poll)
+      setDownloadPercent(null)
       setInstalling(false)
     }
   }
@@ -272,13 +287,13 @@ export function SettingsScreen() {
           <SettingsSectionLabel>About</SettingsSectionLabel>
           <SettingsGroup>
             <View layout={{ overflow: 'hidden' }} style={{ background: colors.surface, cornerRadius: 6 }}>
-              <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status ?? 'Flux'} divider={false} />
+              <SettingsRow title="App update" icon={downloadIcon} subtitle={downloadLabel ?? update?.status ?? 'Flux'} divider={false} />
               <View layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
                 <View layout={{ flex: 1 }}>
                   <SecondaryButton label={checking ? 'Checking…' : 'Check'} disabled={checking} onPress={() => void checkUpdate()} />
                 </View>
                 {update?.apk ? <View layout={{ flex: 1 }}>
-                  <SecondaryButton label={installing ? 'Downloading…' : 'Install update'} disabled={installing} onPress={() => void install()} />
+                  <SecondaryButton label={downloadLabel ?? 'Install update'} disabled={installing} onPress={() => void install()} />
                 </View> : <View layout={{ flex: 1 }}>
                   <SecondaryButton label="Get from GitHub" onPress={() => {
                     void Linking.openURL(update?.url ?? RELEASES).catch(() => setMessage('Could not open GitHub.'))

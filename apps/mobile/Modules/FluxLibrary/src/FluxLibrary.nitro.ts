@@ -32,6 +32,8 @@ export declare class FluxLibrary extends HybridObject {
   isOnline(): boolean
   installedBuild(): number
   installUpdate(url: string, sha256: string): Promise<string>
+  /** Returns the current APK download progress percentage (0-100), or -1 when unknown/idle. */
+  updateProgress(): number
   /** Triggers subtle semantic haptic feedback on the host platform. */
   haptic(style: string): void
 }

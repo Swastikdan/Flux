@@ -21,7 +21,7 @@ export type WatchStatusOption = {
 export const watchStatusOptions: WatchStatusOption[] = [
   { value: 'watch-later', label: 'Watch Later', icon: clockIcon },
   { value: 'watching', label: 'Watching', icon: eyeIcon },
-  { value: 'done', label: 'Done', icon: checkIcon },
+  { value: 'done', label: 'Watched', icon: checkIcon },
   { value: 'dropped', label: 'Dropped', icon: closeIcon, seriesOnly: true },
 ]
 

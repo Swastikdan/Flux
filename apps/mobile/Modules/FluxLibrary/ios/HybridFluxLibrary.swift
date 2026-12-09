@@ -157,6 +157,10 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     throw RuntimeError("APK updates require Android.")
   }
 
+  func updateProgress() throws -> Double {
+    -1
+  }
+
   func haptic(style: String) throws {
     DispatchQueue.main.async {
       switch style {

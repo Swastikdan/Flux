@@ -733,7 +733,7 @@ function PlaybackSettings() {
   const insets = useSafeAreaInsets()
   const { preferences, setPreference } = useApp()
   const [picker, setPicker] = useState<'seek' | 'skips' | 'audioLanguage' | 'subtitleLanguage' | null>(null)
-  const skipOptions = { off: 'Off', button: 'Show skip button', automatic: 'Skip automatically' } as const
+  const skipOptions = { off: 'Off', button: 'Smart skip', automatic: 'Skip automatically' } as const
   const languageLabel = picker === 'audioLanguage' ? 'Preferred audio language' : 'Preferred subtitle language'
   const languages = ['File default', 'English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Hindi', 'Bengali', 'Japanese', 'Korean', 'Chinese', 'Arabic', 'Russian']
   const hasLocal = preferences.mode !== 'online'
