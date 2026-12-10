@@ -4,13 +4,17 @@ A stripped-down, local-first media player for movies and TV shows—with an opti
 
 Watch local folders directly on macOS and Android without running a backend, or drop in the single-binary **Flux Server** to stream your library across your local network.
 
+## 1-Month Build Challenge
+
+The review demo takes a local video folder from first-run setup to browser playback. It uses generated clips and a published Flux Server release, so you can try it without sharing your own library. [Run the demo and read the Codex Evidence Pack](docs/BUILD_CHALLENGE.md).
+
 ## Why Flux
 
 A simpler alternative to Plex and Emby—no vendor accounts, cloud relays, ad-supported feeds, or heavy server stacks:
 
 * **Local first:** Native macOS (`libmpv`) and Android apps play local folders directly with no server required.
 * **Tiny optional server:** One Rust binary + SQLite + FFmpeg when you want browser or LAN playback.
-* **Plays anything in the browser:** Direct plays compatible files and converts the rest to MP4 live, or prepares copies ahead of time in a one-at-a-time background queue.
+* **Browser playback:** Direct plays compatible files, converts incompatible tracks live, and offers an opt-in cache for playback copies.
 * **Private by default:** Loopback-only setup, LAN HTTPS, revocable pairing tokens, and opt-in OpenSubtitles and skip-marker lookups.
 * **Metadata out of the box:** Releases ship with a built-in TMDB token; add your own in **Settings** to replace it.
 
@@ -43,8 +47,7 @@ xattr -dr com.apple.quarantine /path/to/flux-server
 
 ## Key features
 
-* **Predictable playback preparation**: Browser-compatible files direct-play via HTTP byte ranges. Incompatible files are queued automatically during scans and prepared one at a time in the background—using lossless MP4 remuxing, audio-only transcoding, or H.264/AAC fallback.
-* **Safe optional replacement**: Prepared MP4s live in cache by default (`optimized/` or `<folder>/.flux/optimized/`). Opt-in `replaceOriginal` promotes verified MP4s to library sources while sending previous originals to the OS Trash (or `.flux/trash/` on headless systems).
+* **Predictable playback preparation**: Browser-compatible files direct-play via HTTP byte ranges. Other files use live remuxing or conversion by default. The opt-in **Prepare before playing** setting creates reusable MP4s in the server cache and preserves the source files. See [browser playback conversion](docs/PLAYBACK_PREPARATION.md).
 * **Focused library tools**: Instant SQLite FTS5 search (titles, episodes, people, genres), Continue Watching, Next Up, watch history, watchlists, favorites, 1–5 star ratings, custom collections, TMDB franchise groups, and local genre/cast recommendations.
 * **Subtitles, scrubbing & skipping**: Embedded and sidecar WebVTT tracks, built-in OpenSubtitles search/download, trickplay scrub-preview sprites, chapters, alternate versions, and opt-in community intro/recap/credits skip markers.
 * **LAN security by default**: Loopback-only initial setup, automatic LAN TLS (`https://<address>:<port+1>`) with mDNS/Bonjour discovery, short-lived pairing codes that mint hashed revocable Bearer tokens, live session monitoring, and remote session stop.

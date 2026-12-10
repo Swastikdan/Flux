@@ -29,9 +29,9 @@ apps/web/src/routeTree.gen.ts
 /release/
 /release-notes.md
 
-# AI agent instructions, skills and tool state (kept locally, not published)
-AGENTS.md
+# Private agent instructions, skills and tool state
 **/AGENTS.md
+!/AGENTS.md
 CLAUDE.md
 **/CLAUDE.md
 CLAUDE.local.md
