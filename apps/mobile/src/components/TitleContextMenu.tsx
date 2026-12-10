@@ -126,9 +126,7 @@ export function TitleContextMenu({
   const canPlay = title
     ? hasOffline || (title.source === 'online'
       ? online && canPlayOnline(preferences)
-      : title.source === 'server'
-        ? online && preferences.mode !== 'local' && titleHasFile(title)
-        : titleHasFile(title))
+      : titleHasFile(title))
     : false
   const canDeleteFile = Boolean(title && title.source === 'local' && title.filePath && title.localFolder?.rootUri)
 

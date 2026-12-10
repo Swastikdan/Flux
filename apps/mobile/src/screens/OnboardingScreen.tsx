@@ -5,6 +5,7 @@ import cloudIcon from '@/assets/icons/cloud.svg'
 import folderIcon from '@/assets/icons/folder.svg'
 import globeIcon from '@/assets/icons/globe.svg'
 import hardDriveIcon from '@/assets/icons/hard-drive.svg'
+import serverIcon from '@/assets/icons/server-stack.svg'
 import tvIcon from '@/assets/icons/tv.svg'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
@@ -53,7 +54,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences, setPreference, libraryRoots, addLibraryFolder, pebbly, online } = useApp()
+  const { preferences, setPreference, libraryRoots, addLibraryFolder, pebbly, online, serverStatus } = useApp()
   const [mode, setMode] = useState<WatchingMode>(preferences.mode)
   const [step, setStep] = useState<'mode' | 'setup'>('mode')
   const [busy, setBusy] = useState(false)
@@ -163,11 +164,19 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
               <SettingsGroup>
                 <SettingsRow
                   title="Flux Server"
+                  icon={serverIcon}
                   subtitle={preferences.connected
-                    ? `Connected to ${preferences.serverUrl.replace(/^https?:\/\//, '')}. Pick it as the library source in Settings.`
+                    ? serverStatus === 'error'
+                      ? `Could not reach ${preferences.serverUrl.replace(/^https?:\/\//, '')}. Open Flux Server to retry.`
+                      : `Connected to ${preferences.serverUrl.replace(/^https?:\/\//, '')}. Pick it as the library source in Settings.`
                     : 'Optional: connect a Flux Server to browse its library from this app.'}
-                  icon={hardDriveIcon}
-                  value={preferences.connected ? 'Connected' : 'Off'}
+                  value={!preferences.connected
+                    ? 'Off'
+                    : serverStatus === 'loading'
+                      ? 'Checking…'
+                      : serverStatus === 'error'
+                        ? 'Not reachable'
+                        : 'Connected'}
                   navigation
                   onPress={() => navigation.push('ServerConnect')}
                 />

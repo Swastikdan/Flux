@@ -12,6 +12,7 @@ import libraryIcon from '@/assets/icons/library.svg'
 import listVideoIcon from '@/assets/icons/list-video.svg'
 import lockIcon from '@/assets/icons/lock.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
+import serverIcon from '@/assets/icons/server-stack.svg'
 import speedIcon from '@/assets/icons/speed.svg'
 import tvIcon from '@/assets/icons/tv.svg'
 import { familyLevelLabels } from '@/family'
@@ -161,12 +162,14 @@ export function SettingsScreen() {
           <SettingsGroup>
             <SettingsRow
               title="Flux Server"
-              icon={hardDriveIcon}
-              value={serverStatus === 'loading'
-                ? 'Checking…'
-                : preferences.connected
-                  ? serverStatus === 'error' ? 'Offline' : preferences.serverUrl.replace(/^https?:\/\//, '')
-                  : 'Not connected'}
+              icon={serverIcon}
+              value={!preferences.connected || serverStatus === 'disconnected'
+                ? 'Not connected'
+                : serverStatus === 'loading'
+                  ? 'Checking…'
+                  : serverStatus === 'error'
+                    ? 'Not reachable'
+                    : preferences.serverUrl.replace(/^https?:\/\//, '')}
               navigation
               onPress={() => navigation.navigate('ServerConnect')}
               last={!showLibrarySource}

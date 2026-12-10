@@ -99,7 +99,7 @@ export function HomeScreen() {
     } else if (title.source === 'online' && online && canPlayOnline(preferences)) {
       if (!getTitle(title.id)) registerOnlineTitle(title)
       navigation.navigate('RemotePlayer', params)
-    } else if (title.source === 'local' ? titleHasFile(title) : title.source === 'server' && online && preferences.mode !== 'local') {
+    } else if (title.source !== 'online' && titleHasFile(title)) {
       navigation.navigate('Player', params)
     } else {
       open(title)
