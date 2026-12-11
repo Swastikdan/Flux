@@ -5,7 +5,7 @@ import { BottomSheet } from '@/components/BottomSheet'
 import { ScrollView, ScrollViewContent, TextInput, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useState } from 'react'
-import hardDriveIcon from '@/assets/icons/hard-drive.svg'
+import serverIcon from '@/assets/icons/server-stack.svg'
 import { PrimaryButton, SecondaryButton, SegmentedControl } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
@@ -37,6 +37,13 @@ export function ServerConnectScreen() {
   const [searchRound, setSearchRound] = useState(0)
   const [certificate, setCertificate] = useState<{ address: string; fingerprint: string; changed: boolean; reconnect: boolean }>()
   const connected = Boolean(serverSession) && serverStatus !== 'disconnected'
+  const connection = serverStatus === 'connected'
+    ? { label: 'Connected', color: colors.success }
+    : serverStatus === 'loading'
+      ? { label: 'Checking…', color: colors.amber }
+      : serverStatus === 'error'
+        ? { label: 'Not reachable', color: colors.danger }
+        : { label: 'Not connected', color: colors.muted }
 
   useEffect(() => {
     if (connected || Platform.OS !== 'android') return
@@ -109,7 +116,7 @@ export function ServerConnectScreen() {
             <SettingsGroup>
               <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }} style={{ background: colors.surface, cornerRadius: 6 }}>
                 <View layout={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
-                  <Icon source={hardDriveIcon} size={19} color={colors.ink} />
+                  <Icon source={serverIcon} size={19} color={colors.ink} />
                 </View>
                 <View layout={{ flex: 1, gap: 2 }}>
                   <Text weight="bold" fontSize={16} color={colors.ink}>
@@ -117,7 +124,10 @@ export function ServerConnectScreen() {
                   </Text>
                   <Text weight="regular" fontSize={13} color={colors.muted}>{serverSession?.user.username ?? 'Flux Server'}</Text>
                 </View>
-                <View layout={{ width: 10, height: 10 }} style={{ background: colors.success, cornerRadius: 999 }} />
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View layout={{ width: 8, height: 8 }} style={{ background: connection.color, cornerRadius: 999 }} />
+                  <Text weight="medium" fontSize={12} color={connection.color}>{connection.label}</Text>
+                </View>
               </View>
               <View layout={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }} style={{ background: colors.surface, cornerRadius: 6 }}>
                 <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
@@ -156,7 +166,7 @@ export function ServerConnectScreen() {
                             key={server.address}
                             title={server.name}
                             subtitle={server.address}
-                            icon={hardDriveIcon}
+                            icon={serverIcon}
                             selected={address === server.address}
                             navigation
                             onPress={() => { setAddress(server.address); setSelectedAddress(server.address) }}

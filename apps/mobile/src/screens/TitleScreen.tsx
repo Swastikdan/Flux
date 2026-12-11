@@ -1038,7 +1038,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const localPlaybackTitle = title?.source === 'online' && preferences.mode !== 'online'
     ? libraryTitles.find((item) => item.source === 'local' && mediaKey(item) === mediaKey(title))
     : title?.source !== 'online' ? title : undefined
-  const fileAllowed = Boolean(localPlaybackTitle && (localPlaybackTitle.source !== 'server' || (online && preferences.mode !== 'local')))
+  const fileAllowed = Boolean(localPlaybackTitle)
   const canDownloadServer = Platform.OS === 'android' && Boolean(serverSession) && title?.source === 'server' && !blockedMessage
   const canDownloadOnlineTitle = Platform.OS === 'android' && allowStreaming && Boolean(title?.tmdbId) && !blockedMessage
 

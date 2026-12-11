@@ -325,8 +325,7 @@ export function HeroCarousel({
     ? (episodesFor(current, targetSeason)[0]?.episode ?? 1)
     : undefined
   const hasOffline = Boolean(offlineUriFor(offlineDownloads, current, targetSeason, targetEpisode))
-  const canPlay = hasOffline || (current.source === 'online' ? online && canPlayOnline(preferences) :
-    current.source === 'server' ? online && preferences.mode !== 'local' && titleHasFile(current) : titleHasFile(current))
+  const canPlay = hasOffline || (current.source === 'online' ? online && canPlayOnline(preferences) : titleHasFile(current))
   const actionLabel = !hasOffline && current.source === 'online' ? 'Play online' : ratio >= 0.95
     ? 'Watch again'
     : resuming ? `${minutesLeft} min left` : 'Start watching'
