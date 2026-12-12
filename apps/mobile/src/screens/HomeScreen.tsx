@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import {
   ScrollView,
   ScrollViewContent,
@@ -18,6 +19,9 @@ import {
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { offlineUriFor } from '@/offline-downloads'
+import { fetchOnlineTrending } from '@/online'
+import { queryKeys } from '@/query'
+import { watchMoodOption } from '@/watchlist'
 import { warmTitleArt } from '@/components/MediaCard'
 import {
   artworkColor,
@@ -31,16 +35,6 @@ import {
 } from '@/remote-image'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { useApp, usePlaybackProgress } from '@/state'
-import type { ServerHome } from '@/server/catalog'
-
-function serverTitlesByKey(serverHome: ServerHome | null): Array<[string, Title]> {
-  if (!serverHome) return []
-  const items = [
-    ...(serverHome.featured ? [serverHome.featured] : []),
-    ...serverHome.rows.flatMap((row) => row.items),
-  ]
-  return items.map((title) => [mediaKey(title), title])
-}
 import { useTabSwitcher } from '@/tab-context'
 import filmIcon from '@/assets/icons/film.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
@@ -48,7 +42,7 @@ import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { Icon } from '@/components/Icon'
 import { HomeSkeleton } from '@/components/Skeleton'
 import { HeroCarousel, HERO_HEIGHT } from '@/components/HeroCarousel'
-import { PrimaryButton } from '@/components/Buttons'
+import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
 import { TopFade } from '@/components/TopFade'
@@ -62,7 +56,7 @@ export function HomeScreen() {
   const navigation = useNavigation<Stack>()
   const insets = useSafeAreaInsets()
   const colors = useColors()
-  const { activeTab } = useTabSwitcher()
+  const { activeTab, showTab } = useTabSwitcher()
   const [focused, setFocused] = useState(() => navigation.isFocused())
   useEffect(() => {
     const focus = navigation.addListener('focus', () => setFocused(true))
@@ -79,6 +73,7 @@ export function HomeScreen() {
     isHidden,
     isFamilyAllowed,
     watchlist,
+    moodFor,
     localTitles,
     localCatalogLoading,
     serverHome,
@@ -210,26 +205,36 @@ export function HomeScreen() {
   }, [libraryTitles, progress, visibleTitle])
 
   const watchlistItems = useMemo<RailItem[]>(() => {
-    const local = new Map([
-      ...serverTitlesByKey(serverHome),
-      ...localTitles.map((title) => [mediaKey(title), title] as const),
-    ])
     const seen = new Set<string>()
     const items: RailItem[] = []
     for (const id of watchlist) {
       if (items.length >= 20) break
-      const base = getTitle(id)
-      if (!base) continue
-      const title = local.get(mediaKey(base)) ?? base
-      if (title.source === 'online') continue
-      if (isHidden(title.id) || !isFamilyAllowed(title)) continue
+      const title = getTitle(id)
+      if (!title || !visibleTitle(title)) continue
       const key = mediaKey(title)
       if (seen.has(key)) continue
       seen.add(key)
-      items.push({ title })
+      const mood = moodFor(id)
+      items.push({ title, label: mood ? watchMoodOption(mood).label : undefined })
     }
     return items
-  }, [watchlist, isHidden, isFamilyAllowed, onlineCatalogRevision, localTitles, serverHome])
+  }, [watchlist, visibleTitle, moodFor, onlineCatalogRevision])
+
+  const trending = useQuery({
+    queryKey: queryKeys.onlineTrending(preferences.metadataLanguage),
+    queryFn: () => fetchOnlineTrending(),
+    enabled: active && online && preferences.metadataEnabled,
+    retry: false,
+  })
+  const discoveryItems = useMemo<RailItem[]>(() => {
+    if (!preferences.metadataEnabled) return []
+    const library = new Map(libraryTitles.map((title) => [mediaKey(title), title]))
+    return (trending.data ?? [])
+      .map((title) => library.get(mediaKey(title)) ?? title)
+      .filter(visibleTitle)
+      .slice(0, 20)
+      .map((title) => ({ title }))
+  }, [trending.data, libraryTitles, preferences.metadataEnabled, visibleTitle])
 
   const localShelf = useMemo(
     () =>
@@ -321,6 +326,7 @@ export function HomeScreen() {
     continueItems.length ||
     nextItems.length ||
     watchlistItems.length ||
+    discoveryItems.length ||
     localShelf.length ||
     serverShelves?.some((row) => row.items.length)
   const awaitingCatalog = initialCatalogPending || heroWarming
@@ -344,8 +350,17 @@ export function HomeScreen() {
     const tasks: Promise<unknown>[] = []
     if (serverSelected) tasks.push(refreshServer())
     if (localEnabled) tasks.push(refreshLibrary())
+    if (online && preferences.metadataEnabled) tasks.push(trending.refetch())
     await Promise.allSettled(tasks)
-  }, [localEnabled, refreshLibrary, refreshServer, serverSelected])
+  }, [
+    localEnabled,
+    refreshLibrary,
+    refreshServer,
+    serverSelected,
+    online,
+    preferences.metadataEnabled,
+    trending.refetch,
+  ])
 
   const activePalette = useMemo(
     () => heroPalette ?? artworkPalette(null, colors),
@@ -425,6 +440,23 @@ export function HomeScreen() {
               <View layout={{ height: insets.top + 24 }} />
             )}
 
+            {watchlistItems.length ? (
+              <CatalogRow
+                title="Watchlist"
+                items={watchlistItems}
+                onOpen={open}
+                onPlay={play}
+                onLongPress={(item) => openContext(item)}
+                onSeeAll={() => navigation.navigate('Watchlist')}
+              />
+            ) : (
+              <View layout={{ paddingHorizontal: 20, paddingVertical: 8 }}>
+                <SecondaryButton
+                  label="Watchlist"
+                  onPress={() => navigation.navigate('Watchlist')}
+                />
+              </View>
+            )}
             {!awaitingCatalog && continueItems.length ? (
               <CatalogRow
                 title="Continue Watching"
@@ -445,14 +477,13 @@ export function HomeScreen() {
                 onLongPress={(item) => openContext(item)}
               />
             ) : null}
-            {!awaitingCatalog && watchlistItems.length ? (
+            {!awaitingCatalog && discoveryItems.length ? (
               <CatalogRow
-                title="Watchlist"
-                items={watchlistItems}
+                title="Trending"
+                items={discoveryItems}
                 onOpen={open}
-                onPlay={play}
                 onLongPress={(item) => openContext(item)}
-                onSeeAll={() => navigation.navigate('Watchlist')}
+                onSeeAll={() => showTab('search')}
               />
             ) : null}
             {!awaitingCatalog && localShelf.length ? (
@@ -505,20 +536,20 @@ export function HomeScreen() {
                 <Text weight="regular" fontSize={16} lineHeight={24} color={colors.muted}>
                   {preferences.familyLevel !== 'off'
                     ? 'Everything in this library is above the Kids & family limit or has no age rating.'
-                    : 'Connect a media folder to bring your movies and shows into Flux.'}
+                    : 'Find movies and shows to save to your watchlist.'}
                 </Text>
                 <View layout={{ alignSelf: 'flex-start', minWidth: 170 }}>
                   <PrimaryButton
                     label={
-                      preferences.familyLevel !== 'off'
-                        ? 'Kids & family settings'
-                        : 'Add media folders'
+                      preferences.familyLevel !== 'off' ? 'Kids & family settings' : 'Find titles'
                     }
-                    onPress={() =>
-                      navigation.push('SettingsPage', {
-                        page: preferences.familyLevel !== 'off' ? 'family' : 'folders',
-                      })
-                    }
+                    onPress={() => {
+                      if (preferences.familyLevel !== 'off') {
+                        navigation.push('SettingsPage', { page: 'family' })
+                      } else {
+                        showTab('search')
+                      }
+                    }}
                   />
                 </View>
               </View>

@@ -83,7 +83,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
               Set up your collection
             </Text>
             <Text weight="regular" fontSize={15} lineHeight={22} color={colors.muted}>
-              Add a media folder on this device or connect your Flux Server to start watching.
+              Discover and track movies and shows. Add media when you want to play it in Flux.
             </Text>
           </View>
 
@@ -158,7 +158,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
 
           <View layout={{ flex: 1 }} />
           <PrimaryButton
-            label={hasLibrary ? 'Start watching' : 'Discover titles'}
+            label={hasLibrary ? 'Get started' : 'Discover titles'}
             disabled={busy}
             onPress={finish}
           />

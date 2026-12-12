@@ -116,23 +116,30 @@ export function CastControls({
           {status?.state === 'playing' ? (
             <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <SecondaryButton
+                outlined={false}
                 label={status.paused ? 'Play' : 'Pause'}
                 onPress={() => command(status.paused ? 'play' : 'pause')}
               />
               <SecondaryButton
+                outlined={false}
                 label="Back 10s"
                 onPress={() => command('seek', status.seconds - 10)}
               />
               <SecondaryButton
+                outlined={false}
                 label="Forward 10s"
                 onPress={() => command('seek', status.seconds + 10)}
               />
             </View>
           ) : null}
-          <SecondaryButton label="Stop casting" onPress={() => setChecking(false)} />
+          <SecondaryButton
+            outlined={false}
+            label="Stop casting"
+            onPress={() => setChecking(false)}
+          />
         </>
       ) : (
-        <SecondaryButton label="Cast to TV" onPress={() => void start()} />
+        <SecondaryButton outlined={false} label="Cast to TV" onPress={() => void start()} />
       )}
     </View>
   )

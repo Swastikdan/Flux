@@ -42,6 +42,8 @@ export type Title = {
   /** Progress reported by Flux Server for a server-backed title. */
   serverWatch?: { position: number; duration: number; played: boolean }
   backdropPath?: string
+  backdropGallery?: string[]
+  trailer?: string
   logoPath?: string
   releaseDate?: string
   nextEpisode?: { season: number; episode: number; name: string; date: string }

@@ -13,8 +13,9 @@ runs:
     - uses: oven-sh/setup-bun@v2
       with:
         bun-version: ${{ env.BUN_VERSION }}
-    - name: Cache Bun packages
-      uses: actions/cache@v5
+        no-cache: true
+    - name: Restore Bun packages
+      uses: actions/cache/restore@v5
       with:
         path: ~/.bun/install/cache
         key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
@@ -29,8 +30,9 @@ runs:
         BACKEND_CONTENTS: ${{ inputs.contents }}
       run: bash scripts/package-backend.sh "$BACKEND_PLATFORM" "$BACKEND_CONTENTS" dist
     - uses: actions/upload-artifact@v7
+      if: github.event.action == 'closed'
       with:
         name: flux-server-${{ inputs.platform }}
         path: dist/flux-server-*.tar.gz
-        retention-days: 3
+        retention-days: 1
         if-no-files-found: error

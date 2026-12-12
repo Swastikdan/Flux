@@ -51,12 +51,14 @@ export function SecondaryButton({
   onPress,
   icon,
   disabled = false,
+  outlined = true,
   haptic = 'light',
 }: {
   label: string
   onPress: () => void
   icon?: ImageLoader
   disabled?: boolean
+  outlined?: boolean
   haptic?: HapticStyle
 }) {
   const colors = useColors()
@@ -72,11 +74,11 @@ export function SecondaryButton({
         justifyContent: 'center',
         gap: 9,
         paddingHorizontal: 22,
-        borderWidth: 0.75,
+        borderWidth: outlined ? 0.75 : undefined,
       }}
       style={{
         background: colors.tonal,
-        borderColor: colors.line,
+        borderColor: outlined ? colors.line : undefined,
         cornerRadius: 999,
         opacity: disabled ? 0.45 : 1,
       }}
@@ -139,10 +141,12 @@ export function CircleButton({
 export function Chip({
   label,
   selected = false,
+  outlined = true,
   onPress,
 }: {
   label: string
   selected?: boolean
+  outlined?: boolean
   onPress: () => void
 }) {
   const colors = useColors()
@@ -156,11 +160,11 @@ export function Chip({
         paddingVertical: 8,
         minHeight: 40,
         justifyContent: 'center',
-        borderWidth: 0.75,
+        borderWidth: outlined ? 0.75 : undefined,
       }}
       style={{
-        background: selected ? colors.brand : colors.surface,
-        borderColor: selected ? colors.brand : colors.line,
+        background: selected ? colors.brand : outlined ? colors.surface : colors.tonal,
+        borderColor: outlined ? (selected ? colors.brand : colors.line) : undefined,
         cornerRadius: 999,
       }}
     >

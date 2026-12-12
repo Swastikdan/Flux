@@ -1,3 +1,4 @@
+import type { TitleDetail } from '@flux/api-client/contracts/catalog'
 import { nativePlayPath, routes } from '@flux/api-client/contracts/connection'
 import {
   getTitle,
@@ -65,6 +66,7 @@ type ApiDetail = {
     genres: string[]
   } | null
   cast: Array<{ id: number; name: string; character: string | null; photo: string | null }>
+  trailer?: TitleDetail['trailer']
   seasons: Array<{ id: number; number: number; name?: string; poster?: string | null }> | null
   episodes: ApiCard[] | null
   file: { duration?: number | null } | null
@@ -307,6 +309,7 @@ async function fetchServerDetail(session: ServerSession, title: Title): Promise<
     posterPath: media(session, raw.item.poster) || base.posterPath,
     backdropPath: media(session, raw.item.backdrop) || base.backdropPath,
     logoPath: media(session, raw.logo ?? raw.item.logo) || base.logoPath,
+    trailer: raw.trailer?.provider.toLowerCase() === 'youtube' ? raw.trailer.key : undefined,
     cast: raw.cast.map((person) => person.name),
     castArtwork: raw.cast.map((person) => ({
       name: person.name,

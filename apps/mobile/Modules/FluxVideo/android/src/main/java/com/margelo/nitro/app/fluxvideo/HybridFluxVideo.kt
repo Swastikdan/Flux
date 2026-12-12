@@ -1,12 +1,22 @@
 package com.margelo.nitro.app.fluxvideo
 
+import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Rational
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.MediaItem
@@ -29,6 +39,11 @@ import com.margelo.nitro.renderer.ViewState
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.roundToInt
+
+interface PictureInPictureHost {
+  var onPlaybackUserLeaveHint: (() -> Unit)?
+}
 
 class HybridFluxVideo
 private constructor(
@@ -42,6 +57,67 @@ private constructor(
   private val endedListeners = mutableSetOf<Callback<() -> Unit>>()
   private var sourceListener: Player.Listener? = null
   private var lastRate = 1.0
+  private val activity = AndroidHost.activity
+  private val supportsPip =
+    activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+  private var backgroundPlay = false
+  private var playbackEvent: Callback<(String) -> Unit>? = null
+
+  private val pictureInPictureListener = Consumer<PictureInPictureModeChangedInfo> { info ->
+    playbackEvent?.callOnUI(if (info.isInPictureInPictureMode) "entered" else "exited")
+  }
+  private val userLeaveListener: () -> Unit = {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && canEnterPictureInPicture()) {
+      // The system can still deny PiP for this app or during an activity transition.
+      runCatching { activity.enterPictureInPictureMode(pictureInPictureParams()) }
+    }
+  }
+  private val playbackLifecycle = object : DefaultLifecycleObserver {
+    override fun onStop(owner: LifecycleOwner) {
+      // The activity stays started while its PiP window is visible.
+      if (!backgroundPlay) {
+        player.pause()
+        playbackEvent?.callOnUI("paused")
+      }
+    }
+  }
+
+  private fun canPlayNow() =
+    backgroundPlay || activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+  private fun canEnterPictureInPicture() =
+    supportsPip && !backgroundPlay && playerView.isAttachedToWindow && player.playWhenReady &&
+      (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) &&
+      player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
+
+  private fun pictureInPictureParams(): PictureInPictureParams {
+    val builder = PictureInPictureParams.Builder()
+    val size = player.videoSize
+    if (size.height > 0 && size.width > 0) {
+      val aspect = (size.width.toFloat() * size.pixelWidthHeightRatio / size.height).coerceIn(0.42f, 2.39f)
+      builder.setAspectRatio(Rational((aspect * 1000).roundToInt(), 1000))
+    }
+    val bounds = Rect()
+    if (playerView.videoSurfaceView?.getGlobalVisibleRect(bounds) == true) {
+      builder.setSourceRectHint(bounds)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      builder.setAutoEnterEnabled(canEnterPictureInPicture())
+    }
+    return builder.build()
+  }
+
+  private fun updatePictureInPicture() {
+    if (supportsPip && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      activity.setPictureInPictureParams(pictureInPictureParams())
+    }
+  }
+
+  override fun configureBackgroundPlayback(enabled: Boolean, onEvent: Callback<(String) -> Unit>) {
+    backgroundPlay = enabled
+    playbackEvent = onEvent
+    updatePictureInPicture()
+  }
 
   private val tick = object : Runnable {
     override fun run() {
@@ -59,6 +135,10 @@ private constructor(
     override fun onEvents(player: Player, events: Player.Events) {
       playerView.keepScreenOn = player.playWhenReady &&
         (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+      if (events.containsAny(
+        Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
+        Player.EVENT_TRACKS_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED,
+      )) updatePictureInPicture()
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -71,6 +151,13 @@ private constructor(
   init {
     nativeState.bind(this)
     player.addListener(playerListener)
+    activity.lifecycle.addObserver(playbackLifecycle)
+    if (supportsPip) {
+      activity.addOnPictureInPictureModeChangedListener(pictureInPictureListener)
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        (activity as? PictureInPictureHost)?.onPlaybackUserLeaveHint = userLeaveListener
+      }
+    }
   }
 
   override fun load(
@@ -120,11 +207,11 @@ private constructor(
     player.setPlaybackSpeed(lastRate.toFloat())
     player.volume = if (muted) 0f else 1f
     player.prepare()
-    player.playWhenReady = !paused
+    player.playWhenReady = !paused && canPlayNow()
   }
 
   override fun play() {
-    player.playWhenReady = true
+    player.playWhenReady = canPlayNow()
     player.setPlaybackSpeed(lastRate.toFloat())
   }
 
@@ -205,6 +292,16 @@ private constructor(
   }
 
   override fun releasePlayback() {
+    activity.lifecycle.removeObserver(playbackLifecycle)
+    playbackEvent = null
+    if (supportsPip) {
+      activity.removeOnPictureInPictureModeChangedListener(pictureInPictureListener)
+      val host = activity as? PictureInPictureHost
+      if (host?.onPlaybackUserLeaveHint === userLeaveListener) host.onPlaybackUserLeaveHint = null
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        activity.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build())
+      }
+    }
     handler.removeCallbacks(tick)
     progressListeners.clear()
     endedListeners.clear()

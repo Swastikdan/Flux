@@ -128,7 +128,7 @@ while (job.status !== "completed") {
 }
 
 if (job.conclusion === "success") {
-  if (task === "package") {
+  if (task === "package" && FLUX_BUILD_NUMBER !== "1") {
     await gh(
       "run",
       "download",

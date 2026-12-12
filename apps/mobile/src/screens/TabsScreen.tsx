@@ -1,4 +1,3 @@
-import { useApp } from '@/state'
 import {
   AnimationCurve,
   Keyboard,
@@ -185,12 +184,10 @@ const BottomTabDock = memo(function BottomTabDock({
         bottom: Math.max(bottomInset, 12),
         height: tabBarHeight,
         paddingHorizontal: tabBarPadding,
-        borderWidth: 0.75,
         justifyContent: 'center',
       }}
       style={{
         background: colors.surface,
-        borderColor: colors.line,
         cornerRadius: 999,
         boxShadow: glass.dockShadow,
       }}
@@ -266,10 +263,7 @@ function screenFor(tab: Tab) {
 /** The four primary tabs with expanding active icon+label pill transitions. */
 export function TabsScreen() {
   const focused = useShimmerScreenFocus()
-  const { libraryRoots, preferences } = useApp()
-  const [tab, setTab] = useState<Tab>(
-    libraryRoots.length || preferences.connected ? 'home' : 'search',
-  )
+  const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>([tab])
   const [openSheets, setOpenSheets] = useState(0)
   const [scrollHidden, setScrollHidden] = useState(false)

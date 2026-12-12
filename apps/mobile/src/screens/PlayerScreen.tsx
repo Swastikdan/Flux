@@ -88,7 +88,6 @@ import { gradient, rgba, timeLabel, useColors } from '@/theme'
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const elevated = '#2A2A34'
 const tonal = '#32323D'
-const line = '#40404D'
 const ink = '#FCFCFC'
 const muted = '#A6A6B2'
 const fitModes = ['contain', 'cover', 'fill'] as const
@@ -158,6 +157,7 @@ const drawerRenderers: ListRenderers<DrawerCellTypes> = {
     >
       {item.data.seasons.map((seasonInfo) => (
         <Chip
+          outlined={false}
           key={seasonInfo.number}
           label={`Season ${seasonInfo.number}`}
           selected={item.data.selected === seasonInfo.number}
@@ -175,11 +175,9 @@ const drawerRenderers: ListRenderers<DrawerCellTypes> = {
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: 16,
-          borderWidth: 0.33,
         }}
         style={{
           background: entry.active ? tonal : 'transparent',
-          borderColor: line,
         }}
       >
         <Pressable
@@ -342,6 +340,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [duration, setDuration] = useState((title?.runtime ?? 0) * 60)
   const [resumePrompt, setResumePrompt] = useState(initial > 15)
   const [playing, setPlaying] = useState(initial <= 15)
+  const [inPictureInPicture, setInPictureInPicture] = useState(false)
   const [speed, setSpeedState] = useState(preferences.playbackRate || 1)
   const speedRef = useRef(speed)
   speedRef.current = speed
@@ -386,6 +385,8 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const scrubbingRef = useRef(false)
   const lastPreview = useRef(0)
   const [ended, setEnded] = useState(false)
+  const endedRef = useRef(ended)
+  endedRef.current = ended
   const [countdown, setCountdown] = useState(10)
   const [autoNextCancelled, setAutoNextCancelled] = useState(false)
   const [sleepChoice, setSleepChoice] = useState<SleepChoice>('off')
@@ -423,6 +424,23 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const startAt = useRef(initial || undefined)
   const firstTarget = useRef(!entry?.season && !entry?.episode)
   const video = useMemo(() => new FluxVideo(), [])
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    video.configureBackgroundPlayback(preferences.backgroundPlay, (event) => {
+      if (event === 'paused') {
+        setPlaying(false)
+        if (endedRef.current) setAutoNextCancelled(true)
+        return
+      }
+      setInPictureInPicture(event === 'entered')
+      if (event === 'entered') {
+        setDrawer(null)
+        setSpeedPanel(false)
+        setAudioPanel(false)
+        setControlsVisible(false)
+      }
+    })
+  }, [video, preferences.backgroundPlay])
   const playerLayout = usePlayerLayout(video)
   const closePlayer = playerLayout.close
   const close = useCallback(() => {
@@ -1518,7 +1536,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     <View ref={playerLayout.frame} layout={{ flex: 1 }} style={{ background: '#000000' }}>
       <FluxVideoHost video={video} layout={fill} />
 
-      {!playerLayout.ready ? (
+      {inPictureInPicture ? null : !playerLayout.ready ? (
         <View layout={fill} style={{ background: '#000000' }} />
       ) : sourceError ? (
         <View
@@ -1556,9 +1574,8 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   height: 64,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  borderWidth: 0.75,
                 }}
-                style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 20 }}
+                style={{ background: colors.surface, cornerRadius: 20 }}
               >
                 <FluxSpinner size={30} />
               </View>
@@ -1619,8 +1636,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   onPress={close}
                   size={48}
                   iconSize={20}
-                  background={colors.surface}
-                  border={colors.line}
+                  background={colors.tonal}
                   color={colors.ink}
                 />
               </View>
@@ -1640,8 +1656,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   onPress={cycleFitMode}
                   size={48}
                   iconSize={21}
-                  background={colors.surface}
-                  border={colors.line}
+                  background={colors.tonal}
                   color={colors.ink}
                 />
                 <CircleButton
@@ -1652,8 +1667,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   }}
                   size={48}
                   iconSize={20}
-                  background={drawer === 'settings' ? colors.brand : colors.surface}
-                  border={drawer === 'settings' ? colors.brand : colors.line}
+                  background={drawer === 'settings' ? colors.brand : colors.tonal}
                   color={drawer === 'settings' ? colors.onBrand : colors.ink}
                 />
               </View>
@@ -1679,11 +1693,9 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                       height: 54,
                       alignItems: 'center',
                       justifyContent: 'center',
-                      borderWidth: 0.75,
                     }}
                     style={{
                       background: colors.surface,
-                      borderColor: colors.line,
                       cornerRadius: 999,
                     }}
                   >
@@ -1703,7 +1715,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
-                    style={{ background: colors.brand, cornerRadius: 999 }}
+                    style={{ background: colors.brand, cornerRadius: 24 }}
                   >
                     <Icon
                       source={playing ? pauseIcon : playIcon}
@@ -1718,11 +1730,9 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                       height: 54,
                       alignItems: 'center',
                       justifyContent: 'center',
-                      borderWidth: 0.75,
                     }}
                     style={{
                       background: colors.surface,
-                      borderColor: colors.line,
                       cornerRadius: 999,
                     }}
                   >
@@ -1948,9 +1958,8 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   right: 0,
                   bottom: 0,
                   width: drawerWidth,
-                  borderWidth: 0.5,
                 }}
-                style={{ background: colors.canvas, borderColor: colors.line, opacity: 0 }}
+                style={{ background: colors.surfaceLow, opacity: 0 }}
               >
                 <View layout={{ flex: 1, paddingTop: Math.max(insets.top, 8) }}>
                   <View
@@ -1959,9 +1968,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                       alignItems: 'center',
                       paddingHorizontal: 20,
                       paddingVertical: 12,
-                      borderWidth: 0.33,
                     }}
-                    style={{ borderColor: colors.line }}
                   >
                     <Text weight="bold" fontSize={17} color={colors.ink} layout={{ flex: 1 }}>
                       {mountedDrawer === 'episodes'
@@ -1977,7 +1984,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                       size={44}
                       iconSize={18}
                       background={colors.elevated}
-                      border={colors.line}
                       color={colors.ink}
                     />
                   </View>
@@ -2015,11 +2021,9 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                               gap: 12,
                               paddingHorizontal: 14,
                               paddingVertical: 12,
-                              borderWidth: 0.75,
                             }}
                             style={{
                               background: colors.surface,
-                              borderColor: colors.line,
                               cornerRadius: 16,
                             }}
                           >
@@ -2028,7 +2032,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                                 Background play
                               </Text>
                               <Text weight="regular" fontSize={12} color={colors.muted}>
-                                Keep audio when you leave the app
+                                Keep audio playing when you leave the app
                               </Text>
                             </View>
                             <Toggle
@@ -2059,6 +2063,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                             </Text>
                             <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                               <Chip
+                                outlined={false}
                                 label="Original"
                                 selected={stream.kind === 'original'}
                                 onPress={() => {
@@ -2072,6 +2077,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                                 }}
                               />
                               <Chip
+                                outlined={false}
                                 label="Compatible"
                                 selected={
                                   stream.kind === 'prepared' ||
@@ -2103,6 +2109,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                               />
                               {serverPlayback.qualities.map(({ id, label }) => (
                                 <Chip
+                                  outlined={false}
                                   key={id}
                                   label={label}
                                   selected={stream.kind === 'live' && stream.quality === id}
@@ -2129,6 +2136,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                           <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                             {SPEED_RATES.map((value) => (
                               <Chip
+                                outlined={false}
                                 key={value}
                                 label={`${value}×`}
                                 selected={Math.abs(speed - value) < 0.001}
@@ -2145,6 +2153,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                           <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                             {SLEEP_CHOICES.map(([choice, label]) => (
                               <Chip
+                                outlined={false}
                                 key={String(choice)}
                                 label={label}
                                 selected={sleepChoice === choice}
@@ -2222,8 +2231,8 @@ function WatchSkipButton({ kind, onPress }: { kind: LearnedSkipKind; onPress: ()
     <Pressable
       onPress={onPress}
       haptic="selection"
-      layout={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center', borderWidth: 0.75 }}
-      style={{ background: 'rgba(42, 42, 52, 0.92)', borderColor: line, cornerRadius: 999 }}
+      layout={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center' }}
+      style={{ background: tonal, cornerRadius: 999 }}
     >
       <Text weight="bold" fontSize={14} color={ink}>
         {watchSegmentLabel(kind)}
@@ -2312,11 +2321,9 @@ function ToolButton({
         gap: 8,
         paddingHorizontal: 14,
         paddingVertical: 8,
-        borderWidth: 0.75,
       }}
       style={{
-        background: active ? colors.brand : colors.surface,
-        borderColor: active ? colors.brand : colors.line,
+        background: active ? colors.brand : colors.tonal,
         cornerRadius: 999,
       }}
     >
