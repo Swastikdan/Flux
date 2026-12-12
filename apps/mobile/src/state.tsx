@@ -830,6 +830,8 @@ export function AppProvider({ children }: PropsWithChildren) {
   const serverWatchOutboxRef = useRef<ServerWatchOp[]>(
     readJson<ServerWatchOp[]>(KEYS.serverWatchOutbox, []),
   )
+  const serverEpisodeProgress = useRef<ServerHome['episodeProgress']>({})
+  const serverWatchFlush = useRef<{ session: ServerSession; promise: Promise<void> } | null>(null)
   const watchedEpisodesRef = useRef(watchedEpisodes)
   watchedEpisodesRef.current = watchedEpisodes
 
@@ -840,38 +842,14 @@ export function AppProvider({ children }: PropsWithChildren) {
     writeJson(KEYS.serverWatchOutbox, next)
   }, [])
 
-  const dequeueServerWatch = useCallback((itemId: number, op: ServerWatchOp) => {
-    const current = serverWatchOutboxRef.current
-    const idx = current.findIndex((entry) => entry.itemId === itemId && entry.kind === op.kind)
-    if (idx < 0) return
-    const next = [...current.slice(0, idx), ...current.slice(idx + 1)]
-    serverWatchOutboxRef.current = next
-    writeJson(KEYS.serverWatchOutbox, next)
-  }, [])
-
-  const dispatchServerWatch = useCallback(
-    (session: ServerSession | null, op: ServerWatchOp) => {
-      enqueueServerWatch(op)
-      if (!session) return
-      const run =
-        op.kind === 'progress'
-          ? reportServerProgress(session, op.itemId, op.position, op.duration, op.played)
-          : op.kind === 'played'
-            ? setServerWatched(session, op.itemId, op.played)
-            : clearServerWatch(session, op.itemId)
-      void run
-        .then(() => {
-          dequeueServerWatch(op.itemId, op)
-        })
-        .catch(() => {})
-    },
-    [dequeueServerWatch, enqueueServerWatch],
-  )
-
-  const flushServerWatchOutbox = useCallback(
-    async (session: ServerSession) => {
-      const pending = [...serverWatchOutboxRef.current]
-      for (const op of pending) {
+  const flushServerWatchOutbox = useCallback(async (session: ServerSession) => {
+    if (serverWatchFlush.current?.session === session) return serverWatchFlush.current.promise
+    const attempted = new Set<ServerWatchOp>()
+    const promise = (async () => {
+      while (getServerSession() === session) {
+        const op = serverWatchOutboxRef.current.find((entry) => !attempted.has(entry))
+        if (!op) return
+        attempted.add(op)
         try {
           if (op.kind === 'progress') {
             await reportServerProgress(session, op.itemId, op.position, op.duration, op.played)
@@ -880,13 +858,32 @@ export function AppProvider({ children }: PropsWithChildren) {
           } else {
             await clearServerWatch(session, op.itemId)
           }
-          dequeueServerWatch(op.itemId, op)
+          if (getServerSession() !== session) return
+          const pending = serverWatchOutboxRef.current
+          const next = pending.filter((entry) => entry !== op)
+          if (next.length !== pending.length) {
+            serverWatchOutboxRef.current = next
+            writeJson(KEYS.serverWatchOutbox, next)
+          }
         } catch (error) {
           if (error instanceof ServerUnauthorizedError) throw error
         }
       }
+    })()
+    serverWatchFlush.current = { session, promise }
+    try {
+      await promise
+    } finally {
+      if (serverWatchFlush.current?.promise === promise) serverWatchFlush.current = null
+    }
+  }, [])
+
+  const dispatchServerWatch = useCallback(
+    (session: ServerSession | null, op: ServerWatchOp) => {
+      enqueueServerWatch(op)
+      if (session) void flushServerWatchOutbox(session).catch(() => {})
     },
-    [dequeueServerWatch],
+    [enqueueServerWatch, flushServerWatchOutbox],
   )
 
   const syncServerTitleDetail = useCallback((title: Title) => {
@@ -954,9 +951,30 @@ export function AppProvider({ children }: PropsWithChildren) {
       }
       return { ...current, [title.id]: next }
     })
-    if (resumeEp) {
+    if (
+      resumeEp &&
+      !serverEpisodeProgress.current[title.id] &&
+      !episodes.some((ep) => ep.itemId != null && pendingIds.has(ep.itemId))
+    ) {
       setProgressState((current) => ({ ...current, [title.id]: resumeEp }))
     }
+  }, [])
+
+  const syncServerHome = useCallback((home: ServerHome) => {
+    setServerHome(home)
+    serverEpisodeProgress.current = home.episodeProgress
+    const pendingIds = new Set(serverWatchOutboxRef.current.map((entry) => entry.itemId))
+    const resume = Object.entries(home.episodeProgress).filter(
+      ([, episode]) => !pendingIds.has(episode.itemId),
+    )
+    if (!resume.length) return
+    setProgressState((current) => {
+      const next = { ...current }
+      for (const [id, { season, episode, position, duration }] of resume) {
+        next[id] = { season, episode, position, duration }
+      }
+      return next
+    })
   }, [])
 
   const applyServer = useCallback(
@@ -1000,6 +1018,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         serverRequestRef.current += 1
         await disconnectServerSession()
         setServerSessionState(null)
+        serverEpisodeProgress.current = {}
         setServerHome(null)
         setServerTitlesState([])
         setServerStatus('disconnected')
@@ -1027,7 +1046,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         .then((home) => {
           if (!isCurrent()) return
           homeLoaded = true
-          setServerHome(home)
+          syncServerHome(home)
           ingestTitles([
             ...home.rows.flatMap((row) => row.items),
             ...(home.featured ? [home.featured] : []),
@@ -1100,7 +1119,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         void Promise.all(Array.from({ length: Math.min(4, seriesList.length) }, worker))
       }
     },
-    [flushServerWatchOutbox, syncServerTitleDetail],
+    [flushServerWatchOutbox, syncServerHome, syncServerTitleDetail],
   )
 
   useEffect(() => {
@@ -1130,6 +1149,30 @@ export function AppProvider({ children }: PropsWithChildren) {
       clearTimeout(timer)
     }
   }, [applyServer, serverCatalogEnabled, serverSession])
+
+  const wasForeground = useRef(foreground)
+  useEffect(() => {
+    const resumed = foreground && !wasForeground.current
+    wasForeground.current = foreground
+    if (!resumed || !serverSession || !serverCatalogEnabled) return
+    let live = true
+    const requestId = serverRequestRef.current
+    void flushServerWatchOutbox(serverSession)
+      .then(() => loadServerHome(serverSession))
+      .then((home) => {
+        if (
+          live &&
+          serverRequestRef.current === requestId &&
+          getServerSession() === serverSession
+        ) {
+          syncServerHome(home)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [flushServerWatchOutbox, foreground, serverCatalogEnabled, serverSession, syncServerHome])
 
   const connectServer = useCallback(
     async (address: string, auth: ServerAuth) => {
@@ -1161,6 +1204,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     serverRequestRef.current += 1
     await disconnectServerSession()
     setServerSessionState(null)
+    serverEpisodeProgress.current = {}
     setServerHome(null)
     setServerTitlesState([])
     setServerStatus('disconnected')
@@ -1175,8 +1219,10 @@ export function AppProvider({ children }: PropsWithChildren) {
     return serverTitlesRef.current.find(
       (candidate) =>
         candidate.kind === direct.kind &&
-        ((direct.tmdbId > 0 && candidate.tmdbId === direct.tmdbId) ||
-          candidate.name.toLowerCase() === direct.name.toLowerCase()),
+        (direct.tmdbId && candidate.tmdbId
+          ? candidate.tmdbId === direct.tmdbId
+          : candidate.name.toLowerCase() === direct.name.toLowerCase() &&
+            (!direct.year || !candidate.year || candidate.year === direct.year)),
     )
   }, [])
 
@@ -1202,41 +1248,51 @@ export function AppProvider({ children }: PropsWithChildren) {
     (id: string, next: Progress, itemIdOverride?: number) => {
       const played = next.duration > 0 && next.position / next.duration >= 0.95
       const serverTitle = resolveServerTitle(id)
-      let itemId = itemIdOverride
-      if (!itemId && serverTitle) {
-        if (serverTitle.kind === 'series' && next.season != null && next.episode != null) {
-          itemId =
-            serverTitle.onlineEpisodes?.[next.season]?.find((e) => e.episode === next.episode)
-              ?.itemId ?? undefined
-        } else {
-          itemId = serverTitle.server?.itemId
-        }
+      const session = serverSessionRef.current
+      const { season, episode } = next
+      const send = (itemId: number | null | undefined) => {
+        if (itemId)
+          dispatchServerWatch(session, {
+            kind: 'progress',
+            itemId,
+            position: next.position,
+            duration: next.duration,
+            played,
+          })
       }
-      if (itemId) {
-        dispatchServerWatch(serverSessionRef.current, {
-          kind: 'progress',
-          itemId,
-          position: next.position,
-          duration: next.duration,
-          played,
-        })
+      if (itemIdOverride) {
+        send(itemIdOverride)
+      } else if (serverTitle?.kind === 'series' && season != null && episode != null) {
+        const itemId = serverTitle.onlineEpisodes?.[season]?.find(
+          (e) => e.episode === episode,
+        )?.itemId
+        if (itemId) {
+          send(itemId)
+        } else if (session && !serverTitle.onlineSeasonsLoaded?.includes(season)) {
+          void loadServerDetail(session, serverTitle)
+            .then((detail) => {
+              if (getServerSession() === session) {
+                send(detail.onlineEpisodes?.[season]?.find((e) => e.episode === episode)?.itemId)
+              }
+            })
+            .catch(() => {})
+        }
+      } else if (serverTitle?.kind === 'movie') {
+        send(serverTitle.server?.itemId)
       }
       const title = getTitle(id)
+      const episodes = Object.values(title?.onlineEpisodes ?? {}).flat()
       const done =
         title?.kind === 'movie'
           ? played
-          : played && title
-            ? Object.values(title.onlineEpisodes ?? {})
-                .flat()
-                .every(
-                  (ep) =>
-                    (ep.season === next.season && ep.episode === next.episode) ||
-                    watchedEpisodesRef.current[id]?.includes(
-                      episodeWatchKey(ep.season, ep.episode),
-                    ),
-                )
+          : played && episodes.length
+            ? episodes.every(
+                (ep) =>
+                  (ep.season === next.season && ep.episode === next.episode) ||
+                  watchedEpisodesRef.current[id]?.includes(episodeWatchKey(ep.season, ep.episode)),
+              )
             : false
-      pushPebblyWatchState(id, next.position >= 30 || played, done)
+      pushPebblyWatchState(id, next.position > 0 || played, done)
     },
     [dispatchServerWatch, pushPebblyWatchState, resolveServerTitle],
   )
@@ -1810,6 +1866,13 @@ export function AppProvider({ children }: PropsWithChildren) {
       clearInterval(timer)
     }
   }, [foreground, pebbly.token, online, syncPebbly])
+
+  const hasPendingPebblyWatch = pebblyWatchlist.pending.length > 0
+  useEffect(() => {
+    if (hasPendingPebblyWatch && pebbly.token && online && foreground) {
+      void syncPebbly().catch(() => {})
+    }
+  }, [foreground, hasPendingPebblyWatch, online, pebbly.token, syncPebbly])
 
   const pebblyItems = useMemo(() => {
     const byKey = new Map<string, PebblyItem | PebblyPushItem>()

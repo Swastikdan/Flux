@@ -128,12 +128,12 @@ export function SeekSideOverlay({ seconds }: { seconds: number | null }) {
         position: 'absolute',
         top: '42%',
         ...(forward ? { right: '12%' } : { left: '12%' }),
-        paddingHorizontal: 18,
-        paddingVertical: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
       }}
       style={{ background: colors.surface, cornerRadius: 999 }}
     >
-      <Text weight="black" fontSize={36} lineHeight={42} color={colors.ink}>
+      <Text weight="bold" fontSize={23} lineHeight={28} color={colors.ink}>
         {`${forward ? '+' : '−'}${Math.abs(Math.round(seconds))}s`}
       </Text>
     </View>

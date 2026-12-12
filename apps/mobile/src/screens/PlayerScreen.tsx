@@ -30,7 +30,15 @@ import {
   type ListRenderers,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import eyeIcon from '@/assets/icons/eye.svg'
@@ -452,9 +460,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const pendingTrackDefaults = useRef(false)
   const [stream, setStream] = useState<PlaybackSource>()
   const activeStream = useRef<PlaybackSource | undefined>(undefined)
+  const lastProgressSave = useRef(0)
+  const lastServerSync = useRef(0)
   const [sourceError, setSourceError] = useState('')
   const [sourceAttempt, setSourceAttempt] = useState(0)
-  const [serverItemId, setServerItemId] = useState<number | undefined>(title?.server?.itemId)
   const [serverFileId, setServerFileId] = useState<number | undefined>(
     title?.server?.fileId ?? title?.server?.playFileId ?? undefined,
   )
@@ -642,7 +651,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     if (offlineUri) {
       setStream({ kind: 'local', url: offlineUri, headers: {}, startAt: startAt.current ?? 0 })
       setSourceError('')
-      setServerItemId(title.server?.itemId)
       return
     }
     if (!offlineDownloadsLoaded && title.source !== 'local') {
@@ -654,7 +662,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         url ? { kind: 'local', url, headers: {}, startAt: startAt.current ?? 0 } : undefined,
       )
       setSourceError(url ? '' : 'This video file is unavailable.')
-      setServerItemId(title.server?.itemId)
       return
     }
     if (!serverSession) {
@@ -710,7 +717,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         headers: playback.headers,
         startAt: startAt.current ?? playback.position,
       })
-      setServerItemId(playback.itemId)
       setServerFileId(playback.fileId)
       if (playback.duration > 0) setDuration(playback.duration)
     })()
@@ -741,6 +747,8 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     let live = true
     let ready = false
     positionRef.current = stream.startAt
+    lastProgressSave.current = 0
+    lastServerSync.current = 0
     timelineRef.current?.syncPosition(stream.startAt, durationRef.current)
     setMediaReady(false)
     setSourceError('')
@@ -834,6 +842,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         }
       }
       timelineRef.current?.syncPosition(next, total > 0 ? total : durationRef.current)
+      if (playingRef.current && next > 0 && total > 0) {
+        const now = Date.now()
+        if (now - lastProgressSave.current >= 4000) {
+          saveRef.current(now - lastServerSync.current >= 12_000)
+        }
+      }
       const rawKind =
         total > 0 && preferences.skipMarkers !== 'off'
           ? (['recap', 'intro', 'outro'] as const).find((entry) => {
@@ -893,6 +907,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       }
     })
     const endedSub = video.addOnEndedListener(() => {
+      if (activeStream.current && durationRef.current > 0) {
+        positionRef.current = durationRef.current
+        saveRef.current()
+      }
       setPlaying(false)
       if (sleepChoiceRef.current === 'end') {
         setSleepChoice('off')
@@ -946,8 +964,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   }, [sleepChoice, showStatusNotice])
 
   useEffect(() => {
-    if (playing) void video.play()
-    else void video.pause()
+    if (playing) {
+      video.play()
+    } else {
+      video.pause()
+      saveRef.current()
+    }
   }, [video, playing])
 
   useEffect(() => {
@@ -958,50 +980,34 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     void video.setResizeMode(fitMode)
   }, [video, fitMode])
 
-  const lastServerSyncRef = useRef(0)
-  useEffect(() => {
-    if (!title) return
-    const timer = setInterval(() => {
-      const current = positionRef.current
-      if (!stream || current <= 0) return
-      const next = {
-        position: current,
-        duration: durationRef.current,
-        season: title.kind === 'series' ? season : undefined,
-        episode: title.kind === 'series' ? episode : undefined,
-      }
-      setProgress(title.id, next)
-      if (Date.now() - lastServerSyncRef.current >= 12_000) {
-        lastServerSyncRef.current = Date.now()
-        syncServerProgress(title.id, next, serverItemId ?? undefined)
-      }
-    }, 4000)
-    return () => clearInterval(timer)
-  }, [title, stream, season, episode, serverItemId, setProgress, syncServerProgress])
-
-  const saveProgress = () => {
-    if (!title || positionRef.current <= 0) return
+  const saveProgress = (sync = true) => {
+    if (
+      !title ||
+      !activeStream.current ||
+      activeStream.current !== stream ||
+      positionRef.current <= 0 ||
+      durationRef.current <= 0
+    )
+      return
     const next = {
       position: positionRef.current,
       duration: durationRef.current,
       season: title.kind === 'series' ? season : undefined,
       episode: title.kind === 'series' ? episode : undefined,
     }
+    lastProgressSave.current = Date.now()
     setProgress(title.id, next)
-    lastServerSyncRef.current = Date.now()
-    syncServerProgress(title.id, next, serverItemId ?? undefined)
+    if (sync) {
+      lastServerSync.current = lastProgressSave.current
+      syncServerProgress(title.id, next, serverPlayback?.itemId)
+    }
   }
 
   const saveRef = useRef(saveProgress)
   saveRef.current = saveProgress
-  useEffect(() => {
-    return () => {
-      saveRef.current()
-      video.releasePlayback()
-    }
-    // The player owns this surface for its whole lifetime.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [video])
+  // Save while the active stream still exists, before the playback effects clean up.
+  useLayoutEffect(() => () => saveRef.current(), [])
+  useEffect(() => () => video.releasePlayback(), [video])
 
   useEffect(() => {
     if (drawer !== 'settings' && !audioPanel) return
