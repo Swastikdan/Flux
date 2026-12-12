@@ -16,7 +16,6 @@
   --surface: #0a0a0a;
   --surface-hover: #111;
   --accent: oklch(57% 0.205 264);
-  --accent-hover: oklch(63% 0.19 264);
   --link: oklch(81% 0.085 264);
   --radius: 10px;
   --shell: min(1120px, 92%);
@@ -154,100 +153,47 @@ svg {
 /* Hero */
 
 .hero {
-  position: relative;
-  isolation: isolate;
-  padding: clamp(72px, 11vw, 128px) 0 clamp(56px, 8vw, 96px);
+  padding: clamp(76px, 7vw, 112px) 5% clamp(190px, 17vw, 300px);
+  background: url("/nightfall.webp") center / 100% 100% no-repeat;
   text-align: center;
-}
-
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image:
-    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: radial-gradient(ellipse 62% 58% at 50% 42%, #000 18%, transparent 76%);
-  opacity: 0.6;
-  pointer-events: none;
-}
-
-.hero-inner {
-  width: min(820px, 92%);
-  margin-inline: auto;
+  font-family: "Inter Variable", var(--font);
 }
 
 .hero h1 {
-  font-size: clamp(2.5rem, 6.4vw, 4.35rem);
-  line-height: 1.02;
-  letter-spacing: -0.05em;
+  max-width: 12em;
+  margin-inline: auto;
+  font-size: clamp(2rem, 7vw, 4.75rem);
+  line-height: 1.06;
+  letter-spacing: -0.055em;
 }
 
 .hero p {
-  max-width: 620px;
-  margin: 22px auto 34px;
-  color: var(--body);
+  max-width: 56ch;
+  margin: 22px auto 32px;
+  color: #c1c9da;
   font-size: clamp(16px, 1.4vw, 18px);
   line-height: 1.6;
-}
-
-.hero-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
+  text-wrap: balance;
 }
 
 .cta {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 9px;
   border-radius: var(--radius);
-  background: var(--accent);
+  background: #285fe5;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
   color: #fff;
-  padding: 14px 22px;
-  font-size: 16px;
-  font-weight: 600;
+  padding: 14px 21px;
+  font-size: 15px;
+  font-weight: 550;
   letter-spacing: -0.015em;
-  transition:
-    background-color 150ms ease,
-    transform 150ms ease;
+  transition: background-color 150ms ease;
 }
 
 .cta:hover {
-  background: var(--accent-hover);
-}
-
-.cta:active {
-  transform: translateY(1px);
-}
-
-.source {
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.source:hover {
-  color: var(--text);
-}
-
-.phone {
-  margin-top: 20px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.phone a {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--line-strong);
-}
-
-.phone a:hover {
-  text-decoration-color: currentColor;
+  background: var(--accent);
 }
 
 /* Downloads */
@@ -255,8 +201,7 @@ svg {
 .downloads {
   width: min(820px, 90%);
   margin-inline: auto;
-  padding: 64px 0 104px;
-  border-top: 1px solid var(--line);
+  padding: 48px 0 104px;
 }
 
 .section-head {
@@ -737,7 +682,16 @@ a.card:hover .card-action {
 
 @media (max-width: 640px) {
   .hero {
-    padding: 56px 0 48px;
+    padding: 64px 5% 180px;
+    background-size: 145% 100%;
+  }
+
+  .hero h1 {
+    font-size: clamp(1.85rem, 8.9vw, 3rem);
+  }
+
+  .cta {
+    width: min(100%, 260px);
   }
 
   .downloads {

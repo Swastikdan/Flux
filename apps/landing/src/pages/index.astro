@@ -21,20 +21,14 @@ const androidHref = versions.has("android-phone-arm64")
   description="Play your own movies and shows on Mac and Android. Add Flux Server for browser playback, other screens, and offline downloads."
 >
   <section class="hero">
-    <div class="hero-inner">
-      <h1>One place for your movies and shows.</h1>
-      <p>
-        Play your folders on Mac and Android. Add a server for browser playback, offline
-        downloads, and other screens.
-      </p>
-      <div class="hero-actions">
-        <a class="cta" href={macHref}>Download for macOS<DownloadArrow /></a>
-        <a class="source" href={repo}>View the code on GitHub</a>
-      </div>
-      <p class="phone">
-        Also on your phone: <a href={androidHref}>Android</a>. iPhone coming soon.
-      </p>
-    </div>
+    <h1>One place for your movies and shows.</h1>
+    <p>
+      Play your own media on Mac and Android. Add Flux Server to watch in a browser
+      or download for offline viewing.
+    </p>
+    <a class="cta" href="#downloads" data-mac={macHref} data-android={androidHref}>
+      <DownloadArrow /><span>View downloads</span>
+    </a>
   </section>
 
   <section class="downloads" id="downloads">
@@ -111,3 +105,20 @@ const androidHref = versions.has("android-phone-arm64")
     </div>
   </section>
 </BaseLayout>
+
+<script>
+  const download = document.querySelector<HTMLAnchorElement>(".hero .cta");
+  const label = download?.querySelector("span");
+  if (download && label) {
+    const { userAgent, maxTouchPoints } = navigator;
+    const { android, mac } = download.dataset;
+    if (android && /Android/i.test(userAgent)) {
+      download.href = android;
+      label.textContent = "Download for Android";
+    } else if (mac && /Macintosh/i.test(userAgent) && maxTouchPoints < 2) {
+      // iPadOS can report a desktop Mac user agent.
+      download.href = mac;
+      label.textContent = "Download for macOS";
+    }
+  }
+</script>

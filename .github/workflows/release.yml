@@ -270,7 +270,8 @@ jobs:
           FLUX_TV_VERSION_CODE: ${{ needs.version.outputs.build_number }}
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleRelease --console=plain
+          ./gradlew :app:assembleRelease --console=plain || \
+            ./gradlew :app:assembleRelease --console=plain --refresh-dependencies --info --stacktrace
           apk="Flux-tv-${FLUX_TV_VERSION}.apk"
           mkdir -p ../../.build/tv
           cp app/build/outputs/apk/release/app-release.apk "../../.build/tv/$apk"
