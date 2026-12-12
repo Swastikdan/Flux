@@ -7,10 +7,18 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
 import com.margelo.nitro.app.fluxstorage.HybridFluxStorage
 import com.margelo.nitro.app.fluxlibrary.HybridFluxLibrary
+import com.margelo.nitro.app.fluxvideo.PictureInPictureHost
 import com.margelo.nitroui.runtime.NitroActivity
 import java.io.File
 
-class MainActivity : NitroActivity() {
+class MainActivity : NitroActivity(), PictureInPictureHost {
+  override var onPlaybackUserLeaveHint: (() -> Unit)? = null
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    onPlaybackUserLeaveHint?.invoke()
+  }
+
   override fun attachBaseContext(base: Context) {
     // Flux is dark-only; never follow the system light theme.
     AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)

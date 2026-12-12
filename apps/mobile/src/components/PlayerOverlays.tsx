@@ -300,8 +300,8 @@ export function ResumePrompt({
         <Pressable
           onPress={onRestart}
           haptic="light"
-          layout={{ paddingHorizontal: 20, paddingVertical: 16, borderWidth: 0.75 }}
-          style={{ background: colors.tonal, borderColor: colors.line, cornerRadius: 16 }}
+          layout={{ paddingHorizontal: 20, paddingVertical: 16 }}
+          style={{ background: colors.tonal, cornerRadius: 16 }}
         >
           <Text weight="medium" fontSize={15} color={colors.ink}>
             Start from beginning
@@ -351,9 +351,8 @@ export function PlaybackEndActions({
           justifyContent: 'center',
           paddingHorizontal: 22,
           paddingVertical: 12,
-          borderWidth: 0.75,
         }}
-        style={{ background: colors.tonal, borderColor: colors.line, cornerRadius: 999 }}
+        style={{ background: colors.tonal, cornerRadius: 999 }}
       >
         <Text weight="bold" fontSize={14} color={colors.ink}>
           Play again
@@ -400,9 +399,8 @@ export function PlaybackEndActions({
             justifyContent: 'center',
             paddingHorizontal: 18,
             paddingVertical: 12,
-            borderWidth: 0.75,
           }}
-          style={{ background: colors.elevated, borderColor: colors.line, cornerRadius: 999 }}
+          style={{ background: colors.elevated, cornerRadius: 999 }}
         >
           <Text weight="bold" fontSize={14} color={colors.ink}>
             Cancel
@@ -437,10 +435,9 @@ export function SpeedPanel({
           width: 264,
           maxHeight: '92%',
           padding: 10,
-          borderWidth: 0.75,
           overflow: 'hidden',
         }}
-        style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 24 }}
+        style={{ background: colors.elevated, cornerRadius: 24 }}
       >
         <View
           layout={{
@@ -528,10 +525,9 @@ export function AudioPanel({
           maxWidth: '92%',
           maxHeight: '92%',
           padding: 10,
-          borderWidth: 0.75,
           overflow: 'hidden',
         }}
-        style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 24 }}
+        style={{ background: colors.elevated, cornerRadius: 24 }}
       >
         <View
           layout={{

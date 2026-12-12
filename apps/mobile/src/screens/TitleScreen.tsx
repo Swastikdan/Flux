@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Platform } from 'nitro-ui-core'
+import { Linking, Platform } from 'nitro-ui-core'
 import {
   AnimationCurve,
   List,
@@ -32,6 +32,7 @@ import cloudIcon from '@/assets/icons/cloud.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
 import downloadIcon from '@/assets/icons/download.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
+import filmIcon from '@/assets/icons/film.svg'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import moreIcon from '@/assets/icons/more.svg'
@@ -717,11 +718,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const isOnlineId = Boolean(onlineIdentity)
   const onlineMetadataId = isOnlineId
     ? route.params.id
-    : title?.tmdbId &&
-        title.kind === 'movie' &&
-        title.tmdbCollection === undefined &&
-        preferences.metadataEnabled
-      ? onlineId('movie', title.tmdbId)
+    : title?.tmdbId && preferences.metadataEnabled
+      ? onlineId(title.kind === 'series' ? 'tv' : 'movie', title.tmdbId)
       : null
 
   useEffect(() => {
@@ -1112,7 +1110,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       titleDownloads.map((item) => `${item.key}:${item.status}:${downloadPercent(item)}`).join(','),
     [titleDownloads],
   )
-  const cast = title?.castArtwork ?? []
+  const titleMetadata = titleDetailQuery.data
+  const trailer = titleMetadata?.trailer ?? title?.trailer
+  const backdrops = titleMetadata?.backdropGallery ?? title?.backdropGallery ?? []
+  const cast = title?.castArtwork ?? titleMetadata?.castArtwork ?? []
   const blockedMessage = title
     ? !isFamilyAllowed(title)
       ? 'Kids & Family mode restricts this title. Change the mode in Settings → Kids & family.'
@@ -1184,6 +1185,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         detailsPending ? '1' : '0',
         detailsError ? '1' : '0',
         title.tagline ?? '',
+        backdrops.join(','),
         title.director,
         title.releaseDate ?? '',
         title.year,
@@ -1814,13 +1816,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
         <TabSwipeArea controller={tabSwipeController}>
           <View layout={{ gap: 18 }}>
-            <SwipeTabBar
-              options={detailTabOptions}
-              value={tab}
-              onChange={setTab}
-              variant="surface"
-              surface={colors.elevated}
-            />
+            <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} />
 
             {tab === 'episodes' && title.kind === 'series' ? (
               <View
@@ -2067,6 +2063,35 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               onSelect={(person) => setSelectedPerson(person)}
               onHorizontalScroll={suppressSwipe}
             />
+          ) : null}
+
+          {backdrops.length ? (
+            <View layout={{ paddingHorizontal: 20, gap: 10 }}>
+              <Text weight="bold" fontSize={18} color={colors.ink}>
+                Backdrops
+              </Text>
+              <View layout={{ gap: 6 }}>
+                <View
+                  layout={{ width: '100%', aspectRatio: 16 / 9, overflow: 'hidden' }}
+                  style={{ cornerRadius: 8 }}
+                >
+                  <ArtworkImage url={backdropUrl(backdrops[0]!)} />
+                </View>
+                {backdrops.length > 1 ? (
+                  <View layout={{ flexDirection: 'row', gap: 6 }}>
+                    {backdrops.slice(1).map((path) => (
+                      <View
+                        key={path}
+                        layout={{ flex: 1, aspectRatio: 16 / 9, overflow: 'hidden' }}
+                        style={{ cornerRadius: 8 }}
+                      >
+                        <ArtworkImage url={backdropUrl(path)} />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            </View>
           ) : null}
 
           {collection ? (
@@ -2540,7 +2565,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             </Text>
           </View>
         </View>
-      ) : canPlay ? (
+      ) : canPlay || trailer ? (
         <View
           layout={{
             position: 'absolute',
@@ -2561,26 +2586,54 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             layout={{ flexDirection: 'row', gap: 4, overflow: 'hidden' }}
             style={{ cornerRadius: 999 }}
           >
-            <Pressable
-              onPress={() => playEpisode(playSeason, playEpisodeNumber)}
-              haptic="light"
-              pressScale={0.99}
-              layout={{
-                flex: 1,
-                minHeight: 52,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 9,
-                paddingHorizontal: 24,
-              }}
-              style={{ background: colors.brand, cornerRadius: 10 }}
-            >
-              <Icon source={playIcon} size={19} color={colors.onBrand} />
-              <Text weight="bold" fontSize={15} color={colors.onBrand} numberOfLines={1}>
-                {playLabel}
-              </Text>
-            </Pressable>
+            {canPlay ? (
+              <Pressable
+                onPress={() => playEpisode(playSeason, playEpisodeNumber)}
+                haptic="light"
+                pressScale={0.99}
+                layout={{
+                  flex: 1,
+                  minHeight: 52,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 9,
+                  paddingHorizontal: 24,
+                }}
+                style={{ background: colors.brand, cornerRadius: 10 }}
+              >
+                <Icon source={playIcon} size={19} color={colors.onBrand} />
+                <Text weight="bold" fontSize={15} color={colors.onBrand} numberOfLines={1}>
+                  {playLabel}
+                </Text>
+              </Pressable>
+            ) : null}
+            {trailer ? (
+              <Pressable
+                onPress={() => {
+                  void Linking.openURL(
+                    `https://www.youtube.com/watch?v=${encodeURIComponent(trailer)}`,
+                  ).catch(() => setDownloadMessage('Could not open the trailer.'))
+                }}
+                haptic="light"
+                pressScale={0.99}
+                layout={{
+                  flex: canPlay ? undefined : 1,
+                  minHeight: 52,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  paddingHorizontal: 16,
+                }}
+                style={{ background: canPlay ? palette.elevated : colors.brand, cornerRadius: 10 }}
+              >
+                <Icon source={filmIcon} size={18} color={canPlay ? colors.ink : colors.onBrand} />
+                <Text weight="bold" fontSize={15} color={canPlay ? colors.ink : colors.onBrand}>
+                  Trailer
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       ) : null}

@@ -15,8 +15,10 @@ import chevronRight from '@/assets/icons/chevron-right.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
+import libraryIcon from '@/assets/icons/library.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
+import tvIcon from '@/assets/icons/tv.svg'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { PrimaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
@@ -28,7 +30,7 @@ import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup } from '@/components/Settings'
-import { SwipeTabBar, useTabSwipe } from '@/components/SwipeTabs'
+import { SwipeTabBar, useTabSwipe, type SwipeTabOption } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { getTitle, titleHasFile, type Title } from '@/data/catalog'
@@ -44,11 +46,11 @@ type SortMode = 'recent' | 'name' | 'year' | 'rating'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
-const tabOptions: { value: LibraryTab; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'movies', label: 'Movies' },
-  { value: 'shows', label: 'TV Shows' },
-  { value: 'collections', label: 'Collections' },
+const tabOptions: SwipeTabOption<LibraryTab>[] = [
+  { value: 'all', label: 'All', icon: libraryIcon },
+  { value: 'movies', label: 'Movies', icon: filmIcon },
+  { value: 'shows', label: 'TV Shows', icon: tvIcon },
+  { value: 'collections', label: 'Collections', icon: collectionsIcon },
 ]
 
 const sortOptions: { value: SortMode; label: string; short: string }[] = [
@@ -254,16 +256,15 @@ export function LibrariesScreen() {
                 height: 44,
                 alignItems: 'center',
                 justifyContent: 'center',
-                borderWidth: 1,
               }}
-              style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
+              style={{ background: colors.surface, cornerRadius: 999 }}
             >
               <Icon source={calendarIcon} size={18} color={colors.ink} />
             </Pressable>
             {tab !== 'collections' ? (
               <View
-                layout={{ height: 44, flexDirection: 'row', alignItems: 'center', borderWidth: 1 }}
-                style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
+                layout={{ height: 44, flexDirection: 'row', alignItems: 'center' }}
+                style={{ background: colors.surface, cornerRadius: 999 }}
               >
                 <Pressable
                   onPress={() => setSheet('sort')}
@@ -273,7 +274,6 @@ export function LibrariesScreen() {
                 >
                   <Icon source={arrowUpDownIcon} size={17} color={colors.ink} />
                 </Pressable>
-                <View layout={{ width: 1, height: 18 }} style={{ background: colors.line }} />
                 <Pressable
                   onPress={() => setSheet('filter')}
                   haptic="light"
@@ -283,8 +283,9 @@ export function LibrariesScreen() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 6,
-                    paddingLeft: 12,
-                    paddingRight: 14,
+                    minWidth: 44,
+                    justifyContent: 'center',
+                    paddingHorizontal: 8,
                   }}
                 >
                   <Icon source={slidersIcon} size={15} color={colors.ink} />
@@ -312,7 +313,7 @@ export function LibrariesScreen() {
       />
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
         <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
-          <SwipeTabBar options={tabOptions} value={tab} onChange={setTab} variant="surface" />
+          <SwipeTabBar options={tabOptions} value={tab} onChange={setTab} />
         </View>
 
         <View ref={tabContentRef} layout={{ flex: 1 }}>

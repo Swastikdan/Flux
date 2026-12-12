@@ -81,7 +81,7 @@ export function SettingsScreen() {
   const downloadLabel = installing
     ? downloadPercent == null
       ? 'Downloading…'
-      : `Downloading… ${downloadPercent}%`
+      : `Downloading ${downloadPercent}%`
     : undefined
   const checkUpdate = async () => {
     setChecking(true)
@@ -174,6 +174,49 @@ export function SettingsScreen() {
             gap: 14,
           }}
         >
+          <SettingsSectionLabel>Tracking</SettingsSectionLabel>
+          <SettingsGroup>
+            <SettingsRow
+              title="Watchlist"
+              icon={listVideoIcon}
+              navigation
+              onPress={() => navigation.navigate('Watchlist')}
+            />
+            <SettingsRow
+              title="Pebbly sync"
+              icon={refreshIcon}
+              value={pebbly.token ? 'On' : 'Off'}
+              navigation
+              onPress={() => push('pebbly')}
+            />
+            <SettingsRow
+              title="Metadata"
+              icon={filmIcon}
+              navigation
+              onPress={() => push('metadata')}
+              last
+            />
+          </SettingsGroup>
+
+          <SettingsSectionLabel>Kids & family</SettingsSectionLabel>
+          <SettingsGroup>
+            <SettingsRow
+              title="Kids & family mode"
+              icon={lockIcon}
+              value={familyLevelLabels[preferences.familyLevel]}
+              navigation
+              onPress={() => push('family')}
+            />
+            <SettingsRow
+              title="Hidden titles"
+              icon={eyeOffIcon}
+              value={hidden.length ? String(hidden.length) : undefined}
+              navigation
+              onPress={() => push('hidden')}
+              last
+            />
+          </SettingsGroup>
+
           <SettingsSectionLabel>Flux Server & sources</SettingsSectionLabel>
           <SettingsGroup>
             <SettingsRow
@@ -204,45 +247,13 @@ export function SettingsScreen() {
             ) : null}
           </SettingsGroup>
 
-          <SettingsSectionLabel>Kids & family</SettingsSectionLabel>
-          <SettingsGroup>
-            <SettingsRow
-              title="Kids & family mode"
-              icon={lockIcon}
-              value={familyLevelLabels[preferences.familyLevel]}
-              navigation
-              onPress={() => push('family')}
-            />
-            <SettingsRow
-              title="Pebbly sync"
-              icon={refreshIcon}
-              value={pebbly.token ? 'On' : 'Off'}
-              navigation
-              onPress={() => push('pebbly')}
-            />
-            <SettingsRow
-              title="Hidden titles"
-              icon={eyeOffIcon}
-              value={hidden.length ? String(hidden.length) : undefined}
-              navigation
-              onPress={() => push('hidden')}
-              last
-            />
-          </SettingsGroup>
-
-          <SettingsSectionLabel>Library</SettingsSectionLabel>
+          <SettingsSectionLabel>Media on this device</SettingsSectionLabel>
           <SettingsGroup>
             <SettingsRow
               title="Storage"
               icon={hardDriveIcon}
               navigation
               onPress={() => navigation.navigate('Storage')}
-            />
-            <SettingsRow
-              title="Watchlist"
-              icon={listVideoIcon}
-              navigation
-              onPress={() => navigation.navigate('Watchlist')}
             />
             {Platform.OS === 'android' ? (
               <SettingsRow
@@ -258,12 +269,6 @@ export function SettingsScreen() {
               value={reviewCount ? `${reviewCount} to review` : undefined}
               navigation
               onPress={() => push('report')}
-            />
-            <SettingsRow
-              title="Metadata"
-              icon={filmIcon}
-              navigation
-              onPress={() => push('metadata')}
             />
             <SettingsRow
               title="Media folders"
@@ -330,15 +335,15 @@ export function SettingsScreen() {
                 <View layout={{ flex: 1 }}>
                   <SecondaryButton
                     label={checking ? 'Checking…' : 'Check'}
-                    disabled={checking}
+                    disabled={checking || installing}
                     onPress={() => void checkUpdate()}
                   />
                 </View>
                 {update?.apk ? (
                   <View layout={{ flex: 1 }}>
                     <SecondaryButton
-                      label={downloadLabel ?? 'Install update'}
-                      disabled={installing}
+                      label="Install update"
+                      disabled={installing || checking}
                       onPress={() => void install()}
                     />
                   </View>

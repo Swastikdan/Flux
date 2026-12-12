@@ -210,7 +210,11 @@ type TmdbMedia = {
     crew?: { id?: number; name: string; job?: string }[]
   }
   created_by?: { name: string }[]
-  images?: { logos?: { file_path: string; iso_639_1?: string | null }[] }
+  images?: {
+    logos?: { file_path: string; iso_639_1?: string | null }[]
+    backdrops?: { file_path: string }[]
+  }
+  videos?: { results?: { key?: string; site?: string; type?: string; official?: boolean }[] }
   release_dates?: { results?: { iso_3166_1: string; release_dates: { certification: string }[] }[] }
   content_ratings?: { results?: { iso_3166_1: string; rating: string }[] }
 }
@@ -512,7 +516,7 @@ export async function loadOnlineTitle(id: string, force = false): Promise<Title 
   const { language, region } = getMetadataPreferences()
   const generation = cacheGeneration
   const detail = await get<TmdbMedia>(
-    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${language}&include_image_language=${language.split('-')[0]},null`,
+    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${language}&include_image_language=${language.split('-')[0]},null`,
     true,
     undefined,
     force,
@@ -521,6 +525,14 @@ export async function loadOnlineTitle(id: string, force = false): Promise<Title 
   if (!mapped) return existing ?? null
   const logo =
     detail.images?.logos?.find((entry) => entry.iso_639_1 === 'en') ?? detail.images?.logos?.[0]
+  const trailers = (detail.videos?.results ?? []).filter(
+    (video) =>
+      video.site === 'YouTube' && video.type === 'Trailer' && /^[\w-]{11}$/.test(video.key ?? ''),
+  )
+  const trailer = trailers.find((video) => video.official) ?? trailers[0]
+  const backdrops = [...new Set(detail.images?.backdrops?.map((image) => image.file_path))].filter(
+    (path) => path && path !== detail.backdrop_path,
+  )
   const seasons: SeasonInfo[] =
     identity.kind === 'tv'
       ? (detail.seasons ?? [])
@@ -576,6 +588,8 @@ export async function loadOnlineTitle(id: string, force = false): Promise<Title 
     country: detail.origin_country?.[0] ?? mapped.country,
     seasons: seasons.length ? seasons : (latest?.seasons ?? existing?.seasons),
     logoPath: logo?.file_path,
+    trailer: trailer?.key,
+    backdropGallery: backdrops.slice(0, 3),
     backdropPath: detail.backdrop_path ?? mapped.backdropPath,
     onlineDetailsLoaded: true,
     onlineEpisodes: latest?.onlineEpisodes,
