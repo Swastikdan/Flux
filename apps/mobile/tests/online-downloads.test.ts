@@ -88,24 +88,19 @@ test('an existing account signs in without sending a registration request', asyn
   expect(requests.map((request) => new URL(request.url).pathname)).toEqual(['/v1/auth/login'])
 })
 
-test('a missing Movy account reports a login error instead of a title error', async () => {
-  const requests = mockRequests([new Response(null, { status: 404 })])
+test('sign-in errors and cancelled prompts fail cleanly without saving a session', async () => {
+  const notFound = mockRequests([new Response(null, { status: 404 })])
   await expect(signInDownloadAccount()).rejects.toThrow('Check your Movy username and password.')
-  expect(requests).toHaveLength(1)
-  expect(downloadAccount()).toBeUndefined()
-})
+  expect(notFound).toHaveLength(1)
 
-test('a cancelled sign-in dialog sends no request', async () => {
-  const requests = mockRequests([])
+  const cancelled = mockRequests([])
   native.promptDownloadAccount.mockResolvedValueOnce('')
   expect(await signInDownloadAccount(false)).toBeUndefined()
-  expect(requests).toHaveLength(0)
-})
+  expect(cancelled).toHaveLength(0)
 
-test('a provider edge rejection stops before login and saves no session', async () => {
-  const requests = mockRequests([new Response(null, { status: 403 })])
+  const blocked = mockRequests([new Response(null, { status: 403 })])
   await expect(signInDownloadAccount(true)).rejects.toThrow('HTTP 403')
-  expect(requests).toHaveLength(1)
+  expect(blocked).toHaveLength(1)
   expect(downloadAccount()).toBeUndefined()
 })
 

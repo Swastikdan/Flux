@@ -11,6 +11,7 @@ use tokio::sync::Mutex as AsyncMutex;
 
 use crate::config;
 use crate::db::{self, RowExt};
+use crate::endpoints;
 
 const MIN_GAP: Duration = Duration::from_millis(1050);
 const DAY_MS: i64 = 24 * 3600 * 1000;
@@ -33,13 +34,6 @@ fn err(message: impl Into<String>) -> anyhow::Error {
     TmdbError { message: message.into() }.into()
 }
 
-static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .user_agent(concat!("Flux/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .expect("http client")
-});
 static THROTTLE: Lazy<AsyncMutex<Option<Instant>>> = Lazy::new(|| AsyncMutex::new(None));
 
 fn now_ms() -> i64 {
@@ -51,7 +45,7 @@ pub fn token() -> Option<String> {
 }
 
 fn api_base() -> String {
-    std::env::var("VITE_PUBLIC_TMDB_API_URL").unwrap_or_else(|_| "https://api.themoviedb.org/3".into()).trim_end_matches('/').to_string()
+    endpoints::tmdb_api_base()
 }
 
 fn cache_key(url: &str) -> String {
@@ -59,7 +53,7 @@ fn cache_key(url: &str) -> String {
 }
 
 fn cache_get(key: &str, allow_stale: bool) -> Option<String> {
-    let conn = db::conn();
+    let conn = db::read();
     let row = db::one(&conn, "SELECT body, expires_at FROM tmdb_cache WHERE key = ?", [key])?;
     (allow_stale || row.i64("expires_at").unwrap_or(0) >= now_ms()).then(|| row.str("body")).flatten()
 }
@@ -114,7 +108,13 @@ async fn fetch(url: &str, key: &str, endpoint: &str, ttl_ms: i64, token: &str) -
             }
         }
         *last = Some(Instant::now());
-        let res = CLIENT.get(url).bearer_auth(token).header("accept", "application/json").send().await;
+        let res = endpoints::client()
+            .get(url)
+            .timeout(endpoints::TMDB_TIMEOUT)
+            .bearer_auth(token)
+            .header("accept", "application/json")
+            .send()
+            .await;
         let res = match res {
             Ok(r) => r,
             Err(e) if attempt < 2 => {

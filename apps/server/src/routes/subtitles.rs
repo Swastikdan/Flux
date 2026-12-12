@@ -1,8 +1,6 @@
 //! `/api/subtitles/*`: track listing, WebVTT delivery and OpenSubtitles
 //! search/download.
 
-use std::time::Duration;
-
 use axum::extract::{Path, Query};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
@@ -13,6 +11,7 @@ use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 
 use crate::db::{self, Row, RowExt};
+use crate::endpoints;
 use crate::http::{api_error, ok};
 use crate::{subtitles, tmdb};
 
@@ -25,7 +24,7 @@ pub fn routes() -> Router {
 }
 
 fn file(id: i64) -> Option<Row> {
-    let conn = db::conn();
+    let conn = db::read();
     db::one(&conn, "SELECT * FROM media_files WHERE id = ?", [id])
 }
 
@@ -43,27 +42,26 @@ async fn track(Path((file_id, track)): Path<(i64, String)>) -> Response {
     let track = urlencoding::decode(&track).map(|t| t.into_owned()).unwrap_or(track);
     let track = track.strip_suffix(".vtt").or_else(|| track.strip_suffix(".VTT")).unwrap_or(&track).to_string();
     if track.starts_with("downloaded-") {
-        return match subtitles::downloaded_path(&row, &track).and_then(|p| std::fs::read(p).ok()) {
-            Some(b) => vtt(b),
-            None => api_error("Subtitle not found", 404),
+        let Some(path) = subtitles::downloaded_path(&row, &track) else { return api_error("Subtitle not found", 404) };
+        return match tokio::fs::read(&path).await {
+            Ok(b) => vtt(b),
+            Err(_) => api_error("Subtitle not found", 404),
         };
     }
     if let Some(index) = track.strip_prefix("embedded-") {
         let Ok(index) = index.parse::<usize>() else { return api_error("Bad track", 400) };
-        return match subtitles::embedded_track(&row, index).await.and_then(|p| std::fs::read(p).ok()) {
-            Some(b) => vtt(b),
-            None => api_error("Track is empty", 404),
+        let Some(path) = subtitles::embedded_track(&row, index).await else { return api_error("Track is empty", 404) };
+        return match tokio::fs::read(&path).await {
+            Ok(b) => vtt(b),
+            Err(_) => api_error("Track is empty", 404),
         };
     }
     // Sidecars are matched against the discovered list, never a client path.
     let label = track.strip_prefix("sidecar-").unwrap_or(&track).to_lowercase();
     let Some(found) = subtitles::sidecars(&row).into_iter().find(|s| s.label == label) else { return api_error("No subtitle file with that name", 404) };
-    let Ok(bytes) = std::fs::read(&found.path) else { return api_error("No subtitle file with that name", 404) };
+    let Ok(bytes) = tokio::fs::read(&found.path).await else { return api_error("No subtitle file with that name", 404) };
     if found.ext == "vtt" { vtt(bytes) } else { vtt(subtitles::srt_to_vtt(&String::from_utf8_lossy(&bytes)).into_bytes()) }
 }
-
-static CLIENT: once_cell::sync::Lazy<reqwest::Client> =
-    once_cell::sync::Lazy::new(|| reqwest::Client::builder().timeout(Duration::from_secs(10)).user_agent("Flux/1.0").build().expect("http client"));
 
 #[derive(Deserialize)]
 struct SearchQuery {
@@ -72,7 +70,7 @@ struct SearchQuery {
 
 async fn search(Path(file_id): Path<i64>, Query(q): Query<SearchQuery>) -> Response {
     let (item, series) = {
-        let conn = db::conn();
+        let conn = db::read();
         let Some(item_id) = db::one(&conn, "SELECT item_id FROM media_files WHERE id = ?", [file_id]).and_then(|r| r.i64("item_id")) else {
             return api_error("Identify this title before searching subtitles.", 409);
         };
@@ -92,8 +90,8 @@ async fn search(Path(file_id): Path<i64>, Query(q): Query<SearchQuery>) -> Respo
         },
         None => imdb,
     };
-    let url = format!("https://opensubtitles-v3.strem.io/subtitles/{}/{lookup}.json", if series.is_some() { "series" } else { "movie" });
-    let body: Value = match CLIENT.get(&url).header("accept", "application/json").send().await {
+    let url = format!("{}/{}/{lookup}.json", endpoints::opensubtitles_base(), if series.is_some() { "series" } else { "movie" });
+    let body: Value = match endpoints::client().get(&url).timeout(endpoints::SUBTITLE_TIMEOUT).header("accept", "application/json").send().await {
         Ok(r) if r.status().is_success() => r.json().await.unwrap_or_default(),
         Ok(_) => return api_error("OpenSubtitles is unavailable.", 502),
         Err(_) => return api_error("Couldn't reach OpenSubtitles.", 502),
@@ -121,9 +119,9 @@ async fn download(Path(file_id): Path<i64>, Json(body): Json<DownloadBody>) -> R
     if !flux_media_core::subtitle::url_ok(&body.url) || body.name.len() > 300 || body.language.as_ref().is_some_and(|l| l.len() > 20) {
         return api_error("Invalid subtitle URL.", 400);
     }
-    let text = match CLIENT.get(&body.url).send().await {
-        Ok(r) if r.status().is_success() && r.content_length().unwrap_or(0) <= 2 * 1024 * 1024 => match r.text().await {
-            Ok(t) if t.len() <= 2 * 1024 * 1024 => t,
+    let text = match endpoints::client().get(&body.url).timeout(endpoints::SUBTITLE_TIMEOUT).send().await {
+        Ok(r) if r.status().is_success() && r.content_length().unwrap_or(0) <= endpoints::SUBTITLE_MAX_BYTES as u64 => match r.text().await {
+            Ok(t) if t.len() <= endpoints::SUBTITLE_MAX_BYTES => t,
             Ok(_) => return api_error("Subtitle is too large.", 413),
             Err(_) => return api_error("Could not download this subtitle.", 502),
         },
@@ -136,8 +134,8 @@ async fn download(Path(file_id): Path<i64>, Json(body): Json<DownloadBody>) -> R
     let hash = hex::encode(Sha1::digest(body.url.as_bytes()))[..12].to_string();
     let track = format!("downloaded-{hash}");
     let path = subtitles::cache_dir().join(format!("{file_id}-{hash}.vtt"));
-    let _ = std::fs::create_dir_all(subtitles::cache_dir());
-    if std::fs::write(&path, &vtt).is_err() {
+    let _ = tokio::fs::create_dir_all(subtitles::cache_dir()).await;
+    if tokio::fs::write(&path, &vtt).await.is_err() {
         return api_error("Could not save this subtitle.", 500);
     }
     let title = if body.name.trim().is_empty() { "Downloaded subtitle".to_string() } else { body.name.trim().to_string() };

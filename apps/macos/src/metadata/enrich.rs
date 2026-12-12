@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use flux_media_core::tmdb::{choose_match, exact_title, Evidence};
 
-use super::{Tmdb, IMAGE_BASE, MIN_GAP_MS};
+use super::{Tmdb, MIN_GAP_MS};
 use crate::catalog::{CastMember, Catalog, EnrichTarget, TitleKey, TitleMeta};
+use crate::endpoints;
 
 /// Enough cast to fill the Top cast grid beside a full Details list.
 const MAX_CAST: usize = 20;
@@ -23,7 +24,7 @@ pub fn fetch_image(catalog: &Catalog, tmdb: &Tmdb, path: &str) -> Option<PathBuf
     }
     let parent = file.parent()?;
     std::fs::create_dir_all(parent).ok()?;
-    let response = tmdb.agent.get(&format!("{IMAGE_BASE}{path}")).call().ok()?;
+    let response = tmdb.agent.get(&format!("{}{path}", endpoints::tmdb_image_base())).call().ok()?;
     if response.status() != 200 {
         return None;
     }

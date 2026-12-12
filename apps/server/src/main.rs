@@ -10,6 +10,7 @@ mod crash;
 mod db;
 mod discovery;
 mod encoder;
+mod endpoints;
 mod episodes;
 mod http;
 mod hydrate;

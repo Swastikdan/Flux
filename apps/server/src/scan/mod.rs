@@ -13,7 +13,6 @@ mod run;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -99,16 +98,16 @@ pub fn try_idle() -> Option<parking_lot::MutexGuard<'static, ()>> {
     (!is_running()).then_some(guard)
 }
 
-/// Re-scan every library every 15 minutes, starting two minutes after boot.
+/// Re-scan every library on the configured cadence (default: 2 min delay, 15 min interval).
 pub fn start_periodic() {
     tokio::spawn(async {
-        tokio::time::sleep(Duration::from_secs(120)).await;
+        tokio::time::sleep(crate::endpoints::scan_initial_delay()).await;
         loop {
             if !all_library_ids().is_empty() && !RUNNING.load(Ordering::SeqCst) {
                 logger::write("info", "scanner", "starting scheduled library scan", None);
                 start(all_library_ids());
             }
-            tokio::time::sleep(Duration::from_secs(15 * 60)).await;
+            tokio::time::sleep(crate::endpoints::scan_interval()).await;
         }
     });
 }

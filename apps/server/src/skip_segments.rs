@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
-use std::time::Duration;
 
 use futures_util::{StreamExt, stream};
 use flux_media_core::markers::{SkipBehaviorAction, SkipBehaviorState, apply_skip_behavior};
@@ -13,12 +12,11 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 
 use crate::db::{self, RowExt};
-use crate::{config, logger, tmdb};
+use crate::{config, endpoints, logger, tmdb};
 
 const KINDS: [&str; 3] = ["intro", "recap", "outro"];
 const DAY_MS: i64 = 86_400_000;
 const CONCURRENCY: usize = 3;
-static CLIENT: Lazy<reqwest::Client> = Lazy::new(reqwest::Client::new);
 static LIMIT: Semaphore = Semaphore::const_new(CONCURRENCY);
 static SWEEP: AsyncMutex<()> = AsyncMutex::const_new(());
 static IN_FLIGHT: Lazy<Mutex<HashMap<i64, Weak<AsyncMutex<()>>>>> = Lazy::new(Default::default);
@@ -86,7 +84,7 @@ fn now_ms() -> i64 {
 
 pub fn read_stored(item: i64, duration: Option<f64>) -> Segments {
     let rows = db::all(
-        &db::conn(),
+        &db::read(),
         "SELECT * FROM skip_segments WHERE item_id=?",
         [item],
     );
@@ -107,7 +105,7 @@ pub fn read_stored(item: i64, duration: Option<f64>) -> Segments {
 
 fn fresh(item: i64) -> bool {
     db::one(
-        &db::conn(),
+        &db::read(),
         "SELECT 1 FROM skip_segment_lookups WHERE item_id=? AND expires_at>?",
         (item, now_ms()),
     )
@@ -116,7 +114,7 @@ fn fresh(item: i64) -> bool {
 
 fn legacy_single_source(item: i64) -> bool {
     db::one(
-        &db::conn(),
+        &db::read(),
         "SELECT 1 FROM skip_segment_lookups WHERE item_id=? AND source='introdb'",
         [item],
     )
@@ -171,11 +169,11 @@ async fn request(imdb_id: &str, episode: Option<(i64, i64)>) -> anyhow::Result<S
     } else {
         query.push(("is_movie", "true".into()));
     }
-    let response = CLIENT
-        .get("https://api.introdb.app/segments")
+    let response = endpoints::client()
+        .get(endpoints::introdb_url())
         .query(&query)
         .header(reqwest::header::ACCEPT, "application/json")
-        .timeout(Duration::from_millis(2500))
+        .timeout(endpoints::INTRODB_TIMEOUT)
         .send()
         .await?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
@@ -205,11 +203,11 @@ async fn request_theintrodb(
     } else {
         query.push(("type", "movie".into()));
     }
-    let response = CLIENT
-        .get("https://api.theintrodb.org/v4/media")
+    let response = endpoints::client()
+        .get(endpoints::theintrodb_url())
         .query(&query)
         .header(reqwest::header::ACCEPT, "application/json")
-        .timeout(Duration::from_millis(2500))
+        .timeout(endpoints::INTRODB_TIMEOUT)
         .send()
         .await?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
@@ -233,11 +231,11 @@ async fn request_skipdb(
         query.push(("season", season.to_string()));
         query.push(("episode", episode.to_string()));
     }
-    let response = CLIENT
-        .get("https://api.skipdb.tv/api/segments")
+    let response = endpoints::client()
+        .get(endpoints::skipdb_url())
         .query(&query)
         .header(reqwest::header::ACCEPT, "application/json")
-        .timeout(Duration::from_millis(2500))
+        .timeout(endpoints::INTRODB_TIMEOUT)
         .send()
         .await?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
@@ -320,7 +318,7 @@ async fn refresh_for_item_with_duration(item: i64, duration_hint: Option<f64>, f
         return;
     }
     let (identity, stored_duration) = {
-        let conn = db::conn();
+        let conn = db::read();
         (target(&conn, item), item_duration(&conn, item))
     };
     let Some(identity) = identity else {

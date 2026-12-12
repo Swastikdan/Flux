@@ -1,4 +1,5 @@
 import { Platform } from 'nitro-ui-core'
+import { CACHE_LIMITS, TMDB_IMAGE_BASE } from '@/config/endpoints'
 import { nativeLibrary } from '@/local-library'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { queryClient, queryKeys } from '@/query'
@@ -15,15 +16,15 @@ type Artwork = {
 }
 
 const artwork = new Map<string, Artwork>()
-const MAX_ARTWORK = 128
-const MAX_ARTWORK_BYTES = 48 * 1024 * 1024
-const MAX_ARTWORK_REQUESTS = 6
-const MAX_ARTWORK_WAITING = 96
+const MAX_ARTWORK = CACHE_LIMITS.artworkMaxEntries
+const MAX_ARTWORK_BYTES = CACHE_LIMITS.artworkMaxBytes
+const MAX_ARTWORK_REQUESTS = CACHE_LIMITS.artworkMaxConcurrent
+const MAX_ARTWORK_WAITING = CACHE_LIMITS.artworkMaxWaiting
 const waitingForArtwork: (() => void)[] = []
 let activeArtworkRequests = 0
 let cachedBytes = 0
 
-export const TMDB_BASE = 'https://image.tmdb.org/t/p'
+export const TMDB_BASE = TMDB_IMAGE_BASE
 
 let defaultPosterSize: 'w342' | 'w500' | 'w780' | 'original' = 'w500'
 
@@ -168,7 +169,7 @@ export function isArtworkCached(url: string): boolean {
 }
 
 const ambientCache = new Map<string, string>()
-const MAX_AMBIENT = 128
+const MAX_AMBIENT = CACHE_LIMITS.ambientMaxEntries
 
 /** Synchronously returns a previously computed average artwork hex if cached. */
 export function cachedArtworkColor(pathOrUrl: string): string | null {

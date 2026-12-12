@@ -11,6 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNod
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
+import { createLayoutScheduler } from '@/hooks/useMeasuredLayout'
 import { useColors } from '@/theme'
 
 export type SwipeTabOption<T extends string> = {
@@ -312,15 +313,10 @@ export function SwipeTabBar<T extends string>({
     const track = trackRef.current
     if (!node || !track) return
 
-    let live = true
-    let raf: number | null = null
-    const place = (animateMove: boolean, attempt = 0) => {
-      if (!live) return
+    const scheduler = createLayoutScheduler(8)
+    const place = (animateMove: boolean): boolean => {
       const trackWidth = track.getFrame().width
-      if (trackWidth <= 0) {
-        if (attempt < 8) raf = requestAnimationFrame(() => place(animateMove, attempt + 1))
-        return
-      }
+      if (trackWidth <= 0) return false
       const target = (activeIndex * trackWidth) / count
       const slot = node.parent
       animatorRef.current?.stopAnimation(true)
@@ -336,20 +332,20 @@ export function SwipeTabBar<T extends string>({
           })
           animatorRef.current = animator
           animator.startAnimation()
-          return
+          return true
         }
       }
       positionedRef.current = true
       node.setTranslation(target, 0, 0)
+      return true
     }
 
-    place(true)
+    scheduler.run(() => place(true))
     const subscription = controller.addOnSizeChangedListener(() => {
-      place(false)
+      scheduler.run(() => place(false))
     })
     return () => {
-      live = false
-      if (raf !== null) cancelAnimationFrame(raf)
+      scheduler.dispose()
       subscription.remove()
     }
   }, [activeIndex, count, controller])

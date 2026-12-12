@@ -108,7 +108,7 @@ fn next_up(conn: &Connection, user: Option<&User>) -> Vec<Value> {
 pub(super) async fn home(ctx: Ctx) -> Response {
     let user = ctx.user();
     let uid = user.as_ref().map(|u| u.id).unwrap_or(0);
-    let conn = db::conn();
+    let conn = db::read();
     let acc = access::access_sql(&conn, user.as_ref(), "i.id");
     let hidden = hidden_sql(uid);
     let featured_row = db::one(

@@ -3,13 +3,12 @@
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::time::Duration;
 
 use serde_json::Value;
 
 pub use flux_media_core::subtitle::SubtitleResult;
 
-const SUBTITLE_MAX_BYTES: usize = 2 * 1024 * 1024;
+use crate::endpoints;
 
 pub fn subtitle_url_ok(url: &str) -> bool {
     flux_media_core::subtitle::url_ok(url)
@@ -28,12 +27,16 @@ pub fn search_subtitles(imdb: &str, episode: Option<(u32, u32)>) -> std::result:
     if !imdb.strip_prefix("tt").is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())) {
         return Err("No IMDb match was found for this title.".into());
     }
+    let base = endpoints::opensubtitles_base();
     let url = match episode {
-        Some((s, e)) => format!("https://opensubtitles-v3.strem.io/subtitles/series/{imdb}:{s}:{e}.json"),
-        None => format!("https://opensubtitles-v3.strem.io/subtitles/movie/{imdb}.json"),
+        Some((s, e)) => format!("{base}/series/{imdb}:{s}:{e}.json"),
+        None => format!("{base}/movie/{imdb}.json"),
     };
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(15)).build();
-    let response = agent.get(&url).call().map_err(|_| "Couldn’t reach OpenSubtitles. Try again.".to_string())?;
+    let response = endpoints::no_redirect_agent()
+        .get(&url)
+        .timeout(endpoints::SUBTITLE_SEARCH_TIMEOUT)
+        .call()
+        .map_err(|_| "Couldn’t reach OpenSubtitles. Try again.".to_string())?;
     if response.status() != 200 {
         return Err("Unexpected response from OpenSubtitles.".into());
     }
@@ -48,15 +51,22 @@ pub fn download_subtitle(result: &SubtitleResult, video: &std::path::Path) -> st
     if !subtitle_url_ok(&result.url) {
         return Err("Invalid subtitle download link.".into());
     }
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(20)).build();
-    let response = agent.get(&result.url).call().map_err(|_| "Couldn’t download this subtitle.".to_string())?;
+    let response = endpoints::no_redirect_agent()
+        .get(&result.url)
+        .timeout(endpoints::SUBTITLE_DOWNLOAD_TIMEOUT)
+        .call()
+        .map_err(|_| "Couldn’t download this subtitle.".to_string())?;
     if response.status() != 200 {
         return Err("Couldn’t download this subtitle.".into());
     }
     let mut bytes = Vec::new();
-    response.into_reader().take(SUBTITLE_MAX_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(|_| "Couldn’t download this subtitle.".to_string())?;
+    response
+        .into_reader()
+        .take(endpoints::SUBTITLE_MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "Couldn’t download this subtitle.".to_string())?;
     let text = String::from_utf8_lossy(&bytes);
-    if bytes.len() > SUBTITLE_MAX_BYTES || !text.contains("-->") {
+    if bytes.len() > endpoints::SUBTITLE_MAX_BYTES || !text.contains("-->") {
         return Err("This result isn’t a readable subtitle file.".into());
     }
     save_subtitle(video, &result.language, &bytes, &crate::catalog::data_dir().join("subtitles"))

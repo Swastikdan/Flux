@@ -1,10 +1,10 @@
 import { FluxStorage } from 'app-fluxstorage'
+import { MOVY_API_BASE, NETWORK_TIMEOUTS } from '@/config/endpoints'
 import { nativeLibrary } from '@/local-library'
 import { tmdbImdbId } from '@/online'
 import type { OfflineDownload } from '@/server/downloads'
 import { readText, writeText } from '@/storage'
 
-const API = 'https://backend.movy.sx/v1'
 const ACCOUNT = 'flux.download-account.v1'
 const DEVICE = 'flux.download-device.v1'
 
@@ -34,7 +34,7 @@ export function signOutDownloadAccount() {
 
 async function request<T>(path: string, account?: Account, body?: object): Promise<T> {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 15_000)
+  const timeout = setTimeout(() => controller.abort(), NETWORK_TIMEOUTS.movyMs)
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (account) {
     headers.Authorization = `Bearer ${account.token}`
@@ -42,7 +42,7 @@ async function request<T>(path: string, account?: Account, body?: object): Promi
   }
   if (body) headers['Content-Type'] = 'application/json'
   try {
-    const response = await fetch(`${API}${path}`, {
+    const response = await fetch(`${MOVY_API_BASE}${path}`, {
       method: body ? 'POST' : 'GET',
       body: body ? JSON.stringify(body) : undefined,
       headers,

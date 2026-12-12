@@ -1,4 +1,6 @@
-const origin = 'https://beta.cno.to'
+import { CNO_ORIGIN } from '@/config/endpoints'
+
+const origin = CNO_ORIGIN
 const moviePath = /^\/watch\/(\d+)(?:-[^/]+)?\/?$/
 const episodePath = /^\/watch\/show\/(\d+)(?:-[^/]+)?\/(\d+)\/(\d+)\/?$/
 

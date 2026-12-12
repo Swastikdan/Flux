@@ -12,6 +12,7 @@ import { useColors, useGlass } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
+import { createLayoutScheduler } from '@/hooks/useMeasuredLayout'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const MENU_GAP = 8
@@ -65,39 +66,26 @@ export function FloatingMenu({
   })
 
   useLayoutEffect(() => {
-    let live = true
-    let raf: number | null = null
-    const measure = (attempt: number) => {
-      if (!live) return
+    const scheduler = createLayoutScheduler(4)
+    scheduler.run(() => {
       const overlay = overlayRef.current?.getFrame()
       const root = controller?.view.getFrame()
       const vw = (overlay && overlay.width > 0 ? overlay.width : root?.width) ?? 0
       const vh = (overlay && overlay.height > 0 ? overlay.height : root?.height) ?? 0
       const contentHeight = contentRef.current?.getFrame().height ?? 0
-      if ((vw <= 0 || vh <= 0 || contentHeight <= 0) && attempt < 4) {
-        raf = requestAnimationFrame(() => measure(attempt + 1))
-      }
       if (vw > 0 || vh > 0 || contentHeight > 0) {
         setMeasured((prev) => {
           const nextVw = vw > 0 ? vw : prev.vw
           const nextVh = vh > 0 ? vh : prev.vh
           const nextContent = contentHeight > 0 ? contentHeight : prev.contentHeight
-          if (
-            prev.vw === nextVw &&
-            prev.vh === nextVh &&
-            prev.contentHeight === nextContent
-          ) {
-            return prev
-          }
-          return { vw: nextVw, vh: nextVh, contentHeight: nextContent }
+          return prev.vw === nextVw && prev.vh === nextVh && prev.contentHeight === nextContent
+            ? prev
+            : { vw: nextVw, vh: nextVh, contentHeight: nextContent }
         })
       }
-    }
-    measure(0)
-    return () => {
-      live = false
-      if (raf !== null) cancelAnimationFrame(raf)
-    }
+      return vw > 0 && vh > 0 && contentHeight > 0
+    })
+    return scheduler.dispose
   }, [controller, anchor.x, anchor.y, anchor.width, anchor.height, children])
 
   const vw = measured.vw > 0 ? measured.vw : 390

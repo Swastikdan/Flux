@@ -74,7 +74,7 @@ impl ServerState {
                     "Saved server · checking…".into(),
                 )
             }
-            None => (None, "http://127.0.0.1:8765".into(), "Not connected".into()),
+            None => (None, crate::endpoints::default_server_address(), "Not connected".into()),
         };
         Self {
             client,

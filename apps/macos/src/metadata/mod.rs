@@ -29,16 +29,13 @@ mod subtitles;
 mod tests;
 mod tmdb;
 
-use std::time::Duration;
-
 use crate::catalog::Catalog;
+use crate::endpoints;
 pub use enrich::{enrich_missing, enrich_title, refresh_metadata};
 pub use markers::{clamp_window, fetch_skipdb, fetch_theintrodb, refresh_marker_file, refresh_markers};
 pub use subtitles::{download_subtitle, search_subtitles, SubtitleResult};
 pub use tmdb::Tmdb;
 
-pub(super) const API_BASE: &str = "https://api.themoviedb.org/3";
-pub(super) const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/original";
 /// Minimum gap between TMDB requests (about one per second).
 pub const MIN_GAP_MS: u64 = 1050;
 
@@ -60,14 +57,15 @@ pub fn bundled_token() -> Option<String> {
     option_env!("FLUX_BUNDLED_TMDB_TOKEN").map(str::to_string).filter(|t| !t.trim().is_empty())
 }
 
-/// The TMDB HTTP agent: no redirects, 12 s timeout.
+/// The pooled TMDB HTTP agent: no redirects, 12 s timeout.
 pub(super) fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(12)).build()
+    endpoints::no_redirect_agent()
 }
 
 /// Checks a TMDB read-access token against `/configuration`.
 pub fn verify_token(token: &str) -> std::result::Result<(), String> {
-    match agent().get(&format!("{API_BASE}/configuration")).set("Authorization", &format!("Bearer {}", token.trim())).call() {
+    let url = format!("{}/configuration", endpoints::tmdb_api_base());
+    match agent().get(&url).set("Authorization", &format!("Bearer {}", token.trim())).call() {
         Ok(response) if response.status() == 200 => Ok(()),
         Ok(response) => Err(format!("TMDB answered {}. Try again later.", response.status())),
         Err(ureq::Error::Status(401, _)) => Err("TMDB rejected this token. Use the API Read Access Token (v4).".into()),

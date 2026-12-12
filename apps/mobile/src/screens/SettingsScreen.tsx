@@ -23,14 +23,15 @@ import { TabHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
 import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
+import { GITHUB_RELEASES_API, GITHUB_RELEASES_URL } from '@/config/endpoints'
 import { useApp } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
-const RELEASES = 'https://github.com/Swastikdan/Flux/releases'
-const RELEASE_API = 'https://api.github.com/repos/Swastikdan/Flux/releases'
+const RELEASES = GITHUB_RELEASES_URL
+const RELEASE_API = GITHUB_RELEASES_API
 
 type AndroidRelease = {
   tag_name: string

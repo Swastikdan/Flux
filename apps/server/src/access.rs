@@ -50,6 +50,26 @@ pub fn can_access_item(conn: &Connection, user: Option<&User>, item_id: i64) -> 
     if user.role == "admin" {
         return true;
     }
+    let rules = db::all(conn, "SELECT scope,target,allowed FROM access_rules WHERE user_id=?", [user.id]);
+    can_access_item_with_rules(conn, user, item_id, &rules)
+}
+
+/// Filter a batch of item IDs while loading `access_rules` only once per user.
+pub fn filter_accessible_items(conn: &Connection, user: Option<&User>, rows: Vec<Row>) -> Vec<Row> {
+    let Some(user) = user else { return rows };
+    if user.disabled {
+        return Vec::new();
+    }
+    if user.role == "admin" {
+        return rows;
+    }
+    let rules = db::all(conn, "SELECT scope,target,allowed FROM access_rules WHERE user_id=?", [user.id]);
+    rows.into_iter()
+        .filter(|r| can_access_item_with_rules(conn, user, r.id(), &rules))
+        .collect()
+}
+
+fn can_access_item_with_rules(conn: &Connection, user: &User, item_id: i64, rules: &[Row]) -> bool {
     let mut chain: Vec<Row> = Vec::new();
     let mut id = Some(item_id);
     for _ in 0..20 {
@@ -71,7 +91,6 @@ pub fn can_access_item(conn: &Connection, user: Option<&User>, item_id: i64) -> 
             return false;
         }
     }
-    let rules = db::all(conn, "SELECT scope,target,allowed FROM access_rules WHERE user_id=?", [user.id]);
     let placeholders = vec!["?"; chain.len()].join(",");
     let ids: Vec<i64> = chain.iter().map(|i| i.id()).collect();
     let files: Vec<String> = db::all(conn, &format!("SELECT path FROM media_files WHERE item_id IN ({placeholders})"), rusqlite::params_from_iter(ids))
@@ -93,7 +112,7 @@ pub fn can_access_item(conn: &Connection, user: Option<&User>, item_id: i64) -> 
     if container {
         return db::all(conn, "SELECT id FROM items WHERE parent_id=?", [item_id])
             .iter()
-            .any(|child| can_access_item(conn, Some(user), child.id()));
+            .any(|child| can_access_item_with_rules(conn, user, child.id(), rules));
     }
     false
 }
@@ -132,11 +151,13 @@ pub fn access_sql(conn: &Connection, user: Option<&User>, column: &str) -> Strin
     match user {
         None => "1=1".into(),
         Some(u) if u.role == "admin" => "1=1".into(),
+        Some(u) if u.disabled => "0=1".into(),
         Some(u) => {
+            let rules = db::all(conn, "SELECT scope,target,allowed FROM access_rules WHERE user_id=?", [u.id]);
             let ids: Vec<String> = db::all(conn, "SELECT id FROM items", [])
                 .iter()
                 .map(|r| r.id())
-                .filter(|id| can_access_item(conn, Some(u), *id))
+                .filter(|id| can_access_item_with_rules(conn, u, *id, &rules))
                 .map(|id| id.to_string())
                 .collect();
             if ids.is_empty() { "0=1".into() } else { format!("{column} IN ({})", ids.join(",")) }
@@ -186,14 +207,14 @@ pub fn guard(method: &str, path: &str, user: Option<&User>) -> Result<(), Denied
     if !(viewer || progress || clear_watch || clear_history || flags || subtitle || skip_behavior || collections) {
         return Err(Denied::Admin);
     }
-    let conn = db::conn();
+    let conn = db::read();
     let mut item_id: Option<i64> = None;
     if let Some(c) = FILE.captures(path) {
         let file_id: i64 = c[1].parse().unwrap_or(0);
         if !can_access_file(&conn, Some(user), file_id) {
             return Err(Denied::NotFound);
         }
-        item_id = Some(db::one(&conn, "SELECT item_id FROM media_files WHERE id=?", [file_id]).and_then(|r| r.i64("item_id")).unwrap_or(0));
+        return Ok(());
     }
     if let Some(c) = IMAGE.captures(path) {
         item_id = Some(db::one(&conn, "SELECT item_id FROM artwork WHERE id=?", [c[1].parse::<i64>().unwrap_or(0)]).and_then(|r| r.i64("item_id")).unwrap_or(0));
@@ -202,8 +223,9 @@ pub fn guard(method: &str, path: &str, user: Option<&User>) -> Result<(), Denied
         item_id = Some(db::one(&conn, "SELECT id FROM items WHERE CAST(id AS TEXT)=? OR public_id=?", [&c[1], &c[1]]).map(|r| r.id()).unwrap_or(0));
     }
     if let Some(c) = PERSON.captures(path) {
+        let rules = db::all(&conn, "SELECT scope,target,allowed FROM access_rules WHERE user_id=?", [user.id]);
         let related = db::all(&conn, "SELECT item_id FROM item_people WHERE person_id=?", [c[1].parse::<i64>().unwrap_or(0)]);
-        if !related.iter().any(|r| can_access_item(&conn, Some(user), r.i64("item_id").unwrap_or(0))) {
+        if !related.iter().any(|r| can_access_item_with_rules(&conn, user, r.i64("item_id").unwrap_or(0), &rules)) {
             item_id = Some(0);
         }
     }

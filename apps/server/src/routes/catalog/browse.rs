@@ -42,7 +42,7 @@ pub(super) struct ItemsQuery {
 pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
     let user = ctx.user();
     let uid = user.as_ref().map(|u| u.id).unwrap_or(0);
-    let conn = db::conn();
+    let conn = db::read();
     let mut wh = vec![access::access_sql(&conn, user.as_ref(), "i.id"), "i.kind IN ('movie','series')".to_string()];
     let mut params: Vec<rusqlite::types::Value> = Vec::new();
     use rusqlite::types::Value as V;
@@ -109,7 +109,7 @@ pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
 
 pub(super) async fn similar(ctx: Ctx, Path(id): Path<String>) -> Response {
     let user = ctx.user();
-    let conn = db::conn();
+    let conn = db::read();
     let Some(target) = find_item(&conn, &id)
         .filter(|row| access::can_access_item(&conn, user.as_ref(), row.id()))
     else { return api_error("Not found", 404) };
@@ -139,7 +139,7 @@ pub(super) async fn similar(ctx: Ctx, Path(id): Path<String>) -> Response {
 
 pub(super) async fn person(ctx: Ctx, Path(id): Path<i64>) -> Response {
     let user = ctx.user();
-    let conn = db::conn();
+    let conn = db::read();
     let Some(person) = db::one(&conn, "SELECT id,name,profile_path FROM people WHERE id=?", [id])
     else { return api_error("Not found", 404) };
     let rows = db::all(&conn,
@@ -178,7 +178,7 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
         return empty(vec![]);
     }
     let user = ctx.user();
-    let conn = db::conn();
+    let conn = db::read();
     search::ensure(&conn);
     let limit = q.limit.unwrap_or(60).clamp(1, 120);
     let offset = q.offset.unwrap_or(0).max(0);

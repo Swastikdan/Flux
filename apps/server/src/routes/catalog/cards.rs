@@ -16,10 +16,7 @@ fn artwork_url(id: i64, kind: &str) -> String {
 
 /// Decorate item rows with artwork, metadata, files, flags and watch state.
 pub fn attach_art(conn: &Connection, rows: Vec<Row>, user: Option<&User>) -> Vec<Value> {
-    let rows: Vec<Row> = match user {
-        Some(u) => rows.into_iter().filter(|r| access::can_access_item(conn, Some(u), r.id())).collect(),
-        None => rows,
-    };
+    let rows = access::filter_accessible_items(conn, user, rows);
     if rows.is_empty() {
         return vec![];
     }

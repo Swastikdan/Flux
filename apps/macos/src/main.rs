@@ -7,6 +7,7 @@ mod assets;
 mod catalog;
 mod credentials;
 mod discovery;
+mod endpoints;
 mod library_ui;
 mod marker_ui;
 mod media;

@@ -1,8 +1,8 @@
 import { chooseMatch, entryYear, exactTitle, type ParsedMediaName } from '@flux/media-core'
 /**
- * Live TMDB catalog for online mode. The mobile app bundles the same public
- * read token; no Flux server is involved.
+ * Live TMDB catalog for online mode; no Flux server is involved.
  */
+import { CACHE_LIMITS, NETWORK_TIMEOUTS, TMDB_API_BASE, TMDB_READ_TOKEN } from '@/config/endpoints'
 import {
   getTitle,
   isStoredTitle,
@@ -11,11 +11,9 @@ import {
   type SeasonInfo,
   type Title,
 } from '@/data/catalog'
-import { readJson, writeJson, writeText } from '@/storage'
+import { readJson, removeValue, writeJson } from '@/storage'
 import { clearPersistedQueries, queryClient, queryKeys } from '@/query'
 import { FluxLibrary } from 'app-fluxlibrary'
-
-const BASE = 'https://api.themoviedb.org/3'
 
 /** TMDB copy sometimes carries bidi marks or a BOM that Archivo cannot draw. */
 function cleanText(value?: string | null) {
@@ -34,46 +32,38 @@ export function getMetadataPreferences() {
   return { language: metadataLanguage, region: metadataRegion }
 }
 
-const TOKEN =
-  'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJmNmY4NDVmNGMwNTEyODliODA2Y2U1ZmQ1NDM0YWFjMSIsIm5iZiI6MTY4MDcxMTAwNS43NDIsInN1YiI6IjY0MmQ5ZDVkNTgzNjFiMDBiNGMwMGE0NyIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ._OusvvlgAPpHSAbL0UUk-cub5ZIEkRl0lETaseNawaY'
-const CACHE_MS = 10 * 60_000
-
 type CacheEntry = { at: number; value: unknown }
 const cache = new Map<string, CacheEntry>()
-const DETAIL_CACHE_KEY = 'flux.tmdb-details.v1'
-const DETAIL_CACHE_MAX_LENGTH = 2 * 1024 * 1024
-let savedMetadata: Record<string, CacheEntry> | undefined
+const LEGACY_DETAIL_CACHE_KEY = 'flux.tmdb-details.v1'
+const DETAIL_INDEX_KEY = 'flux.tmdb-detail-index.v2'
+const DETAIL_ENTRY_PREFIX = 'flux.tmdb-detail.v2:'
+let detailIndex: string[] | undefined
 let cacheGeneration = 0
 let network: FluxLibrary | undefined
-let metadataWrite: ReturnType<typeof setTimeout> | undefined
 
-function metadataCache() {
-  return savedMetadata ??= readJson<Record<string, CacheEntry>>(DETAIL_CACHE_KEY, {}, DETAIL_CACHE_MAX_LENGTH)
+function readDetailIndex(): string[] {
+  return detailIndex ??= readJson<string[]>(DETAIL_INDEX_KEY, [])
+}
+
+function readPersistedDetail(path: string): CacheEntry | undefined {
+  const saved = readJson<CacheEntry | null>(
+    `${DETAIL_ENTRY_PREFIX}${path}`,
+    null,
+    CACHE_LIMITS.tmdbSingleEntryMaxBytes,
+  )
+  return saved && typeof saved.at === 'number' ? saved : undefined
 }
 
 function rememberMetadata(path: string, entry: CacheEntry) {
-  const latest = metadataCache()
-  delete latest[path]
-  latest[path] = entry
-  const keys = Object.keys(latest)
-  for (const key of keys.slice(0, Math.max(0, keys.length - 96))) delete latest[key]
-  if (metadataWrite === undefined) {
-    metadataWrite = setTimeout(() => {
-      metadataWrite = undefined
-      const retained: string[] = []
-      let length = 2
-      for (const key of Object.keys(latest).reverse()) {
-        const property = `${JSON.stringify(key)}:${JSON.stringify(latest[key])}`
-        if (length + property.length + 1 > DETAIL_CACHE_MAX_LENGTH) {
-          delete latest[key]
-          continue
-        }
-        retained.push(property)
-        length += property.length + 1
-      }
-      writeText(DETAIL_CACHE_KEY, `{${retained.reverse().join(',')}}`)
-    }, 350)
+  writeJson(`${DETAIL_ENTRY_PREFIX}${path}`, entry)
+  const keys = readDetailIndex().filter((item) => item !== path)
+  keys.push(path)
+  while (keys.length > CACHE_LIMITS.tmdbDiskEntries) {
+    const evicted = keys.shift()
+    if (evicted) removeValue(`${DETAIL_ENTRY_PREFIX}${evicted}`)
   }
+  detailIndex = keys
+  writeJson(DETAIL_INDEX_KEY, keys)
 }
 
 const inFlight = new Map<string, Promise<unknown>>()
@@ -82,10 +72,12 @@ const inFlight = new Map<string, Promise<unknown>>()
 export function clearOnlineCache() {
   cache.clear()
   cacheGeneration += 1
-  clearTimeout(metadataWrite)
-  metadataWrite = undefined
-  savedMetadata = {}
-  writeJson(DETAIL_CACHE_KEY, savedMetadata)
+  for (const key of readDetailIndex()) {
+    removeValue(`${DETAIL_ENTRY_PREFIX}${key}`)
+  }
+  detailIndex = []
+  removeValue(DETAIL_INDEX_KEY)
+  removeValue(LEGACY_DETAIL_CACHE_KEY)
   inFlight.clear()
   legacyHome = null
   writeJson(HOME_CACHE_KEY, null)
@@ -113,9 +105,13 @@ function get<T>(path: string, persist = false, signal?: AbortSignal, force = fal
 
 async function requestTmdb<T>(path: string, persist: boolean, attempts = 1, signal?: AbortSignal, force = false): Promise<T> {
   if (signal?.aborted) throw new Error('Request cancelled.')
-  const saved = persist ? metadataCache()[path] : undefined
-  const cached = cache.get(path) ?? saved
-  if (!force && cached && Date.now() - cached.at < (saved ? 24 * 60 * 60_000 : CACHE_MS)) return cached.value as T
+  const mem = cache.get(path)
+  const saved = !mem && persist ? readPersistedDetail(path) : undefined
+  const cached = mem ?? saved
+  if (!force && cached && Date.now() - cached.at < (saved ? CACHE_LIMITS.tmdbDiskTtlMs : CACHE_LIMITS.tmdbMemoryTtlMs)) {
+    if (saved) cache.set(path, saved)
+    return cached.value as T
+  }
   if (persist && !(network ??= new FluxLibrary()).isOnline()) {
     if (cached) return cached.value as T
     throw new Error('TMDB is unavailable offline.')
@@ -128,10 +124,12 @@ async function requestTmdb<T>(path: string, persist: boolean, attempts = 1, sign
     const controller = new AbortController()
     const abort = () => controller.abort()
     signal?.addEventListener('abort', abort, { once: true })
-    const timer = setTimeout(() => controller.abort(), 5000)
+    const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUTS.tmdbMs)
     try {
-      const response = await fetch(`${BASE}${path}`, {
-        headers: { accept: 'application/json', authorization: `Bearer ${TOKEN}` },
+      const headers: Record<string, string> = { accept: 'application/json' }
+      if (TMDB_READ_TOKEN) headers.authorization = `Bearer ${TMDB_READ_TOKEN}`
+      const response = await fetch(`${TMDB_API_BASE}${path}`, {
+        headers,
         signal: controller.signal,
       })
       if (!response.ok) {
@@ -145,7 +143,7 @@ async function requestTmdb<T>(path: string, persist: boolean, attempts = 1, sign
       const entry = { at: Date.now(), value }
       if (persist) rememberMetadata(path, entry)
       cache.set(path, entry)
-      if (cache.size > 64) {
+      if (cache.size > CACHE_LIMITS.tmdbMemoryEntries) {
         const oldest = cache.keys().next().value
         if (oldest) cache.delete(oldest)
       }

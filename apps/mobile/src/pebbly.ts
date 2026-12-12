@@ -1,7 +1,8 @@
 import { Platform } from 'nitro-ui-core'
+import { NETWORK_TIMEOUTS, PEBBLY_ALLOWED_HOSTS, PEBBLY_DEFAULT_URL } from '@/config/endpoints'
 import type { WatchStatus } from '@/watchlist'
 
-export const PEBBLY_URL = 'https://pebbly.swastik.workers.dev'
+export const PEBBLY_URL = PEBBLY_DEFAULT_URL
 
 export type PebblyStatus = 'watch-later' | 'watching' | 'done' | 'dropped'
 export type PebblyMediaType = 'movie' | 'tv'
@@ -111,13 +112,8 @@ export function parsePebblyLink(raw: string): PebblyLinkPayload | null {
 /** Where the native Android/iOS shells leave an incoming Pebbly hand-off. */
 export const PEBBLY_LINK_KEY = 'flux.pebbly.link.v1'
 
-const PEBBLY_HOSTS = new Set([
-  PEBBLY_URL.toLowerCase(),
-  'https://pebbly-preview.swastik.workers.dev',
-])
-
 function isPebblyHost(value: string) {
-  return PEBBLY_HOSTS.has(value.trim().replace(/\/+$/, '').toLowerCase())
+  return PEBBLY_ALLOWED_HOSTS.has(value.trim().replace(/\/+$/, '').toLowerCase())
 }
 
 type HttpInit = {
@@ -134,7 +130,7 @@ type HttpResponse = {
 
 async function requestPublic(url: string, init: HttpInit) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 12000)
+  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUTS.pebblyMs)
   try {
     return await fetch(url, {
       ...init,
@@ -190,7 +186,7 @@ export async function startPebblyLink(baseUrl: string, deviceName?: string): Pro
 
 export async function cancelPebblyLinkRequest(baseUrl: string, deviceCode: string): Promise<void> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 5000)
+  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUTS.pebblyCancelMs)
   try {
     await fetch(`${pebblyBaseUrl(baseUrl)}/api/flux/device-code`, {
       method: 'DELETE',
@@ -235,7 +231,7 @@ export async function pollPebblyLink(baseUrl: string, deviceCode: string): Promi
 
 async function request(url: string, token: string, init: HttpInit) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 12000)
+  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUTS.pebblyMs)
   let response: HttpResponse
   try {
     response = await fetch(url, {

@@ -9,8 +9,9 @@ use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
 
-use super::{agent, now_ms, token, API_BASE, MIN_GAP_MS};
+use super::{agent, now_ms, token, MIN_GAP_MS};
 use crate::catalog::Catalog;
+use crate::endpoints;
 
 const SEARCH_TTL_MS: i64 = 24 * 3600_000;
 pub(super) const DETAIL_TTL_MS: i64 = 7 * 24 * 3600_000;
@@ -50,7 +51,7 @@ impl Tmdb {
     /// GET an api.themoviedb.org path with cache + throttle + retries. An
     /// offline failure falls back to a stale cached body when one exists.
     pub fn request(&self, path: &str, ttl_ms: i64) -> Result<Value> {
-        let url = format!("{API_BASE}{path}");
+        let url = format!("{}{path}", endpoints::tmdb_api_base());
         let key = cache_key(&url);
         if let Some(hit) = self.cache_get(key, path, true) {
             return Ok(hit);

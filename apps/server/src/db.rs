@@ -3,21 +3,63 @@
 //! typed rows the Bun server used.
 
 use std::fs;
+use std::ops::Deref;
 use std::path::PathBuf;
 
 use include_dir::{Dir, include_dir};
 use once_cell::sync::OnceCell;
 use parking_lot::{Mutex, MutexGuard};
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, Params, Statement};
+use rusqlite::{Connection, OpenFlags, Params, Statement};
 use serde_json::{Map, Value};
 
 use crate::paths;
 
+const MAX_READ_CONNS: usize = 6;
+
 static MIGRATIONS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/migrations");
 static DB: OnceCell<Mutex<Connection>> = OnceCell::new();
+static READ_POOL: OnceCell<Mutex<Vec<Connection>>> = OnceCell::new();
 
 pub type Row = Map<String, Value>;
+
+/// RAII handle to a pooled read-only WAL connection; returns to `READ_POOL` on drop.
+pub struct ReadConn(Option<Connection>);
+
+impl Deref for ReadConn {
+    type Target = Connection;
+
+    fn deref(&self) -> &Self::Target {
+        self.0.as_ref().expect("read connection present")
+    }
+}
+
+impl Drop for ReadConn {
+    fn drop(&mut self) {
+        if let (Some(conn), Some(pool)) = (self.0.take(), READ_POOL.get()) {
+            let mut guard = pool.lock();
+            if guard.len() < MAX_READ_CONNS {
+                guard.push(conn);
+            }
+        }
+    }
+}
+
+fn open_read_conn() -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(
+        file(),
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.execute_batch(
+        "PRAGMA query_only = ON;
+         PRAGMA cache_size = -8192;
+         PRAGMA mmap_size = 268435456;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA busy_timeout = 5000;",
+    )?;
+    conn.set_prepared_statement_cache_capacity(256);
+    Ok(conn)
+}
 
 pub fn file() -> PathBuf {
     paths::data_dir().join("library.sqlite")
@@ -40,19 +82,26 @@ pub fn open() -> anyhow::Result<()> {
          PRAGMA temp_store = MEMORY;
          PRAGMA busy_timeout = 5000;",
     )?;
-    // 16 MiB of private page cache: reads beyond it come from the shared,
-    // reclaimable mmap/OS cache, so a large library no longer pins 64 MiB of
-    // heap.
     conn.set_prepared_statement_cache_capacity(512);
-    // Long-lived connection: let SQLite refresh planner stats when useful.
     let _ = conn.execute_batch("PRAGMA optimize = 0x10002;");
     DB.set(Mutex::new(conn)).map_err(|_| anyhow::anyhow!("database already open"))?;
+    let _ = READ_POOL.set(Mutex::new(Vec::with_capacity(MAX_READ_CONNS)));
     Ok(())
 }
 
-/// Lock the shared connection.
+/// Lock the shared write connection.
 pub fn conn() -> MutexGuard<'static, Connection> {
     DB.get().expect("database not open").lock()
+}
+
+/// Checkout a concurrent WAL read-only connection without contending on the writer mutex.
+pub fn read() -> ReadConn {
+    if let Some(pool) = READ_POOL.get() {
+        if let Some(conn) = pool.lock().pop() {
+            return ReadConn(Some(conn));
+        }
+    }
+    ReadConn(Some(open_read_conn().expect("open read-only sqlite connection")))
 }
 
 /// Apply pending migrations in filename order, each in its own transaction,

@@ -13,6 +13,7 @@ import { Pressable } from '@/components/Pressable'
 import { MotionAllowed, ShimmerVisibility, useShimmerScreenFocus } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
+import { createLayoutScheduler } from '@/hooks/useMeasuredLayout'
 import { SheetDockContext } from '@/sheet-dock'
 import { TabSwitcherContext, type AppTab } from '@/tab-context'
 import { useColors, useGlass } from '@/theme'
@@ -93,15 +94,12 @@ const BottomTabDock = memo(function BottomTabDock({
     const track = trackRef.current
     const label = labelRef.current
     if (!pill || !track || !label) return
-    let frame: number | undefined
+    const scheduler = createLayoutScheduler(8)
 
-    const place = (animate: boolean, attempt = 0) => {
+    const place = (animate: boolean): boolean => {
       const width = track.getFrame().width
       const space = width - TAB_GAP * (tabs.length - 1)
-      if (space <= 0) {
-        if (attempt < 8) frame = requestAnimationFrame(() => place(animate, attempt + 1))
-        return
-      }
+      if (space <= 0) return false
       const unit = space / (tabs.length - 1 + ACTIVE_TAB_WEIGHT)
       const pillWidth = unit * ACTIVE_TAB_WEIGHT
       const center = activeIndex * (unit + TAB_GAP) + pillWidth / 2
@@ -132,16 +130,16 @@ const BottomTabDock = memo(function BottomTabDock({
         settle()
         pill.opacity = 1
       }
+      return true
     }
 
-    place(true)
+    scheduler.run(() => place(true))
     const subscription = controller.addOnSizeChangedListener((size) => {
       if (size.width > 0) setScreenWidth(size.width)
-      if (frame !== undefined) cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => place(false))
+      scheduler.run(() => place(false), true)
     })
     return () => {
-      if (frame !== undefined) cancelAnimationFrame(frame)
+      scheduler.dispose()
       subscription.remove()
     }
   }, [activeIndex, controller, motionAllowed, dockWidth])

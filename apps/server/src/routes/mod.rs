@@ -178,22 +178,28 @@ async fn static_ui(req: Request) -> Response {
     }
     let has_ext = rel.rsplit('/').next().is_some_and(|f| f.contains('.'));
     let (file, is_index): (PathBuf, bool) = if rel.is_empty() || !has_ext { (dist.join("index.html"), true) } else { (dist.join(rel), false) };
-    let Ok(meta) = std::fs::metadata(&file) else { return api_error("Not found", 404) };
+    let Ok(meta) = tokio::fs::metadata(&file).await else { return api_error("Not found", 404) };
     if !meta.is_file() {
         return api_error("Not found", 404);
     }
     let accept = req.headers().get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()).map(String::from);
     let mut serve = file.clone();
+    let mut serve_meta = meta;
     let mut encoding = None;
     for (enc, ext) in [("br", "br"), ("gzip", "gz")] {
+        if !accepts(accept.as_deref(), enc) {
+            continue;
+        }
         let candidate = PathBuf::from(format!("{}.{ext}", file.display()));
-        if accepts(accept.as_deref(), enc) && candidate.is_file() {
-            serve = candidate;
-            encoding = Some(enc);
-            break;
+        if let Ok(cand_meta) = tokio::fs::metadata(&candidate).await {
+            if cand_meta.is_file() {
+                serve = candidate;
+                serve_meta = cand_meta;
+                encoding = Some(enc);
+                break;
+            }
         }
     }
-    let serve_meta = std::fs::metadata(&serve).unwrap_or(meta);
     let etag = etag_for(&serve_meta);
     if req.headers().get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(|t| t.trim() == etag || t.trim() == "*")) {
         return Response::builder().status(StatusCode::NOT_MODIFIED).header(header::ETAG, etag).body(Body::empty()).unwrap();

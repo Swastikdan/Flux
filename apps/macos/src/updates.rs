@@ -8,8 +8,7 @@ pub fn version() -> &'static str {
     crate::variant::current().version()
 }
 
-const RELEASES_API: &str = "https://api.github.com/repos/Swastikdan/Flux/releases";
-const DOWNLOADS: &str = "https://github.com/Swastikdan/Flux/releases/download";
+use crate::endpoints;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum UpdateStatus {
@@ -54,13 +53,13 @@ pub fn check() -> anyhow::Result<UpdateStatus> {
             return feed_status(&feed, current);
         }
     }
-    let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(10))
-        .build();
+    let agent = endpoints::standard_agent();
+    let releases_api = endpoints::releases_api();
+    let downloads = endpoints::releases_downloads();
     let mut latest = None;
     for page in 1.. {
         let response = agent
-            .get(RELEASES_API)
+            .get(&releases_api)
             .query("per_page", "100")
             .query("page", &page.to_string())
             .set("Accept", "application/vnd.github+json")
@@ -89,7 +88,7 @@ pub fn check() -> anyhow::Result<UpdateStatus> {
                 continue;
             }
             let name = format!("{}-{version}-mac-arm64.dmg", variant.asset_prefix());
-            let download = format!("{DOWNLOADS}/{tag}/{name}");
+            let download = format!("{downloads}/{tag}/{name}");
             let published = release["draft"] == false
                 && release["assets"].as_array().is_some_and(|assets| {
                     assets
@@ -344,8 +343,9 @@ fn mirrored_release<'a>(source: &'a str, mirror: &str) -> Option<(&'a str, Strin
     if !mirror.starts_with("https://") {
         return None;
     }
+    let downloads = endpoints::releases_downloads();
     let (tag, name) = source
-        .strip_prefix(&format!("{DOWNLOADS}/"))?
+        .strip_prefix(&format!("{downloads}/"))?
         .split_once('/')?;
     let (version, build) = tag.strip_prefix('v')?.split_once("-build.")?;
     if build.parse::<u64>().is_err() || version_number(version).is_none() {
@@ -354,8 +354,8 @@ fn mirrored_release<'a>(source: &'a str, mirror: &str) -> Option<(&'a str, Strin
     if name != format!("Flux-{version}-mac-arm64.dmg") {
         return None;
     }
-    let response = ureq::get(&format!("{DOWNLOADS}/{tag}/SHA256SUMS"))
-        .timeout(std::time::Duration::from_secs(10))
+    let response = endpoints::standard_agent()
+        .get(&format!("{downloads}/{tag}/SHA256SUMS"))
         .call()
         .ok()?;
     let sums = response.into_string().ok()?;
@@ -427,10 +427,11 @@ mod tests {
     #[test]
     fn mirror_only_accepts_trusted_release_dmg_urls() {
         let mirror = "https://updates.example.com";
+        let downloads = endpoints::releases_downloads();
         assert!(mirrored_release("https://evil.example/Flux-0.0.1-mac-arm64.dmg", mirror).is_none());
-        assert!(mirrored_release(&format!("{DOWNLOADS}/v0.0.1-build.1/other.dmg"), mirror).is_none());
+        assert!(mirrored_release(&format!("{downloads}/v0.0.1-build.1/other.dmg"), mirror).is_none());
         assert!(mirrored_release(
-            &format!("{DOWNLOADS}/v0.0.1-build.1/Flux-0.0.1-mac-arm64.dmg"),
+            &format!("{downloads}/v0.0.1-build.1/Flux-0.0.1-mac-arm64.dmg"),
             ""
         )
         .is_none());

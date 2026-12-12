@@ -8,11 +8,7 @@ use serde_json::Value;
 use super::tmdb::url_encode;
 use super::{Tmdb, MIN_GAP_MS};
 use crate::catalog::{Catalog, SegmentKind, SegmentWindow, SkipSegments};
-
-const INTRODB_URL: &str = "https://api.introdb.app/segments";
-const THEINTRODB_URL: &str = "https://api.theintrodb.org/v4/media";
-const SKIPDB_URL: &str = "https://api.skipdb.tv/api/segments";
-const MARKER_TIMEOUT_MS: u64 = 2500;
+use crate::endpoints;
 
 fn from_parsed(parsed: flux_media_core::markers::ParsedSegment) -> SegmentWindow {
     SegmentWindow {
@@ -129,7 +125,7 @@ pub fn refresh_markers(catalog: &Catalog) -> (usize, usize, usize) {
 /// movie IMDb id from TMDB. A 404 (nothing contributed yet) is an empty,
 /// successful answer, exactly like the server's client.
 fn fetch_markers(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Option<u32>, is_movie: bool) -> Result<SkipSegments> {
-    let mut url = format!("{INTRODB_URL}?imdb_id={}", url_encode(imdb));
+    let mut url = format!("{}?imdb_id={}", endpoints::introdb_url(), url_encode(imdb));
     if is_movie {
         url.push_str("&is_movie=true");
     } else {
@@ -161,13 +157,14 @@ pub fn fetch_theintrodb(
     } else {
         return Ok(SkipSegments::default());
     };
+    let base = endpoints::theintrodb_url();
     let url = if is_movie {
-        format!("{THEINTRODB_URL}?{id_param}&type=movie")
+        format!("{base}?{id_param}&type=movie")
     } else {
         let (Some(season), Some(episode)) = (season, episode) else {
             return Ok(SkipSegments::default());
         };
-        format!("{THEINTRODB_URL}?{id_param}&season={season}&episode={episode}&type=tv")
+        format!("{base}?{id_param}&season={season}&episode={episode}&type=tv")
     };
     let value = fetch_json(tmdb, &url)?;
     Ok(theintrodb_segments(&value, duration))
@@ -184,7 +181,7 @@ pub(super) fn theintrodb_segments(value: &Value, duration: Option<f64>) -> SkipS
 /// SkipDB is used for read-only playback lookup. Its data is never imported
 /// into the local marker catalog.
 pub fn fetch_skipdb(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Option<u32>, is_movie: bool, duration: f64) -> Result<SkipSegments> {
-    let mut url = format!("{SKIPDB_URL}?imdb_id={}&duration={duration:.3}&adjust=conservative", url_encode(imdb));
+    let mut url = format!("{}?imdb_id={}&duration={duration:.3}&adjust=conservative", endpoints::skipdb_url(), url_encode(imdb));
     if !is_movie {
         let (Some(season), Some(episode)) = (season, episode) else { return Ok(SkipSegments::default()) };
         url.push_str(&format!("&season={season}&episode={episode}"));
@@ -205,7 +202,7 @@ fn fetch_json(tmdb: &Tmdb, url: &str) -> Result<Value> {
     let response = tmdb
         .agent
         .get(url)
-        .timeout(Duration::from_millis(MARKER_TIMEOUT_MS))
+        .timeout(endpoints::MARKER_TIMEOUT)
         .set("accept", "application/json")
         .call();
     match response {

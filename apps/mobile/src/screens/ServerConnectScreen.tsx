@@ -12,6 +12,7 @@ import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
 import { Text } from '@/components/Text'
+import { DEFAULT_SERVER_PLACEHOLDER } from '@/config/endpoints'
 import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
@@ -178,7 +179,7 @@ export function ServerConnectScreen() {
                   ) : null}
                 </View>
               ) : null}
-              <Field key={selectedAddress} label="Server address" placeholder="https://192.168.1.20:8766" value={address} onChange={setAddress} />
+              <Field key={selectedAddress} label="Server address" placeholder={DEFAULT_SERVER_PLACEHOLDER} value={address} onChange={setAddress} />
 
               <SegmentedControl
                 options={[

@@ -34,6 +34,11 @@ impl Catalog {
         db.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA foreign_keys=ON;
+             PRAGMA synchronous=NORMAL;
+             PRAGMA cache_size=-16384;
+             PRAGMA mmap_size=268435456;
+             PRAGMA temp_store=MEMORY;
+             PRAGMA busy_timeout=5000;
              CREATE TABLE IF NOT EXISTS libraries (
                id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
                auto_refresh INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
@@ -95,6 +100,8 @@ impl Catalog {
                skip_count INTEGER NOT NULL DEFAULT 0, watch_count INTEGER NOT NULL DEFAULT 0,
                updated_at INTEGER NOT NULL, PRIMARY KEY(series_key, kind));",
         )?;
+        db.set_prepared_statement_cache_capacity(256);
+        let _ = db.execute_batch("PRAGMA optimize = 0x10002;");
         let credentials = Arc::new(crate::credentials::Credentials::new(&dir));
         let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), identify_queued: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };
         catalog.import_legacy_progress(&catalog.dir);
@@ -104,8 +111,17 @@ impl Catalog {
     /// Uses a separate connection so reading a large library never holds the
     /// mutex that protects settings and playback writes.
     pub fn snapshot(&self) -> Result<CatalogSnapshot> {
-        let db = Connection::open_with_flags(self.dir.join("library.sqlite"), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        db.execute_batch("BEGIN")?;
+        let db = Connection::open_with_flags(
+            self.dir.join("library.sqlite"),
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        db.execute_batch(
+            "PRAGMA query_only=ON;
+             PRAGMA cache_size=-8192;
+             PRAGMA temp_store=MEMORY;
+             PRAGMA busy_timeout=5000;
+             BEGIN DEFERRED;",
+        )?;
         let reader = Self { db: Arc::new(Mutex::new(db)), ..self.clone() };
         let libraries = reader.libraries();
         let items = reader.items();
@@ -149,16 +165,19 @@ impl Catalog {
     fn import_legacy_progress(&self, dir: &Path) {
         let legacy = dir.join("progress.tsv");
         let Ok(text) = std::fs::read_to_string(&legacy) else { return };
-        let db = self.db.lock();
-        for line in text.lines() {
-            let parts: Vec<&str> = line.splitn(4, '\t').collect();
-            if let [pos, dur, upd, key] = parts[..] {
-                let path = key.rsplit_once('#').map(|(p, _)| p).unwrap_or(key);
-                let _ = db.execute(
-                    "INSERT OR IGNORE INTO progress(key, path, position, duration, updated) VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![key, path, pos.parse::<f64>().unwrap_or(0.0), dur.parse::<f64>().unwrap_or(0.0), upd.parse::<i64>().unwrap_or(0)],
-                );
+        let mut db = self.db.lock();
+        if let Ok(tx) = db.transaction() {
+            for line in text.lines() {
+                let parts: Vec<&str> = line.splitn(4, '\t').collect();
+                if let [pos, dur, upd, key] = parts[..] {
+                    let path = key.rsplit_once('#').map(|(p, _)| p).unwrap_or(key);
+                    let _ = tx.execute(
+                        "INSERT OR IGNORE INTO progress(key, path, position, duration, updated) VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![key, path, pos.parse::<f64>().unwrap_or(0.0), dur.parse::<f64>().unwrap_or(0.0), upd.parse::<i64>().unwrap_or(0)],
+                    );
+                }
             }
+            let _ = tx.commit();
         }
         let _ = std::fs::rename(&legacy, legacy.with_extension("tsv.imported"));
     }

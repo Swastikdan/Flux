@@ -100,13 +100,23 @@ test('recognizes completed and in-progress Movy episode downloads after restart'
       bytes: 25,
       total: 100,
     },
+    {
+      key: JSON.stringify(['movy', 'movie', 999, undefined, undefined, '720p']),
+      name: 'Other · 720p',
+      certification: 'PG-13',
+      status: 'paused',
+      bytes: 55,
+      total: 100,
+    },
   ]
 
   expect(offlineUriFor(downloads, onlineSeries, 1, 1)).toBe('file:///data/user/0/app/files/offline/abc.mp4')
   expect(offlineUriFor(downloads, onlineSeries, 1, 2)).toBeUndefined()
   expect(downloadPercent(offlineDownloadFor(downloads, onlineSeries, 1, 2))).toBe(25)
+  expect(downloadPercent(downloads[2])).toBe(55)
   expect(titleHasOfflineDownload(downloads, onlineSeries)).toBe(true)
-  expect(downloadedTitleIds(downloads)).toEqual(['online-tv-1396'])
+  expect(downloadedTitleIds(downloads)).toEqual(['online-tv-1396', 'online-movie-999'])
+  expect(offlineDownloadsForTitle(downloads, onlineSeries)).toHaveLength(2)
 })
 
 test('prefers completed download over failed attempt for the same episode', () => {
@@ -150,25 +160,4 @@ test('matches server downloads by fileId and persisted metadata and prunes remov
   forgetOfflineMeta(key)
   // Still matches serverSeries by fileId even without metadata
   expect(offlineUriFor(downloads, serverSeries, 1, 1)).toBe('file:///offline/srv-ep1.mkv')
-})
-
-test('computes percent for paused downloads and lists title downloads', () => {
-  const paused: OfflineDownload = {
-    key: JSON.stringify(['movy', 'tv', 1396, 1, 2, '1080p']),
-    name: 'Breaking Bad · S1 E2 · 1080p',
-    certification: 'TV-MA',
-    status: 'paused',
-    bytes: 55,
-    total: 100,
-  }
-  const other: OfflineDownload = {
-    key: JSON.stringify(['movy', 'movie', 999, undefined, undefined, '720p']),
-    name: 'Other · 720p',
-    certification: 'PG-13',
-    status: 'downloading',
-    bytes: 10,
-    total: 100,
-  }
-  expect(downloadPercent(paused)).toBe(55)
-  expect(offlineDownloadsForTitle([paused, other], onlineSeries)).toEqual([paused])
 })

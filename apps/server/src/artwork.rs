@@ -4,8 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Once};
 
 use image::{GenericImageView, ImageFormat, imageops::FilterType};
 use once_cell::sync::Lazy;
@@ -13,7 +12,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::db::{self, RowExt};
-use crate::paths;
+use crate::{endpoints, paths};
 
 const MAX_PIXELS: u64 = 40_000_000;
 const MAX_BYTES: usize = 35 * 1024 * 1024;
@@ -24,11 +23,9 @@ pub struct Meta {
     pub width: u32,
 }
 
-static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
-    reqwest::Client::builder().timeout(Duration::from_secs(30)).user_agent("Flux/1.0").build().expect("http client")
-});
 /// One download per URL at a time.
 static FLIGHTS: Lazy<parking_lot::Mutex<HashMap<String, Arc<AsyncMutex<()>>>>> = Lazy::new(Default::default);
+static TABLE_READY: Once = Once::new();
 
 fn originals_dir() -> PathBuf {
     paths::artwork_dir().join("originals")
@@ -39,18 +36,21 @@ fn derived_dir() -> PathBuf {
 }
 
 fn ensure_table() {
-    let conn = db::conn();
-    let _ = conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS local_artwork (url TEXT PRIMARY KEY, hash TEXT NOT NULL, original_path TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, format TEXT NOT NULL, size_bytes INTEGER NOT NULL);
-         CREATE INDEX IF NOT EXISTS local_artwork_hash ON local_artwork(hash);",
-    );
+    TABLE_READY.call_once(|| {
+        let conn = db::conn();
+        let _ = conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS local_artwork (url TEXT PRIMARY KEY, hash TEXT NOT NULL, original_path TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, format TEXT NOT NULL, size_bytes INTEGER NOT NULL);
+             CREATE INDEX IF NOT EXISTS local_artwork_hash ON local_artwork(hash);",
+        );
+    });
 }
 
 /// `(canonical original URL, URL as stored)`.
 pub fn normalize(url: &str) -> (String, String) {
     let mut u = url.trim().to_string();
     if !u.starts_with("http") {
-        u = format!("https://image.tmdb.org/t/p/original{}{}", if u.starts_with('/') { "" } else { "/" }, u);
+        let base = endpoints::tmdb_image_base();
+        u = format!("{base}{}{}", if u.starts_with('/') { "" } else { "/" }, u);
     }
     static SIZE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"/t/p/(w\d+|h\d+|original)/").unwrap());
     let canonical = if u.contains("image.tmdb.org/t/p/") { SIZE.replace(&u, "/t/p/original/").to_string() } else { u.clone() };
@@ -69,7 +69,7 @@ pub fn preview_url(url: &str, kind: &str) -> String {
 pub fn cached(url: &str) -> Option<Meta> {
     ensure_table();
     let (canonical, original) = normalize(url);
-    let conn = db::conn();
+    let conn = db::read();
     let row = db::one(&conn, "SELECT * FROM local_artwork WHERE url = ? OR url = ? LIMIT 1", (&canonical, &original))?;
     let path = PathBuf::from(row.str("original_path")?);
     path.is_file().then(|| Meta { original_path: path, width: row.i64("width").unwrap_or(0) as u32 })
@@ -92,7 +92,13 @@ pub async fn cache_original(url: &str) -> Option<Meta> {
 }
 
 async fn download(canonical: &str, original: &str) -> Option<Meta> {
-    let res = CLIENT.get(canonical).send().await.ok().filter(|r| r.status().is_success())?;
+    let res = endpoints::client()
+        .get(canonical)
+        .timeout(endpoints::ARTWORK_TIMEOUT)
+        .send()
+        .await
+        .ok()
+        .filter(|r| r.status().is_success())?;
     if res.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|c| !c.starts_with("image/")) {
         return None;
     }
