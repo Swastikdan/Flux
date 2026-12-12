@@ -24,7 +24,9 @@ pub fn scan(window: Duration) -> Vec<FoundServer> {
     if let Ok(events) = daemon.browse(SERVICE_TYPE) {
         let deadline = Instant::now() + window;
         while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-            let Ok(event) = events.recv_timeout(left) else { break };
+            let Ok(event) = events.recv_timeout(left) else {
+                break;
+            };
             if let ServiceEvent::ServiceResolved(service) = event {
                 if let Some(server) = found_server(
                     service.get_fullname(),
@@ -59,9 +61,16 @@ fn found_server(
         return None;
     }
     let ip = ip?;
-    let instance = fullname.strip_suffix(SERVICE_TYPE).unwrap_or(fullname).trim_end_matches('.');
+    let instance = fullname
+        .strip_suffix(SERVICE_TYPE)
+        .unwrap_or(fullname)
+        .trim_end_matches('.');
     Some(FoundServer {
-        name: instance.strip_prefix("Flux on ").unwrap_or(instance).trim_end_matches(".local").to_string(),
+        name: instance
+            .strip_prefix("Flux on ")
+            .unwrap_or(instance)
+            .trim_end_matches(".local")
+            .to_string(),
         address: format!("https://{ip}:{port}"),
         server_id: id.map(str::to_string),
     })
@@ -73,8 +82,14 @@ mod tests {
 
     #[test]
     fn advertisement_becomes_an_https_address() {
-        let server = found_server("Flux on studio._flux._tcp.local.", 8766, Some([192, 168, 1, 20].into()), Some("abc"), Some("1"))
-            .expect("server");
+        let server = found_server(
+            "Flux on studio._flux._tcp.local.",
+            8766,
+            Some([192, 168, 1, 20].into()),
+            Some("abc"),
+            Some("1"),
+        )
+        .expect("server");
         assert_eq!(server.name, "studio");
         assert_eq!(server.address, "https://192.168.1.20:8766");
         assert_eq!(server.server_id.as_deref(), Some("abc"));
@@ -92,7 +107,14 @@ mod tests {
 
     #[test]
     fn skips_servers_without_tls_or_an_address() {
-        assert!(found_server("Flux on a._flux._tcp.local.", 1, Some([10, 0, 0, 1].into()), None, Some("0")).is_none());
+        assert!(found_server(
+            "Flux on a._flux._tcp.local.",
+            1,
+            Some([10, 0, 0, 1].into()),
+            None,
+            Some("0")
+        )
+        .is_none());
         assert!(found_server("Flux on a._flux._tcp.local.", 1, None, None, None).is_none());
     }
 }

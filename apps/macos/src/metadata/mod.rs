@@ -1,9 +1,7 @@
 //! Optional TMDB metadata and artwork for the local catalog, plus the
 //! community IntroDB skip markers that need a matched IMDb id.
 //!
-//! Mirrors the Flux server pipeline (`apps/server/src/tmdb.rs`,
-//! `skip-segments.ts`) and the shared local-metadata fetch
-//! (`packages/local-library/src/metadata.ts`):
+//! Follows the Flux server metadata pipeline.
 //!
 //! - Bearer auth with a read-access token the user pastes into Settings
 //!   (macOS Keychain, or `FLUX_TMDB_TOKEN` for development).
@@ -32,7 +30,9 @@ mod tmdb;
 use crate::catalog::Catalog;
 use crate::endpoints;
 pub use enrich::{enrich_missing, enrich_title, refresh_metadata};
-pub use markers::{clamp_window, fetch_skipdb, fetch_theintrodb, refresh_marker_file, refresh_markers};
+pub use markers::{
+    clamp_window, fetch_skipdb, fetch_theintrodb, refresh_marker_file, refresh_markers,
+};
 pub use subtitles::{download_subtitle, search_subtitles, SubtitleResult};
 pub use tmdb::Tmdb;
 
@@ -40,7 +40,10 @@ pub use tmdb::Tmdb;
 pub const MIN_GAP_MS: u64 = 1050;
 
 pub(super) fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// TMDB token, with an environment override for dev/tests.
@@ -54,7 +57,9 @@ pub fn token(catalog: &Catalog) -> Option<String> {
 
 /// The TMDB token compiled into this build, if the build had one.
 pub fn bundled_token() -> Option<String> {
-    option_env!("FLUX_BUNDLED_TMDB_TOKEN").map(str::to_string).filter(|t| !t.trim().is_empty())
+    option_env!("FLUX_BUNDLED_TMDB_TOKEN")
+        .map(str::to_string)
+        .filter(|t| !t.trim().is_empty())
 }
 
 /// The pooled TMDB HTTP agent: no redirects, 12 s timeout.
@@ -65,10 +70,19 @@ pub(super) fn agent() -> ureq::Agent {
 /// Checks a TMDB read-access token against `/configuration`.
 pub fn verify_token(token: &str) -> std::result::Result<(), String> {
     let url = format!("{}/configuration", endpoints::tmdb_api_base());
-    match agent().get(&url).set("Authorization", &format!("Bearer {}", token.trim())).call() {
+    match agent()
+        .get(&url)
+        .set("Authorization", &format!("Bearer {}", token.trim()))
+        .call()
+    {
         Ok(response) if response.status() == 200 => Ok(()),
-        Ok(response) => Err(format!("TMDB answered {}. Try again later.", response.status())),
-        Err(ureq::Error::Status(401, _)) => Err("TMDB rejected this token. Use the API Read Access Token (v4).".into()),
+        Ok(response) => Err(format!(
+            "TMDB answered {}. Try again later.",
+            response.status()
+        )),
+        Err(ureq::Error::Status(401, _)) => {
+            Err("TMDB rejected this token. Use the API Read Access Token (v4).".into())
+        }
         Err(ureq::Error::Status(code, _)) => Err(format!("TMDB answered {code}. Try again later.")),
         Err(_) => Err("Couldn't reach TMDB. Check your connection.".into()),
     }

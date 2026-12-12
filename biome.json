@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "apps/**",
+      "packages/**",
+      "scripts/**",
+      "*.json",
+      "!**/routeTree.gen.ts",
+      "!**/nitrogen/generated/**",
+      "!**/vendor/**",
+      "!**/dist/**",
+      "!**/target/**",
+      "!**/build/**",
+      "!**/node_modules/**",
+      "!**/.nitro/**",
+      "!**/*.nitro.ts",
+      "!**/open-source-licenses.json",
+      "!**/.wrangler/**",
+      "!**/*.md",
+      "!**/*.yml",
+      "!**/*.yaml",
+      "!**/.gradle/**",
+      "!**/Pods/**",
+      "!**/.build/**",
+      "!**/ios/**/Assets.xcassets/**"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "overrides": [
+    {
+      "includes": ["apps/mobile/**"],
+      "javascript": { "formatter": { "quoteStyle": "single", "semicolons": "asNeeded" } }
+    }
+  ],
+  "css": { "parser": { "tailwindDirectives": true } }
+}

@@ -131,10 +131,38 @@ pub fn try_crash_summary(message: &str, path: &std::path::Path) {
 }
 
 #[macro_export]
-macro_rules! log_info { ($c:expr, $m:expr) => { $crate::logger::write("info", $c, &$m, None) }; ($c:expr, $m:expr, $x:expr) => { $crate::logger::write("info", $c, &$m, Some($x)) }; }
+macro_rules! log_info {
+    ($c:expr, $m:expr) => {
+        $crate::logger::write("info", $c, &$m, None)
+    };
+    ($c:expr, $m:expr, $x:expr) => {
+        $crate::logger::write("info", $c, &$m, Some($x))
+    };
+}
 #[macro_export]
-macro_rules! log_warn { ($c:expr, $m:expr) => { $crate::logger::write("warn", $c, &$m, None) }; ($c:expr, $m:expr, $x:expr) => { $crate::logger::write("warn", $c, &$m, Some($x)) }; }
+macro_rules! log_warn {
+    ($c:expr, $m:expr) => {
+        $crate::logger::write("warn", $c, &$m, None)
+    };
+    ($c:expr, $m:expr, $x:expr) => {
+        $crate::logger::write("warn", $c, &$m, Some($x))
+    };
+}
 #[macro_export]
-macro_rules! log_error { ($c:expr, $m:expr) => { $crate::logger::write("error", $c, &$m, None) }; ($c:expr, $m:expr, $x:expr) => { $crate::logger::write("error", $c, &$m, Some($x)) }; }
+macro_rules! log_error {
+    ($c:expr, $m:expr) => {
+        $crate::logger::write("error", $c, &$m, None)
+    };
+    ($c:expr, $m:expr, $x:expr) => {
+        $crate::logger::write("error", $c, &$m, Some($x))
+    };
+}
 #[macro_export]
-macro_rules! log_debug { ($c:expr, $m:expr) => { $crate::logger::write("debug", $c, &$m, None) }; ($c:expr, $m:expr, $x:expr) => { $crate::logger::write("debug", $c, &$m, Some($x)) }; }
+macro_rules! log_debug {
+    ($c:expr, $m:expr) => {
+        $crate::logger::write("debug", $c, &$m, None)
+    };
+    ($c:expr, $m:expr, $x:expr) => {
+        $crate::logger::write("debug", $c, &$m, Some($x))
+    };
+}

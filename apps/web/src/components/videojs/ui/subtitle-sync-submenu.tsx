@@ -1,16 +1,16 @@
-'use client';
+"use client";
 
-import { Menu } from '@videojs/react';
+import { Menu } from "@videojs/react";
 import { Timer } from "@keyline-icons/react";
-import { MenuChevron } from '@/components/videojs/ui/menu-chevron';
+import { MenuChevron } from "@/components/videojs/ui/menu-chevron";
 import {
   menuBackItemClass,
   menuContentClass,
   menuGlyphClass,
   menuTriggerClass,
-} from '@/components/videojs/ui/menu-styles';
+} from "@/components/videojs/ui/menu-styles";
 
-export interface SubtitleSyncSubmenuProps extends Omit<Menu.RootProps, 'children'> {
+export interface SubtitleSyncSubmenuProps extends Omit<Menu.RootProps, "children"> {
   offset: number;
   onAdjustOffset: (delta: number) => void;
   onResetOffset: () => void;
@@ -22,36 +22,30 @@ export function SubtitleSyncSubmenu({
   onResetOffset,
   ...props
 }: SubtitleSyncSubmenuProps) {
-  const formattedOffset =
-    offset === 0 ? '0.0s' : `${offset > 0 ? '+' : ''}${offset.toFixed(1)}s`;
+  const formattedOffset = offset === 0 ? "0.0s" : `${offset > 0 ? "+" : ""}${offset.toFixed(1)}s`;
 
   return (
     <Menu.Root {...props}>
-      <Menu.Trigger
-        className={menuTriggerClass}
-      >
-        <Timer
-          size={16}
-          className={menuGlyphClass}
-        />
+      <Menu.Trigger className={menuTriggerClass}>
+        <Timer size={16} className={menuGlyphClass} />
         <span>Subtitle Sync</span>
-        <span className={'ms-auto inline-flex min-w-0 items-center gap-1 ps-2'}>
-          <span className={'max-w-24 truncate font-mono text-xs opacity-65'}>{formattedOffset}</span>
+        <span className={"ms-auto inline-flex min-w-0 items-center gap-1 ps-2"}>
+          <span className={"max-w-24 truncate font-mono text-xs opacity-65"}>
+            {formattedOffset}
+          </span>
           <MenuChevron />
         </span>
       </Menu.Trigger>
 
-      <Menu.Content
-        className={menuContentClass}
-      >
-        <Menu.Item
-          className={menuBackItemClass}
-        >
+      <Menu.Content className={menuContentClass}>
+        <Menu.Item className={menuBackItemClass}>
           <MenuChevron back />
           <span>Subtitle Sync</span>
         </Menu.Item>
         <Menu.Separator
-          className={'my-1 block border-b border-media-border media-high-contrast:border-media-foreground/25'}
+          className={
+            "my-1 block border-b border-media-border media-high-contrast:border-media-foreground/25"
+          }
         />
 
         <div className="flex flex-col gap-2 p-2">
@@ -59,9 +53,7 @@ export function SubtitleSyncSubmenu({
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-white/50">
               Offset
             </span>
-            <span className="font-mono text-base font-bold text-white">
-              {formattedOffset}
-            </span>
+            <span className="font-mono text-base font-bold text-white">{formattedOffset}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">

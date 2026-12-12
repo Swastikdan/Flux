@@ -1,7 +1,13 @@
 /// First-run metadata step: connect a TMDB read access token.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert as AlertCircle, ArrowRight, Check, CircleCheck as CheckCircle2, Sparkles } from "@keyline-icons/react";
+import {
+  CircleAlert as AlertCircle,
+  ArrowRight,
+  Check,
+  CircleCheck as CheckCircle2,
+  Sparkles,
+} from "@keyline-icons/react";
 import { api } from "@/client";
 import { queries } from "@/queries";
 import { Button } from "@heroui/react";
@@ -115,7 +121,10 @@ export function TokenStep({ onContinue }: { onContinue: () => void }) {
           )}
 
           <div>
-            <label htmlFor="tmdb-token" className="mb-1.5 block text-[11px] font-semibold text-muted">
+            <label
+              htmlFor="tmdb-token"
+              className="mb-1.5 block text-[11px] font-semibold text-muted"
+            >
               TMDB API v4 read-access token
             </label>
             <div className="flex flex-col gap-2 sm:flex-row">

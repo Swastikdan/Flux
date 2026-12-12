@@ -3,9 +3,9 @@
 
 use std::collections::HashMap;
 
+use axum::Json;
 use axum::extract::{Path, Query};
 use axum::response::Response;
-use axum::Json;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -21,7 +21,9 @@ pub(super) struct Page {
 }
 
 pub(super) async fn history(ctx: Ctx, Query(page): Query<Page>) -> Response {
-    let Some(user) = ctx.user() else { return ok(json!({ "items": [], "total": 0 })) };
+    let Some(user) = ctx.user() else {
+        return ok(json!({ "items": [], "total": 0 }));
+    };
     let limit = page.limit.unwrap_or(60).clamp(1, 500);
     let offset = page.offset.unwrap_or(0).max(0);
     let conn = db::conn();
@@ -31,9 +33,16 @@ pub(super) async fn history(ctx: Ctx, Query(page): Query<Page>) -> Response {
         uid = user.id,
         hidden = hidden_sql(user.id),
     );
-    let rows = db::all(&conn, &format!("SELECT i.*, w.updated_at AS watched_at FROM items i JOIN watch_state w ON w.item_id = i.id WHERE {where_sql} ORDER BY w.updated_at DESC, i.id DESC LIMIT ? OFFSET ?"), (limit, offset));
+    let rows = db::all(
+        &conn,
+        &format!(
+            "SELECT i.*, w.updated_at AS watched_at FROM items i JOIN watch_state w ON w.item_id = i.id WHERE {where_sql} ORDER BY w.updated_at DESC, i.id DESC LIMIT ? OFFSET ?"
+        ),
+        (limit, offset),
+    );
     let total = db::one(&conn, &format!("SELECT COUNT(*) AS n FROM items i JOIN watch_state w ON w.item_id = i.id WHERE {where_sql}"), []).and_then(|r| r.i64("n")).unwrap_or(0);
-    let watched: HashMap<i64, Option<String>> = rows.iter().map(|r| (r.id(), r.str("watched_at"))).collect();
+    let watched: HashMap<i64, Option<String>> =
+        rows.iter().map(|r| (r.id(), r.str("watched_at"))).collect();
     let items: Vec<Value> = attach_art(&conn, rows, Some(&user))
         .into_iter()
         .map(|mut c| {
@@ -46,14 +55,26 @@ pub(super) async fn history(ctx: Ctx, Query(page): Query<Page>) -> Response {
 }
 
 pub(super) async fn delete_history(ctx: Ctx, Path(item_id): Path<i64>) -> Response {
-    let Some(user) = ctx.user() else { return api_error("Sign in required.", 401) };
-    db::exec(&db::conn(), "DELETE FROM watch_state WHERE user_id = ? AND item_id = ?", (user.id, item_id));
+    let Some(user) = ctx.user() else {
+        return api_error("Sign in required.", 401);
+    };
+    db::exec(
+        &db::conn(),
+        "DELETE FROM watch_state WHERE user_id = ? AND item_id = ?",
+        (user.id, item_id),
+    );
     ok(json!({ "ok": true }))
 }
 
 pub(super) async fn clear_history(ctx: Ctx) -> Response {
-    let Some(user) = ctx.user() else { return api_error("Sign in required.", 401) };
-    db::exec(&db::conn(), "DELETE FROM watch_state WHERE user_id = ?", [user.id]);
+    let Some(user) = ctx.user() else {
+        return api_error("Sign in required.", 401);
+    };
+    db::exec(
+        &db::conn(),
+        "DELETE FROM watch_state WHERE user_id = ?",
+        [user.id],
+    );
     ok(json!({ "ok": true }))
 }
 
@@ -66,13 +87,23 @@ pub(super) struct Flags {
 }
 
 pub(super) async fn set_flags(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<Flags>) -> Response {
-    let Some(user) = ctx.user() else { return api_error("Sign in required.", 401) };
+    let Some(user) = ctx.user() else {
+        return api_error("Sign in required.", 401);
+    };
     let conn = db::conn();
     if !access::can_access_item(&conn, Some(&user), id) {
         return api_error("Not found", 404);
     }
-    let current = db::one(&conn, "SELECT * FROM user_item_flags WHERE user_id=? AND item_id=?", (user.id, id)).unwrap_or_default();
-    let pick = |v: Option<bool>, k: &str| v.map(|b| b as i64).unwrap_or_else(|| current.i64(k).unwrap_or(0));
+    let current = db::one(
+        &conn,
+        "SELECT * FROM user_item_flags WHERE user_id=? AND item_id=?",
+        (user.id, id),
+    )
+    .unwrap_or_default();
+    let pick = |v: Option<bool>, k: &str| {
+        v.map(|b| b as i64)
+            .unwrap_or_else(|| current.i64(k).unwrap_or(0))
+    };
     let rating = match body.rating {
         Some(r) => r,
         None => current.f64("rating"),
@@ -86,8 +117,15 @@ pub(super) async fn set_flags(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<Fl
          ON CONFLICT(user_id, item_id) DO UPDATE SET watchlist=excluded.watchlist, favorite=excluded.favorite, hidden=excluded.hidden, rating=excluded.rating, updated_at=datetime('now')",
         rusqlite::params![user.id, id, pick(body.watchlist, "watchlist"), pick(body.favorite, "favorite"), pick(body.hidden, "hidden"), rating],
     );
-    let row = db::one(&conn, "SELECT * FROM user_item_flags WHERE user_id=? AND item_id=?", (user.id, id)).unwrap_or_default();
-    ok(json!({ "watchlist": row.truthy("watchlist"), "favorite": row.truthy("favorite"), "hidden": row.truthy("hidden"), "rating": row.f64("rating") }))
+    let row = db::one(
+        &conn,
+        "SELECT * FROM user_item_flags WHERE user_id=? AND item_id=?",
+        (user.id, id),
+    )
+    .unwrap_or_default();
+    ok(
+        json!({ "watchlist": row.truthy("watchlist"), "favorite": row.truthy("favorite"), "hidden": row.truthy("hidden"), "rating": row.f64("rating") }),
+    )
 }
 
 #[derive(Deserialize)]
@@ -102,12 +140,16 @@ pub(super) struct ProgressBody {
 }
 
 fn number(v: &Value) -> Option<f64> {
-    v.as_f64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+    v.as_f64()
+        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
 }
 
 pub(super) async fn progress(ctx: Ctx, Json(body): Json<ProgressBody>) -> Response {
     let user = ctx.user();
-    let Some(item_id) = number(&body.item_id).map(|n| n.trunc() as i64).filter(|n| *n > 0) else {
+    let Some(item_id) = number(&body.item_id)
+        .map(|n| n.trunc() as i64)
+        .filter(|n| *n > 0)
+    else {
         return api_error("itemId must be a positive number", 400);
     };
     let position = number(&body.position).unwrap_or(0.0).max(0.0);
@@ -126,7 +168,14 @@ pub(super) async fn progress(ctx: Ctx, Json(body): Json<ProgressBody>) -> Respon
             rusqlite::params![user.as_ref().map(|u| u.id).unwrap_or(0), item_id, position, duration, body.played as i64],
         );
     }
-    let stop = sessions::report(&ctx, Some(item_id), position, duration, body.played, body.paused.unwrap_or(false));
+    let stop = sessions::report(
+        &ctx,
+        Some(item_id),
+        position,
+        duration,
+        body.played,
+        body.paused.unwrap_or(false),
+    );
     ok(json!({ "ok": true, "stop": stop }))
 }
 
@@ -135,10 +184,20 @@ pub(super) struct Played {
     played: bool,
 }
 
-pub(super) async fn mark_played(ctx: Ctx, Path(item_id): Path<i64>, Json(body): Json<Played>) -> Response {
+pub(super) async fn mark_played(
+    ctx: Ctx,
+    Path(item_id): Path<i64>,
+    Json(body): Json<Played>,
+) -> Response {
     let uid = ctx.user().map(|u| u.id).unwrap_or(0);
     let conn = db::conn();
-    let Some(item) = db::one(&conn, "SELECT id, kind, parent_id, season_number FROM items WHERE id = ?", [item_id]) else { return api_error("Not found", 404) };
+    let Some(item) = db::one(
+        &conn,
+        "SELECT id, kind, parent_id, season_number FROM items WHERE id = ?",
+        [item_id],
+    ) else {
+        return api_error("Not found", 404);
+    };
     let flag = body.played as i64;
     let set = |id: i64| {
         db::exec(
@@ -150,9 +209,17 @@ pub(super) async fn mark_played(ctx: Ctx, Path(item_id): Path<i64>, Json(body): 
     };
     set(item_id);
     let children = match item.str("kind").as_deref() {
-        Some("series") => db::all(&conn, "SELECT id FROM items WHERE parent_id = ? AND kind = 'episode'", [item_id]),
+        Some("series") => db::all(
+            &conn,
+            "SELECT id FROM items WHERE parent_id = ? AND kind = 'episode'",
+            [item_id],
+        ),
         Some("season") => match (item.i64("parent_id"), item.i64("season_number")) {
-            (Some(p), Some(s)) => db::all(&conn, "SELECT id FROM items WHERE parent_id = ? AND season_number = ? AND kind = 'episode'", (p, s)),
+            (Some(p), Some(s)) => db::all(
+                &conn,
+                "SELECT id FROM items WHERE parent_id = ? AND season_number = ? AND kind = 'episode'",
+                (p, s),
+            ),
             _ => vec![],
         },
         _ => vec![],
@@ -165,6 +232,10 @@ pub(super) async fn mark_played(ctx: Ctx, Path(item_id): Path<i64>, Json(body): 
 
 pub(super) async fn clear_watch(ctx: Ctx, Path(item_id): Path<i64>) -> Response {
     let uid = ctx.user().map(|u| u.id).unwrap_or(0);
-    db::exec(&db::conn(), "DELETE FROM watch_state WHERE user_id=? AND item_id = ?", (uid, item_id));
+    db::exec(
+        &db::conn(),
+        "DELETE FROM watch_state WHERE user_id=? AND item_id = ?",
+        (uid, item_id),
+    );
     ok(json!({ "ok": true }))
 }

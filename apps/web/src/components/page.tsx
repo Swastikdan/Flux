@@ -78,7 +78,9 @@ export function SubHeading({
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
-        <h2 className="font-sans text-[15px] font-bold tracking-[-0.02em] text-foreground">{title}</h2>
+        <h2 className="font-sans text-[15px] font-bold tracking-[-0.02em] text-foreground">
+          {title}
+        </h2>
         {hint && <p className="mt-0.5 text-[11px] text-muted">{hint}</p>}
       </div>
       {action}

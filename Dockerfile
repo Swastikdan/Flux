@@ -6,10 +6,8 @@ COPY package.json bun.lock ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/api-client/package.json packages/api-client/
-COPY packages/local-library/package.json packages/local-library/
 COPY packages/media-core/package.json packages/media-core/
 COPY packages/media-text/package.json packages/media-text/
-COPY packages/sync-client/package.json packages/sync-client/
 COPY packages/tsconfig/package.json packages/tsconfig/
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --filter @flux/web --ignore-scripts
 

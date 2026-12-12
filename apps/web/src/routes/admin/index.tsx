@@ -7,7 +7,13 @@ type LegacyTab = "libraries" | "review" | "users" | "settings" | "logs";
 export const Route = createFileRoute("/admin/")({
   validateSearch: (search: Record<string, unknown>): { tab?: LegacyTab } => {
     const raw = String(search.tab ?? "");
-    if (raw === "review" || raw === "users" || raw === "settings" || raw === "libraries" || raw === "logs") {
+    if (
+      raw === "review" ||
+      raw === "users" ||
+      raw === "settings" ||
+      raw === "libraries" ||
+      raw === "logs"
+    ) {
       return { tab: raw };
     }
     return {};
@@ -20,7 +26,7 @@ export const Route = createFileRoute("/admin/")({
           ? "general"
           : search.tab === "logs"
             ? "maintenance"
-            : search.tab ?? "libraries";
+            : (search.tab ?? "libraries");
     throw redirect({
       to: "/settings",
       search: { tab: mapped },

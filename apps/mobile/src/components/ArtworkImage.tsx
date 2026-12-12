@@ -123,10 +123,17 @@ export function TitleLogo({
   useEffect(() => {
     if (!url) return
     let live = true
-    void imageLoader(url).loadImage()
-      .then((image) => { if (live) setLoaded({ url, image }) })
-      .catch(() => { if (live) setFailedUrl(url) })
-    return () => { live = false }
+    void imageLoader(url)
+      .loadImage()
+      .then((image) => {
+        if (live) setLoaded({ url, image })
+      })
+      .catch(() => {
+        if (live) setFailedUrl(url)
+      })
+    return () => {
+      live = false
+    }
   }, [url])
 
   const image = loaded && loaded.url === url ? loaded.image : undefined
@@ -149,17 +156,34 @@ export function TitleLogo({
   const waiting = detailsPending || (!image && failedUrl !== url && Boolean(url))
 
   return (
-    <View layout={{ width, height, maxWidth: 520, alignItems: 'center', justifyContent: 'flex-end' }}>
+    <View
+      layout={{ width, height, maxWidth: 520, alignItems: 'center', justifyContent: 'flex-end' }}
+    >
       {image ? (
         <View ref={fade} layout={fill} style={{ opacity: 0 }}>
           <Image image={image} resizeMode="contain" recyclingKey={url} layout={fill} />
         </View>
       ) : waiting ? (
-        <View layout={{ height: '100%', width: '100%', alignItems: 'center', justifyContent: 'flex-end' }}>
+        <View
+          layout={{
+            height: '100%',
+            width: '100%',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+          }}
+        >
           <ShimmerBlock width="62%" height={Math.max(28, Math.round(height * 0.56))} radius={10} />
         </View>
       ) : (
-        <Text weight="black" fontSize={fontSize} lineHeight={lineHeight} textAlign="center" numberOfLines={2}>{name}</Text>
+        <Text
+          weight="black"
+          fontSize={fontSize}
+          lineHeight={lineHeight}
+          textAlign="center"
+          numberOfLines={2}
+        >
+          {name}
+        </Text>
       )}
     </View>
   )

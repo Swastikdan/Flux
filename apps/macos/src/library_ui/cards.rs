@@ -13,7 +13,12 @@ use super::progress_bar;
 
 impl PlayerView {
     /// Dialog and page action. See `ui::button` for the variants.
-    pub(crate) fn button(&self, id: impl Into<SharedString>, label: impl Into<SharedString>, primary: bool) -> crate::ui::button::FluxButton {
+    pub(crate) fn button(
+        &self,
+        id: impl Into<SharedString>,
+        label: impl Into<SharedString>,
+        primary: bool,
+    ) -> crate::ui::button::FluxButton {
         let button = crate::ui::button::Button::new(id, label);
         if primary { button.primary() } else { button }.build()
     }
@@ -23,7 +28,13 @@ impl PlayerView {
         ((self.page_width() - 7. * 20.) / 8.).clamp(112., 200.)
     }
 
-    pub(crate) fn poster(&self, poster: Option<PathBuf>, title: &str, width: f32, height: f32) -> gpui_kit::Div {
+    pub(crate) fn poster(
+        &self,
+        poster: Option<PathBuf>,
+        title: &str,
+        width: f32,
+        height: f32,
+    ) -> gpui_kit::Div {
         div()
             .w(px(width))
             .h(px(height))
@@ -34,12 +45,25 @@ impl PlayerView {
             // or the image cannot be loaded, and is covered once it paints.
             // Thumbnails are too small to set the title in; they show a film
             // glyph on the same gradient instead of clipped letters.
-            .when(width >= 80., |el| el.child(crate::shell_ui::title_placeholder(title, 14.).rounded(px(10.))))
-            .when(width < 80., |el| el.child(
-                div().absolute().inset_0().rounded(px(10.)).bg(theme::surface_tertiary()).flex().items_center().justify_center()
-                    .child(icon(Icon::Film, (width * 0.4).round(), theme::muted())),
-            ))
-            .when_some(poster, |el, path| el.child(crate::assets::artwork_cover(path, 10.)))
+            .when(width >= 80., |el| {
+                el.child(crate::shell_ui::title_placeholder(title, 14.).rounded(px(10.)))
+            })
+            .when(width < 80., |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(10.))
+                        .bg(theme::surface_tertiary())
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon(Icon::Film, (width * 0.4).round(), theme::muted())),
+                )
+            })
+            .when_some(poster, |el, path| {
+                el.child(crate::assets::artwork_cover(path, 10.))
+            })
             .relative()
     }
 
@@ -77,7 +101,15 @@ impl PlayerView {
                     .relative()
                     .w(px(width))
                     .h(px(width * 1.5))
-                    .child(self.lift(group.clone(), width, width * 1.5, 10., crate::ui::artwork::FrameTone::Page, div().child(self.poster(poster, &title, width, width * 1.5).size_full()), cx))
+                    .child(self.lift(
+                        group.clone(),
+                        width,
+                        width * 1.5,
+                        10.,
+                        crate::ui::artwork::FrameTone::Page,
+                        div().child(self.poster(poster, &title, width, width * 1.5).size_full()),
+                        cx,
+                    ))
                     .when(watched, |el| {
                         el.child(
                             div()
@@ -93,11 +125,36 @@ impl PlayerView {
                                 .child(icon(Icon::Check, 14., gpui_kit::hsla(0., 0., 0.02, 1.))),
                         )
                     })
-                    .when(fraction > 0.0 && !watched, |el| el.child(div().absolute().left(px(7.)).right(px(7.)).bottom(px(7.)).child(progress_bar(fraction))))
+                    .when(fraction > 0.0 && !watched, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .left(px(7.))
+                                .right(px(7.))
+                                .bottom(px(7.))
+                                .child(progress_bar(fraction)),
+                        )
+                    })
                     .child(crate::ui::artwork::hover_veil(group.clone(), 10.)),
             )
-            .child(div().text_size(px(14.)).line_height(px(POSTER_TITLE_LINE)).truncate().font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::foreground()).group_hover(group.clone(), |s| s.text_color(theme::accent())).child(title))
-            .child(div().text_size(px(12.)).line_height(px(POSTER_SUBTITLE_LINE)).text_color(theme::muted()).truncate().child(subtitle));
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .line_height(px(POSTER_TITLE_LINE))
+                    .truncate()
+                    .font_weight(gpui_kit::FontWeight::MEDIUM)
+                    .text_color(theme::foreground())
+                    .group_hover(group.clone(), |s| s.text_color(theme::accent()))
+                    .child(title),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .line_height(px(POSTER_SUBTITLE_LINE))
+                    .text_color(theme::muted())
+                    .truncate()
+                    .child(subtitle),
+            );
         #[cfg(test)]
         let card = gpui_kit::test::TestSupportExt::test_support(card);
         card

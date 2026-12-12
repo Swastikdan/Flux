@@ -1,18 +1,18 @@
-import type { ComponentProps } from 'react';
+import type { ComponentProps } from "react";
 
-import { AudioTrackMenu, type ServerAudioTrack } from '@/components/videojs/ui/audio-track-menu';
-import { CaptionsSubmenu } from '@/components/videojs/ui/captions-submenu';
-import { ChaptersMenu, type Chapter } from '@/components/videojs/ui/chapters-menu';
-import { PlaybackRateSubmenu } from '@/components/videojs/ui/playback-rate-submenu';
-import { QualityMenu, ServerQualityMenu } from '@/components/videojs/ui/quality-menu';
-import { SettingsMenu } from '@/components/videojs/ui/settings-menu';
-import { SubtitlePositionSubmenu } from '@/components/videojs/ui/subtitle-position-submenu';
-import { SubtitleSyncSubmenu } from '@/components/videojs/ui/subtitle-sync-submenu';
-import { VersionsMenu } from '@/components/videojs/ui/versions-menu';
-import type { Playability } from '@flux/api-client';
+import { AudioTrackMenu, type ServerAudioTrack } from "@/components/videojs/ui/audio-track-menu";
+import { CaptionsSubmenu } from "@/components/videojs/ui/captions-submenu";
+import { ChaptersMenu, type Chapter } from "@/components/videojs/ui/chapters-menu";
+import { PlaybackRateSubmenu } from "@/components/videojs/ui/playback-rate-submenu";
+import { QualityMenu, ServerQualityMenu } from "@/components/videojs/ui/quality-menu";
+import { SettingsMenu } from "@/components/videojs/ui/settings-menu";
+import { SubtitlePositionSubmenu } from "@/components/videojs/ui/subtitle-position-submenu";
+import { SubtitleSyncSubmenu } from "@/components/videojs/ui/subtitle-sync-submenu";
+import { VersionsMenu } from "@/components/videojs/ui/versions-menu";
+import type { Playability } from "@flux/api-client";
 
 export interface VideoSettingsMenuProps
-  extends Omit<NonNullable<ComponentProps<typeof SettingsMenu>>, 'children'> {
+  extends Omit<NonNullable<ComponentProps<typeof SettingsMenu>>, "children"> {
   serverAudioTracks?: ServerAudioTrack[];
   selectedAudioIndex?: number;
   onSelectAudioTrack?: (index: number) => void;
@@ -24,11 +24,11 @@ export interface VideoSettingsMenuProps
   onResetSubtitlePosition?: () => void;
   chapters?: Chapter[];
   onSelectChapter?: (start: number) => void;
-  versions?: NonNullable<Playability['versions']>;
+  versions?: NonNullable<Playability["versions"]>;
   selectedFileId?: number;
   onSelectVersion?: (fileId: number) => void;
   /** Server-converted qualities. Replaces the stream's own renditions when present. */
-  qualities?: NonNullable<Playability['qualities']>;
+  qualities?: NonNullable<Playability["qualities"]>;
   selectedQuality?: string;
   onSelectQuality?: (quality: string) => void;
 }
@@ -49,7 +49,7 @@ export function VideoSettingsMenu({
   selectedFileId,
   onSelectVersion,
   qualities,
-  selectedQuality = 'original',
+  selectedQuality = "original",
   onSelectQuality,
   ...props
 }: VideoSettingsMenuProps = {}) {

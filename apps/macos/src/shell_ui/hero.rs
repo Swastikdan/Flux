@@ -3,7 +3,10 @@
 
 use std::time::{Duration, Instant};
 
-use gpui_kit::{div, Animation, AnimationExt, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, ObjectFit, SharedString};
+use gpui_kit::{
+    div, linear_color_stop, linear_gradient, prelude::*, px, Animation, AnimationExt, AnyElement,
+    Context, ObjectFit, SharedString,
+};
 
 use crate::app::PlayerView;
 use crate::catalog::{Mark, TitleKey};
@@ -23,7 +26,11 @@ impl PlayerView {
         let resuming = self.continue_watching_items(|_| true);
         let tv = self.tv_library_ids();
         for item in resuming {
-            let key = if item.season.is_some() || tv.contains(&item.library_id) { TitleKey::Show(item.show_key()) } else { TitleKey::Movie(item.path.clone()) };
+            let key = if item.season.is_some() || tv.contains(&item.library_id) {
+                TitleKey::Show(item.show_key())
+            } else {
+                TitleKey::Movie(item.path.clone())
+            };
             if self.hidden(&key) || heroes.iter().any(|h| h.key == key) {
                 continue;
             }
@@ -34,7 +41,15 @@ impl PlayerView {
             heroes.push(Hero {
                 key,
                 title: item.title.clone(),
-                meta: vec![code, item.year.map(|y| y.to_string()).unwrap_or_default(), if item.season.is_some() { "TV Show".into() } else { "Movie".into() }],
+                meta: vec![
+                    code,
+                    item.year.map(|y| y.to_string()).unwrap_or_default(),
+                    if item.season.is_some() {
+                        "TV Show".into()
+                    } else {
+                        "Movie".into()
+                    },
+                ],
                 image: item.backdrop.clone().or(item.poster.clone()),
                 play: item.path.clone(),
                 resume: true,
@@ -49,7 +64,10 @@ impl PlayerView {
                 recent.push(Hero {
                     key: TitleKey::Show(show.key.clone()),
                     title: show.title.clone(),
-                    meta: vec![format!("{} episodes", show.episodes().count()), "TV Show".into()],
+                    meta: vec![
+                        format!("{} episodes", show.episodes().count()),
+                        "TV Show".into(),
+                    ],
                     image: show.backdrop.clone().or(show.poster.clone()),
                     play: next.path.clone(),
                     resume: false,
@@ -64,7 +82,10 @@ impl PlayerView {
                 recent.push(Hero {
                     key: TitleKey::Movie(movie.path.clone()),
                     title: movie.title.clone(),
-                    meta: vec![movie.year.map(|y| y.to_string()).unwrap_or_default(), "Movie".into()],
+                    meta: vec![
+                        movie.year.map(|y| y.to_string()).unwrap_or_default(),
+                        "Movie".into(),
+                    ],
                     image: movie.backdrop.clone().or(movie.poster.clone()),
                     play: movie.path.clone(),
                     resume: false,
@@ -93,7 +114,11 @@ impl PlayerView {
                     hero.image = meta.backdrop.clone();
                 }
                 let kind = hero.meta.last().cloned().unwrap_or_default();
-                let code = if hero.resume { hero.meta.first().cloned().unwrap_or_default() } else { String::new() };
+                let code = if hero.resume {
+                    hero.meta.first().cloned().unwrap_or_default()
+                } else {
+                    String::new()
+                };
                 hero.meta = vec![
                     code,
                     meta.year.map(|y| y.to_string()).unwrap_or_default(),
@@ -106,7 +131,10 @@ impl PlayerView {
 
     /// Advances the carousel; called from the UI tick.
     pub fn tick_hero(&mut self) -> bool {
-        if self.screen != Screen::Home || self.hero_paused || self.hero_since.elapsed() <= HERO_INTERVAL {
+        if self.screen != Screen::Home
+            || self.hero_paused
+            || self.hero_since.elapsed() <= HERO_INTERVAL
+        {
             return false;
         }
         let count = self.heroes().len().max(1);
@@ -123,7 +151,10 @@ impl PlayerView {
         let count = heroes.len();
         let index = self.hero_index % count.max(1);
         let hero = heroes.get(index)?.clone();
-        let previous = self.hero_prev.filter(|p| *p != index && *p < count).and_then(|p| heroes.get(p).cloned());
+        let previous = self
+            .hero_prev
+            .filter(|p| *p != index && *p < count)
+            .and_then(|p| heroes.get(p).cloned());
         let in_watchlist = self.personal.has(&hero.key, Mark::Watchlist);
         let (play, details, mark) = (hero.play.clone(), hero.key.clone(), hero.key.clone());
         let go = |this: &mut Self, to: usize| {
@@ -143,7 +174,11 @@ impl PlayerView {
                 .justify_center()
                 .cursor_pointer()
                 .relative()
-                .child(crate::ui::interact::fill_layer(SharedString::from(format!("{id}-fill")), 999., crate::ui::interact::Fill::new(ink(0.25), ink(0.55), ink(0.7))))
+                .child(crate::ui::interact::fill_layer(
+                    SharedString::from(format!("{id}-fill")),
+                    999.,
+                    crate::ui::interact::Fill::new(ink(0.25), ink(0.55), ink(0.7)),
+                ))
                 .border_1()
                 .border_color(snow(0.15))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -160,7 +195,10 @@ impl PlayerView {
             let delay = Duration::from_millis(60 * n as u64);
             div().relative().child(child).with_animations(
                 SharedString::from(format!("hero-copy-{index}-{n}")),
-                vec![Animation::new(delay.max(Duration::from_millis(1))).with_easing(|_| 0.), MotionSpec::hero().animation()],
+                vec![
+                    Animation::new(delay.max(Duration::from_millis(1))).with_easing(|_| 0.),
+                    MotionSpec::hero().animation(),
+                ],
                 |el, step, t| {
                     let t = if step == 0 { 0. } else { t };
                     el.opacity(t).top(px(12. * (1. - t)))
@@ -174,17 +212,49 @@ impl PlayerView {
                     .flex()
                     .gap(px(8.))
                     .children(hero.genres.iter().map(|g| {
-                        div().h(px(28.)).px(px(12.)).flex().items_center().rounded_full().border_1().border_color(snow(0.16)).bg(ink(0.35)).text_size(px(11.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(snow(0.88)).child(g.clone())
+                        div()
+                            .h(px(28.))
+                            .px(px(12.))
+                            .flex()
+                            .items_center()
+                            .rounded_full()
+                            .border_1()
+                            .border_color(snow(0.16))
+                            .bg(ink(0.35))
+                            .text_size(px(11.))
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .text_color(snow(0.88))
+                            .child(g.clone())
                     }))
                     .into_any_element(),
             );
         }
         let compact = f32::from(self.viewport.height) < 530.;
         copy.push(match hero.logo.clone() {
-            Some(logo) => div().h(px(if compact { 64. } else { 96. })).max_w(px(380.)).py(px(4.)).flex().items_end().child(crate::assets::artwork_image(logo, 380., if compact { 64. } else { 96. }).h_full().max_w(px(380.)).object_fit(ObjectFit::Contain)).into_any_element(),
+            Some(logo) => div()
+                .h(px(if compact { 64. } else { 96. }))
+                .max_w(px(380.))
+                .py(px(4.))
+                .flex()
+                .items_end()
+                .child(
+                    crate::assets::artwork_image(logo, 380., if compact { 64. } else { 96. })
+                        .h_full()
+                        .max_w(px(380.))
+                        .object_fit(ObjectFit::Contain),
+                )
+                .into_any_element(),
             // Without a logo the title is set in type, sized to sit where a
             // logo would (about its height), not as a shouting headline.
-            None => div().max_w(px(560.)).truncate().text_size(px(if compact { 26. } else { 34. })).line_height(px(if compact { 30. } else { 40. })).font_weight(gpui_kit::FontWeight::BOLD).text_color(snow(1.)).child(hero.title.clone()).into_any_element(),
+            None => div()
+                .max_w(px(560.))
+                .truncate()
+                .text_size(px(if compact { 26. } else { 34. }))
+                .line_height(px(if compact { 30. } else { 40. }))
+                .font_weight(gpui_kit::FontWeight::BOLD)
+                .text_color(snow(1.))
+                .child(hero.title.clone())
+                .into_any_element(),
         });
         copy.push(
             div()
@@ -194,15 +264,30 @@ impl PlayerView {
                 .text_size(px(13.))
                 .font_weight(gpui_kit::FontWeight::MEDIUM)
                 .text_color(snow(0.72))
-                .children(hero.meta.iter().filter(|m| !m.is_empty()).enumerate().map(|(i, m)| {
-                    let bold = i == 0 && hero.resume;
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(9.))
-                        .when(i > 0, |el| el.child(div().size(px(3.)).rounded_full().bg(snow(0.36))))
-                        .child(div().when(bold, |el| el.font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(snow(1.))).child(m.clone()))
-                }))
+                .children(
+                    hero.meta
+                        .iter()
+                        .filter(|m| !m.is_empty())
+                        .enumerate()
+                        .map(|(i, m)| {
+                            let bold = i == 0 && hero.resume;
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(9.))
+                                .when(i > 0, |el| {
+                                    el.child(div().size(px(3.)).rounded_full().bg(snow(0.36)))
+                                })
+                                .child(
+                                    div()
+                                        .when(bold, |el| {
+                                            el.font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                                .text_color(snow(1.))
+                                        })
+                                        .child(m.clone()),
+                                )
+                        }),
+                )
                 .into_any_element(),
         );
         copy.push(
@@ -210,69 +295,101 @@ impl PlayerView {
                 .pt(px(10.))
                 .flex()
                 .gap(px(10.))
+                .child(self.hero_play_button(&hero).px(px(22.)).on_click(
+                    cx.listener(move |this, _, window, cx| {
+                        this.play_item(play.clone(), window, cx)
+                    }),
+                ))
                 .child(
-                    self.hero_play_button(&hero)
-                        .px(px(22.))
-                        .on_click(cx.listener(move |this, _, window, cx| this.play_item(play.clone(), window, cx))),
+                    self.pill_button("hero-details", None, "Details", false)
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_title(&details, cx))),
                 )
-                .child(self.pill_button("hero-details", None, "Details", false).on_click(cx.listener(move |this, _, _, cx| this.open_title(&details, cx))))
-                .child(self.circle_button("hero-bookmark", Icon::Bookmark, in_watchlist).on_click(cx.listener(move |this, _, _, cx| {
-                    this.catalog.toggle_mark(&mark, Mark::Watchlist);
-                    this.reload_catalog(cx);
-                    cx.notify();
-                })))
+                .child(
+                    self.circle_button("hero-bookmark", Icon::Bookmark, in_watchlist)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.catalog.toggle_mark(&mark, Mark::Watchlist);
+                            this.reload_catalog(cx);
+                            cx.notify();
+                        })),
+                )
                 .into_any_element(),
         );
         let dots = (count > 1).then(|| {
-                div()
-                    .absolute()
-                    .left(px(PAGE_X))
-                    .bottom(px(30.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .id("hero-pause")
-                            .mr(px(4.))
-                            .size(px(28.))
-                            .rounded_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .border_1()
-                            .border_color(snow(0.15))
-                            .relative()
-                            .child(crate::ui::interact::fill_layer("hero-pause-fill", 999., crate::ui::interact::Fill::new(ink(0.3), ink(0.55), ink(0.7))))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.hero_paused = !this.hero_paused;
-                                this.hero_since = Instant::now();
-                                cx.notify();
-                            }))
-                            .child(icon(if self.hero_paused { Icon::Play } else { Icon::Pause }, 12., snow(0.8))),
-                    )
-                    .children((0..count).map(|i| {
-                        let active = i == index;
-                        let was_active = self.hero_prev == Some(i);
-                        // Dot width eases 300ms between 8 (dot) and 20 (pill).
-                        div()
-                            .id(SharedString::from(format!("hero-dot-{i}")))
-                            .h(px(6.))
-                            .rounded_full()
-                            .cursor_pointer()
-                            .bg(if active { snow(1.) } else { snow(0.4) })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                go(this, i);
-                                cx.notify();
-                            }))
-                            .with_animation(SharedString::from(format!("hero-dot-{i}-{index}")), MotionSpec::slow().animation(), move |el, t| {
-                                let w = if active { 8. + 12. * t } else if was_active { 20. - 12. * t } else { 8. };
+            div()
+                .absolute()
+                .left(px(PAGE_X))
+                .bottom(px(30.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .id("hero-pause")
+                        .mr(px(4.))
+                        .size(px(28.))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .border_1()
+                        .border_color(snow(0.15))
+                        .relative()
+                        .child(crate::ui::interact::fill_layer(
+                            "hero-pause-fill",
+                            999.,
+                            crate::ui::interact::Fill::new(ink(0.3), ink(0.55), ink(0.7)),
+                        ))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.hero_paused = !this.hero_paused;
+                            this.hero_since = Instant::now();
+                            cx.notify();
+                        }))
+                        .child(icon(
+                            if self.hero_paused {
+                                Icon::Play
+                            } else {
+                                Icon::Pause
+                            },
+                            12.,
+                            snow(0.8),
+                        )),
+                )
+                .children((0..count).map(|i| {
+                    let active = i == index;
+                    let was_active = self.hero_prev == Some(i);
+                    // Dot width eases 300ms between 8 (dot) and 20 (pill).
+                    div()
+                        .id(SharedString::from(format!("hero-dot-{i}")))
+                        .h(px(6.))
+                        .rounded_full()
+                        .cursor_pointer()
+                        .bg(if active { snow(1.) } else { snow(0.4) })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            go(this, i);
+                            cx.notify();
+                        }))
+                        .with_animation(
+                            SharedString::from(format!("hero-dot-{i}-{index}")),
+                            MotionSpec::slow().animation(),
+                            move |el, t| {
+                                let w = if active {
+                                    8. + 12. * t
+                                } else if was_active {
+                                    20. - 12. * t
+                                } else {
+                                    8.
+                                };
                                 el.w(px(w))
-                            })
-                    }))
+                            },
+                        )
+                }))
         });
-        let copy: Vec<_> = copy.into_iter().enumerate().map(|(n, c)| rise(c, n)).collect();
+        let copy: Vec<_> = copy
+            .into_iter()
+            .enumerate()
+            .map(|(n, c)| rise(c, n))
+            .collect();
         Some(
             div()
                 .relative()
@@ -280,21 +397,54 @@ impl PlayerView {
                 .h(px(hero_h))
                 .overflow_hidden()
                 .bg(theme::background())
-                .when_some(previous.map(|p| p.image), |el, image| el.child(cover(image)))
+                .when_some(previous.map(|p| p.image), |el, image| {
+                    el.child(cover(image))
+                })
                 // Crossfade: the incoming slide fades in over the outgoing one.
                 .child(
-                    div().absolute().inset_0().child(cover(hero.image.clone())).with_animation(
-                        SharedString::from(format!("hero-crossfade-{index}")),
-                        MotionSpec::hero().animation(),
-                        |el, t| el.opacity(t),
-                    ),
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .child(cover(hero.image.clone()))
+                        .with_animation(
+                            SharedString::from(format!("hero-crossfade-{index}")),
+                            MotionSpec::hero().animation(),
+                            |el, t| el.opacity(t),
+                        ),
                 )
                 // `.hero-scrim`: left-to-right legibility wash, a light top
                 // band under the nav and a deep fade into the page.
-                .child(div().absolute().inset_0().bg(linear_gradient(90., linear_color_stop(ink(0.78), 0.), linear_color_stop(ink(0.0), 0.62))))
-                .child(div().absolute().left_0().right_0().top_0().h(px(150.)).bg(linear_gradient(180., linear_color_stop(ink(0.5), 0.), linear_color_stop(ink(0.0), 1.))))
+                .child(div().absolute().inset_0().bg(linear_gradient(
+                    90.,
+                    linear_color_stop(ink(0.78), 0.),
+                    linear_color_stop(ink(0.0), 0.62),
+                )))
+                .child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top_0()
+                        .h(px(150.))
+                        .bg(linear_gradient(
+                            180.,
+                            linear_color_stop(ink(0.5), 0.),
+                            linear_color_stop(ink(0.0), 1.),
+                        )),
+                )
                 .child(hero_fade())
-                .child(div().absolute().left(px(PAGE_X)).right(px(PAGE_X)).bottom(px(if compact { 66. } else { 88. })).max_w(px(704.)).flex().flex_col().gap(px(16.)).children(copy))
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(PAGE_X))
+                        .right(px(PAGE_X))
+                        .bottom(px(if compact { 66. } else { 88. }))
+                        .max_w(px(704.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(16.))
+                        .children(copy),
+                )
                 .children(dots)
                 // Prev/next sit bottom-right, level with the dots, so the copy
                 // can share the page's left edge without an arrow over it.

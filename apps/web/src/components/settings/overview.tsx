@@ -11,7 +11,12 @@ import type { LibraryItem } from "@/client";
 import { cx } from "@/lib/cx";
 import { UserAvatar } from "@/components/user-avatar";
 import { getConfiguredServerBase, getServerCandidates } from "@/server-config";
-import { SettingsCard, SettingsEmpty, SettingsGlyph, SettingsItem } from "@/components/settings/section";
+import {
+  SettingsCard,
+  SettingsEmpty,
+  SettingsGlyph,
+  SettingsItem,
+} from "@/components/settings/section";
 
 interface MeResponse {
   user: AccountUser;
@@ -78,7 +83,11 @@ function ProfileBanner({ me, admin }: { me?: MeResponse; admin: boolean }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link to="/settings" search={{ tab: "devices" }} className={buttonVariants({ size: "sm", variant: "secondary" })}>
+          <Link
+            to="/settings"
+            search={{ tab: "devices" }}
+            className={buttonVariants({ size: "sm", variant: "secondary" })}
+          >
             <MonitorSmartphone size={14} />
             Pair a device
           </Link>
@@ -135,7 +144,10 @@ function LibrarySnapshot({
               className="group inline-flex items-center gap-1 text-[12px] font-semibold text-muted transition-colors hover:text-foreground"
             >
               Manage
-              <ChevronRight size={13} className="transition-transform duration-150 group-hover:translate-x-0.5" />
+              <ChevronRight
+                size={13}
+                className="transition-transform duration-150 group-hover:translate-x-0.5"
+              />
             </Link>
           ) : undefined
         }
@@ -158,7 +170,10 @@ function LibrarySnapshot({
           <span className="flex flex-wrap items-center justify-between gap-3">
             No libraries yet.
             {admin && (
-              <Link to="/add-library" className={buttonVariants({ size: "sm", variant: "secondary" })}>
+              <Link
+                to="/add-library"
+                className={buttonVariants({ size: "sm", variant: "secondary" })}
+              >
                 <Plus size={14} />
                 Add library
               </Link>
@@ -212,7 +227,10 @@ function ServerCard({ admin }: { admin: boolean }) {
         title="Server"
         action={
           <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted">
-            <span aria-hidden className={cx("h-2 w-2 rounded-full", data ? "bg-success" : "bg-warning")} />
+            <span
+              aria-hidden
+              className={cx("h-2 w-2 rounded-full", data ? "bg-success" : "bg-warning")}
+            />
             {data ? "Online" : "Connecting"}
           </span>
         }
@@ -225,7 +243,10 @@ function ServerCard({ admin }: { admin: boolean }) {
         </p>
         <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
           <HealthItem label="Version" value={data?.version ? `v${data.version}` : "…"} />
-          <HealthItem label="Uptime" value={data?.uptimeSeconds != null ? formatUptime(data.uptimeSeconds) : "…"} />
+          <HealthItem
+            label="Uptime"
+            value={data?.uptimeSeconds != null ? formatUptime(data.uptimeSeconds) : "…"}
+          />
           <HealthItem label="Listening on" value={data?.address ?? "…"} />
           <HealthItem label="Scan" value={data?.scanRunning ? "Running" : "Idle"} />
         </dl>
@@ -235,7 +256,11 @@ function ServerCard({ admin }: { admin: boolean }) {
           {others > 0 ? "Switch server" : "Add a server"}
         </Link>
         {admin && (
-          <Link to="/settings" search={{ tab: "general" }} className={buttonVariants({ size: "sm", variant: "ghost" })}>
+          <Link
+            to="/settings"
+            search={{ tab: "general" }}
+            className={buttonVariants({ size: "sm", variant: "ghost" })}
+          >
             Server settings
           </Link>
         )}
@@ -248,7 +273,9 @@ function HealthItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-[12px] text-muted">{label}</dt>
-      <dd className="mt-0.5 truncate text-[13px] font-medium tabular-nums text-foreground">{value}</dd>
+      <dd className="mt-0.5 truncate text-[13px] font-medium tabular-nums text-foreground">
+        {value}
+      </dd>
     </div>
   );
 }

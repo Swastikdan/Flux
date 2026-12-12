@@ -14,14 +14,20 @@ impl PlayerView {
     pub(super) fn render_sync_settings(&self, cx: &mut Context<Self>) -> AnyElement {
         use crate::pebbly::Phase;
         let status = self.pebbly.status();
-        let error = status
-            .error
-            .clone()
-            .map(|e| div().text_size(px(12.)).text_color(theme::danger()).child(e).into_any_element());
+        let error = status.error.clone().map(|e| {
+            div()
+                .text_size(px(12.))
+                .text_color(theme::danger())
+                .child(e)
+                .into_any_element()
+        });
         let copy = |id: &'static str, label: &'static str, text: String| {
-            Button::new(id, label).small().build().on_click(cx.listener(move |_, _, _, cx| {
-                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.clone()));
-            }))
+            Button::new(id, label)
+                .small()
+                .build()
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.clone()));
+                }))
         };
         let mut items: Vec<AnyElement> = Vec::new();
         match status.phase {
@@ -40,7 +46,10 @@ impl PlayerView {
                 );
             }
             Phase::Linking => match status.link.clone() {
-                None => items.push(Self::setting_row("Pebbly link", caption("Requesting code…"))),
+                None => items.push(Self::setting_row(
+                    "Pebbly link",
+                    caption("Requesting code…"),
+                )),
                 Some(link) => {
                     let page = link.verification_url.clone();
                     items.push(Self::setting_row(
@@ -50,8 +59,18 @@ impl PlayerView {
                             .items_center()
                             .gap(px(8.))
                             .child(body(link.url.trim_start_matches("https://").to_string()))
-                            .child(copy("pebbly-copy-link", "Copy link", link.verification_url.clone()))
-                            .child(Button::new("pebbly-open", "Open").small().primary().build().on_click(cx.listener(move |_, _, _, cx| cx.open_url(&page)))),
+                            .child(copy(
+                                "pebbly-copy-link",
+                                "Copy link",
+                                link.verification_url.clone(),
+                            ))
+                            .child(
+                                Button::new("pebbly-open", "Open")
+                                    .small()
+                                    .primary()
+                                    .build()
+                                    .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&page))),
+                            ),
                     ));
                     items.push(Self::setting_row(
                         "2 · Enter code",
@@ -67,7 +86,11 @@ impl PlayerView {
                                     .text_color(theme::foreground())
                                     .child(link.user_code.clone()),
                             )
-                            .child(copy("pebbly-copy-code", "Copy code", link.user_code.clone())),
+                            .child(copy(
+                                "pebbly-copy-code",
+                                "Copy code",
+                                link.user_code.clone(),
+                            )),
                     ));
                     let minutes = ((link.expires_at - crate::pebbly::now_ms()) / 60_000).max(1);
                     items.push(Self::setting_row(
@@ -77,10 +100,15 @@ impl PlayerView {
                             .items_center()
                             .gap(px(10.))
                             .child(caption(format!("Code expires in about {minutes} min")))
-                            .child(Button::new("pebbly-cancel", "Cancel").small().build().on_click(cx.listener(|this, _, _, cx| {
-                                this.pebbly.cancel_link();
-                                cx.notify();
-                            }))),
+                            .child(
+                                Button::new("pebbly-cancel", "Cancel")
+                                    .small()
+                                    .build()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.pebbly.cancel_link();
+                                        cx.notify();
+                                    })),
+                            ),
                     ));
                 }
             },
@@ -93,7 +121,10 @@ impl PlayerView {
                 };
                 items.push(Self::setting_row("Status", badge(label, tone)));
                 if let Some(url) = status.url.clone() {
-                    items.push(Self::setting_row("Server", body(url.trim_start_matches("https://").to_string())));
+                    items.push(Self::setting_row(
+                        "Server",
+                        body(url.trim_start_matches("https://").to_string()),
+                    ));
                 }
                 items.push(Self::setting_row(
                     "Last synced",
@@ -107,28 +138,46 @@ impl PlayerView {
                     .flex()
                     .gap(px(8.))
                     .when(signed_out, |el| {
-                        el.child(Button::new("pebbly-reconnect", "Link again").primary().build().on_click(cx.listener(|this, _, _, cx| {
-                            this.pebbly.start_link(None);
-                            cx.notify();
-                        })))
+                        el.child(
+                            Button::new("pebbly-reconnect", "Link again")
+                                .primary()
+                                .build()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.pebbly.start_link(None);
+                                    cx.notify();
+                                })),
+                        )
                     })
                     .when(!signed_out, |el| {
-                        el.child(Button::new("pebbly-sync-now", "Sync now").icon(Icon::Refresh).build().on_click(cx.listener(|this, _, _, cx| {
-                            this.pebbly.sync_now();
-                            cx.notify();
-                        })))
+                        el.child(
+                            Button::new("pebbly-sync-now", "Sync now")
+                                .icon(Icon::Refresh)
+                                .build()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.pebbly.sync_now();
+                                    cx.notify();
+                                })),
+                        )
                     })
-                    .child(Button::new("pebbly-disconnect", "Disconnect").build().on_click(cx.listener(|this, _, _, cx| {
-                        this.pebbly.disconnect();
-                        cx.notify();
-                    })));
+                    .child(
+                        Button::new("pebbly-disconnect", "Disconnect")
+                            .build()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.pebbly.disconnect();
+                                cx.notify();
+                            })),
+                    );
                 items.push(Self::setting_row("Controls", buttons.into_any_element()));
             }
         }
         if let Some(error) = error {
             items.push(error);
         }
-        self.settings_card(Icon::Refresh, "Watchlist, watch statuses and collections", items)
-            .into_any_element()
+        self.settings_card(
+            Icon::Refresh,
+            "Watchlist, watch statuses and collections",
+            items,
+        )
+        .into_any_element()
     }
 }

@@ -6,7 +6,12 @@ import { RotateCw } from "@keyline-icons/react";
 import { api } from "@/client";
 import { queries } from "@/queries";
 import { Button, Input } from "@heroui/react";
-import { SettingsCard, SettingsNote, SettingsRow, SettingsSection } from "@/components/settings/section";
+import {
+  SettingsCard,
+  SettingsNote,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/settings/section";
 import { clearPrefetchCache, getPrefetchStats, type PrefetchStats } from "@/lib/asset-prefetch";
 import { clearLibraryCache, getLastSyncedAt, syncLibrary } from "@/lib/library-cache";
 
@@ -134,7 +139,9 @@ export function OfflineLibrarySettings() {
   if (!data) return null;
   const s = data.settings;
   const measured: PrefetchStats | undefined = stats.data;
-  const budgetMb = measured ? Math.round(measured.budgetBytes / (1024 * 1024)) : s.prefetchMaxCacheMb;
+  const budgetMb = measured
+    ? Math.round(measured.budgetBytes / (1024 * 1024))
+    : s.prefetchMaxCacheMb;
 
   return (
     <>
@@ -190,7 +197,10 @@ export function OfflineLibrarySettings() {
         {clear.isError && <SettingsNote tone="danger">{clear.error.message}</SettingsNote>}
       </SettingsSection>
 
-      <SettingsSection title="Limits" description="Browser storage is an estimate; the browser may evict images at any time.">
+      <SettingsSection
+        title="Limits"
+        description="Browser storage is an estimate; the browser may evict images at any time."
+      >
         <SettingsCard>
           <NumberSetting
             label="Image cache budget"

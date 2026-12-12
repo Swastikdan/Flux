@@ -20,7 +20,8 @@ export function probeBrowserCaps(video?: HTMLVideoElement | null): BrowserCaps {
 
   return {
     avc: can('video/mp4; codecs="avc1.640028"'),
-    hevc: can('video/mp4; codecs="hvc1.1.6.L123.B0"') || can('video/mp4; codecs="hev1.1.6.L123.B0"'),
+    hevc:
+      can('video/mp4; codecs="hvc1.1.6.L123.B0"') || can('video/mp4; codecs="hev1.1.6.L123.B0"'),
     vp9: can('video/webm; codecs="vp9"'),
     av1: can('video/mp4; codecs="av01.0.08M.08"') || can('video/webm; codecs="av01.0.08M.08"'),
     aac: can('audio/mp4; codecs="mp4a.40.2"'),

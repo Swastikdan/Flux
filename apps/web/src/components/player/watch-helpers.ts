@@ -16,7 +16,10 @@ type StoredSegmentBehavior = number | SkipBehaviorState;
 
 function readSegmentSkips(): Record<string, StoredSegmentBehavior> {
   try {
-    return JSON.parse(localStorage.getItem(SEGMENT_SKIP_KEY) ?? "{}") as Record<string, StoredSegmentBehavior>;
+    return JSON.parse(localStorage.getItem(SEGMENT_SKIP_KEY) ?? "{}") as Record<
+      string,
+      StoredSegmentBehavior
+    >;
   } catch {
     return {};
   }
@@ -39,7 +42,11 @@ export function getLocalSkipBehavior(series: string, kind: LearnedSkipKind): Ski
   return { skipCount: 0, watchCount: 0, autoSkip: false };
 }
 
-export function saveLocalSkipBehavior(series: string, kind: LearnedSkipKind, state: SkipBehaviorState): void {
+export function saveLocalSkipBehavior(
+  series: string,
+  kind: LearnedSkipKind,
+  state: SkipBehaviorState,
+): void {
   if (typeof localStorage === "undefined" || !series) return;
   const skips = readSegmentSkips();
   skips[`${series}:${kind}`] = state;
@@ -56,9 +63,10 @@ export function recordLocalSkipBehavior(
   return next;
 }
 
-
 /** Playback path for diagnostics; `unsupported` never reaches the element. */
-export function diagnosticPlaybackPath(path: PlayPath | null): Exclude<PlayPath, "unsupported"> | undefined {
+export function diagnosticPlaybackPath(
+  path: PlayPath | null,
+): Exclude<PlayPath, "unsupported"> | undefined {
   return path && path !== "unsupported" ? path : undefined;
 }
 

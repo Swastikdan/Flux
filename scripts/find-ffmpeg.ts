@@ -22,9 +22,7 @@ export async function findFfmpeg(rootDir: string): Promise<string | null> {
     const bunStore = join(rootDir, "node_modules", ".bun");
     for (const entry of await readdir(bunStore)) {
       if (entry.startsWith("node-av@")) {
-        candidates.push(
-          join(bunStore, entry, "node_modules/node-av/binary/ffmpeg"),
-        );
+        candidates.push(join(bunStore, entry, "node_modules/node-av/binary/ffmpeg"));
       }
     }
   } catch {

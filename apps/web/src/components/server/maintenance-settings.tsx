@@ -44,9 +44,15 @@ export function OptimizerSettings() {
   const resume = useMutation({ mutationFn: api.resumeOptimization, onSuccess: refresh });
   const limit = Number(cap);
   return (
-    <SettingsSection title="Playback cache" description="Prepared copies of files that cannot play directly.">
+    <SettingsSection
+      title="Playback cache"
+      description="Prepared copies of files that cannot play directly."
+    >
       <SettingsCard>
-        <SettingsRow label="Prepare before playing" description="Wait for a cached copy when browser playback requires conversion.">
+        <SettingsRow
+          label="Prepare before playing"
+          description="Wait for a cached copy when browser playback requires conversion."
+        >
           <SettingsSwitch
             label="Prepare before playing"
             isSelected={settingsData?.settings.prepareBeforePlaying ?? false}
@@ -54,7 +60,10 @@ export function OptimizerSettings() {
             onChange={(prepareBeforePlaying) => save.mutate({ prepareBeforePlaying })}
           />
         </SettingsRow>
-        <SettingsRow label="Hardware acceleration" description="Convert on the GPU when this machine has one.">
+        <SettingsRow
+          label="Hardware acceleration"
+          description="Convert on the GPU when this machine has one."
+        >
           <SettingsSwitch
             label="Hardware acceleration"
             isSelected={settingsData?.settings.hardwareAcceleration ?? true}
@@ -99,7 +108,12 @@ export function OptimizerSettings() {
           }
         >
           {data?.manuallyPaused && (
-            <Button size="sm" variant="secondary" onPress={() => resume.mutate()} isDisabled={resume.isPending}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onPress={() => resume.mutate()}
+              isDisabled={resume.isPending}
+            >
               Resume preparation
             </Button>
           )}
@@ -127,7 +141,9 @@ export function OptimizerSettings() {
           <Button
             size="sm"
             variant="secondary"
-            isDisabled={!Number.isInteger(limit) || limit < 1 || limit === cacheLimit || save.isPending}
+            isDisabled={
+              !Number.isInteger(limit) || limit < 1 || limit === cacheLimit || save.isPending
+            }
             onPress={() => save.mutate({ optimizeMaxCacheGb: limit })}
           >
             Save
@@ -156,7 +172,8 @@ export function TitleRemovalSettings() {
           label="Move removed files to the Trash"
           description={
             <>
-              Uses the system Trash or a hidden <code className="font-mono">.flux/trash</code> folder. Off deletes permanently.
+              Uses the system Trash or a hidden <code className="font-mono">.flux/trash</code>{" "}
+              folder. Off deletes permanently.
             </>
           }
         >

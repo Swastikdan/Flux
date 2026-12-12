@@ -8,7 +8,6 @@ import {
   type SkipBehaviorState,
   type SkipMarkers,
 } from '@flux/media-core'
-import { CACHE_LIMITS, INTRODB_SEGMENTS_URL, NETWORK_TIMEOUTS } from '@/config/endpoints'
 import type { MediaKind } from '@/data/catalog'
 import { tmdbImdbId } from '@/online'
 import { serverJson, type ServerSession } from '@/server/transport'
@@ -16,7 +15,7 @@ import { readJson, writeJson } from '@/storage'
 
 const CACHE_KEY = 'flux.skip-markers.v1'
 const BEHAVIOR_KEY = 'flux.skip-behavior.v1'
-const WEEK = CACHE_LIMITS.skipMarkerTtlMs
+const WEEK = 7 * 24 * 60 * 60 * 1000
 
 type StoredBehavior = Record<string, Partial<Record<LearnedSkipKind, SkipBehaviorState>>>
 
@@ -41,11 +40,17 @@ export function readLocalSkipBehavior(seriesKey: string): SkipBehaviorMap {
   }
 }
 
-function writeLocalSkipBehavior(seriesKey: string, kind: LearnedSkipKind, state: SkipBehaviorState): void {
+function writeLocalSkipBehavior(
+  seriesKey: string,
+  kind: LearnedSkipKind,
+  state: SkipBehaviorState,
+): void {
   if (!seriesKey) return
   const all = readJson<StoredBehavior>(BEHAVIOR_KEY, {})
   const nextEntry = { ...(all[seriesKey] ?? {}), [kind]: normalizeSkipBehavior(state) }
-  const retained = Object.entries(all).filter(([key]) => key !== seriesKey).slice(-(CACHE_LIMITS.skipMarkerEntries - 1))
+  const retained = Object.entries(all)
+    .filter(([key]) => key !== seriesKey)
+    .slice(-399)
   writeJson(BEHAVIOR_KEY, { ...Object.fromEntries(retained), [seriesKey]: nextEntry })
 }
 
@@ -92,16 +97,22 @@ export async function loadSkipMarkers(
   const fallbackKey = skipSeriesKey(kind, tmdbId, fallbackId)
   if (server) {
     if (!fileId) return null
-    const payload = await serverJson<{
-      enabled: boolean
-      seriesKey?: string | null
-      behavior?: SkipBehaviorMap
-    } & SkipMarkers>(server, `/api/skip-segments/${fileId}`)
+    const payload = await serverJson<
+      {
+        enabled: boolean
+        seriesKey?: string | null
+        behavior?: SkipBehaviorMap
+      } & SkipMarkers
+    >(server, `/api/skip-segments/${fileId}`)
     if (!payload.enabled) return null
     const seriesKey = payload.seriesKey || fallbackKey
     const behavior: SkipBehaviorMap = {
-      intro: payload.behavior?.intro ? normalizeSkipBehavior(payload.behavior.intro) : readLocalSkipBehavior(seriesKey).intro,
-      recap: payload.behavior?.recap ? normalizeSkipBehavior(payload.behavior.recap) : readLocalSkipBehavior(seriesKey).recap,
+      intro: payload.behavior?.intro
+        ? normalizeSkipBehavior(payload.behavior.intro)
+        : readLocalSkipBehavior(seriesKey).intro,
+      recap: payload.behavior?.recap
+        ? normalizeSkipBehavior(payload.behavior.recap)
+        : readLocalSkipBehavior(seriesKey).recap,
     }
     if (seriesKey) {
       if (behavior.intro) writeLocalSkipBehavior(seriesKey, 'intro', behavior.intro)
@@ -121,7 +132,7 @@ export async function loadSkipMarkers(
     }
   }
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUTS.introdbMs)
+  const timer = setTimeout(() => controller.abort(), 5000)
   try {
     const imdb = await tmdbImdbId(kind === 'movie' ? 'movie' : 'tv', tmdbId)
     if (!imdb || !/^tt\d+$/.test(imdb)) return null
@@ -131,11 +142,16 @@ export async function loadSkipMarkers(
       params.set('season', String(season))
       params.set('episode', String(episode))
     }
-    const response = await fetch(`${INTRODB_SEGMENTS_URL}?${params}`, { signal: controller.signal })
+    const response = await fetch(`https://api.introdb.app/segments?${params}`, {
+      signal: controller.signal,
+    })
     if (!response.ok && response.status !== 404) throw new Error('IntroDB is unavailable.')
     const markers = validatedSkipMarkers(response.ok ? await response.json() : null)
     const cache = readJson<Record<string, Entry>>(CACHE_KEY, {})
-    const retained = Object.entries(cache).sort(([, a], [, b]) => b.at - a.at).filter(([id]) => id !== key).slice(0, CACHE_LIMITS.skipMarkerEntries - 1)
+    const retained = Object.entries(cache)
+      .sort(([, a], [, b]) => b.at - a.at)
+      .filter(([id]) => id !== key)
+      .slice(0, 399)
     writeJson(CACHE_KEY, { ...Object.fromEntries(retained), [key]: { at: Date.now(), markers } })
     return {
       markers,

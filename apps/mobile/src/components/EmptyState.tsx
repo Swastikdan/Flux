@@ -18,17 +18,44 @@ export function EmptyState({
 }) {
   const colors = useColors()
   return (
-    <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 40, gap: 8 }}>
+    <View
+      layout={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 32,
+        paddingVertical: 40,
+        gap: 8,
+      }}
+    >
       {icon ? (
         <View
-          layout={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}
+          layout={{
+            width: 64,
+            height: 64,
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 8,
+          }}
           style={{ background: colors.surface, cornerRadius: 999 }}
         >
           <Icon source={icon} size={28} color={colors.muted} />
         </View>
       ) : null}
-      <Text weight="bold" fontSize={24} lineHeight={30} textAlign="center" color={colors.ink}>{title}</Text>
-      {message ? <Text weight="regular" fontSize={14} lineHeight={21} textAlign="center" color={colors.muted}>{message}</Text> : null}
+      <Text weight="bold" fontSize={24} lineHeight={30} textAlign="center" color={colors.ink}>
+        {title}
+      </Text>
+      {message ? (
+        <Text
+          weight="regular"
+          fontSize={14}
+          lineHeight={21}
+          textAlign="center"
+          color={colors.muted}
+        >
+          {message}
+        </Text>
+      ) : null}
       {action ? (
         <View layout={{ marginTop: 16, minWidth: 170 }}>
           {action.primary === false ? (

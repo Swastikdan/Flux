@@ -11,7 +11,15 @@ export function HomeSkeleton({ top }: { top: number }) {
   const cardWidth = useGridCardWidth()
   return (
     <View layout={{ gap: 24, paddingBottom: 28 }}>
-      <View layout={{ height: top + HERO_HEIGHT, justifyContent: 'flex-end', alignItems: 'center', gap: 14, paddingBottom: 18 }}>
+      <View
+        layout={{
+          height: top + HERO_HEIGHT,
+          justifyContent: 'flex-end',
+          alignItems: 'center',
+          gap: 14,
+          paddingBottom: 18,
+        }}
+      >
         <SkeletonBlock width="62%" height={42} />
         <SkeletonBlock width={132} height={14} />
         <SkeletonBlock width={162} height={52} radius={999} />
@@ -41,7 +49,10 @@ export function SearchRowsSkeleton({ rows = 3 }: { rows?: number }) {
         <SkeletonBlock width={156} height={22} radius={5} />
       </View>
       {Array.from({ length: rows }, (_, index) => (
-        <View key={index} layout={{ flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingVertical: 6 }}>
+        <View
+          key={index}
+          layout={{ flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingVertical: 6 }}
+        >
           <SkeletonBlock width={64} aspectRatio={2 / 3} radius={10} />
           <View layout={{ flex: 1, gap: 5, paddingTop: 2 }}>
             <SkeletonBlock width="68%" height={15} radius={4} />
@@ -96,7 +107,15 @@ export function IdentifyRowsSkeleton({ rows = 3 }: { rows?: number }) {
 export function LibraryGridSkeleton({ count = 6 }: { count?: number }) {
   const cardWidth = useGridCardWidth()
   return (
-    <View layout={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: GRID_PADDING, columnGap: GRID_GAP, rowGap: 14 }}>
+    <View
+      layout={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        paddingHorizontal: GRID_PADDING,
+        columnGap: GRID_GAP,
+        rowGap: 14,
+      }}
+    >
       {Array.from({ length: count }, (_, index) => (
         <View key={index} layout={{ width: cardWidth, gap: 6 }}>
           <SkeletonBlock aspectRatio={2 / 3} />

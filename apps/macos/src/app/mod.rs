@@ -31,15 +31,17 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{rgba, App, Bounds, Context, FocusHandle, Hsla, Pixels, RenderImage, SharedString, Window};
+use gpui_kit::{
+    rgba, App, Bounds, Context, FocusHandle, Hsla, Pixels, RenderImage, SharedString, Window,
+};
 
 use crate::catalog::{Catalog, Item, Library, Personal, TitleKey};
-use crate::personal_ui::{Sort, WatchFilter};
 use crate::library_ui::Screen;
 use crate::media::Identity;
 use crate::mpv::{PlaybackState, Player};
-use crate::ui::icon::Icon;
+use crate::personal_ui::{Sort, WatchFilter};
 use crate::preview::PreviewService;
+use crate::ui::icon::Icon;
 
 const HIDE_AFTER: Duration = Duration::from_millis(2600);
 const BACKGROUND_TICK: Duration = Duration::from_secs(2);
@@ -210,7 +212,8 @@ pub struct PlayerView {
     pub manual_segments: crate::catalog::SkipSegments,
     pub skip_series_key: Option<String>,
     pub skip_behavior: crate::catalog::SkipBehaviorMap,
-    pub remote_skip_behavior: Arc<parking_lot::Mutex<Option<(PathBuf, Option<String>, crate::catalog::SkipBehaviorMap)>>>,
+    pub remote_skip_behavior:
+        Arc<parking_lot::Mutex<Option<(PathBuf, Option<String>, crate::catalog::SkipBehaviorMap)>>>,
     pub auto_skip: Option<AutoSkipCountdown>,
     pub dismissed_skips: [bool; 3],
     pub entered_segments: [Option<(Instant, f64)>; 2],
@@ -254,7 +257,12 @@ pub struct PlayerView {
 }
 
 fn white(alpha: f32) -> Hsla {
-    Hsla { h: 0., s: 0., l: 1., a: alpha }
+    Hsla {
+        h: 0.,
+        s: 0.,
+        l: 1.,
+        a: alpha,
+    }
 }
 
 /// The player's menu surface: HeroUI dark `--surface`, over video.
@@ -266,7 +274,12 @@ fn panel_bg() -> Hsla {
 const SUB_SIZES: [(f64, f32); 5] = [(0.7, 15.), (0.85, 19.), (1.0, 24.), (1.2, 29.), (1.45, 34.)];
 
 fn black(alpha: f32) -> Hsla {
-    Hsla { h: 0., s: 0., l: 0., a: alpha }
+    Hsla {
+        h: 0.,
+        s: 0.,
+        l: 0.,
+        a: alpha,
+    }
 }
 
 fn volume_icon(volume: f64, muted: bool) -> Icon {
@@ -281,7 +294,11 @@ fn volume_icon(volume: f64, muted: bool) -> Icon {
 
 /// Playback time as `m:ss`, or `h:mm:ss` from an hour up.
 pub fn format_time(seconds: f64) -> String {
-    let total = if seconds.is_finite() { seconds.max(0.0).floor() as u64 } else { 0 };
+    let total = if seconds.is_finite() {
+        seconds.max(0.0).floor() as u64
+    } else {
+        0
+    };
     let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
     if h > 0 {
         format!("{h}:{m:02}:{s:02}")
@@ -304,7 +321,9 @@ fn signed_seconds(value: f64) -> String {
 }
 
 fn display_name(path: &Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string())
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 /// The dialogs `PlayerView` shows through the GPUI Kit dialog layer.
@@ -325,17 +344,19 @@ fn near_episode_end(state: &PlaybackState) -> bool {
 
 /// Starts the UI timer for the window; it re-arms itself at `tick_interval`.
 pub fn start_ticking(window: &mut Window, cx: &mut Context<PlayerView>) {
-    cx.observe_window_appearance(window, |_, _, cx| cx.notify()).detach();
+    cx.observe_window_appearance(window, |_, _, cx| cx.notify())
+        .detach();
     // Catch up at once when the window comes back from a slow background tick.
-    cx.observe_window_activation(window, |view, window, cx| view.tick(window, cx)).detach();
-    cx.spawn_in(window, async move |this, cx| {
-        loop {
-            let Ok(next_delay) = this.update_in(cx, |view, window, cx| {
-                view.tick(window, cx);
-                view.tick_interval(window)
-            }) else { break };
-            cx.background_executor().timer(next_delay).await;
-        }
+    cx.observe_window_activation(window, |view, window, cx| view.tick(window, cx))
+        .detach();
+    cx.spawn_in(window, async move |this, cx| loop {
+        let Ok(next_delay) = this.update_in(cx, |view, window, cx| {
+            view.tick(window, cx);
+            view.tick_interval(window)
+        }) else {
+            break;
+        };
+        cx.background_executor().timer(next_delay).await;
     })
     .detach();
 }

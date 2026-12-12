@@ -1,14 +1,7 @@
 /// Fix Match Modal — manual TMDB search and locked match assignment (PRD 5.4, 5.5, 10.3).
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Button,
-  Input,
-  Modal,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-} from "@heroui/react";
+import { Button, Input, Modal, TextField, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { api } from "@/client";
 import { Search, Check, X, Film, Tv, CircleAlert as AlertCircle } from "@keyline-icons/react";
 import { LoadingImage } from "@/components/loading-image";
@@ -18,7 +11,10 @@ export function cleanSearchTitle(raw: string): string {
   return raw
     .replace(/\.[a-z0-9]{2,4}$/i, "")
     .replace(/[._]/g, " ")
-    .replace(/\b(1080p|720p|2160p|4k|uhd|bluray|blu-ray|web-dl|webrip|hdr|dvdrip|x264|x265|hevc|h264|aac|ac3|dts|remux)\b.*$/i, "")
+    .replace(
+      /\b(1080p|720p|2160p|4k|uhd|bluray|blu-ray|web-dl|webrip|hdr|dvdrip|x264|x265|hevc|h264|aac|ac3|dts|remux)\b.*$/i,
+      "",
+    )
     .replace(/\(\d{4}\)/g, "")
     .trim();
 }
@@ -73,7 +69,13 @@ export function FixMatchModal({
       setType(isSeries ? "tv" : "movie");
 
       if (cleaned.trim() && !isEpisode) {
-        void api.matchSearch(isSeries ? "tv" : "movie", cleaned.trim(), extractedYear ? Number(extractedYear) : undefined, itemId)
+        void api
+          .matchSearch(
+            isSeries ? "tv" : "movie",
+            cleaned.trim(),
+            extractedYear ? Number(extractedYear) : undefined,
+            itemId,
+          )
           .then((res) => setResults(res.results))
           .catch(() => {});
       }
@@ -114,7 +116,8 @@ export function FixMatchModal({
                 <div className="flex items-start gap-3 rounded-lg border border-warning/20 bg-warning/10 p-4 text-warning-soft-foreground">
                   <AlertCircle className="mt-0.5 shrink-0" size={18} />
                   <p className="text-sm">
-                    Individual episodes cannot be matched directly. Open and match the parent series to associate all seasons and episodes.
+                    Individual episodes cannot be matched directly. Open and match the parent series
+                    to associate all seasons and episodes.
                   </p>
                 </div>
               ) : (
@@ -186,7 +189,8 @@ export function FixMatchModal({
                   {currentTmdbId != null && type === (isSeries ? "tv" : "movie") && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-secondary/45 px-3 py-2 text-xs text-muted">
                       <span>
-                        Current match: <span className="font-semibold text-foreground">TMDB {currentTmdbId}</span>
+                        Current match:{" "}
+                        <span className="font-semibold text-foreground">TMDB {currentTmdbId}</span>
                       </span>
                       <Button
                         size="sm"
@@ -208,7 +212,12 @@ export function FixMatchModal({
                       >
                         <div className="relative h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
                           {c.poster ? (
-                            <LoadingImage src={c.poster} alt="" className="h-full w-full object-cover" loading="lazy" />
+                            <LoadingImage
+                              src={c.poster}
+                              alt=""
+                              className="h-full w-full object-cover"
+                              loading="lazy"
+                            />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-[10px] text-muted">
                               No Art
@@ -218,7 +227,9 @@ export function FixMatchModal({
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline gap-2">
-                            <p className="truncate text-sm font-semibold text-foreground">{c.title}</p>
+                            <p className="truncate text-sm font-semibold text-foreground">
+                              {c.title}
+                            </p>
                             {c.year && <span className="text-xs text-muted">{c.year}</span>}
                           </div>
                           {c.overview && (

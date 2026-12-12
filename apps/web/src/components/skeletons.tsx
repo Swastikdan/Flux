@@ -5,11 +5,9 @@
 import { cx } from "@/lib/cx";
 
 /** Poster heights used by `Row` (portrait) at each breakpoint. */
-export const ROW_POSTER_HEIGHT =
-  "h-[11.5rem] sm:h-[13rem] md:h-[14.5rem] lg:h-[16rem]";
+export const ROW_POSTER_HEIGHT = "h-[11.5rem] sm:h-[13rem] md:h-[14.5rem] lg:h-[16rem]";
 /** Landscape heights used by `Row` for Continue watching / Next up. */
-export const ROW_WIDE_HEIGHT =
-  "h-[7.5rem] sm:h-[9rem] md:h-[10.5rem] lg:h-[11.5rem]";
+export const ROW_WIDE_HEIGHT = "h-[7.5rem] sm:h-[9rem] md:h-[10.5rem] lg:h-[11.5rem]";
 
 /** The title + year lines `Poster` draws under a portrait card. */
 export function PosterCaptionSkeleton() {
@@ -42,9 +40,7 @@ export function PosterSkeleton({
       <div
         className={cx(
           "skeleton",
-          wide
-            ? "aspect-video rounded-xl"
-            : "aspect-[2/3] rounded-[calc(var(--radius)*1.35)]",
+          wide ? "aspect-video rounded-xl" : "aspect-[2/3] rounded-[calc(var(--radius)*1.35)]",
           !className && "w-full",
           className,
         )}
@@ -80,7 +76,10 @@ export function RowSkeleton({
             <PosterSkeleton
               key={index}
               wide={wide}
-              className={cx(wide ? "aspect-video" : "aspect-[2/3]", wide ? ROW_WIDE_HEIGHT : ROW_POSTER_HEIGHT)}
+              className={cx(
+                wide ? "aspect-video" : "aspect-[2/3]",
+                wide ? ROW_WIDE_HEIGHT : ROW_POSTER_HEIGHT,
+              )}
             />
           ))}
         </div>
@@ -151,7 +150,10 @@ export function SectionHeadingSkeleton({
   className?: string;
 }) {
   return (
-    <div className={cx("flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)} aria-hidden>
+    <div
+      className={cx("flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}
+      aria-hidden
+    >
       <div className="min-w-0">
         {eyebrow && (
           <div className="mb-2 flex h-[0.86rem] items-center gap-2">
@@ -206,7 +208,9 @@ export function HomeHeroSkeleton() {
       </div>
       <div className="absolute inset-x-[var(--app-gutter)] bottom-7 z-20 flex items-center gap-1.5 sm:bottom-8">
         <div className="skeleton mr-1 h-7 w-7 rounded-full" />
-        <span className="flex h-6 items-center px-1"><span className="skeleton block h-1.5 w-7 rounded-full" /></span>
+        <span className="flex h-6 items-center px-1">
+          <span className="skeleton block h-1.5 w-7 rounded-full" />
+        </span>
         {[0, 1, 2, 3].map((dot) => (
           <span key={dot} className="flex h-6 items-center px-1">
             <span className="skeleton block h-1.5 w-2.5 rounded-full" />

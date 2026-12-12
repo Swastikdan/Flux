@@ -5,9 +5,16 @@ import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 const {
-  CIRCLECI_TOKEN, CIRCLECI_PROJECT_SLUG, CIRCLECI_PIPELINE_DEFINITION_ID,
-  RELEASE_SHA, RELEASE_BRANCH, FLUX_RELEASE_VERSION = "", FLUX_BUILD_NUMBER = "",
-  FLUX_ITCH_DOWNLOAD_ORIGIN = "", BUILD_MACOS, BUILD_SERVER,
+  CIRCLECI_TOKEN,
+  CIRCLECI_PROJECT_SLUG,
+  CIRCLECI_PIPELINE_DEFINITION_ID,
+  RELEASE_SHA,
+  RELEASE_BRANCH,
+  FLUX_RELEASE_VERSION = "",
+  FLUX_BUILD_NUMBER = "",
+  FLUX_ITCH_DOWNLOAD_ORIGIN = "",
+  BUILD_MACOS,
+  BUILD_SERVER,
 } = process.env;
 const task = process.argv[2];
 const branch = RELEASE_BRANCH ?? (task === "test" ? "main" : "release");
@@ -15,14 +22,22 @@ const buildMac = BUILD_MACOS === "true";
 const buildServer = BUILD_SERVER === "true";
 
 if (!CIRCLECI_TOKEN || !CIRCLECI_PROJECT_SLUG || !CIRCLECI_PIPELINE_DEFINITION_ID) {
-  throw new Error("Set the CIRCLECI_TOKEN secret and the CIRCLECI_PROJECT_SLUG and CIRCLECI_PIPELINE_DEFINITION_ID variables.");
+  throw new Error(
+    "Set the CIRCLECI_TOKEN secret and the CIRCLECI_PROJECT_SLUG and CIRCLECI_PIPELINE_DEFINITION_ID variables.",
+  );
 }
 if (!/^[a-f0-9]{40}$/.test(RELEASE_SHA ?? "") || !["test", "package"].includes(task)) {
   throw new Error("Expected a release commit SHA and a test or package task.");
 }
-if (task === "package" && (!/^\d+\.\d+\.\d+$/.test(FLUX_RELEASE_VERSION) ||
-    !/^\d+$/.test(FLUX_BUILD_NUMBER) || !(buildMac || buildServer))) {
-  throw new Error("Packaging needs a reserved version, build number, and at least one macOS target.");
+if (
+  task === "package" &&
+  (!/^\d+\.\d+\.\d+$/.test(FLUX_RELEASE_VERSION) ||
+    !/^\d+$/.test(FLUX_BUILD_NUMBER) ||
+    !(buildMac || buildServer))
+) {
+  throw new Error(
+    "Packaging needs a reserved version, build number, and at least one macOS target.",
+  );
 }
 
 const project = "/project/" + CIRCLECI_PROJECT_SLUG.split("/").map(encodeURIComponent).join("/");
@@ -68,7 +83,9 @@ async function waitForWorkflow() {
     const workflow = result?.items.find(({ name }) => name === "macos-fallback");
     if (workflow?.status === "success") return workflow.id;
     if (workflow && !["created", "queued", "running"].includes(workflow.status)) {
-      throw new Error(`CircleCI macOS workflow ${workflow.id} ended with status ${workflow.status}`);
+      throw new Error(
+        `CircleCI macOS workflow ${workflow.id} ended with status ${workflow.status}`,
+      );
     }
     if (!workflow) {
       const state = await circle(`/pipeline/${id}`, undefined, allowNotFound);
@@ -83,8 +100,10 @@ async function waitForWorkflow() {
 
 async function downloadArtifact(url, destination) {
   const artifact = new URL(url);
-  if (artifact.protocol !== "https:" ||
-      !/^(?:[a-z0-9-]+\.)*(?:circleci\.com|circle-artifacts\.com)$/.test(artifact.hostname)) {
+  if (
+    artifact.protocol !== "https:" ||
+    !/^(?:[a-z0-9-]+\.)*(?:circleci\.com|circle-artifacts\.com)$/.test(artifact.hostname)
+  ) {
     throw new Error("Unexpected CircleCI artifact URL");
   }
   const signal = AbortSignal.timeout(10 * 60_000);
@@ -117,7 +136,11 @@ if (task === "package") {
   const { items } = await circle(`${project}/${job.job_number}/artifacts`);
   const names = [];
   if (buildMac) names.push(`Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`);
-  if (buildServer) names.push(`Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`, "flux-server-macos-arm64.tar.gz");
+  if (buildServer)
+    names.push(
+      `Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`,
+      "flux-server-macos-arm64.tar.gz",
+    );
   const output = "dist/release-mac";
   await mkdir(output, { recursive: true });
   for (const name of names) {

@@ -20,7 +20,11 @@ impl LibraryKind {
         }
     }
     pub(super) fn parse(value: &str) -> Self {
-        if value == "tv" { Self::Shows } else { Self::Movies }
+        if value == "tv" {
+            Self::Shows
+        } else {
+            Self::Movies
+        }
     }
     pub fn label(self) -> &'static str {
         match self {
@@ -162,7 +166,10 @@ pub struct ScanStatus {
 /// Groups TV library items into shows.
 pub fn shows(items: &[Item], tv_libraries: &HashSet<i64>) -> Vec<Show> {
     let mut map: BTreeMap<String, Show> = BTreeMap::new();
-    for item in items.iter().filter(|i| tv_libraries.contains(&i.library_id) && !i.missing) {
+    for item in items
+        .iter()
+        .filter(|i| tv_libraries.contains(&i.library_id) && !i.missing)
+    {
         let show = map.entry(item.show_key()).or_insert_with(|| Show {
             key: item.show_key(),
             title: item.title.clone(),
@@ -188,7 +195,10 @@ pub fn shows(items: &[Item], tv_libraries: &HashSet<i64>) -> Vec<Show> {
             show.remote = item.source.server().cloned();
         }
         show.added_at = show.added_at.max(item.added_at);
-        show.seasons.entry(item.season.unwrap_or(0)).or_default().push(item.clone());
+        show.seasons
+            .entry(item.season.unwrap_or(0))
+            .or_default()
+            .push(item.clone());
     }
     map.into_values().collect()
 }

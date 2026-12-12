@@ -10,7 +10,12 @@ use crate::catalog::{self, Item, LibraryKind, Show};
 
 impl PlayerView {
     pub fn tv_library_ids(&self) -> HashSet<i64> {
-        let mut ids: HashSet<i64> = self.libraries.iter().filter(|l| l.kind == LibraryKind::Shows).map(|l| l.id).collect();
+        let mut ids: HashSet<i64> = self
+            .libraries
+            .iter()
+            .filter(|l| l.kind == LibraryKind::Shows)
+            .map(|l| l.id)
+            .collect();
         ids.insert(crate::server_ui::SERVER_TV_LIBRARY);
         ids
     }
@@ -27,14 +32,23 @@ impl PlayerView {
 
     pub(crate) fn movies(&self) -> Vec<Item> {
         let tv = self.tv_library_ids();
-        self.items.iter().filter(|i| !tv.contains(&i.library_id) && !i.missing).cloned().collect()
+        self.items
+            .iter()
+            .filter(|i| !tv.contains(&i.library_id) && !i.missing)
+            .cloned()
+            .collect()
     }
 
     /// The catalog's next episode after `path`, by season and episode.
     pub fn catalog_next(&self, path: &std::path::Path) -> Option<PathBuf> {
         let shows = self.shows();
-        let show = shows.iter().find(|s| s.episodes().any(|e| e.path == path))?;
-        let episodes: Vec<&Item> = show.episodes().filter(|e| e.season.unwrap_or(0) > 0).collect();
+        let show = shows
+            .iter()
+            .find(|s| s.episodes().any(|e| e.path == path))?;
+        let episodes: Vec<&Item> = show
+            .episodes()
+            .filter(|e| e.season.unwrap_or(0) > 0)
+            .collect();
         let index = episodes.iter().position(|e| e.path == path)?;
         episodes.get(index + 1).map(|e| e.path.clone())
     }
@@ -74,21 +88,33 @@ impl PlayerView {
                         if !this.catalog_loaded {
                             this.catalog_loaded = true;
                             this.start_auto_scan();
-                            if let Some(path) = this.media.as_ref().filter(|_| !this.standalone_file) {
-                                this.next_episode = this.catalog_next(path).or_else(|| this.next_episode.clone());
+                            if let Some(path) =
+                                this.media.as_ref().filter(|_| !this.standalone_file)
+                            {
+                                this.next_episode = this
+                                    .catalog_next(path)
+                                    .or_else(|| this.next_episode.clone());
                             }
                         }
                     }
                     Err(error) => {
-                        this.catalog_load_error = Some(format!("Couldn’t load the library: {error}"));
+                        this.catalog_load_error =
+                            Some(format!("Couldn’t load the library: {error}"));
                     }
                 }
                 cx.notify();
-            }).ok();
-        }).detach();
+            })
+            .ok();
+        })
+        .detach();
     }
 
-    pub(super) fn add_library(&mut self, kind: LibraryKind, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn add_library(
+        &mut self,
+        kind: LibraryKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.add_library_open = false;
         cx.notify();
         let paths = cx.prompt_for_paths(PathPromptOptions {
@@ -118,8 +144,18 @@ impl PlayerView {
         .detach();
     }
 
-    pub(crate) fn add_root(&mut self, library_id: i64, window: &mut Window, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: true, prompt: Some("Add Folder".into()) });
+    pub(crate) fn add_root(
+        &mut self,
+        library_id: i64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: true,
+            prompt: Some("Add Folder".into()),
+        });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = paths.await {
                 this.update(cx, |view, cx| {

@@ -58,12 +58,8 @@ export function WatchTopBar({
       </button>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-semibold text-white">
-          {title}
-        </p>
-        {subtitle && (
-          <p className="truncate text-[11px] text-white/75">{subtitle}</p>
-        )}
+        <p className="truncate text-[15px] font-semibold text-white">{title}</p>
+        {subtitle && <p className="truncate text-[11px] text-white/75">{subtitle}</p>}
       </div>
 
       <button
@@ -100,10 +96,29 @@ export function PlaybackStoppedNotice({ leavePlayer }: { leavePlayer: () => void
 }
 
 /** Right-click menu at the pointer, clamped to stay inside the window. */
-export function PlayerContextMenu({ position, onShowStats }: { position: { x: number; y: number }; onShowStats: () => void }) {
+export function PlayerContextMenu({
+  position,
+  onShowStats,
+}: {
+  position: { x: number; y: number };
+  onShowStats: () => void;
+}) {
   return (
-    <div className="fixed z-[80] min-w-44 rounded-lg border border-white/15 bg-[#171719] p-1 text-sm text-white shadow-2xl" style={{ left: Math.min(position.x, window.innerWidth - 190), top: Math.min(position.y, window.innerHeight - 54) }} onContextMenu={(event) => event.preventDefault()}>
-      <button type="button" className="w-full rounded-md px-3 py-2 text-left hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white" onClick={onShowStats}>Stats for nerds</button>
+    <div
+      className="fixed z-[80] min-w-44 rounded-lg border border-white/15 bg-[#171719] p-1 text-sm text-white shadow-2xl"
+      style={{
+        left: Math.min(position.x, window.innerWidth - 190),
+        top: Math.min(position.y, window.innerHeight - 54),
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <button
+        type="button"
+        className="w-full rounded-md px-3 py-2 text-left hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
+        onClick={onShowStats}
+      >
+        Stats for nerds
+      </button>
     </div>
   );
 }

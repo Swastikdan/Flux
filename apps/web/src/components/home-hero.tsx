@@ -36,9 +36,10 @@ function slidePlayback(item: ItemCard) {
   const fileId = item.playFileId ?? item.fileId ?? null;
   const duration = watch?.duration || (item.runtime ? item.runtime * 60 : 0);
   // Remaining time only reads well when the length is known.
-  const minutesLeft = resuming && watch && duration > 0
-    ? Math.max(1, Math.ceil((duration - watch.position) / 60))
-    : null;
+  const minutesLeft =
+    resuming && watch && duration > 0
+      ? Math.max(1, Math.ceil((duration - watch.position) / 60))
+      : null;
   return { resuming, fileId, canPlay: fileId != null, percent: watch?.percent ?? 0, minutesLeft };
 }
 
@@ -62,11 +63,7 @@ function HeroSlide({ item }: { item: ItemCard }) {
     });
   };
 
-  const playLabel = !canPlay
-    ? "Details"
-    : resuming
-      ? "Continue watching"
-      : "Play";
+  const playLabel = !canPlay ? "Details" : resuming ? "Continue watching" : "Play";
 
   return (
     <article className="relative h-full w-full shrink-0 overflow-hidden">
@@ -134,25 +131,39 @@ function HeroSlide({ item }: { item: ItemCard }) {
               <span className="font-semibold text-white/92">{item.playSubtitle}</span>
             )}
             {item.playSubtitle && item.year && (
-              <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]" />
+              <span
+                aria-hidden
+                className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
+              />
             )}
             {item.year && <span>{item.year}</span>}
             {item.rating != null && (
               <>
-                <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]" />
+                <span
+                  aria-hidden
+                  className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
+                />
                 <span className="inline-flex items-center gap-1">
                   <Star size={11} fill="currentColor" className="text-warning" aria-hidden />
-                  <strong className="font-semibold text-[var(--snow)]">{item.rating.toFixed(1)}</strong>
+                  <strong className="font-semibold text-[var(--snow)]">
+                    {item.rating.toFixed(1)}
+                  </strong>
                 </span>
               </>
             )}
             {item.runtime != null && item.runtime > 0 && (
               <>
-                <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]" />
+                <span
+                  aria-hidden
+                  className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
+                />
                 <span>{item.runtime} min</span>
               </>
             )}
-            <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]" />
+            <span
+              aria-hidden
+              className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
+            />
             <span>{item.kind === "series" ? "TV Show" : "Movie"}</span>
           </div>
 
@@ -231,9 +242,7 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
   // refetches the home payload; even with a stable carousel list, an array
   // index would still point at whatever title now occupies that slot.
   const [activeKey, setActiveKey] = useState<string | null>(null);
-  const activeIndex = activeKey
-    ? items.findIndex((item) => item.publicId === activeKey)
-    : -1;
+  const activeIndex = activeKey ? items.findIndex((item) => item.publicId === activeKey) : -1;
   const active = activeIndex >= 0 ? activeIndex : 0;
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -311,7 +320,11 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
                 title={userPaused ? "Play" : "Pause"}
                 className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/12 text-white/80 backdrop-blur-md transition-[background-color,color,transform] duration-150 hover:bg-white/22 hover:text-white active:scale-[0.94]"
               >
-                {userPaused ? <Play size={11} fill="currentColor" aria-hidden /> : <Pause size={11} fill="currentColor" aria-hidden />}
+                {userPaused ? (
+                  <Play size={11} fill="currentColor" aria-hidden />
+                ) : (
+                  <Pause size={11} fill="currentColor" aria-hidden />
+                )}
               </button>
             )}
             {items.map((item, index) => (
@@ -326,7 +339,9 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
                 <span
                   className={cx(
                     "block h-1.5 rounded-full transition-[width,background-color] duration-300",
-                    index === active ? "w-7 bg-white" : "w-2.5 bg-white/35 group-hover/dot:bg-white/65",
+                    index === active
+                      ? "w-7 bg-white"
+                      : "w-2.5 bg-white/35 group-hover/dot:bg-white/65",
                   )}
                 />
               </button>

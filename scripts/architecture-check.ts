@@ -39,9 +39,13 @@ const packages = readdirSync(join(root, "packages")).filter((name) =>
   existsSync(join(root, "packages", name, "package.json")),
 );
 
-const appPackages = new Map(apps.map((name) => [packageJson(join(root, "apps", name)).name!, name]));
+const appPackages = new Map(
+  apps.map((name) => [packageJson(join(root, "apps", name)).name!, name]),
+);
 const workspacePackages = new Set(
-  packages.map((name) => JSON.parse(readFileSync(join(root, "packages", name, "package.json"), "utf8")).name),
+  packages.map(
+    (name) => JSON.parse(readFileSync(join(root, "packages", name, "package.json"), "utf8")).name,
+  ),
 );
 
 interface Violation {
@@ -52,7 +56,11 @@ interface Violation {
 
 const violations: Violation[] = [];
 
-function packageJson(dir: string): { name?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string> } {
+function packageJson(dir: string): {
+  name?: string;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+} {
   return JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
 }
 
@@ -60,7 +68,8 @@ function sourceFiles(dir: string, extension = /\.(?:tsx?|mts|cts|jsx?|mjs|cjs)$/
   if (!existsSync(dir)) return [];
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === "android" || entry.name === "dist") continue;
+    if (entry.name === "node_modules" || entry.name === "android" || entry.name === "dist")
+      continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...sourceFiles(full, extension));
     else if (extension.test(entry.name)) out.push(full);
@@ -80,7 +89,10 @@ function importsOf(source: SourceFile): string[] {
       specifier = node.argument.literal;
     } else if (isCallExpression(node)) {
       const callee = node.expression;
-      if (callee.kind === SyntaxKind.ImportKeyword || (isIdentifier(callee) && callee.text === "require")) {
+      if (
+        callee.kind === SyntaxKind.ImportKeyword ||
+        (isIdentifier(callee) && callee.text === "require")
+      ) {
         specifier = node.arguments[0];
       }
     }
@@ -94,7 +106,13 @@ function importsOf(source: SourceFile): string[] {
 type Alias = { prefix: string; dir: string };
 type SourceGroup = { aliases: Alias[]; files: string[]; scope?: "app" | "package"; name?: string };
 
-function checkImport(file: string, specifier: string, aliases: Alias[], scope?: "app" | "package", name?: string) {
+function checkImport(
+  file: string,
+  specifier: string,
+  aliases: Alias[],
+  scope?: "app" | "package",
+  name?: string,
+) {
   const rel = relative(root, file);
   let targetApp: string | undefined;
   if (/^\.\.?(?:\/|$)/.test(specifier)) {
@@ -109,7 +127,9 @@ function checkImport(file: string, specifier: string, aliases: Alias[], scope?: 
     }
     targetApp = apps.find((app) => target.startsWith(join(root, "apps", app) + "/"));
   } else {
-    targetApp = [...appPackages].find(([pkg]) => specifier === pkg || specifier.startsWith(pkg + "/"))?.[1];
+    targetApp = [...appPackages].find(
+      ([pkg]) => specifier === pkg || specifier.startsWith(pkg + "/"),
+    )?.[1];
   }
   if (scope && targetApp && (scope === "package" || targetApp !== name)) {
     violations.push({ file: rel, rule: `${scope} -> app`, detail: specifier });
@@ -117,7 +137,7 @@ function checkImport(file: string, specifier: string, aliases: Alias[], scope?: 
 }
 
 const generatedRouteTree = join(root, "apps/web/src/routeTree.gen.ts");
-const aliasApps = new Set(["web", "mobile", "mobile-local"]);
+const aliasApps = new Set(["web", "mobile"]);
 const sourceGroups: SourceGroup[] = [
   ...apps.map<SourceGroup>((name) => {
     const dir = join(root, "apps", name);
@@ -125,7 +145,9 @@ const sourceGroups: SourceGroup[] = [
       scope: "app",
       name,
       aliases: aliasApps.has(name) ? [{ prefix: "@/", dir: join(dir, "src") }] : [],
-      files: ["src", "tests"].flatMap((folder) => sourceFiles(join(dir, folder))).filter((file) => file !== generatedRouteTree),
+      files: ["src", "tests"]
+        .flatMap((folder) => sourceFiles(join(dir, folder)))
+        .filter((file) => file !== generatedRouteTree),
     };
   }),
   ...packages.map<SourceGroup>((name) => ({
@@ -143,14 +165,18 @@ const sourceGroups: SourceGroup[] = [
 // Parse real imports, including type-only imports, without scanning comments or string contents.
 const api = new API({ cwd: root });
 try {
-  const snapshot = await api.updateSnapshot({ openFiles: sourceGroups.flatMap(({ files }) => files) });
+  const snapshot = await api.updateSnapshot({
+    openFiles: sourceGroups.flatMap(({ files }) => files),
+  });
   for (const group of sourceGroups) {
-    const sources = await Promise.all(group.files.map(async (file) => {
-      const project = await snapshot.getDefaultProjectForFile(file);
-      const source = await project?.program.getSourceFile(file);
-      if (!source) throw new Error(`Could not parse ${relative(root, file)}`);
-      return source;
-    }));
+    const sources = await Promise.all(
+      group.files.map(async (file) => {
+        const project = await snapshot.getDefaultProjectForFile(file);
+        const source = await project?.program.getSourceFile(file);
+        if (!source) throw new Error(`Could not parse ${relative(root, file)}`);
+        return source;
+      }),
+    );
     for (const [index, source] of sources.entries()) {
       for (const specifier of importsOf(source)) {
         checkImport(group.files[index], specifier, group.aliases, group.scope, group.name);
@@ -187,7 +213,11 @@ for (const scope of workspaces) {
       const lines = readFileSync(file, "utf8").split("\n");
       lines.forEach((line, index) => {
         if (/\bsuper::super\b/.test(line) && !line.trimStart().startsWith("//")) {
-          violations.push({ file: `${relative(root, file)}:${index + 1}`, rule: "use crate:: path", detail: line.trim() });
+          violations.push({
+            file: `${relative(root, file)}:${index + 1}`,
+            rule: "use crate:: path",
+            detail: line.trim(),
+          });
         }
       });
     }
@@ -202,7 +232,11 @@ for (const name of packages) {
     const code = readFileSync(file, "utf8");
     const rel = relative(root, file);
     if (/\bfrom\s+["']node:|\brequire\s*\(\s*["']node:|\bBun\./.test(code)) {
-      violations.push({ file: rel, rule: "package is platform-neutral", detail: "node:/Bun usage" });
+      violations.push({
+        file: rel,
+        rule: "package is platform-neutral",
+        detail: "node:/Bun usage",
+      });
     }
   }
 }
@@ -220,7 +254,11 @@ for (const name of packages) {
   const pkg = packageJson(join(root, "packages", name));
   for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
     if (appPackages.has(dep)) {
-      violations.push({ file: `packages/${name}/package.json`, rule: "package -> app", detail: dep });
+      violations.push({
+        file: `packages/${name}/package.json`,
+        rule: "package -> app",
+        detail: dep,
+      });
     }
   }
 }
@@ -230,7 +268,11 @@ for (const name of packages) {
   const pkg = packageJson(join(root, "packages", "api-client"));
   for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
     if (workspacePackages.has(dep) && dep !== "@flux/tsconfig") {
-      violations.push({ file: "packages/api-client/package.json", rule: "leaf package", detail: dep });
+      violations.push({
+        file: "packages/api-client/package.json",
+        rule: "leaf package",
+        detail: dep,
+      });
     }
   }
 }
@@ -242,7 +284,9 @@ for (const name of packages) {
     const pkg = packageJson(join(root, "packages", name));
     graph.set(
       pkg.name!,
-      Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter((dep) => workspacePackages.has(dep)),
+      Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter((dep) =>
+        workspacePackages.has(dep),
+      ),
     );
   }
   const state = new Map<string, "visiting" | "done">();

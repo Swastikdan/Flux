@@ -47,9 +47,7 @@ function SetupRoute() {
       await accountRequest("/setup/progress", { step: next + 1 });
       setStepLocal(next);
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not save setup.",
-      );
+      setError(caught instanceof Error ? caught.message : "Could not save setup.");
     }
   };
   if (!setup.data) {
@@ -83,7 +81,10 @@ function SetupRoute() {
   return (
     <SetupFrame step={step + 1}>
       {error && (
-        <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-danger/20 bg-danger/8 px-4 py-3 text-[12px] leading-relaxed text-danger-soft-foreground">
+        <p
+          role="alert"
+          className="mb-4 flex items-start gap-2 rounded-xl border border-danger/20 bg-danger/8 px-4 py-3 text-[12px] leading-relaxed text-danger-soft-foreground"
+        >
           <AlertCircle size={15} className="mt-0.5 shrink-0" />
           {error}
         </p>

@@ -11,8 +11,13 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const {
-  GITHUB_REPOSITORY, GITHUB_OUTPUT, RELEASE_SHA,
-  FLUX_RELEASE_VERSION = "", FLUX_BUILD_NUMBER = "", BUILD_MACOS = "false", BUILD_SERVER = "false",
+  GITHUB_REPOSITORY,
+  GITHUB_OUTPUT,
+  RELEASE_SHA,
+  FLUX_RELEASE_VERSION = "",
+  FLUX_BUILD_NUMBER = "",
+  BUILD_MACOS = "false",
+  BUILD_SERVER = "false",
 } = process.env;
 const task = process.argv[2];
 const workflowFile = "macos-runner.yml";
@@ -34,7 +39,11 @@ const api = async (path) => JSON.parse(await gh("api", `repos/${GITHUB_REPOSITOR
 
 async function handOff(runner) {
   await appendFile(GITHUB_OUTPUT, `runner=${runner}\n`);
-  console.log(runner === "github" ? "GitHub macOS runner finished the task." : "Handing the task to CircleCI.");
+  console.log(
+    runner === "github"
+      ? "GitHub macOS runner finished the task."
+      : "Handing the task to CircleCI.",
+  );
 }
 
 let runId;
@@ -55,10 +64,27 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 
 try {
   await gh(
-    "workflow", "run", workflowFile, "--repo", GITHUB_REPOSITORY, "--ref", ref,
-    "-f", `task=${task}`, "-f", `sha=${RELEASE_SHA}`, "-f", `request_id=${requestId}`,
-    "-f", `version=${FLUX_RELEASE_VERSION}`, "-f", `build_number=${FLUX_BUILD_NUMBER}`,
-    "-f", `build_macos=${BUILD_MACOS}`, "-f", `build_server=${BUILD_SERVER}`,
+    "workflow",
+    "run",
+    workflowFile,
+    "--repo",
+    GITHUB_REPOSITORY,
+    "--ref",
+    ref,
+    "-f",
+    `task=${task}`,
+    "-f",
+    `sha=${RELEASE_SHA}`,
+    "-f",
+    `request_id=${requestId}`,
+    "-f",
+    `version=${FLUX_RELEASE_VERSION}`,
+    "-f",
+    `build_number=${FLUX_BUILD_NUMBER}`,
+    "-f",
+    `build_macos=${BUILD_MACOS}`,
+    "-f",
+    `build_server=${BUILD_SERVER}`,
   );
 } catch (error) {
   console.log(`Could not dispatch ${workflowFile} on ${ref}: ${error.stderr || error.message}`);
@@ -103,7 +129,17 @@ while (job.status !== "completed") {
 
 if (job.conclusion === "success") {
   if (task === "package") {
-    await gh("run", "download", String(runId), "--repo", GITHUB_REPOSITORY, "-n", "macos", "-D", "dist/release-mac");
+    await gh(
+      "run",
+      "download",
+      String(runId),
+      "--repo",
+      GITHUB_REPOSITORY,
+      "-n",
+      "macos",
+      "-D",
+      "dist/release-mac",
+    );
   }
   await handOff("github");
 } else if (job.conclusion === "cancelled") {

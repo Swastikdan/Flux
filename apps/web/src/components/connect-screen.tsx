@@ -2,7 +2,15 @@
 /// backend could not start. The address is verified before it is saved, then
 /// the page reloads so every query and media URL uses the new server.
 import { useState } from "react";
-import { CircleAlert as AlertCircle, ArrowRight, CircleCheck as CheckCircle2, LoaderCircle as Loader2, Server, ShieldAlert, Wifi } from "@keyline-icons/react";
+import {
+  CircleAlert as AlertCircle,
+  ArrowRight,
+  CircleCheck as CheckCircle2,
+  LoaderCircle as Loader2,
+  Server,
+  ShieldAlert,
+  Wifi,
+} from "@keyline-icons/react";
 import { Button, Input } from "@heroui/react";
 import { BackButton } from "@/components/back-button";
 import { cx } from "@/lib/cx";
@@ -50,31 +58,24 @@ export function ConnectScreen({
   const secure = isSecurePage();
   const normalized = normalizeServerUrl(value);
   const mixedContentRisk =
-    secure &&
-    normalized.startsWith("http://") &&
-    !isLoopbackServerUrl(normalized);
+    secure && normalized.startsWith("http://") && !isLoopbackServerUrl(normalized);
   const attempted = safeBase();
   const activeSaved = normalizeServerUrl(getConfiguredServerBase());
   const attemptedIsPageOrigin =
-    Boolean(attempted) &&
-    attempted === normalizeServerUrl(window.location.origin);
+    Boolean(attempted) && attempted === normalizeServerUrl(window.location.origin);
   const showAttempted =
-    Boolean(attempted) &&
-    (Boolean(getServerOverride()) || !attemptedIsPageOrigin);
+    Boolean(attempted) && (Boolean(getServerOverride()) || !attemptedIsPageOrigin);
 
   function finish() {
     if (onConnected) onConnected();
-    else if (window.location.pathname === "/connect")
-      window.location.assign("/");
+    else if (window.location.pathname === "/connect") window.location.assign("/");
     else window.location.reload();
   }
 
   async function connect(url = value, label?: string) {
     const target = normalizeServerUrl(url);
     if (!target) {
-      setError(
-        "Enter a valid server address, for example http://192.168.1.20:8765.",
-      );
+      setError("Enter a valid server address, for example http://192.168.1.20:8765.");
       return;
     }
 
@@ -112,16 +113,22 @@ export function ConnectScreen({
   function useOrigin() {
     if (!originUrl) return;
     setSwitching(true);
-    void activateServerUrl(originUrl).then(finish).catch(() => {
-      setSwitching(false);
-      setError("Could not switch to this server.");
-    });
+    void activateServerUrl(originUrl)
+      .then(finish)
+      .catch(() => {
+        setSwitching(false);
+        setError("Could not switch to this server.");
+      });
   }
 
   return (
     <main className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10 sm:px-6">
       {switching && (
-        <div className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-3 bg-background/95 backdrop-blur-sm" role="status" aria-live="polite">
+        <div
+          className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-3 bg-background/95 backdrop-blur-sm"
+          role="status"
+          aria-live="polite"
+        >
           <Loader2 size={28} className="animate-spin text-muted" />
           <p className="text-sm font-semibold text-foreground">Switching server…</p>
           <p className="max-w-xs text-center text-xs text-muted">
@@ -129,9 +136,7 @@ export function ConnectScreen({
           </p>
         </div>
       )}
-      <div
-        className={`absolute top-3 z-10 flex items-center gap-1.5 left-3 sm:left-6`}
-      >
+      <div className={`absolute top-3 z-10 flex items-center gap-1.5 left-3 sm:left-6`}>
         {onCancel && <BackButton onClick={onCancel} label="Back to Flux" />}
         <span className="truncate font-sans text-sm font-bold tracking-[-0.02em] text-foreground sm:text-[15px]">
           Server
@@ -147,8 +152,7 @@ export function ConnectScreen({
             Choose a server
           </h1>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
-            Point this client at the Mac or home server that holds your film and
-            TV library.
+            Point this client at the Mac or home server that holds your film and TV library.
           </p>
         </div>
 
@@ -212,8 +216,8 @@ export function ConnectScreen({
                     );
                   })}
                   <p className="text-[10px] leading-relaxed text-muted">
-                    Flux tries the active address first and falls back to another
-                    saved address if it stops responding.
+                    Flux tries the active address first and falls back to another saved address if
+                    it stops responding.
                   </p>
                 </div>
               )}
@@ -288,9 +292,8 @@ export function ConnectScreen({
               <ShieldAlert size={14} className="mt-0.5 shrink-0" />
               <div className="min-w-0 space-y-2">
                 <p>
-                  This page is served over HTTPS, so the browser blocks a plain
-                  HTTP server. Your server already serves this same app over
-                  HTTP — open it there instead:
+                  This page is served over HTTPS, so the browser blocks a plain HTTP server. Your
+                  server already serves this same app over HTTP — open it there instead:
                 </p>
                 <button
                   type="button"
@@ -316,9 +319,7 @@ export function ConnectScreen({
                   <span className="block text-xs font-semibold text-foreground">
                     Use the server serving this page
                   </span>
-                  <span className="block truncate text-[11px] text-muted">
-                    {originUrl}
-                  </span>
+                  <span className="block truncate text-[11px] text-muted">{originUrl}</span>
                 </span>
               </span>
               <ArrowRight size={14} className="shrink-0 text-muted" />
@@ -329,9 +330,7 @@ export function ConnectScreen({
             {showAttempted && (
               <p>
                 Tried <span className="font-medium text-foreground">{attempted}</span>
-                {getServerOverride()
-                  ? " from the address saved on this device."
-                  : "."}
+                {getServerOverride() ? " from the address saved on this device." : "."}
               </p>
             )}
             <p>
@@ -347,10 +346,9 @@ export function ConnectScreen({
             </p>
             {error && (
               <p>
-                Check that Flux is running, LAN access is enabled, both devices
-                are on the same Wi-Fi, and the computer firewall allows Flux.
-                After connecting, sign in with your username and password or a
-                pairing code from your account.
+                Check that Flux is running, LAN access is enabled, both devices are on the same
+                Wi-Fi, and the computer firewall allows Flux. After connecting, sign in with your
+                username and password or a pairing code from your account.
               </p>
             )}
             {secure && (
@@ -359,8 +357,8 @@ export function ConnectScreen({
                   size={13}
                   className="mt-0.5 shrink-0 text-warning-soft-foreground/80"
                 />
-                A hosted HTTPS page can only call an HTTPS server. Plain HTTP
-                works when you open Flux directly on your own network.
+                A hosted HTTPS page can only call an HTTPS server. Plain HTTP works when you open
+                Flux directly on your own network.
               </p>
             )}
           </div>

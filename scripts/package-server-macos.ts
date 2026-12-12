@@ -45,7 +45,14 @@ function bundleIcon(staging: string, resources: string) {
     for (const scale of [1, 2]) {
       const pixels = String(size * scale);
       const filename = `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`;
-      capture("sips", ["-z", pixels, pixels, join(root, "build", "icon-mac.png"), "--out", join(iconset, filename)]);
+      capture("sips", [
+        "-z",
+        pixels,
+        pixels,
+        join(root, "build", "icon-mac.png"),
+        "--out",
+        join(iconset, filename),
+      ]);
     }
   }
   run("iconutil", ["-c", "icns", iconset, "-o", join(resources, "AppIcon.icns")]);
@@ -65,9 +72,7 @@ function dmgBackground(staging: string): string {
 
 /** Detach a stale installer volume so Finder never bakes a " 2" suffix into .DS_Store. */
 function detachStaleVolumes(volumeName: string) {
-  const pattern = new RegExp(
-    `^${volumeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( \\d+)?$`,
-  );
+  const pattern = new RegExp(`^${volumeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( \\d+)?$`);
   try {
     for (const name of readdirSync("/Volumes")) {
       if (!pattern.test(name)) continue;
@@ -162,16 +167,7 @@ end timeout
   }
 
   rmSync(dmg, { force: true });
-  run("hdiutil", [
-    "convert",
-    rw,
-    "-format",
-    "UDZO",
-    "-imagekey",
-    "zlib-level=9",
-    "-o",
-    dmg,
-  ]);
+  run("hdiutil", ["convert", rw, "-format", "UDZO", "-imagekey", "zlib-level=9", "-o", dmg]);
   rmSync(rw, { force: true });
 }
 
@@ -243,7 +239,9 @@ async function main() {
     ]);
 
     const plist = join(contents, "Info.plist");
-    writeFileSync(plist, `<?xml version="1.0" encoding="UTF-8"?>
+    writeFileSync(
+      plist,
+      `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -261,7 +259,8 @@ async function main() {
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
-`);
+`,
+    );
     run("plutil", ["-lint", plist]);
     run("codesign", ["--force", "--sign", "-", app]);
     run("codesign", ["--verify", "--deep", "--strict", app]);

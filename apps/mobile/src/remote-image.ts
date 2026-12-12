@@ -1,5 +1,4 @@
 import { Platform } from 'nitro-ui-core'
-import { CACHE_LIMITS, TMDB_IMAGE_BASE } from '@/config/endpoints'
 import { nativeLibrary } from '@/local-library'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { queryClient, queryKeys } from '@/query'
@@ -16,15 +15,15 @@ type Artwork = {
 }
 
 const artwork = new Map<string, Artwork>()
-const MAX_ARTWORK = CACHE_LIMITS.artworkMaxEntries
-const MAX_ARTWORK_BYTES = CACHE_LIMITS.artworkMaxBytes
-const MAX_ARTWORK_REQUESTS = CACHE_LIMITS.artworkMaxConcurrent
-const MAX_ARTWORK_WAITING = CACHE_LIMITS.artworkMaxWaiting
+const MAX_ARTWORK = 128
+const MAX_ARTWORK_BYTES = 48 * 1024 * 1024
+const MAX_ARTWORK_REQUESTS = 6
+const MAX_ARTWORK_WAITING = 96
 const waitingForArtwork: (() => void)[] = []
 let activeArtworkRequests = 0
 let cachedBytes = 0
 
-export const TMDB_BASE = TMDB_IMAGE_BASE
+export const TMDB_BASE = 'https://image.tmdb.org/t/p'
 
 let defaultPosterSize: 'w342' | 'w500' | 'w780' | 'original' = 'w500'
 
@@ -69,7 +68,11 @@ function evictOverflow(protectedUrl?: string) {
 queryClient.getQueryCache().subscribe((event) => {
   const [scope, key] = event.query.queryKey
   if (scope !== 'artwork' || typeof key !== 'string') return
-  if (event.type === 'observerRemoved' || (event.type === 'updated' && event.action.type === 'success')) evictOverflow()
+  if (
+    event.type === 'observerRemoved' ||
+    (event.type === 'updated' && event.action.type === 'success')
+  )
+    evictOverflow()
   if (event.type === 'removed') {
     const entry = artwork.get(key)
     if (!entry) return
@@ -92,7 +95,10 @@ async function fetchArtworkBytes(url: string): Promise<ArrayBuffer> {
       if (!response.ok) throw new Error(`Image request failed (${response.status})`)
       return await response.arrayBuffer()
     }
-    return await nativeLibrary().requestServerArtwork(url, headers?.Authorization.slice('Bearer '.length) ?? '')
+    return await nativeLibrary().requestServerArtwork(
+      url,
+      headers?.Authorization.slice('Bearer '.length) ?? '',
+    )
   } finally {
     const next = waitingForArtwork.shift()
     if (next) next()
@@ -169,7 +175,7 @@ export function isArtworkCached(url: string): boolean {
 }
 
 const ambientCache = new Map<string, string>()
-const MAX_AMBIENT = CACHE_LIMITS.ambientMaxEntries
+const MAX_AMBIENT = 128
 
 /** Synchronously returns a previously computed average artwork hex if cached. */
 export function cachedArtworkColor(pathOrUrl: string): string | null {
@@ -286,7 +292,13 @@ export async function artworkColor(pathOrUrl: string): Promise<string | null> {
       count += 1
     }
     if (!count) return null
-    const hex = `#${[r, g, b].map((value) => Math.round(value / count).toString(16).padStart(2, '0')).join('')}`
+    const hex = `#${[r, g, b]
+      .map((value) =>
+        Math.round(value / count)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')}`
     ambientCache.set(sourceUrl, hex)
     if (ambientCache.size > MAX_AMBIENT) {
       const oldest = ambientCache.keys().next().value

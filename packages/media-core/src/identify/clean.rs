@@ -13,21 +13,29 @@ static RELEASE_BOUNDARY: Lazy<Regex> = Lazy::new(|| {
     tokens.sort_by_key(|token| std::cmp::Reverse(token.len()));
     let pattern = format!(
         r"(?i)\b(?:{})\b",
-        tokens.iter().map(|token| regex::escape(token)).collect::<Vec<_>>().join("|")
+        tokens
+            .iter()
+            .map(|token| regex::escape(token))
+            .collect::<Vec<_>>()
+            .join("|")
     );
     Regex::new(&pattern).expect("release boundary tokens")
 });
 
 static PAREN_YEAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"\(((?:19|20)\d{2})\)").unwrap());
-static YEAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?:^|[ ._(\[-])((?:19|20)\d{2})(?:$|[ ._)\]-])").unwrap());
+static YEAR: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?:^|[ ._(\[-])((?:19|20)\d{2})(?:$|[ ._)\]-])").unwrap());
 
 static TRAILING_GROUP: Lazy<Regex> = Lazy::new(|| Regex::new(r"-\s*[A-Z0-9]{2,}$").unwrap());
-static PAREN_NOISE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?i)\([^)]*(?:2160p|1080p|720p|480p|4k|uhd|x26[45]|hevc|web|bluray)[^)]*\)").unwrap());
+static PAREN_NOISE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)\([^)]*(?:2160p|1080p|720p|480p|4k|uhd|x26[45]|hevc|web|bluray)[^)]*\)")
+        .unwrap()
+});
 
 static SEPARATORS: Lazy<Regex> = Lazy::new(|| Regex::new(r"[._]+").unwrap());
 
-static TRIM_TITLE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[\s\-–—\[\](){}]+|[\s\-–—\[\](){}]+$").unwrap());
+static TRIM_TITLE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^[\s\-–—\[\](){}]+|[\s\-–—\[\](){}]+$").unwrap());
 
 fn current_year() -> i64 {
     use time::OffsetDateTime;
@@ -76,7 +84,10 @@ pub(super) fn clean_title(raw: &str, year: Option<i64>, fallback: &str) -> Strin
     title = TRIM_TITLE.replace_all(&title, "").into_owned();
     if title.is_empty() {
         title = TRIM_TITLE
-            .replace_all(&SEPARATORS.replace_all(&truncate_at_release(fallback), " "), "")
+            .replace_all(
+                &SEPARATORS.replace_all(&truncate_at_release(fallback), " "),
+                "",
+            )
             .trim()
             .to_string();
     }
@@ -103,5 +114,6 @@ pub(super) fn clean_episode_title(raw: &str, year: Option<i64>) -> Option<String
             title = year_re.replace_all(&title, "").trim().to_string();
         }
     }
-    (!title.is_empty() && !title.chars().all(|character| character.is_ascii_digit())).then_some(title)
+    (!title.is_empty() && !title.chars().all(|character| character.is_ascii_digit()))
+        .then_some(title)
 }

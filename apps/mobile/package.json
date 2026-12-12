@@ -4,7 +4,6 @@
     "app-fluxlibrary": "workspace:*",
     "app-fluxstorage": "workspace:*",
     "app-fluxvideo": "workspace:*",
-    "app-fluxwebview": "workspace:*",
     "nitro-ui-cli": "0.3.0",
     "nitro-ui-core": "0.3.0",
     "nitro-ui-glass": "0.3.0",
@@ -15,7 +14,7 @@
   "workspaces": [
     "Modules/*"
   ],
-  "name": "fluxnitro",
+  "name": "flux-mobile",
   "private": true,
   "type": "module",
   "scripts": {

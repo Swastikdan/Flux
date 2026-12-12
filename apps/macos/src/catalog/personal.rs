@@ -63,7 +63,11 @@ impl Personal {
         self.ratings.get(&key.encode()).copied().unwrap_or(0)
     }
     pub fn marked(&self, mark: Mark) -> Vec<TitleKey> {
-        self.marks.iter().filter(|(_, m)| *m == mark.as_str()).filter_map(|(k, _)| TitleKey::decode(k)).collect()
+        self.marks
+            .iter()
+            .filter(|(_, m)| *m == mark.as_str())
+            .filter_map(|(k, _)| TitleKey::decode(k))
+            .collect()
     }
 }
 
@@ -71,10 +75,16 @@ impl Catalog {
     pub fn toggle_mark(&self, key: &TitleKey, mark: Mark) {
         let db = self.db.lock();
         let removed = db
-            .execute("DELETE FROM marks WHERE title_key = ?1 AND kind = ?2", params![key.encode(), mark.as_str()])
+            .execute(
+                "DELETE FROM marks WHERE title_key = ?1 AND kind = ?2",
+                params![key.encode(), mark.as_str()],
+            )
             .unwrap_or(0);
         if removed == 0 {
-            let _ = db.execute("INSERT INTO marks(title_key, kind, created_at) VALUES (?1, ?2, ?3)", params![key.encode(), mark.as_str(), now()]);
+            let _ = db.execute(
+                "INSERT INTO marks(title_key, kind, created_at) VALUES (?1, ?2, ?3)",
+                params![key.encode(), mark.as_str(), now()],
+            );
         }
         drop(db);
     }
@@ -83,12 +93,19 @@ impl Catalog {
     pub fn set_rating(&self, key: &TitleKey, rating: u8) {
         let db = self.db.lock();
         let current: Option<i64> = db
-            .query_row("SELECT rating FROM ratings WHERE title_key = ?1", params![key.encode()], |r| r.get(0))
+            .query_row(
+                "SELECT rating FROM ratings WHERE title_key = ?1",
+                params![key.encode()],
+                |r| r.get(0),
+            )
             .optional()
             .ok()
             .flatten();
         if current == Some(rating as i64) || rating == 0 {
-            let _ = db.execute("DELETE FROM ratings WHERE title_key = ?1", params![key.encode()]);
+            let _ = db.execute(
+                "DELETE FROM ratings WHERE title_key = ?1",
+                params![key.encode()],
+            );
         } else {
             let _ = db.execute(
                 "INSERT INTO ratings(title_key, rating) VALUES (?1, ?2) ON CONFLICT(title_key) DO UPDATE SET rating = excluded.rating",
@@ -104,18 +121,28 @@ impl Catalog {
             return None;
         }
         let db = self.db.lock();
-        db.execute("INSERT INTO collections(name, created_at) VALUES (?1, ?2)", params![name, now()]).ok()?;
+        db.execute(
+            "INSERT INTO collections(name, created_at) VALUES (?1, ?2)",
+            params![name, now()],
+        )
+        .ok()?;
         Some(db.last_insert_rowid())
     }
 
     pub fn delete_collection(&self, id: i64) {
-        let _ = self.db.lock().execute("DELETE FROM collections WHERE id = ?1", params![id]);
+        let _ = self
+            .db
+            .lock()
+            .execute("DELETE FROM collections WHERE id = ?1", params![id]);
     }
 
     pub fn toggle_in_collection(&self, id: i64, key: &TitleKey) {
         let db = self.db.lock();
         let removed = db
-            .execute("DELETE FROM collection_items WHERE collection_id = ?1 AND title_key = ?2", params![id, key.encode()])
+            .execute(
+                "DELETE FROM collection_items WHERE collection_id = ?1 AND title_key = ?2",
+                params![id, key.encode()],
+            )
             .unwrap_or(0);
         if removed == 0 {
             let _ = db.execute(
@@ -135,14 +162,19 @@ impl Catalog {
     }
 
     pub fn remove_history(&self, id: i64) {
-        let _ = self.db.lock().execute("DELETE FROM history WHERE id = ?1", params![id]);
+        let _ = self
+            .db
+            .lock()
+            .execute("DELETE FROM history WHERE id = ?1", params![id]);
     }
 
     pub fn personal(&self) -> Personal {
         let db = self.db.lock();
         let mut personal = Personal::default();
         if let Ok(mut stmt) = db.prepare("SELECT title_key, kind FROM marks") {
-            if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
+            if let Ok(rows) =
+                stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            {
                 for (key, kind) in rows.flatten() {
                     let kind = match kind.as_str() {
                         "watchlist" => "watchlist",
@@ -154,19 +186,38 @@ impl Catalog {
             }
         }
         if let Ok(mut stmt) = db.prepare("SELECT title_key, rating FROM ratings") {
-            if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) {
+            if let Ok(rows) =
+                stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+            {
                 personal.ratings = rows.flatten().map(|(k, v)| (k, v as u8)).collect();
             }
         }
-        if let Ok(mut stmt) = db.prepare("SELECT id, name FROM collections ORDER BY name COLLATE NOCASE") {
-            if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) {
-                personal.collections = rows.flatten().map(|(id, name)| Collection { id, name, titles: Vec::new() }).collect();
+        if let Ok(mut stmt) =
+            db.prepare("SELECT id, name FROM collections ORDER BY name COLLATE NOCASE")
+        {
+            if let Ok(rows) =
+                stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+            {
+                personal.collections = rows
+                    .flatten()
+                    .map(|(id, name)| Collection {
+                        id,
+                        name,
+                        titles: Vec::new(),
+                    })
+                    .collect();
             }
         }
         for collection in &mut personal.collections {
-            if let Ok(mut stmt) = db.prepare("SELECT title_key FROM collection_items WHERE collection_id = ?1 ORDER BY added_at") {
-                if let Ok(rows) = stmt.query_map(params![collection.id], |r| r.get::<_, String>(0)) {
-                    collection.titles = rows.flatten().filter_map(|k| TitleKey::decode(&k)).collect();
+            if let Ok(mut stmt) = db.prepare(
+                "SELECT title_key FROM collection_items WHERE collection_id = ?1 ORDER BY added_at",
+            ) {
+                if let Ok(rows) = stmt.query_map(params![collection.id], |r| r.get::<_, String>(0))
+                {
+                    collection.titles = rows
+                        .flatten()
+                        .filter_map(|k| TitleKey::decode(&k))
+                        .collect();
                 }
             }
         }

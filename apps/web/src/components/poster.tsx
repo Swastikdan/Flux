@@ -5,15 +5,27 @@
 import { useRef, useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, CircleCheck as CheckCircle2, Film, Info, MoreVertical, Play, Star, Tv, CircleX as XCircle } from "@keyline-icons/react";
+import {
+  Check,
+  CircleCheck as CheckCircle2,
+  Film,
+  Info,
+  MoreVertical,
+  Play,
+  Star,
+  Tv,
+  CircleX as XCircle,
+} from "@keyline-icons/react";
 import { Dropdown } from "@heroui/react";
 import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
 import { ArtworkImage } from "@/components/artwork-image";
 
-const POSTER_SIZES = "(min-width: 1024px) 171px, (min-width: 768px) 155px, (min-width: 640px) 139px, 123px";
-const WIDE_SIZES = "(min-width: 1024px) 327px, (min-width: 768px) 299px, (min-width: 640px) 256px, 213px";
+const POSTER_SIZES =
+  "(min-width: 1024px) 171px, (min-width: 768px) 155px, (min-width: 640px) 139px, 123px";
+const WIDE_SIZES =
+  "(min-width: 1024px) 327px, (min-width: 768px) 299px, (min-width: 640px) 256px, 213px";
 
 export interface PosterItem {
   id: number;
@@ -55,7 +67,14 @@ function ProgressRing({ percent }: { percent: number }) {
   const offset = circumference * (1 - Math.min(100, Math.max(0, percent)) / 100);
   return (
     <svg viewBox="0 0 20 20" className="h-5 w-5 -rotate-90" aria-hidden>
-      <circle cx="10" cy="10" r={radius} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="2" />
+      <circle
+        cx="10"
+        cy="10"
+        r={radius}
+        fill="none"
+        stroke="rgba(255,255,255,0.28)"
+        strokeWidth="2"
+      />
       <circle
         cx="10"
         cy="10"
@@ -92,8 +111,8 @@ export function Poster({
   sizes?: string;
 }) {
   const imageSrc = wide
-    ? item.still ?? item.backdrop ?? item.poster
-    : item.poster ?? item.backdrop;
+    ? (item.still ?? item.backdrop ?? item.poster)
+    : (item.poster ?? item.backdrop);
   const showTitleBelow = !wide || caption;
   const showOverlay = wide && overlayTitle;
   const queryClient = useQueryClient();
@@ -102,11 +121,13 @@ export function Poster({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const updateWatch = (request: Promise<unknown>) => {
-    void request.then(() => {
-      void queryClient.invalidateQueries({ queryKey: ["home"] });
-      void queryClient.invalidateQueries({ queryKey: ["items"] });
-      void queryClient.invalidateQueries({ queryKey: ["title", item.id] });
-    }).catch(() => {});
+    void request
+      .then(() => {
+        void queryClient.invalidateQueries({ queryKey: ["home"] });
+        void queryClient.invalidateQueries({ queryKey: ["items"] });
+        void queryClient.invalidateQueries({ queryKey: ["title", item.id] });
+      })
+      .catch(() => {});
   };
 
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -137,7 +158,7 @@ export function Poster({
     : ({ to: "/title/$itemId", params: { itemId: item.publicId ?? String(item.id) } } as const);
 
   const episodeTitle = item.kind === "episode" ? stripEpisodePrefix(item.name) : item.name;
-  const primaryTitle = item.kind === "episode" ? item.parentTitle ?? episodeTitle : item.name;
+  const primaryTitle = item.kind === "episode" ? (item.parentTitle ?? episodeTitle) : item.name;
   const secondaryTitle = item.kind === "episode" && item.parentTitle ? episodeTitle : null;
   const percent = Math.min(100, Math.max(0, item.watch?.percent ?? 0));
   const episodeBadge =
@@ -148,8 +169,7 @@ export function Poster({
       : null;
   const duration = durationLabel(item.watch?.duration);
   const overlayPrimary = item.kind === "episode" ? episodeTitle : primaryTitle;
-  const overlaySecondary =
-    item.kind === "episode" ? item.parentTitle ?? null : secondaryTitle;
+  const overlaySecondary = item.kind === "episode" ? (item.parentTitle ?? null) : secondaryTitle;
 
   return (
     <div
@@ -180,7 +200,9 @@ export function Poster({
           onBlur={cancelPrefetch}
           onContextMenu={(e) => e.preventDefault()}
           className="absolute inset-0 z-0 outline-none"
-          aria-label={wide && item.kind === "episode" ? `${primaryTitle}, ${episodeTitle}` : item.name}
+          aria-label={
+            wide && item.kind === "episode" ? `${primaryTitle}, ${episodeTitle}` : item.name
+          }
         />
 
         {imageSrc ? (
@@ -266,9 +288,15 @@ export function Poster({
                 <Dropdown.Menu
                   onAction={(key) => {
                     if (key === "resume" && item.fileId != null) {
-                      void navigate({ to: "/watch/$fileId", params: { fileId: String(item.fileId) } });
+                      void navigate({
+                        to: "/watch/$fileId",
+                        params: { fileId: String(item.fileId) },
+                      });
                     } else if (key === "details") {
-                      void navigate({ to: "/title/$itemId", params: { itemId: item.publicId ?? String(item.id) } });
+                      void navigate({
+                        to: "/title/$itemId",
+                        params: { itemId: item.publicId ?? String(item.id) },
+                      });
                     } else if (key === "watched") {
                       updateWatch(api.setWatched(item.id, true));
                     } else if (key === "remove") {
@@ -309,12 +337,17 @@ export function Poster({
 
       {showTitleBelow && (
         <div className="pt-2.5">
-          <p className="line-clamp-1 text-[12.5px] font-semibold leading-snug tracking-[-0.01em] text-foreground" title={item.name}>
+          <p
+            className="line-clamp-1 text-[12.5px] font-semibold leading-snug tracking-[-0.01em] text-foreground"
+            title={item.name}
+          >
             {item.name}
           </p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted">
             {item.year && <span>{item.year}</span>}
-            {item.year && item.rating != null && <span aria-hidden className="h-0.5 w-0.5 rounded-full bg-muted/50" />}
+            {item.year && item.rating != null && (
+              <span aria-hidden className="h-0.5 w-0.5 rounded-full bg-muted/50" />
+            )}
             {item.rating != null && (
               <span className="inline-flex items-center gap-0.5 tabular-nums">
                 <Star size={8} fill="currentColor" className="text-warning" aria-hidden />

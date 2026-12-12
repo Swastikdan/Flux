@@ -28,19 +28,26 @@ export function parseSubtitleResults(
   const list = (payload as { subtitles?: unknown })?.subtitles;
   if (!Array.isArray(list)) throw new Error("Unexpected response from OpenSubtitles.");
   const wanted = options.language ? baseLanguage(options.language) : "";
-  const limit = options.limit === 0 ? Number.POSITIVE_INFINITY : options.limit ?? DEFAULT_SUBTITLE_LIMIT;
+  const limit =
+    options.limit === 0 ? Number.POSITIVE_INFINITY : (options.limit ?? DEFAULT_SUBTITLE_LIMIT);
   const seen = new Set<string>();
   const results: SubtitleSearchResult[] = [];
   for (const entry of list) {
-    if (typeof entry?.id !== "string" || typeof entry.url !== "string" || typeof entry.lang !== "string") continue;
+    if (
+      typeof entry?.id !== "string" ||
+      typeof entry.url !== "string" ||
+      typeof entry.lang !== "string"
+    )
+      continue;
     if (!subtitleUrlOk(entry.url)) continue;
     if (wanted && !entry.lang.toLowerCase().startsWith(wanted)) continue;
     if (seen.has(entry.id)) continue;
     seen.add(entry.id);
-    const name = ["subtitleFileName", "SubFileName", "name", "title"]
-      .map((key) => entry[key])
-      .find((value): value is string => typeof value === "string" && value.trim().length > 0)
-      ?.trim() ?? `Subtitle ${entry.id}`;
+    const name =
+      ["subtitleFileName", "SubFileName", "name", "title"]
+        .map((key) => entry[key])
+        .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+        ?.trim() ?? `Subtitle ${entry.id}`;
     results.push({ id: entry.id, url: entry.url, language: entry.lang, name });
     if (results.length >= limit) break;
   }

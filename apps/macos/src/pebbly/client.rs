@@ -166,7 +166,10 @@ pub struct Client {
 
 impl Client {
     pub fn new(url: &str, token: Option<String>) -> Self {
-        Self { url: base_url(url), token }
+        Self {
+            url: base_url(url),
+            token,
+        }
     }
 
     fn agent(&self) -> ureq::Agent {
@@ -176,7 +179,12 @@ impl Client {
             .build()
     }
 
-    fn call_public(&self, method: &str, path: &str, body: Option<Value>) -> Result<(u16, Value), PebblyError> {
+    fn call_public(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<(u16, Value), PebblyError> {
         let mut req = self.agent().request(method, &format!("{}{path}", self.url));
         if body.is_some() {
             req = req.set("Content-Type", "application/json");
@@ -202,7 +210,12 @@ impl Client {
         }
     }
 
-    fn call_auth(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, PebblyError> {
+    fn call_auth(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Value, PebblyError> {
         let Some(token) = &self.token else {
             return Err(PebblyError {
                 status: 401,
@@ -257,23 +270,39 @@ impl Client {
                 message: field("error").unwrap_or_else(|| format!("Pebbly returned {status}.")),
             });
         }
-        let (Some(device_code), Some(user_code), Some(verification_url)) =
-            (field("deviceCode"), field("userCode"), field("verificationUrl"))
-        else {
+        let (Some(device_code), Some(user_code), Some(verification_url)) = (
+            field("deviceCode"),
+            field("userCode"),
+            field("verificationUrl"),
+        ) else {
             return Err(PebblyError {
                 status,
                 message: "Pebbly returned an invalid linking response.".into(),
             });
         };
         let now = super::now_ms();
-        let expires_in = body.get("expiresIn").and_then(Value::as_i64).unwrap_or(600).max(30);
+        let expires_in = body
+            .get("expiresIn")
+            .and_then(Value::as_i64)
+            .unwrap_or(600)
+            .max(30);
         let expires_at = body
             .get("expiresAt")
             .and_then(Value::as_f64)
             .filter(|v| v.is_finite())
-            .map(|v| if v > 1e12 { v as i64 } else { (v * 1000.0) as i64 })
+            .map(|v| {
+                if v > 1e12 {
+                    v as i64
+                } else {
+                    (v * 1000.0) as i64
+                }
+            })
             .unwrap_or(now + expires_in * 1000);
-        let interval = body.get("interval").and_then(Value::as_u64).unwrap_or(2).max(2);
+        let interval = body
+            .get("interval")
+            .and_then(Value::as_u64)
+            .unwrap_or(2)
+            .max(2);
         Ok(LinkChallenge {
             url: self.url.clone(),
             device_code,
@@ -299,19 +328,30 @@ impl Client {
             Some(json!({ "deviceCode": device_code })),
         )?;
         let status = body.get("status").and_then(Value::as_str);
-        let error = body.get("error").and_then(Value::as_str).map(str::to_string);
+        let error = body
+            .get("error")
+            .and_then(Value::as_str)
+            .map(str::to_string);
         if status == Some("approved") {
-            if let Some(token) = body.get("token").and_then(Value::as_str).filter(|t| !t.trim().is_empty()) {
-                return Ok(PollResult::Approved { token: token.trim().to_string() });
+            if let Some(token) = body
+                .get("token")
+                .and_then(Value::as_str)
+                .filter(|t| !t.trim().is_empty())
+            {
+                return Ok(PollResult::Approved {
+                    token: token.trim().to_string(),
+                });
             }
         }
         if matches!(status, Some("authorization_pending") | Some("pending")) || status_code == 428 {
             return Ok(PollResult::Pending);
         }
-        if matches!(status, Some("expired") | Some("expired_token")) || matches!(status_code, 404 | 410) {
-            return Ok(PollResult::Terminal(
-                error.unwrap_or_else(|| "The linking code expired. Request a new code.".into()),
-            ));
+        if matches!(status, Some("expired") | Some("expired_token"))
+            || matches!(status_code, 404 | 410)
+        {
+            return Ok(PollResult::Terminal(error.unwrap_or_else(|| {
+                "The linking code expired. Request a new code.".into()
+            })));
         }
         if matches!(status, Some("consumed") | Some("invalid")) {
             return Ok(PollResult::Terminal(
@@ -345,7 +385,11 @@ impl Client {
         if items.is_empty() {
             return Ok(Vec::new());
         }
-        let body = self.call_auth("PATCH", "/api/flux/watchlist", Some(json!({ "items": items })))?;
+        let body = self.call_auth(
+            "PATCH",
+            "/api/flux/watchlist",
+            Some(json!({ "items": items })),
+        )?;
         let items = body.get("items").cloned().ok_or_else(|| PebblyError {
             status: 0,
             message: "Pebbly returned an invalid watchlist.".into(),
@@ -356,15 +400,25 @@ impl Client {
         })
     }
 
-    pub fn load_collections(&self, change: Option<&PebblyCollectionChange>) -> Result<Vec<PebblyCollection>, PebblyError> {
+    pub fn load_collections(
+        &self,
+        change: Option<&PebblyCollectionChange>,
+    ) -> Result<Vec<PebblyCollection>, PebblyError> {
         let body = match change {
-            Some(c) => self.call_auth("PATCH", "/api/flux/collections", Some(serde_json::to_value(c).unwrap_or(Value::Null)))?,
+            Some(c) => self.call_auth(
+                "PATCH",
+                "/api/flux/collections",
+                Some(serde_json::to_value(c).unwrap_or(Value::Null)),
+            )?,
             None => self.call_auth("GET", "/api/flux/collections", None)?,
         };
-        let collections = body.get("collections").cloned().ok_or_else(|| PebblyError {
-            status: 0,
-            message: "Pebbly returned invalid collections.".into(),
-        })?;
+        let collections = body
+            .get("collections")
+            .cloned()
+            .ok_or_else(|| PebblyError {
+                status: 0,
+                message: "Pebbly returned invalid collections.".into(),
+            })?;
         serde_json::from_value(collections).map_err(|_| PebblyError {
             status: 0,
             message: "Pebbly returned invalid collections.".into(),

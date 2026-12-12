@@ -14,7 +14,9 @@ use super::client::{
     Client, LinkChallenge, PebblyCollectionChange, PebblyMediaType, PebblyPushItem, PebblyStatus,
     PebblyTitle, PollResult, PEBBLY_URL,
 };
-use super::{base_url, config, load, now_ms, store, Config, StoredState, CONFIG_SETTING, STATE_SETTING};
+use super::{
+    base_url, config, load, now_ms, store, Config, StoredState, CONFIG_SETTING, STATE_SETTING,
+};
 
 const PULL_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -201,11 +203,17 @@ impl PebblyService {
         }
         let link = self.shared.status.lock().link.clone();
         if let Some(challenge) = link {
-            std::thread::spawn(move || Client::new(&challenge.url, None).cancel_device_link(&challenge.device_code));
+            std::thread::spawn(move || {
+                Client::new(&challenge.url, None).cancel_device_link(&challenge.device_code)
+            });
         }
         let connected = self.is_connected();
         self.update(|s| {
-            s.phase = if connected { Phase::Connected } else { Phase::Off };
+            s.phase = if connected {
+                Phase::Connected
+            } else {
+                Phase::Off
+            };
             s.link = None;
             s.error = None;
         });
@@ -257,8 +265,17 @@ impl PebblyService {
         }
         let (media_type, tmdb_id) = self.tmdb_of(key, meta)?;
         let state: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
-        if let Some(pending) = state.pending.iter().rev().find(|p| p.title.tmdb_id == tmdb_id && p.title.media_type == media_type) {
-            return if pending.in_watchlist { pending.progress_status.or(Some(PebblyStatus::WatchLater)) } else { None };
+        if let Some(pending) = state
+            .pending
+            .iter()
+            .rev()
+            .find(|p| p.title.tmdb_id == tmdb_id && p.title.media_type == media_type)
+        {
+            return if pending.in_watchlist {
+                pending.progress_status.or(Some(PebblyStatus::WatchLater))
+            } else {
+                None
+            };
         }
         state
             .items
@@ -267,13 +284,23 @@ impl PebblyService {
             .map(|i| i.progress_status.unwrap_or(PebblyStatus::WatchLater))
     }
 
-    pub fn on_toggle_watchlist(&self, key: &TitleKey, in_watchlist: bool, meta: Option<&TitleMeta>) {
+    pub fn on_toggle_watchlist(
+        &self,
+        key: &TitleKey,
+        in_watchlist: bool,
+        meta: Option<&TitleMeta>,
+    ) {
         if !self.is_connected() {
             return;
         }
-        let Some(title) = self.pebbly_title(key, meta) else { return };
+        let Some(title) = self.pebbly_title(key, meta) else {
+            return;
+        };
         let status = if in_watchlist {
-            Some(self.status_for(key, meta).unwrap_or(PebblyStatus::WatchLater))
+            Some(
+                self.status_for(key, meta)
+                    .unwrap_or(PebblyStatus::WatchLater),
+            )
         } else {
             None
         };
@@ -288,17 +315,30 @@ impl PebblyService {
     /// Updates Pebbly watch status (`watching` or `done`) when playback progresses
     /// or episodes/movies are marked watched, keeping titles already in Pebbly
     /// automatically in sync.
-    pub fn on_watch_state(&self, key: &TitleKey, done: bool, started: bool, meta: Option<&TitleMeta>) {
+    pub fn on_watch_state(
+        &self,
+        key: &TitleKey,
+        done: bool,
+        started: bool,
+        meta: Option<&TitleMeta>,
+    ) {
         if !self.is_connected() || (!done && !started) {
             return;
         }
-        let Some(title) = self.pebbly_title(key, meta) else { return };
+        let Some(title) = self.pebbly_title(key, meta) else {
+            return;
+        };
         let current_status = self.status_for(key, meta);
-        let in_watchlist = self.catalog.personal().has(key, Mark::Watchlist) || current_status.is_some();
+        let in_watchlist =
+            self.catalog.personal().has(key, Mark::Watchlist) || current_status.is_some();
         if !in_watchlist {
             return;
         }
-        let target = if done { PebblyStatus::Done } else { PebblyStatus::Watching };
+        let target = if done {
+            PebblyStatus::Done
+        } else {
+            PebblyStatus::Watching
+        };
         if current_status == Some(target) {
             return;
         }
@@ -342,7 +382,9 @@ impl PebblyService {
                 .map(|(k, _)| k.clone());
             if let Some(id) = pebbly_id {
                 state.collection_map.remove(&id);
-                state.collection_queue.push(PebblyCollectionChange::Delete { id });
+                state
+                    .collection_queue
+                    .push(PebblyCollectionChange::Delete { id });
                 store(&self.catalog, STATE_SETTING, &state);
                 true
             } else {
@@ -354,11 +396,19 @@ impl PebblyService {
         }
     }
 
-    pub fn on_collection_item_toggled(&self, local_id: i64, key: &TitleKey, added: bool, meta: Option<&TitleMeta>) {
+    pub fn on_collection_item_toggled(
+        &self,
+        local_id: i64,
+        key: &TitleKey,
+        added: bool,
+        meta: Option<&TitleMeta>,
+    ) {
         if !self.is_connected() {
             return;
         }
-        let Some(item) = self.pebbly_title(key, meta) else { return };
+        let Some(item) = self.pebbly_title(key, meta) else {
+            return;
+        };
         let changed = {
             let _guard = self.shared.sync_lock.lock();
             let mut state: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
@@ -390,7 +440,8 @@ impl PebblyService {
             let _guard = self.shared.sync_lock.lock();
             let mut state: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
             state.pending.retain(|p| {
-                !(p.title.tmdb_id == push.title.tmdb_id && p.title.media_type == push.title.media_type)
+                !(p.title.tmdb_id == push.title.tmdb_id
+                    && p.title.media_type == push.title.media_type)
             });
             state.pending.push(push);
             store(&self.catalog, STATE_SETTING, &state);
@@ -497,7 +548,12 @@ impl PebblyService {
                     });
                 }
                 Err(error) => {
-                    next_sync = Instant::now() + if error.transient() { Duration::from_secs(15) } else { PULL_INTERVAL };
+                    next_sync = Instant::now()
+                        + if error.transient() {
+                            Duration::from_secs(15)
+                        } else {
+                            PULL_INTERVAL
+                        };
                     if error.unauthorized() {
                         self.update(|s| {
                             s.phase = Phase::SignedOut;
@@ -585,11 +641,21 @@ impl PebblyService {
         }
         let db = self.catalog.db_handle();
         let db = db.lock();
-        if let Ok(mut stmt) = db.prepare("SELECT title_key, tmdb_id, kind FROM title_metadata WHERE tmdb_id > 0") {
-            if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))) {
+        if let Ok(mut stmt) =
+            db.prepare("SELECT title_key, tmdb_id, kind FROM title_metadata WHERE tmdb_id > 0")
+        {
+            if let Ok(rows) = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            }) {
                 for (raw_key, tmdb_id, kind) in rows.flatten() {
                     if let Some(key) = TitleKey::decode(&raw_key) {
-                        let list = index.entry((PebblyMediaType::from_kind(&kind), tmdb_id)).or_default();
+                        let list = index
+                            .entry((PebblyMediaType::from_kind(&kind), tmdb_id))
+                            .or_default();
                         if !list.contains(&key) {
                             list.push(key);
                         }
@@ -639,16 +705,30 @@ impl PebblyService {
             for col in remote_collections {
                 active_pebbly_ids.insert(col.id.clone());
                 let local_id = match state.collection_map.get(&col.id).copied() {
-                    Some(id) if db.query_row("SELECT 1 FROM collections WHERE id = ?1", params![id], |_| Ok(())).is_ok() => {
+                    Some(id)
+                        if db
+                            .query_row(
+                                "SELECT 1 FROM collections WHERE id = ?1",
+                                params![id],
+                                |_| Ok(()),
+                            )
+                            .is_ok() =>
+                    {
                         let count = db
-                            .execute("UPDATE collections SET name = ?1 WHERE id = ?2 AND name <> ?1", params![col.name, id])
+                            .execute(
+                                "UPDATE collections SET name = ?1 WHERE id = ?2 AND name <> ?1",
+                                params![col.name, id],
+                            )
                             .unwrap_or(0);
                         changed |= count > 0;
                         id
                     }
                     _ => {
                         if db
-                            .execute("INSERT INTO collections(name, created_at) VALUES (?1, ?2)", params![col.name, now_sec()])
+                            .execute(
+                                "INSERT INTO collections(name, created_at) VALUES (?1, ?2)",
+                                params![col.name, now_sec()],
+                            )
                             .is_err()
                         {
                             continue;
@@ -672,7 +752,10 @@ impl PebblyService {
                 }
                 let existing: Vec<String> = db
                     .prepare("SELECT title_key FROM collection_items WHERE collection_id = ?1")
-                    .and_then(|mut s| s.query_map(params![local_id], |r| r.get(0)).map(|rows| rows.flatten().collect()))
+                    .and_then(|mut s| {
+                        s.query_map(params![local_id], |r| r.get(0))
+                            .map(|rows| rows.flatten().collect())
+                    })
                     .unwrap_or_default();
                 for old in &existing {
                     if !desired.contains(old) {
@@ -702,7 +785,9 @@ impl PebblyService {
                 .collect();
             for (pid, lid) in stale {
                 state.collection_map.remove(&pid);
-                let count = db.execute("DELETE FROM collections WHERE id = ?1", params![lid]).unwrap_or(0);
+                let count = db
+                    .execute("DELETE FROM collections WHERE id = ?1", params![lid])
+                    .unwrap_or(0);
                 changed |= count > 0;
             }
         }

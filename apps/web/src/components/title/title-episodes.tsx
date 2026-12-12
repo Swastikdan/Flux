@@ -1,7 +1,13 @@
 /// Episodes card on a series page: season picker plus one row per episode with
 /// play, watched, and clear-progress controls.
 import { useNavigate } from "@tanstack/react-router";
-import { CircleCheck as CheckCircle2, Circle, Download, Play, Bin2 as Trash2 } from "@keyline-icons/react";
+import {
+  CircleCheck as CheckCircle2,
+  Circle,
+  Download,
+  Play,
+  Bin2 as Trash2,
+} from "@keyline-icons/react";
 import { ListBox, Select } from "@heroui/react";
 import type { TitleDetail } from "@/client";
 import { ArtworkImage } from "@/components/artwork-image";
@@ -137,7 +143,12 @@ export function TitleEpisodes({
                   isNext ? "bg-surface-secondary/55" : "hover:bg-surface-secondary/40",
                 )}
               >
-                {isNext && <span aria-hidden className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-accent" />}
+                {isNext && (
+                  <span
+                    aria-hidden
+                    className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-accent"
+                  />
+                )}
 
                 <button
                   type="button"
@@ -185,7 +196,12 @@ export function TitleEpisodes({
                 </button>
 
                 <div className="min-w-0 flex-1 py-0.5">
-                  <h3 className={cx("truncate text-[12.5px] font-semibold text-foreground sm:text-[13.5px]", played && "text-foreground/65")}>
+                  <h3
+                    className={cx(
+                      "truncate text-[12.5px] font-semibold text-foreground sm:text-[13.5px]",
+                      played && "text-foreground/65",
+                    )}
+                  >
                     {displayTitle}
                   </h3>
                   <p className="mt-1 text-[10.5px] text-muted">
@@ -209,7 +225,9 @@ export function TitleEpisodes({
                     type="button"
                     onClick={() => watchMutation.mutate({ itemId: ep.id, played: !played })}
                     disabled={watchMutation.isPending}
-                    aria-label={played ? `Mark ${displayTitle} unwatched` : `Mark ${displayTitle} watched`}
+                    aria-label={
+                      played ? `Mark ${displayTitle} unwatched` : `Mark ${displayTitle} watched`
+                    }
                     title={played ? "Mark unwatched" : "Mark watched"}
                     className={cx(
                       "inline-flex h-8 w-8 items-center justify-center rounded-md transition-[background-color,color,transform] duration-150 active:scale-95 disabled:opacity-50",

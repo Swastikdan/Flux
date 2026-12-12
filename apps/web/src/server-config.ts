@@ -1,3 +1,5 @@
+import { normalizeServerAddress } from "@flux/api-client/contracts/connection";
+
 /// Resolves the Flux API server for every client shape.
 ///
 /// - Local/desktop builds talk to the server that served the page (same origin).
@@ -38,21 +40,10 @@ let override: string | null | undefined;
 
 /** Normalise user input into a usable base URL, or return "" when invalid. */
 export function normalizeServerUrl(raw: string): string {
-  const value = String(raw ?? "").trim();
-  if (!value) return "";
-
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !/^https?:\/\//i.test(value)) {
-    return "";
-  }
-
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value)
-    ? value
-    : `http://${value}`;
-
   try {
-    const url = new URL(withScheme);
+    const url = new URL(normalizeServerAddress(raw));
     if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-    if (!url.hostname) return "";
+    if (!url.hostname || url.username || url.password) return "";
     url.hash = "";
     url.search = "";
     const path = url.pathname.replace(/\/+$/, "");
@@ -65,12 +56,7 @@ export function normalizeServerUrl(raw: string): string {
 
 export function isLoopbackHostname(hostname: string): boolean {
   const host = hostname.toLowerCase();
-  return (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "::1" ||
-    host === "[::1]"
-  );
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
 }
 
 export function isLoopbackServerUrl(raw: string): boolean {
@@ -119,20 +105,25 @@ function readCandidates(): ServerCandidate[] {
       const record = entry as Record<string, unknown>;
       const url = normalizeServerUrl(String(record.url ?? ""));
       if (!url) return [];
-      const kind = record.kind === "lan" || record.kind === "remote" || record.kind === "manual"
-        ? record.kind
-        : serverCandidateKind(url);
-      return [{
-        url,
-        label: typeof record.label === "string" && record.label.trim()
-          ? record.label.trim().slice(0, 80)
-          : candidateLabel(url, kind),
-        kind,
-        serverId: typeof record.serverId === "string" && record.serverId.trim()
-          ? record.serverId.trim().slice(0, 120)
-          : undefined,
-        lastUsedAt: typeof record.lastUsedAt === "string" ? record.lastUsedAt : undefined,
-      }];
+      const kind =
+        record.kind === "lan" || record.kind === "remote" || record.kind === "manual"
+          ? record.kind
+          : serverCandidateKind(url);
+      return [
+        {
+          url,
+          label:
+            typeof record.label === "string" && record.label.trim()
+              ? record.label.trim().slice(0, 80)
+              : candidateLabel(url, kind),
+          kind,
+          serverId:
+            typeof record.serverId === "string" && record.serverId.trim()
+              ? record.serverId.trim().slice(0, 120)
+              : undefined,
+          lastUsedAt: typeof record.lastUsedAt === "string" ? record.lastUsedAt : undefined,
+        },
+      ];
     });
   } catch {
     return [];
@@ -154,7 +145,12 @@ export function getServerCandidates(): ServerCandidate[] {
   const list = readCandidates();
   if (active && !list.some((candidate) => candidate.url === active)) {
     const kind = serverCandidateKind(active);
-    list.unshift({ url: active, label: candidateLabel(active, kind), kind, lastUsedAt: new Date().toISOString() });
+    list.unshift({
+      url: active,
+      label: candidateLabel(active, kind),
+      kind,
+      lastUsedAt: new Date().toISOString(),
+    });
   }
   return list.sort((a, b) => {
     if (a.url === active) return -1;

@@ -1,10 +1,10 @@
-'use client';
+"use client";
 
-import { SeekButton as SeekButtonPrimitive } from '@videojs/react';
+import { SeekButton as SeekButtonPrimitive } from "@videojs/react";
 import { RotateCcw, RotateCw } from "@keyline-icons/react";
 
-import { Button } from '@/components/videojs/ui/button';
-import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';
+import { Button } from "@/components/videojs/ui/button";
+import { ButtonTooltip } from "@/components/videojs/ui/button-tooltip";
 
 export interface SeekButtonProps {
   seconds?: number;

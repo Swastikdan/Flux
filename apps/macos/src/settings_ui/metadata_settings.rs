@@ -4,8 +4,8 @@ use gpui_kit::{div, prelude::*, px, AnyElement, Context, Window};
 
 use crate::app::PlayerView;
 use crate::theme;
-use crate::ui::icon::Icon;
 use crate::ui::button::Button;
+use crate::ui::icon::Icon;
 use crate::ui::surface::{self, body, caption, card, card_header, row, rows, Tone, STACK};
 
 impl PlayerView {
@@ -29,13 +29,19 @@ impl PlayerView {
                 this.markers_busy = false;
                 this.markers_message = match (checked, failed) {
                     (0, _) => "No local files matched to IMDb. Refresh metadata first.".into(),
-                    (checked, failed) if checked == failed => format!("Couldn’t check markers for {failed} files. Try again."),
+                    (checked, failed) if checked == failed => {
+                        format!("Couldn’t check markers for {failed} files. Try again.")
+                    }
                     (_, 0) => format!("Checked {checked} files. Found markers for {found}."),
-                    _ => format!("Found markers for {found} of {checked} files. Couldn’t check {failed}."),
+                    _ => format!(
+                        "Found markers for {found} of {checked} files. Couldn’t check {failed}."
+                    ),
                 };
                 cx.notify();
-            }).ok();
-        }).detach();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn run_metadata_job(&mut self, cx: &mut Context<Self>) {
@@ -47,7 +53,8 @@ impl PlayerView {
         cx.notify();
         let catalog = self.catalog.clone();
         let work = cx.background_spawn(async move {
-            let (refreshed, unmatched, interrupted) = crate::metadata::refresh_metadata(&catalog, true);
+            let (refreshed, unmatched, interrupted) =
+                crate::metadata::refresh_metadata(&catalog, true);
             if interrupted {
                 format!("Refreshed {refreshed} titles before losing the connection to TMDB.")
             } else {
@@ -60,11 +67,17 @@ impl PlayerView {
                 this.metadata_busy = false;
                 this.metadata_message = message;
                 cx.notify();
-            }).ok();
-        }).detach();
+            })
+            .ok();
+        })
+        .detach();
     }
 
-    pub(super) fn render_metadata_settings(&self, _window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_metadata_settings(
+        &self,
+        _window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (ok, message) = self.token_status.lock().clone();
         let connected = crate::metadata::token(&self.catalog).is_some();
         let field = match &self.token_input {
@@ -82,31 +95,62 @@ impl PlayerView {
 
         // Builds ship with a TMDB key, so there is nothing to paste. A key
         // someone saved earlier still takes precedence and stays editable.
-        let built_in = crate::metadata::bundled_token().is_some() && self.catalog.stored_tmdb_token().is_none();
+        let built_in = crate::metadata::bundled_token().is_some()
+            && self.catalog.stored_tmdb_token().is_none();
         let token = if built_in {
-            div().child(caption("Flux includes a TMDB key, so metadata works out of the box."))
-        } else { div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(div().flex().items_center().gap(px(8.)).child(field).child(Button::new("set-token-save", "Save & test").build().on_click(cx.listener(|this, _, _, cx| this.save_token(cx)))))
-            .when(!message.is_empty(), |el| el.child(caption(message).when(!ok, |el| el.text_color(theme::danger()))))
+            div().child(caption(
+                "Flux includes a TMDB key, so metadata works out of the box.",
+            ))
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(
+                    div().flex().items_center().gap(px(8.)).child(field).child(
+                        Button::new("set-token-save", "Save & test")
+                            .build()
+                            .on_click(cx.listener(|this, _, _, cx| this.save_token(cx))),
+                    ),
+                )
+                .when(!message.is_empty(), |el| {
+                    el.child(caption(message).when(!ok, |el| el.text_color(theme::danger())))
+                })
         };
         let tmdb = card()
             .child(card_header(
                 Some(Icon::Film),
                 "TMDB metadata",
                 None,
-                Some(if connected { surface::status("Connected", Tone::Success) } else { surface::status("Not connected", Tone::Neutral) }.into_any_element()),
+                Some(
+                    if connected {
+                        surface::status("Connected", Tone::Success)
+                    } else {
+                        surface::status("Not connected", Tone::Neutral)
+                    }
+                    .into_any_element(),
+                ),
             ))
             .children(rows(vec![
                 token.into_any_element(),
-                row("Metadata language", None, self.setting_select("metadata_language")).into_any_element(),
+                row(
+                    "Metadata language",
+                    None,
+                    self.setting_select("metadata_language"),
+                )
+                .into_any_element(),
                 row("Region", None, self.setting_select("metadata_region")).into_any_element(),
                 row(
                     "Refresh metadata",
                     None,
-                    Button::new("metadata-refresh", if busy { "Working…" } else { "Refresh" }).icon(Icon::Refresh).build().loading(busy).on_click(cx.listener(|this, _, _, cx| {
+                    Button::new(
+                        "metadata-refresh",
+                        if busy { "Working…" } else { "Refresh" },
+                    )
+                    .icon(Icon::Refresh)
+                    .build()
+                    .loading(busy)
+                    .on_click(cx.listener(|this, _, _, cx| {
                         if crate::metadata::token(&this.catalog).is_some() {
                             this.run_metadata_job(cx);
                         } else {
@@ -119,51 +163,80 @@ impl PlayerView {
                 row(
                     "Clear TMDB cache",
                     None,
-                    Button::new("metadata-clear", "Clear cache").outline().build().on_click(cx.listener(|this, _, _, cx| {
-                        if !this.metadata_busy {
-                            this.metadata_message = match this.catalog.clear_tmdb_cache() {
-                                Ok(count) => format!("Cleared {count} cached TMDB responses."),
-                                Err(_) => "Couldn’t clear the TMDB cache.".into(),
-                            };
-                            cx.notify();
-                        }
-                    })),
+                    Button::new("metadata-clear", "Clear cache")
+                        .outline()
+                        .build()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if !this.metadata_busy {
+                                this.metadata_message = match this.catalog.clear_tmdb_cache() {
+                                    Ok(count) => format!("Cleared {count} cached TMDB responses."),
+                                    Err(_) => "Couldn’t clear the TMDB cache.".into(),
+                                };
+                                cx.notify();
+                            }
+                        })),
                 )
                 .into_any_element(),
             ]));
 
         let markers = card()
-            .child(card_header(Some(Icon::SkipForward), "Intro, recap & credits", None, None))
+            .child(card_header(
+                Some(Icon::SkipForward),
+                "Intro, recap & credits",
+                None,
+                None,
+            ))
             .children(rows(vec![
                 row(
                     "Community skip markers",
                     Some("IntroDB, TheIntroDB & SkipDB".into()),
-                    self.toggle("set-skip", skip, cx, move |this| this.catalog.set_setting("skip_markers", if skip { "off" } else { "on" })),
+                    self.toggle("set-skip", skip, cx, move |this| {
+                        this.catalog
+                            .set_setting("skip_markers", if skip { "off" } else { "on" })
+                    }),
                 )
                 .into_any_element(),
                 row(
                     "Video chapters",
                     None,
-                    self.toggle("set-chapter-markers", chapters, cx, move |this| this.catalog.set_setting("chapter_markers", if chapters { "off" } else { "on" })),
+                    self.toggle("set-chapter-markers", chapters, cx, move |this| {
+                        this.catalog
+                            .set_setting("chapter_markers", if chapters { "off" } else { "on" })
+                    }),
                 )
                 .into_any_element(),
                 row(
                     "Refresh markers",
                     None,
-                    Button::new("markers-refresh", if self.markers_busy { "Working…" } else { "Refresh" })
-                        .icon(Icon::Refresh).build().loading(self.markers_busy)
-                        .on_click(cx.listener(|this, _, _, cx| this.run_marker_refresh(cx))),
+                    Button::new(
+                        "markers-refresh",
+                        if self.markers_busy {
+                            "Working…"
+                        } else {
+                            "Refresh"
+                        },
+                    )
+                    .icon(Icon::Refresh)
+                    .build()
+                    .loading(self.markers_busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.run_marker_refresh(cx))),
                 )
                 .into_any_element(),
             ]))
             .when(!self.markers_message.is_empty(), |el| {
-                el.child(body(self.markers_message.clone()).px(px(surface::PAD)).pb(px(12.)))
+                el.child(
+                    body(self.markers_message.clone())
+                        .px(px(surface::PAD))
+                        .pb(px(12.)),
+                )
             });
         div()
             .flex()
             .flex_col()
             .gap(px(STACK))
-            .when(!self.metadata_message.is_empty(), |el| el.child(div().px(px(4.)).child(body(self.metadata_message.clone()))))
+            .when(!self.metadata_message.is_empty(), |el| {
+                el.child(div().px(px(4.)).child(body(self.metadata_message.clone())))
+            })
             .child(tmdb)
             .child(markers)
             .into_any_element()

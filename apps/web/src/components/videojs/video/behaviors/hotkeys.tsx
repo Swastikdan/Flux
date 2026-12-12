@@ -1,6 +1,6 @@
-import { Hotkey } from '@videojs/react';
+import { Hotkey } from "@videojs/react";
 
-import { PlaybackHotkeys } from '@/components/videojs/video/behaviors/playback-hotkeys';
+import { PlaybackHotkeys } from "@/components/videojs/video/behaviors/playback-hotkeys";
 
 export interface VideoHotkeysProps {
   disabled?: boolean | undefined;

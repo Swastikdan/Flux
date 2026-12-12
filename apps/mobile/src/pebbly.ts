@@ -1,8 +1,7 @@
 import { Platform } from 'nitro-ui-core'
-import { NETWORK_TIMEOUTS, PEBBLY_ALLOWED_HOSTS, PEBBLY_DEFAULT_URL } from '@/config/endpoints'
 import type { WatchStatus } from '@/watchlist'
 
-export const PEBBLY_URL = PEBBLY_DEFAULT_URL
+export const PEBBLY_URL = 'https://pebbly.swastik.workers.dev'
 
 export type PebblyStatus = 'watch-later' | 'watching' | 'done' | 'dropped'
 export type PebblyMediaType = 'movie' | 'tv'
@@ -52,7 +51,10 @@ export type PebblyCollectionChange =
   | { op: 'reorder'; id: string; items: Pick<PebblyTitle, 'tmdbId' | 'mediaType'>[] }
 
 export class PebblyResponseError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
     super(message)
   }
 }
@@ -68,9 +70,7 @@ export function pebblyBaseUrl(value: string) {
   return (value.trim() || PEBBLY_URL).replace(/\/+$/, '')
 }
 
-export type PebblyLinkPayload =
-  | { url: string; token: string }
-  | { url: string; linked: true }
+export type PebblyLinkPayload = { url: string; token: string } | { url: string; linked: true }
 
 export type PebblyLinkChallenge = {
   url: string
@@ -112,8 +112,13 @@ export function parsePebblyLink(raw: string): PebblyLinkPayload | null {
 /** Where the native Android/iOS shells leave an incoming Pebbly hand-off. */
 export const PEBBLY_LINK_KEY = 'flux.pebbly.link.v1'
 
+const PEBBLY_HOSTS = new Set([
+  PEBBLY_URL.toLowerCase(),
+  'https://pebbly-preview.swastik.workers.dev',
+])
+
 function isPebblyHost(value: string) {
-  return PEBBLY_ALLOWED_HOSTS.has(value.trim().replace(/\/+$/, '').toLowerCase())
+  return PEBBLY_HOSTS.has(value.trim().replace(/\/+$/, '').toLowerCase())
 }
 
 type HttpInit = {
@@ -130,16 +135,16 @@ type HttpResponse = {
 
 async function requestPublic(url: string, init: HttpInit) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUTS.pebblyMs)
+  const timer = setTimeout(() => controller.abort(), 12000)
   try {
-    return await fetch(url, {
+    return (await fetch(url, {
       ...init,
       signal: controller.signal,
       headers: {
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...init.headers,
       },
-    }) as HttpResponse
+    })) as HttpResponse
   } catch {
     throw new Error('Could not reach Pebbly. Check the server address and your connection.')
   } finally {
@@ -147,14 +152,17 @@ async function requestPublic(url: string, init: HttpInit) {
   }
 }
 
-export async function startPebblyLink(baseUrl: string, deviceName?: string): Promise<PebblyLinkChallenge> {
+export async function startPebblyLink(
+  baseUrl: string,
+  deviceName?: string,
+): Promise<PebblyLinkChallenge> {
   const base = pebblyBaseUrl(baseUrl)
   const label = deviceName ?? (Platform.OS === 'ios' ? 'Flux on iPhone' : 'Flux on Android')
   const response = await requestPublic(`${base}/api/flux/device-code`, {
     method: 'POST',
     body: JSON.stringify({ deviceName: label }),
   })
-  const body = await response.json().catch(() => null) as {
+  const body = (await response.json().catch(() => null)) as {
     deviceCode?: string
     userCode?: string
     verificationUrl?: string
@@ -186,7 +194,7 @@ export async function startPebblyLink(baseUrl: string, deviceName?: string): Pro
 
 export async function cancelPebblyLinkRequest(baseUrl: string, deviceCode: string): Promise<void> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUTS.pebblyCancelMs)
+  const timer = setTimeout(() => controller.abort(), 5000)
   try {
     await fetch(`${pebblyBaseUrl(baseUrl)}/api/flux/device-code`, {
       method: 'DELETE',
@@ -201,12 +209,15 @@ export async function cancelPebblyLinkRequest(baseUrl: string, deviceCode: strin
   }
 }
 
-export async function pollPebblyLink(baseUrl: string, deviceCode: string): Promise<PebblyDevicePollResult> {
+export async function pollPebblyLink(
+  baseUrl: string,
+  deviceCode: string,
+): Promise<PebblyDevicePollResult> {
   const response = await requestPublic(`${pebblyBaseUrl(baseUrl)}/api/flux/device-token`, {
     method: 'POST',
     body: JSON.stringify({ deviceCode }),
   })
-  const body = await response.json().catch(() => null) as {
+  const body = (await response.json().catch(() => null)) as {
     status?: string
     token?: string
     error?: string
@@ -214,11 +225,23 @@ export async function pollPebblyLink(baseUrl: string, deviceCode: string): Promi
   if (body?.status === 'approved' && body.token) {
     return { status: 'approved', token: body.token }
   }
-  if (body?.status === 'authorization_pending' || body?.status === 'pending' || response.status === 428) {
+  if (
+    body?.status === 'authorization_pending' ||
+    body?.status === 'pending' ||
+    response.status === 428
+  ) {
     return { status: 'authorization_pending' }
   }
-  if (body?.status === 'expired' || body?.status === 'expired_token' || response.status === 410 || response.status === 404) {
-    return { status: 'expired_token', error: body?.error || 'The linking code expired. Request a new code.' }
+  if (
+    body?.status === 'expired' ||
+    body?.status === 'expired_token' ||
+    response.status === 410 ||
+    response.status === 404
+  ) {
+    return {
+      status: 'expired_token',
+      error: body?.error || 'The linking code expired. Request a new code.',
+    }
   }
   if (body?.status === 'consumed' || body?.status === 'invalid') {
     return { status: body.status, error: body.error }
@@ -231,10 +254,10 @@ export async function pollPebblyLink(baseUrl: string, deviceCode: string): Promi
 
 async function request(url: string, token: string, init: HttpInit) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUTS.pebblyMs)
+  const timer = setTimeout(() => controller.abort(), 12000)
   let response: HttpResponse
   try {
-    response = await fetch(url, {
+    response = (await fetch(url, {
       ...init,
       signal: controller.signal,
       headers: {
@@ -242,7 +265,7 @@ async function request(url: string, token: string, init: HttpInit) {
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...init.headers,
       },
-    }) as HttpResponse
+    })) as HttpResponse
   } catch {
     throw new Error('Could not reach Pebbly. Check the server address and your connection.')
   } finally {
@@ -250,35 +273,55 @@ async function request(url: string, token: string, init: HttpInit) {
   }
   if (response.status === 401) throw new PebblyAuthError()
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null
-    throw new PebblyResponseError(response.status, body?.error || `Pebbly returned ${response.status}.`)
+    const body = (await response.json().catch(() => null)) as { error?: string } | null
+    throw new PebblyResponseError(
+      response.status,
+      body?.error || `Pebbly returned ${response.status}.`,
+    )
   }
   return response
 }
 
 export async function loadPebblyWatchlist(baseUrl: string, token: string): Promise<PebblyItem[]> {
-  const response = await request(`${pebblyBaseUrl(baseUrl)}/api/flux/watchlist`, token, { method: 'GET' })
-  const body = await response.json() as { items?: PebblyItem[] }
+  const response = await request(`${pebblyBaseUrl(baseUrl)}/api/flux/watchlist`, token, {
+    method: 'GET',
+  })
+  const body = (await response.json()) as { items?: PebblyItem[] }
   if (!Array.isArray(body.items)) throw new Error('Pebbly returned an invalid watchlist.')
   return body.items
 }
 
-export async function pushPebblyWatchlist(baseUrl: string, token: string, items: PebblyPushItem[]): Promise<PebblyItem[]> {
+export async function pushPebblyWatchlist(
+  baseUrl: string,
+  token: string,
+  items: PebblyPushItem[],
+): Promise<PebblyItem[]> {
   if (!items.length) return []
   const response = await request(`${pebblyBaseUrl(baseUrl)}/api/flux/watchlist`, token, {
     method: 'PATCH',
     body: JSON.stringify({ items }),
   })
-  const body = await response.json() as { items?: PebblyItem[] }
+  const body = (await response.json()) as { items?: PebblyItem[] }
   if (!Array.isArray(body.items)) throw new Error('Pebbly returned an invalid watchlist.')
   return body.items
 }
 
-export async function loadPebblyCollections(baseUrl: string, token: string, change?: PebblyCollectionChange) {
-  const response = await request(`${pebblyBaseUrl(baseUrl)}/api/flux/collections`, token, change ? {
-    method: 'PATCH', body: JSON.stringify(change),
-  } : { method: 'GET' })
-  const body = await response.json() as { collections?: PebblyCollection[] }
+export async function loadPebblyCollections(
+  baseUrl: string,
+  token: string,
+  change?: PebblyCollectionChange,
+) {
+  const response = await request(
+    `${pebblyBaseUrl(baseUrl)}/api/flux/collections`,
+    token,
+    change
+      ? {
+          method: 'PATCH',
+          body: JSON.stringify(change),
+        }
+      : { method: 'GET' },
+  )
+  const body = (await response.json()) as { collections?: PebblyCollection[] }
   if (!Array.isArray(body.collections)) throw new Error('Pebbly returned invalid collections.')
   return body.collections
 }

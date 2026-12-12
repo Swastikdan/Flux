@@ -13,9 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::Catalog;
 
-pub use client::{
-    base_url, PebblyCollection, PebblyCollectionChange, PebblyItem, PebblyPushItem,
-};
+pub use client::{base_url, PebblyCollection, PebblyCollectionChange, PebblyItem, PebblyPushItem};
 pub use service::{PebblyService, Phase};
 
 pub const CONFIG_SETTING: &str = "pebbly_config";
@@ -53,7 +51,9 @@ pub(super) struct StoredState {
 }
 
 pub(super) fn load<T: for<'de> Deserialize<'de>>(catalog: &Catalog, key: &str) -> Option<T> {
-    catalog.setting(key).and_then(|raw| serde_json::from_str(&raw).ok())
+    catalog
+        .setting(key)
+        .and_then(|raw| serde_json::from_str(&raw).ok())
 }
 
 pub(super) fn store<T: Serialize>(catalog: &Catalog, key: &str, value: &T) {

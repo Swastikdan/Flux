@@ -12,9 +12,7 @@ export function PageEnter({ children }: { children: ReactNode }) {
   const focused = useShimmerScreenFocus()
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <ShimmerVisibility.Provider value={focused}>
-        {children}
-      </ShimmerVisibility.Provider>
+      <ShimmerVisibility.Provider value={focused}>{children}</ShimmerVisibility.Provider>
     </View>
   )
 }

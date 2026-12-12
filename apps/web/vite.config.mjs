@@ -40,12 +40,18 @@ logger.warn = (message, options) => {
 const logError = logger.error.bind(logger);
 let waitingForServer = false;
 logger.error = (message, options) => {
-  if (message.includes("http proxy error") && String(options?.error?.code ?? message).includes("ECONNREFUSED")) {
+  if (
+    message.includes("http proxy error") &&
+    String(options?.error?.code ?? message).includes("ECONNREFUSED")
+  ) {
     if (!waitingForServer) {
       waitingForServer = true;
-      logger.info(`▸ Waiting for flux-server on ${apiTarget} (still compiling?) — the page connects once it is up.`, {
-        timestamp: true,
-      });
+      logger.info(
+        `▸ Waiting for flux-server on ${apiTarget} (still compiling?) — the page connects once it is up.`,
+        {
+          timestamp: true,
+        },
+      );
     }
     return;
   }

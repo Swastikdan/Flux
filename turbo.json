@@ -2,90 +2,53 @@
   "$schema": "https://turborepo.dev/schema.json",
   "tasks": {
     "transit": {
-      "dependsOn": [
-        "^transit"
-      ]
+      "dependsOn": ["^transit"]
     },
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": [
-        "*"
-      ]
+      "passThroughEnv": ["*"]
     },
     "typecheck": {
-      "dependsOn": [
-        "transit"
-      ]
+      "dependsOn": ["transit"]
     },
     "typecheck:tests": {
-      "dependsOn": [
-        "transit"
-      ]
+      "dependsOn": ["transit"]
     },
     "//#typecheck:scripts": {
       "cache": false
     },
     "@flux/web#typecheck": {
-      "dependsOn": [
-        "transit",
-        "build"
-      ]
+      "dependsOn": ["transit", "build"]
     },
     "@flux/server#typecheck": {
-      "dependsOn": [
-        "transit"
-      ],
+      "dependsOn": ["transit"],
       "cache": false
     },
     "lint": {},
     "lint:strict": {},
     "test": {
       "cache": false,
-      "passThroughEnv": [
-        "*"
-      ]
+      "passThroughEnv": ["*"]
     },
     "@flux/web#build": {
-      "dependsOn": [
-        "transit"
-      ],
-      "env": [
-        "FLUX_PORT",
-        "NODE_ENV",
-        "PORT",
-        "VITE_*"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        ".env*",
-        "$TURBO_ROOT$/scripts/precompress-web.ts"
-      ],
-      "outputs": [
-        "$TURBO_ROOT$/dist/web/**",
-        "src/routeTree.gen.ts"
-      ]
+      "dependsOn": ["transit"],
+      "env": ["FLUX_PORT", "NODE_ENV", "PORT", "VITE_*"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/scripts/precompress-web.ts"],
+      "outputs": ["$TURBO_ROOT$/dist/web/**", "src/routeTree.gen.ts"]
     },
     "assemble:server": {
-      "dependsOn": [
-        "@flux/web#build"
-      ],
+      "dependsOn": ["@flux/web#build"],
       "cache": false,
-      "passThroughEnv": [
-        "*"
-      ]
+      "passThroughEnv": ["*"]
     },
     "bundle": {
       "cache": false,
-      "passThroughEnv": [
-        "*"
-      ]
+      "passThroughEnv": ["*"]
     },
     "apk": {
       "cache": false,
-      "passThroughEnv": [
-        "*"
-      ]
+      "passThroughEnv": ["*"]
     }
   }
 }

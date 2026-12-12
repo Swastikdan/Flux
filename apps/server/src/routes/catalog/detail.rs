@@ -20,7 +20,9 @@ pub(super) async fn delete_item(ctx: Ctx, Path(id): Path<String>) -> Response {
     )";
     let (item, files) = {
         let conn = db::conn();
-        let Some(item) = find_item(&conn, &id) else { return api_error("Title not found", 404) };
+        let Some(item) = find_item(&conn, &id) else {
+            return api_error("Title not found", 404);
+        };
         let files = db::all(&conn, &format!("{DESCENDANTS}
             SELECT f.id,f.path,f.size,f.mtime FROM media_files f JOIN descendants d ON d.id=f.item_id
             ORDER BY f.id"), [item.id()]);
@@ -28,21 +30,36 @@ pub(super) async fn delete_item(ctx: Ctx, Path(id): Path<String>) -> Response {
     };
     let mut originals = Vec::new();
     for file in &files {
-        let Some(path) = file.str("path") else { continue };
+        let Some(path) = file.str("path") else {
+            continue;
+        };
         let metadata = match tokio::fs::metadata(&path).await {
             Ok(metadata) if metadata.is_file() => metadata,
             Ok(_) => continue,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(_) => return api_error("Could not read a source file. The title remains in the catalog.", 500),
+            Err(_) => {
+                return api_error(
+                    "Could not read a source file. The title remains in the catalog.",
+                    500,
+                );
+            }
         };
-        if file.i64("size") != Some(metadata.len() as i64) || file.i64("mtime") != Some(crate::scan::mtime_ms(&metadata)) {
-            return api_error("A source file changed since it was indexed. Rescan the library before deleting this title.", 409);
+        if file.i64("size") != Some(metadata.len() as i64)
+            || file.i64("mtime") != Some(crate::scan::mtime_ms(&metadata))
+        {
+            return api_error(
+                "A source file changed since it was indexed. Rescan the library before deleting this title.",
+                409,
+            );
         }
         originals.push(path);
     }
     let permanent = !crate::config::get().move_originals_to_trash;
     for path in originals {
-        if crate::trash::remove_original(std::path::Path::new(&path), permanent).await.is_err() {
+        if crate::trash::remove_original(std::path::Path::new(&path), permanent)
+            .await
+            .is_err()
+        {
             let message = if permanent {
                 "Could not delete a source file. The title remains in the catalog."
             } else {
@@ -65,12 +82,22 @@ pub(super) async fn delete_item(ctx: Ctx, Path(id): Path<String>) -> Response {
         tx.commit()
     })();
     if let Err(error) = result {
-        crate::logger::write("error", "media", "could not remove title from catalog", Some(json!({
-            "itemId": item.id(), "message": error.to_string(),
-        })));
+        crate::logger::write(
+            "error",
+            "media",
+            "could not remove title from catalog",
+            Some(json!({
+                "itemId": item.id(), "message": error.to_string(),
+            })),
+        );
         return api_error("Could not remove title from the catalog.", 500);
     }
-    crate::logger::write("info", "media", "title removed from catalog", Some(json!({ "itemId": item.id(), "indexedFiles": files.len() })));
+    crate::logger::write(
+        "info",
+        "media",
+        "title removed from catalog",
+        Some(json!({ "itemId": item.id(), "indexedFiles": files.len() })),
+    );
     ok(json!({ "ok": true }))
 }
 
@@ -78,11 +105,22 @@ pub(super) async fn item_detail(ctx: Ctx, Path(id): Path<String>) -> Response {
     let user = ctx.user();
     let conn = db::conn();
     let row = find_item(&conn, &id);
-    let Some(row) = row else { return api_error("Not found", 404) };
+    let Some(row) = row else {
+        return api_error("Not found", 404);
+    };
     let item_id = row.id();
     let kind = row.str("kind").unwrap_or_default();
-    let Some(mut card) = attach_art(&conn, vec![row.clone()], user.as_ref()).into_iter().next() else { return api_error("Not found", 404) };
-    let meta = db::one(&conn, "SELECT * FROM item_metadata WHERE item_id = ?", [item_id]);
+    let Some(mut card) = attach_art(&conn, vec![row.clone()], user.as_ref())
+        .into_iter()
+        .next()
+    else {
+        return api_error("Not found", 404);
+    };
+    let meta = db::one(
+        &conn,
+        "SELECT * FROM item_metadata WHERE item_id = ?",
+        [item_id],
+    );
     let cast: Vec<Value> = db::all(
         &conn,
         "SELECT p.id, p.name, p.profile_path, ip.character_name FROM item_people ip JOIN people p ON p.id = ip.person_id WHERE ip.item_id = ? AND ip.department = 'cast' ORDER BY ip.ord LIMIT 12",
@@ -96,13 +134,22 @@ pub(super) async fn item_detail(ctx: Ctx, Path(id): Path<String>) -> Response {
         "SELECT provider, key, name, type FROM videos WHERE item_id = ? ORDER BY CASE WHEN type = 'Trailer' THEN 0 WHEN type = 'Teaser' THEN 1 ELSE 2 END, official DESC, published_at DESC LIMIT 16",
         [item_id],
     );
-    let trailer = videos.first().map(|v| json!({ "provider": v.str("provider"), "key": v.str("key"), "name": v.str("name") }));
+    let trailer = videos.first().map(
+        |v| json!({ "provider": v.str("provider"), "key": v.str("key"), "name": v.str("name") }),
+    );
     let extras: Vec<Value> = videos.iter().skip(1).map(|v| json!({ "provider": v.str("provider"), "key": v.str("key"), "name": v.str("name"), "type": v.str("type") })).collect();
 
     let (mut seasons, mut eps) = (Value::Null, Value::Null);
     if kind == "series" {
-        let season_items = db::all(&conn, "SELECT * FROM items WHERE parent_id = ? AND kind = 'season' ORDER BY season_number", [item_id]);
-        let mut nums: Vec<i64> = season_items.iter().filter_map(|s| s.i64("season_number")).collect();
+        let season_items = db::all(
+            &conn,
+            "SELECT * FROM items WHERE parent_id = ? AND kind = 'season' ORDER BY season_number",
+            [item_id],
+        );
+        let mut nums: Vec<i64> = season_items
+            .iter()
+            .filter_map(|s| s.i64("season_number"))
+            .collect();
         nums.extend(db::all(&conn, "SELECT DISTINCT season_number FROM items WHERE parent_id = ? AND kind = 'episode' AND season_number IS NOT NULL", [item_id]).iter().filter_map(|r| r.i64("season_number")));
         nums.sort();
         nums.dedup();
@@ -122,25 +169,46 @@ pub(super) async fn item_detail(ctx: Ctx, Path(id): Path<String>) -> Response {
                 })
             })
             .collect::<Vec<_>>());
-        eps = json!(attach_art(&conn, db::all(&conn, "SELECT * FROM items WHERE parent_id = ? AND kind = 'episode' ORDER BY season_number, episode_number", [item_id]), user.as_ref()));
+        eps = json!(attach_art(
+            &conn,
+            db::all(
+                &conn,
+                "SELECT * FROM items WHERE parent_id = ? AND kind = 'episode' ORDER BY season_number, episode_number",
+                [item_id]
+            ),
+            user.as_ref()
+        ));
     }
     if kind == "episode" {
-        if let Some(parent) = row.i64("parent_id").and_then(|p| db::one(&conn, "SELECT name, public_id FROM items WHERE id = ?", [p])) {
+        if let Some(parent) = row
+            .i64("parent_id")
+            .and_then(|p| db::one(&conn, "SELECT name, public_id FROM items WHERE id = ?", [p]))
+        {
             card["parentTitle"] = json!(parent.str("name"));
             card["parentPublicId"] = json!(parent.str("public_id"));
         }
     }
     let mut file = if kind == "movie" || kind == "episode" {
-        db::all(&conn, "SELECT * FROM media_files WHERE item_id = ? AND unavailable = 0 ORDER BY id DESC", [item_id])
-            .into_iter()
-            .find(|f| user.is_none() || access::can_access_file(&conn, user.as_ref(), f.id()))
+        db::all(
+            &conn,
+            "SELECT * FROM media_files WHERE item_id = ? AND unavailable = 0 ORDER BY id DESC",
+            [item_id],
+        )
+        .into_iter()
+        .find(|f| user.is_none() || access::can_access_file(&conn, user.as_ref(), f.id()))
     } else {
         None
     };
     if file.is_none() && kind == "episode" {
-        file = episodes::file_for_episode(&conn, item_id).filter(|f| user.is_none() || access::can_access_file(&conn, user.as_ref(), f.id()));
+        file = episodes::file_for_episode(&conn, item_id)
+            .filter(|f| user.is_none() || access::can_access_file(&conn, user.as_ref(), f.id()));
     }
-    let logo = db::one(&conn, "SELECT id FROM artwork WHERE item_id = ? AND kind = 'logo' LIMIT 1", [item_id]).map(|r| format!("/api/images/{}?w=1600", r.id()));
+    let logo = db::one(
+        &conn,
+        "SELECT id FROM artwork WHERE item_id = ? AND kind = 'logo' LIMIT 1",
+        [item_id],
+    )
+    .map(|r| format!("/api/images/{}?w=1600", r.id()));
     let metadata = meta.map(|m| {
         json!({
             "overview": m.str("overview"), "tagline": m.str("tagline"), "runtime": m.i64("runtime"), "rating": m.f64("rating"),

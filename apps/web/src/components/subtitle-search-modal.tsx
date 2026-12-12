@@ -69,7 +69,10 @@ export function SubtitleSearchModal({
             <Modal.Body>
               {results.isLoading ? (
                 // Same rows as the result list: name, language line, icon.
-                <ul aria-hidden className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border">
+                <ul
+                  aria-hidden
+                  className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border"
+                >
                   {Array.from({ length: 4 }, (_, index) => (
                     <li key={index} className="flex items-center gap-3 px-3 py-3">
                       <span className="min-w-0 flex-1">
@@ -109,7 +112,8 @@ export function SubtitleSearchModal({
                             {result.name}
                           </span>
                           <span className="mt-0.5 block text-[10.5px] uppercase tracking-[0.08em] text-muted">
-                            {mediaLanguageName(result.language) ?? result.language ?? "Unknown"} · OpenSubtitles
+                            {mediaLanguageName(result.language) ?? result.language ?? "Unknown"} ·
+                            OpenSubtitles
                           </span>
                         </span>
                         {downloading === result.id ? (

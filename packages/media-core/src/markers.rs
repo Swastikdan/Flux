@@ -31,7 +31,10 @@ impl SkipBehaviorState {
     }
 }
 
-pub fn apply_skip_behavior(current: SkipBehaviorState, action: SkipBehaviorAction) -> SkipBehaviorState {
+pub fn apply_skip_behavior(
+    current: SkipBehaviorState,
+    action: SkipBehaviorAction,
+) -> SkipBehaviorState {
     let skip_count = current.skip_count.min(MAX_SKIP_SCORE);
     match action {
         SkipBehaviorAction::Skip => {
@@ -93,7 +96,11 @@ pub struct ParsedSegment {
 
 /// Parses one segment kind (`"intro"`, `"recap"`, `"outro"`) from a TheIntroDB v4
 /// `/v4/media` response, choosing the highest-confidence valid window.
-pub fn theintrodb_segment(value: &Value, kind: &str, duration: Option<f64>) -> Option<ParsedSegment> {
+pub fn theintrodb_segment(
+    value: &Value,
+    kind: &str,
+    duration: Option<f64>,
+) -> Option<ParsedSegment> {
     let key = match kind {
         "intro" => "intro",
         "recap" => "recap",

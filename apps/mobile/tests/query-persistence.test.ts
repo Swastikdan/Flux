@@ -18,7 +18,9 @@ mock.module('app-fluxstorage', () => ({
 const { clearPersistedQueries, hydrateQueryCache, queryClient, queryKeys } = await import('@/query')
 
 function waitForWrite() {
-  return new Promise<void>((resolve) => { resolveWrite = resolve })
+  return new Promise<void>((resolve) => {
+    resolveWrite = resolve
+  })
 }
 
 test('persistence reuses unchanged entries and removes cleared query data', async () => {
@@ -36,8 +38,12 @@ test('persistence reuses unchanged entries and removes cleared query data', asyn
     write = waitForWrite()
     queryClient.setQueryData(recents, [])
     await write
-    expect(watched.mock.calls.some(([value]) => (value as { data?: unknown })?.data === trendingData)).toBe(false)
-    expect(JSON.parse(writes.at(-1)!).map(({ queryKey }: { queryKey: unknown }) => queryKey)).toEqual([recents, trending])
+    expect(
+      watched.mock.calls.some(([value]) => (value as { data?: unknown })?.data === trendingData),
+    ).toBe(false)
+    expect(
+      JSON.parse(writes.at(-1)!).map(({ queryKey }: { queryKey: unknown }) => queryKey),
+    ).toEqual([recents, trending])
 
     write = waitForWrite()
     clearPersistedQueries(recents)

@@ -1,11 +1,11 @@
 //! Signing in and out: password login, pairing codes, the development
 //! one-click login and the current-session lookup.
 
+use axum::Json;
 #[cfg(feature = "dev-admin")]
 use axum::extract::Query;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -20,7 +20,11 @@ pub(super) async fn me(ctx: Ctx) -> Response {
     let device = ctx.token().and_then(|t| auth::peek(&t));
     match device.as_ref().and_then(|d| accounts::get(d.user_id)) {
         Some(user) => ok(json!({ "authenticated": true, "device": device, "user": user })),
-        None => (axum::http::StatusCode::UNAUTHORIZED, Json(json!({ "authenticated": false }))).into_response(),
+        None => (
+            axum::http::StatusCode::UNAUTHORIZED,
+            Json(json!({ "authenticated": false })),
+        )
+            .into_response(),
     }
 }
 
@@ -37,8 +41,14 @@ pub(super) async fn login(ctx: Ctx, Json(body): Json<Credentials>) -> Response {
         Ok(user) => user,
         Err(response) => return response,
     };
-    let Some(user) = user else { return api_error("Incorrect username or password.", 401) };
-    match auth::create_device(body.name.as_deref().unwrap_or("Signed-in device"), Some(&ip), user.id) {
+    let Some(user) = user else {
+        return api_error("Incorrect username or password.", 401);
+    };
+    match auth::create_device(
+        body.name.as_deref().unwrap_or("Signed-in device"),
+        Some(&ip),
+        user.id,
+    ) {
         Ok(dev) => issued(&ctx, dev),
         Err(e) => api_error(&e.to_string(), 403),
     }
@@ -54,7 +64,9 @@ pub(super) struct DevLogin {
 /// redirects to the library. Direct loopback only, token random per run.
 #[cfg(feature = "dev-admin")]
 pub(super) async fn dev_login(ctx: Ctx, Query(q): Query<DevLogin>) -> Response {
-    let Some(expected) = auth::dev_login_token() else { return api_error("Not found", 404) };
+    let Some(expected) = auth::dev_login_token() else {
+        return api_error("Not found", 404);
+    };
     if ctx.https || !ctx.is_direct_loopback() {
         return api_error("Dev login only works on this computer.", 403);
     }
@@ -62,8 +74,15 @@ pub(super) async fn dev_login(ctx: Ctx, Query(q): Query<DevLogin>) -> Response {
     if given.is_empty() || auth::hash(&given) != auth::hash(expected) {
         return api_error("This dev login link is not valid for this server run.", 403);
     }
-    let Some(user) = tokio::task::spawn_blocking(accounts::dev_login_user).await.ok().flatten() else {
-        return api_error("No administrator exists yet. Restart with a fresh FLUX_DATA_DIR.", 409);
+    let Some(user) = tokio::task::spawn_blocking(accounts::dev_login_user)
+        .await
+        .ok()
+        .flatten()
+    else {
+        return api_error(
+            "No administrator exists yet. Restart with a fresh FLUX_DATA_DIR.",
+            409,
+        );
     };
     let ip = ctx.remote_ip();
     match auth::create_dev_device(ip.as_deref(), user.id) {
@@ -91,12 +110,23 @@ pub(super) async fn pair(ctx: Ctx, Json(body): Json<Pair>) -> Response {
     if !auth::allowed("pairing-global", 120) || !auth::allowed(&format!("pair:{ip}"), 12) {
         return api_error("Too many attempts. Wait a minute.", 429);
     }
-    match auth::redeem_pairing_code(&body.code, body.name.as_deref().unwrap_or("Paired device"), Some(&ip)) {
+    match auth::redeem_pairing_code(
+        &body.code,
+        body.name.as_deref().unwrap_or("Paired device"),
+        Some(&ip),
+    ) {
         Some(dev) => {
-            crate::log_info!("auth", "device paired".to_string(), json!({ "id": dev.device.id, "name": dev.device.name }));
+            crate::log_info!(
+                "auth",
+                "device paired".to_string(),
+                json!({ "id": dev.device.id, "name": dev.device.name })
+            );
             issued(&ctx, dev)
         }
-        None => api_error("The pairing code is invalid, expired, or already used.", 401),
+        None => api_error(
+            "The pairing code is invalid, expired, or already used.",
+            401,
+        ),
     }
 }
 
@@ -106,7 +136,9 @@ pub(super) struct Confirm {
 }
 
 pub(super) async fn pairing_code(ctx: Ctx, body: Option<Json<Confirm>>) -> Response {
-    let Some(user) = ctx.user() else { return api_error("Sign in first.", 401) };
+    let Some(user) = ctx.user() else {
+        return api_error("Sign in first.", 401);
+    };
     if !auth::allowed(&format!("mint:{}", user.id), 12) {
         return api_error("Too many attempts. Wait a minute.", 429);
     }
@@ -131,5 +163,9 @@ pub(super) async fn logout(ctx: Ctx) -> Response {
         sessions::stop_device(device.id);
         auth::revoke(&db::conn(), device.id);
     }
-    ([(header::SET_COOKIE, auth::clear_cookie(&ctx))], Json(json!({ "ok": true }))).into_response()
+    (
+        [(header::SET_COOKIE, auth::clear_cookie(&ctx))],
+        Json(json!({ "ok": true })),
+    )
+        .into_response()
 }

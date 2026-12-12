@@ -26,7 +26,12 @@ impl PlayerView {
         }
     }
 
-    fn dialog_parts(&self, which: KitDialog, window: &Window, cx: &mut Context<Self>) -> Option<crate::ui::controls::DialogParts> {
+    fn dialog_parts(
+        &self,
+        which: KitDialog,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::ui::controls::DialogParts> {
         match which {
             KitDialog::Remap => self.render_remap_dialog(window, cx),
             KitDialog::Marker => self.render_marker_editor(cx, window),
@@ -73,24 +78,30 @@ impl PlayerView {
             if had {
                 window.close_dialog(cx);
             }
-            let Some(which) = wanted.filter(|w| this.kit_dialog == Some(*w)) else { return };
+            let Some(which) = wanted.filter(|w| this.kit_dialog == Some(*w)) else {
+                return;
+            };
             let view = cx.entity().downgrade();
             window.open_dialog(cx, move |dialog, window, cx| {
-                let Some(entity) = view.upgrade() else { return dialog };
+                let Some(entity) = view.upgrade() else {
+                    return dialog;
+                };
                 let parts = entity.update(cx, |this, cx| this.dialog_parts(which, window, cx));
                 let Some(parts) = parts else { return dialog };
                 let view = view.clone();
-                crate::ui::controls::open_kit_dialog(dialog, parts).on_close(move |_, window, cx| {
-                    view.update(cx, |this: &mut PlayerView, cx: &mut Context<PlayerView>| {
-                        if this.kit_dialog == Some(which) {
-                            this.dismiss_dialog_state(which);
-                            this.kit_dialog = None;
-                            window.focus(&this.focus_handle(), cx);
-                            cx.notify();
-                        }
-                    })
-                    .ok();
-                })
+                crate::ui::controls::open_kit_dialog(dialog, parts).on_close(
+                    move |_, window, cx| {
+                        view.update(cx, |this: &mut PlayerView, cx: &mut Context<PlayerView>| {
+                            if this.kit_dialog == Some(which) {
+                                this.dismiss_dialog_state(which);
+                                this.kit_dialog = None;
+                                window.focus(&this.focus_handle(), cx);
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                    },
+                )
             });
         });
     }

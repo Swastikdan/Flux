@@ -11,7 +11,11 @@ use crate::db::{self, Row, RowExt};
 use crate::{access, episodes, optimize, playback};
 
 fn artwork_url(id: i64, kind: &str) -> String {
-    if kind == "logo" { format!("/api/images/{id}?w=1600") } else { format!("/api/images/{id}") }
+    if kind == "logo" {
+        format!("/api/images/{id}?w=1600")
+    } else {
+        format!("/api/images/{id}")
+    }
 }
 
 /// Decorate item rows with artwork, metadata, files, flags and watch state.
@@ -26,9 +30,17 @@ pub fn attach_art(conn: &Connection, rows: Vec<Row>, user: Option<&User>) -> Vec
     let p = || rusqlite::params_from_iter(ids.iter());
 
     let mut art: HashMap<i64, HashMap<String, String>> = HashMap::new();
-    for a in db::all(conn, &format!("SELECT id, item_id, kind FROM artwork WHERE item_id IN ({ph}) AND kind IN ('poster','backdrop','thumb','logo')"), p()) {
+    for a in db::all(
+        conn,
+        &format!(
+            "SELECT id, item_id, kind FROM artwork WHERE item_id IN ({ph}) AND kind IN ('poster','backdrop','thumb','logo')"
+        ),
+        p(),
+    ) {
         let kind = a.str("kind").unwrap_or_default();
-        art.entry(a.i64("item_id").unwrap_or(0)).or_default().insert(kind.clone(), artwork_url(a.id(), &kind));
+        art.entry(a.i64("item_id").unwrap_or(0))
+            .or_default()
+            .insert(kind.clone(), artwork_url(a.id(), &kind));
     }
     let meta: HashMap<i64, Row> = db::all(conn, &format!("SELECT item_id, rating, runtime, overview, genres, certification FROM item_metadata WHERE item_id IN ({ph})"), p())
         .into_iter()
@@ -47,20 +59,38 @@ pub fn attach_art(conn: &Connection, rows: Vec<Row>, user: Option<&User>) -> Vec
         HashMap::new()
     };
     let mut files: HashMap<i64, i64> = HashMap::new();
-    for f in db::all(conn, &format!("SELECT id, item_id FROM media_files WHERE item_id IN ({ph}) AND unavailable = 0 ORDER BY id DESC"), p()) {
+    for f in db::all(
+        conn,
+        &format!(
+            "SELECT id, item_id FROM media_files WHERE item_id IN ({ph}) AND unavailable = 0 ORDER BY id DESC"
+        ),
+        p(),
+    ) {
         if user.is_some() && !access::can_access_file(conn, user, f.id()) {
             continue;
         }
         files.entry(f.i64("item_id").unwrap_or(0)).or_insert(f.id());
     }
-    let parent_ids: Vec<i64> = rows.iter().filter_map(|r| r.i64("parent_id")).collect::<HashSet<_>>().into_iter().collect();
+    let parent_ids: Vec<i64> = rows
+        .iter()
+        .filter_map(|r| r.i64("parent_id"))
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
     let parents: HashMap<i64, Row> = if parent_ids.is_empty() {
         HashMap::new()
     } else {
-        db::all(conn, &format!("SELECT id, name, public_id FROM items WHERE id IN ({})", placeholders(parent_ids.len())), rusqlite::params_from_iter(parent_ids.iter()))
-            .into_iter()
-            .map(|r| (r.id(), r))
-            .collect()
+        db::all(
+            conn,
+            &format!(
+                "SELECT id, name, public_id FROM items WHERE id IN ({})",
+                placeholders(parent_ids.len())
+            ),
+            rusqlite::params_from_iter(parent_ids.iter()),
+        )
+        .into_iter()
+        .map(|r| (r.id(), r))
+        .collect()
     };
 
     rows.iter()
@@ -129,8 +159,15 @@ pub fn attach_art(conn: &Connection, rows: Vec<Row>, user: Option<&User>) -> Vec
 /// Detail-page file facts with the likely play path.
 pub fn file_info(row: &Row) -> Value {
     let (path, reason) = playback::classify(row, None);
-    let audio: Value = row.str("audio_json").and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_else(|| json!([]));
-    let subs = row.str("subtitles_json").and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok()).map(|v| v.len()).unwrap_or(0);
+    let audio: Value = row
+        .str("audio_json")
+        .and_then(|a| serde_json::from_str(&a).ok())
+        .unwrap_or_else(|| json!([]));
+    let subs = row
+        .str("subtitles_json")
+        .and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok())
+        .map(|v| v.len())
+        .unwrap_or(0);
     json!({
         "fileId": row.id(), "itemId": row.i64("item_id"), "size": row.i64("size"), "container": row.str("container"),
         "duration": row.f64("duration"), "width": row.i64("width"), "height": row.i64("height"), "videoCodec": row.str("video_codec"),

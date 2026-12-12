@@ -10,7 +10,7 @@ Use Bun from the repository root. For manual web/server checks, point `FLUX_DATA
 | Server API, auth, migrations | `apps/server/src/` (`routes/`, `migrations/`), `packages/api-client/src`, [API docs](docs/API.md) |
 | macOS native app & server | `apps/macos/` (`native/`, `src/ui/`, `include/mpv/`), `apps/server-macos/Sources/` |
 | Android phone (NitroUI) | `apps/mobile/src/App.tsx`, `apps/mobile/src/state.tsx`, `apps/mobile/Modules/`, `apps/mobile/android/` |
-| Shared packages | `packages/api-client/src`, `packages/local-library/src`, `packages/media-core/`, `packages/media-text/src` |
+| Shared packages | `packages/api-client/src`, `packages/media-core/`, `packages/media-text/src` |
 
 - Consult [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) only when cross-app boundaries are unclear.
 - Apps consume shared packages; keep app-to-app imports out of the dependency graph and put shared HTTP/IPC contracts in their owning package.

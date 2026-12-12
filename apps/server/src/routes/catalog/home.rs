@@ -14,12 +14,19 @@ use crate::{access, episodes};
 
 fn episode_label(row: Option<&Row>) -> Option<String> {
     let r = row?;
-    Some(format!("S{:02}E{:02}", r.i64("season_number")?, r.i64("episode_number")?))
+    Some(format!(
+        "S{:02}E{:02}",
+        r.i64("season_number")?,
+        r.i64("episode_number")?
+    ))
 }
 
 /// The file a hero Play button opens: resume the last episode, else the first.
 fn hero_playback(conn: &Connection, row: &Row, user: Option<&User>) -> Value {
-    let accessible = |f: Option<Row>| f.map(|f| f.id()).filter(|id| user.is_none() || access::can_access_file(conn, user, *id));
+    let accessible = |f: Option<Row>| {
+        f.map(|f| f.id())
+            .filter(|id| user.is_none() || access::can_access_file(conn, user, *id))
+    };
     if row.str("kind").as_deref() == Some("series") {
         let watched = db::one(
             conn,
@@ -29,7 +36,10 @@ fn hero_playback(conn: &Connection, row: &Row, user: Option<&User>) -> Value {
             (row.id(), user.map(|u| u.id).unwrap_or(0)),
         );
         if let Some(w) = &watched {
-            if let Some(file) = accessible(episodes::file_for_episode(conn, w.i64("item_id").unwrap_or(0))) {
+            if let Some(file) = accessible(episodes::file_for_episode(
+                conn,
+                w.i64("item_id").unwrap_or(0),
+            )) {
                 let position = w.f64("position_seconds").unwrap_or(0.0);
                 let duration = w.f64("duration_seconds");
                 return json!({
@@ -40,14 +50,22 @@ fn hero_playback(conn: &Connection, row: &Row, user: Option<&User>) -> Value {
                 });
             }
         }
-        for ep in db::all(conn, "SELECT id, season_number, episode_number FROM items WHERE parent_id = ? AND kind = 'episode' ORDER BY season_number, episode_number LIMIT 50", [row.id()]) {
+        for ep in db::all(
+            conn,
+            "SELECT id, season_number, episode_number FROM items WHERE parent_id = ? AND kind = 'episode' ORDER BY season_number, episode_number LIMIT 50",
+            [row.id()],
+        ) {
             if let Some(file) = accessible(episodes::file_for_episode(conn, ep.id())) {
                 return json!({ "playFileId": file, "playSubtitle": episode_label(Some(&ep)), "playWatch": null });
             }
         }
         return json!({ "playFileId": null, "playSubtitle": null, "playWatch": null });
     }
-    let own = db::one(conn, "SELECT id FROM media_files WHERE item_id = ? AND unavailable = 0 ORDER BY height DESC, size DESC, id DESC LIMIT 1", [row.id()]);
+    let own = db::one(
+        conn,
+        "SELECT id FROM media_files WHERE item_id = ? AND unavailable = 0 ORDER BY height DESC, size DESC, id DESC LIMIT 1",
+        [row.id()],
+    );
     json!({ "playFileId": accessible(own), "playSubtitle": null, "playWatch": null })
 }
 
@@ -55,7 +73,11 @@ fn hero_playback(conn: &Connection, row: &Row, user: Option<&User>) -> Value {
 fn next_up(conn: &Connection, user: Option<&User>) -> Vec<Value> {
     let user_id = user.map(|u| u.id).unwrap_or(0);
     let (mut played, mut started) = (HashSet::new(), HashSet::new());
-    for w in db::all(conn, "SELECT item_id, position_seconds, played FROM watch_state WHERE user_id=?", [user_id]) {
+    for w in db::all(
+        conn,
+        "SELECT item_id, position_seconds, played FROM watch_state WHERE user_id=?",
+        [user_id],
+    ) {
         if w.truthy("played") {
             played.insert(w.i64("item_id").unwrap_or(0));
         } else if w.f64("position_seconds").unwrap_or(0.0) > 0.0 {
@@ -76,8 +98,22 @@ fn next_up(conn: &Connection, user: Option<&User>) -> Vec<Value> {
     if series.is_empty() {
         return vec![];
     }
-    let hidden: HashSet<i64> = db::all(conn, "SELECT item_id FROM user_item_flags WHERE user_id=? AND hidden=1", [user_id]).iter().filter_map(|r| r.i64("item_id")).collect();
-    let eps = db::all(conn, &format!("SELECT * FROM items WHERE kind = 'episode' AND parent_id IN ({}) ORDER BY parent_id, season_number, episode_number", placeholders(series.len())), rusqlite::params_from_iter(series.iter()));
+    let hidden: HashSet<i64> = db::all(
+        conn,
+        "SELECT item_id FROM user_item_flags WHERE user_id=? AND hidden=1",
+        [user_id],
+    )
+    .iter()
+    .filter_map(|r| r.i64("item_id"))
+    .collect();
+    let eps = db::all(
+        conn,
+        &format!(
+            "SELECT * FROM items WHERE kind = 'episode' AND parent_id IN ({}) ORDER BY parent_id, season_number, episode_number",
+            placeholders(series.len())
+        ),
+        rusqlite::params_from_iter(series.iter()),
+    );
     let mut by_series: Vec<(i64, Vec<Row>)> = Vec::new();
     for e in eps {
         let p = e.i64("parent_id").unwrap_or(0);
@@ -95,7 +131,11 @@ fn next_up(conn: &Connection, user: Option<&User>) -> Vec<Value> {
             let (prev, ep) = (&pair[0], &pair[1]);
             let same = prev.i64("season_number") == ep.i64("season_number");
             let sequential = prev.i64("episode_number").map(|n| n + 1) == ep.i64("episode_number");
-            if (!same || sequential) && played.contains(&prev.id()) && !started.contains(&ep.id()) && !played.contains(&ep.id()) {
+            if (!same || sequential)
+                && played.contains(&prev.id())
+                && !started.contains(&ep.id())
+                && !played.contains(&ep.id())
+            {
                 picks.push(ep.clone());
                 break;
             }
@@ -130,14 +170,22 @@ pub(super) async fn home(ctx: Ctx) -> Response {
         )
     });
     let featured = featured_row.as_ref().and_then(|row| {
-        let mut card = attach_art(&conn, vec![row.clone()], user.as_ref()).into_iter().next()?;
+        let mut card = attach_art(&conn, vec![row.clone()], user.as_ref())
+            .into_iter()
+            .next()?;
         for (k, v) in hero_playback(&conn, row, user.as_ref()).as_object()? {
             card[k] = v.clone();
         }
         Some(card)
     });
     let q = |sql: String| attach_art(&conn, db::all(&conn, &sql, []), user.as_ref());
-    let mut cont_rows = db::all(&conn, &format!("SELECT i.* FROM items i JOIN watch_state w ON w.item_id = i.id WHERE w.user_id = {uid} AND w.position_seconds > 15 AND w.played = 0 AND w.duration_seconds IS NOT NULL AND w.position_seconds < w.duration_seconds * 0.95 {hidden} ORDER BY w.updated_at DESC LIMIT 100"), []);
+    let mut cont_rows = db::all(
+        &conn,
+        &format!(
+            "SELECT i.* FROM items i JOIN watch_state w ON w.item_id = i.id WHERE w.user_id = {uid} AND w.position_seconds > 15 AND w.played = 0 AND w.duration_seconds IS NOT NULL AND w.position_seconds < w.duration_seconds * 0.95 {hidden} ORDER BY w.updated_at DESC LIMIT 100"
+        ),
+        [],
+    );
     let mut seen_series = HashSet::new();
     cont_rows.retain(|row| {
         if row.str("kind").as_deref() == Some("episode")
@@ -154,12 +202,18 @@ pub(super) async fn home(ctx: Ctx) -> Response {
         if uid == 0 {
             return vec![];
         }
-        q(format!("SELECT i.* FROM items i JOIN user_item_flags f ON f.item_id = i.id WHERE f.user_id = {uid} AND f.{flag} = 1 AND f.hidden = 0 AND i.kind IN ('movie','series') AND {acc} ORDER BY f.updated_at DESC LIMIT 20"))
+        q(format!(
+            "SELECT i.* FROM items i JOIN user_item_flags f ON f.item_id = i.id WHERE f.user_id = {uid} AND f.{flag} = 1 AND f.hidden = 0 AND i.kind IN ('movie','series') AND {acc} ORDER BY f.updated_at DESC LIMIT 20"
+        ))
     };
     let watchlist = flag_rows("watchlist");
     let favorites = flag_rows("favorite");
-    let movies = q(format!("SELECT * FROM items i WHERE {acc} AND i.kind='movie' AND i.match_status='matched' {hidden} ORDER BY i.added_at DESC, i.id DESC LIMIT 20"));
-    let shows = q(format!("SELECT * FROM items i WHERE {acc} AND i.kind='series' {hidden} ORDER BY i.added_at DESC, i.id DESC LIMIT 20"));
+    let movies = q(format!(
+        "SELECT * FROM items i WHERE {acc} AND i.kind='movie' {hidden} ORDER BY i.added_at DESC, i.id DESC LIMIT 20"
+    ));
+    let shows = q(format!(
+        "SELECT * FROM items i WHERE {acc} AND i.kind='series' {hidden} ORDER BY i.added_at DESC, i.id DESC LIMIT 20"
+    ));
     let rows: Vec<Value> = [
         ("continue", "Continue watching", cont),
         ("next", "Next up", next),

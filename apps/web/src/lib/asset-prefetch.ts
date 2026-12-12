@@ -249,7 +249,11 @@ async function storeAsset(url: string, controller: AbortController): Promise<voi
     });
     // A redirect means the server handed us a remote (uncached) artwork
     // original; that is outside the managed artwork cache's contract.
-    if (!response.ok || response.redirected || !/^image\//i.test(response.headers.get("content-type") ?? "")) {
+    if (
+      !response.ok ||
+      response.redirected ||
+      !/^image\//i.test(response.headers.get("content-type") ?? "")
+    ) {
       await response.body?.cancel().catch(() => {});
       return;
     }

@@ -32,7 +32,15 @@ import {
   type LibraryRoot,
   type LocalMatch,
 } from '@/local-library'
-import { isForeground, isRecord, readJson, readText, removeValue, writeJson, writeText } from '@/storage'
+import {
+  isForeground,
+  isRecord,
+  readJson,
+  readText,
+  removeValue,
+  writeJson,
+  writeText,
+} from '@/storage'
 import {
   clearServerWatch,
   loadServerDetail,
@@ -69,8 +77,12 @@ import {
   type PebblyItem,
   type PebblyPushItem,
 } from '@/pebbly'
-import { downloadedTitleIds, forgetOfflineMeta, parseOfflineKey, pruneOfflineMeta } from '@/offline-downloads'
-import { downloadAccount, queueOnlineDownload } from '@/online-downloads'
+import {
+  downloadedTitleIds,
+  forgetOfflineMeta,
+  parseOfflineKey,
+  pruneOfflineMeta,
+} from '@/offline-downloads'
 import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
 import { getServerSession } from '@/server/session'
 import {
@@ -82,16 +94,13 @@ import {
   type ServerSession,
 } from '@/server/transport'
 
-export type WatchingMode = 'local' | 'hybrid' | 'online'
-export type LibrarySource = 'all' | 'device' | 'server' | 'online'
+export type LibrarySource = 'all' | 'device' | 'server'
 
 export type Preferences = {
-  mode: WatchingMode
   source: LibrarySource
   autoNext: boolean
   autoSubtitles: boolean
   backgroundPlay: boolean
-  onlineAutoplay: boolean
   seekSeconds: number
   skipMarkers: 'off' | 'button' | 'automatic'
   playbackRate: number
@@ -110,11 +119,6 @@ export type Preferences = {
   serverUrl: string
   connected: boolean
   onboardingCompleted: boolean
-}
-
-export function canPlayOnline(preferences: Preferences) {
-  return preferences.mode === 'online' ||
-    (preferences.mode === 'hybrid' && ['all', 'online'].includes(preferences.source))
 }
 
 export type Progress = {
@@ -223,7 +227,9 @@ type AppState = {
   removeFromCollection: (id: string, titleId: string) => void
   moveCollectionTitle: (id: string, titleId: string, direction: -1 | 1) => void
   addLibraryFolder: (kind?: LibraryFolderKind, replaceUri?: string) => Promise<boolean>
-  refreshLibrary: (uri?: string) => Promise<{ scanned: number; videos: number; unavailable: string[]; missing: number }>
+  refreshLibrary: (
+    uri?: string,
+  ) => Promise<{ scanned: number; videos: number; unavailable: string[]; missing: number }>
   removeLibraryFolder: (uri: string) => void
   deleteLibraryFile: (rootUri: string, fileUri: string) => Promise<void>
   setLibraryFolderKind: (uri: string, kind: LibraryFolderKind) => void
@@ -233,12 +239,10 @@ type AppState = {
 }
 
 const defaultPreferences: Preferences = {
-  mode: 'hybrid',
   source: 'all',
   autoNext: true,
   autoSubtitles: true,
   backgroundPlay: false,
-  onlineAutoplay: true,
   seekSeconds: 10,
   skipMarkers: 'button',
   playbackRate: 1,
@@ -289,7 +293,11 @@ type PlaybackProgress = {
   setProgress: (id: string, progress: Progress) => void
   isEpisodeWatched: (id: string, season: number, episode: number) => boolean
   setEpisodeWatched: (id: string, season: number, episode: number, watched: boolean) => void
-  setEpisodesWatched: (id: string, episodes: ReadonlyArray<{ season: number; episode: number }>, watched: boolean) => void
+  setEpisodesWatched: (
+    id: string,
+    episodes: ReadonlyArray<{ season: number; episode: number }>,
+    watched: boolean,
+  ) => void
 }
 
 function episodeWatchKey(season: number, episode: number) {
@@ -301,28 +309,39 @@ const AppContext = createContext<AppState | null>(null)
 const EMPTY_TITLES: Title[] = []
 
 function normalizePreferences(value: unknown): Preferences {
-  const saved = isRecord(value) ? value as Partial<Preferences> : {}
+  const saved = isRecord(value) ? (value as Partial<Preferences>) : {}
   const level = saved.familyLevel as string | undefined
-  const familyLevel: FamilyLevel = level === 'kids'
-    ? 'older'
-    : level === 'teens'
-      ? 'teen'
-      : level === 'little' || level === 'older' || level === 'teen' || level === 'off'
-        ? level
-        : typeof saved.familyPin === 'string' && saved.familyPin ? 'little' : 'off'
+  const familyLevel: FamilyLevel =
+    level === 'kids'
+      ? 'older'
+      : level === 'teens'
+        ? 'teen'
+        : level === 'little' || level === 'older' || level === 'teen' || level === 'off'
+          ? level
+          : typeof saved.familyPin === 'string' && saved.familyPin
+            ? 'little'
+            : 'off'
   const validated = Object.fromEntries(
     (Object.keys(defaultPreferences) as (keyof Preferences)[])
-      .filter((key) => typeof saved[key] === typeof defaultPreferences[key] &&
-        (typeof saved[key] !== 'number' || Number.isFinite(saved[key])))
+      .filter(
+        (key) =>
+          typeof saved[key] === typeof defaultPreferences[key] &&
+          (typeof saved[key] !== 'number' || Number.isFinite(saved[key])),
+      )
       .map((key) => [key, saved[key]]),
   ) as Partial<Preferences>
   return {
     ...defaultPreferences,
     ...validated,
-    mode: saved.mode === 'local' || saved.mode === 'online' ? saved.mode : 'hybrid',
-    source: saved.source === 'device' || saved.source === 'server' || saved.source === 'online' ? saved.source : 'all',
-    skipMarkers: saved.skipMarkers === 'off' || saved.skipMarkers === 'automatic' ? saved.skipMarkers : 'button',
-    posterSize: saved.posterSize === 'w342' || saved.posterSize === 'w780' || saved.posterSize === 'original' ? saved.posterSize : 'w500',
+    source: saved.source === 'device' || saved.source === 'server' ? saved.source : 'all',
+    skipMarkers:
+      saved.skipMarkers === 'off' || saved.skipMarkers === 'automatic'
+        ? saved.skipMarkers
+        : 'button',
+    posterSize:
+      saved.posterSize === 'w342' || saved.posterSize === 'w780' || saved.posterSize === 'original'
+        ? saved.posterSize
+        : 'w500',
     // Older Beta builds used two levels; map them onto the reference app's four.
     familyLevel,
   }
@@ -334,46 +353,85 @@ function readStringList(key: string): string[] {
 
 function readLibraryRoots(): LibraryRoot[] {
   return readJson<LibraryRoot[]>(KEYS.library, []).flatMap((root) => {
-    if (!root || typeof root.uri !== 'string' || typeof root.name !== 'string' || !Array.isArray(root.files)) return []
-    const files = root.files.filter((file) => file && typeof file.name === 'string' &&
-      typeof file.uri === 'string' && (typeof file.relativePath === 'string' || file.relativePath == null))
+    if (
+      !root ||
+      typeof root.uri !== 'string' ||
+      typeof root.name !== 'string' ||
+      !Array.isArray(root.files)
+    )
+      return []
+    const files = root.files.filter(
+      (file) =>
+        file &&
+        typeof file.name === 'string' &&
+        typeof file.uri === 'string' &&
+        (typeof file.relativePath === 'string' || file.relativePath == null),
+    )
     return [files.length === root.files.length ? root : { ...root, files }]
   })
 }
 
 function readLocalMatches(): Record<string, LocalMatch> {
-  return Object.fromEntries(Object.entries(readJson<Record<string, LocalMatch>>(KEYS.matches, {}))
-    .filter(([, match]) => isRecord(match) && typeof match.name === 'string' &&
-      Array.isArray(match.genres) && Array.isArray(match.cast) &&
-      (!match.seasons || (Array.isArray(match.seasons) && match.seasons.every((season) => season && typeof season.number === 'number')))))
+  return Object.fromEntries(
+    Object.entries(readJson<Record<string, LocalMatch>>(KEYS.matches, {})).filter(
+      ([, match]) =>
+        isRecord(match) &&
+        typeof match.name === 'string' &&
+        Array.isArray(match.genres) &&
+        Array.isArray(match.cast) &&
+        (!match.seasons ||
+          (Array.isArray(match.seasons) &&
+            match.seasons.every((season) => season && typeof season.number === 'number'))),
+    ),
+  )
 }
 
 function readPebblyWatchlist(): PebblyWatchlist {
   const saved = readJson(KEYS.pebblyWatchlist, emptyPebblyWatchlist)
-  const validTitle = (title: { tmdbId?: unknown; mediaType?: unknown }) => Boolean(
-    title && typeof title.tmdbId === 'number' &&
-    (title.mediaType === 'movie' || title.mediaType === 'tv'),
-  )
-  const validSnapshot = (title: PebblyTitle | PebblyItem) => validTitle(title) &&
-    [title.title, title.image, title.releaseDate, title.overview].every((value) => value == null || typeof value === 'string')
+  const validTitle = (title: { tmdbId?: unknown; mediaType?: unknown }) =>
+    Boolean(
+      title &&
+        typeof title.tmdbId === 'number' &&
+        (title.mediaType === 'movie' || title.mediaType === 'tv'),
+    )
+  const validSnapshot = (title: PebblyTitle | PebblyItem) =>
+    validTitle(title) &&
+    [title.title, title.image, title.releaseDate, title.overview].every(
+      (value) => value == null || typeof value === 'string',
+    )
   return {
     items: Array.isArray(saved.items) ? saved.items.filter(validSnapshot) : [],
     pending: Array.isArray(saved.pending) ? saved.pending.filter(validSnapshot) : [],
-    collections: Array.isArray(saved.collections) ? saved.collections
-      .filter((entry) => entry && typeof entry.id === 'string' && typeof entry.name === 'string' && Array.isArray(entry.items))
-      .map((entry) => ({ ...entry, items: entry.items.filter(validSnapshot) })) : undefined,
-    collectionQueue: Array.isArray(saved.collectionQueue) ? saved.collectionQueue.filter((change) => {
-      if (!change || typeof change.id !== 'string') return false
-      switch (change.op) {
-        case 'create':
-        case 'rename': return typeof change.name === 'string'
-        case 'add':
-        case 'remove': return validTitle(change.item)
-        case 'reorder': return Array.isArray(change.items) && change.items.every(validTitle)
-        case 'delete': return true
-        default: return false
-      }
-    }) : undefined,
+    collections: Array.isArray(saved.collections)
+      ? saved.collections
+          .filter(
+            (entry) =>
+              entry &&
+              typeof entry.id === 'string' &&
+              typeof entry.name === 'string' &&
+              Array.isArray(entry.items),
+          )
+          .map((entry) => ({ ...entry, items: entry.items.filter(validSnapshot) }))
+      : undefined,
+    collectionQueue: Array.isArray(saved.collectionQueue)
+      ? saved.collectionQueue.filter((change) => {
+          if (!change || typeof change.id !== 'string') return false
+          switch (change.op) {
+            case 'create':
+            case 'rename':
+              return typeof change.name === 'string'
+            case 'add':
+            case 'remove':
+              return validTitle(change.item)
+            case 'reorder':
+              return Array.isArray(change.items) && change.items.every(validTitle)
+            case 'delete':
+              return true
+            default:
+              return false
+          }
+        })
+      : undefined,
   }
 }
 
@@ -397,7 +455,8 @@ function pebblyConnectionValue(): PebblyConnection {
 
 function pebblyIdentity(id: string): Pick<PebblyItem, 'tmdbId' | 'mediaType'> | null {
   const title = getTitle(id)
-  if (title?.tmdbId) return { tmdbId: title.tmdbId, mediaType: title.kind === 'series' ? 'tv' : 'movie' }
+  if (title?.tmdbId)
+    return { tmdbId: title.tmdbId, mediaType: title.kind === 'series' ? 'tv' : 'movie' }
   const parsed = parseOnlineId(id)
   return parsed ? { tmdbId: parsed.tmdbId, mediaType: parsed.kind } : null
 }
@@ -411,10 +470,23 @@ function rememberPebblyTitle(item: PebblyItem | PebblyTitle) {
   if (getTitle(id)) return
   const date = item.releaseDate
   registerOnlineTitle({
-    id, tmdbId: item.tmdbId, source: 'online', kind: item.mediaType === 'tv' ? 'series' : 'movie',
-    name: item.title || `${item.mediaType === 'tv' ? 'TV show' : 'Movie'} #${item.tmdbId}`, posterPath: item.image ?? '', year: Number(date?.slice(0, 4)) || 0,
-    releaseDate: date ?? undefined, rating: item.rating ?? 0, overview: item.overview ?? '',
-    certification: '', runtime: 0, genres: [], director: '', cast: [], country: '', collectionIds: [],
+    id,
+    tmdbId: item.tmdbId,
+    source: 'online',
+    kind: item.mediaType === 'tv' ? 'series' : 'movie',
+    name: item.title || `${item.mediaType === 'tv' ? 'TV show' : 'Movie'} #${item.tmdbId}`,
+    posterPath: item.image ?? '',
+    year: Number(date?.slice(0, 4)) || 0,
+    releaseDate: date ?? undefined,
+    rating: item.rating ?? 0,
+    overview: item.overview ?? '',
+    certification: '',
+    runtime: 0,
+    genres: [],
+    director: '',
+    cast: [],
+    country: '',
+    collectionIds: [],
     addedAt: 'updatedAt' in item ? item.updatedAt : Date.now(),
   })
 }
@@ -471,12 +543,20 @@ function applyCollectionChanges(
         }
         break
       case 'remove':
-        byId.set(change.id, { ...collection, items: collection.items.filter((item) => pebblyKey(item) !== pebblyKey(change.item)) })
+        byId.set(change.id, {
+          ...collection,
+          items: collection.items.filter((item) => pebblyKey(item) !== pebblyKey(change.item)),
+        })
         break
       case 'reorder': {
         const positions = new Map(change.items.map((item, index) => [pebblyKey(item), index]))
-        byId.set(change.id, { ...collection, items: [...collection.items].sort((a, b) =>
-          (positions.get(pebblyKey(a)) ?? Infinity) - (positions.get(pebblyKey(b)) ?? Infinity)) })
+        byId.set(change.id, {
+          ...collection,
+          items: [...collection.items].sort(
+            (a, b) =>
+              (positions.get(pebblyKey(a)) ?? Infinity) - (positions.get(pebblyKey(b)) ?? Infinity),
+          ),
+        })
         break
       }
     }
@@ -505,9 +585,11 @@ function pebblyWatchlistEqual(a: PebblyWatchlist, b: PebblyWatchlist): boolean {
       return false
     }
   }
-  return JSON.stringify(a.pending) === JSON.stringify(b.pending) &&
+  return (
+    JSON.stringify(a.pending) === JSON.stringify(b.pending) &&
     JSON.stringify(a.collections) === JSON.stringify(b.collections) &&
     JSON.stringify(a.collectionQueue) === JSON.stringify(b.collectionQueue)
+  )
 }
 
 function mergeTitlesById(current: Title[], incoming: Title[]): Title[] {
@@ -534,7 +616,9 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [])
 
   const [offlineDownloads, setOfflineDownloads] = useState<OfflineDownload[]>([])
-  const [offlineDownloadsLoaded, setOfflineDownloadsLoaded] = useState(() => Platform.OS !== 'android')
+  const [offlineDownloadsLoaded, setOfflineDownloadsLoaded] = useState(
+    () => Platform.OS !== 'android',
+  )
   const downloadSnapshot = useRef<{ raw: string; items: OfflineDownload[] } | undefined>(undefined)
   const downloadRequest = useRef(0)
   const refreshDownloads = useCallback(async (): Promise<OfflineDownload[]> => {
@@ -561,7 +645,8 @@ export function AppProvider({ children }: PropsWithChildren) {
     if (foreground) void refreshDownloads()
   }, [foreground, refreshDownloads])
   const hasPendingDownloads = useMemo(
-    () => offlineDownloads.some((item) => item.status === 'queued' || item.status === 'downloading'),
+    () =>
+      offlineDownloads.some((item) => item.status === 'queued' || item.status === 'downloading'),
     [offlineDownloads],
   )
   useEffect(() => {
@@ -578,17 +663,23 @@ export function AppProvider({ children }: PropsWithChildren) {
       clearTimeout(timer)
     }
   }, [foreground, hasPendingDownloads, refreshDownloads])
-  const pauseDownload = useCallback(async (key: string) => {
-    if (Platform.OS !== 'android') return
-    await nativeLibrary().pauseDownload(key)
-    await refreshDownloads()
-  }, [refreshDownloads])
-  const cancelDownload = useCallback(async (key: string) => {
-    if (Platform.OS !== 'android') return
-    await nativeLibrary().removeDownload(key)
-    forgetOfflineMeta(key)
-    await refreshDownloads()
-  }, [refreshDownloads])
+  const pauseDownload = useCallback(
+    async (key: string) => {
+      if (Platform.OS !== 'android') return
+      await nativeLibrary().pauseDownload(key)
+      await refreshDownloads()
+    },
+    [refreshDownloads],
+  )
+  const cancelDownload = useCallback(
+    async (key: string) => {
+      if (Platform.OS !== 'android') return
+      await nativeLibrary().removeDownload(key)
+      forgetOfflineMeta(key)
+      await refreshDownloads()
+    },
+    [refreshDownloads],
+  )
   useEffect(() => {
     if (!foreground) return
     const refresh = () => setOnline(nativeLibrary().isOnline())
@@ -597,31 +688,41 @@ export function AppProvider({ children }: PropsWithChildren) {
     return () => clearInterval(timer)
   }, [foreground])
   const [progress, setProgressState] = useState<Record<string, Progress>>(() =>
-    Object.fromEntries(Object.entries(readJson<Record<string, Progress>>(KEYS.progress, {}))
-      .filter(([, item]) => item && Number.isFinite(item.position) && Number.isFinite(item.duration))),
+    Object.fromEntries(
+      Object.entries(readJson<Record<string, Progress>>(KEYS.progress, {})).filter(
+        ([, item]) => item && Number.isFinite(item.position) && Number.isFinite(item.duration),
+      ),
+    ),
   )
   const [watchedEpisodes, setWatchedEpisodes] = useState<Record<string, string[]>>(() =>
     Object.fromEntries(
       Object.entries(readJson<Record<string, unknown>>(KEYS.watchedEpisodes, {}))
         .filter(([, value]) => Array.isArray(value))
-        .map(([id, value]) => [id, (value as unknown[]).filter((entry): entry is string => typeof entry === 'string')]),
+        .map(([id, value]) => [
+          id,
+          (value as unknown[]).filter((entry): entry is string => typeof entry === 'string'),
+        ]),
     ),
   )
   const [deviceWatchlist, setWatchlist] = useState(() => readStringList(KEYS.watchlist))
   const [deviceWatchStatuses, setWatchStatuses] = useState<Record<string, WatchStatus>>(() => {
     const saved = readJson<Record<string, unknown>>(KEYS.watchStatuses, {})
-    return Object.fromEntries(deviceWatchlist.map((id) => [id, isWatchStatus(saved[id]) ? saved[id] : 'watch-later']))
+    return Object.fromEntries(
+      deviceWatchlist.map((id) => [id, isWatchStatus(saved[id]) ? saved[id] : 'watch-later']),
+    )
   })
   const [moods, setMoods] = useState<Record<string, WatchMood | null>>(() => {
     const saved = readJson<Record<string, unknown>>(KEYS.moods, {})
     return Object.fromEntries(
       Object.entries(saved)
         .filter(([, value]) => value === null || isWatchMood(value))
-        .map(([id, value]) => [id, value === null ? null : value as WatchMood]),
+        .map(([id, value]) => [id, value === null ? null : (value as WatchMood)]),
     )
   })
   const [pebbly, setPebbly] = useState<PebblyConnection>(pebblyConnectionValue)
-  const [pebblyPhase, setPebblyPhase] = useState<PebblyPhase>(() => pebbly.token ? 'connected' : 'off')
+  const [pebblyPhase, setPebblyPhase] = useState<PebblyPhase>(() =>
+    pebbly.token ? 'connected' : 'off',
+  )
   const [pebblyError, setPebblyError] = useState('')
   const [pebblyChallenge, setPebblyChallenge] = useState<PebblyLinkChallenge | null>(() => {
     const saved = readJson<PebblyLinkChallenge | null>(KEYS.pebblyChallenge, null)
@@ -635,7 +736,9 @@ export function AppProvider({ children }: PropsWithChildren) {
   const pebblyPollPromise = useRef<Promise<'approved' | 'pending' | 'terminal'> | null>(null)
   const pebblyGeneration = useRef(0)
   const [hidden, setHidden] = useState(() => readStringList(KEYS.hidden))
-  const [hiddenSnapshots, setHiddenSnapshots] = useState<Record<string, HiddenSnapshot>>(() => readJson(KEYS.hiddenSnapshots, {}))
+  const [hiddenSnapshots, setHiddenSnapshots] = useState<Record<string, HiddenSnapshot>>(() =>
+    readJson(KEYS.hiddenSnapshots, {}),
+  )
   const [recentSearches, setRecentSearches] = useState(() => readStringList(KEYS.searches))
   useState(() => {
     const saved = readJson<Title[]>(KEYS.savedTitles, []).filter(isStoredTitle)
@@ -643,51 +746,57 @@ export function AppProvider({ children }: PropsWithChildren) {
     for (const title of saved) if (!getTitle(title.id)) registerOnlineTitle(title)
   })
   const [deviceCollections, setCustomCollections] = useState<CustomCollection[]>(() =>
-    readJson<CustomCollection[]>(KEYS.collections, []).filter((entry) => entry &&
-      typeof entry.id === 'string' && typeof entry.name === 'string' && Array.isArray(entry.titleIds))
-      .map((entry) => ({ ...entry, titleIds: entry.titleIds.filter((id) => typeof id === 'string') })),
+    readJson<CustomCollection[]>(KEYS.collections, [])
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry.id === 'string' &&
+          typeof entry.name === 'string' &&
+          Array.isArray(entry.titleIds),
+      )
+      .map((entry) => ({
+        ...entry,
+        titleIds: entry.titleIds.filter((id) => typeof id === 'string'),
+      })),
   )
   const [matches, setMatches] = useState(readLocalMatches)
   const [localCatalogRevision, setLocalCatalogRevision] = useState(0)
   const [libraryRoots, setLibraryRoots] = useState(readLibraryRoots)
-  const [serverSession, setServerSessionState] = useState<ServerSession | null>(() => getServerSession())
+  const [serverSession, setServerSessionState] = useState<ServerSession | null>(() =>
+    getServerSession(),
+  )
   const [serverHome, setServerHome] = useState<ServerHome | null>(null)
   const [serverTitles, setServerTitlesState] = useState<Title[]>([])
   const [serverTmdbCollections, setServerTmdbCollections] = useState<ServerTmdbCollection[]>([])
   const [serverCollectionsRequested, setServerCollectionsRequested] = useState(false)
   const requestServerCollections = useCallback(() => setServerCollectionsRequested(true), [])
-  const serverCatalogEnabled = preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)
+  const serverCatalogEnabled = ['all', 'server'].includes(preferences.source)
   const appliedServerSession = useRef<ServerSession | null>(null)
-  const [serverStatus, setServerStatus] = useState<'disconnected' | 'loading' | 'connected' | 'error'>(
-    () => (serverSession ? (serverCatalogEnabled ? 'loading' : 'connected') : 'disconnected'),
-  )
+  const [serverStatus, setServerStatus] = useState<
+    'disconnected' | 'loading' | 'connected' | 'error'
+  >(() => (serverSession ? (serverCatalogEnabled ? 'loading' : 'connected') : 'disconnected'))
   const [serverError, setServerError] = useState('')
-  const resumeDownload = useCallback(async (item: OfflineDownload) => {
-    if (Platform.OS !== 'android') return
-    const result = await nativeLibrary().resumeDownload(item.key)
-    if (result === 'missing-source') {
-      const parsed = parseOfflineKey(item.key)
-      if (parsed?.kind === 'server' && serverSession && serverSession.serverId === parsed.serverId && serverSession.user.id === parsed.userId) {
-        await queueServerDownload(serverSession, parsed.fileId, item.name, item.certification)
-      } else if (parsed?.kind === 'movy') {
-        const account = downloadAccount()
-        if (!account) throw new Error('Sign in to your Movy download account to resume.')
-        const title = getTitle(onlineId(parsed.mediaType, parsed.tmdbId))
-        await queueOnlineDownload(account, {
-          title: title?.name ?? item.name.split(' · ')[0] ?? 'Video',
-          mediaType: parsed.mediaType,
-          tmdbId: parsed.tmdbId,
-          year: title?.year,
-          season: parsed.season,
-          episode: parsed.episode,
-          certification: item.certification,
-        }, parsed.quality)
-      } else {
-        throw new Error('Could not resume this download.')
+  const resumeDownload = useCallback(
+    async (item: OfflineDownload) => {
+      if (Platform.OS !== 'android') return
+      const result = await nativeLibrary().resumeDownload(item.key)
+      if (result === 'missing-source') {
+        const parsed = parseOfflineKey(item.key)
+        if (
+          parsed?.kind === 'server' &&
+          serverSession &&
+          serverSession.serverId === parsed.serverId &&
+          serverSession.user.id === parsed.userId
+        ) {
+          await queueServerDownload(serverSession, parsed.fileId, item.name, item.certification)
+        } else {
+          throw new Error('Could not resume this download.')
+        }
       }
-    }
-    await refreshDownloads()
-  }, [refreshDownloads, serverSession])
+      await refreshDownloads()
+    },
+    [refreshDownloads, serverSession],
+  )
   const serverRequestRef = useRef(0)
   const pebblyRef = useRef(pebbly)
   pebblyRef.current = pebbly
@@ -707,15 +816,20 @@ export function AppProvider({ children }: PropsWithChildren) {
   usePersistedJson(KEYS.matches, matches)
   usePersistedJson(KEYS.library, libraryRoots)
 
-  const setPreference = useCallback(<K extends keyof Preferences>(key: K, value: Preferences[K]) => {
-    setPreferences((current) => ({ ...current, [key]: value }))
-  }, [])
+  const setPreference = useCallback(
+    <K extends keyof Preferences>(key: K, value: Preferences[K]) => {
+      setPreferences((current) => ({ ...current, [key]: value }))
+    },
+    [],
+  )
 
   const serverTitlesRef = useRef(serverTitles)
   serverTitlesRef.current = serverTitles
   const serverSessionRef = useRef(serverSession)
   serverSessionRef.current = serverSession
-  const serverWatchOutboxRef = useRef<ServerWatchOp[]>(readJson<ServerWatchOp[]>(KEYS.serverWatchOutbox, []))
+  const serverWatchOutboxRef = useRef<ServerWatchOp[]>(
+    readJson<ServerWatchOp[]>(KEYS.serverWatchOutbox, []),
+  )
   const watchedEpisodesRef = useRef(watchedEpisodes)
   watchedEpisodesRef.current = watchedEpisodes
 
@@ -735,36 +849,45 @@ export function AppProvider({ children }: PropsWithChildren) {
     writeJson(KEYS.serverWatchOutbox, next)
   }, [])
 
-  const dispatchServerWatch = useCallback((session: ServerSession | null, op: ServerWatchOp) => {
-    enqueueServerWatch(op)
-    if (!session) return
-    const run = op.kind === 'progress'
-      ? reportServerProgress(session, op.itemId, op.position, op.duration, op.played)
-      : op.kind === 'played'
-        ? setServerWatched(session, op.itemId, op.played)
-        : clearServerWatch(session, op.itemId)
-    void run.then(() => {
-      dequeueServerWatch(op.itemId, op)
-    }).catch(() => {})
-  }, [dequeueServerWatch, enqueueServerWatch])
+  const dispatchServerWatch = useCallback(
+    (session: ServerSession | null, op: ServerWatchOp) => {
+      enqueueServerWatch(op)
+      if (!session) return
+      const run =
+        op.kind === 'progress'
+          ? reportServerProgress(session, op.itemId, op.position, op.duration, op.played)
+          : op.kind === 'played'
+            ? setServerWatched(session, op.itemId, op.played)
+            : clearServerWatch(session, op.itemId)
+      void run
+        .then(() => {
+          dequeueServerWatch(op.itemId, op)
+        })
+        .catch(() => {})
+    },
+    [dequeueServerWatch, enqueueServerWatch],
+  )
 
-  const flushServerWatchOutbox = useCallback(async (session: ServerSession) => {
-    const pending = [...serverWatchOutboxRef.current]
-    for (const op of pending) {
-      try {
-        if (op.kind === 'progress') {
-          await reportServerProgress(session, op.itemId, op.position, op.duration, op.played)
-        } else if (op.kind === 'played') {
-          await setServerWatched(session, op.itemId, op.played)
-        } else {
-          await clearServerWatch(session, op.itemId)
+  const flushServerWatchOutbox = useCallback(
+    async (session: ServerSession) => {
+      const pending = [...serverWatchOutboxRef.current]
+      for (const op of pending) {
+        try {
+          if (op.kind === 'progress') {
+            await reportServerProgress(session, op.itemId, op.position, op.duration, op.played)
+          } else if (op.kind === 'played') {
+            await setServerWatched(session, op.itemId, op.played)
+          } else {
+            await clearServerWatch(session, op.itemId)
+          }
+          dequeueServerWatch(op.itemId, op)
+        } catch (error) {
+          if (error instanceof ServerUnauthorizedError) throw error
         }
-        dequeueServerWatch(op.itemId, op)
-      } catch (error) {
-        if (error instanceof ServerUnauthorizedError) throw error
       }
-    }
-  }, [dequeueServerWatch])
+    },
+    [dequeueServerWatch],
+  )
 
   const syncServerTitleDetail = useCallback((title: Title) => {
     if (title.source !== 'server') return
@@ -776,7 +899,10 @@ export function AppProvider({ children }: PropsWithChildren) {
         const dur = watch.duration > 0 ? watch.duration : Math.max(title.runtime, 1) * 60
         setProgressState((current) => ({
           ...current,
-          [title.id]: { position: watch.played ? Math.max(watch.position, dur) : watch.position, duration: dur },
+          [title.id]: {
+            position: watch.played ? Math.max(watch.position, dur) : watch.position,
+            duration: dur,
+          },
         }))
       } else if (watch === undefined) {
         setProgressState((current) => {
@@ -791,12 +917,16 @@ export function AppProvider({ children }: PropsWithChildren) {
     const episodes = Object.values(title.onlineEpisodes ?? {}).flat()
     if (!episodes.length) return
     const serverPlayed = new Set<string>()
-    let resumeEp: { season: number; episode: number; position: number; duration: number } | undefined
+    let resumeEp:
+      | { season: number; episode: number; position: number; duration: number }
+      | undefined
     for (const ep of episodes) {
       const watch = ep.serverWatch
       if (!watch) continue
       if (ep.itemId && pendingIds.has(ep.itemId)) {
-        if (watchedEpisodesRef.current[title.id]?.includes(episodeWatchKey(ep.season, ep.episode))) {
+        if (
+          watchedEpisodesRef.current[title.id]?.includes(episodeWatchKey(ep.season, ep.episode))
+        ) {
           serverPlayed.add(episodeWatchKey(ep.season, ep.episode))
         }
         continue
@@ -804,7 +934,12 @@ export function AppProvider({ children }: PropsWithChildren) {
       if (watch.played || (watch.duration > 0 && watch.position / watch.duration >= 0.95)) {
         serverPlayed.add(episodeWatchKey(ep.season, ep.episode))
       } else if (watch.position > 0 && watch.duration > 0) {
-        resumeEp = { season: ep.season, episode: ep.episode, position: watch.position, duration: watch.duration }
+        resumeEp = {
+          season: ep.season,
+          episode: ep.episode,
+          position: watch.position,
+          duration: watch.duration,
+        }
       }
     }
     setWatchedEpisodes((current) => {
@@ -824,143 +959,154 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
   }, [])
 
-  const applyServer = useCallback(async (session: ServerSession) => {
-    appliedServerSession.current = session
-    const requestId = ++serverRequestRef.current
-    const isCurrent = () => serverRequestRef.current === requestId
-    setServerStatus('loading')
-    setServerError('')
+  const applyServer = useCallback(
+    async (session: ServerSession) => {
+      appliedServerSession.current = session
+      const requestId = ++serverRequestRef.current
+      const isCurrent = () => serverRequestRef.current === requestId
+      setServerStatus('loading')
+      setServerError('')
 
-    const ingestTitles = (items: Title[], authoritative = false) => {
-      if (!items.length || !isCurrent()) return
-      setServerTitlesState((current) => mergeTitlesById(current, items))
-      const pendingIds = new Set(serverWatchOutboxRef.current.map((entry) => entry.itemId))
-      const seeded: Record<string, Progress> = {}
-      const cleared = new Set<string>()
-      for (const title of items) {
-        if (title.server?.itemId && pendingIds.has(title.server.itemId)) continue
-        const watch = title.serverWatch
-        if (watch && (watch.played || (watch.position > 0 && watch.duration > 0))) {
-          const duration = watch.duration > 0 ? watch.duration : Math.max(title.runtime, 1) * 60
-          seeded[title.id] = {
-            position: watch.played ? Math.max(watch.position, duration) : watch.position,
-            duration,
+      const ingestTitles = (items: Title[], authoritative = false) => {
+        if (!items.length || !isCurrent()) return
+        setServerTitlesState((current) => mergeTitlesById(current, items))
+        const pendingIds = new Set(serverWatchOutboxRef.current.map((entry) => entry.itemId))
+        const seeded: Record<string, Progress> = {}
+        const cleared = new Set<string>()
+        for (const title of items) {
+          if (title.server?.itemId && pendingIds.has(title.server.itemId)) continue
+          const watch = title.serverWatch
+          if (watch && (watch.played || (watch.position > 0 && watch.duration > 0))) {
+            const duration = watch.duration > 0 ? watch.duration : Math.max(title.runtime, 1) * 60
+            seeded[title.id] = {
+              position: watch.played ? Math.max(watch.position, duration) : watch.position,
+              duration,
+            }
+          } else if (authoritative && title.kind === 'movie' && !watch) {
+            cleared.add(title.id)
           }
-        } else if (authoritative && title.kind === 'movie' && !watch) {
-          cleared.add(title.id)
+        }
+        if (Object.keys(seeded).length > 0 || cleared.size > 0) {
+          setProgressState((current) => {
+            const next = { ...current, ...seeded }
+            for (const id of cleared) delete next[id]
+            return next
+          })
         }
       }
-      if (Object.keys(seeded).length > 0 || cleared.size > 0) {
-        setProgressState((current) => {
-          const next = { ...current, ...seeded }
-          for (const id of cleared) delete next[id]
-          return next
-        })
+
+      const handleUnauthorized = async () => {
+        if (!isCurrent()) return
+        serverRequestRef.current += 1
+        await disconnectServerSession()
+        setServerSessionState(null)
+        setServerHome(null)
+        setServerTitlesState([])
+        setServerStatus('disconnected')
+        setServerError('The server session expired. Sign in again to browse its library.')
+        setPreferences((current) =>
+          current.connected ? { ...current, connected: false } : current,
+        )
       }
-    }
 
-    const handleUnauthorized = async () => {
+      try {
+        await flushServerWatchOutbox(session)
+      } catch (error) {
+        if (error instanceof ServerUnauthorizedError) {
+          await handleUnauthorized()
+          return
+        }
+      }
       if (!isCurrent()) return
-      serverRequestRef.current += 1
-      await disconnectServerSession()
-      setServerSessionState(null)
-      setServerHome(null)
-      setServerTitlesState([])
-      setServerStatus('disconnected')
-      setServerError('The server session expired. Sign in again to browse its library.')
-      setPreferences((current) => current.connected ? { ...current, connected: false } : current)
-    }
 
-    try {
-      await flushServerWatchOutbox(session)
-    } catch (error) {
-      if (error instanceof ServerUnauthorizedError) {
+      let homeLoaded = false
+      let titlesLoaded = false
+      let loadedTitles: Title[] = []
+
+      const homeResult = await loadServerHome(session)
+        .then((home) => {
+          if (!isCurrent()) return
+          homeLoaded = true
+          setServerHome(home)
+          ingestTitles([
+            ...home.rows.flatMap((row) => row.items),
+            ...(home.featured ? [home.featured] : []),
+          ])
+          setServerStatus('connected')
+          return null
+        })
+        .catch((error: unknown) => error)
+      if (!isCurrent()) return
+      if (homeResult instanceof ServerUnauthorizedError) {
         await handleUnauthorized()
         return
       }
-    }
-    if (!isCurrent()) return
 
-    let homeLoaded = false
-    let titlesLoaded = false
-    let loadedTitles: Title[] = []
+      const titlesPromise = loadServerTitles(session).then((titles) => {
+        if (!isCurrent()) return
+        titlesLoaded = true
+        loadedTitles = titles
+        ingestTitles(titles, true)
+      })
 
-    const homeResult = await loadServerHome(session).then((home) => {
-      if (!isCurrent()) return
-      homeLoaded = true
-      setServerHome(home)
-      ingestTitles([
-        ...home.rows.flatMap((row) => row.items),
-        ...(home.featured ? [home.featured] : []),
-      ])
-      setServerStatus('connected')
-      return null
-    }).catch((error: unknown) => error)
-    if (!isCurrent()) return
-    if (homeResult instanceof ServerUnauthorizedError) {
-      await handleUnauthorized()
-      return
-    }
-
-    const titlesPromise = loadServerTitles(session).then((titles) => {
-      if (!isCurrent()) return
-      titlesLoaded = true
-      loadedTitles = titles
-      ingestTitles(titles, true)
-    })
-
-    const watchlistPromise = loadServerWatchlist(session).then((watchItems) => {
-      if (!isCurrent()) return
-      ingestTitles(watchItems)
-      if (watchItems.length) {
-        setWatchlist((current) => {
-          const next = [...current]
-          for (const title of watchItems) if (!next.includes(title.id)) next.unshift(title.id)
-          return next.length === current.length ? current : next
-        })
-      }
-    })
-
-    const results = await Promise.allSettled([titlesPromise, watchlistPromise])
-    if (!isCurrent()) return
-
-    const rejected = results.filter((entry): entry is PromiseRejectedResult => entry.status === 'rejected')
-    const unauthorized = rejected.find((entry) => entry.reason instanceof ServerUnauthorizedError)
-    if (unauthorized) {
-      await handleUnauthorized()
-      return
-    }
-    if (!homeLoaded && !titlesLoaded) {
-      const firstError = homeResult ?? rejected[0]?.reason
-      setServerStatus('error')
-      setServerError(firstError instanceof Error ? firstError.message : 'Could not load the server library.')
-      return
-    }
-    if (homeLoaded || titlesLoaded) {
-      setServerStatus('connected')
-    }
-
-    // Hydrate series details in bounded batches so episode watched states sync back immediately on sign-in.
-    const seriesList = loadedTitles.filter((item) => item.kind === 'series')
-    if (seriesList.length) {
-      let cursor = 0
-      const worker = async () => {
-        while (isCurrent() && cursor < seriesList.length) {
-          const item = seriesList[cursor++]!
-          try {
-            const detailed = await loadServerDetail(session, item)
-            if (isCurrent()) syncServerTitleDetail(detailed)
-          } catch {}
+      const watchlistPromise = loadServerWatchlist(session).then((watchItems) => {
+        if (!isCurrent()) return
+        ingestTitles(watchItems)
+        if (watchItems.length) {
+          setWatchlist((current) => {
+            const next = [...current]
+            for (const title of watchItems) if (!next.includes(title.id)) next.unshift(title.id)
+            return next.length === current.length ? current : next
+          })
         }
+      })
+
+      const results = await Promise.allSettled([titlesPromise, watchlistPromise])
+      if (!isCurrent()) return
+
+      const rejected = results.filter(
+        (entry): entry is PromiseRejectedResult => entry.status === 'rejected',
+      )
+      const unauthorized = rejected.find((entry) => entry.reason instanceof ServerUnauthorizedError)
+      if (unauthorized) {
+        await handleUnauthorized()
+        return
       }
-      void Promise.all(Array.from({ length: Math.min(4, seriesList.length) }, worker))
-    }
-  }, [flushServerWatchOutbox, syncServerTitleDetail])
+      if (!homeLoaded && !titlesLoaded) {
+        const firstError = homeResult ?? rejected[0]?.reason
+        setServerStatus('error')
+        setServerError(
+          firstError instanceof Error ? firstError.message : 'Could not load the server library.',
+        )
+        return
+      }
+      if (homeLoaded || titlesLoaded) {
+        setServerStatus('connected')
+      }
+
+      // Hydrate series details in bounded batches so episode watched states sync back immediately on sign-in.
+      const seriesList = loadedTitles.filter((item) => item.kind === 'series')
+      if (seriesList.length) {
+        let cursor = 0
+        const worker = async () => {
+          while (isCurrent() && cursor < seriesList.length) {
+            const item = seriesList[cursor++]!
+            try {
+              const detailed = await loadServerDetail(session, item)
+              if (isCurrent()) syncServerTitleDetail(detailed)
+            } catch {}
+          }
+        }
+        void Promise.all(Array.from({ length: Math.min(4, seriesList.length) }, worker))
+      }
+    },
+    [flushServerWatchOutbox, syncServerTitleDetail],
+  )
 
   useEffect(() => {
     const session = getServerSession()
     if (!session) {
-      setPreferences((current) => current.connected ? { ...current, connected: false } : current)
+      setPreferences((current) => (current.connected ? { ...current, connected: false } : current))
       return
     }
     setPreferences((current) =>
@@ -971,7 +1117,8 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [])
 
   useEffect(() => {
-    if (!serverCatalogEnabled || !serverSession || appliedServerSession.current === serverSession) return
+    if (!serverCatalogEnabled || !serverSession || appliedServerSession.current === serverSession)
+      return
     let timer: ReturnType<typeof setTimeout> | undefined
     const frame = requestAnimationFrame(() => {
       timer = setTimeout(() => {
@@ -984,23 +1131,26 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
   }, [applyServer, serverCatalogEnabled, serverSession])
 
-  const connectServer = useCallback(async (address: string, auth: ServerAuth) => {
-    serverRequestRef.current += 1
-    setServerStatus('loading')
-    setServerError('')
-    try {
-      const session = await authenticateServer(address, auth)
-      await connectServerSession(session)
-      const loading = applyServer(session)
-      setServerSessionState(session)
-      setPreferences((current) => ({ ...current, connected: true, serverUrl: session.address }))
-      await loading
-    } catch (error) {
-      setServerStatus('error')
-      setServerError(error instanceof Error ? error.message : 'Could not connect to the server.')
-      throw error
-    }
-  }, [applyServer])
+  const connectServer = useCallback(
+    async (address: string, auth: ServerAuth) => {
+      serverRequestRef.current += 1
+      setServerStatus('loading')
+      setServerError('')
+      try {
+        const session = await authenticateServer(address, auth)
+        await connectServerSession(session)
+        const loading = applyServer(session)
+        setServerSessionState(session)
+        setPreferences((current) => ({ ...current, connected: true, serverUrl: session.address }))
+        await loading
+      } catch (error) {
+        setServerStatus('error')
+        setServerError(error instanceof Error ? error.message : 'Could not connect to the server.')
+        throw error
+      }
+    },
+    [applyServer],
+  )
 
   const refreshServer = useCallback(async () => {
     if (!serverSession) return
@@ -1015,17 +1165,18 @@ export function AppProvider({ children }: PropsWithChildren) {
     setServerTitlesState([])
     setServerStatus('disconnected')
     setServerError('')
-    setPreferences((current) => current.connected ? { ...current, connected: false } : current)
+    setPreferences((current) => (current.connected ? { ...current, connected: false } : current))
   }, [])
 
   const resolveServerTitle = useCallback((id: string): Title | undefined => {
     const direct = getTitle(id)
     if (direct?.source === 'server') return direct
     if (!direct) return undefined
-    return serverTitlesRef.current.find((candidate) =>
-      candidate.kind === direct.kind &&
-      ((direct.tmdbId > 0 && candidate.tmdbId === direct.tmdbId) ||
-        candidate.name.toLowerCase() === direct.name.toLowerCase()),
+    return serverTitlesRef.current.find(
+      (candidate) =>
+        candidate.kind === direct.kind &&
+        ((direct.tmdbId > 0 && candidate.tmdbId === direct.tmdbId) ||
+          candidate.name.toLowerCase() === direct.name.toLowerCase()),
     )
   }, [])
 
@@ -1047,62 +1198,85 @@ export function AppProvider({ children }: PropsWithChildren) {
     })
   }, [])
 
-  const syncServerProgress = useCallback((id: string, next: Progress, itemIdOverride?: number) => {
-    const played = next.duration > 0 && next.position / next.duration >= 0.95
-    const serverTitle = resolveServerTitle(id)
-    let itemId = itemIdOverride
-    if (!itemId && serverTitle) {
-      if (serverTitle.kind === 'series' && next.season != null && next.episode != null) {
-        itemId = serverTitle.onlineEpisodes?.[next.season]?.find((e) => e.episode === next.episode)?.itemId ?? undefined
-      } else {
-        itemId = serverTitle.server?.itemId
+  const syncServerProgress = useCallback(
+    (id: string, next: Progress, itemIdOverride?: number) => {
+      const played = next.duration > 0 && next.position / next.duration >= 0.95
+      const serverTitle = resolveServerTitle(id)
+      let itemId = itemIdOverride
+      if (!itemId && serverTitle) {
+        if (serverTitle.kind === 'series' && next.season != null && next.episode != null) {
+          itemId =
+            serverTitle.onlineEpisodes?.[next.season]?.find((e) => e.episode === next.episode)
+              ?.itemId ?? undefined
+        } else {
+          itemId = serverTitle.server?.itemId
+        }
       }
-    }
-    if (itemId) {
-      dispatchServerWatch(serverSessionRef.current, {
-        kind: 'progress',
-        itemId,
-        position: next.position,
-        duration: next.duration,
-        played,
-      })
-    }
-    const title = getTitle(id)
-    const done = title?.kind === 'movie'
-      ? played
-      : played && title
-        ? Object.values(title.onlineEpisodes ?? {}).flat().every((ep) =>
-            (ep.season === next.season && ep.episode === next.episode) ||
-            watchedEpisodesRef.current[id]?.includes(episodeWatchKey(ep.season, ep.episode)))
-        : false
-    pushPebblyWatchState(id, next.position >= 30 || played, done)
-  }, [dispatchServerWatch, pushPebblyWatchState, resolveServerTitle])
+      if (itemId) {
+        dispatchServerWatch(serverSessionRef.current, {
+          kind: 'progress',
+          itemId,
+          position: next.position,
+          duration: next.duration,
+          played,
+        })
+      }
+      const title = getTitle(id)
+      const done =
+        title?.kind === 'movie'
+          ? played
+          : played && title
+            ? Object.values(title.onlineEpisodes ?? {})
+                .flat()
+                .every(
+                  (ep) =>
+                    (ep.season === next.season && ep.episode === next.episode) ||
+                    watchedEpisodesRef.current[id]?.includes(
+                      episodeWatchKey(ep.season, ep.episode),
+                    ),
+                )
+            : false
+      pushPebblyWatchState(id, next.position >= 30 || played, done)
+    },
+    [dispatchServerWatch, pushPebblyWatchState, resolveServerTitle],
+  )
 
-  const syncServerTitleWatched = useCallback((id: string, watched: boolean) => {
-    const serverTitle = resolveServerTitle(id)
-    if (serverTitle?.server?.itemId) {
-      dispatchServerWatch(serverSessionRef.current, {
-        kind: 'played',
-        itemId: serverTitle.server.itemId,
-        played: watched,
-      })
-    }
-    pushPebblyWatchState(id, watched, watched)
-  }, [dispatchServerWatch, pushPebblyWatchState, resolveServerTitle])
+  const syncServerTitleWatched = useCallback(
+    (id: string, watched: boolean) => {
+      const serverTitle = resolveServerTitle(id)
+      if (serverTitle?.server?.itemId) {
+        dispatchServerWatch(serverSessionRef.current, {
+          kind: 'played',
+          itemId: serverTitle.server.itemId,
+          played: watched,
+        })
+      }
+      pushPebblyWatchState(id, watched, watched)
+    },
+    [dispatchServerWatch, pushPebblyWatchState, resolveServerTitle],
+  )
 
-  const clearServerTitleWatch = useCallback((id: string) => {
-    const serverTitle = resolveServerTitle(id)
-    if (serverTitle?.server?.itemId) {
-      dispatchServerWatch(serverSessionRef.current, {
-        kind: 'clear',
-        itemId: serverTitle.server.itemId,
-      })
-    }
-  }, [dispatchServerWatch, resolveServerTitle])
+  const clearServerTitleWatch = useCallback(
+    (id: string) => {
+      const serverTitle = resolveServerTitle(id)
+      if (serverTitle?.server?.itemId) {
+        dispatchServerWatch(serverSessionRef.current, {
+          kind: 'clear',
+          itemId: serverTitle.server.itemId,
+        })
+      }
+    },
+    [dispatchServerWatch, resolveServerTitle],
+  )
 
   const setProgress = useCallback((id: string, next: Progress) => {
     setProgressState((current) => ({ ...current, [id]: next }))
-    if (next.season != null && next.episode != null && next.duration > 0 && next.position / next.duration >= 0.95) {
+    if (
+      next.season != null &&
+      next.episode != null &&
+      next.duration > 0 &&
+      next.position / next.duration >= 0.95
+    ) {
       const key = episodeWatchKey(next.season, next.episode)
       setWatchedEpisodes((current) => {
         const list = current[id] ?? []
@@ -1113,116 +1287,139 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const progressFor = useCallback((id: string) => progress[id], [progress])
 
-  const isEpisodeWatched = useCallback((id: string, season: number, episode: number) => {
-    if (watchedEpisodes[id]?.includes(episodeWatchKey(season, episode))) return true
-    const entry = progress[id]
-    return Boolean(
-      entry &&
-      entry.season === season &&
-      entry.episode === episode &&
-      entry.duration > 0 &&
-      entry.position / entry.duration >= 0.95,
-    )
-  }, [progress, watchedEpisodes])
+  const isEpisodeWatched = useCallback(
+    (id: string, season: number, episode: number) => {
+      if (watchedEpisodes[id]?.includes(episodeWatchKey(season, episode))) return true
+      const entry = progress[id]
+      return Boolean(
+        entry &&
+          entry.season === season &&
+          entry.episode === episode &&
+          entry.duration > 0 &&
+          entry.position / entry.duration >= 0.95,
+      )
+    },
+    [progress, watchedEpisodes],
+  )
 
-  const setEpisodesWatched = useCallback((
-    id: string,
-    episodes: ReadonlyArray<{ season: number; episode: number }>,
-    watched: boolean,
-  ) => {
-    if (!episodes.length) return
-    const keys = episodes.map((item) => episodeWatchKey(item.season, item.episode))
-    const keySet = new Set(keys)
-    let nextWatchedSet = new Set(watchedEpisodesRef.current[id] ?? [])
-    if (watched) {
-      for (const k of keys) nextWatchedSet.add(k)
-    } else {
-      for (const k of keys) nextWatchedSet.delete(k)
-    }
-    setWatchedEpisodes((current) => {
-      const existing = current[id] ?? []
+  const setEpisodesWatched = useCallback(
+    (
+      id: string,
+      episodes: ReadonlyArray<{ season: number; episode: number }>,
+      watched: boolean,
+    ) => {
+      if (!episodes.length) return
+      const keys = episodes.map((item) => episodeWatchKey(item.season, item.episode))
+      const keySet = new Set(keys)
+      let nextWatchedSet = new Set(watchedEpisodesRef.current[id] ?? [])
       if (watched) {
-        const merged = [...new Set([...existing, ...keys])]
-        return merged.length === existing.length ? current : { ...current, [id]: merged }
+        for (const k of keys) nextWatchedSet.add(k)
+      } else {
+        for (const k of keys) nextWatchedSet.delete(k)
       }
-      const filtered = existing.filter((entry) => !keySet.has(entry))
-      if (filtered.length === existing.length) return current
-      if (filtered.length === 0) {
-        const next = { ...current }
-        delete next[id]
-        return next
-      }
-      return { ...current, [id]: filtered }
-    })
-    if (!watched) {
-      setProgressState((current) => {
-        const entry = current[id]
-        if (
-          !entry ||
-          entry.season == null ||
-          entry.episode == null ||
-          entry.duration <= 0 ||
-          entry.position / entry.duration < 0.95 ||
-          !keySet.has(episodeWatchKey(entry.season, entry.episode))
-        ) {
-          return current
+      setWatchedEpisodes((current) => {
+        const existing = current[id] ?? []
+        if (watched) {
+          const merged = [...new Set([...existing, ...keys])]
+          return merged.length === existing.length ? current : { ...current, [id]: merged }
         }
-        return { ...current, [id]: { ...entry, position: 0 } }
+        const filtered = existing.filter((entry) => !keySet.has(entry))
+        if (filtered.length === existing.length) return current
+        if (filtered.length === 0) {
+          const next = { ...current }
+          delete next[id]
+          return next
+        }
+        return { ...current, [id]: filtered }
       })
-    }
-    const serverTitle = resolveServerTitle(id)
-    if (serverTitle) {
-      for (const ep of episodes) {
-        const serverEp = serverTitle.onlineEpisodes?.[ep.season]?.find((item) => item.episode === ep.episode)
-        if (serverEp?.itemId) {
-          dispatchServerWatch(serverSessionRef.current, {
-            kind: 'played',
-            itemId: serverEp.itemId,
-            played: watched,
-          })
+      if (!watched) {
+        setProgressState((current) => {
+          const entry = current[id]
+          if (
+            !entry ||
+            entry.season == null ||
+            entry.episode == null ||
+            entry.duration <= 0 ||
+            entry.position / entry.duration < 0.95 ||
+            !keySet.has(episodeWatchKey(entry.season, entry.episode))
+          ) {
+            return current
+          }
+          return { ...current, [id]: { ...entry, position: 0 } }
+        })
+      }
+      const serverTitle = resolveServerTitle(id)
+      if (serverTitle) {
+        for (const ep of episodes) {
+          const serverEp = serverTitle.onlineEpisodes?.[ep.season]?.find(
+            (item) => item.episode === ep.episode,
+          )
+          if (serverEp?.itemId) {
+            dispatchServerWatch(serverSessionRef.current, {
+              kind: 'played',
+              itemId: serverEp.itemId,
+              played: watched,
+            })
+          }
         }
       }
-    }
-    const title = getTitle(id)
-    const allEpisodes = Object.values(title?.onlineEpisodes ?? {}).flat()
-    const allDone = allEpisodes.length > 0 && allEpisodes.every((ep) => nextWatchedSet.has(episodeWatchKey(ep.season, ep.episode)))
-    pushPebblyWatchState(id, nextWatchedSet.size > 0, allDone)
-  }, [dispatchServerWatch, pushPebblyWatchState, resolveServerTitle])
+      const title = getTitle(id)
+      const allEpisodes = Object.values(title?.onlineEpisodes ?? {}).flat()
+      const allDone =
+        allEpisodes.length > 0 &&
+        allEpisodes.every((ep) => nextWatchedSet.has(episodeWatchKey(ep.season, ep.episode)))
+      pushPebblyWatchState(id, nextWatchedSet.size > 0, allDone)
+    },
+    [dispatchServerWatch, pushPebblyWatchState, resolveServerTitle],
+  )
 
-  const setEpisodeWatched = useCallback((id: string, season: number, episode: number, watched: boolean) => {
-    setEpisodesWatched(id, [{ season, episode }], watched)
-  }, [setEpisodesWatched])
+  const setEpisodeWatched = useCallback(
+    (id: string, season: number, episode: number, watched: boolean) => {
+      setEpisodesWatched(id, [{ season, episode }], watched)
+    },
+    [setEpisodesWatched],
+  )
 
   const playbackProgress = useMemo(
-    () => ({ progress, progressFor, setProgress, isEpisodeWatched, setEpisodeWatched, setEpisodesWatched }),
+    () => ({
+      progress,
+      progressFor,
+      setProgress,
+      isEpisodeWatched,
+      setEpisodeWatched,
+      setEpisodesWatched,
+    }),
     [progress, progressFor, setProgress, isEpisodeWatched, setEpisodeWatched, setEpisodesWatched],
   )
 
-  const toggleHidden = useCallback((id: string) => {
-    const hiding = !hidden.includes(id)
-    if (hiding) {
-      const title = getTitle(id)
-      if (title) {
-        setHiddenSnapshots((current) => ({
-          ...current,
-          [id]: {
-            name: title.name,
-            year: title.year,
-            kind: title.kind,
-            posterPath: title.posterPath,
-          },
-        }))
+  const toggleHidden = useCallback(
+    (id: string) => {
+      const hiding = !hidden.includes(id)
+      if (hiding) {
+        const title = getTitle(id)
+        if (title) {
+          setHiddenSnapshots((current) => ({
+            ...current,
+            [id]: {
+              name: title.name,
+              year: title.year,
+              kind: title.kind,
+              posterPath: title.posterPath,
+            },
+          }))
+        }
+      } else {
+        setHiddenSnapshots((current) => {
+          if (!current[id]) return current
+          const next = { ...current }
+          delete next[id]
+          return next
+        })
       }
-    } else {
-      setHiddenSnapshots((current) => {
-        if (!current[id]) return current
-        const next = { ...current }
-        delete next[id]
-        return next
-      })
-    }
-    setHidden((current) => hiding ? [id, ...current] : current.filter((entry) => entry !== id))
-  }, [hidden])
+      setHidden((current) => (hiding ? [id, ...current] : current.filter((entry) => entry !== id)))
+    },
+    [hidden],
+  )
 
   const hiddenSet = useMemo(() => new Set(hidden), [hidden])
   const isHidden = useCallback((id: string) => hiddenSet.has(id), [hiddenSet])
@@ -1230,12 +1427,16 @@ export function AppProvider({ children }: PropsWithChildren) {
   const rememberSearch = useCallback((query: string) => {
     const trimmed = query.trim()
     if (!trimmed) return
-    setRecentSearches((current) => [trimmed, ...current.filter((entry) => entry !== trimmed)].slice(0, 8))
+    setRecentSearches((current) =>
+      [trimmed, ...current.filter((entry) => entry !== trimmed)].slice(0, 8),
+    )
   }, [])
 
-  const isFamilyAllowed = useCallback((title: Title) =>
-    familyAllows(title.certification, preferences.familyLevel, preferences.familyBlockUnrated),
-  [preferences.familyLevel, preferences.familyBlockUnrated])
+  const isFamilyAllowed = useCallback(
+    (title: Title) =>
+      familyAllows(title.certification, preferences.familyLevel, preferences.familyBlockUnrated),
+    [preferences.familyLevel, preferences.familyBlockUnrated],
+  )
 
   const [indexedTitles, setIndexedTitles] = useState<Title[]>()
   const localTitles = indexedTitles ?? EMPTY_TITLES
@@ -1257,9 +1458,13 @@ export function AppProvider({ children }: PropsWithChildren) {
         }
         if (next.value) titles.push(next.value)
       } while (Date.now() < deadline)
-      frame = requestAnimationFrame(() => { timer = setTimeout(indexLibrary, 0) })
+      frame = requestAnimationFrame(() => {
+        timer = setTimeout(indexLibrary, 0)
+      })
     }
-    frame = requestAnimationFrame(() => { timer = setTimeout(indexLibrary, 0) })
+    frame = requestAnimationFrame(() => {
+      timer = setTimeout(indexLibrary, 0)
+    })
     return () => {
       cancelAnimationFrame(frame)
       clearTimeout(timer)
@@ -1268,24 +1473,40 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [libraryRoots, matches])
   useMemo(() => setCatalogServerTitles(serverTitles), [serverTitles])
 
-  const libraryTitles = useMemo(() => {
-    if (preferences.mode === 'online' || preferences.source === 'online') return []
-    return [
+  const libraryTitles = useMemo(
+    () => [
       ...(preferences.source === 'server' ? [] : localTitles),
       ...(preferences.source === 'device' ? [] : serverTitles),
-    ]
-  }, [localTitles, serverTitles, preferences.mode, preferences.source])
+    ],
+    [localTitles, serverTitles, preferences.source],
+  )
 
   useEffect(() => {
     setServerTmdbCollections([])
-    if (!serverCollectionsRequested || !serverSession || serverStatus !== 'connected' ||
-      !serverCatalogEnabled || preferences.familyLevel !== 'off') return
+    if (
+      !serverCollectionsRequested ||
+      !serverSession ||
+      serverStatus !== 'connected' ||
+      !serverCatalogEnabled ||
+      preferences.familyLevel !== 'off'
+    )
+      return
     let active = true
-    void loadServerTmdbCollections(serverSession).then((collections) => {
-      if (active) setServerTmdbCollections(collections)
-    }).catch(() => {})
-    return () => { active = false }
-  }, [serverCollectionsRequested, serverSession, serverStatus, serverCatalogEnabled, preferences.familyLevel])
+    void loadServerTmdbCollections(serverSession)
+      .then((collections) => {
+        if (active) setServerTmdbCollections(collections)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [
+    serverCollectionsRequested,
+    serverSession,
+    serverStatus,
+    serverCatalogEnabled,
+    preferences.familyLevel,
+  ])
 
   const storePebblyWatchlist = useCallback((next: PebblyWatchlist) => {
     if (pebblyWatchlistEqual(pebblyWatchlistRef.current, next)) return
@@ -1313,7 +1534,11 @@ export function AppProvider({ children }: PropsWithChildren) {
             const items = await pushPebblyWatchlist(url, token, batch)
             if (!isCurrent()) return
             const current = pebblyWatchlistRef.current
-            storePebblyWatchlist({ ...current, items, pending: current.pending.filter((item) => !batch.includes(item)) })
+            storePebblyWatchlist({
+              ...current,
+              items,
+              pending: current.pending.filter((item) => !batch.includes(item)),
+            })
             continue
           }
           const change = pebblyWatchlistRef.current.collectionQueue?.[0]
@@ -1322,16 +1547,28 @@ export function AppProvider({ children }: PropsWithChildren) {
             collections = await loadPebblyCollections(url, token, change)
           } catch (error) {
             if (!isCurrent()) return
-            if (change && error instanceof PebblyResponseError && [400, 403, 409].includes(error.status)) {
+            if (
+              change &&
+              error instanceof PebblyResponseError &&
+              [400, 403, 409].includes(error.status)
+            ) {
               const current = pebblyWatchlistRef.current
-              storePebblyWatchlist({ ...current, collectionQueue: current.collectionQueue?.filter((item) => item !== change) })
+              storePebblyWatchlist({
+                ...current,
+                collectionQueue: current.collectionQueue?.filter((item) => item !== change),
+              })
             }
             throw error
           }
           if (!isCurrent()) return
           const current = pebblyWatchlistRef.current
-          storePebblyWatchlist({ ...current, collections, collectionQueue: current.collectionQueue?.filter((item) => item !== change) })
-          if (!current.pending.length && !current.collectionQueue?.some((item) => item !== change)) break
+          storePebblyWatchlist({
+            ...current,
+            collections,
+            collectionQueue: current.collectionQueue?.filter((item) => item !== change),
+          })
+          if (!current.pending.length && !current.collectionQueue?.some((item) => item !== change))
+            break
         }
         if (!isCurrent()) return
         setPebbly((current) => ({ ...current, lastSyncAt: Date.now() }))
@@ -1351,44 +1588,50 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
   }, [storePebblyWatchlist])
 
-  const connectPebbly = useCallback(async (url: string, token: string) => {
-    const base = pebblyBaseUrl(url)
-    const trimmed = token.trim()
-    if (!trimmed) throw new Error('Could not complete Pebbly link.')
-    setPebblyPhase('connecting')
-    setPebblyError('')
-    try {
-      const items = await loadPebblyWatchlist(base, trimmed)
-      let collections: PebblyCollection[] | undefined
+  const connectPebbly = useCallback(
+    async (url: string, token: string) => {
+      const base = pebblyBaseUrl(url)
+      const trimmed = token.trim()
+      if (!trimmed) throw new Error('Could not complete Pebbly link.')
+      setPebblyPhase('connecting')
+      setPebblyError('')
       try {
-        collections = await loadPebblyCollections(base, trimmed)
+        const items = await loadPebblyWatchlist(base, trimmed)
+        let collections: PebblyCollection[] | undefined
+        try {
+          collections = await loadPebblyCollections(base, trimmed)
+        } catch (error) {
+          if (!(error instanceof PebblyResponseError) || error.status !== 404) throw error
+        }
+        storePebblyWatchlist({ items, pending: [], collections })
+        const next = { url: base, token: trimmed, lastSyncAt: Date.now() }
+        pebblyGeneration.current += 1
+        pebblyRef.current = next
+        pebblyChallengeRef.current = null
+        setPebblyChallenge(null)
+        setPebbly(next)
+        setPebblyPhase('connected')
       } catch (error) {
-        if (!(error instanceof PebblyResponseError) || error.status !== 404) throw error
+        setPebblyPhase('error')
+        setPebblyError(error instanceof Error ? error.message : 'Could not connect to Pebbly.')
+        throw error
       }
-      storePebblyWatchlist({ items, pending: [], collections })
-      const next = { url: base, token: trimmed, lastSyncAt: Date.now() }
-      pebblyGeneration.current += 1
-      pebblyRef.current = next
-      pebblyChallengeRef.current = null
-      setPebblyChallenge(null)
-      setPebbly(next)
-      setPebblyPhase('connected')
-    } catch (error) {
-      setPebblyPhase('error')
-      setPebblyError(error instanceof Error ? error.message : 'Could not connect to Pebbly.')
-      throw error
-    }
-  }, [storePebblyWatchlist])
+    },
+    [storePebblyWatchlist],
+  )
 
-  const expirePebblyChallenge = useCallback((message = 'The linking code expired. Request a new code.') => {
-    pebblyChallengeRef.current = null
-    removeValue(KEYS.pebblyChallenge)
-    setPebblyChallenge(null)
-    if (!pebblyRef.current.token) {
-      setPebblyPhase('error')
-      setPebblyError(message)
-    }
-  }, [])
+  const expirePebblyChallenge = useCallback(
+    (message = 'The linking code expired. Request a new code.') => {
+      pebblyChallengeRef.current = null
+      removeValue(KEYS.pebblyChallenge)
+      setPebblyChallenge(null)
+      if (!pebblyRef.current.token) {
+        setPebblyPhase('error')
+        setPebblyError(message)
+      }
+    },
+    [],
+  )
 
   const startPebblyDeviceLink = useCallback(async (url?: string) => {
     const previous = pebblyChallengeRef.current
@@ -1457,7 +1700,11 @@ export function AppProvider({ children }: PropsWithChildren) {
         void syncPebbly().catch(() => {})
         return 'approved'
       }
-      if (result.status === 'expired_token' || result.status === 'consumed' || result.status === 'invalid') {
+      if (
+        result.status === 'expired_token' ||
+        result.status === 'consumed' ||
+        result.status === 'invalid'
+      ) {
         expirePebblyChallenge(result.error || 'The linking code is no longer valid.')
         return 'terminal'
       }
@@ -1513,21 +1760,26 @@ export function AppProvider({ children }: PropsWithChildren) {
         if (pebblyRef.current.token || !pebblyChallengeRef.current) return
       }
       inFlight = true
-      const finish = 'token' in link
-        ? connectPebbly(link.url, link.token).catch(() => {
-            if (!pebblyRef.current.token) writeText(PEBBLY_LINK_KEY, raw)
-          })
-        : pollPebblyDeviceLink()
-            .then((status) => {
-              if (status === 'pending' && !pebblyRef.current.token && pebblyChallengeRef.current) {
-                writeText(PEBBLY_LINK_KEY, raw)
-              }
+      const finish =
+        'token' in link
+          ? connectPebbly(link.url, link.token).catch(() => {
+              if (!pebblyRef.current.token) writeText(PEBBLY_LINK_KEY, raw)
             })
-            .catch(() => {
-              if (!pebblyRef.current.token && pebblyChallengeRef.current) {
-                writeText(PEBBLY_LINK_KEY, raw)
-              }
-            })
+          : pollPebblyDeviceLink()
+              .then((status) => {
+                if (
+                  status === 'pending' &&
+                  !pebblyRef.current.token &&
+                  pebblyChallengeRef.current
+                ) {
+                  writeText(PEBBLY_LINK_KEY, raw)
+                }
+              })
+              .catch(() => {
+                if (!pebblyRef.current.token && pebblyChallengeRef.current) {
+                  writeText(PEBBLY_LINK_KEY, raw)
+                }
+              })
       void finish.finally(() => {
         inFlight = false
         if (active) {
@@ -1575,144 +1827,204 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const { watchlist, watchStatuses } = useMemo(() => {
     if (!pebbly.token) return { watchlist: deviceWatchlist, watchStatuses: deviceWatchStatuses }
-    const localByKey = new Map([...serverTitles, ...localTitles].map((title) => [mediaKey(title), title]))
+    const localByKey = new Map(
+      [...serverTitles, ...localTitles].map((title) => [mediaKey(title), title]),
+    )
     const watchlist = deviceWatchlist.filter((id) => !pebblyIdentity(id))
     const watchStatuses = { ...deviceWatchStatuses }
     for (const [key, item] of pebblyItems) {
       if (!item.inWatchlist) continue
       const onlineTitleId = onlineId(item.mediaType, item.tmdbId)
-      const id = preferences.mode === 'online' ? onlineTitleId : localByKey.get(key)?.id ?? onlineTitleId
+      const id = localByKey.get(key)?.id ?? onlineTitleId
       watchlist.push(id)
       watchStatuses[id] = isWatchStatus(item.progressStatus) ? item.progressStatus : 'watch-later'
     }
     return { watchlist, watchStatuses }
-  }, [pebbly.token, pebblyItems, deviceWatchlist, deviceWatchStatuses, localTitles, serverTitles, preferences.mode])
+  }, [pebbly.token, pebblyItems, deviceWatchlist, deviceWatchStatuses, localTitles, serverTitles])
 
-  const watchStatusFor = useCallback((id: string) => {
-    const identity = pebbly.token && pebblyIdentity(id)
-    if (identity) {
-      const item = pebblyItems.get(pebblyKey(identity))
-      return item?.inWatchlist ? item.progressStatus ?? 'watch-later' : null
-    }
-    return watchlist.includes(id) ? watchStatuses[id] ?? 'watch-later' : null
-  }, [pebbly.token, pebblyItems, watchlist, watchStatuses])
+  const watchStatusFor = useCallback(
+    (id: string) => {
+      const identity = pebbly.token && pebblyIdentity(id)
+      if (identity) {
+        const item = pebblyItems.get(pebblyKey(identity))
+        return item?.inWatchlist ? (item.progressStatus ?? 'watch-later') : null
+      }
+      return watchlist.includes(id) ? (watchStatuses[id] ?? 'watch-later') : null
+    },
+    [pebbly.token, pebblyItems, watchlist, watchStatuses],
+  )
 
   const isWatchlisted = useCallback((id: string) => watchStatusFor(id) != null, [watchStatusFor])
 
-  const moodFor = useCallback((id: string) => {
-    // An explicit local choice, including clearing a Pebbly mood, wins.
-    if (Object.prototype.hasOwnProperty.call(moods, id)) return moods[id] ?? null
-    const identity = pebbly.token && pebblyIdentity(id)
-    if (!identity) return null
-    const reaction = pebblyItems.get(pebblyKey(identity))?.reaction
-    return isWatchMood(reaction) ? reaction : null
-  }, [moods, pebbly.token, pebblyItems])
+  const moodFor = useCallback(
+    (id: string) => {
+      // An explicit local choice, including clearing a Pebbly mood, wins.
+      if (Object.prototype.hasOwnProperty.call(moods, id)) return moods[id] ?? null
+      const identity = pebbly.token && pebblyIdentity(id)
+      if (!identity) return null
+      const reaction = pebblyItems.get(pebblyKey(identity))?.reaction
+      return isWatchMood(reaction) ? reaction : null
+    },
+    [moods, pebbly.token, pebblyItems],
+  )
 
   const setMood = useCallback((id: string, mood: WatchMood | null) => {
     setMoods((current) => ({ ...current, [id]: mood }))
   }, [])
 
-  const updateWatchlist = useCallback((id: string, status: WatchStatus | null) => {
-    const title = getTitle(id)
-    const identity = pebblyRef.current.token && pebblyIdentity(id)
-    if (status == null) {
-      setMoods((current) => {
-        if (identity) {
-          return current[id] === null ? current : { ...current, [id]: null }
-        }
-        if (!Object.prototype.hasOwnProperty.call(current, id)) return current
+  const updateWatchlist = useCallback(
+    (id: string, status: WatchStatus | null) => {
+      const title = getTitle(id)
+      const identity = pebblyRef.current.token && pebblyIdentity(id)
+      if (status == null) {
+        setMoods((current) => {
+          if (identity) {
+            return current[id] === null ? current : { ...current, [id]: null }
+          }
+          if (!Object.prototype.hasOwnProperty.call(current, id)) return current
+          const next = { ...current }
+          delete next[id]
+          return next
+        })
+      }
+      if (identity) {
+        const current = pebblyWatchlistRef.current
+        const next = pebblyPushItem(title, identity, status != null, status ?? undefined)
+        storePebblyWatchlist({
+          ...current,
+          pending: [...current.pending.filter((item) => pebblyKey(item) !== pebblyKey(next)), next],
+        })
+        void syncPebbly().catch(() => {})
+        return
+      }
+      setWatchlist((current) =>
+        status ? [...new Set([id, ...current])] : current.filter((entry) => entry !== id),
+      )
+      setWatchStatuses((current) => {
         const next = { ...current }
-        delete next[id]
+        if (status) next[id] = status
+        else delete next[id]
         return next
       })
-    }
-    if (identity) {
-      const current = pebblyWatchlistRef.current
-      const next = pebblyPushItem(title, identity, status != null, status ?? undefined)
-      storePebblyWatchlist({
-        ...current,
-        pending: [...current.pending.filter((item) => pebblyKey(item) !== pebblyKey(next)), next],
-      })
-      void syncPebbly().catch(() => {})
-      return
-    }
-    setWatchlist((current) => status ? [...new Set([id, ...current])] : current.filter((entry) => entry !== id))
-    setWatchStatuses((current) => {
-      const next = { ...current }
-      if (status) next[id] = status
-      else delete next[id]
-      return next
-    })
-    if (title?.source === 'server' && title.server && serverSession && isWatchlisted(id) !== Boolean(status)) {
-      void setServerWatchlist(serverSession, title.server.itemId, Boolean(status)).catch(() => {})
-    }
-  }, [isWatchlisted, serverSession, storePebblyWatchlist, syncPebbly])
+      if (
+        title?.source === 'server' &&
+        title.server &&
+        serverSession &&
+        isWatchlisted(id) !== Boolean(status)
+      ) {
+        void setServerWatchlist(serverSession, title.server.itemId, Boolean(status)).catch(() => {})
+      }
+    },
+    [isWatchlisted, serverSession, storePebblyWatchlist, syncPebbly],
+  )
 
-  const setWatchStatus = useCallback((id: string, status: WatchStatus) => updateWatchlist(id, status), [updateWatchlist])
+  const setWatchStatus = useCallback(
+    (id: string, status: WatchStatus) => updateWatchlist(id, status),
+    [updateWatchlist],
+  )
   const removeWatchlist = useCallback((id: string) => updateWatchlist(id, null), [updateWatchlist])
 
   const collectionsSynced = Boolean(pebbly.token && pebblyWatchlist.collections)
   const customCollections = useMemo<CustomCollection[]>(() => {
     if (!pebbly.token || !pebblyWatchlist.collections) return deviceCollections
-    const localByKey = new Map([...serverTitles, ...localTitles].map((title) => [mediaKey(title), title.id]))
-    return applyCollectionChanges(pebblyWatchlist.collections, pebblyWatchlist.collectionQueue ?? []).map((entry) => ({
-      id: entry.id, name: entry.name, readonly: entry.readonly,
+    const localByKey = new Map(
+      [...serverTitles, ...localTitles].map((title) => [mediaKey(title), title.id]),
+    )
+    return applyCollectionChanges(
+      pebblyWatchlist.collections,
+      pebblyWatchlist.collectionQueue ?? [],
+    ).map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      readonly: entry.readonly,
       titleIds: entry.items.map((item) => {
         rememberPebblyTitle(item)
-        return (preferences.mode !== 'online' ? localByKey.get(pebblyKey(item)) : undefined) ?? onlineId(item.mediaType, item.tmdbId)
+        return localByKey.get(pebblyKey(item)) ?? onlineId(item.mediaType, item.tmdbId)
       }),
     }))
-  }, [pebbly.token, pebblyWatchlist, deviceCollections, localTitles, serverTitles, preferences.mode])
+  }, [pebbly.token, pebblyWatchlist, deviceCollections, localTitles, serverTitles])
 
-  const pushCollectionChanges = useCallback((changes: PebblyCollectionChange[]) => {
-    const current = pebblyWatchlistRef.current
-    if (!pebblyRef.current.token || !current.collections) return false
-    storePebblyWatchlist({ ...current, collectionQueue: [...(current.collectionQueue ?? []), ...changes] })
-    void syncPebbly().catch(() => {})
-    return true
-  }, [storePebblyWatchlist, syncPebbly])
+  const pushCollectionChanges = useCallback(
+    (changes: PebblyCollectionChange[]) => {
+      const current = pebblyWatchlistRef.current
+      if (!pebblyRef.current.token || !current.collections) return false
+      storePebblyWatchlist({
+        ...current,
+        collectionQueue: [...(current.collectionQueue ?? []), ...changes],
+      })
+      void syncPebbly().catch(() => {})
+      return true
+    },
+    [storePebblyWatchlist, syncPebbly],
+  )
 
-  const createCollection = useCallback((name: string, titleIds: string[] = []) => {
-    const id = `collection-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    if (!pushCollectionChanges([
-      { op: 'create', id, name },
-      ...titleIds.flatMap((titleId): PebblyCollectionChange[] => {
-        const item = collectionItem(titleId)
-        return item ? [{ op: 'add', id, item }] : []
-      }),
-    ])) setCustomCollections((current) => [...current, { id, name, titleIds }])
-    return id
-  }, [pushCollectionChanges])
+  const createCollection = useCallback(
+    (name: string, titleIds: string[] = []) => {
+      const id = `collection-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      if (
+        !pushCollectionChanges([
+          { op: 'create', id, name },
+          ...titleIds.flatMap((titleId): PebblyCollectionChange[] => {
+            const item = collectionItem(titleId)
+            return item ? [{ op: 'add', id, item }] : []
+          }),
+        ])
+      )
+        setCustomCollections((current) => [...current, { id, name, titleIds }])
+      return id
+    },
+    [pushCollectionChanges],
+  )
 
-  const renameCollection = useCallback((id: string, name: string) => {
-    if (pushCollectionChanges([{ op: 'rename', id, name }])) return
-    setCustomCollections((current) => current.map((entry) => entry.id === id ? { ...entry, name } : entry))
-  }, [pushCollectionChanges])
+  const renameCollection = useCallback(
+    (id: string, name: string) => {
+      if (pushCollectionChanges([{ op: 'rename', id, name }])) return
+      setCustomCollections((current) =>
+        current.map((entry) => (entry.id === id ? { ...entry, name } : entry)),
+      )
+    },
+    [pushCollectionChanges],
+  )
 
-  const deleteCollection = useCallback((id: string) => {
-    if (pushCollectionChanges([{ op: 'delete', id }])) return
-    setCustomCollections((current) => current.filter((entry) => entry.id !== id))
-  }, [pushCollectionChanges])
+  const deleteCollection = useCallback(
+    (id: string) => {
+      if (pushCollectionChanges([{ op: 'delete', id }])) return
+      setCustomCollections((current) => current.filter((entry) => entry.id !== id))
+    },
+    [pushCollectionChanges],
+  )
 
-  const addToCollection = useCallback((id: string, titleId: string) => {
-    const item = collectionItem(titleId)
-    if (item && pushCollectionChanges([{ op: 'add', id, item }])) return
-    if (pebblyRef.current.token && pebblyWatchlistRef.current.collections) return
-    setCustomCollections((current) => current.map((entry) =>
-      entry.id === id && !entry.titleIds.includes(titleId)
-        ? { ...entry, titleIds: [...entry.titleIds, titleId] }
-        : entry,
-    ))
-  }, [pushCollectionChanges])
+  const addToCollection = useCallback(
+    (id: string, titleId: string) => {
+      const item = collectionItem(titleId)
+      if (item && pushCollectionChanges([{ op: 'add', id, item }])) return
+      if (pebblyRef.current.token && pebblyWatchlistRef.current.collections) return
+      setCustomCollections((current) =>
+        current.map((entry) =>
+          entry.id === id && !entry.titleIds.includes(titleId)
+            ? { ...entry, titleIds: [...entry.titleIds, titleId] }
+            : entry,
+        ),
+      )
+    },
+    [pushCollectionChanges],
+  )
 
-  const removeFromCollection = useCallback((id: string, titleId: string) => {
-    const item = collectionItem(titleId)
-    if (item && pushCollectionChanges([{ op: 'remove', id, item }])) return
-    if (pebblyRef.current.token && pebblyWatchlistRef.current.collections) return
-    setCustomCollections((current) => current.map((entry) =>
-      entry.id === id ? { ...entry, titleIds: entry.titleIds.filter((value) => value !== titleId) } : entry,
-    ))
-  }, [pushCollectionChanges])
+  const removeFromCollection = useCallback(
+    (id: string, titleId: string) => {
+      const item = collectionItem(titleId)
+      if (item && pushCollectionChanges([{ op: 'remove', id, item }])) return
+      if (pebblyRef.current.token && pebblyWatchlistRef.current.collections) return
+      setCustomCollections((current) =>
+        current.map((entry) =>
+          entry.id === id
+            ? { ...entry, titleIds: entry.titleIds.filter((value) => value !== titleId) }
+            : entry,
+        ),
+      )
+    },
+    [pushCollectionChanges],
+  )
 
   const [onlineCatalogRevision, setOnlineCatalogRevision] = useState(0)
   const hydratedOnlineRef = useRef(new Set<string>())
@@ -1725,49 +2037,52 @@ export function AppProvider({ children }: PropsWithChildren) {
     hydratingOnlineRef.current.clear()
   }, [preferences.metadataLanguage, preferences.metadataRegion])
 
-  const hydrateOnlineTitles = useCallback((ids: string[]) => {
-    if (!online || !ids.length) return
-    const targets: string[] = []
-    for (const id of ids) {
-      if (targets.length >= 20) break
-      if (!parseOnlineId(id)) continue
-      if (hydratedOnlineRef.current.has(id) || hydratingOnlineRef.current.has(id)) continue
-      const existing = getTitle(id)
-      const needsMetadata =
-        !existing ||
-        !existing.posterPath ||
-        /^(?:Movie|TV show) #\d+$/.test(existing.name)
-      if (!needsMetadata) {
-        hydratedOnlineRef.current.add(id)
-        continue
+  const hydrateOnlineTitles = useCallback(
+    (ids: string[]) => {
+      if (!online || !ids.length) return
+      const targets: string[] = []
+      for (const id of ids) {
+        if (targets.length >= 20) break
+        if (!parseOnlineId(id)) continue
+        if (hydratedOnlineRef.current.has(id) || hydratingOnlineRef.current.has(id)) continue
+        const existing = getTitle(id)
+        const needsMetadata =
+          !existing || !existing.posterPath || /^(?:Movie|TV show) #\d+$/.test(existing.name)
+        if (!needsMetadata) {
+          hydratedOnlineRef.current.add(id)
+          continue
+        }
+        hydratingOnlineRef.current.add(id)
+        targets.push(id)
       }
-      hydratingOnlineRef.current.add(id)
-      targets.push(id)
-    }
-    if (!targets.length) return
-    const generation = hydrationGenerationRef.current
-    let cursor = 0
-    let changed = false
-    const worker = async () => {
-      while (hydrationGenerationRef.current === generation && cursor < targets.length) {
-        const id = targets[cursor++]!
-        const before = getTitle(id)
-        const next = await loadOnlineTitle(id).catch(() => null)
-        hydratingOnlineRef.current.delete(id)
-        if (next) hydratedOnlineRef.current.add(id)
-        if (hydrationGenerationRef.current === generation && next && before !== next) {
-          changed = true
+      if (!targets.length) return
+      const generation = hydrationGenerationRef.current
+      let cursor = 0
+      let changed = false
+      const worker = async () => {
+        while (hydrationGenerationRef.current === generation && cursor < targets.length) {
+          const id = targets[cursor++]!
+          const before = getTitle(id)
+          const next = await loadOnlineTitle(id).catch(() => null)
+          hydratingOnlineRef.current.delete(id)
+          if (next) hydratedOnlineRef.current.add(id)
+          if (hydrationGenerationRef.current === generation && next && before !== next) {
+            changed = true
+          }
         }
       }
-    }
-    void Promise.all(Array.from({ length: Math.min(4, targets.length) }, worker)).then(() => {
-      if (hydrationGenerationRef.current === generation && changed) {
-        setOnlineCatalogRevision((revision) => revision + 1)
-      }
-    })
-  }, [online])
+      void Promise.all(Array.from({ length: Math.min(4, targets.length) }, worker)).then(() => {
+        if (hydrationGenerationRef.current === generation && changed) {
+          setOnlineCatalogRevision((revision) => revision + 1)
+        }
+      })
+    },
+    [online],
+  )
 
-  const progressOnlineIdsKey = Object.keys(progress).filter((id) => parseOnlineId(id)).join(',')
+  const progressOnlineIdsKey = Object.keys(progress)
+    .filter((id) => parseOnlineId(id))
+    .join(',')
   const homeHydrationKey = useMemo(() => {
     const activeIds = [
       ...(progressOnlineIdsKey ? progressOnlineIdsKey.split(',') : []),
@@ -1804,24 +2119,35 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
     for (const title of libraryTitles) add(title)
     for (const id of watchlist) add(getTitle(id))
-    if (preferences.mode !== 'local') {
-      for (const id of downloadedIds) add(getTitle(id))
-    }
+    for (const id of downloadedIds) add(getTitle(id))
     for (const entry of customCollections) {
       for (const id of entry.titleIds) add(getTitle(id))
     }
     return merged
-  }, [libraryTitles, watchlist, downloadedIds, preferences.mode, customCollections, onlineCatalogRevision])
+  }, [libraryTitles, watchlist, downloadedIds, customCollections, onlineCatalogRevision])
 
   const savedTitlesSignatureRef = useRef('')
-  const savedOnlineIds = useMemo(() => new Set([
-    ...deviceWatchlist,
-    ...(progressOnlineIdsKey ? progressOnlineIdsKey.split(',') : []),
-    ...watchlist,
-    ...downloadedIds,
-    ...deviceCollections.flatMap((entry) => entry.titleIds),
-    ...customCollections.flatMap((entry) => entry.titleIds),
-  ].filter((id) => parseOnlineId(id))), [deviceWatchlist, progressOnlineIdsKey, watchlist, downloadedIds, deviceCollections, customCollections])
+  const savedOnlineIds = useMemo(
+    () =>
+      new Set(
+        [
+          ...deviceWatchlist,
+          ...(progressOnlineIdsKey ? progressOnlineIdsKey.split(',') : []),
+          ...watchlist,
+          ...downloadedIds,
+          ...deviceCollections.flatMap((entry) => entry.titleIds),
+          ...customCollections.flatMap((entry) => entry.titleIds),
+        ].filter((id) => parseOnlineId(id)),
+      ),
+    [
+      deviceWatchlist,
+      progressOnlineIdsKey,
+      watchlist,
+      downloadedIds,
+      deviceCollections,
+      customCollections,
+    ],
+  )
   useEffect(() => setSavedOnlineTitleIds(savedOnlineIds), [savedOnlineIds])
   useEffect(() => {
     // Pebbly already persists synced watchlist/collection metadata in KEYS.pebblyWatchlist.
@@ -1833,7 +2159,13 @@ export function AppProvider({ children }: PropsWithChildren) {
       ...(pebbly.token ? [] : watchlist),
       ...(pebbly.token ? [] : customCollections.flatMap((entry) => entry.titleIds)),
     ])
-    const signature = JSON.stringify([Array.from(ids), onlineCatalogRevision, downloadedIdsKey, downloadedCompletedCount, Boolean(pebbly.token)])
+    const signature = JSON.stringify([
+      Array.from(ids),
+      onlineCatalogRevision,
+      downloadedIdsKey,
+      downloadedCompletedCount,
+      Boolean(pebbly.token),
+    ])
     if (savedTitlesSignatureRef.current === signature) return
     const delay = downloadedIds.length > 0 ? 150 : 1200
     const timer = setTimeout(() => {
@@ -1846,7 +2178,18 @@ export function AppProvider({ children }: PropsWithChildren) {
       writeJson(KEYS.savedTitles, titles)
     }, delay)
     return () => clearTimeout(timer)
-  }, [deviceWatchlist, deviceCollections, progressOnlineIdsKey, downloadedIds, downloadedIdsKey, downloadedCompletedCount, pebbly.token, watchlist, customCollections, onlineCatalogRevision])
+  }, [
+    deviceWatchlist,
+    deviceCollections,
+    progressOnlineIdsKey,
+    downloadedIds,
+    downloadedIdsKey,
+    downloadedCompletedCount,
+    pebbly.token,
+    watchlist,
+    customCollections,
+    onlineCatalogRevision,
+  ])
 
   const disconnectPebbly = useCallback(() => {
     const next = { ...pebblyRef.current, token: '', lastSyncAt: null }
@@ -1870,48 +2213,61 @@ export function AppProvider({ children }: PropsWithChildren) {
     setPebblyError('')
   }, [watchlist, watchStatuses, customCollections, storePebblyWatchlist])
 
-  const addLibraryFolder = useCallback(async (kind: LibraryFolderKind = 'movies', replaceUri?: string) => {
-    const root = await pickLibraryFolder(kind)
-    if (!root) return false
-    setLibraryRoots((current) => [...current.filter((entry) => entry.uri !== root.uri && entry.uri !== replaceUri), root])
-    const identified = preferences.metadataEnabled ? await matchScannedRoots([root], matches) : {}
-    setMatches((current) => mergeScannedMatches(current, identified))
-    return true
-  }, [matches, preferences.metadataEnabled])
+  const addLibraryFolder = useCallback(
+    async (kind: LibraryFolderKind = 'movies', replaceUri?: string) => {
+      const root = await pickLibraryFolder(kind)
+      if (!root) return false
+      setLibraryRoots((current) => [
+        ...current.filter((entry) => entry.uri !== root.uri && entry.uri !== replaceUri),
+        root,
+      ])
+      const identified = preferences.metadataEnabled ? await matchScannedRoots([root], matches) : {}
+      setMatches((current) => mergeScannedMatches(current, identified))
+      return true
+    },
+    [matches, preferences.metadataEnabled],
+  )
 
-  const refreshLibrary = useCallback(async (uri?: string) => {
-    const targets = uri ? libraryRoots.filter((entry) => entry.uri === uri) : libraryRoots
-    const scanned = new Map<LibraryRoot, LibraryRoot>()
-    for (let start = 0; start < targets.length; start += 2) {
-      await Promise.all(targets.slice(start, start + 2).map(async (entry) => {
-        const updated = await refreshLibraryFolder(entry)
-        if (updated) scanned.set(entry, updated)
-      }))
-    }
-    const available = targets.flatMap((entry) => {
-      const updated = scanned.get(entry)
-      return updated ? [updated] : []
-    })
-    if (targets.some((entry) => scanned.has(entry) && scanned.get(entry) !== entry)) {
-      setLibraryRoots((current) => {
-        const next = current.map((entry) => scanned.get(entry) ?? entry)
-        return next.some((entry, index) => entry !== current[index]) ? next : current
+  const refreshLibrary = useCallback(
+    async (uri?: string) => {
+      const targets = uri ? libraryRoots.filter((entry) => entry.uri === uri) : libraryRoots
+      const scanned = new Map<LibraryRoot, LibraryRoot>()
+      for (let start = 0; start < targets.length; start += 2) {
+        await Promise.all(
+          targets.slice(start, start + 2).map(async (entry) => {
+            const updated = await refreshLibraryFolder(entry)
+            if (updated) scanned.set(entry, updated)
+          }),
+        )
+      }
+      const available = targets.flatMap((entry) => {
+        const updated = scanned.get(entry)
+        return updated ? [updated] : []
       })
-    }
-    const identified = preferences.metadataEnabled ? await matchScannedRoots(available, matches) : {}
-    setMatches((current) => mergeScannedMatches(current, identified))
-    return {
-      scanned: scanned.size,
-      videos: available.reduce((count, root) => count + root.files.length, 0),
-      unavailable: targets.filter((root) => !scanned.has(root)).map((root) => root.uri),
-      missing: targets.reduce((count, root) => {
-        const updated = scanned.get(root)
-        if (!updated || updated === root) return count
-        const found = new Set(updated.files.map((file) => file.uri))
-        return count + root.files.filter((file) => !found.has(file.uri)).length
-      }, 0),
-    }
-  }, [libraryRoots, matches, preferences.metadataEnabled])
+      if (targets.some((entry) => scanned.has(entry) && scanned.get(entry) !== entry)) {
+        setLibraryRoots((current) => {
+          const next = current.map((entry) => scanned.get(entry) ?? entry)
+          return next.some((entry, index) => entry !== current[index]) ? next : current
+        })
+      }
+      const identified = preferences.metadataEnabled
+        ? await matchScannedRoots(available, matches)
+        : {}
+      setMatches((current) => mergeScannedMatches(current, identified))
+      return {
+        scanned: scanned.size,
+        videos: available.reduce((count, root) => count + root.files.length, 0),
+        unavailable: targets.filter((root) => !scanned.has(root)).map((root) => root.uri),
+        missing: targets.reduce((count, root) => {
+          const updated = scanned.get(root)
+          if (!updated || updated === root) return count
+          const found = new Set(updated.files.map((file) => file.uri))
+          return count + root.files.filter((file) => !found.has(file.uri)).length
+        }, 0),
+      }
+    },
+    [libraryRoots, matches, preferences.metadataEnabled],
+  )
 
   const removeLibraryFolder = useCallback((uri: string) => {
     setLibraryRoots((current) => current.filter((entry) => entry.uri !== uri))
@@ -1919,24 +2275,34 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const deleteLibraryFile = useCallback(async (rootUri: string, fileUri: string) => {
     await nativeLibrary().deleteVideo(rootUri, fileUri)
-    setLibraryRoots((roots) => roots.map((root) => ({
-      ...root, files: root.files.filter((file) => file.uri !== fileUri),
-    })))
+    setLibraryRoots((roots) =>
+      roots.map((root) => ({
+        ...root,
+        files: root.files.filter((file) => file.uri !== fileUri),
+      })),
+    )
   }, [])
 
   const setLibraryFolderKind = useCallback((uri: string, kind: LibraryFolderKind) => {
-    setLibraryRoots((current) => current.map((entry) => entry.uri === uri ? { ...entry, kind } : entry))
+    setLibraryRoots((current) =>
+      current.map((entry) => (entry.uri === uri ? { ...entry, kind } : entry)),
+    )
   }, [])
 
   const applyLocalMatch = useCallback((id: string, match: LocalMatch) => {
     setMatches((current) => ({ ...current, [id]: match }))
   }, [])
 
-  const applyFolderSeriesMatch = useCallback((rootUri: string, directory: string, match: LocalMatch) => {
-    setLibraryRoots((current) => current.map((entry) => entry.uri === rootUri ? { ...entry, kind: 'tv' } : entry))
-    const seriesId = scannedSeriesId(rootUri, directory)
-    setMatches((current) => ({ ...current, [seriesId]: { ...match, kind: 'series' } }))
-  }, [])
+  const applyFolderSeriesMatch = useCallback(
+    (rootUri: string, directory: string, match: LocalMatch) => {
+      setLibraryRoots((current) =>
+        current.map((entry) => (entry.uri === rootUri ? { ...entry, kind: 'tv' } : entry)),
+      )
+      const seriesId = scannedSeriesId(rootUri, directory)
+      setMatches((current) => ({ ...current, [seriesId]: { ...match, kind: 'series' } }))
+    },
+    [],
+  )
 
   const clearLocalMatch = useCallback((id: string) => {
     setMatches((current) => {
@@ -1947,179 +2313,189 @@ export function AppProvider({ children }: PropsWithChildren) {
     })
   }, [])
 
-  const moveCollectionTitle = useCallback((id: string, titleId: string, direction: -1 | 1) => {
-    const collection = customCollections.find((entry) => entry.id === id)
-    if (!collection || collection.readonly) return
-    const titleIds = [...collection.titleIds]
-    const from = titleIds.indexOf(titleId)
-    const to = from + direction
-    if (from < 0 || to < 0 || to >= titleIds.length) return
-    const target = titleIds[to]!
-    titleIds[to] = titleId
-    titleIds[from] = target
-    const items = titleIds.map(pebblyIdentity).filter((item) => item != null)
-    if (pushCollectionChanges([{ op: 'reorder', id, items }])) return
-    setCustomCollections((current) => current.map((entry) => entry.id === id ? { ...entry, titleIds } : entry))
-  }, [customCollections, pushCollectionChanges])
+  const moveCollectionTitle = useCallback(
+    (id: string, titleId: string, direction: -1 | 1) => {
+      const collection = customCollections.find((entry) => entry.id === id)
+      if (!collection || collection.readonly) return
+      const titleIds = [...collection.titleIds]
+      const from = titleIds.indexOf(titleId)
+      const to = from + direction
+      if (from < 0 || to < 0 || to >= titleIds.length) return
+      const target = titleIds[to]!
+      titleIds[to] = titleId
+      titleIds[from] = target
+      const items = titleIds.map(pebblyIdentity).filter((item) => item != null)
+      if (pushCollectionChanges([{ op: 'reorder', id, items }])) return
+      setCustomCollections((current) =>
+        current.map((entry) => (entry.id === id ? { ...entry, titleIds } : entry)),
+      )
+    },
+    [customCollections, pushCollectionChanges],
+  )
 
   setMetadataPreferences(preferences.metadataLanguage, preferences.metadataRegion)
   setPosterSize(preferences.posterSize)
 
-  const value = useMemo<AppState>(() => ({
-    preferences,
-    online,
-    watchlist,
-    watchStatuses,
-    moods,
-    pebbly,
-    pebblyPhase,
-    pebblyError,
-    pebblyChallenge,
-    collectionsSynced,
-    hidden,
-    hiddenSnapshots,
-    recentSearches,
-    customCollections,
-    matches,
-    libraryRoots,
-    localTitles,
-    localCatalogLoading,
-    libraryTitles,
-    libraryCatalog,
-    offlineDownloads,
-    offlineDownloadsLoaded,
-    refreshDownloads,
-    pauseDownload,
-    resumeDownload,
-    cancelDownload,
-    onlineCatalogRevision,
-    localCatalogRevision,
-    hydrateOnlineTitles,
-    serverSession,
-    serverHome,
-    serverTitles,
-    serverTmdbCollections,
-    requestServerCollections,
-    serverStatus,
-    serverError,
-    connectServer,
-    disconnectServer,
-    refreshServer,
-    syncServerTitleDetail,
-    syncServerProgress,
-    syncServerTitleWatched,
-    clearServerTitleWatch,
-    setPreference,
-    setWatchStatus,
-    removeWatchlist,
-    isWatchlisted,
-    watchStatusFor,
-    moodFor,
-    setMood,
-    connectPebbly,
-    startPebblyDeviceLink,
-    pollPebblyDeviceLink: pollPebblyDeviceLinkPublic,
-    cancelPebblyLink,
-    disconnectPebbly,
-    syncPebbly,
-    toggleHidden,
-    isHidden,
-    rememberSearch,
-    isFamilyAllowed,
-    createCollection,
-    renameCollection,
-    deleteCollection,
-    addToCollection,
-    removeFromCollection,
-    moveCollectionTitle,
-    addLibraryFolder,
-    refreshLibrary,
-    removeLibraryFolder,
-    deleteLibraryFile,
-    setLibraryFolderKind,
-    applyLocalMatch,
-    applyFolderSeriesMatch,
-    clearLocalMatch,
-  }), [
-    preferences,
-    online,
-    watchlist,
-    watchStatuses,
-    moods,
-    pebbly,
-    pebblyPhase,
-    pebblyError,
-    pebblyChallenge,
-    collectionsSynced,
-    hidden,
-    hiddenSnapshots,
-    recentSearches,
-    customCollections,
-    matches,
-    libraryRoots,
-    localTitles,
-    localCatalogLoading,
-    libraryTitles,
-    libraryCatalog,
-    offlineDownloads,
-    offlineDownloadsLoaded,
-    refreshDownloads,
-    pauseDownload,
-    resumeDownload,
-    cancelDownload,
-    onlineCatalogRevision,
-    localCatalogRevision,
-    hydrateOnlineTitles,
-    serverSession,
-    serverHome,
-    serverTitles,
-    serverTmdbCollections,
-    requestServerCollections,
-    serverStatus,
-    serverError,
-    connectServer,
-    disconnectServer,
-    refreshServer,
-    syncServerTitleDetail,
-    syncServerProgress,
-    syncServerTitleWatched,
-    clearServerTitleWatch,
-    setPreference,
-    setWatchStatus,
-    removeWatchlist,
-    isWatchlisted,
-    watchStatusFor,
-    moodFor,
-    setMood,
-    connectPebbly,
-    startPebblyDeviceLink,
-    pollPebblyDeviceLinkPublic,
-    cancelPebblyLink,
-    disconnectPebbly,
-    syncPebbly,
-    toggleHidden,
-    isHidden,
-    rememberSearch,
-    isFamilyAllowed,
-    createCollection,
-    renameCollection,
-    deleteCollection,
-    addToCollection,
-    removeFromCollection,
-    moveCollectionTitle,
-    addLibraryFolder,
-    refreshLibrary,
-    removeLibraryFolder,
-    deleteLibraryFile,
-    setLibraryFolderKind,
-    applyLocalMatch,
-    applyFolderSeriesMatch,
-    clearLocalMatch,
-  ])
+  const value = useMemo<AppState>(
+    () => ({
+      preferences,
+      online,
+      watchlist,
+      watchStatuses,
+      moods,
+      pebbly,
+      pebblyPhase,
+      pebblyError,
+      pebblyChallenge,
+      collectionsSynced,
+      hidden,
+      hiddenSnapshots,
+      recentSearches,
+      customCollections,
+      matches,
+      libraryRoots,
+      localTitles,
+      localCatalogLoading,
+      libraryTitles,
+      libraryCatalog,
+      offlineDownloads,
+      offlineDownloadsLoaded,
+      refreshDownloads,
+      pauseDownload,
+      resumeDownload,
+      cancelDownload,
+      onlineCatalogRevision,
+      localCatalogRevision,
+      hydrateOnlineTitles,
+      serverSession,
+      serverHome,
+      serverTitles,
+      serverTmdbCollections,
+      requestServerCollections,
+      serverStatus,
+      serverError,
+      connectServer,
+      disconnectServer,
+      refreshServer,
+      syncServerTitleDetail,
+      syncServerProgress,
+      syncServerTitleWatched,
+      clearServerTitleWatch,
+      setPreference,
+      setWatchStatus,
+      removeWatchlist,
+      isWatchlisted,
+      watchStatusFor,
+      moodFor,
+      setMood,
+      connectPebbly,
+      startPebblyDeviceLink,
+      pollPebblyDeviceLink: pollPebblyDeviceLinkPublic,
+      cancelPebblyLink,
+      disconnectPebbly,
+      syncPebbly,
+      toggleHidden,
+      isHidden,
+      rememberSearch,
+      isFamilyAllowed,
+      createCollection,
+      renameCollection,
+      deleteCollection,
+      addToCollection,
+      removeFromCollection,
+      moveCollectionTitle,
+      addLibraryFolder,
+      refreshLibrary,
+      removeLibraryFolder,
+      deleteLibraryFile,
+      setLibraryFolderKind,
+      applyLocalMatch,
+      applyFolderSeriesMatch,
+      clearLocalMatch,
+    }),
+    [
+      preferences,
+      online,
+      watchlist,
+      watchStatuses,
+      moods,
+      pebbly,
+      pebblyPhase,
+      pebblyError,
+      pebblyChallenge,
+      collectionsSynced,
+      hidden,
+      hiddenSnapshots,
+      recentSearches,
+      customCollections,
+      matches,
+      libraryRoots,
+      localTitles,
+      localCatalogLoading,
+      libraryTitles,
+      libraryCatalog,
+      offlineDownloads,
+      offlineDownloadsLoaded,
+      refreshDownloads,
+      pauseDownload,
+      resumeDownload,
+      cancelDownload,
+      onlineCatalogRevision,
+      localCatalogRevision,
+      hydrateOnlineTitles,
+      serverSession,
+      serverHome,
+      serverTitles,
+      serverTmdbCollections,
+      requestServerCollections,
+      serverStatus,
+      serverError,
+      connectServer,
+      disconnectServer,
+      refreshServer,
+      syncServerTitleDetail,
+      syncServerProgress,
+      syncServerTitleWatched,
+      clearServerTitleWatch,
+      setPreference,
+      setWatchStatus,
+      removeWatchlist,
+      isWatchlisted,
+      watchStatusFor,
+      moodFor,
+      setMood,
+      connectPebbly,
+      startPebblyDeviceLink,
+      pollPebblyDeviceLinkPublic,
+      cancelPebblyLink,
+      disconnectPebbly,
+      syncPebbly,
+      toggleHidden,
+      isHidden,
+      rememberSearch,
+      isFamilyAllowed,
+      createCollection,
+      renameCollection,
+      deleteCollection,
+      addToCollection,
+      removeFromCollection,
+      moveCollectionTitle,
+      addLibraryFolder,
+      refreshLibrary,
+      removeLibraryFolder,
+      deleteLibraryFile,
+      setLibraryFolderKind,
+      applyLocalMatch,
+      applyFolderSeriesMatch,
+      clearLocalMatch,
+    ],
+  )
 
   return (
     <AppContext.Provider value={value}>
-      <PlaybackProgressContext.Provider value={playbackProgress}>{children}</PlaybackProgressContext.Provider>
+      <PlaybackProgressContext.Provider value={playbackProgress}>
+        {children}
+      </PlaybackProgressContext.Provider>
     </AppContext.Provider>
   )
 }

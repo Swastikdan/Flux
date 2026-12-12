@@ -11,7 +11,13 @@ function HeaderTitle({ title, subtitle }: { title: string; subtitle?: string }) 
   const compact = title.length >= 8
   return (
     <View layout={{ flex: 1, gap: 4 }}>
-      <Text weight="black" fontSize={compact ? 26 : 30} lineHeight={36} numberOfLines={2} color={colors.ink}>
+      <Text
+        weight="black"
+        fontSize={compact ? 26 : 30}
+        lineHeight={36}
+        numberOfLines={2}
+        color={colors.ink}
+      >
         {title}
       </Text>
       {subtitle ? (

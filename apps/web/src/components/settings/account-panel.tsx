@@ -8,7 +8,14 @@ import { Button, buttonVariants } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";
 import { accountRequest, logout, type AccountUser, type AuthDevice } from "@/auth";
 import { ProfilePhotoEditor } from "@/components/profile-photo";
-import { SettingsCard, SettingsNote, SettingsPage, SettingsPair, SettingsRow, SettingsSection } from "@/components/settings/section";
+import {
+  SettingsCard,
+  SettingsNote,
+  SettingsPage,
+  SettingsPair,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/settings/section";
 
 export interface MeResponse {
   user: AccountUser;
@@ -48,7 +55,11 @@ export function AccountPanel({ admin }: { admin: boolean }) {
           title="Profile"
           action={
             admin ? (
-              <Link to="/settings" search={{ tab: "users" }} className={buttonVariants({ size: "sm", variant: "secondary" })}>
+              <Link
+                to="/settings"
+                search={{ tab: "users" }}
+                className={buttonVariants({ size: "sm", variant: "secondary" })}
+              >
                 Manage users
               </Link>
             ) : undefined
@@ -57,7 +68,9 @@ export function AccountPanel({ admin }: { admin: boolean }) {
           <SettingsCard>
             <ProfilePhotoEditor user={user} />
             <SettingsRow label="Role">
-              <span className="text-[13px] text-foreground">{user?.role === "admin" ? "Administrator" : "User"}</span>
+              <span className="text-[13px] text-foreground">
+                {user?.role === "admin" ? "Administrator" : "User"}
+              </span>
             </SettingsRow>
             <SettingsRow label="Maturity limit">
               <span className="text-[13px] text-foreground">
@@ -102,8 +115,16 @@ export function AccountPanel({ admin }: { admin: boolean }) {
               </label>
             </div>
             <div className="mt-auto flex flex-wrap items-center justify-end gap-3 border-t border-border/50 px-5 py-3">
-              {error && <SettingsNote tone="danger" className="mr-auto">{error}</SettingsNote>}
-              <Button type="submit" size="sm" isDisabled={busy || !password || newPassword.length < 12}>
+              {error && (
+                <SettingsNote tone="danger" className="mr-auto">
+                  {error}
+                </SettingsNote>
+              )}
+              <Button
+                type="submit"
+                size="sm"
+                isDisabled={busy || !password || newPassword.length < 12}
+              >
                 {busy ? "Changing…" : "Change password"}
               </Button>
             </div>

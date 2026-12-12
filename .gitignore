@@ -2,6 +2,7 @@
 node_modules/
 dist/
 **/dist/
+.astro/
 target/
 .turbo/
 .vite-temp/
@@ -15,6 +16,8 @@ apps/web/src/routeTree.gen.ts
 *.log
 .env
 .env.*
+.dev.vars
+.dev.vars.*
 .DS_Store
 
 # Native app build output and signing material
@@ -59,3 +62,7 @@ skills-lock.json
 HANDOFF*.md
 apps/mobile/PERFORMANCE_PLAN.md
 NITRO_FLUX_REPORT.md
+
+# Local builds and data left by retired apps
+/.retired-flux/
+.wrangler/

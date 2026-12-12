@@ -61,7 +61,10 @@ fn publish(p: &Progress) {
 /// Every library id, for full rescans.
 pub fn all_library_ids() -> Vec<i64> {
     let conn = db::conn();
-    db::all(&conn, "SELECT id FROM libraries", []).iter().map(|r| r.id()).collect()
+    db::all(&conn, "SELECT id FROM libraries", [])
+        .iter()
+        .map(|r| r.id())
+        .collect()
 }
 
 /// Start scanning; queues the libraries when a scan is already running.
@@ -74,7 +77,11 @@ pub fn start(library_ids: Vec<i64>) -> Option<i64> {
     let started_at = logger::now_iso();
     let scan_id = {
         let conn = db::conn();
-        db::exec(&conn, "INSERT INTO scans (library_ids, status, started_at) VALUES (?, 'running', ?)", (json!(library_ids).to_string(), &started_at));
+        db::exec(
+            &conn,
+            "INSERT INTO scans (library_ids, status, started_at) VALUES (?, 'running', ?)",
+            (json!(library_ids).to_string(), &started_at),
+        );
         conn.last_insert_rowid()
     };
     tokio::spawn(async move {

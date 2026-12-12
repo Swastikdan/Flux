@@ -33,7 +33,12 @@ import { usePreferredSubtitle } from "@/components/player/use-preferred-subtitle
 import { useSubtitleCueSync } from "@/components/player/use-subtitle-cue-sync";
 import { trickplayThumbnails, useTrickplayWarmup } from "@/components/player/use-trickplay-warmup";
 import { diagnosticPlaybackPath } from "@/components/player/watch-helpers";
-import { ControlsVisibility, PlaybackStoppedNotice, PlayerContextMenu, WatchTopBar } from "@/components/player/watch-chrome";
+import {
+  ControlsVisibility,
+  PlaybackStoppedNotice,
+  PlayerContextMenu,
+  WatchTopBar,
+} from "@/components/player/watch-chrome";
 
 export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
   const navigate = useNavigate();
@@ -67,7 +72,10 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     return () => window.clearInterval(timer);
   }, [showPlaybackStats]);
   const [restartAt, setRestartAt] = useState<{ fileId: number; seconds: number } | null>(null);
-  const [initialPosition, setInitialPosition] = useState<{ fileId: string; seconds: number } | null>(null);
+  const [initialPosition, setInitialPosition] = useState<{
+    fileId: string;
+    seconds: number;
+  } | null>(null);
   const [mediaRetryKey, setMediaRetryKey] = useState(0);
   useEffect(() => {
     const onStopped = () => setSessionStopped(true);
@@ -113,7 +121,11 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     if (stallRecoveryTimerRef.current) clearTimeout(stallRecoveryTimerRef.current);
     stallRecoveryTimerRef.current = setTimeout(() => {
       const video = videoRef.current;
-      if (video && (!video.paused || video.seeking) && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+      if (
+        video &&
+        (!video.paused || video.seeking) &&
+        video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+      ) {
         recoverPlaybackRef.current();
       }
     }, 12_000);
@@ -130,11 +142,13 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     if (waitingSince != null && playbackStartedRef.current) {
       const durationMs = Math.round(performance.now() - waitingSince);
       if (durationMs >= 180) {
-        void api.reportPlaybackDiagnostic({
-          kind: "rebuffer",
-          path: diagnosticPlaybackPath(playbackPathRef.current),
-          durationMs,
-        }).catch(() => {});
+        void api
+          .reportPlaybackDiagnostic({
+            kind: "rebuffer",
+            path: diagnosticPlaybackPath(playbackPathRef.current),
+            durationMs,
+          })
+          .catch(() => {});
       }
     }
   }, []);
@@ -177,12 +191,17 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     };
   }, [fileId]);
 
-  const play = useQuery({ ...queries.play(Number(fileId), caps, audioChoice, qualityChoice), enabled: !!caps,
+  const play = useQuery({
+    ...queries.play(Number(fileId), caps, audioChoice, qualityChoice),
+    enabled: !!caps,
     // A percentage alone is not enough while a title is being prepared, so the
     // card also shows speed and time left; refresh once a second for that.
-    refetchInterval: query => {
+    refetchInterval: (query) => {
       const manifest = query.state.data;
-      return manifest?.path === "unsupported" && ["queued", "running"].includes(manifest.optimization?.status ?? "") ? 1000 : false;
+      return manifest?.path === "unsupported" &&
+        ["queued", "running"].includes(manifest.optimization?.status ?? "")
+        ? 1000
+        : false;
     },
   });
 
@@ -195,14 +214,19 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
   }, [play.data?.path]);
 
   useEffect(() => {
-    if (!hasInitializedAudioRef.current && play.data?.audioTracks && play.data.audioTracks.length > 0) {
+    if (
+      !hasInitializedAudioRef.current &&
+      play.data?.audioTracks &&
+      play.data.audioTracks.length > 0
+    ) {
       hasInitializedAudioRef.current = true;
       const preferredIdx = play.data.selectedAudioIndex ?? 0;
-      const next = Number.isInteger(preferredIdx)
-        && preferredIdx >= 0
-        && preferredIdx < play.data.audioTracks.length
-        ? preferredIdx
-        : 0;
+      const next =
+        Number.isInteger(preferredIdx) &&
+        preferredIdx >= 0 &&
+        preferredIdx < play.data.audioTracks.length
+          ? preferredIdx
+          : 0;
       setSelectedAudioIndex(next);
       // Preserve the server's default when switching between audio tracks.
       if (next > 0) setAudioChoice(next);
@@ -237,15 +261,25 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
   const effectivePath = play.data && play.data.path !== "unsupported" ? play.data.path : null;
   const usesLiveConversion = effectivePath === "remux" || effectivePath === "transcode";
   const liveMediaSource = usesLiveConversion ? webKitMediaSource() : undefined;
-  const streamStart = !usesLiveConversion ? 0
-    : restartAt?.fileId === Number(fileId) ? restartAt.seconds
-    : initialPosition?.fileId === fileId ? initialPosition.seconds : resumeAt;
+  const streamStart = !usesLiveConversion
+    ? 0
+    : restartAt?.fileId === Number(fileId)
+      ? restartAt.seconds
+      : initialPosition?.fileId === fileId
+        ? initialPosition.seconds
+        : resumeAt;
   const streamAudioIndex = play.data?.selectedAudioIndex ?? selectedAudioIndex;
   const streamQuality = play.data?.selectedQuality ?? "original";
 
   const streamUrl = useMemo(() => {
     if (!effectivePath) return null;
-    return api.streamUrl(Number(fileId), effectivePath, streamStart || undefined, streamAudioIndex, streamQuality);
+    return api.streamUrl(
+      Number(fileId),
+      effectivePath,
+      streamStart || undefined,
+      streamAudioIndex,
+      streamQuality,
+    );
   }, [fileId, effectivePath, streamStart, streamAudioIndex, streamQuality]);
 
   usePreferredSubtitle({ videoRef, playbackPreferences, streamUrl, tracks });
@@ -263,7 +297,10 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
           key={t.track}
           label={subtitleTrackLabel(t) || `Track ${t.track}`}
           kind="subtitles"
-          src={api.subtitlesUrl(Number(fileId), t.track.endsWith(".vtt") ? t.track : `${t.track}.vtt`)}
+          src={api.subtitlesUrl(
+            Number(fileId),
+            t.track.endsWith(".vtt") ? t.track : `${t.track}.vtt`,
+          )}
           srcLang={t.language ?? undefined}
           default={playbackPreferences.autoSubtitles && t.isDefault}
         />
@@ -332,27 +369,33 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
   }, []);
 
   // Audio track switching handler
-  const handleSelectAudioTrack = useCallback((index: number) => {
-    if (index === selectedAudioIndex) return;
-    const video = videoRef.current;
-    const currentPos = video?.currentTime ?? streamStart;
-    restartPlaybackRef.current = !video?.paused;
-    setSelectedAudioIndex(index);
-    setAudioChoice(index);
-    setRestartAt({ fileId: Number(fileId), seconds: currentPos });
-  }, [fileId, selectedAudioIndex, streamStart]);
+  const handleSelectAudioTrack = useCallback(
+    (index: number) => {
+      if (index === selectedAudioIndex) return;
+      const video = videoRef.current;
+      const currentPos = video?.currentTime ?? streamStart;
+      restartPlaybackRef.current = !video?.paused;
+      setSelectedAudioIndex(index);
+      setAudioChoice(index);
+      setRestartAt({ fileId: Number(fileId), seconds: currentPos });
+    },
+    [fileId, selectedAudioIndex, streamStart],
+  );
 
   // Quality switching: restart from the current source position, either as a
   // scaled live conversion or back on the original stream.
-  const handleSelectQuality = useCallback((quality: string) => {
-    if (quality === streamQuality) return;
-    const video = videoRef.current;
-    const currentPos = video?.currentTime ?? streamStart;
-    restartPlaybackRef.current = !video?.paused;
-    setQualityChoice(quality);
-    savePlaybackPreferences({ quality });
-    setRestartAt({ fileId: Number(fileId), seconds: currentPos });
-  }, [fileId, streamQuality, streamStart]);
+  const handleSelectQuality = useCallback(
+    (quality: string) => {
+      if (quality === streamQuality) return;
+      const video = videoRef.current;
+      const currentPos = video?.currentTime ?? streamStart;
+      restartPlaybackRef.current = !video?.paused;
+      setQualityChoice(quality);
+      savePlaybackPreferences({ quality });
+      setRestartAt({ fileId: Number(fileId), seconds: currentPos });
+    },
+    [fileId, streamQuality, streamStart],
+  );
 
   const { handleLoadedMetadata, handleLoadedData, handleMediaError } = useMediaLifecycle({
     videoRef,
@@ -416,7 +459,11 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
       return;
     }
     if (detailItemId != null) {
-      void navigate({ to: "/title/$itemId", params: { itemId: String(detailItemId) }, replace: true });
+      void navigate({
+        to: "/title/$itemId",
+        params: { itemId: String(detailItemId) },
+        replace: true,
+      });
     } else {
       void navigate({ to: "/", replace: true });
     }
@@ -435,12 +482,20 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     >
       {sessionStopped && <PlaybackStoppedNotice leavePlayer={leavePlayer} />}
       {showPlaybackStats && (
-        <PlaybackStatsOverlay video={videoRef.current} path={play.data?.path} tick={playbackStatsTick} onClose={() => setShowPlaybackStats(false)} />
+        <PlaybackStatsOverlay
+          video={videoRef.current}
+          path={play.data?.path}
+          tick={playbackStatsTick}
+          onClose={() => setShowPlaybackStats(false)}
+        />
       )}
       {playerMenu && (
         <PlayerContextMenu
           position={playerMenu}
-          onShowStats={() => { setPlayerMenu(null); setShowPlaybackStats(true); }}
+          onShowStats={() => {
+            setPlayerMenu(null);
+            setShowPlaybackStats(true);
+          }}
         />
       )}
       {/* Main Video View / Video.js 10 */}
@@ -454,7 +509,10 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
                 className="w-full h-full max-w-full max-h-full aspect-video shadow-2xl"
                 showErrorDialog={showMediaError}
                 title={play.data?.title}
-                subtitle={play.data?.subtitle?.replace(/^(?:S\d+E\d+|E\d+|\d+x\d+)\s*[·\-:–—]\s*/i, "")}
+                subtitle={play.data?.subtitle?.replace(
+                  /^(?:S\d+E\d+|E\d+|\d+x\d+)\s*[·\-:–—]\s*/i,
+                  "",
+                )}
                 serverAudioTracks={play.data?.audioTracks}
                 selectedAudioIndex={selectedAudioIndex}
                 onSelectAudioTrack={handleSelectAudioTrack}
@@ -507,7 +565,10 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
                   <div className="pointer-events-auto absolute bottom-24 right-6 z-40 flex items-center gap-2.5 sm:bottom-20 sm:right-8">
                     <button
                       type="button"
-                      onClick={(event) => { event.stopPropagation(); watchCurrentSegment(); }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        watchCurrentSegment();
+                      }}
                       className="inline-flex h-11 items-center rounded-full border border-white/20 bg-zinc-900/85 px-5 text-sm font-semibold text-white shadow-xl backdrop-blur-md transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                       aria-label={watchLabel(autoSkipCountdown.kind)}
                     >
@@ -515,7 +576,10 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
                     </button>
                     <button
                       type="button"
-                      onClick={(event) => { event.stopPropagation(); skipCurrentSegment(); }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        skipCurrentSegment();
+                      }}
                       className="relative inline-flex h-11 items-center gap-2 overflow-hidden rounded-full bg-white px-5 text-sm font-bold text-black shadow-xl transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                       aria-label={skipLabel(autoSkipCountdown.kind)}
                     >
@@ -528,19 +592,26 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
                       />
                       <span className="relative inline-flex items-center gap-2">
                         <SkipForward size={17} />
-                        {skipLabel(autoSkipCountdown.kind)} · {Math.max(1, Math.ceil(autoSkipCountdown.remainingMs / 1000))}s
+                        {skipLabel(autoSkipCountdown.kind)} ·{" "}
+                        {Math.max(1, Math.ceil(autoSkipCountdown.remainingMs / 1000))}s
                       </span>
                     </button>
                   </div>
-                ) : activeSkipSegment && !(activeSkipSegment === "outro" && nextEpisode) && (
-                  <button
-                    type="button"
-                    onClick={(event) => { event.stopPropagation(); skipCurrentSegment(); }}
-                    className="pointer-events-auto absolute bottom-24 right-6 z-40 inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-black shadow-xl transition hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:bottom-20 sm:right-8"
-                    aria-label={skipLabel(activeSkipSegment)}
-                  >
-                    <SkipForward size={17} /> {skipLabel(activeSkipSegment)}
-                  </button>
+                ) : (
+                  activeSkipSegment &&
+                  !(activeSkipSegment === "outro" && nextEpisode) && (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        skipCurrentSegment();
+                      }}
+                      className="pointer-events-auto absolute bottom-24 right-6 z-40 inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-black shadow-xl transition hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:bottom-20 sm:right-8"
+                      aria-label={skipLabel(activeSkipSegment)}
+                    >
+                      <SkipForward size={17} /> {skipLabel(activeSkipSegment)}
+                    </button>
+                  )
                 )}
 
                 {streamUrl && (
@@ -551,7 +622,11 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
                     }}
                     src={liveMediaSource ? undefined : streamUrl}
                     disableRemotePlayback={liveMediaSource != null}
-                    autoPlay={mediaRetryKey === 0 ? restartAt?.fileId !== Number(fileId) || restartPlaybackRef.current : restartPlaybackRef.current}
+                    autoPlay={
+                      mediaRetryKey === 0
+                        ? restartAt?.fileId !== Number(fileId) || restartPlaybackRef.current
+                        : restartPlaybackRef.current
+                    }
                     playsInline
                     preload="auto"
                     crossOrigin="anonymous"

@@ -30,10 +30,7 @@ pub enum UpdateStatus {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateProgress {
-    Downloading {
-        downloaded: u64,
-        total: Option<u64>,
-    },
+    Downloading { downloaded: u64, total: Option<u64> },
     Installing,
 }
 
@@ -46,8 +43,8 @@ impl UpdateProgress {
 
 pub fn check() -> anyhow::Result<UpdateStatus> {
     let variant = crate::variant::current();
-    let current = version_number(variant.version())
-        .ok_or_else(|| anyhow::anyhow!("Invalid app version"))?;
+    let current =
+        version_number(variant.version()).ok_or_else(|| anyhow::anyhow!("Invalid app version"))?;
     if let Ok(feed) = std::env::var("FLUX_UPDATE_FEED") {
         if !feed.trim().is_empty() {
             return feed_status(&feed, current);
@@ -74,7 +71,9 @@ pub fn check() -> anyhow::Result<UpdateStatus> {
                 continue;
             };
             let version = tag.strip_prefix(variant.tag_prefix()).or_else(|| {
-                if variant != crate::variant::AppVariant::Flux { return None; }
+                if variant != crate::variant::AppVariant::Flux {
+                    return None;
+                }
                 let (version, build) = tag.strip_prefix('v')?.split_once("-build.")?;
                 build.parse::<u64>().ok().map(|_| version)
             });
@@ -101,7 +100,10 @@ pub fn check() -> anyhow::Result<UpdateStatus> {
                     UpdateStatus::Available {
                         version: version.into(),
                         download,
-                        notes: app_notes(release["body"].as_str().unwrap_or_default(), "### macOS player"),
+                        notes: app_notes(
+                            release["body"].as_str().unwrap_or_default(),
+                            "### macOS player",
+                        ),
                     },
                 ));
             }
@@ -162,7 +164,11 @@ fn app_notes(body: &str, heading: &str) -> String {
         }
     }
     let notes = lines.join("\n").trim().to_string();
-    if notes.is_empty() { body.trim().to_string() } else { notes }
+    if notes.is_empty() {
+        body.trim().to_string()
+    } else {
+        notes
+    }
 }
 
 /// A compact, single-line summary for the settings update card.
@@ -204,8 +210,7 @@ fn local_path(value: &str) -> Option<PathBuf> {
 pub fn app_bundle() -> Option<PathBuf> {
     let executable = std::env::current_exe().ok()?;
     let app = executable.parent()?.parent()?.parent()?;
-    (app.extension().is_some_and(|extension| extension == "app"))
-        .then(|| app.to_path_buf())
+    (app.extension().is_some_and(|extension| extension == "app")).then(|| app.to_path_buf())
 }
 
 const SWAP_SCRIPT: &str = r#"#!/bin/bash
@@ -244,10 +249,7 @@ fn stage_app_from_dmg(dmg: &Path, temp: &Path, app_name: &str) -> anyhow::Result
         .arg(&mount)
         .arg(dmg)
         .output()?;
-    anyhow::ensure!(
-        attach.status.success(),
-        "Could not mount the update image."
-    );
+    anyhow::ensure!(attach.status.success(), "Could not mount the update image.");
     let _guard = DetachGuard(&mount);
     let source_app = mount.join(format!("{app_name}.app"));
     anyhow::ensure!(
@@ -272,7 +274,8 @@ pub fn install_with_progress<F>(download: &str, mut on_progress: F) -> anyhow::R
 where
     F: FnMut(UpdateProgress),
 {
-    let app = app_bundle().ok_or_else(|| anyhow::anyhow!("The app bundle could not be located."))?;
+    let app =
+        app_bundle().ok_or_else(|| anyhow::anyhow!("The app bundle could not be located."))?;
     if app.to_string_lossy().starts_with("/Volumes/") {
         anyhow::bail!("Move Flux to Applications before updating.");
     }
@@ -316,12 +319,18 @@ where
                 .output()
                 .is_ok_and(|output| {
                     output.status.success()
-                        && String::from_utf8_lossy(&output.stdout).split_whitespace().next()
+                        && String::from_utf8_lossy(&output.stdout)
+                            .split_whitespace()
+                            .next()
                             == Some(expected.as_str())
                 })
         };
-        if download_to_with_progress(&format!("{mirror}/mac-arm64/{tag}"), destination, on_progress)
-            .is_ok()
+        if download_to_with_progress(
+            &format!("{mirror}/mac-arm64/{tag}"),
+            destination,
+            on_progress,
+        )
+        .is_ok()
             && matches_checksum(destination)
         {
             return Ok(());
@@ -362,9 +371,7 @@ fn mirrored_release<'a>(source: &'a str, mirror: &str) -> Option<(&'a str, Strin
     let expected = sums
         .lines()
         .filter_map(|line| line.split_once("  "))
-        .find_map(|(sum, asset)| {
-            (asset == name && sum.len() == 64).then(|| sum.to_string())
-        })?;
+        .find_map(|(sum, asset)| (asset == name && sum.len() == 64).then(|| sum.to_string()))?;
     Some((tag, expected))
 }
 
@@ -428,8 +435,12 @@ mod tests {
     fn mirror_only_accepts_trusted_release_dmg_urls() {
         let mirror = "https://updates.example.com";
         let downloads = endpoints::releases_downloads();
-        assert!(mirrored_release("https://evil.example/Flux-0.0.1-mac-arm64.dmg", mirror).is_none());
-        assert!(mirrored_release(&format!("{downloads}/v0.0.1-build.1/other.dmg"), mirror).is_none());
+        assert!(
+            mirrored_release("https://evil.example/Flux-0.0.1-mac-arm64.dmg", mirror).is_none()
+        );
+        assert!(
+            mirrored_release(&format!("{downloads}/v0.0.1-build.1/other.dmg"), mirror).is_none()
+        );
         assert!(mirrored_release(
             &format!("{downloads}/v0.0.1-build.1/Flux-0.0.1-mac-arm64.dmg"),
             ""
@@ -440,8 +451,14 @@ mod tests {
     #[test]
     fn app_notes_are_scoped_and_summarized() {
         let body = "### Android\n\nWhat's new\n\n- Android thing\n\n### macOS player\n\n- `Flux-0.0.1-mac-arm64.dmg`\n\nWhat's new\n\n- Faster scans\n- Fix playback\n";
-        assert_eq!(app_notes(body, "### macOS player"), "What's new\n\n- Faster scans\n- Fix playback");
-        assert_eq!(notes_summary(&app_notes(body, "### macOS player")), "Faster scans · Fix playback");
+        assert_eq!(
+            app_notes(body, "### macOS player"),
+            "What's new\n\n- Faster scans\n- Fix playback"
+        );
+        assert_eq!(
+            notes_summary(&app_notes(body, "### macOS player")),
+            "Faster scans · Fix playback"
+        );
         assert_eq!(app_notes("plain notes", "### macOS player"), "plain notes");
     }
 
@@ -455,7 +472,9 @@ mod tests {
         )
         .expect("feed");
         match feed_status(feed.to_str().unwrap(), [1, 1, 0]).expect("status") {
-            UpdateStatus::Available { version, download, .. } => {
+            UpdateStatus::Available {
+                version, download, ..
+            } => {
                 assert_eq!(version, "1.2.0");
                 assert_eq!(download, "/tmp/Flux-1.2.0-mac-arm64.dmg");
             }

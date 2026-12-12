@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
-use futures_util::{StreamExt, stream};
 use flux_media_core::markers::{SkipBehaviorAction, SkipBehaviorState, apply_skip_behavior};
+use futures_util::{StreamExt, stream};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -60,7 +60,8 @@ fn fill_missing(
 }
 
 fn clamp(mut window: Window, duration: Option<f64>, kind: &str) -> Option<Window> {
-    (window.start, window.end) = flux_media_core::markers::clamp(window.start, window.end, duration, kind)?;
+    (window.start, window.end) =
+        flux_media_core::markers::clamp(window.start, window.end, duration, kind)?;
     Some(window)
 }
 
@@ -214,7 +215,9 @@ async fn request_theintrodb(
         return Ok([None; 3]);
     }
     let data: Value = response.error_for_status()?.json().await?;
-    Ok(KINDS.map(|kind| flux_media_core::markers::theintrodb_segment(&data, kind, duration).map(from_parsed)))
+    Ok(KINDS.map(|kind| {
+        flux_media_core::markers::theintrodb_segment(&data, kind, duration).map(from_parsed)
+    }))
 }
 
 async fn request_skipdb(
@@ -242,7 +245,9 @@ async fn request_skipdb(
         return Ok([None; 3]);
     }
     let data: Value = response.error_for_status()?.json().await?;
-    Ok(KINDS.map(|kind| flux_media_core::markers::skipdb_segment(&data, kind, duration).map(from_parsed)))
+    Ok(KINDS.map(|kind| {
+        flux_media_core::markers::skipdb_segment(&data, kind, duration).map(from_parsed)
+    }))
 }
 
 fn persist(
@@ -324,7 +329,9 @@ async fn refresh_for_item_with_duration(item: i64, duration_hint: Option<f64>, f
     let Some(identity) = identity else {
         return;
     };
-    let duration = duration_hint.filter(|d| d.is_finite() && *d > 0.0).or(stored_duration);
+    let duration = duration_hint
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .or(stored_duration);
     let Ok(_permit) = LIMIT.acquire().await else {
         return;
     };
@@ -362,7 +369,14 @@ async fn refresh_for_item_with_duration(item: i64, duration_hint: Option<f64>, f
     }
 
     if merged.iter().any(Option::is_none) {
-        match request_theintrodb(identity.tmdb_id, imdb_id.as_deref(), identity.episode, duration).await {
+        match request_theintrodb(
+            identity.tmdb_id,
+            imdb_id.as_deref(),
+            identity.episode,
+            duration,
+        )
+        .await
+        {
             Ok(seg) => {
                 any_ok = true;
                 fill_missing(&mut merged, &mut sources, seg, "theintrodb");
@@ -384,9 +398,7 @@ async fn refresh_for_item_with_duration(item: i64, duration_hint: Option<f64>, f
         }
     }
 
-    if !any_ok
-        && let Some(error) = last_error
-    {
+    if !any_ok && let Some(error) = last_error {
         logger::write(
             "debug",
             "player",
@@ -496,7 +508,10 @@ pub fn record_behavior(
     kind: &str,
     action: SkipBehaviorAction,
 ) -> anyhow::Result<SkipBehaviorState> {
-    anyhow::ensure!(matches!(kind, "intro" | "recap"), "unsupported segment kind");
+    anyhow::ensure!(
+        matches!(kind, "intro" | "recap"),
+        "unsupported segment kind"
+    );
     let current = db::one(
         conn,
         "SELECT skip_count, watch_count FROM user_skip_behavior WHERE user_id = ? AND series_key = ? AND kind = ?",
@@ -554,12 +569,15 @@ mod tests {
                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
                PRIMARY KEY (user_id, series_key, kind)
              );",
-        ).unwrap();
+        )
+        .unwrap();
         for _ in 0..2 {
-            let s = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip).unwrap();
+            let s = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip)
+                .unwrap();
             assert!(!s.auto_skip);
         }
-        let armed = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip).unwrap();
+        let armed =
+            record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip).unwrap();
         assert!(armed.auto_skip);
         assert_eq!(armed.skip_count, 3);
 
@@ -567,7 +585,8 @@ mod tests {
         assert_eq!(b["intro"]["autoSkip"], json!(true));
         assert_eq!(b["recap"]["autoSkip"], json!(false));
 
-        let watched = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Watch).unwrap();
+        let watched =
+            record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Watch).unwrap();
         assert!(!watched.auto_skip);
         assert_eq!(watched.skip_count, 1);
         assert_eq!(watched.watch_count, 1);
@@ -580,16 +599,34 @@ mod tests {
         let introdb = [
             None,
             None,
-            Some(Window { start: 3431.0, end: 3500.0, confidence: Some(1.0), submission_count: Some(1.0) }),
+            Some(Window {
+                start: 3431.0,
+                end: 3500.0,
+                confidence: Some(1.0),
+                submission_count: Some(1.0),
+            }),
         ];
         fill_missing(&mut merged, &mut sources, introdb, "introdb");
         let theintrodb = [
-            Some(Window { start: 228.664, end: 246.511, confidence: None, submission_count: None }),
+            Some(Window {
+                start: 228.664,
+                end: 246.511,
+                confidence: None,
+                submission_count: None,
+            }),
             None,
-            Some(Window { start: 3433.0, end: 3500.0, confidence: None, submission_count: None }),
+            Some(Window {
+                start: 3433.0,
+                end: 3500.0,
+                confidence: None,
+                submission_count: None,
+            }),
         ];
         fill_missing(&mut merged, &mut sources, theintrodb, "theintrodb");
-        assert_eq!(merged[0].map(|w| (w.start, w.end)), Some((228.664, 246.511)));
+        assert_eq!(
+            merged[0].map(|w| (w.start, w.end)),
+            Some((228.664, 246.511))
+        );
         assert_eq!(merged[2].map(|w| w.start), Some(3431.0));
         assert_eq!(sources, [Some("theintrodb"), None, Some("introdb")]);
     }

@@ -46,7 +46,11 @@ type Sheet = 'status' | 'mood' | 'type' | null
 
 const statusFilters: { value: WatchlistFilter; label: string; icon: typeof listVideoIcon }[] = [
   { value: 'all', label: 'All status', icon: listVideoIcon },
-  ...watchStatusOptions.map((option) => ({ value: option.value, label: option.label, icon: option.icon })),
+  ...watchStatusOptions.map((option) => ({
+    value: option.value,
+    label: option.label,
+    icon: option.icon,
+  })),
 ]
 
 const typeFilters: { value: TypeFilter; label: string }[] = [
@@ -89,7 +93,13 @@ function FilterButton({
       }}
     >
       <Icon source={icon} size={13} color={colors.ink} />
-      <Text weight="medium" fontSize={12} color={colors.ink} numberOfLines={1} layout={{ flexShrink: 1 }}>
+      <Text
+        weight="medium"
+        fontSize={12}
+        color={colors.ink}
+        numberOfLines={1}
+        layout={{ flexShrink: 1 }}
+      >
         {label}
       </Text>
       <Icon source={chevronDownIcon} size={12} color={colors.muted} />
@@ -103,7 +113,15 @@ export function WatchlistScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const inputRef = useRef<TextInputRef>(null)
-  const { watchlist, watchStatusFor, moodFor, hydrateOnlineTitles, refreshLibrary, refreshServer, preferences } = useApp()
+  const {
+    watchlist,
+    watchStatusFor,
+    moodFor,
+    hydrateOnlineTitles,
+    refreshLibrary,
+    refreshServer,
+    preferences,
+  } = useApp()
   const { progressFor } = usePlaybackProgress()
   const [filter, setFilter] = useState<WatchlistFilter>('all')
   const [moodFilter, setMoodFilter] = useState<MoodFilter>('all')
@@ -126,34 +144,52 @@ export function WatchlistScreen() {
       if (moodFilter === 'none' && mood) return false
       if (moodFilter !== 'all' && moodFilter !== 'none' && mood !== moodFilter) return false
       if (!needle) return true
-      return [title.name, title.overview, title.director, ...title.genres, ...title.cast]
-        .some((value) => value.toLowerCase().includes(needle))
+      return [title.name, title.overview, title.director, ...title.genres, ...title.cast].some(
+        (value) => value.toLowerCase().includes(needle),
+      )
     })
   }, [filter, items, moodFilter, moodFor, query, typeFilter, watchStatusFor])
 
-  const gridItems = useMemo<PosterGridItem[]>(() => visible.map((title) => {
-    const status = watchStatusFor(title.id)
-    const mood = moodFor(title.id)
-    const label = mood ? watchMoodOption(mood).label : status ? watchStatusOption(status).label : 'Watch Later'
-    const entry = progressFor(title.id)
-    return {
-      title,
-      subtitle: title.year ? `${label} · ${title.year}` : label,
-      progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
-      online: title.source === 'online',
-    }
-  }), [moodFor, progressFor, visible, watchStatusFor])
+  const gridItems = useMemo<PosterGridItem[]>(
+    () =>
+      visible.map((title) => {
+        const status = watchStatusFor(title.id)
+        const mood = moodFor(title.id)
+        const label = mood
+          ? watchMoodOption(mood).label
+          : status
+            ? watchStatusOption(status).label
+            : 'Watch Later'
+        const entry = progressFor(title.id)
+        return {
+          title,
+          subtitle: title.year ? `${label} · ${title.year}` : label,
+          progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
+          online: title.source === 'online',
+        }
+      }),
+    [moodFor, progressFor, visible, watchStatusFor],
+  )
 
-  const handleVisibleItems = useCallback((slice: PosterGridItem[]) => {
-    const missingIds = slice
-      .filter((entry) => entry.title.source === 'online' && (!entry.title.posterPath || /^(?:Movie|TV show) #\d+$/.test(entry.title.name)))
-      .map((entry) => entry.title.id)
-    if (missingIds.length) hydrateOnlineTitles(missingIds)
-  }, [hydrateOnlineTitles])
+  const handleVisibleItems = useCallback(
+    (slice: PosterGridItem[]) => {
+      const missingIds = slice
+        .filter(
+          (entry) =>
+            entry.title.source === 'online' &&
+            (!entry.title.posterPath || /^(?:Movie|TV show) #\d+$/.test(entry.title.name)),
+        )
+        .map((entry) => entry.title.id)
+      if (missingIds.length) hydrateOnlineTitles(missingIds)
+    },
+    [hydrateOnlineTitles],
+  )
 
   const statusOption = statusFilters.find((option) => option.value === filter) ?? statusFilters[0]!
-  const moodOption = moodFilter !== 'all' && moodFilter !== 'none' ? watchMoodOption(moodFilter) : null
-  const moodLabel = moodFilter === 'all' ? 'All moods' : moodFilter === 'none' ? 'No mood' : moodOption!.label
+  const moodOption =
+    moodFilter !== 'all' && moodFilter !== 'none' ? watchMoodOption(moodFilter) : null
+  const moodLabel =
+    moodFilter === 'all' ? 'All moods' : moodFilter === 'none' ? 'No mood' : moodOption!.label
   const typeLabel = typeFilters.find((option) => option.value === typeFilter)?.label ?? 'All types'
   const typeIcon = typeFilter === 'series' ? tvIcon : filmIcon
   const filtered = filter !== 'all' || moodFilter !== 'all' || typeFilter !== 'all' || searching
@@ -170,16 +206,16 @@ export function WatchlistScreen() {
   const closeSheet = () => setSheet(null)
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = []
-    if (preferences.mode !== 'online' && preferences.source !== 'server' && preferences.source !== 'online') {
+    if (preferences.source !== 'server') {
       tasks.push(refreshLibrary())
     }
-    if (preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)) {
+    if (['all', 'server'].includes(preferences.source)) {
       tasks.push(refreshServer())
     }
     const onlineIds = items.filter((item) => item.source === 'online').map((item) => item.id)
     if (onlineIds.length) hydrateOnlineTitles(onlineIds)
     await Promise.allSettled(tasks)
-  }, [hydrateOnlineTitles, items, preferences.mode, preferences.source, refreshLibrary, refreshServer])
+  }, [hydrateOnlineTitles, items, preferences.source, refreshLibrary, refreshServer])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -236,7 +272,7 @@ export function WatchlistScreen() {
             onPress={() => setSheet('type')}
           />
           <FilterButton
-            icon={moodFilter === 'none' ? noMoodIcon : moodOption?.icon ?? slidersIcon}
+            icon={moodFilter === 'none' ? noMoodIcon : (moodOption?.icon ?? slidersIcon)}
             label={moodLabel}
             active={moodFilter !== 'all'}
             onPress={() => setSheet('mood')}
@@ -268,8 +304,16 @@ export function WatchlistScreen() {
             <EmptyState
               icon={listVideoIcon}
               title="No titles match"
-              message={searching ? `Nothing matched “${query.trim()}”.` : 'Try another status, type, or mood.'}
-              action={filtered ? { label: 'Clear filters', onPress: clearFilters, primary: false } : undefined}
+              message={
+                searching
+                  ? `Nothing matched “${query.trim()}”.`
+                  : 'Try another status, type, or mood.'
+              }
+              action={
+                filtered
+                  ? { label: 'Clear filters', onPress: clearFilters, primary: false }
+                  : undefined
+              }
             />
           </PullToRefresh>
         )}

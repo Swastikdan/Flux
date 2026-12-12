@@ -16,10 +16,30 @@ import {
 import type { ServerPreferences } from "@/components/server/use-server-preferences";
 
 /** TMDB connection, metadata locale, upkeep actions, and skip-marker settings. */
-export function MetadataPreferences({ prefs, data }: { prefs: ServerPreferences; data: SettingsResponse }) {
+export function MetadataPreferences({
+  prefs,
+  data,
+}: {
+  prefs: ServerPreferences;
+  data: SettingsResponse;
+}) {
   const {
-    queryClient, test, setTest, testing, setTesting, token, setToken, cacheMessage, certMessage, skipMessage,
-    openMetadataSelect, setOpenMetadataSelect, save, clearCache, backfillCerts, refreshSkipMarkers,
+    queryClient,
+    test,
+    setTest,
+    testing,
+    setTesting,
+    token,
+    setToken,
+    cacheMessage,
+    certMessage,
+    skipMessage,
+    openMetadataSelect,
+    setOpenMetadataSelect,
+    save,
+    clearCache,
+    backfillCerts,
+    refreshSkipMarkers,
   } = prefs;
   const s = data.settings;
   const metadataSelects = [
@@ -92,12 +112,20 @@ export function MetadataPreferences({ prefs, data }: { prefs: ServerPreferences;
                 <PasswordInput
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
-                  placeholder={s.hasTmdbToken ? "Replace TMDB token…" : "Paste TMDB read access token…"}
+                  placeholder={
+                    s.hasTmdbToken ? "Replace TMDB token…" : "Paste TMDB read access token…"
+                  }
                   aria-label="TMDB read access token"
                   fullWidth
                   wrapperClassName="min-w-0 flex-1"
                 />
-                <Button type="submit" size="sm" variant="secondary" isDisabled={testing} className="sm:self-center">
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="secondary"
+                  isDisabled={testing}
+                  className="sm:self-center"
+                >
                   {testing && <RotateCw size={14} className="animate-spin" />}
                   {testing ? "Testing…" : token.trim() ? "Save and test" : "Test connection"}
                 </Button>
@@ -132,7 +160,11 @@ export function MetadataPreferences({ prefs, data }: { prefs: ServerPreferences;
                     <Select.Popover>
                       <ListBox>
                         {options.map((option) => (
-                          <ListBox.Item key={option.value} id={option.value} textValue={option.label}>
+                          <ListBox.Item
+                            key={option.value}
+                            id={option.value}
+                            textValue={option.label}
+                          >
                             {option.label}
                             <ListBox.ItemIndicator />
                           </ListBox.Item>
@@ -150,18 +182,33 @@ export function MetadataPreferences({ prefs, data }: { prefs: ServerPreferences;
           <SettingsCard>
             <SettingsRow
               label="Clear TMDB cache"
-              description={cacheMessage ?? "Fetches fresh data next time. Your library and artwork stay."}
+              description={
+                cacheMessage ?? "Fetches fresh data next time. Your library and artwork stay."
+              }
             >
-              <Button size="sm" variant="secondary" onPress={() => clearCache.mutate()} isDisabled={clearCache.isPending}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={() => clearCache.mutate()}
+                isDisabled={clearCache.isPending}
+              >
                 {clearCache.isPending && <RotateCw size={14} className="animate-spin" />}
                 {clearCache.isPending ? "Clearing…" : "Clear cache"}
               </Button>
             </SettingsRow>
             <SettingsRow
               label="Backfill age ratings"
-              description={certMessage ?? "Parental controls need ratings for titles matched before they were stored."}
+              description={
+                certMessage ??
+                "Parental controls need ratings for titles matched before they were stored."
+              }
             >
-              <Button size="sm" variant="secondary" onPress={() => backfillCerts.mutate()} isDisabled={backfillCerts.isPending}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={() => backfillCerts.mutate()}
+                isDisabled={backfillCerts.isPending}
+              >
                 {backfillCerts.isPending && <RotateCw size={14} className="animate-spin" />}
                 {backfillCerts.isPending ? "Checking…" : "Backfill"}
               </Button>
@@ -170,7 +217,10 @@ export function MetadataPreferences({ prefs, data }: { prefs: ServerPreferences;
         </SettingsSection>
       </SettingsPair>
 
-      <SettingsSection title="Skip intros and credits" description="Markers come from IntroDB, matched by IMDb ID and episode number.">
+      <SettingsSection
+        title="Skip intros and credits"
+        description="Markers come from IntroDB, matched by IMDb ID and episode number."
+      >
         <SettingsCard>
           <SettingsRow label="Use community skip markers">
             <SettingsSwitch
@@ -179,7 +229,10 @@ export function MetadataPreferences({ prefs, data }: { prefs: ServerPreferences;
               onChange={(isSelected) => save.mutate({ skipSegmentsEnabled: isSelected })}
             />
           </SettingsRow>
-          <SettingsRow label="Refresh markers" description={skipMessage ?? "Markers also refresh when an episode plays."}>
+          <SettingsRow
+            label="Refresh markers"
+            description={skipMessage ?? "Markers also refresh when an episode plays."}
+          >
             <Button
               size="sm"
               variant="secondary"

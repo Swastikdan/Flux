@@ -35,7 +35,11 @@ function Shell() {
         // nav leaves, so a short or empty page never scrolls.
         <div className="relative flex min-h-dvh min-w-0 flex-1 flex-col">
           <TopNav />
-          <div id="app-content" tabIndex={-1} className="flex flex-1 flex-col pb-20 outline-none lg:pb-0">
+          <div
+            id="app-content"
+            tabIndex={-1}
+            className="flex flex-1 flex-col pb-20 outline-none lg:pb-0"
+          >
             {/* Keyed by pathname so each route gets one quiet entrance. */}
             <div key={pathname} className="page-enter flex flex-1 flex-col">
               <Outlet />

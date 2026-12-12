@@ -21,12 +21,8 @@ export function useTheme(): {
   resolved: ResolvedTheme;
   setPreference: (next: ThemePreference) => void;
 } {
-  const [preference, setPreferenceState] = useState<ThemePreference>(() =>
-    getThemePreference(),
-  );
-  const [resolved, setResolved] = useState<ResolvedTheme>(() =>
-    resolveTheme(getThemePreference()),
-  );
+  const [preference, setPreferenceState] = useState<ThemePreference>(() => getThemePreference());
+  const [resolved, setResolved] = useState<ResolvedTheme>(() => resolveTheme(getThemePreference()));
 
   const sync = useCallback(() => {
     const next = getThemePreference();

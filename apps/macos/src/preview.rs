@@ -10,8 +10,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -36,34 +36,49 @@ static PRUNING: Mutex<()> = Mutex::new(());
 
 pub fn prune_disk_cache() {
     let _pruning = PRUNING.lock();
-    prune(&crate::catalog::data_dir().join("previews"), SystemTime::now(), DISK_CACHE_BYTES);
+    prune(
+        &crate::catalog::data_dir().join("previews"),
+        SystemTime::now(),
+        DISK_CACHE_BYTES,
+    );
 }
 
 fn prune(root: &Path, now: SystemTime, budget: u64) {
-    let Ok(dirs) = std::fs::read_dir(root) else { return };
+    let Ok(dirs) = std::fs::read_dir(root) else {
+        return;
+    };
     let mut bytes = 0u64;
     let mut entries = Vec::new();
     let mut buckets = Vec::new();
     for dir in dirs.flatten() {
         let name = dir.file_name();
         let name = name.as_encoded_bytes();
-        if name.len() != 16 || !name.iter().all(u8::is_ascii_hexdigit)
+        if name.len() != 16
+            || !name.iter().all(u8::is_ascii_hexdigit)
             || !dir.file_type().is_ok_and(|kind| kind.is_dir())
         {
             continue;
         }
         let path = dir.path();
-        let Ok(files) = std::fs::read_dir(&path) else { continue };
+        let Ok(files) = std::fs::read_dir(&path) else {
+            continue;
+        };
         for file in files.flatten() {
             let name = file.file_name();
-            let Some(key) = name.to_str().and_then(|name| name.strip_suffix(".jpg")) else { continue };
+            let Some(key) = name.to_str().and_then(|name| name.strip_suffix(".jpg")) else {
+                continue;
+            };
             if key.parse::<u64>().is_err() || !file.file_type().is_ok_and(|kind| kind.is_file()) {
                 continue;
             }
             let Ok(meta) = file.metadata() else { continue };
-            let Ok(modified) = meta.modified() else { continue };
+            let Ok(modified) = meta.modified() else {
+                continue;
+            };
             let path = file.path();
-            if now.duration_since(modified).is_ok_and(|age| age >= DISK_CACHE_AGE)
+            if now
+                .duration_since(modified)
+                .is_ok_and(|age| age >= DISK_CACHE_AGE)
                 && std::fs::remove_file(&path).is_ok()
             {
                 continue;
@@ -199,13 +214,20 @@ pub fn cache_dir(media: &Path) -> Option<PathBuf> {
         hash ^= byte as u64;
         hash = hash.wrapping_mul(0x100000001b3);
     }
-    Some(crate::catalog::data_dir().join("previews").join(format!("{hash:016x}")))
+    Some(
+        crate::catalog::data_dir()
+            .join("previews")
+            .join(format!("{hash:016x}")),
+    )
 }
 
 fn load_frame(dir: &Path, key: i64) -> Option<PreviewFrame> {
     let mut bytes = Vec::new();
     let mut file = std::fs::File::open(dir.join(format!("{key}.jpg"))).ok()?;
-    (&mut file).take(MAX_CACHED_JPEG_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    (&mut file)
+        .take(MAX_CACHED_JPEG_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
     if bytes.len() as u64 > MAX_CACHED_JPEG_BYTES {
         return None;
     }
@@ -218,25 +240,43 @@ fn load_frame(dir: &Path, key: i64) -> Option<PreviewFrame> {
     for pixel in rgba.pixels_mut() {
         pixel.0.swap(0, 2);
     }
-    if file.metadata().and_then(|meta| meta.modified()).is_ok_and(|modified| {
-        modified.elapsed().is_ok_and(|age| age >= TOUCH_INTERVAL)
-    }) {
+    if file
+        .metadata()
+        .and_then(|meta| meta.modified())
+        .is_ok_and(|modified| modified.elapsed().is_ok_and(|age| age >= TOUCH_INTERVAL))
+    {
         let _ = file.set_modified(SystemTime::now());
     }
     let (width, height) = rgba.dimensions();
-    Some(PreviewFrame { seconds: key as f64 * BUCKET_SECONDS + BUCKET_SECONDS / 2.0, width, height, bgra: rgba.into_raw() })
+    Some(PreviewFrame {
+        seconds: key as f64 * BUCKET_SECONDS + BUCKET_SECONDS / 2.0,
+        width,
+        height,
+        bgra: rgba.into_raw(),
+    })
 }
 
 fn save_frame(dir: &Path, key: i64, frame: &PreviewFrame) -> bool {
-    let rgb: Vec<u8> = frame.bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
+    let rgb: Vec<u8> = frame
+        .bgra
+        .chunks_exact(4)
+        .flat_map(|p| [p[2], p[1], p[0]])
+        .collect();
     let mut out = Vec::new();
     let encoded = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
-        .encode(&rgb, frame.width, frame.height, image::ExtendedColorType::Rgb8);
+        .encode(
+            &rgb,
+            frame.width,
+            frame.height,
+            image::ExtendedColorType::Rgb8,
+        );
     if encoded.is_err() || std::fs::create_dir_all(dir).is_err() {
         return false;
     }
     // Write then rename, so a crash never leaves a truncated frame behind.
-    let Ok(mut temp) = tempfile::NamedTempFile::new_in(dir) else { return false };
+    let Ok(mut temp) = tempfile::NamedTempFile::new_in(dir) else {
+        return false;
+    };
     temp.write_all(&out).is_ok() && temp.persist(dir.join(format!("{key}.jpg"))).is_ok()
 }
 
@@ -306,7 +346,9 @@ fn worker(libmpv: PathBuf, media: PathBuf, receiver: Receiver<()>, shared: Arc<M
             }
         }
         drop(shared);
-        if wrote && (DISK_WRITES.fetch_add(1, Ordering::Relaxed) + 1).is_multiple_of(WRITES_PER_PRUNE) {
+        if wrote
+            && (DISK_WRITES.fetch_add(1, Ordering::Relaxed) + 1).is_multiple_of(WRITES_PER_PRUNE)
+        {
             prune_disk_cache();
         }
     }
@@ -322,7 +364,11 @@ mod tests {
         let dir = root.path().join("0123456789abcdef");
         std::fs::create_dir(&dir).unwrap();
         let now = SystemTime::now();
-        for (name, age) in [("0.jpg", DISK_CACHE_AGE), ("1.jpg", TOUCH_INTERVAL), ("2.jpg", Duration::ZERO)] {
+        for (name, age) in [
+            ("0.jpg", DISK_CACHE_AGE),
+            ("1.jpg", TOUCH_INTERVAL),
+            ("2.jpg", Duration::ZERO),
+        ] {
             let file = std::fs::File::create(dir.join(name)).unwrap();
             file.set_len(12).unwrap();
             file.set_modified(now - age).unwrap();

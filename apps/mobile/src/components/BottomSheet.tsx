@@ -47,7 +47,9 @@ export function BottomSheet({
   const { registerSheet } = useSheetDock()
   const [visible, setVisible] = useState(open)
   const [expanded, setExpanded] = useState<{ top: number; height: number } | null>(null)
-  const [resolvedCloseIcon, setResolvedCloseIcon] = useState<NativeImage | null>(() => cachedCloseIcon)
+  const [resolvedCloseIcon, setResolvedCloseIcon] = useState<NativeImage | null>(
+    () => cachedCloseIcon,
+  )
   const scrim = useRef<ViewRef>(null)
   const sheet = useRef<ViewRef>(null)
   const scrimAnim = useRef<Animator | null>(null)
@@ -72,7 +74,8 @@ export function BottomSheet({
   useEffect(() => {
     if (cachedCloseIcon) return
     let live = true
-    void closeIcon.loadImage()
+    void closeIcon
+      .loadImage()
       .then((image) => {
         cachedCloseIcon = image
         if (live) setResolvedCloseIcon(image)
@@ -104,9 +107,11 @@ export function BottomSheet({
       panel.setTranslation(0, 0, 0)
     })
     dragAnim.current.startAnimation()
-    background?.animate(0.18, AnimationCurve.EaseOut, () => {
-      background.opacity = 1
-    }).startAnimation()
+    background
+      ?.animate(0.18, AnimationCurve.EaseOut, () => {
+        background.opacity = 1
+      })
+      .startAnimation()
   }
 
   const expandSheet = () => {
@@ -144,9 +149,7 @@ export function BottomSheet({
         const offset = expanded ? Math.max(0, y) : !scrollable ? Math.max(-24, y) : y
         panel.setTranslation(0, offset, 0)
         if (background) {
-          const fade = expanded
-            ? Math.max(0, offset) / 420
-            : Math.max(0, offset) / 380
+          const fade = expanded ? Math.max(0, offset) / 420 : Math.max(0, offset) / 380
           background.opacity = Math.max(0.3, 1 - fade)
         }
         return
@@ -300,10 +303,13 @@ export function BottomSheet({
     if (!open) setExpanded(null)
   }, [open])
 
-  useEffect(() => () => {
-    transitionId.current += 1
-    stopAnimations()
-  }, [])
+  useEffect(
+    () => () => {
+      transitionId.current += 1
+      stopAnimations()
+    },
+    [],
+  )
 
   if (!visible) return null
   const screenHeight = controller.view.getFrame().height || 844
@@ -316,49 +322,59 @@ export function BottomSheet({
       : 520
   return (
     <View
-      layout={compactFloating ? {
-        ...fill,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 20,
-        paddingTop: insets.top + 16,
-        paddingBottom: Math.max(insets.bottom, 16) + keyboardInset + 16,
-      } : fill}
+      layout={
+        compactFloating
+          ? {
+              ...fill,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: 20,
+              paddingTop: insets.top + 16,
+              paddingBottom: Math.max(insets.bottom, 16) + keyboardInset + 16,
+            }
+          : fill
+      }
     >
       <View ref={scrim} layout={fill} style={{ background: 'rgba(0,0,0,0.66)', opacity: 0 }}>
         <Pressable onPress={closeSheet} layout={fill} pressScale={1} pressOpacity={1} />
       </View>
       <View
         ref={sheet}
-        layout={compactFloating ? {
-          width: '100%',
-          maxWidth: 420,
-          paddingTop: 6,
-          paddingHorizontal: 12,
-          paddingBottom: 14,
-          borderWidth: 0.33,
-          overflow: 'hidden',
-        } : expanded ? {
-          position: 'absolute',
-          left: 20,
-          right: 20,
-          top: expanded.top,
-          height: expanded.height,
-          paddingTop: 4,
-          paddingHorizontal: 12,
-          paddingBottom: 12,
-          borderWidth: 0.33,
-          overflow: 'hidden',
-        } : {
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          paddingTop: 8,
-          paddingHorizontal: 12,
-          paddingBottom: Math.max(insets.bottom, 12),
-          borderWidth: 0.33,
-        }}
+        layout={
+          compactFloating
+            ? {
+                width: '100%',
+                maxWidth: 420,
+                paddingTop: 6,
+                paddingHorizontal: 12,
+                paddingBottom: 14,
+                borderWidth: 0.33,
+                overflow: 'hidden',
+              }
+            : expanded
+              ? {
+                  position: 'absolute',
+                  left: 20,
+                  right: 20,
+                  top: expanded.top,
+                  height: expanded.height,
+                  paddingTop: 4,
+                  paddingHorizontal: 12,
+                  paddingBottom: 12,
+                  borderWidth: 0.33,
+                  overflow: 'hidden',
+                }
+              : {
+                  position: 'absolute',
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  paddingTop: 8,
+                  paddingHorizontal: 12,
+                  paddingBottom: Math.max(insets.bottom, 12),
+                  borderWidth: 0.33,
+                }
+        }
         style={{
           background: colors.surface,
           borderColor: colors.line,
@@ -381,7 +397,10 @@ export function BottomSheet({
               pressOpacity={0.85}
               layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
             >
-              <View layout={{ width: 36, height: 4 }} style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }} />
+              <View
+                layout={{ width: 36, height: 4 }}
+                style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }}
+              />
             </Pressable>
           </View>
         ) : (
@@ -389,11 +408,23 @@ export function BottomSheet({
             layout={{ height: 22, alignItems: 'center', justifyContent: 'center' }}
             gestureRecognizers={[dragGesture]}
           >
-            <View layout={{ width: 36, height: 4 }} style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }} />
+            <View
+              layout={{ width: 36, height: 4 }}
+              style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }}
+            />
           </View>
         )}
-        <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 12 }}>
-          <Text weight="bold" fontSize={22} color={colors.ink} layout={{ flex: 1 }}>{title}</Text>
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingHorizontal: 8,
+            paddingBottom: 12,
+          }}
+        >
+          <Text weight="bold" fontSize={22} color={colors.ink} layout={{ flex: 1 }}>
+            {title}
+          </Text>
           <Pressable
             onPress={closeSheet}
             haptic="light"
@@ -404,7 +435,11 @@ export function BottomSheet({
           </Pressable>
         </View>
         {scrollable ? (
-          <ScrollView layout={{ flex: 0, maxHeight: contentMaxHeight }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+          <ScrollView
+            layout={{ flex: 0, maxHeight: contentMaxHeight }}
+            contentInsetAdjustmentBehavior="never"
+            showsVerticalScrollIndicator={false}
+          >
             <ScrollViewContent layout={{ paddingBottom: 4 }}>{children}</ScrollViewContent>
           </ScrollView>
         ) : (
@@ -452,11 +487,20 @@ export function SheetRow({
     >
       <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         {icon ? <Icon source={icon} size={19} color={ink} /> : null}
-        <Text weight={active ? 'bold' : 'medium'} fontSize={15} color={ink}>{label}</Text>
+        <Text weight={active ? 'bold' : 'medium'} fontSize={15} color={ink}>
+          {label}
+        </Text>
       </View>
       {role === 'switch' ? (
         <View
-          layout={{ width: 50, height: 31, padding: 3, flexDirection: 'row', alignItems: 'center', justifyContent: active ? 'flex-end' : 'flex-start' }}
+          layout={{
+            width: 50,
+            height: 31,
+            padding: 3,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: active ? 'flex-end' : 'flex-start',
+          }}
           style={{ background: active ? colors.brand : colors.hover, cornerRadius: 999 }}
         >
           <View
@@ -467,7 +511,9 @@ export function SheetRow({
       ) : active && role === 'radio' ? (
         <Icon source={checkIcon} size={18} color={colors.onBrand} />
       ) : (
-        <Text weight="regular" fontSize={14} color={colors.muted}>{value ?? ''}</Text>
+        <Text weight="regular" fontSize={14} color={colors.muted}>
+          {value ?? ''}
+        </Text>
       )}
     </Pressable>
   )

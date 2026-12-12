@@ -32,11 +32,17 @@ export function SettingsSection({
     <section className="flex min-w-0 flex-col">
       <header className="mb-3.5 px-1">
         <div className="flex min-h-9 items-center justify-between gap-x-4 gap-y-2">
-          <h2 className="min-w-0 text-[19px] font-bold leading-tight tracking-[-0.025em] text-foreground">{title}</h2>
-          {action && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{action}</div>}
+          <h2 className="min-w-0 text-[19px] font-bold leading-tight tracking-[-0.025em] text-foreground">
+            {title}
+          </h2>
+          {action && (
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{action}</div>
+          )}
         </div>
         {/* Always reserved so panels in a pair start at the same line. */}
-        <p className="mt-1 min-h-5 max-w-[62ch] text-[13px] leading-relaxed text-muted">{description}</p>
+        <p className="mt-1 min-h-5 max-w-[62ch] text-[13px] leading-relaxed text-muted">
+          {description}
+        </p>
       </header>
       <div className="flex flex-1 flex-col gap-3">{children}</div>
     </section>
@@ -46,7 +52,12 @@ export function SettingsSection({
 /** One panel of rows separated by hairlines. */
 export function SettingsCard({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cx("flex-1 overflow-hidden rounded-[1.25rem] bg-surface divide-y divide-border/45", className)}>
+    <div
+      className={cx(
+        "flex-1 overflow-hidden rounded-[1.25rem] bg-surface divide-y divide-border/45",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -69,15 +80,24 @@ export function SettingsRow({
     <div
       className={cx(
         "flex min-h-[4.25rem] gap-x-6 gap-y-3 px-5 py-4",
-        wide ? "flex-col sm:flex-row sm:items-center sm:justify-between" : "items-center justify-between",
+        wide
+          ? "flex-col sm:flex-row sm:items-center sm:justify-between"
+          : "items-center justify-between",
       )}
     >
       <div className="min-w-0">
         <div className="text-[14px] font-semibold tracking-[-0.01em] text-foreground">{label}</div>
-        {description && <div className="mt-0.5 text-[13px] leading-snug text-muted">{description}</div>}
+        {description && (
+          <div className="mt-0.5 text-[13px] leading-snug text-muted">{description}</div>
+        )}
       </div>
       {children != null && (
-        <div className={cx("flex shrink-0 flex-wrap items-center justify-end gap-2", wide && "w-full justify-start sm:w-60")}>
+        <div
+          className={cx(
+            "flex shrink-0 flex-wrap items-center justify-end gap-2",
+            wide && "w-full justify-start sm:w-60",
+          )}
+        >
           {children}
         </div>
       )}
@@ -104,7 +124,9 @@ export function SettingsItem({
       {leading && <div className="shrink-0">{leading}</div>}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground">{title}</span>
+          <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground">
+            {title}
+          </span>
           {tags}
         </div>
         {meta && <div className="mt-0.5 truncate text-[13px] text-muted">{meta}</div>}
@@ -138,9 +160,20 @@ const TAG_TONE = {
 } as const;
 
 /** Small status chip beside a title. */
-export function SettingsTag({ tone = "muted", children }: { tone?: keyof typeof TAG_TONE; children: ReactNode }) {
+export function SettingsTag({
+  tone = "muted",
+  children,
+}: {
+  tone?: keyof typeof TAG_TONE;
+  children: ReactNode;
+}) {
   return (
-    <span className={cx("inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold [&_svg]:size-3", TAG_TONE[tone])}>
+    <span
+      className={cx(
+        "inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold [&_svg]:size-3",
+        TAG_TONE[tone],
+      )}
+    >
       {children}
     </span>
   );
@@ -157,7 +190,10 @@ export function SettingsNote({
   className?: string;
 }) {
   return (
-    <p role={tone === "danger" ? "alert" : "status"} className={cx("px-1 text-[13px] leading-relaxed", TONE[tone], className)}>
+    <p
+      role={tone === "danger" ? "alert" : "status"}
+      className={cx("px-1 text-[13px] leading-relaxed", TONE[tone], className)}
+    >
       {children}
     </p>
   );
@@ -165,7 +201,11 @@ export function SettingsNote({
 
 /** Empty state inside a panel. */
 export function SettingsEmpty({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-[4.25rem] items-center px-5 py-4 text-[14px] text-muted">{children}</div>;
+  return (
+    <div className="flex min-h-[4.25rem] items-center px-5 py-4 text-[14px] text-muted">
+      {children}
+    </div>
+  );
 }
 
 export function SettingsSwitch({

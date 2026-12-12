@@ -1,5 +1,10 @@
 import { expect, mock, test } from 'bun:test'
-import { mobileFallbackQuality, playbackClock, playbackRequest, type PlaybackSource } from '@/server/playback-source'
+import {
+  mobileFallbackQuality,
+  playbackClock,
+  playbackRequest,
+  type PlaybackSource,
+} from '@/server/playback-source'
 import type { ServerSession } from '@/server/transport'
 
 type RequestRecord = {
@@ -24,7 +29,11 @@ mock.module('app-fluxstorage', () => ({
 mock.module('@/server/transport', () => ({
   serverAuthHeaders: (session: ServerSession) => ({ Authorization: `Bearer ${session.token}` }),
   serverMediaUrl: (session: ServerSession, path: string) => `${session.address}${path}`,
-  serverJson: async (session: ServerSession, path: string, init?: { method?: string; body?: string }) => {
+  serverJson: async (
+    session: ServerSession,
+    path: string,
+    init?: { method?: string; body?: string },
+  ) => {
     void session
     requests.push({
       path,
@@ -65,8 +74,14 @@ test('reopens converted playback at the requested episode time', () => {
   const source: PlaybackSource = { kind: 'live', url, headers, quality: '480', startAt: 125.25 }
   expect(playbackRequest(source)).toEqual({ url: `${url}?quality=480&start=125.250`, startAt: 0 })
   expect(playbackClock(source, 10, 200, 400)).toEqual({ position: 135.25, duration: 400 })
-  expect(playbackRequest({ ...source, startAt: 0 })).toEqual({ url: `${url}?quality=480`, startAt: 0 })
-  expect(playbackRequest({ ...source, quality: undefined })).toEqual({ url: `${url}?start=125.250`, startAt: 0 })
+  expect(playbackRequest({ ...source, startAt: 0 })).toEqual({
+    url: `${url}?quality=480`,
+    startAt: 0,
+  })
+  expect(playbackRequest({ ...source, quality: undefined })).toEqual({
+    url: `${url}?start=125.250`,
+    startAt: 0,
+  })
 })
 
 test('original and prepared streams still use native seeking and duration', () => {
@@ -198,8 +213,20 @@ test('server watch mutations send expected progress, played, and clear payloads'
   await clearServerWatch(session, 21)
 
   expect(requests).toEqual([
-    { path: '/api/progress', method: 'POST', body: { itemId: 21, position: 515.5, duration: 3000 } },
+    {
+      path: '/api/progress',
+      method: 'POST',
+      body: { itemId: 21, position: 515.5, duration: 3000 },
+    },
     { path: '/api/watch/21/played', method: 'POST', body: { played: true } },
     { path: '/api/watch/21', method: 'DELETE', body: undefined },
   ])
+})
+
+test('device playback accepts files and rejects remote sources', () => {
+  const local = (url: string) => playbackRequest({ kind: 'local', url, headers: {}, startAt: 0 })
+  for (const uri of ['/storage/video.mkv', 'file:///video.mkv', 'content://media/1'])
+    expect(local(uri).url).toBe(uri)
+  for (const uri of ['https://example.org/watch', '//example.org/video', 'data:video/mp4,'])
+    expect(() => local(uri)).toThrow()
 })

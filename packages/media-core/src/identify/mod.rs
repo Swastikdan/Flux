@@ -70,15 +70,28 @@ pub fn rules_version() -> u32 {
     SPEC.version
 }
 
-static EXTRA_FOLDERS: Lazy<Vec<String>> = Lazy::new(|| SPEC.extra_folders.iter().map(|v| v.to_lowercase()).collect());
-static CATEGORY_FOLDERS: Lazy<Vec<String>> = Lazy::new(|| SPEC.category_folders.iter().map(|v| v.to_lowercase()).collect());
+static EXTRA_FOLDERS: Lazy<Vec<String>> = Lazy::new(|| {
+    SPEC.extra_folders
+        .iter()
+        .map(|v| v.to_lowercase())
+        .collect()
+});
+static CATEGORY_FOLDERS: Lazy<Vec<String>> = Lazy::new(|| {
+    SPEC.category_folders
+        .iter()
+        .map(|v| v.to_lowercase())
+        .collect()
+});
 
-static SEASON_FOLDER: Lazy<Regex> =
-    Lazy::new(|| Regex::new(&format!("(?i){}", SPEC.season_folder_pattern)).expect("season folder pattern"));
-static SPECIALS_FOLDER: Lazy<Regex> =
-    Lazy::new(|| Regex::new(&format!("(?i){}", SPEC.specials_folder_pattern)).expect("specials folder pattern"));
+static SEASON_FOLDER: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(&format!("(?i){}", SPEC.season_folder_pattern)).expect("season folder pattern")
+});
+static SPECIALS_FOLDER: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(&format!("(?i){}", SPEC.specials_folder_pattern)).expect("specials folder pattern")
+});
 
-static EXPLICIT_ID: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)[\[{]tmdb(?:id)?\s*[=: -]\s*(\d+)[\]}]").unwrap());
+static EXPLICIT_ID: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)[\[{]tmdb(?:id)?\s*[=: -]\s*(\d+)[\]}]").unwrap());
 static LEADING_BRACKET: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[\[(][^\])]+[\])]\s*").unwrap());
 static CRC: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*\[[0-9a-fA-F]{8}\]").unwrap());
 static WHITESPACE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").unwrap());
@@ -97,7 +110,8 @@ fn extension_in(path: &Path, list: &[String]) -> bool {
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
             let extension = extension.to_ascii_lowercase();
-            list.iter().any(|item| item.eq_ignore_ascii_case(&extension))
+            list.iter()
+                .any(|item| item.eq_ignore_ascii_case(&extension))
         })
 }
 
@@ -185,9 +199,18 @@ pub fn parse_segments(segments: &[String], kind: MediaKind, root_name: Option<&s
     let season_from_folder = season_folder_index
         .and_then(|index| season_number_from_folder(&folders[index]))
         .or(root_season);
-    let episode = match_episode(&file_stem, kind, season_folder_index.is_some() || root_season.is_some());
-    let is_special = season_from_folder == Some(0) || episode.as_ref().is_some_and(|episode| episode.season == 0 && season_folder_index.is_some());
-    let show_kind = kind.is_series() || (kind == MediaKind::Auto && (episode.is_some() || season_folder_index.is_some() || root_season.is_some()));
+    let episode = match_episode(
+        &file_stem,
+        kind,
+        season_folder_index.is_some() || root_season.is_some(),
+    );
+    let is_special = season_from_folder == Some(0)
+        || episode
+            .as_ref()
+            .is_some_and(|episode| episode.season == 0 && season_folder_index.is_some());
+    let show_kind = kind.is_series()
+        || (kind == MediaKind::Auto
+            && (episode.is_some() || season_folder_index.is_some() || root_season.is_some()));
     let series_folder = season_folder_index
         .filter(|index| *index > 0)
         .map(|index| folders[index - 1].as_str())
@@ -195,12 +218,20 @@ pub fn parse_segments(segments: &[String], kind: MediaKind, root_name: Option<&s
     let root_title = root_name.filter(|name| !is_category_folder(name));
     let prefix = episode
         .as_ref()
-        .filter(|episode| !matches!(episode.kind, EpisodeKind::NamedSeason | EpisodeKind::LeadingSeason))
+        .filter(|episode| {
+            !matches!(
+                episode.kind,
+                EpisodeKind::NamedSeason | EpisodeKind::LeadingSeason
+            )
+        })
         .map(|episode| &file_stem[..episode.index])
         .unwrap_or(&file_stem);
 
     let (raw, title_from_folder) = if show_kind {
-        if episode.as_ref().is_some_and(|episode| episode.kind == EpisodeKind::Bare) {
+        if episode
+            .as_ref()
+            .is_some_and(|episode| episode.kind == EpisodeKind::Bare)
+        {
             if let Some(folder) = series_folder {
                 (folder.to_string(), true)
             } else if let Some(folder) = folders.last() {
@@ -248,13 +279,18 @@ pub fn parse_segments(segments: &[String], kind: MediaKind, root_name: Option<&s
         None if show_kind => season_from_folder.or(Some(1)),
         None => None,
     };
-    let episode_number = episode.as_ref().map(|episode| episode.episode).or(if show_kind { Some(1) } else { None });
+    let episode_number = episode
+        .as_ref()
+        .map(|episode| episode.episode)
+        .or(if show_kind { Some(1) } else { None });
     let rest = episode
         .as_ref()
         .filter(|episode| episode.end_index < file_stem.len())
         .map(|episode| &file_stem[episode.end_index..])
         .unwrap_or("");
-    let episode_title = episode.as_ref().and_then(|_| clean_episode_title(rest, year));
+    let episode_title = episode
+        .as_ref()
+        .and_then(|_| clean_episode_title(rest, year));
 
     Parsed {
         title,
@@ -275,7 +311,12 @@ fn root_for(path: &Path, roots: &[String]) -> PathBuf {
         .filter(|root| path.starts_with(root))
         .max_by_key(|root| root.len())
         .map(PathBuf::from)
-        .unwrap_or_else(|| path.ancestors().last().map(PathBuf::from).unwrap_or_default())
+        .unwrap_or_else(|| {
+            path.ancestors()
+                .last()
+                .map(PathBuf::from)
+                .unwrap_or_default()
+        })
 }
 
 fn segments(path: &Path, root: &Path) -> Vec<String> {
@@ -315,20 +356,45 @@ mod tests {
 
     #[test]
     fn shared_filename_fixtures() {
-        let fixtures: Fixtures = serde_json::from_str(include_str!("../../fixtures/filenames.json")).unwrap();
+        let fixtures: Fixtures =
+            serde_json::from_str(include_str!("../../fixtures/filenames.json")).unwrap();
         for case in fixtures.cases {
             let parsed = parse_path(Path::new(&case.path), case.kind, &[]);
             let expected = case.expected.as_object().expect("expected object");
             for (key, value) in expected {
                 match key.as_str() {
-                    "title" => assert_eq!(parsed.title, value.as_str().unwrap(), "{} title", case.name),
+                    "title" => {
+                        assert_eq!(parsed.title, value.as_str().unwrap(), "{} title", case.name)
+                    }
                     "year" => assert_eq!(parsed.year, value.as_i64(), "{} year", case.name),
                     "season" => assert_eq!(parsed.season, value.as_i64(), "{} season", case.name),
-                    "episode" => assert_eq!(parsed.episode, value.as_i64(), "{} episode", case.name),
-                    "episodeEnd" => assert_eq!(parsed.episode_end, value.as_i64(), "{} episodeEnd", case.name),
-                    "explicitId" => assert_eq!(parsed.explicit_id, value.as_i64(), "{} explicitId", case.name),
-                    "episodeTitle" => assert_eq!(parsed.episode_title.as_deref(), value.as_str(), "{} episodeTitle", case.name),
-                    "isSpecial" => assert_eq!(parsed.is_special, value.as_bool().unwrap(), "{} isSpecial", case.name),
+                    "episode" => {
+                        assert_eq!(parsed.episode, value.as_i64(), "{} episode", case.name)
+                    }
+                    "episodeEnd" => assert_eq!(
+                        parsed.episode_end,
+                        value.as_i64(),
+                        "{} episodeEnd",
+                        case.name
+                    ),
+                    "explicitId" => assert_eq!(
+                        parsed.explicit_id,
+                        value.as_i64(),
+                        "{} explicitId",
+                        case.name
+                    ),
+                    "episodeTitle" => assert_eq!(
+                        parsed.episode_title.as_deref(),
+                        value.as_str(),
+                        "{} episodeTitle",
+                        case.name
+                    ),
+                    "isSpecial" => assert_eq!(
+                        parsed.is_special,
+                        value.as_bool().unwrap(),
+                        "{} isSpecial",
+                        case.name
+                    ),
                     other => panic!("unknown expected key {other}"),
                 }
             }
@@ -337,7 +403,11 @@ mod tests {
 
     #[test]
     fn parses_relative_paths() {
-        let segments = ["Show".to_string(), "Season 2".to_string(), "Show.S02E03.mkv".to_string()];
+        let segments = [
+            "Show".to_string(),
+            "Season 2".to_string(),
+            "Show.S02E03.mkv".to_string(),
+        ];
         let parsed = parse_segments(&segments, MediaKind::Tv, None);
         assert_eq!(parsed.title, "Show");
         assert_eq!((parsed.season, parsed.episode), (Some(2), Some(3)));
@@ -345,7 +415,10 @@ mod tests {
 
     #[test]
     fn normalizes_unicode_titles() {
-        assert_eq!(normalize_title("Léon: The Professional"), "léon the professional");
+        assert_eq!(
+            normalize_title("Léon: The Professional"),
+            "léon the professional"
+        );
         assert_eq!(match_key("Léon: The Professional"), "léontheprofessional");
     }
 }

@@ -1,16 +1,16 @@
-'use client';
+"use client";
 
-import { Menu } from '@videojs/react';
+import { Menu } from "@videojs/react";
 import { ChevronsUpDown } from "@keyline-icons/react";
-import { MenuChevron } from '@/components/videojs/ui/menu-chevron';
+import { MenuChevron } from "@/components/videojs/ui/menu-chevron";
 import {
   menuBackItemClass,
   menuContentClass,
   menuGlyphClass,
   menuTriggerClass,
-} from '@/components/videojs/ui/menu-styles';
+} from "@/components/videojs/ui/menu-styles";
 
-export interface SubtitlePositionSubmenuProps extends Omit<Menu.RootProps, 'children'> {
+export interface SubtitlePositionSubmenuProps extends Omit<Menu.RootProps, "children"> {
   /** Vertical offset in pixels. Positive values lift subtitles up the frame. */
   position: number;
   onAdjustPosition: (delta: number) => void;
@@ -24,35 +24,30 @@ export function SubtitlePositionSubmenu({
   ...props
 }: SubtitlePositionSubmenuProps) {
   const formattedPosition =
-    position === 0 ? 'Default' : `${position > 0 ? '+' : ''}${Math.round(position)}px`;
+    position === 0 ? "Default" : `${position > 0 ? "+" : ""}${Math.round(position)}px`;
 
   return (
     <Menu.Root {...props}>
-      <Menu.Trigger
-        className={menuTriggerClass}
-      >
-        <ChevronsUpDown
-          size={16}
-          className={menuGlyphClass}
-        />
+      <Menu.Trigger className={menuTriggerClass}>
+        <ChevronsUpDown size={16} className={menuGlyphClass} />
         <span>Subtitle Position</span>
-        <span className={'ms-auto inline-flex min-w-0 items-center gap-1 ps-2'}>
-          <span className={'max-w-24 truncate font-mono text-xs opacity-65'}>{formattedPosition}</span>
+        <span className={"ms-auto inline-flex min-w-0 items-center gap-1 ps-2"}>
+          <span className={"max-w-24 truncate font-mono text-xs opacity-65"}>
+            {formattedPosition}
+          </span>
           <MenuChevron />
         </span>
       </Menu.Trigger>
 
-      <Menu.Content
-        className={menuContentClass}
-      >
-        <Menu.Item
-          className={menuBackItemClass}
-        >
+      <Menu.Content className={menuContentClass}>
+        <Menu.Item className={menuBackItemClass}>
           <MenuChevron back />
           <span>Subtitle Position</span>
         </Menu.Item>
         <Menu.Separator
-          className={'my-1 block border-b border-media-border media-high-contrast:border-media-foreground/25'}
+          className={
+            "my-1 block border-b border-media-border media-high-contrast:border-media-foreground/25"
+          }
         />
 
         <div className="flex flex-col gap-2 p-2">
@@ -60,9 +55,7 @@ export function SubtitlePositionSubmenu({
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-white/50">
               Vertical offset
             </span>
-            <span className="font-mono text-base font-bold text-white">
-              {formattedPosition}
-            </span>
+            <span className="font-mono text-base font-bold text-white">{formattedPosition}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">

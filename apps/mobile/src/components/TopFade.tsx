@@ -18,11 +18,7 @@ export function TopFade({ color }: { color?: string } = {}) {
       }}
       style={{
         background: gradient(
-          [
-            rgba(scrim, 0.44),
-            rgba(scrim, 0.14),
-            rgba(scrim, 0),
-          ],
+          [rgba(scrim, 0.44), rgba(scrim, 0.14), rgba(scrim, 0)],
           { x: 0, y: 0 },
           { x: 0, y: 1 },
         ),

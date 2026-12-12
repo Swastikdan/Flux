@@ -8,8 +8,8 @@ mod stream;
 
 use std::path::PathBuf;
 
-use axum::routing::{get, post};
 use axum::Router;
+use axum::routing::{get, post};
 use rusqlite::Connection;
 
 use crate::db::{self, Row, RowExt};
@@ -20,13 +20,28 @@ pub fn routes() -> Router {
         .route("/api/play/{file_id}", get(play::play))
         .route("/api/playability/{file_id}", get(play::playability))
         .route("/api/skip-segments/{file_id}", get(play::skip_markers))
-        .route("/api/skip-segments/{file_id}/behavior", post(play::report_skip_behavior))
-        .route("/api/trickplay/{file_id}/track.vtt", get(play::trickplay_track))
-        .route("/api/trickplay/{file_id}/{filename}", get(play::trickplay_sprite))
+        .route(
+            "/api/skip-segments/{file_id}/behavior",
+            post(play::report_skip_behavior),
+        )
+        .route(
+            "/api/trickplay/{file_id}/track.vtt",
+            get(play::trickplay_track),
+        )
+        .route(
+            "/api/trickplay/{file_id}/{filename}",
+            get(play::trickplay_sprite),
+        )
         .route("/api/stream/{file_id}", get(stream::stream))
-        .route("/api/stream/{file_id}/original", get(stream::original).head(stream::original))
+        .route(
+            "/api/stream/{file_id}/original",
+            get(stream::original).head(stream::original),
+        )
         .route("/api/stream/{file_id}/remux", get(live::live_conversion))
-        .route("/api/stream/{file_id}/transcode", get(live::live_conversion))
+        .route(
+            "/api/stream/{file_id}/transcode",
+            get(live::live_conversion),
+        )
         .route("/api/download/{file_id}/info", get(stream::download_info))
         .route("/api/download/{file_id}", get(stream::download))
 }
@@ -45,7 +60,11 @@ fn openable(id: i64) -> Option<Row> {
     if PathBuf::from(row.str("path").unwrap_or_default()).is_file() {
         return Some(row);
     }
-    db::exec(&conn, "UPDATE media_files SET unavailable = 1 WHERE id = ?", [row.id()]);
+    db::exec(
+        &conn,
+        "UPDATE media_files SET unavailable = 1 WHERE id = ?",
+        [row.id()],
+    );
     None
 }
 
@@ -69,5 +88,9 @@ async fn ensure_probed(row: Row) -> Row {
 /// The live-conversion plan for the primary track or one audio variant.
 fn conversion_plan(row: &Row, audio_index: i64) -> Result<optimize::Plan, String> {
     let primary = optimize::decide(row)?;
-    Ok(if audio_index > 0 { optimize::variant_plan(row, audio_index) } else { primary })
+    Ok(if audio_index > 0 {
+        optimize::variant_plan(row, audio_index)
+    } else {
+        primary
+    })
 }

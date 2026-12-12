@@ -95,48 +95,6 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
     ""
   }
 
-  override fun promptDownloadAccount(create: Boolean): Promise<String> {
-    val activity = AndroidHost.activity
-    val result = Promise<String>()
-    activity.runOnUiThread {
-      val username = android.widget.EditText(activity).apply {
-        hint = "Username"
-        setSingleLine()
-      }
-      val email = if (create) android.widget.EditText(activity).apply {
-        hint = "Email"
-        setSingleLine()
-        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-      } else null
-      val password = android.widget.EditText(activity).apply {
-        hint = "Password"
-        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-      }
-      val fields = android.widget.LinearLayout(activity).apply {
-        orientation = android.widget.LinearLayout.VERTICAL
-        val padding = (24 * resources.displayMetrics.density).toInt()
-        setPadding(padding, 0, padding, 0)
-        addView(username)
-        email?.let { addView(it) }
-        addView(password)
-      }
-      var credentials = ""
-      androidx.appcompat.app.AlertDialog.Builder(activity)
-        .setTitle(if (create) "Create a Movy account" else "Sign in to Movy")
-        .setView(fields)
-        .setNegativeButton("Cancel", null)
-        .setPositiveButton(if (create) "Create account" else "Sign in") { _, _ ->
-          credentials = JSONObject().put("username", username.text.toString().trim())
-            .put("password", password.text.toString()).put("email", email?.text?.toString()?.trim()).toString()
-          password.text.clear()
-        }
-        .create().apply {
-          setOnDismissListener { result.resolve(credentials) }
-          show()
-        }
-    }
-    return result
-  }
 
   override fun startCast(uri: String, title: String, seconds: Double) = FluxCast.start(uri, title, seconds)
   override fun castStatus() = FluxCast.status()

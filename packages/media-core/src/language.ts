@@ -62,7 +62,10 @@ const sidecarSuffix = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/;
 /** Sidecars commonly end in .en-US.srt, .eng.forced.srt, or .hi.sdh.vtt. */
 export function sidecarLanguage(filename: string): string | null {
   const stem = filename.replace(/\.[^.]+$/, "");
-  const suffix = stem.replace(/(?:\.(?:forced|sdh|cc))+$/i, "").split(".").at(-1);
+  const suffix = stem
+    .replace(/(?:\.(?:forced|sdh|cc))+$/i, "")
+    .split(".")
+    .at(-1);
   const normalized = suffix?.replaceAll("_", "-").toLowerCase();
   if (!suffix || suffix === stem || !normalized || !sidecarSuffix.test(normalized)) return null;
   const tag = languageTag(normalized);

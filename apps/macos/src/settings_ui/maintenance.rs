@@ -5,18 +5,27 @@ use gpui_kit::{div, prelude::*, px, AnyElement, Context, Window};
 
 use crate::app::PlayerView;
 use crate::theme;
-use crate::ui::icon::Icon;
 use crate::ui::button::Button;
+use crate::ui::icon::Icon;
 use crate::ui::surface::{alpha, body, card, card_header, STACK};
 
 impl PlayerView {
     pub(super) fn render_maintenance(&self, cx: &mut Context<Self>) -> AnyElement {
-        let reset = card().border_color(alpha(theme::danger(), 0.35)).child(card_header(
-            Some(Icon::Trash),
-            "Reset local data",
-            None,
-            Some(
-                Button::new("reset-data", if self.resetting_local_data { "Resetting…" } else { "Reset" })
+        let reset = card()
+            .border_color(alpha(theme::danger(), 0.35))
+            .child(card_header(
+                Some(Icon::Trash),
+                "Reset local data",
+                None,
+                Some(
+                    Button::new(
+                        "reset-data",
+                        if self.resetting_local_data {
+                            "Resetting…"
+                        } else {
+                            "Reset"
+                        },
+                    )
                     .danger()
                     .build()
                     .track_focus(&self.reset_focus)
@@ -28,14 +37,20 @@ impl PlayerView {
                         }
                     }))
                     .into_any_element(),
-            ),
-        ));
+                ),
+            ));
         div()
             .flex()
             .flex_col()
             .gap(px(STACK))
             .child(reset)
-            .when(!self.maintenance_message.is_empty(), |el| el.child(div().px(px(4.)).child(body(self.maintenance_message.clone()))))
+            .when(!self.maintenance_message.is_empty(), |el| {
+                el.child(
+                    div()
+                        .px(px(4.))
+                        .child(body(self.maintenance_message.clone())),
+                )
+            })
             .into_any_element()
     }
 
@@ -58,14 +73,19 @@ impl PlayerView {
                         if errors.is_empty() {
                             "Local data cleared. Rescanning your libraries…".into()
                         } else {
-                            format!("Catalog cleared and rescanning. Couldn’t clear {}.", errors.join("; "))
+                            format!(
+                                "Catalog cleared and rescanning. Couldn’t clear {}.",
+                                errors.join("; ")
+                            )
                         }
                     }
                     Err(error) => format!("Couldn’t reset local data: {error:#}"),
                 };
                 cx.notify();
-            }).ok();
-        }).detach();
+            })
+            .ok();
+        })
+        .detach();
         cx.notify();
     }
 

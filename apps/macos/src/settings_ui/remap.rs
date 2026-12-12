@@ -38,9 +38,23 @@ impl PlayerView {
                         Some(RemapResult {
                             id: r.get("id")?.as_i64()?,
                             kind: kind.to_string(),
-                            name: r.get("title").or_else(|| r.get("name")).and_then(|v| v.as_str()).unwrap_or("Untitled").to_string(),
-                            year: r.get("release_date").or_else(|| r.get("first_air_date")).and_then(|v| v.as_str()).and_then(|d| d.get(..4)).map(str::to_string),
-                            overview: r.get("overview").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+                            name: r
+                                .get("title")
+                                .or_else(|| r.get("name"))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("Untitled")
+                                .to_string(),
+                            year: r
+                                .get("release_date")
+                                .or_else(|| r.get("first_air_date"))
+                                .and_then(|v| v.as_str())
+                                .and_then(|d| d.get(..4))
+                                .map(str::to_string),
+                            overview: r
+                                .get("overview")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .to_string(),
                         })
                     })
                     .take(12)
@@ -55,11 +69,15 @@ impl PlayerView {
                     match result {
                         Ok(results) => {
                             if results.is_empty() {
-                                remap.message = Some("No TMDB results. Try a different spelling.".into());
+                                remap.message =
+                                    Some("No TMDB results. Try a different spelling.".into());
                             }
                             remap.results = results;
                         }
-                        Err(_) => remap.message = Some("Couldn’t reach TMDB. Try again in a moment.".into()),
+                        Err(_) => {
+                            remap.message =
+                                Some("Couldn’t reach TMDB. Try again in a moment.".into())
+                        }
                     }
                 }
                 cx.notify();
@@ -69,9 +87,13 @@ impl PlayerView {
     }
 
     fn apply_remap(&mut self, choice: Option<RemapResult>, cx: &mut Context<Self>) {
-        let Some(remap) = self.remap.take() else { return };
+        let Some(remap) = self.remap.take() else {
+            return;
+        };
         match &choice {
-            Some(choice) => self.catalog.set_manual_match(&remap.key, &choice.kind, choice.id),
+            Some(choice) => self
+                .catalog
+                .set_manual_match(&remap.key, &choice.kind, choice.id),
             None => self.catalog.clear_manual_match(&remap.key),
         }
         self.metadata_message = format!("Updating “{}”…", remap.title);
@@ -80,7 +102,10 @@ impl PlayerView {
         let work = cx.background_spawn(async move {
             let _worker = catalog.metadata_work.lock();
             let tmdb = crate::metadata::Tmdb::new(&catalog);
-            let target = catalog.metadata_targets(true).into_iter().find(|target| target.key == remap.key)
+            let target = catalog
+                .metadata_targets(true)
+                .into_iter()
+                .find(|target| target.key == remap.key)
                 .unwrap_or_else(|| EnrichTarget {
                     key: remap.key,
                     title: remap.title,
@@ -103,10 +128,25 @@ impl PlayerView {
         .detach();
     }
 
-    pub fn render_remap_dialog(&self, window: &Window, cx: &mut Context<Self>) -> Option<crate::ui::controls::DialogParts> {
+    pub fn render_remap_dialog(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::ui::controls::DialogParts> {
         let remap = self.remap.as_ref()?;
         let manual = remap.manual;
-        let field = self.text_field("remap-query", Field::Remap, &self.remap_focus, &remap.query, "Search TMDB", window, cx).flex_1().h(px(36.));
+        let field = self
+            .text_field(
+                "remap-query",
+                Field::Remap,
+                &self.remap_focus,
+                &remap.query,
+                "Search TMDB",
+                window,
+                cx,
+            )
+            .flex_1()
+            .h(px(36.));
         let results = div()
             .id("remap-results")
             .max_h(px(320.))
@@ -120,21 +160,61 @@ impl PlayerView {
             .when(remap.busy && remap.results.is_empty(), |el| {
                 use gpui_kit::component::skeleton::Skeleton;
                 el.children((0..3).map(|_| {
-                    div().px(px(12.)).py(px(10.)).flex().flex_col().gap(px(3.))
+                    div()
+                        .px(px(12.))
+                        .py(px(10.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.))
                         .child(
-                            div().h(px(22.)).flex().items_center().gap(px(8.))
+                            div()
+                                .h(px(22.))
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
                                 .child(Skeleton::new().h(px(14.)).w(px(180.)).rounded(px(4.)))
-                                .child(Skeleton::new().secondary().h(px(11.)).w(px(34.)).rounded(px(4.)))
-                                .child(Skeleton::new().secondary().h(px(10.)).w(px(72.)).rounded(px(4.))),
+                                .child(
+                                    Skeleton::new()
+                                        .secondary()
+                                        .h(px(11.))
+                                        .w(px(34.))
+                                        .rounded(px(4.)),
+                                )
+                                .child(
+                                    Skeleton::new()
+                                        .secondary()
+                                        .h(px(10.))
+                                        .w(px(72.))
+                                        .rounded(px(4.)),
+                                ),
                         )
-                        .child(div().h(px(19.)).flex().items_center().child(Skeleton::new().secondary().h(px(11.)).w_full().rounded(px(4.))))
-                        .child(div().h(px(19.)).flex().items_center().child(Skeleton::new().secondary().h(px(11.)).w(px(260.)).rounded(px(4.))))
+                        .child(
+                            div().h(px(19.)).flex().items_center().child(
+                                Skeleton::new()
+                                    .secondary()
+                                    .h(px(11.))
+                                    .w_full()
+                                    .rounded(px(4.)),
+                            ),
+                        )
+                        .child(
+                            div().h(px(19.)).flex().items_center().child(
+                                Skeleton::new()
+                                    .secondary()
+                                    .h(px(11.))
+                                    .w(px(260.))
+                                    .rounded(px(4.)),
+                            ),
+                        )
                 }))
             })
             .children(remap.results.iter().map(|result| {
                 let choice = result.clone();
                 div()
-                    .id(SharedString::from(format!("remap-result-{}-{}", result.kind, result.id)))
+                    .id(SharedString::from(format!(
+                        "remap-result-{}-{}",
+                        result.kind, result.id
+                    )))
                     .px(px(12.))
                     .py(px(10.))
                     .rounded(px(theme::RADIUS_LG))
@@ -148,11 +228,34 @@ impl PlayerView {
                             .flex()
                             .gap(px(8.))
                             .items_baseline()
-                            .child(div().text_size(px(14.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(theme::foreground()).child(result.name.clone()))
-                            .when_some(result.year.clone(), |el, y| el.child(div().text_size(px(12.)).text_color(theme::muted()).child(y)))
-                            .child(div().text_size(px(11.)).text_color(theme::muted()).child(format!("TMDB {}", result.id))),
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .text_color(theme::foreground())
+                                    .child(result.name.clone()),
+                            )
+                            .when_some(result.year.clone(), |el, y| {
+                                el.child(
+                                    div().text_size(px(12.)).text_color(theme::muted()).child(y),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(theme::muted())
+                                    .child(format!("TMDB {}", result.id)),
+                            ),
                     )
-                    .when(!result.overview.is_empty(), |el| el.child(div().text_size(px(12.)).line_clamp(2).text_color(theme::muted()).child(result.overview.clone())))
+                    .when(!result.overview.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .text_size(px(12.))
+                                .line_clamp(2)
+                                .text_color(theme::muted())
+                                .child(result.overview.clone()),
+                        )
+                    })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.apply_remap(Some(choice.clone()), cx);
                         window.focus(&this.focus_handle(), cx);
@@ -162,7 +265,10 @@ impl PlayerView {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(body(format!("Choose the TMDB title for “{}”.", remap.title)))
+            .child(body(format!(
+                "Choose the TMDB title for “{}”.",
+                remap.title
+            )))
             .when(!remap.origin.is_empty(), |el| {
                 el.child(
                     div()
@@ -173,12 +279,30 @@ impl PlayerView {
                         .flex()
                         .flex_col()
                         .gap(px(4.))
-                        .child(surface::label(if remap.is_show { "You are remapping this folder" } else { "You are remapping this file" }))
-                        .child(div().font_family("Menlo").text_size(px(12.)).text_color(theme::foreground()).child(remap.origin.clone())),
+                        .child(surface::label(if remap.is_show {
+                            "You are remapping this folder"
+                        } else {
+                            "You are remapping this file"
+                        }))
+                        .child(
+                            div()
+                                .font_family("Menlo")
+                                .text_size(px(12.))
+                                .text_color(theme::foreground())
+                                .child(remap.origin.clone()),
+                        ),
                 )
             })
             .child(
-                div().flex().gap(px(8.)).child(field).child(self.button("remap-search", if remap.busy { "Searching…" } else { "Search" }, true).loading(remap.busy).on_click(cx.listener(|this, _, _, cx| this.remap_search(cx)))),
+                div().flex().gap(px(8.)).child(field).child(
+                    self.button(
+                        "remap-search",
+                        if remap.busy { "Searching…" } else { "Search" },
+                        true,
+                    )
+                    .loading(remap.busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.remap_search(cx))),
+                ),
             )
             .when_some(remap.message.clone(), |el, message| el.child(body(message)))
             .child(results);
@@ -186,16 +310,22 @@ impl PlayerView {
             .flex()
             .gap(px(8.))
             .when(manual, |el| {
-                el.child(self.button("remap-clear", "Use automatic match", false).on_click(cx.listener(|this, _, window, cx| {
-                    this.apply_remap(None, cx);
-                    window.focus(&this.focus_handle(), cx);
-                })))
+                el.child(
+                    self.button("remap-clear", "Use automatic match", false)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.apply_remap(None, cx);
+                            window.focus(&this.focus_handle(), cx);
+                        })),
+                )
             })
-            .child(self.button("remap-cancel", "Cancel", false).on_click(cx.listener(|this, _, window, cx| {
-                this.remap = None;
-                window.focus(&this.focus_handle(), cx);
-                cx.notify();
-            })));
+            .child(
+                self.button("remap-cancel", "Cancel", false)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.remap = None;
+                        window.focus(&this.focus_handle(), cx);
+                        cx.notify();
+                    })),
+            );
         Some(crate::ui::controls::dialog("Remap title", body, footer))
     }
 }

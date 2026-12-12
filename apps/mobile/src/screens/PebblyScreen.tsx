@@ -76,9 +76,10 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
     ? Math.max(0, Math.ceil((pebblyChallenge.expiresAt - now) / 1000))
     : 0
   const activeChallenge = pebblyChallenge && remainingSeconds > 0 ? pebblyChallenge : null
-  const expiryText = remainingSeconds > 0
-    ? `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, '0')}`
-    : ''
+  const expiryText =
+    remainingSeconds > 0
+      ? `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, '0')}`
+      : ''
 
   const requestChallenge = async () => {
     setRequestingCode(true)
@@ -113,9 +114,8 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
 
   const openConnectPage = async () => {
     setMessage('')
-    let challenge = pebblyChallenge && pebblyChallenge.expiresAt > Date.now() + 15_000
-      ? pebblyChallenge
-      : null
+    let challenge =
+      pebblyChallenge && pebblyChallenge.expiresAt > Date.now() + 15_000 ? pebblyChallenge : null
     if (!challenge) {
       challenge = await requestChallenge()
     }
@@ -125,13 +125,14 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
     })
   }
 
-  const statusHeadline = pebblyPhase === 'syncing'
-    ? 'Syncing…'
-    : pebblyPhase === 'connecting'
-      ? 'Linking…'
-      : pebblyPhase === 'error'
-        ? 'Needs attention'
-        : 'Up to date'
+  const statusHeadline =
+    pebblyPhase === 'syncing'
+      ? 'Syncing…'
+      : pebblyPhase === 'connecting'
+        ? 'Linking…'
+        : pebblyPhase === 'error'
+          ? 'Needs attention'
+          : 'Up to date'
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -140,16 +141,35 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
         subtitle="Sync your watchlist, watch statuses, and collections with Pebbly."
         onBack={() => navigation.goBack()}
       />
-      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: insets.bottom + 28, gap: 16 }}>
+      <ScrollView
+        layout={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="never"
+        showsVerticalScrollIndicator={false}
+      >
+        <ScrollViewContent
+          layout={{
+            paddingHorizontal: 20,
+            paddingTop: 8,
+            paddingBottom: insets.bottom + 28,
+            gap: 16,
+          }}
+        >
           {connected ? (
             <>
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }} style={{ background: colors.surface, cornerRadius: 20 }}>
-                <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+              <View
+                layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }}
+                style={{ background: colors.surface, cornerRadius: 20 }}
+              >
+                <View
+                  layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ background: colors.elevated, cornerRadius: 999 }}
+                >
                   <Icon source={cloudIcon} size={24} color={colors.ink} />
                 </View>
                 <View layout={{ flex: 1, gap: 5 }}>
-                  <Text weight="bold" fontSize={16} color={colors.ink}>{statusHeadline}</Text>
+                  <Text weight="bold" fontSize={16} color={colors.ink}>
+                    {statusHeadline}
+                  </Text>
                   <Text fontSize={13} lineHeight={19} color={colors.muted}>
                     Last synced {lastSyncLabel(pebbly.lastSyncAt)} · {host(pebbly.url)}
                   </Text>
@@ -160,17 +180,23 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
               <SettingsGroup>
                 <SettingsRow title="Server" value={host(pebbly.url)} />
                 <SettingsRow title="Last sync" value={lastSyncLabel(pebbly.lastSyncAt)} />
-                <SettingsRow title="Status" value={
-                  pebblyPhase === 'syncing'
-                    ? 'Syncing…'
-                    : pebblyPhase === 'error'
-                      ? 'Needs attention'
-                      : pebblyPhase === 'connected'
-                        ? 'Connected'
-                        : 'Off'
-                } last />
+                <SettingsRow
+                  title="Status"
+                  value={
+                    pebblyPhase === 'syncing'
+                      ? 'Syncing…'
+                      : pebblyPhase === 'error'
+                        ? 'Needs attention'
+                        : pebblyPhase === 'connected'
+                          ? 'Connected'
+                          : 'Off'
+                  }
+                  last
+                />
               </SettingsGroup>
-              {pebblyError || message ? <Notice message={pebblyError || message} tone="danger" /> : null}
+              {pebblyError || message ? (
+                <Notice message={pebblyError || message} tone="danger" />
+              ) : null}
               <PrimaryButton
                 label={pebblyPhase === 'syncing' ? 'Syncing…' : 'Sync now'}
                 onPress={() => void run(syncPebbly)}
@@ -187,19 +213,33 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
             </>
           ) : (
             <>
-              <View layout={{ gap: 16, padding: 20 }} style={{ background: colors.surface, cornerRadius: 20 }}>
-                <View layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+              <View
+                layout={{ gap: 16, padding: 20 }}
+                style={{ background: colors.surface, cornerRadius: 20 }}
+              >
+                <View
+                  layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ background: colors.elevated, cornerRadius: 999 }}
+                >
                   <Icon source={cloudIcon} size={24} color={colors.ink} />
                 </View>
                 <View layout={{ gap: 6 }}>
-                  <Text weight="bold" fontSize={18} color={colors.ink}>Link your Pebbly account</Text>
+                  <Text weight="bold" fontSize={18} color={colors.ink}>
+                    Link your Pebbly account
+                  </Text>
                   <Text fontSize={13} lineHeight={19} color={colors.muted}>
-                    Approve in Pebbly on this device or enter this code at {host(pebblyBaseUrl(pebbly.url))}/connect-flux.
+                    Approve in Pebbly on this device or enter this code at{' '}
+                    {host(pebblyBaseUrl(pebbly.url))}/connect-flux.
                   </Text>
                 </View>
 
                 <View
-                  layout={{ paddingVertical: 16, paddingHorizontal: 14, alignItems: 'center', gap: 6 }}
+                  layout={{
+                    paddingVertical: 16,
+                    paddingHorizontal: 14,
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
                   style={{ background: colors.elevated, cornerRadius: 14 }}
                 >
                   {requestingCode && !activeChallenge ? (
@@ -238,13 +278,21 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
 
                 <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
                   <Icon source={linkIcon} size={14} color={colors.muted} />
-                  <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted} layout={{ flex: 1 }}>
+                  <Text
+                    weight="regular"
+                    fontSize={12}
+                    lineHeight={18}
+                    color={colors.muted}
+                    layout={{ flex: 1 }}
+                  >
                     Flux connects automatically as soon as you tap Approve.
                   </Text>
                 </View>
               </View>
 
-              {message || pebblyError ? <Notice message={message || pebblyError} tone="danger" /> : null}
+              {message || pebblyError ? (
+                <Notice message={message || pebblyError} tone="danger" />
+              ) : null}
 
               <SecondaryButton
                 label={requestingCode ? 'Generating code…' : 'New code'}

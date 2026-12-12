@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use gpui_kit::{Context, FocusHandle, TestSupportExt as _, Window, div, prelude::*, px};
+use gpui_kit::{div, prelude::*, px, Context, FocusHandle, TestSupportExt as _, Window};
 
 use crate::{
     app::PlayerView,
@@ -22,14 +22,26 @@ pub struct MarkerEditor {
 }
 
 impl PlayerView {
-    pub fn open_marker_editor(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.items.iter().find(|item| item.path == path && !item.missing && item.source.server().is_none()) else {
+    pub fn open_marker_editor(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(item) = self
+            .items
+            .iter()
+            .find(|item| item.path == path && !item.missing && item.source.server().is_none())
+        else {
             return;
         };
         if self.media.is_some() {
             return;
         }
-        let duration = item.progress.map(|progress| progress.duration).filter(|duration| duration.is_finite() && *duration > 1.);
+        let duration = item
+            .progress
+            .map(|progress| progress.duration)
+            .filter(|duration| duration.is_finite() && *duration > 1.);
         self.open_select = None;
         self.episode_menu = None;
         self.marker_editor = Some(MarkerEditor {
@@ -49,12 +61,18 @@ impl PlayerView {
 
     fn select_marker(&mut self, kind: SegmentKind) {
         if let Some(editor) = &mut self.marker_editor {
-            let window = self.catalog.manual_segments(&editor.path).kind(kind).or_else(|| {
-                if self.catalog.setting("skip_markers").as_deref() == Some("off") {
-                    return None;
-                }
-                self.catalog.stored_segments(&editor.path, editor.duration).kind(kind)
-            });
+            let window = self
+                .catalog
+                .manual_segments(&editor.path)
+                .kind(kind)
+                .or_else(|| {
+                    if self.catalog.setting("skip_markers").as_deref() == Some("off") {
+                        return None;
+                    }
+                    self.catalog
+                        .stored_segments(&editor.path, editor.duration)
+                        .kind(kind)
+                });
             editor.kind = kind;
             editor.start = window
                 .map(|w| format!("{:.2}", w.start))
@@ -84,13 +102,18 @@ impl PlayerView {
                 )
             };
             let Some(marker) = parse() else {
-                editor.error = Some("Enter a start before the end. Use seconds or M:SS within the video.".into());
+                editor.error = Some(
+                    "Enter a start before the end. Use seconds or M:SS within the video.".into(),
+                );
                 cx.notify();
                 return;
             };
             Some(marker)
         };
-        match self.catalog.save_manual_segment(&editor.path, editor.kind, marker) {
+        match self
+            .catalog
+            .save_manual_segment(&editor.path, editor.kind, marker)
+        {
             Ok(()) => {
                 self.marker_editor = None;
                 self.reload_catalog(cx);
@@ -172,15 +195,21 @@ impl PlayerView {
             .flex()
             .flex_wrap()
             .gap(px(8.))
-            .when(self.catalog.manual_segments(&editor.path).kind(editor.kind).is_some(), |el| {
-                el.child(
-                    self.button("marker-reset", "Reset to default", false)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.save_marker(true, cx);
-                            window.focus(&this.focus_handle(), cx);
-                        })),
-                )
-            })
+            .when(
+                self.catalog
+                    .manual_segments(&editor.path)
+                    .kind(editor.kind)
+                    .is_some(),
+                |el| {
+                    el.child(
+                        self.button("marker-reset", "Reset to default", false)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.save_marker(true, cx);
+                                window.focus(&this.focus_handle(), cx);
+                            })),
+                    )
+                },
+            )
             .child(
                 self.button("marker-cancel", "Cancel", false)
                     .on_click(cx.listener(|this, _, window, cx| {

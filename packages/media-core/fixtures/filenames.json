@@ -118,7 +118,12 @@
       "name": "episode title",
       "path": "Reacher.S01E01.Welcome.to.Margrave.1080p.AMZN.WEB-DL.mkv",
       "kind": "tv",
-      "expected": { "title": "Reacher", "season": 1, "episode": 1, "episodeTitle": "Welcome to Margrave" }
+      "expected": {
+        "title": "Reacher",
+        "season": 1,
+        "episode": 1,
+        "episodeTitle": "Welcome to Margrave"
+      }
     },
     {
       "name": "episode without title",

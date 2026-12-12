@@ -39,7 +39,9 @@ export function PrimaryButton({
       style={{ background: colors.brand, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
     >
       {icon ? <Icon source={icon} size={19} color={colors.onBrand} /> : null}
-      <Text weight="bold" fontSize={15} color={colors.onBrand}>{label}</Text>
+      <Text weight="bold" fontSize={15} color={colors.onBrand}>
+        {label}
+      </Text>
     </Pressable>
   )
 }
@@ -72,10 +74,17 @@ export function SecondaryButton({
         paddingHorizontal: 22,
         borderWidth: 0.75,
       }}
-      style={{ background: colors.tonal, borderColor: colors.line, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
+      style={{
+        background: colors.tonal,
+        borderColor: colors.line,
+        cornerRadius: 999,
+        opacity: disabled ? 0.45 : 1,
+      }}
     >
       {icon ? <Icon source={icon} size={19} color={colors.onTonal} /> : null}
-      <Text weight="bold" fontSize={14.5} color={colors.onTonal}>{label}</Text>
+      <Text weight="bold" fontSize={14.5} color={colors.onTonal}>
+        {label}
+      </Text>
     </Pressable>
   )
 }
@@ -108,7 +117,13 @@ export function CircleButton({
       haptic={haptic}
       disabled={disabled}
       pressScale={0.92}
-      layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', borderWidth: border ? 0.75 : undefined }}
+      layout={{
+        width: size,
+        height: size,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: border ? 0.75 : undefined,
+      }}
       style={{
         background: background ?? colors.surface,
         cornerRadius: 999,
@@ -136,14 +151,24 @@ export function Chip({
       onPress={onPress}
       haptic="selection"
       pressScale={0.95}
-      layout={{ paddingHorizontal: 15, paddingVertical: 8, minHeight: 40, justifyContent: 'center', borderWidth: 0.75 }}
+      layout={{
+        paddingHorizontal: 15,
+        paddingVertical: 8,
+        minHeight: 40,
+        justifyContent: 'center',
+        borderWidth: 0.75,
+      }}
       style={{
         background: selected ? colors.brand : colors.surface,
         borderColor: selected ? colors.brand : colors.line,
         cornerRadius: 999,
       }}
     >
-      <Text weight={selected ? 'bold' : 'medium'} fontSize={13} color={selected ? colors.onBrand : colors.ink}>
+      <Text
+        weight={selected ? 'bold' : 'medium'}
+        fontSize={13}
+        color={selected ? colors.onBrand : colors.ink}
+      >
         {label}
       </Text>
     </Pressable>
@@ -175,13 +200,24 @@ export function SegmentedControl<T extends string>({
             }}
             haptic={active ? undefined : 'selection'}
             pressScale={0.96}
-            layout={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }}
+            layout={{
+              flex: 1,
+              minHeight: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: 10,
+            }}
             style={{
               background: active ? colors.elevated : undefined,
               cornerRadius: 12,
             }}
           >
-            <Text weight={active ? 'bold' : 'medium'} fontSize={13} color={active ? colors.ink : colors.muted} numberOfLines={1}>
+            <Text
+              weight={active ? 'bold' : 'medium'}
+              fontSize={13}
+              color={active ? colors.ink : colors.muted}
+              numberOfLines={1}
+            >
               {option.label}
             </Text>
           </Pressable>

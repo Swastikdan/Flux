@@ -4,10 +4,10 @@
 use std::sync::Mutex;
 
 use anyhow::{anyhow, Result};
-use serde::{Deserialize, Serialize};
 use security_framework::passwords::{
     delete_generic_password, get_generic_password, set_generic_password,
 };
+use serde::{Deserialize, Serialize};
 
 const SERVICE: &str = "com.flux.client.server";
 const ACCOUNT: &str = "active";
@@ -74,8 +74,9 @@ impl ServerSession {
     pub fn save(&self) -> Result<()> {
         if !keychain_off() {
             let bytes = serde_json::to_vec(self)?;
-            set_generic_password(SERVICE, ACCOUNT, &bytes)
-                .map_err(|error| anyhow!("Couldn’t save the server session in Keychain: {error}"))?;
+            set_generic_password(SERVICE, ACCOUNT, &bytes).map_err(|error| {
+                anyhow!("Couldn’t save the server session in Keychain: {error}")
+            })?;
         }
         *CACHED.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(Some(self.clone()));
         Ok(())
@@ -89,6 +90,8 @@ impl ServerSession {
     }
 
     pub fn trusted_certificate(&self) -> Option<crate::server_trust::PeerCertificate> {
-        self.certificate.as_deref().and_then(crate::server_trust::PeerCertificate::from_pem)
+        self.certificate
+            .as_deref()
+            .and_then(crate::server_trust::PeerCertificate::from_pem)
     }
 }

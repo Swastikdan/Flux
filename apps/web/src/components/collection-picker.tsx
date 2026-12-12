@@ -135,7 +135,11 @@ export function CollectionPicker({
                   </li>
                 )}
               </ul>
-              {error && <p role="alert" className="text-[11px] text-danger-soft-foreground">{error}</p>}
+              {error && (
+                <p role="alert" className="text-[11px] text-danger-soft-foreground">
+                  {error}
+                </p>
+              )}
             </Modal.Body>
           </Modal.Dialog>
         </Modal.Container>

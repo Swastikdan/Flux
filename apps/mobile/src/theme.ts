@@ -70,10 +70,18 @@ const darkGlass = {
   borderSoft: 'rgba(255, 255, 255, 0.11)',
   /** Crisp specular edge for floating capsules and active lenses. */
   borderStrong: 'rgba(255, 255, 255, 0.26)',
-  dockShadow: [{ offsetX: 0, offsetY: 10, blurRadius: 28, spreadDistance: -4, color: 'rgba(0, 0, 0, 0.56)' }] as const,
-  menuShadow: [{ offsetX: 0, offsetY: 8, blurRadius: 24, spreadDistance: -2, color: 'rgba(0, 0, 0, 0.52)' }] as const,
-  sheetShadow: [{ offsetX: 0, offsetY: -8, blurRadius: 28, spreadDistance: 0, color: 'rgba(0, 0, 0, 0.58)' }] as const,
-  pillShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 14, spreadDistance: -2, color: 'rgba(0, 0, 0, 0.36)' }] as const,
+  dockShadow: [
+    { offsetX: 0, offsetY: 10, blurRadius: 28, spreadDistance: -4, color: 'rgba(0, 0, 0, 0.56)' },
+  ] as const,
+  menuShadow: [
+    { offsetX: 0, offsetY: 8, blurRadius: 24, spreadDistance: -2, color: 'rgba(0, 0, 0, 0.52)' },
+  ] as const,
+  sheetShadow: [
+    { offsetX: 0, offsetY: -8, blurRadius: 28, spreadDistance: 0, color: 'rgba(0, 0, 0, 0.58)' },
+  ] as const,
+  pillShadow: [
+    { offsetX: 0, offsetY: 4, blurRadius: 14, spreadDistance: -2, color: 'rgba(0, 0, 0, 0.36)' },
+  ] as const,
 } as const
 
 export const glass = darkGlass

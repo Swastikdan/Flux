@@ -12,7 +12,8 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
     flags.macos = flags.server = flags.mobile = flags.tv = true;
   };
   if (target && target !== "all") {
-    const key = ({ backend: "server", nitro: "mobile" } as Record<string, string>)[target] ?? target;
+    const key =
+      ({ backend: "server", nitro: "mobile" } as Record<string, string>)[target] ?? target;
     if (!(key in flags)) throw new Error(`Unknown build target: ${target}`);
     flags[key as keyof typeof flags] = true;
   } else if (target === "all" || fullBuild) all();
@@ -30,15 +31,15 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
         )
       )
         flags.server = true;
-      if (
-        /^(apps\/macos\/|scripts\/(package-player-macos|bundle-libmpv)\.)/.test(
-          file,
-        )
-      )
+      if (/^(apps\/macos\/|scripts\/(package-player-macos|bundle-libmpv)\.)/.test(file))
         flags.macos = true;
       if (file.startsWith("apps/tv/")) flags.tv = true;
-      if (file.startsWith("apps/mobile/")) flags.mobile = true;
-      if (file.startsWith("packages/media-core/")) {
+      if (file.startsWith("apps/mobile/") || file.startsWith("packages/api-client/"))
+        flags.mobile = true;
+      if (
+        file === "packages/api-client/src/contracts/routes.json" ||
+        file.startsWith("packages/media-core/")
+      ) {
         flags.macos = true;
         flags.server = true;
         flags.mobile = true;

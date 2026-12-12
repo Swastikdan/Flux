@@ -1,35 +1,35 @@
-'use client';
+"use client";
 
-import { CaptionsButton as CaptionsButtonPrimitive } from '@videojs/react';
+import { CaptionsButton as CaptionsButtonPrimitive } from "@videojs/react";
 import {
   CaptionsOffIcon as CaptionsOffIconPrimitive,
   CaptionsOnIcon as CaptionsOnIconPrimitive,
-} from '@videojs/react/icons/neutral';
+} from "@videojs/react/icons/neutral";
 
-import { Button } from '@/components/videojs/ui/button';
-import { cn, resolveClassName } from '@/lib/resolve-class-name';
+import { Button } from "@/components/videojs/ui/button";
+import { cn, resolveClassName } from "@/lib/resolve-class-name";
 
-export type CaptionsButtonProps = Omit<CaptionsButtonPrimitive.Props, 'children'>;
+export type CaptionsButtonProps = Omit<CaptionsButtonPrimitive.Props, "children">;
 
 export function CaptionsButton({ className, ...props }: CaptionsButtonProps = {}) {
   return (
     <CaptionsButtonPrimitive
       render={<Button />}
-      className={(state) => cn('group/captions', resolveClassName(className, state))}
+      className={(state) => cn("group/captions", resolveClassName(className, state))}
       {...props}
     >
       <CaptionsOffIconPrimitive
         className={cn(
-          'col-start-1 row-start-1 size-media-icon drop-shadow-media-icon [text-shadow:inherit]',
-          'transition-[opacity,scale] duration-media-base ease-out',
-          'opacity-0 group-not-data-active/captions:scale-100 group-not-data-active/captions:opacity-100'
+          "col-start-1 row-start-1 size-media-icon drop-shadow-media-icon [text-shadow:inherit]",
+          "transition-[opacity,scale] duration-media-base ease-out",
+          "opacity-0 group-not-data-active/captions:scale-100 group-not-data-active/captions:opacity-100",
         )}
       />
       <CaptionsOnIconPrimitive
         className={cn(
-          'col-start-1 row-start-1 size-media-icon drop-shadow-media-icon [text-shadow:inherit]',
-          'transition-[opacity,scale] duration-media-base ease-out',
-          'opacity-0 group-data-active/captions:scale-100 group-data-active/captions:opacity-100'
+          "col-start-1 row-start-1 size-media-icon drop-shadow-media-icon [text-shadow:inherit]",
+          "transition-[opacity,scale] duration-media-base ease-out",
+          "opacity-0 group-data-active/captions:scale-100 group-data-active/captions:opacity-100",
         )}
       />
     </CaptionsButtonPrimitive>

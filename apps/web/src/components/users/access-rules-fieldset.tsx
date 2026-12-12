@@ -33,13 +33,10 @@ export function AccessRulesFieldset({
 
   return (
     <fieldset className="space-y-3 pt-5" disabled={busy}>
-      <legend className="text-xs font-semibold tracking-[0.01em] text-muted">
-        Library access
-      </legend>
+      <legend className="text-xs font-semibold tracking-[0.01em] text-muted">Library access</legend>
       <p className="text-xs leading-relaxed text-muted">
-        Choose a library, folder, or title from the suggestions, or
-        paste the ID from a title link. Exclusions override grants;
-        maturity restrictions always apply.
+        Choose a library, folder, or title from the suggestions, or paste the ID from a title link.
+        Exclusions override grants; maturity restrictions always apply.
       </p>
 
       <datalist id={`libraries-${user.id}`}>
@@ -74,16 +71,12 @@ export function AccessRulesFieldset({
         </p>
       ) : shown.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border/70 px-3 py-4 text-center text-xs text-muted">
-          No access yet. Add a library, folder, or title grant
-          before this account can browse.
+          No access yet. Add a library, folder, or title grant before this account can browse.
         </p>
       ) : (
         <div className="space-y-2">
           {shown.map((rule, index) => (
-            <div
-              key={index}
-              className="space-y-2 rounded-xl bg-surface-secondary/40 p-3"
-            >
+            <div key={index} className="space-y-2 rounded-xl bg-surface-secondary/40 p-3">
               <div className="flex flex-wrap items-end gap-2">
                 <label className="min-w-0 flex-1 text-xs font-medium text-muted">
                   Scope
@@ -116,11 +109,7 @@ export function AccessRulesFieldset({
                           { id: "folder", label: "Folder" },
                           { id: "item", label: "Title" },
                         ].map((option) => (
-                          <ListBox.Item
-                            key={option.id}
-                            id={option.id}
-                            textValue={option.label}
-                          >
+                          <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
                             {option.label}
                             <ListBox.ItemIndicator />
                           </ListBox.Item>
@@ -171,9 +160,7 @@ export function AccessRulesFieldset({
                   type="button"
                   aria-label="Remove permission"
                   title="Remove permission"
-                  onClick={() =>
-                    setRules(shown.filter((_, i) => i !== index))
-                  }
+                  onClick={() => setRules(shown.filter((_, i) => i !== index))}
                   disabled={busy}
                   className="mb-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-tertiary hover:text-danger-soft-foreground"
                 >
@@ -191,11 +178,7 @@ export function AccessRulesFieldset({
                   value={rule.target}
                   onChange={(e) =>
                     setRules(
-                      shown.map((r, i) =>
-                        i === index
-                          ? { ...r, target: e.target.value }
-                          : r,
-                      ),
+                      shown.map((r, i) => (i === index ? { ...r, target: e.target.value } : r)),
                     )
                   }
                 />
@@ -209,12 +192,7 @@ export function AccessRulesFieldset({
         variant="secondary"
         size="sm"
         isDisabled={existing.isLoading || busy}
-        onPress={() =>
-          setRules([
-            ...shown,
-            { scope: "library", target: "", allowed: true },
-          ])
-        }
+        onPress={() => setRules([...shown, { scope: "library", target: "", allowed: true }])}
       >
         <Plus size={14} />
         Add permission

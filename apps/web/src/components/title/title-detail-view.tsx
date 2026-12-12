@@ -45,9 +45,10 @@ export function TitleDetailView({
   const hasDownloadableEpisodes = Boolean(episodes?.some((ep) => Boolean(ep.fileId)));
   const similar = useQuery(queries.similar(item.id));
 
-  const seasonList = seasons && seasons.length > 0
-    ? seasons
-    : [{ id: 1, number: 1, name: "Season 1", poster: null }];
+  const seasonList =
+    seasons && seasons.length > 0
+      ? seasons
+      : [{ id: 1, number: 1, name: "Season 1", poster: null }];
 
   const [selectedSeason, setSelectedSeason] = useState<number>(seasonList[0].number);
   const [castExpanded, setCastExpanded] = useState(false);
@@ -69,9 +70,10 @@ export function TitleDetailView({
       })
     : [];
 
-  const activeEpisode = item.kind === "series" && episodes && episodes.length > 0
-    ? (filteredEpisodes.find((e) => !e.watch?.played) ?? filteredEpisodes[0] ?? episodes[0])
-    : null;
+  const activeEpisode =
+    item.kind === "series" && episodes && episodes.length > 0
+      ? (filteredEpisodes.find((e) => !e.watch?.played) ?? filteredEpisodes[0] ?? episodes[0])
+      : null;
 
   const activeWatch = activeEpisode ? activeEpisode.watch : item.watch;
   const isPlayed = !!activeWatch?.played;
@@ -79,12 +81,10 @@ export function TitleDetailView({
   const hasResume = resumePos > 15 && !isPlayed;
   const itemFlags = useItemFlags(item);
 
-
   const primaryFileId = (() => {
     if (item.kind === "series" && episodes && episodes.length > 0) {
-      const targetEp = filteredEpisodes.find((e) => !e.watch?.played)
-        ?? filteredEpisodes[0]
-        ?? episodes[0];
+      const targetEp =
+        filteredEpisodes.find((e) => !e.watch?.played) ?? filteredEpisodes[0] ?? episodes[0];
       return targetEp?.fileId ?? targetEp?.id ?? null;
     }
     return file?.fileId ?? item.fileId ?? null;
@@ -92,18 +92,23 @@ export function TitleDetailView({
 
   const handlePrimaryPlay = () => {
     if (primaryFileId) {
-      navigate({ to: "/watch/$fileId", params: { fileId: String(primaryFileId) }, state: { playerFromTitle: true } });
+      navigate({
+        to: "/watch/$fileId",
+        params: { fileId: String(primaryFileId) },
+        state: { playerFromTitle: true },
+      });
     }
   };
 
-  const onlineSrc = getPlaybackPreferences().online && item.tmdbId && item.kind !== "episode"
-    ? vidyEmbedUrl({
-        kind: item.kind === "series" ? "tv" : "movie",
-        tmdbId: item.tmdbId,
-        season: activeEpisode?.seasonNumber,
-        episode: activeEpisode?.episodeNumber,
-      })
-    : null;
+  const onlineSrc =
+    getPlaybackPreferences().online && item.tmdbId && item.kind !== "episode"
+      ? vidyEmbedUrl({
+          kind: item.kind === "series" ? "tv" : "movie",
+          tmdbId: item.tmdbId,
+          season: activeEpisode?.seasonNumber,
+          episode: activeEpisode?.episodeNumber,
+        })
+      : null;
 
   return (
     <div className="space-y-8">
@@ -187,9 +192,7 @@ export function TitleDetailView({
             </div>
           </section>
         )}
-
       </div>
-
 
       <TrailerModal
         open={trailerOpen || extraVideo !== null}
@@ -211,11 +214,7 @@ export function TitleDetailView({
         title={item.name}
       />
 
-      <CollectionPicker
-        item={item}
-        open={collectionOpen}
-        onOpenChange={setCollectionOpen}
-      />
+      <CollectionPicker item={item} open={collectionOpen} onOpenChange={setCollectionOpen} />
 
       {file?.fileId && (
         <SubtitleSearchModal

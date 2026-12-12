@@ -7,7 +7,30 @@ import { useMemo, useState, type ComponentType } from "react";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ListBox, Select } from "@heroui/react";
-import { ArrowRight, BabyBoy as Baby, Clapperboard, MaskTheater as Drama, Eye, Film, FolderOpen, Ghost, Heart, Landmark, FaceLaugh as Laugh, MusicNote as Music, Plus, Rocket, Shield, Sparkles, Sun, Swords, TrendingUp, WandSparkles, X, type IconProps } from "@keyline-icons/react";
+import {
+  ArrowRight,
+  BabyBoy as Baby,
+  Clapperboard,
+  MaskTheater as Drama,
+  Eye,
+  Film,
+  FolderOpen,
+  Ghost,
+  Heart,
+  Landmark,
+  FaceLaugh as Laugh,
+  MusicNote as Music,
+  Plus,
+  Rocket,
+  Shield,
+  Sparkles,
+  Sun,
+  Swords,
+  TrendingUp,
+  WandSparkles,
+  X,
+  type IconProps,
+} from "@keyline-icons/react";
 import { queries } from "@/queries";
 import { Poster } from "@/components/poster";
 import { RankedPoster } from "@/components/ranked-poster";
@@ -94,8 +117,7 @@ function LibraryRoute() {
 
   // Only offer the kind switch when both shelves have something to show.
   // A lone Movies or TV tab would lead to an empty page with no way back.
-  const showKindSwitch =
-    (movieCount.data?.total ?? 0) > 0 && (showCount.data?.total ?? 0) > 0;
+  const showKindSwitch = (movieCount.data?.total ?? 0) > 0 && (showCount.data?.total ?? 0) > 0;
 
   const topRated = useMemo(
     () =>
@@ -208,7 +230,9 @@ function LibraryRoute() {
       <Page>
         <State
           icon={FolderOpen}
-          title={kindIsAll ? "No titles yet" : `No ${kindIsTv ? "TV shows" : "movies"} in this library`}
+          title={
+            kindIsAll ? "No titles yet" : `No ${kindIsTv ? "TV shows" : "movies"} in this library`
+          }
           body={
             kindIsAll
               ? "Your folders don't contain any movies or episodes Flux recognizes. Add a folder with video files, or rescan after copying some in."
@@ -254,7 +278,11 @@ function LibraryRoute() {
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
           {showKindSwitch && (
             <nav className="segmented max-w-full overflow-x-auto" aria-label="Library kind">
-              <Link to="/library/$kind" params={{ kind: "all" }} aria-current={kindIsAll ? "page" : undefined}>
+              <Link
+                to="/library/$kind"
+                params={{ kind: "all" }}
+                aria-current={kindIsAll ? "page" : undefined}
+              >
                 All
               </Link>
               <Link
@@ -264,7 +292,11 @@ function LibraryRoute() {
               >
                 Movies
               </Link>
-              <Link to="/library/$kind" params={{ kind: "tv" }} aria-current={kindIsTv ? "page" : undefined}>
+              <Link
+                to="/library/$kind"
+                params={{ kind: "tv" }}
+                aria-current={kindIsTv ? "page" : undefined}
+              >
                 TV shows
               </Link>
             </nav>
@@ -272,8 +304,14 @@ function LibraryRoute() {
 
           <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-2">
             {scan && (
-              <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted" role="status">
-                <span aria-hidden className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-border border-t-accent" />
+              <span
+                className="inline-flex items-center gap-1.5 text-[11.5px] text-muted"
+                role="status"
+              >
+                <span
+                  aria-hidden
+                  className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-border border-t-accent"
+                />
                 Scanning {scan.libraryName ?? "libraries"}
               </span>
             )}
@@ -336,7 +374,10 @@ function LibraryRoute() {
         {!genre && genreEntries.length > 0 && (
           <section aria-labelledby="library-genres" className="min-w-0">
             <div className="mb-3.5 flex items-end justify-between gap-4">
-              <h2 id="library-genres" className="font-sans text-[19px] font-bold tracking-[-0.025em] text-foreground">
+              <h2
+                id="library-genres"
+                className="font-sans text-[19px] font-bold tracking-[-0.025em] text-foreground"
+              >
                 Categories
               </h2>
               <span className="text-[11px] font-medium text-muted">Browse by mood</span>
@@ -421,7 +462,11 @@ function LibraryRoute() {
                 className="group inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-secondary/60 px-3 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
               >
                 See all
-                <ArrowRight size={12} className="transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
+                <ArrowRight
+                  size={12}
+                  className="transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden
+                />
               </a>
             }
           />
@@ -458,7 +503,12 @@ function LibraryRoute() {
                 )}
               >
                 {filtered.map((item) => (
-                  <Poster key={item.id} item={item} sizes="(min-width: 1024px) 171px, 190px" className="aspect-[2/3] h-auto w-full" />
+                  <Poster
+                    key={item.id}
+                    item={item}
+                    sizes="(min-width: 1024px) 171px, 190px"
+                    className="aspect-[2/3] h-auto w-full"
+                  />
                 ))}
               </div>
               {(data?.total ?? filtered.length) > filtered.length && (
@@ -469,7 +519,9 @@ function LibraryRoute() {
                     disabled={isFetching}
                     className="rounded-full border border-border bg-surface px-5 py-2 text-[11.5px] font-semibold text-foreground transition-colors hover:bg-surface-secondary disabled:opacity-50"
                   >
-                    {isFetching ? "Loading…" : `Load more (${(data?.total ?? 0) - filtered.length} remaining)`}
+                    {isFetching
+                      ? "Loading…"
+                      : `Load more (${(data?.total ?? 0) - filtered.length} remaining)`}
                   </button>
                 </div>
               )}

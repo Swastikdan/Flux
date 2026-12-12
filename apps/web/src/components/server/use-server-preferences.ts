@@ -59,7 +59,8 @@ export function useServerPreferences() {
 
   const clearCache = useMutation({
     mutationFn: api.clearTmdbCache,
-    onSuccess: ({ removed }) => setCacheMessage(`Cleared ${removed} cached TMDB response${removed === 1 ? "" : "s"}.`),
+    onSuccess: ({ removed }) =>
+      setCacheMessage(`Cleared ${removed} cached TMDB response${removed === 1 ? "" : "s"}.`),
   });
 
   const backfillCerts = useMutation({
@@ -74,7 +75,8 @@ export function useServerPreferences() {
       void queryClient.invalidateQueries({ queryKey: ["home"] });
       void queryClient.invalidateQueries({ queryKey: ["title"] });
     },
-    onError: () => setCertMessage("Could not fetch age ratings. Check the TMDB token and server log."),
+    onError: () =>
+      setCertMessage("Could not fetch age ratings. Check the TMDB token and server log."),
   });
 
   const refreshSkipMarkers = useMutation({
@@ -95,7 +97,9 @@ export function useServerPreferences() {
     onSuccess: async ({ libraries, files, titles }) => {
       setResetOpen(false);
       setResetPhrase("");
-      setResetMessage(`Reset complete. Cleared ${titles} titles and ${files} indexed files. Kept ${libraries} configured libraries and their folders; rescan them to rebuild the catalog.`);
+      setResetMessage(
+        `Reset complete. Cleared ${titles} titles and ${files} indexed files. Kept ${libraries} configured libraries and their folders; rescan them to rebuild the catalog.`,
+      );
       await queryClient.invalidateQueries();
     },
   });

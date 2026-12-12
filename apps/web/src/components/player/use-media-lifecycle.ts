@@ -1,6 +1,13 @@
 /// Media element load, error, and stall-recovery handlers for the browser
 /// player, including the live MediaSource attachment for conversions.
-import { useCallback, useEffect, useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { PlayPath } from "@flux/api-client";
 import { api, type Playability } from "@/client";
@@ -77,38 +84,64 @@ export function useMediaLifecycle({
   }, [fileId, restartAt]);
 
   // Resume position callback
-  const handleLoadedMetadata = useCallback((e: React.SyntheticEvent<HTMLMediaElement>) => {
-    const v = e.currentTarget;
-    if ((restartAt?.fileId === Number(fileId) || mediaRetryKey > 0) && !restartPlaybackRef.current) v.pause();
-    // Seek restarts reload the stream in place, which pauses the element.
-    // Resuming here plays only what was playing when the seek was issued.
-    if (restartPlaybackRef.current) {
-      restartPlaybackRef.current = false;
-      void v.play().catch(() => {});
-    }
-    if (recoveryTargetRef.current != null) {
-      const target = recoveryTargetRef.current;
-      recoveryTargetRef.current = null;
-      v.currentTime = target;
-    }
-    if (autoAdvanceRef.current) {
-      void v.play().then(() => {
-        autoAdvanceRef.current = false;
-      }).catch(() => {});
-    }
-    // Switching audio replaces the source. The new file shares the same
-    // timeline, so resume exactly where the previous source was.
-    if (!usesLiveConversion && restartAt?.fileId === Number(fileId) && restartAt.seconds > 0) {
-      v.currentTime = restartAt.seconds;
-    }
-    settlePendingRestart();
-    const resumePos = play.data?.watch?.position ?? 0;
-    if (mediaRetryKey === 0 && restartAt?.fileId !== Number(fileId) && resumePos > 15 && !play.data?.watch?.played) {
-      if ((effectivePath === "direct" || effectivePath === "hls") && Math.abs(v.currentTime - resumePos) > 3) {
-        v.currentTime = resumePos;
+  const handleLoadedMetadata = useCallback(
+    (e: React.SyntheticEvent<HTMLMediaElement>) => {
+      const v = e.currentTarget;
+      if (
+        (restartAt?.fileId === Number(fileId) || mediaRetryKey > 0) &&
+        !restartPlaybackRef.current
+      )
+        v.pause();
+      // Seek restarts reload the stream in place, which pauses the element.
+      // Resuming here plays only what was playing when the seek was issued.
+      if (restartPlaybackRef.current) {
+        restartPlaybackRef.current = false;
+        void v.play().catch(() => {});
       }
-    }
-  }, [effectivePath, fileId, mediaRetryKey, play.data?.watch, restartAt, settlePendingRestart, usesLiveConversion]);
+      if (recoveryTargetRef.current != null) {
+        const target = recoveryTargetRef.current;
+        recoveryTargetRef.current = null;
+        v.currentTime = target;
+      }
+      if (autoAdvanceRef.current) {
+        void v
+          .play()
+          .then(() => {
+            autoAdvanceRef.current = false;
+          })
+          .catch(() => {});
+      }
+      // Switching audio replaces the source. The new file shares the same
+      // timeline, so resume exactly where the previous source was.
+      if (!usesLiveConversion && restartAt?.fileId === Number(fileId) && restartAt.seconds > 0) {
+        v.currentTime = restartAt.seconds;
+      }
+      settlePendingRestart();
+      const resumePos = play.data?.watch?.position ?? 0;
+      if (
+        mediaRetryKey === 0 &&
+        restartAt?.fileId !== Number(fileId) &&
+        resumePos > 15 &&
+        !play.data?.watch?.played
+      ) {
+        if (
+          (effectivePath === "direct" || effectivePath === "hls") &&
+          Math.abs(v.currentTime - resumePos) > 3
+        ) {
+          v.currentTime = resumePos;
+        }
+      }
+    },
+    [
+      effectivePath,
+      fileId,
+      mediaRetryKey,
+      play.data?.watch,
+      restartAt,
+      settlePendingRestart,
+      usesLiveConversion,
+    ],
+  );
 
   const handleLoadedData = useCallback(() => {
     recoveryAttemptsRef.current = 0;
@@ -116,11 +149,13 @@ export function useMediaLifecycle({
     settlePendingRestart();
     if (!playbackStartedRef.current) {
       playbackStartedRef.current = true;
-      void api.reportPlaybackDiagnostic({
-        kind: "startup",
-        path: diagnosticPlaybackPath(playbackPathRef.current),
-        durationMs: Math.round(performance.now() - playbackStartedAtRef.current),
-      }).catch(() => {});
+      void api
+        .reportPlaybackDiagnostic({
+          kind: "startup",
+          path: diagnosticPlaybackPath(playbackPathRef.current),
+          durationMs: Math.round(performance.now() - playbackStartedAtRef.current),
+        })
+        .catch(() => {});
     }
     hideBuffering();
   }, [hideBuffering, settlePendingRestart]);
@@ -141,7 +176,10 @@ export function useMediaLifecycle({
     }
     recoveryAttemptsRef.current = 2;
 
-    const currentTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime")?.get?.call(video) ?? 0;
+    const currentTime =
+      Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime")?.get?.call(
+        video,
+      ) ?? 0;
     let nearest: number | null = null;
     let distance = Number.POSITIVE_INFINITY;
     for (let i = 0; i < video.buffered.length; i++) {
@@ -154,13 +192,18 @@ export function useMediaLifecycle({
       }
     }
     if (nearest != null) {
-      const setter = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime")?.set;
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLMediaElement.prototype,
+        "currentTime",
+      )?.set;
       try {
         setter?.call(video, nearest);
         recoveryAttemptsRef.current = 0;
         setIsBuffering(false);
         return;
-      } catch { /* Try a new source below. */ }
+      } catch {
+        /* Try a new source below. */
+      }
     }
     if (effectivePath === "remux" || effectivePath === "transcode") {
       setRestartAt({ fileId: Number(fileId), seconds: video.currentTime });
@@ -179,11 +222,13 @@ export function useMediaLifecycle({
   const handleMediaError = useCallback(() => {
     setPlaybackActive(false);
     if (recoveryAttemptsRef.current > 0) {
-      void api.reportPlaybackDiagnostic({
-        kind: "error",
-        path: diagnosticPlaybackPath(playbackPathRef.current),
-        mediaErrorCode: videoRef.current?.error?.code ?? undefined,
-      }).catch(() => {});
+      void api
+        .reportPlaybackDiagnostic({
+          kind: "error",
+          path: diagnosticPlaybackPath(playbackPathRef.current),
+          mediaErrorCode: videoRef.current?.error?.code ?? undefined,
+        })
+        .catch(() => {});
     }
     // The first error is normally a transient source failure that the recovery
     // path remounts away from. Showing Video.js's dialog during that recovery

@@ -9,7 +9,6 @@ import { PrimaryButton } from '@/components/Buttons'
 import { withPageEnter } from '@/components/PageTransition'
 import { MotionProvider } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
-import { OnlineDownloadScreen } from '@/screens/OnlineDownloadScreen'
 import { DownloadsScreen } from '@/screens/DownloadsScreen'
 import { BrowseScreen } from '@/screens/BrowseScreen'
 import { CalendarScreen } from '@/screens/CalendarScreen'
@@ -17,10 +16,8 @@ import { CollectionScreen, CollectionsScreen } from '@/screens/CollectionsScreen
 import { CustomCollectionScreen } from '@/screens/CustomCollectionScreen'
 import { LibraryRecoveryScreen } from '@/screens/LibraryRecoveryScreen'
 import { IdentifyTitleScreen } from '@/screens/IdentifyTitleScreen'
-import { OnlineListScreen } from '@/screens/OnlineListScreen'
 import { OnboardingScreen } from '@/screens/OnboardingScreen'
 import { PlayerScreen } from '@/screens/PlayerScreen'
-import { RemotePlayerScreen } from '@/screens/RemotePlayerScreen'
 import { ServerConnectScreen } from '@/screens/ServerConnectScreen'
 import { SettingsPageScreen } from '@/screens/SettingsPageScreen'
 import { StorageScreen } from '@/screens/StorageScreen'
@@ -43,14 +40,18 @@ const PushedLibraryRecoveryScreen = withPageEnter(LibraryRecoveryScreen)
 const PushedIdentifyTitleScreen = withPageEnter(IdentifyTitleScreen)
 const PushedServerConnectScreen = withPageEnter(ServerConnectScreen)
 const PushedBrowseScreen = withPageEnter(BrowseScreen)
-const PushedOnlineListScreen = withPageEnter(OnlineListScreen)
 const PushedSettingsPageScreen = withPageEnter(SettingsPageScreen)
 
 function StartupFailure({ retry }: { retry: () => void }) {
   const colors = useColors()
   return (
-    <View layout={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16 }} style={{ background: colors.canvas }}>
-      <Text weight="bold" fontSize={24}>Flux could not open</Text>
+    <View
+      layout={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16 }}
+      style={{ background: colors.canvas }}
+    >
+      <Text weight="bold" fontSize={24}>
+        Flux could not open
+      </Text>
       <PrimaryButton label="Retry" onPress={retry} />
     </View>
   )
@@ -68,9 +69,11 @@ class StartupBoundary extends Component<PropsWithChildren, { failed: boolean }> 
   }
 
   render() {
-    return this.state.failed
-      ? <StartupFailure retry={() => this.setState({ failed: false })} />
-      : this.props.children
+    return this.state.failed ? (
+      <StartupFailure retry={() => this.setState({ failed: false })} />
+    ) : (
+      this.props.children
+    )
   }
 }
 
@@ -86,20 +89,17 @@ function Root() {
         <Stack.Screen name="Tabs" component={TabsScreen} />
         <Stack.Screen name="Title" component={PushedTitleScreen} />
         <Stack.Screen name="Player" component={PlayerScreen} />
-        <Stack.Screen name="RemotePlayer" component={RemotePlayerScreen} />
         <Stack.Screen name="Watchlist" component={PushedWatchlistScreen} />
         <Stack.Screen name="Collections" component={PushedCollectionsScreen} />
         <Stack.Screen name="Collection" component={PushedCollectionScreen} />
         <Stack.Screen name="CustomCollection" component={PushedCustomCollectionScreen} />
         <Stack.Screen name="Calendar" component={PushedCalendarScreen} />
-        <Stack.Screen name="OnlineDownload" component={OnlineDownloadScreen} />
         <Stack.Screen name="Downloads" component={DownloadsScreen} />
         <Stack.Screen name="Storage" component={PushedStorageScreen} />
         <Stack.Screen name="LibraryRecovery" component={PushedLibraryRecoveryScreen} />
         <Stack.Screen name="IdentifyTitle" component={PushedIdentifyTitleScreen} />
         <Stack.Screen name="ServerConnect" component={PushedServerConnectScreen} />
         <Stack.Screen name="Browse" component={PushedBrowseScreen} />
-        <Stack.Screen name="OnlineList" component={PushedOnlineListScreen} />
         <Stack.Screen name="SettingsPage" component={PushedSettingsPageScreen} />
       </Stack.Navigator>
     </NavigationContainer>

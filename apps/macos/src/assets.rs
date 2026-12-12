@@ -59,8 +59,14 @@ struct ArtworkKey {
 impl ArtworkKey {
     fn new(path: &Path, width: f32, height: f32, scale: f32, cover: bool) -> Self {
         // Quantize size to avoid decoding new variants for tiny window and hover changes.
-        let pixels = |points: f32| ((points * scale).ceil() as u32).clamp(1, 1600).div_ceil(64) * 64;
-        Self { path: path.into(), width: pixels(width), height: pixels(height), cover }
+        let pixels =
+            |points: f32| ((points * scale).ceil() as u32).clamp(1, 1600).div_ceil(64) * 64;
+        Self {
+            path: path.into(),
+            width: pixels(width),
+            height: pixels(height),
+            cover,
+        }
     }
 }
 
@@ -96,7 +102,9 @@ impl ArtworkCacheState {
 
     /// Whether `key` was decoded and failed, so it will never paint.
     fn failed(&self, key: &ArtworkKey) -> bool {
-        self.images.get(key).is_some_and(|entry| entry.image.is_none())
+        self.images
+            .get(key)
+            .is_some_and(|entry| entry.image.is_none())
     }
 
     fn insert(&mut self, key: ArtworkKey, image: Option<Arc<RenderImage>>) {
@@ -182,8 +190,13 @@ fn load_artwork(key: ArtworkKey, window: &mut Window, cx: &mut App) -> Option<Ar
 
 extern "C" {
     fn flux_artwork_thumbnail(
-        bytes: *const u8, len: usize, target_width: u32, target_height: u32, cover: bool,
-        width: *mut u32, height: *mut u32,
+        bytes: *const u8,
+        len: usize,
+        target_width: u32,
+        target_height: u32,
+        cover: bool,
+        width: *mut u32,
+        height: *mut u32,
     ) -> *mut u8;
     fn flux_artwork_free(pixels: *mut u8);
     fn flux_trash_path(path: *const std::os::raw::c_char) -> bool;
@@ -196,7 +209,9 @@ pub fn move_to_trash(path: &std::path::Path) -> bool {
         return true;
     }
     use std::os::unix::ffi::OsStrExt as _;
-    let Ok(c_path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return false };
+    let Ok(c_path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
     // SAFETY: `c_path` is a valid NUL-terminated string for the call.
     unsafe { flux_trash_path(c_path.as_ptr()) }
 }
@@ -213,15 +228,25 @@ fn decode_artwork(key: &ArtworkKey) -> anyhow::Result<Arc<RenderImage>> {
     let (mut width, mut height) = (0, 0);
     // The bridge borrows the encoded bytes and returns a malloc-owned BGRA thumbnail.
     let pixels = unsafe {
-        flux_artwork_thumbnail(bytes.as_ptr(), bytes.len(), key.width, key.height, key.cover, &mut width, &mut height)
+        flux_artwork_thumbnail(
+            bytes.as_ptr(),
+            bytes.len(),
+            key.width,
+            key.height,
+            key.cover,
+            &mut width,
+            &mut height,
+        )
     };
     anyhow::ensure!(!pixels.is_null(), "Couldn’t decode artwork");
     let pixels = unsafe {
-        let data = std::slice::from_raw_parts(pixels, width as usize * height as usize * 4).to_vec();
+        let data =
+            std::slice::from_raw_parts(pixels, width as usize * height as usize * 4).to_vec();
         flux_artwork_free(pixels);
         data
     };
-    let frame = RgbaImage::from_raw(width, height, pixels).expect("thumbnail dimensions match BGRA buffer");
+    let frame =
+        RgbaImage::from_raw(width, height, pixels).expect("thumbnail dimensions match BGRA buffer");
     Ok(Arc::new(RenderImage::new(vec![Frame::new(frame)])))
 }
 
@@ -242,7 +267,13 @@ pub fn artwork_cover(path: PathBuf, radius: f32) -> impl IntoElement {
             if !window.content_mask().bounds.intersects(&bounds) {
                 return;
             }
-            let key = ArtworkKey::new(&path, bounds.size.width.into(), bounds.size.height.into(), window.scale_factor(), true);
+            let key = ArtworkKey::new(
+                &path,
+                bounds.size.width.into(),
+                bounds.size.height.into(),
+                window.scale_factor(),
+                true,
+            );
             // Round at the visible clip, not at the image's own bounds: a
             // hover-grown image is clipped by its frame, and radii applied
             // to the grown bounds would leave the frame's corners square.
@@ -250,11 +281,14 @@ pub fn artwork_cover(path: PathBuf, radius: f32) -> impl IntoElement {
             match load_artwork(key.clone(), window, cx) {
                 Some(image) => {
                     let target = ObjectFit::Cover.get_bounds(bounds, image.size(0));
-                    let _ = window.paint_image(clip, target, Corners::all(px(radius)), image, 0, false);
+                    let _ =
+                        window.paint_image(clip, target, Corners::all(px(radius)), image, 0, false);
                 }
                 // The image only paints once it is fully decoded; until then a
                 // shimmer sweeps across the frame's placeholder colour.
-                None if !cx.global::<ArtworkCache>().0.borrow().failed(&key) => paint_shimmer(clip, window),
+                None if !cx.global::<ArtworkCache>().0.borrow().failed(&key) => {
+                    paint_shimmer(clip, window)
+                }
                 None => {}
             }
         },
@@ -269,7 +303,10 @@ const SHIMMER_PERIOD: f32 = 1.4;
 /// cards shimmer in step.
 fn shimmer_phase() -> f32 {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    let elapsed = START.get_or_init(std::time::Instant::now).elapsed().as_secs_f32();
+    let elapsed = START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f32();
     (elapsed % SHIMMER_PERIOD) / SHIMMER_PERIOD
 }
 
@@ -289,8 +326,18 @@ fn paint_shimmer(clip: Bounds<Pixels>, window: &mut Window) {
     let half = (width * 0.3).max(24.);
     let center = f32::from(clip.origin.x) - half + (width + half * 2.) * shimmer_phase();
     let band = |from: f32, start: Hsla, end: Hsla| {
-        let bounds = Bounds::new(point(px(from), clip.origin.y), size(px(half), clip.size.height));
-        fill(bounds, linear_gradient(90., linear_color_stop(start, 0.), linear_color_stop(end, 1.)))
+        let bounds = Bounds::new(
+            point(px(from), clip.origin.y),
+            size(px(half), clip.size.height),
+        );
+        fill(
+            bounds,
+            linear_gradient(
+                90.,
+                linear_color_stop(start, 0.),
+                linear_color_stop(end, 1.),
+            ),
+        )
     };
     // The content mask clips the band to the frame without squashing the
     // gradient at its edges.
@@ -309,7 +356,9 @@ mod tests {
     fn artwork_downsamples_for_retina_card_size_and_preserves_alpha() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("poster.png");
-        RgbaImage::from_pixel(1200, 1800, image::Rgba([204, 102, 51, 128])).save(&path).unwrap();
+        RgbaImage::from_pixel(1200, 1800, image::Rgba([204, 102, 51, 128]))
+            .save(&path)
+            .unwrap();
 
         let key = ArtworkKey::new(&path, 128., 192., 2., true);
         let image = decode_artwork(&key).unwrap();
@@ -326,7 +375,9 @@ mod tests {
         let still = Arc::new(RenderImage::new(vec![Frame::new(image::RgbaImage::new(
             1600, 900,
         ))]));
-        let paths: Vec<_> = (0..12).map(|i| ArtworkKey::new(Path::new(&format!("{i}.jpg")), 800., 450., 2., true)).collect();
+        let paths: Vec<_> = (0..12)
+            .map(|i| ArtworkKey::new(Path::new(&format!("{i}.jpg")), 800., 450., 2., true))
+            .collect();
         let mut cache = ArtworkCacheState::default();
         for path in &paths[..11] {
             cache.insert(path.clone(), Some(still.clone()));

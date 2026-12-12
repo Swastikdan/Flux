@@ -2,7 +2,14 @@
 /// active playback sessions and signed-in devices, and trickplay generation.
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCw, ChevronDown, Monitor, Smartphone, Square, ShieldOff } from "@keyline-icons/react";
+import {
+  RotateCw,
+  ChevronDown,
+  Monitor,
+  Smartphone,
+  Square,
+  ShieldOff,
+} from "@keyline-icons/react";
 import { api } from "@/client";
 import { queries } from "@/queries";
 import { Button, ProgressBar } from "@heroui/react";
@@ -31,10 +38,17 @@ export function TrickplayPanel() {
   const data = status.data;
   const percent = data && data.total > 0 ? Math.round((data.ready / data.total) * 100) : 0;
   return (
-    <SettingsSection title="Scrub thumbnails" description="Previews while scrubbing. They build on first play; generate them ahead of time here.">
+    <SettingsSection
+      title="Scrub thumbnails"
+      description="Previews while scrubbing. They build on first play; generate them ahead of time here."
+    >
       <SettingsCard>
         <SettingsRow
-          label={data ? `${data.ready.toLocaleString()} of ${data.total.toLocaleString()} files ready` : "…"}
+          label={
+            data
+              ? `${data.ready.toLocaleString()} of ${data.total.toLocaleString()} files ready`
+              : "…"
+          }
           description={
             !data
               ? undefined
@@ -122,39 +136,60 @@ export function ActiveSessionsPanel() {
         <SettingsCard>
           {active.length === 0 && <SettingsEmpty>No one is playing right now.</SettingsEmpty>}
           {active.map((session) => {
-            const title = session.parentTitle && session.seasonNumber != null
-              ? `${session.parentTitle} S${String(session.seasonNumber).padStart(2, "0")}E${String(session.episodeNumber ?? 0).padStart(2, "0")}`
-              : session.itemTitle ?? "Unknown title";
-            const percent = session.duration && session.duration > 0
-              ? Math.min(100, Math.round((session.position / session.duration) * 100))
-              : 0;
+            const title =
+              session.parentTitle && session.seasonNumber != null
+                ? `${session.parentTitle} S${String(session.seasonNumber).padStart(2, "0")}E${String(session.episodeNumber ?? 0).padStart(2, "0")}`
+                : (session.itemTitle ?? "Unknown title");
+            const percent =
+              session.duration && session.duration > 0
+                ? Math.min(100, Math.round((session.position / session.duration) * 100))
+                : 0;
             return (
               <div key={session.id} className="px-5 py-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
-                      <span aria-hidden className={cx("h-2 w-2 shrink-0 rounded-full", session.paused ? "bg-warning" : "bg-success")} />
+                      <span
+                        aria-hidden
+                        className={cx(
+                          "h-2 w-2 shrink-0 rounded-full",
+                          session.paused ? "bg-warning" : "bg-success",
+                        )}
+                      />
                       <span className="truncate">{title}</span>
                     </p>
-                    <p className="mt-0.5 truncate text-[12px] text-muted" title={session.client ?? undefined}>
+                    <p
+                      className="mt-0.5 truncate text-[12px] text-muted"
+                      title={session.client ?? undefined}
+                    >
                       {session.username} on {session.deviceName ?? "an unknown device"}
                       {session.ip ? `, ${session.ip}` : ""}
                       {` · ${session.status === "paused" ? "Paused" : "Playing"}, updated ${relativeSessionTime(session.updatedAt)}`}
                     </p>
                   </div>
-                  <Button size="sm" variant="danger-soft" onPress={() => stop.mutate(session.id)} isDisabled={stop.isPending}>
+                  <Button
+                    size="sm"
+                    variant="danger-soft"
+                    onPress={() => stop.mutate(session.id)}
+                    isDisabled={stop.isPending}
+                  >
                     <Square size={12} />
                     Stop
                   </Button>
                 </div>
                 <div className="mt-3 flex items-center gap-3">
-                  <ProgressBar aria-label="Session progress" value={percent} className="min-w-0 flex-1">
+                  <ProgressBar
+                    aria-label="Session progress"
+                    value={percent}
+                    className="min-w-0 flex-1"
+                  >
                     <ProgressBar.Track className="h-1.5 overflow-hidden rounded-full bg-border/70">
                       <ProgressBar.Fill className="rounded-full bg-foreground/70" />
                     </ProgressBar.Track>
                   </ProgressBar>
                   <span className="shrink-0 text-[12px] tabular-nums text-muted">
-                    {formatSessionTime(session.position)} / {session.duration ? formatSessionTime(session.duration) : "—"}
+                    {formatSessionTime(session.position)} /{" "}
+                    {session.duration ? formatSessionTime(session.duration) : "—"}
                   </span>
                 </div>
               </div>
@@ -171,7 +206,11 @@ export function ActiveSessionsPanel() {
                   key={session.id}
                   title={session.parentTitle ?? session.itemTitle ?? "Unknown title"}
                   meta={`${session.username} on ${session.deviceName ?? "an unknown device"}`}
-                  actions={<span className="text-[12px] text-muted">{relativeSessionTime(session.updatedAt)}</span>}
+                  actions={
+                    <span className="text-[12px] text-muted">
+                      {relativeSessionTime(session.updatedAt)}
+                    </span>
+                  }
                 />
               ))}
             </details>
@@ -179,7 +218,10 @@ export function ActiveSessionsPanel() {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Signed-in devices" description="Every user’s devices. Revoking signs one out immediately.">
+      <SettingsSection
+        title="Signed-in devices"
+        description="Every user’s devices. Revoking signs one out immediately."
+      >
         <SettingsCard>
           {paired.length === 0 && <SettingsEmpty>No devices have signed in yet.</SettingsEmpty>}
           {paired.map((device) => (
@@ -187,24 +229,39 @@ export function ActiveSessionsPanel() {
               key={device.id}
               leading={
                 <SettingsGlyph>
-                  {/iphone|ipad|android|phone|mobile/i.test(device.name) ? <Smartphone /> : <Monitor />}
+                  {/iphone|ipad|android|phone|mobile/i.test(device.name) ? (
+                    <Smartphone />
+                  ) : (
+                    <Monitor />
+                  )}
                 </SettingsGlyph>
               }
               title={device.name}
               tags={device.revoked ? <SettingsTag tone="danger">Revoked</SettingsTag> : undefined}
               meta={
                 <>
-                  {device.username ?? "Unknown user"}, {device.lastSeen ? `seen ${relativeSessionTime(device.lastSeen)}` : "never seen"}
+                  {device.username ?? "Unknown user"},{" "}
+                  {device.lastSeen ? `seen ${relativeSessionTime(device.lastSeen)}` : "never seen"}
                   {device.lastIp ? `, ${device.lastIp}` : ""}
                 </>
               }
               actions={
                 device.revoked ? (
-                  <Button size="sm" variant="ghost" onPress={() => remove.mutate(device.id)} isDisabled={remove.isPending}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => remove.mutate(device.id)}
+                    isDisabled={remove.isPending}
+                  >
                     Remove
                   </Button>
                 ) : (
-                  <Button size="sm" variant="danger-soft" onPress={() => setConfirmRevoke(device)} isDisabled={revoke.isPending}>
+                  <Button
+                    size="sm"
+                    variant="danger-soft"
+                    onPress={() => setConfirmRevoke(device)}
+                    isDisabled={revoke.isPending}
+                  >
                     <ShieldOff size={14} /> Revoke
                   </Button>
                 )
@@ -259,8 +316,13 @@ export function SystemUsage() {
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
-  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { downlink?: number; effectiveType?: string; rtt?: number } };
-  const perf = performance as Performance & { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } };
+  const nav = navigator as Navigator & {
+    deviceMemory?: number;
+    connection?: { downlink?: number; effectiveType?: string; rtt?: number };
+  };
+  const perf = performance as Performance & {
+    memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number };
+  };
   const refresh = useCallback(async (_sample = true) => {
     if (refreshingRef.current) return;
     refreshingRef.current = true;
@@ -297,42 +359,86 @@ export function SystemUsage() {
     };
   }, [live, refresh]);
   const memory = perf.memory;
-  const fmtBytes = (bytes: number) => bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  const fmtBytes = (bytes: number) =>
+    bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return (
     <SettingsSection
       title="This browser"
       description={`What this browser can see. ${refreshing ? "Refreshing…" : `Updated ${new Date(now).toLocaleTimeString()}`}`}
       action={
         <>
-          <Button size="sm" variant="secondary" onPress={() => void refresh()} isDisabled={refreshing}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => void refresh()}
+            isDisabled={refreshing}
+          >
             Refresh
           </Button>
-          <Button size="sm" variant={live ? "primary" : "secondary"} aria-pressed={live} onPress={() => setLive((value) => !value)}>
+          <Button
+            size="sm"
+            variant={live ? "primary" : "secondary"}
+            aria-pressed={live}
+            onPress={() => setLive((value) => !value)}
+          >
             {live ? "Live" : "Go live"}
           </Button>
         </>
       }
     >
       <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-[1.25rem] bg-border/45 sm:grid-cols-2 lg:grid-cols-4">
-        <UsageMetric title="CPU" value={`${navigator.hardwareConcurrency || "—"} cores`} detail="Live load is not exposed" />
-        <UsageMetric title="Memory" value={memory ? `${fmtBytes(memory.usedJSHeapSize)} heap` : nav.deviceMemory ? `~${nav.deviceMemory} GB` : "Unavailable"} detail={memory && nav.deviceMemory ? `Device ~${nav.deviceMemory} GB` : "Device estimate"} />
-        <UsageMetric title="Network" value={nav.connection?.effectiveType ?? "Unavailable"} detail={nav.connection?.downlink ? `~${nav.connection.downlink} Mbps, ${nav.connection.rtt ?? "—"} ms` : "Throughput is not exposed"} />
-        <UsageMetric title="Page data" value={fmtBytes(transferred)} detail="Transferred in this tab" />
+        <UsageMetric
+          title="CPU"
+          value={`${navigator.hardwareConcurrency || "—"} cores`}
+          detail="Live load is not exposed"
+        />
+        <UsageMetric
+          title="Memory"
+          value={
+            memory
+              ? `${fmtBytes(memory.usedJSHeapSize)} heap`
+              : nav.deviceMemory
+                ? `~${nav.deviceMemory} GB`
+                : "Unavailable"
+          }
+          detail={memory && nav.deviceMemory ? `Device ~${nav.deviceMemory} GB` : "Device estimate"}
+        />
+        <UsageMetric
+          title="Network"
+          value={nav.connection?.effectiveType ?? "Unavailable"}
+          detail={
+            nav.connection?.downlink
+              ? `~${nav.connection.downlink} Mbps, ${nav.connection.rtt ?? "—"} ms`
+              : "Throughput is not exposed"
+          }
+        />
+        <UsageMetric
+          title="Page data"
+          value={fmtBytes(transferred)}
+          detail="Transferred in this tab"
+        />
       </dl>
     </SettingsSection>
   );
 }
 
 function getTransferredBytes() {
-  return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
-    .reduce((sum, entry) => sum + (entry.transferSize || 0), 0);
+  return (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).reduce(
+    (sum, entry) => sum + (entry.transferSize || 0),
+    0,
+  );
 }
 
 function UsageMetric({ title, value, detail }: { title: string; value: string; detail: string }) {
   return (
     <div className="bg-surface px-5 py-4">
       <dt className="text-[12px] font-medium text-muted">{title}</dt>
-      <dd className="mt-1.5 truncate text-[20px] font-bold tracking-[-0.03em] text-foreground" title={value}>{value}</dd>
+      <dd
+        className="mt-1.5 truncate text-[20px] font-bold tracking-[-0.03em] text-foreground"
+        title={value}
+      >
+        {value}
+      </dd>
       <dd className="mt-0.5 text-[12px] text-muted">{detail}</dd>
     </div>
   );

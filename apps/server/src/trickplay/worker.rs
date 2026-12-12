@@ -10,7 +10,10 @@ use serde_json::json;
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
-use super::{ACTIVE, COLS, HEIGHT, JOB, ROWS, SHEET, WAKE, WIDTH, cues, dir_for, interval_for, mtime, sprite_name};
+use super::{
+    ACTIVE, COLS, HEIGHT, JOB, ROWS, SHEET, WAKE, WIDTH, cues, dir_for, interval_for, mtime,
+    sprite_name,
+};
 use crate::db::{self, Row, RowExt};
 use crate::{logger, media, optimize, paths};
 

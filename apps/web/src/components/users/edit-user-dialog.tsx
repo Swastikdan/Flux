@@ -86,7 +86,9 @@ export function EditUserDialog({
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <RoleBadge role={settings.role} />
                     {settings.disabled && (
-                      <span className="text-[9.5px] font-semibold text-danger-soft-foreground">Disabled</span>
+                      <span className="text-[9.5px] font-semibold text-danger-soft-foreground">
+                        Disabled
+                      </span>
                     )}
                   </div>
                 </div>
@@ -165,8 +167,7 @@ export function EditUserDialog({
                   </div>
                   {isSelf && (
                     <p className="text-xs text-muted">
-                      You cannot disable or demote your own administrator
-                      account.
+                      You cannot disable or demote your own administrator account.
                     </p>
                   )}
                 </fieldset>
@@ -179,15 +180,12 @@ export function EditUserDialog({
                     Maximum maturity rating
                     <Select
                       aria-label="Maximum maturity rating"
-                      selectedKey={
-                        settings.maxAge == null ? "none" : String(settings.maxAge)
-                      }
+                      selectedKey={settings.maxAge == null ? "none" : String(settings.maxAge)}
                       isDisabled={busy}
                       onSelectionChange={(key) =>
                         setSettings({
                           ...settings,
-                          maxAge:
-                            String(key) === "none" ? null : Number(key),
+                          maxAge: String(key) === "none" ? null : Number(key),
                         })
                       }
                       className="mt-2 w-full"
@@ -203,11 +201,7 @@ export function EditUserDialog({
                             <ListBox.ItemIndicator />
                           </ListBox.Item>
                           {MATURITY_AGES.map((age) => (
-                            <ListBox.Item
-                              key={age}
-                              id={String(age)}
-                              textValue={`${age} and below`}
-                            >
+                            <ListBox.Item key={age} id={String(age)} textValue={`${age} and below`}>
                               {age} and below
                               <ListBox.ItemIndicator />
                             </ListBox.Item>
@@ -235,7 +229,13 @@ export function EditUserDialog({
                   </Switch>
                 </fieldset>
 
-                <AccessRulesFieldset user={user} existing={existing} shown={shown} setRules={setRules} busy={busy} />
+                <AccessRulesFieldset
+                  user={user}
+                  existing={existing}
+                  shown={shown}
+                  setRules={setRules}
+                  busy={busy}
+                />
 
                 {error && (
                   <p role="alert" className={`text-sm ${ERROR_TEXT}`}>

@@ -19,7 +19,11 @@ import {
 import { findReachableAlternative, probeServer } from "@/server-probe";
 import { getClientRuntime } from "@/runtime-config";
 import { accountRequest, isLocalPage, type SetupState, getAuthDevice } from "@/auth";
-import { reportConnectionHealth, subscribeConnectionHealth, type ConnectionHealth } from "@/lib/connection-health";
+import {
+  reportConnectionHealth,
+  subscribeConnectionHealth,
+  type ConnectionHealth,
+} from "@/lib/connection-health";
 
 type GateState =
   | { phase: "checking" }
@@ -55,24 +59,27 @@ export function ServerGate({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     const check = async () => {
-      if (window.location.pathname === "/setup" && isLocalPage()) setServerUrl(window.location.origin);
+      if (window.location.pathname === "/setup" && isLocalPage())
+        setServerUrl(window.location.origin);
       const base = getApiBase();
       const primary = await probeServer(base);
       if (cancelled) return;
 
       if (primary.ok) {
-        rememberServerCandidate(
-          getConfiguredServerBase(),
-          undefined,
-          primary.status.serverId,
-        );
+        rememberServerCandidate(getConfiguredServerBase(), undefined, primary.status.serverId);
         const setup = await accountRequest<SetupState>("/setup").catch(() => null);
         if (cancelled) return;
         const setupPage = window.location.pathname === "/setup";
         const clientPage = window.location.pathname === "/connect";
         if (setup && isLocalPage() && !setup.ownerCreated && !setup.setupComplete && !clientPage) {
-          if (!setupPage) { window.location.replace("/setup"); return; }
-          if (!setup.ownerCreated) { setState({ phase: "ready" }); return; }
+          if (!setupPage) {
+            window.location.replace("/setup");
+            return;
+          }
+          if (!setup.ownerCreated) {
+            setState({ phase: "ready" });
+            return;
+          }
         }
         const device = await getAuthDevice();
         if (cancelled) return;
@@ -165,11 +172,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
       const result = await probeServer(getApiBase());
       if (cancelled) return;
       if (result.ok) {
-        rememberServerCandidate(
-          getConfiguredServerBase(),
-          undefined,
-          result.status.serverId,
-        );
+        rememberServerCandidate(getConfiguredServerBase(), undefined, result.status.serverId);
         const device = await getAuthDevice();
         if (cancelled) return;
         if (!device) {
@@ -245,18 +248,11 @@ export function ServerGate({ children }: { children: ReactNode }) {
   }
 
   if (state.phase === "down") {
-    return (
-      <ConnectScreen initialError={state.error} originUrl={state.originUrl} />
-    );
+    return <ConnectScreen initialError={state.error} originUrl={state.originUrl} />;
   }
 
   if (state.phase === "auth") {
-    return (
-      <PairScreen
-        serverUrl={state.serverUrl}
-        onPaired={() => window.location.reload()}
-      />
-    );
+    return <PairScreen serverUrl={state.serverUrl} onPaired={() => window.location.reload()} />;
   }
 
   return (
@@ -319,9 +315,7 @@ function ConnectionSplash() {
             alt=""
             className="h-[43px] w-10 drop-shadow-[0_6px_18px_rgba(4,133,247,0.35)]"
           />
-          <span className="text-[30px] font-black tracking-[-0.02em] text-foreground">
-            Flux
-          </span>
+          <span className="text-[30px] font-black tracking-[-0.02em] text-foreground">Flux</span>
         </div>
         <div
           className="relative h-[3px] w-[120px] overflow-hidden rounded-full bg-default"

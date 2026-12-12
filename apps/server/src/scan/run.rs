@@ -37,9 +37,26 @@ pub(super) async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>)
     for library_id in library_ids {
         let (name, kind, roots) = {
             let conn = db::conn();
-            let Some(lib) = db::one(&conn, "SELECT id, name, type FROM libraries WHERE id = ?", [library_id]) else { continue };
-            let roots: Vec<String> = db::all(&conn, "SELECT path FROM library_paths WHERE library_id = ?", [library_id]).iter().filter_map(|r| r.str("path")).collect();
-            (lib.str("name").unwrap_or_default(), lib.str("type").unwrap_or_else(|| "movies".into()), roots)
+            let Some(lib) = db::one(
+                &conn,
+                "SELECT id, name, type FROM libraries WHERE id = ?",
+                [library_id],
+            ) else {
+                continue;
+            };
+            let roots: Vec<String> = db::all(
+                &conn,
+                "SELECT path FROM library_paths WHERE library_id = ?",
+                [library_id],
+            )
+            .iter()
+            .filter_map(|r| r.str("path"))
+            .collect();
+            (
+                lib.str("name").unwrap_or_default(),
+                lib.str("type").unwrap_or_else(|| "movies".into()),
+                roots,
+            )
         };
         {
             let mut p = progress.lock();
@@ -54,19 +71,33 @@ pub(super) async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>)
         for root in &roots {
             if std::fs::symlink_metadata(root).is_err() {
                 complete = false;
-                logger::write("error", "scanner", "root unavailable, keeping records", Some(json!({ "root": root })));
+                logger::write(
+                    "error",
+                    "scanner",
+                    "root unavailable, keeping records",
+                    Some(json!({ "root": root })),
+                );
                 continue;
             }
-            for entry in walkdir::WalkDir::new(root).follow_links(true).into_iter().filter_entry(|e| {
-                !(e.file_type().is_dir() && e.depth() > 0 && {
-                    let n = e.file_name().to_string_lossy();
-                    parse::is_extra_folder(&n) || n == ".flux"
+            for entry in walkdir::WalkDir::new(root)
+                .follow_links(true)
+                .into_iter()
+                .filter_entry(|e| {
+                    !(e.file_type().is_dir() && e.depth() > 0 && {
+                        let n = e.file_name().to_string_lossy();
+                        parse::is_extra_folder(&n) || n == ".flux"
+                    })
                 })
-            }) {
+            {
                 let entry = match entry {
                     Ok(e) => e,
                     Err(err) => {
-                        logger::write("warn", "scanner", "unreadable folder skipped", Some(json!({ "message": err.to_string() })));
+                        logger::write(
+                            "warn",
+                            "scanner",
+                            "unreadable folder skipped",
+                            Some(json!({ "message": err.to_string() })),
+                        );
                         progress.lock().issues += 1;
                         continue;
                     }
@@ -79,10 +110,15 @@ pub(super) async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>)
                 {
                     let mut p = progress.lock();
                     p.files_seen += 1;
-                    p.current_file = path.strip_prefix(root).ok().map(|r| r.to_string_lossy().into_owned());
+                    p.current_file = path
+                        .strip_prefix(root)
+                        .ok()
+                        .map(|r| r.to_string_lossy().into_owned());
                     publish(&p);
                 }
-                if tasks.len() == concurrency && let Some(Err(err)) = tasks.join_next().await {
+                if tasks.len() == concurrency
+                    && let Some(Err(err)) = tasks.join_next().await
+                {
                     record_worker_failure(&progress, err);
                 }
                 let (progress, kind, roots) = (progress.clone(), kind.clone(), roots.clone());
@@ -96,7 +132,12 @@ pub(super) async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>)
                             publish(&p);
                         }
                         Err(err) => {
-                            logger::write("error", "scanner", "file failed", Some(json!({ "path": path, "message": err.to_string() })));
+                            logger::write(
+                                "error",
+                                "scanner",
+                                "file failed",
+                                Some(json!({ "path": path, "message": err.to_string() })),
+                            );
                             let mut p = progress.lock();
                             p.issues += 1;
                             publish(&p);
@@ -114,7 +155,12 @@ pub(super) async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>)
         if !roots.is_empty() && complete && progress.lock().issues == issues_before {
             let removed = remove_missing(library_id, &seen);
             if removed > 0 {
-                logger::write("info", "scanner", "removed missing media records", Some(json!({ "libraryId": library_id, "count": removed })));
+                logger::write(
+                    "info",
+                    "scanner",
+                    "removed missing media records",
+                    Some(json!({ "libraryId": library_id, "count": removed })),
+                );
             }
             removed_total += removed;
         }
@@ -126,13 +172,28 @@ pub(super) async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>)
     p.finished_at = Some(logger::now_iso());
     {
         let conn = db::conn();
-        db::exec(&conn, "UPDATE scans SET status='done', files_seen=?, files_updated=?, issues=?, finished_at=? WHERE id=?", (p.files_seen, p.files_updated, p.issues, &p.finished_at, scan_id));
+        db::exec(
+            &conn,
+            "UPDATE scans SET status='done', files_seen=?, files_updated=?, issues=?, finished_at=? WHERE id=?",
+            (
+                p.files_seen,
+                p.files_updated,
+                p.issues,
+                &p.finished_at,
+                scan_id,
+            ),
+        );
         if p.files_updated > 0 || removed_total > 0 {
             crate::search::rebuild(&conn);
         }
     }
     crate::trickplay::enqueue_missing(false);
-    logger::write("info", "scanner", "scan complete", Some(json!({ "files": p.files_seen, "updated": p.files_updated, "issues": p.issues })));
+    logger::write(
+        "info",
+        "scanner",
+        "scan complete",
+        Some(json!({ "files": p.files_seen, "updated": p.files_updated, "issues": p.issues })),
+    );
     publish(&p);
     tokio::spawn(async {
         tokio::time::sleep(Duration::from_secs(5)).await;
@@ -143,7 +204,12 @@ pub(super) async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>)
 }
 
 fn record_worker_failure(progress: &Mutex<Progress>, err: tokio::task::JoinError) {
-    logger::write("error", "scanner", "file worker failed", Some(json!({ "message": err.to_string() })));
+    logger::write(
+        "error",
+        "scanner",
+        "file worker failed",
+        Some(json!({ "message": err.to_string() })),
+    );
     let mut p = progress.lock();
     p.issues += 1;
     publish(&p);
@@ -152,17 +218,25 @@ fn record_worker_failure(progress: &Mutex<Progress>, err: tokio::task::JoinError
 /// Drop records (and their caches) for files absent from a complete walk.
 fn remove_missing(library_id: i64, seen: &HashSet<String>) -> usize {
     let mut conn = db::conn();
-    let missing: Vec<(i64, Option<String>)> = db::all(&conn, "SELECT id, path, optimized_path FROM media_files WHERE library_id = ?", [library_id])
-        .iter()
-        .filter(|r| !seen.contains(&r.str("path").unwrap_or_default()))
-        .map(|r| (r.id(), r.str("optimized_path")))
-        .collect();
+    let missing: Vec<(i64, Option<String>)> = db::all(
+        &conn,
+        "SELECT id, path, optimized_path FROM media_files WHERE library_id = ?",
+        [library_id],
+    )
+    .iter()
+    .filter(|r| !seen.contains(&r.str("path").unwrap_or_default()))
+    .map(|r| (r.id(), r.str("optimized_path")))
+    .collect();
     if missing.is_empty() {
         return 0;
     }
     let optimized_root = crate::paths::optimized_dir();
     for (_, prepared) in &missing {
-        if let Some(p) = prepared.as_deref().map(PathBuf::from).filter(|p| p.starts_with(&optimized_root)) {
+        if let Some(p) = prepared
+            .as_deref()
+            .map(PathBuf::from)
+            .filter(|p| p.starts_with(&optimized_root))
+        {
             let _ = std::fs::remove_file(p);
         }
     }

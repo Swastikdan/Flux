@@ -34,19 +34,30 @@ export function TitleRemoveModal({
             </Modal.Header>
             <Modal.Body>
               <p className="text-sm leading-relaxed text-muted">
-                The original video files move to the system Trash and the title is removed from Flux. If the
-                recycle bin is disabled in server settings, they are deleted permanently instead.
+                The original video files move to the system Trash and the title is removed from
+                Flux. If the recycle bin is disabled in server settings, they are deleted
+                permanently instead.
                 {item.kind === "series" ? " The files for its episodes are removed too." : ""}
               </p>
               {deleteMutation.isError && (
-                <p role="alert" className="mt-3 text-sm text-danger-soft-foreground">{deleteMutation.error.message}</p>
+                <p role="alert" className="mt-3 text-sm text-danger-soft-foreground">
+                  {deleteMutation.error.message}
+                </p>
               )}
             </Modal.Body>
             <Modal.Footer className="flex justify-end gap-2">
-              <Button variant="ghost" onPress={() => setDeleteOpen(false)} isDisabled={deleteMutation.isPending}>
+              <Button
+                variant="ghost"
+                onPress={() => setDeleteOpen(false)}
+                isDisabled={deleteMutation.isPending}
+              >
                 Cancel
               </Button>
-              <Button variant="danger" onPress={() => deleteMutation.mutate()} isDisabled={deleteMutation.isPending}>
+              <Button
+                variant="danger"
+                onPress={() => deleteMutation.mutate()}
+                isDisabled={deleteMutation.isPending}
+              >
                 {deleteMutation.isPending ? "Removing…" : "Remove title and files"}
               </Button>
             </Modal.Footer>

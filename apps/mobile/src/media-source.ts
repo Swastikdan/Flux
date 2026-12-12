@@ -9,10 +9,8 @@ export function playbackSource(
   if (title.kind === 'series') {
     const targetSeason = season ?? title.seasons?.[0]?.number ?? 1
     const list = episodesFor(title, targetSeason)
-    const match = episode != null
-      ? list.find((entry) => entry.episode === episode)
-      : list[0]
-    if (match?.filePath) return match.filePath
+    const match = episode != null ? list.find((entry) => entry.episode === episode) : list[0]
+    if (episode != null || match?.filePath) return match?.filePath
     const firstSeason = title.seasons?.[0]?.number
     const fallback = firstSeason != null ? episodesFor(title, firstSeason)[0] : undefined
     return fallback?.filePath ?? title.filePath

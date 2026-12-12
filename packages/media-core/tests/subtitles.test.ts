@@ -13,7 +13,9 @@ interface Case {
 describe("shared subtitle fixtures", () => {
   for (const entry of fixtures.cases as unknown as Case[]) {
     test(entry.name, () => {
-      expect(parseSubtitleResults(entry.payload, { language: entry.language, limit: entry.limit })).toEqual(entry.expected);
+      expect(
+        parseSubtitleResults(entry.payload, { language: entry.language, limit: entry.limit }),
+      ).toEqual(entry.expected);
     });
   }
 });

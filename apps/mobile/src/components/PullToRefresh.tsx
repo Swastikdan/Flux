@@ -57,11 +57,7 @@ export function FluxSpinner({
   const spokeLeft = (size - spokeWidth) / 2
 
   return (
-    <View
-      ref={rotorRef}
-      isUserInteractionEnabled={false}
-      layout={{ width: size, height: size }}
-    >
+    <View ref={rotorRef} isUserInteractionEnabled={false} layout={{ width: size, height: size }}>
       {SPOKES.map((spoke) => (
         <View
           key={spoke.angle}
@@ -309,7 +305,8 @@ export function PullToRefresh({
     }
 
     pan.gestureRecognizerShouldBegin = (recognizer, view) => {
-      if (!enabledRef.current || activeRefreshingRef.current || refreshingLockRef.current) return false
+      if (!enabledRef.current || activeRefreshingRef.current || refreshingLockRef.current)
+        return false
       const translation = recognizer.translation(view)
       const velocity = recognizer.velocity(view)
       const hasTranslation = translation.x !== 0 || translation.y !== 0
@@ -364,7 +361,12 @@ export function PullToRefresh({
         const pull = Math.max(0, Math.min(MAX_PULL, y * 0.52))
         draggingRef.current = false
         crossedThresholdRef.current = false
-        if (pull >= TRIGGER_PULL && enabledRef.current && !activeRefreshingRef.current && !refreshingLockRef.current) {
+        if (
+          pull >= TRIGGER_PULL &&
+          enabledRef.current &&
+          !activeRefreshingRef.current &&
+          !refreshingLockRef.current
+        ) {
           triggerHaptic('light')
           if (hasStickyBackdropRef.current) scheduleStickyReleaseRef.current(300)
           triggerRefreshRef.current()
@@ -407,23 +409,31 @@ export function PullToRefresh({
     }
   }, [enabled])
 
-  useEffect(() => () => {
-    for (const gesture of gestures) gesture.dispose()
-  }, [gestures])
+  useEffect(
+    () => () => {
+      for (const gesture of gestures) gesture.dispose()
+    },
+    [gestures],
+  )
 
   return (
-    <View layout={{ flex: 1, overflow: 'hidden' }} gestureRecognizers={enabled ? gestures : undefined}>
+    <View
+      layout={{ flex: 1, overflow: 'hidden' }}
+      gestureRecognizers={enabled ? gestures : undefined}
+    >
       {topTint ? (
         <View
           isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: indicatorTop + MAX_PULL + 32 }}
+          layout={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: indicatorTop + MAX_PULL + 32,
+          }}
           style={{
             background: gradient(
-              [
-                rgba(topTint, 1),
-                rgba(topTint, 0.65),
-                rgba(topTint, 0),
-              ],
+              [rgba(topTint, 1), rgba(topTint, 0.65), rgba(topTint, 0)],
               { x: 0, y: 0 },
               { x: 0, y: 1 },
             ),

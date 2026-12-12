@@ -13,7 +13,10 @@ fn queue_position(file_id: i64) -> Option<usize> {
     if s.current == Some(Job::File(file_id)) {
         return Some(0);
     }
-    s.queue.iter().position(|j| *j == Job::File(file_id)).map(|i| i + 1)
+    s.queue
+        .iter()
+        .position(|j| *j == Job::File(file_id))
+        .map(|i| i + 1)
 }
 
 /// Preparation state of a file's primary copy.
@@ -33,7 +36,11 @@ pub fn view(row: &Row) -> Value {
 
 /// Preparation state of one audio variant, in the same shape as [`view`].
 pub fn variant_view(row: &Row, index: i64) -> Value {
-    let v = db::one(&db::conn(), "SELECT * FROM media_audio_variants WHERE file_id = ? AND audio_index = ?", (row.id(), index));
+    let v = db::one(
+        &db::conn(),
+        "SELECT * FROM media_audio_variants WHERE file_id = ? AND audio_index = ?",
+        (row.id(), index),
+    );
     json!({
         "audioIndex": index,
         "status": v.as_ref().and_then(|v| v.str("status")).unwrap_or_else(|| "none".into()),
@@ -52,24 +59,45 @@ pub fn status(include_files: bool) -> Value {
     let (running, paused, manual, queued, current) = {
         let s = STATE.lock();
         let current = match s.current {
-            Some(Job::File(id)) => json!({ "fileId": id, "progress": s.progress, "speed": s.speed, "etaSeconds": s.eta }),
+            Some(Job::File(id)) => {
+                json!({ "fileId": id, "progress": s.progress, "speed": s.speed, "etaSeconds": s.eta })
+            }
             _ => Value::Null,
         };
-        (s.current.is_some(), !s.pause.is_empty(), s.pause.contains("manual"), s.queue.len(), current)
+        (
+            s.current.is_some(),
+            !s.pause.is_empty(),
+            s.pause.contains("manual"),
+            s.queue.len(),
+            current,
+        )
     };
     let conn = db::conn();
     let mut counts = serde_json::Map::new();
     for k in ["none", "queued", "running", "done", "failed", "skipped"] {
         counts.insert(k.into(), json!(0));
     }
-    for r in db::all(&conn, "SELECT optimized_status AS status, COUNT(*) AS n FROM media_files GROUP BY optimized_status", []) {
-        counts.insert(r.str("status").unwrap_or_else(|| "none".into()), json!(r.i64("n").unwrap_or(0)));
+    for r in db::all(
+        &conn,
+        "SELECT optimized_status AS status, COUNT(*) AS n FROM media_files GROUP BY optimized_status",
+        [],
+    ) {
+        counts.insert(
+            r.str("status").unwrap_or_else(|| "none".into()),
+            json!(r.i64("n").unwrap_or(0)),
+        );
     }
     let replaced = db::one(&conn, "SELECT COUNT(*) AS n FROM media_files WHERE optimized_status = 'skipped' AND optimized_error LIKE 'Original replaced with the prepared MP4%'", []).and_then(|r| r.i64("n")).unwrap_or(0);
     let skipped = counts.get("skipped").and_then(Value::as_i64).unwrap_or(0);
     counts.insert("replaced".into(), json!(replaced));
     counts.insert("skipped".into(), json!((skipped - replaced).max(0)));
-    let cache = db::one(&conn, &format!("SELECT SUM(size) AS bytes FROM ({CACHE_ENTRIES})"), []).and_then(|r| r.i64("bytes")).unwrap_or(0);
+    let cache = db::one(
+        &conn,
+        &format!("SELECT SUM(size) AS bytes FROM ({CACHE_ENTRIES})"),
+        [],
+    )
+    .and_then(|r| r.i64("bytes"))
+    .unwrap_or(0);
     let mut out = json!({
         "enabled": true, "running": running, "paused": paused, "manuallyPaused": manual, "queued": queued, "current": current,
         "counts": counts, "cacheBytes": cache, "cacheDir": paths::optimized_dir(), "storage": "data",

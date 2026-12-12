@@ -99,9 +99,6 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     throw RuntimeError("Offline downloads are available on Android.")
   }
 
-  func promptDownloadAccount(create: Bool) throws -> any Promise<String> {
-    throw RuntimeError("Online downloads are available on Android.")
-  }
 
   func startCast(uri: String, title: String, seconds: Double) throws -> any Promise<String> {
     throw RuntimeError("Google Cast is available on Android.")

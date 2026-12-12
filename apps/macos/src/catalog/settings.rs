@@ -13,7 +13,16 @@ use super::{data_dir, Catalog};
 
 impl Catalog {
     pub fn setting(&self, key: &str) -> Option<String> {
-        self.db.lock().query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| r.get(0)).optional().ok().flatten()
+        self.db
+            .lock()
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
     }
 
     pub fn set_setting(&self, key: &str, value: &str) {
@@ -29,7 +38,10 @@ impl Catalog {
     /// paths are `/abcd1234….jpg`, so the file name alone is unique.
     pub fn artwork_cache_path(&self, image_path: &str) -> Option<PathBuf> {
         let name = image_path.strip_prefix('/')?;
-        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
             || !name.as_bytes()[0].is_ascii_alphanumeric()
         {
             return None;
@@ -45,10 +57,15 @@ impl Catalog {
     /// downloaded artwork and playback caches. Libraries, folders, personal
     /// lists, hand-made skip markers and preferences are kept.
     pub fn reset_local_data(&self) -> Result<Vec<String>> {
-        let _metadata = self.metadata_work.try_lock()
+        let _metadata = self
+            .metadata_work
+            .try_lock()
             .ok_or_else(|| anyhow::anyhow!("Wait for metadata work to finish, then try again."))?;
         let scan = self.status.lock();
-        anyhow::ensure!(!scan.running, "Wait for the library scan to finish, then try again.");
+        anyhow::ensure!(
+            !scan.running,
+            "Wait for the library scan to finish, then try again."
+        );
         let mut db = self.db.lock();
         let transaction = db.transaction()?;
         transaction.execute_batch(
@@ -92,7 +109,8 @@ impl Catalog {
     }
 
     pub fn set_tmdb_token(&self, token: &str) -> Result<()> {
-        self.credentials.save(token.trim(), &self.dir.join("library.sqlite"))?;
+        self.credentials
+            .save(token.trim(), &self.dir.join("library.sqlite"))?;
         self.bump_metadata_epoch();
         Ok(())
     }

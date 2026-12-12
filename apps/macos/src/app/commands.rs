@@ -17,8 +17,19 @@ impl PlayerView {
 
     pub(super) fn seek_by(&mut self, delta: f64) {
         let _ = self.player.seek_by(delta);
-        let icon = if delta < 0.0 { Icon::Back } else { Icon::Forward };
-        self.flash(icon, format!("{}{}s", if delta < 0.0 { "−" } else { "+" }, delta.abs().round()));
+        let icon = if delta < 0.0 {
+            Icon::Back
+        } else {
+            Icon::Forward
+        };
+        self.flash(
+            icon,
+            format!(
+                "{}{}s",
+                if delta < 0.0 { "−" } else { "+" },
+                delta.abs().round()
+            ),
+        );
     }
 
     pub(super) fn change_volume(&mut self, delta: f64) {
@@ -33,7 +44,10 @@ impl PlayerView {
     pub(super) fn toggle_mute(&mut self) {
         let muted = !self.state.muted;
         let _ = self.player.set_muted(muted);
-        self.flash(volume_icon(self.state.volume, muted), if muted { "Muted" } else { "Unmuted" });
+        self.flash(
+            volume_icon(self.state.volume, muted),
+            if muted { "Muted" } else { "Unmuted" },
+        );
     }
 
     pub(super) fn toggle_subtitles(&mut self) {
@@ -61,7 +75,11 @@ impl PlayerView {
         if tracks.is_empty() {
             return;
         }
-        let current = if kind == TrackKind::Audio { self.state.audio_id } else { self.state.subtitle_id };
+        let current = if kind == TrackKind::Audio {
+            self.state.audio_id
+        } else {
+            self.state.subtitle_id
+        };
         let index = current.and_then(|id| tracks.iter().position(|t| t.id == id));
         let next = match (kind, index) {
             (TrackKind::Subtitle, Some(i)) if i + 1 == tracks.len() => None,
@@ -93,7 +111,10 @@ impl PlayerView {
     pub(super) fn nudge_subtitle_delay(&mut self, delta: f64) {
         let delay = ((self.state.subtitle_delay + delta) * 10.0).round() / 10.0;
         let _ = self.player.set_subtitle_delay(delay);
-        self.flash(Icon::Subtitles, format!("Subtitle delay {}", signed_seconds(delay)));
+        self.flash(
+            Icon::Subtitles,
+            format!("Subtitle delay {}", signed_seconds(delay)),
+        );
     }
 
     pub(super) fn nudge_subtitle_position(&mut self, delta: f64) {
@@ -103,12 +124,18 @@ impl PlayerView {
     }
 
     pub(super) fn sub_style_index(&self, key: &str, default: usize) -> usize {
-        self.catalog.setting(key).and_then(|v| v.parse().ok()).unwrap_or(default)
+        self.catalog
+            .setting(key)
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
     }
 
     /// Pushes the saved subtitle size to mpv.
     pub fn apply_subtitle_style(&self) {
-        let scale = SUB_SIZES.get(self.sub_style_index("sub_size", 2)).map(|s| s.0).unwrap_or(1.0);
+        let scale = SUB_SIZES
+            .get(self.sub_style_index("sub_size", 2))
+            .map(|s| s.0)
+            .unwrap_or(1.0);
         let _ = self.player.set("sub-scale", &scale.to_string());
     }
 
@@ -118,12 +145,20 @@ impl PlayerView {
     }
 
     pub(super) fn menu_just_dismissed(&self) -> Option<Menu> {
-        self.menu_dismissed.filter(|(_, at)| at.elapsed() < Duration::from_millis(400)).map(|(menu, _)| menu)
+        self.menu_dismissed
+            .filter(|(_, at)| at.elapsed() < Duration::from_millis(400))
+            .map(|(menu, _)| menu)
     }
 
     pub(super) fn toggle_menu(&mut self, menu: Menu) {
-        let reopening = self.menu_just_dismissed().is_some_and(|closed| closed == menu || (menu == Menu::More && closed != Menu::Speed));
-        self.menu = if self.menu == Some(menu) || reopening { None } else { Some(menu) };
+        let reopening = self
+            .menu_just_dismissed()
+            .is_some_and(|closed| closed == menu || (menu == Menu::More && closed != Menu::Speed));
+        self.menu = if self.menu == Some(menu) || reopening {
+            None
+        } else {
+            Some(menu)
+        };
         self.poke();
     }
 }

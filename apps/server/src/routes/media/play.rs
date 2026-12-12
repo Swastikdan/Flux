@@ -21,17 +21,29 @@ pub(super) struct PlayQuery {
     quality: Option<String>,
 }
 
-pub(super) async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<PlayQuery>) -> Response {
+pub(super) async fn play(
+    ctx: Ctx,
+    Path(file_id): Path<i64>,
+    Query(q): Query<PlayQuery>,
+) -> Response {
     let row = {
         let conn = db::conn();
         get_file(&conn, file_id)
     };
-    let Some(row) = row else { return api_error("Not found", 404) };
+    let Some(row) = row else {
+        return api_error("Not found", 404);
+    };
     let row = ensure_probed(row).await;
     let native = matches!(q.native.as_deref(), Some("1") | Some("true"));
     let cfg = config::get();
-    let audio: Vec<Value> = row.str("audio_json").and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_default();
-    let selected = q.audio.filter(|a| *a >= 0 && (*a as usize) < audio.len()).unwrap_or(0);
+    let audio: Vec<Value> = row
+        .str("audio_json")
+        .and_then(|a| serde_json::from_str(&a).ok())
+        .unwrap_or_default();
+    let selected = q
+        .audio
+        .filter(|a| *a >= 0 && (*a as usize) < audio.len())
+        .unwrap_or(0);
     let caps = playback::parse_caps(q.caps.as_deref());
     let (mut path, mut reason) = {
         let (p, r) = playback::classify(&row, caps.as_ref());
@@ -40,7 +52,11 @@ pub(super) async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Pla
     let original_direct = path == "direct";
     // A lower quality is always a live, scaled conversion of the original.
     let tier = quality::parse(&row, q.quality.as_deref()).ok().flatten();
-    let prepared_primary = if native { None } else { optimize::usable_path(&row) };
+    let prepared_primary = if native {
+        None
+    } else {
+        optimize::usable_path(&row)
+    };
     let prepared = match selected {
         0 => prepared_primary.clone(),
         n if !native => optimize::usable_variant(&row, n),
@@ -56,11 +72,19 @@ pub(super) async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Pla
     } else if let Some((height, _)) = tier {
         path = "transcode".into();
         reason = format!("Converting to {height}p while you watch");
-    } else if prepared.is_none() && !cfg.prepare_before_playing && (selected > 0 || matches!(path.as_str(), "remux" | "transcode")) {
+    } else if prepared.is_none()
+        && !cfg.prepare_before_playing
+        && (selected > 0 || matches!(path.as_str(), "remux" | "transcode"))
+    {
         match conversion_plan(&row, selected) {
             Ok(plan) => {
                 path = plan.mode.into();
-                reason = if plan.mode == "remux" { "Repacking for browser playback" } else { "Converting while you watch" }.into();
+                reason = if plan.mode == "remux" {
+                    "Repacking for browser playback"
+                } else {
+                    "Converting while you watch"
+                }
+                .into();
             }
             Err(error) => {
                 path = "unsupported".into();
@@ -69,7 +93,12 @@ pub(super) async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Pla
         }
     } else if prepared.is_none() && selected > 0 {
         optimize::enqueue_variant(row.id(), selected);
-        let label = audio.get(selected as usize).and_then(|t| t["language"].as_str()).filter(|l| !l.is_empty()).unwrap_or("selected").to_uppercase();
+        let label = audio
+            .get(selected as usize)
+            .and_then(|t| t["language"].as_str())
+            .filter(|l| !l.is_empty())
+            .unwrap_or("selected")
+            .to_uppercase();
         path = "unsupported".into();
         reason = format!("Preparing the {label} audio track.");
     } else if prepared.is_none() && (path == "remux" || path == "transcode") {
@@ -92,7 +121,15 @@ pub(super) async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Pla
         .map(|(i, t)| {
             let mut t = t.clone();
             t["index"] = json!(i);
-            t["prepared"] = json!(native || !cfg.prepare_before_playing || if i == 0 { prepared_primary.is_some() || original_direct } else { optimize::usable_variant(&row, i as i64).is_some() });
+            t["prepared"] = json!(
+                native
+                    || !cfg.prepare_before_playing
+                    || if i == 0 {
+                        prepared_primary.is_some() || original_direct
+                    } else {
+                        optimize::usable_variant(&row, i as i64).is_some()
+                    }
+            );
             t
         })
         .collect();
@@ -119,14 +156,37 @@ pub(super) async fn play(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<Pla
         })
         .collect();
     drop(conn);
-    sessions::begin(&ctx, Some(row.id()), item_id, watch["position"].as_f64().unwrap_or(0.0), context["duration"].as_f64());
-    let fresh = { let conn = db::conn(); get_file(&conn, row.id()) }.unwrap_or_else(|| row.clone());
+    sessions::begin(
+        &ctx,
+        Some(row.id()),
+        item_id,
+        watch["position"].as_f64().unwrap_or(0.0),
+        context["duration"].as_f64(),
+    );
+    let fresh = {
+        let conn = db::conn();
+        get_file(&conn, row.id())
+    }
+    .unwrap_or_else(|| row.clone());
     // Queue scrub previews now so clients polling play data pick them up
     // within the session instead of on the next visit.
     trickplay::enqueue(&fresh, false);
-    let optimization = if !native && selected > 0 { optimize::variant_view(&fresh, selected) } else { optimize::view(&fresh) };
-    if !native && tier.is_none() && cfg.prepare_before_playing && path == "unsupported" && optimization["status"] == "done"
-        && (if selected > 0 { optimize::usable_variant(&fresh, selected) } else { optimize::usable_path(&fresh) }).is_some()
+    let optimization = if !native && selected > 0 {
+        optimize::variant_view(&fresh, selected)
+    } else {
+        optimize::view(&fresh)
+    };
+    if !native
+        && tier.is_none()
+        && cfg.prepare_before_playing
+        && path == "unsupported"
+        && optimization["status"] == "done"
+        && (if selected > 0 {
+            optimize::usable_variant(&fresh, selected)
+        } else {
+            optimize::usable_path(&fresh)
+        })
+        .is_some()
     {
         path = "direct".into();
         reason = "Prepared for instant playback and seeking".into();
@@ -154,12 +214,18 @@ pub(super) struct CapsQuery {
     caps: Option<String>,
 }
 
-pub(super) async fn playability(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Query<CapsQuery>) -> Response {
+pub(super) async fn playability(
+    ctx: Ctx,
+    Path(file_id): Path<i64>,
+    Query(q): Query<CapsQuery>,
+) -> Response {
     let row = {
         let conn = db::conn();
         get_file(&conn, file_id)
     };
-    let Some(row) = row else { return api_error("Not found", 404) };
+    let Some(row) = row else {
+        return api_error("Not found", 404);
+    };
     let row = ensure_probed(row).await;
     let (mut path, mut reason) = {
         let (p, r) = playback::classify(&row, playback::parse_caps(q.caps.as_deref()).as_ref());
@@ -168,7 +234,8 @@ pub(super) async fn playability(ctx: Ctx, Path(file_id): Path<i64>, Query(q): Qu
     if optimize::usable_path(&row).is_some() {
         path = "direct".into();
         reason = "Prepared for playback".into();
-    } else if config::get().prepare_before_playing && matches!(path.as_str(), "remux" | "transcode") {
+    } else if config::get().prepare_before_playing && matches!(path.as_str(), "remux" | "transcode")
+    {
         path = "unsupported".into();
         reason = "Flux will prepare this file when playback is requested.".into();
     }
@@ -264,14 +331,32 @@ pub(super) async fn trickplay_track(Path(id): Path<i64>) -> Response {
         Some(row) => trickplay::track(&row).await,
         None => "WEBVTT\n\n".into(),
     };
-    ([(header::CONTENT_TYPE, "text/vtt; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], track).into_response()
+    (
+        [
+            (header::CONTENT_TYPE, "text/vtt; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        track,
+    )
+        .into_response()
 }
 
 pub(super) async fn trickplay_sprite(Path((id, filename)): Path<(i64, String)>) -> Response {
     if !trickplay::valid_filename(&filename) {
         return api_error("Bad frame", 400);
     }
-    let Some(row) = get_file(&db::conn(), id) else { return api_error("Not found", 404) };
-    let Some(bytes) = trickplay::sprite(&row, &filename).await else { return api_error("Not found", 404) };
-    ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], bytes).into_response()
+    let Some(row) = get_file(&db::conn(), id) else {
+        return api_error("Not found", 404);
+    };
+    let Some(bytes) = trickplay::sprite(&row, &filename).await else {
+        return api_error("Not found", 404);
+    };
+    (
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        bytes,
+    )
+        .into_response()
 }

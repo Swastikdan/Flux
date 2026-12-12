@@ -192,7 +192,11 @@ impl PlayerView {
                 key,
                 crate::catalog::TitleMeta {
                     tmdb_id: card.tmdb_id.unwrap_or(0),
-                    kind: if card.is_series() { "tv".into() } else { "movie".into() },
+                    kind: if card.is_series() {
+                        "tv".into()
+                    } else {
+                        "movie".into()
+                    },
                     name: card.name.clone(),
                     overview: card.overview.clone(),
                     year: card.year,
@@ -212,8 +216,17 @@ impl PlayerView {
         }
     }
 
-    pub(crate) fn fetch_server_episodes(&mut self, remote: crate::catalog::ServerRef, cx: &mut Context<Self>) {
-        if remote.kind != "series" || !self.server.episodes_loading.insert(remote.public_id.clone()) {
+    pub(crate) fn fetch_server_episodes(
+        &mut self,
+        remote: crate::catalog::ServerRef,
+        cx: &mut Context<Self>,
+    ) {
+        if remote.kind != "series"
+            || !self
+                .server
+                .episodes_loading
+                .insert(remote.public_id.clone())
+        {
             return;
         }
         let Some(client) = self.server.client.clone() else {

@@ -18,7 +18,10 @@ export function OwnerStep() {
         title="Welcome to Flux"
         description="Create the owner account first. It manages this server, its users and libraries, and you only do this once."
         footer={
-          <a href="/connect" className="text-[11.5px] font-medium text-muted underline-offset-4 hover:text-foreground hover:underline">
+          <a
+            href="/connect"
+            className="text-[11.5px] font-medium text-muted underline-offset-4 hover:text-foreground hover:underline"
+          >
             Looking for a server? Open Flux Client
           </a>
         }
@@ -37,9 +40,7 @@ export function OwnerStep() {
               await accountRequest("/setup/owner", { username, password });
               window.location.replace("/setup");
             } catch (caught) {
-              setError(
-                caught instanceof Error ? caught.message : "Could not create account.",
-              );
+              setError(caught instanceof Error ? caught.message : "Could not create account.");
             } finally {
               setBusy(false);
             }
@@ -69,10 +70,14 @@ export function OwnerStep() {
               onChange={(event) => setPassword(event.target.value)}
               fullWidth
             />
-            <span className="mt-1.5 block text-[10.5px] text-muted">Use at least 12 characters.</span>
+            <span className="mt-1.5 block text-[10.5px] text-muted">
+              Use at least 12 characters.
+            </span>
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-[11px] font-semibold text-muted">Confirm password</span>
+            <span className="mb-1.5 block text-[11px] font-semibold text-muted">
+              Confirm password
+            </span>
             <PasswordInput
               required
               autoComplete="new-password"
@@ -86,11 +91,7 @@ export function OwnerStep() {
               {error}
             </p>
           )}
-          <Button
-            type="submit"
-            isDisabled={busy}
-            className="h-11 w-full text-[12px] font-semibold"
-          >
+          <Button type="submit" isDisabled={busy} className="h-11 w-full text-[12px] font-semibold">
             {busy ? "Creating account…" : "Create account and continue"}
             {!busy && <ArrowRight size={14} />}
           </Button>

@@ -5,11 +5,7 @@ import { getSignedInUser } from "@/auth";
 /// One module decides which delivery mode this client runs in and what it may
 /// do. Screens read these flags instead of scattering origin
 /// checks, so a remote or installed client never assumes a local server.
-import {
-  getApiBase,
-  isLoopbackServerUrl,
-  normalizeServerUrl,
-} from "@/server-config";
+import { getApiBase, isLoopbackServerUrl, normalizeServerUrl } from "@/server-config";
 
 /** Delivery format declared by the build (`VITE_CLIENT_MODE`). */
 export type DeclaredClientMode = "bundled" | "remote";
@@ -82,7 +78,8 @@ export function getClientRuntime(): ClientRuntime {
     serverHosted: mode === "server-hosted",
     // Mirrors the server's own authorization boundary instead of inventing a
     // new one in the UI.
-    canManageServer: getSignedInUser()?.role === "admin" && (mode === "bundled" || isLoopbackServerUrl(serverUrl)),
+    canManageServer:
+      getSignedInUser()?.role === "admin" && (mode === "bundled" || isLoopbackServerUrl(serverUrl)),
     installed: isInstalledClient(),
   };
 }

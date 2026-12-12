@@ -3,7 +3,9 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension};
-use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
+use security_framework::passwords::{
+    delete_generic_password, get_generic_password, set_generic_password,
+};
 
 const SERVICE: &str = "com.flux.beta.tmdb";
 /// The Pebbly Sync device token, stored per profile like the TMDB token.
@@ -91,7 +93,9 @@ impl Credentials {
 
     /// This profile's Pebbly Sync device token, if it is linked.
     pub fn pebbly_token(&self) -> Option<String> {
-        get_generic_password(PEBBLY_SERVICE, &self.account).ok().and_then(|bytes| String::from_utf8(bytes).ok())
+        get_generic_password(PEBBLY_SERVICE, &self.account)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
     }
 
     pub fn set_pebbly_token(&self, token: &str) -> Result<()> {

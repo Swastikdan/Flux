@@ -53,22 +53,47 @@ function shouldPersistKey(queryKey: readonly unknown[]): boolean {
 
 function isCachedQueryData(queryKey: readonly unknown[], data: unknown): boolean {
   if (queryKey[0] === 'person') {
-    return data === null || (isRecord(data) && typeof data.name === 'string' && Array.isArray(data.credits) &&
-      data.credits.every((credit) => isRecord(credit) && isStoredTitle(credit.title)))
+    return (
+      data === null ||
+      (isRecord(data) &&
+        typeof data.name === 'string' &&
+        Array.isArray(data.credits) &&
+        data.credits.every((credit) => isRecord(credit) && isStoredTitle(credit.title)))
+    )
   }
   switch (queryKey[1]) {
     case 'home':
-      return isRecord(data) && Array.isArray(data.featured) && data.featured.every(isStoredTitle) &&
-        Array.isArray(data.rows) && data.rows.every((row) => isRecord(row) &&
-          typeof row.key === 'string' && typeof row.title === 'string' &&
-          Array.isArray(row.items) && row.items.every(isStoredTitle))
+      return (
+        isRecord(data) &&
+        Array.isArray(data.featured) &&
+        data.featured.every(isStoredTitle) &&
+        Array.isArray(data.rows) &&
+        data.rows.every(
+          (row) =>
+            isRecord(row) &&
+            typeof row.key === 'string' &&
+            typeof row.title === 'string' &&
+            Array.isArray(row.items) &&
+            row.items.every(isStoredTitle),
+        )
+      )
     case 'title':
       return data === null || isStoredTitle(data)
     case 'season':
-      return Array.isArray(data) && data.every((item) => isRecord(item) &&
-        typeof item.name === 'string' && typeof item.episode === 'number')
+      return (
+        Array.isArray(data) &&
+        data.every(
+          (item) =>
+            isRecord(item) && typeof item.name === 'string' && typeof item.episode === 'number',
+        )
+      )
     case 'collection':
-      return isRecord(data) && typeof data.name === 'string' && Array.isArray(data.parts) && data.parts.every(isStoredTitle)
+      return (
+        isRecord(data) &&
+        typeof data.name === 'string' &&
+        Array.isArray(data.parts) &&
+        data.parts.every(isStoredTitle)
+      )
     case 'trending':
     case 'search':
     case 'recommendations':
@@ -87,15 +112,22 @@ export function hydrateQueryCache(language: string, region: string) {
   for (const entry of saved.slice(0, PERSIST_MAX_ENTRIES)) {
     if (!entry || !Array.isArray(entry.queryKey) || entry.data === undefined) continue
     if (typeof entry.updatedAt !== 'number' || entry.updatedAt < cutoff) continue
-    if (!shouldPersistKey(entry.queryKey) || !isCachedQueryData(entry.queryKey, entry.data)) continue
-    if (INVALIDATED_CACHE_PREFIXES.some((prefix) => prefix.every((part, index) => part === entry.queryKey[index]))) continue
+    if (!shouldPersistKey(entry.queryKey) || !isCachedQueryData(entry.queryKey, entry.data))
+      continue
+    if (
+      INVALIDATED_CACHE_PREFIXES.some((prefix) =>
+        prefix.every((part, index) => part === entry.queryKey[index]),
+      )
+    )
+      continue
     if ((queryClient.getQueryState(entry.queryKey)?.dataUpdatedAt ?? 0) >= entry.updatedAt) continue
     const scope = entry.queryKey[1]
-    const active = scope === 'home'
-      ? entry.queryKey[2] === language && entry.queryKey[3] === region
-      : scope === 'title'
-        ? entry.queryKey[3] === language && entry.queryKey[4] === region
-        : true
+    const active =
+      scope === 'home'
+        ? entry.queryKey[2] === language && entry.queryKey[3] === region
+        : scope === 'title'
+          ? entry.queryKey[3] === language && entry.queryKey[4] === region
+          : true
     if (active) registerCachedTitles(entry.data)
     queryClient.setQueryData(entry.queryKey, entry.data, { updatedAt: entry.updatedAt })
   }
@@ -112,34 +144,47 @@ function schedulePersist() {
   persistTimer = setTimeout(() => {
     try {
       const cache = queryClient.getQueryCache()
-      const entries = cache.getAll()
+      const entries = cache
+        .getAll()
         .filter((query) => shouldPersistKey(query.queryKey))
         .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
-      const unused = entries.filter((query) => query.state.fetchStatus === 'idle' && !query.getObserversCount())
+      const unused = entries.filter(
+        (query) => query.state.fetchStatus === 'idle' && !query.getObserversCount(),
+      )
       for (const query of unused.slice(PERSIST_MAX_ENTRIES)) cache.remove(query)
       const next = new Map<string, SerializedQuery>()
       let length = 2
       for (const query of entries) {
         if (next.size === PERSIST_MAX_ENTRIES) break
         const { queryHash, queryKey, state } = query
-        if (!cache.get(queryHash) || state.status !== 'success' || state.data === undefined) continue
+        if (!cache.get(queryHash) || state.status !== 'success' || state.data === undefined)
+          continue
         const previous = serializedQueries.get(queryHash)
-        const entry = previous && previous.data === state.data && previous.updatedAt === state.dataUpdatedAt
-          ? previous
-          : {
-            data: state.data,
-            updatedAt: state.dataUpdatedAt,
-            json: JSON.stringify({ queryKey, queryHash, data: state.data, updatedAt: state.dataUpdatedAt } satisfies PersistedQuery),
-          }
+        const entry =
+          previous && previous.data === state.data && previous.updatedAt === state.dataUpdatedAt
+            ? previous
+            : {
+                data: state.data,
+                updatedAt: state.dataUpdatedAt,
+                json: JSON.stringify({
+                  queryKey,
+                  queryHash,
+                  data: state.data,
+                  updatedAt: state.dataUpdatedAt,
+                } satisfies PersistedQuery),
+              }
         if (length + entry.json.length + 1 > PERSIST_MAX_LENGTH) continue
         next.set(queryHash, entry)
         length += entry.json.length + 1
       }
       const previousEntries = serializedQueries.values()
       const entriesToWrite = [...next.values()]
-      const unchanged = next.size === serializedQueries.size && entriesToWrite.every((entry) => entry === previousEntries.next().value)
+      const unchanged =
+        next.size === serializedQueries.size &&
+        entriesToWrite.every((entry) => entry === previousEntries.next().value)
       // A first empty write can invalidate a snapshot that has not been restored yet.
-      if (!unchanged || !next.size) writeText(QUERY_CACHE_KEY, `[${entriesToWrite.map((entry) => entry.json).join(',')}]`)
+      if (!unchanged || !next.size)
+        writeText(QUERY_CACHE_KEY, `[${entriesToWrite.map((entry) => entry.json).join(',')}]`)
       serializedQueries = next
     } finally {
       persistTimer = undefined
@@ -163,12 +208,19 @@ export function clearPersistedQueries(prefix: readonly unknown[]) {
 export const queryKeys = {
   onlineHome: (language: string, region: string) => ['online', 'home', language, region] as const,
   onlineTrending: (language: string) => ['online', 'trending', language] as const,
-  onlineTitle: (id: string, language: string, region: string) => ['online', 'title', id, language, region] as const,
-  onlineSeason: (titleId: string, season: number, language: string) => ['online', 'season', titleId, season, language] as const,
-  onlineRecommendations: (titleId: string, language: string) => ['online', 'recommendations', titleId, language] as const,
-  onlineCollection: (collectionId: number, language: string) => ['online', 'collection', collectionId, language] as const,
-  onlineSearch: (query: string, kind: 'movie' | 'tv' | 'all', language: string) => ['online', 'search', kind, language, query] as const,
-  personDetails: (id: number | undefined, name: string, language: string) => ['person', id ?? name.toLowerCase(), language] as const,
-  serverDetail: (serverId: string, titleId: string) => ['server', 'detail', serverId, titleId] as const,
+  onlineTitle: (id: string, language: string, region: string) =>
+    ['online', 'title', id, language, region] as const,
+  onlineSeason: (titleId: string, season: number, language: string) =>
+    ['online', 'season', titleId, season, language] as const,
+  onlineRecommendations: (titleId: string, language: string) =>
+    ['online', 'recommendations', titleId, language] as const,
+  onlineCollection: (collectionId: number, language: string) =>
+    ['online', 'collection', collectionId, language] as const,
+  onlineSearch: (query: string, kind: 'movie' | 'tv' | 'all', language: string) =>
+    ['online', 'search', kind, language, query] as const,
+  personDetails: (id: number | undefined, name: string, language: string) =>
+    ['person', id ?? name.toLowerCase(), language] as const,
+  serverDetail: (serverId: string, titleId: string) =>
+    ['server', 'detail', serverId, titleId] as const,
   artwork: (url: string) => ['artwork', url] as const,
 }

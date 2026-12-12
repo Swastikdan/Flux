@@ -32,27 +32,46 @@ pub fn alpha(color: Hsla, a: f32) -> Hsla {
 
 /// Page heading inside settings-like pages (smaller than the browse `h1`).
 pub fn title(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme::foreground()).child(text.into())
+    div()
+        .text_size(px(14.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::foreground())
+        .child(text.into())
 }
 
 pub fn body(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(13.)).line_height(px(19.)).text_color(theme::muted()).child(text.into())
+    div()
+        .text_size(px(13.))
+        .line_height(px(19.))
+        .text_color(theme::muted())
+        .child(text.into())
 }
 
 pub fn caption(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(12.)).line_height(px(17.)).text_color(theme::muted()).child(text.into())
+    div()
+        .text_size(px(12.))
+        .line_height(px(17.))
+        .text_color(theme::muted())
+        .child(text.into())
 }
 
 /// Small uppercase-free group label above a list (sidebar groups, form labels).
 pub fn label(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(theme::muted()).child(text.into())
+    div()
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::muted())
+        .child(text.into())
 }
 
 // MARK: Card
 
 /// The surface every settings group sits on: a soft fill, no outline.
 pub fn card() -> Div {
-    div().rounded(px(theme::RADIUS_XL)).bg(theme::surface()).overflow_hidden()
+    div()
+        .rounded(px(theme::RADIUS_XL))
+        .bg(theme::surface())
+        .overflow_hidden()
 }
 
 /// A 32px rounded square holding an icon; leads card headers and list rows.
@@ -69,7 +88,12 @@ pub fn icon_tile(name: Icon, size: f32) -> Div {
 }
 
 /// Icon, title and optional description on the left; `trailing` on the right.
-pub fn card_header(lead: Option<Icon>, heading: impl Into<SharedString>, description: Option<SharedString>, trailing: Option<AnyElement>) -> Div {
+pub fn card_header(
+    lead: Option<Icon>,
+    heading: impl Into<SharedString>,
+    description: Option<SharedString>,
+    trailing: Option<AnyElement>,
+) -> Div {
     div()
         .px(px(PAD))
         .py(px(14.))
@@ -77,14 +101,36 @@ pub fn card_header(lead: Option<Icon>, heading: impl Into<SharedString>, descrip
         .items_center()
         .gap(px(12.))
         .when_some(lead, |el, name| el.child(icon(name, 16., theme::muted())))
-        .child(div().flex_1().min_w_0().flex().flex_col().gap(px(2.)).child(title(heading)).when_some(description, |el, d| el.child(body(d))))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(title(heading))
+                .when_some(description, |el, d| el.child(body(d))),
+        )
         // The trailing slot never shrinks: long descriptions wrap instead of
         // squeezing the action (the Reset button used to be clipped).
-        .when_some(trailing, |el, trailing| el.child(div().flex_none().flex().items_center().gap(px(8.)).child(trailing)))
+        .when_some(trailing, |el, trailing| {
+            el.child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(trailing),
+            )
+        })
 }
 
 /// One row: label (and optional description) left, control right.
-pub fn row(heading: impl Into<SharedString>, description: Option<SharedString>, control: impl IntoElement) -> Div {
+pub fn row(
+    heading: impl Into<SharedString>,
+    description: Option<SharedString>,
+    control: impl IntoElement,
+) -> Div {
     div()
         .flex()
         .items_center()
@@ -97,7 +143,13 @@ pub fn row(heading: impl Into<SharedString>, description: Option<SharedString>, 
                 .flex()
                 .flex_col()
                 .gap(px(2.))
-                .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(theme::foreground()).child(heading.into()))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::foreground())
+                        .child(heading.into()),
+                )
                 .when_some(description, |el, d| el.child(caption(d))),
         )
         .child(div().flex_none().child(control))
@@ -109,7 +161,14 @@ pub fn rows(items: Vec<AnyElement>) -> Vec<AnyElement> {
     items
         .into_iter()
         .enumerate()
-        .map(|(index, item)| div().px(px(PAD)).pt(px(6.)).pb(px(if index == last { 16. } else { 6. })).child(item).into_any_element())
+        .map(|(index, item)| {
+            div()
+                .px(px(PAD))
+                .pt(px(6.))
+                .pb(px(if index == last { 16. } else { 6. }))
+                .child(item)
+                .into_any_element()
+        })
         .collect()
 }
 
@@ -141,7 +200,11 @@ pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
     use gpui_kit::component::{tag::Tag, Sizable as _};
     // Kit `Tag` with Flux's tinted-fill look: tone color on a 12% wash, no border.
     let color = tone.color();
-    let fill = if tone == Tone::Neutral { theme::default() } else { alpha(color, 0.12) };
+    let fill = if tone == Tone::Neutral {
+        theme::default()
+    } else {
+        alpha(color, 0.12)
+    };
     div().flex_none().child(
         Tag::custom(fill, color, alpha(color, 0.))
             .small()
@@ -156,7 +219,11 @@ pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
 /// "Connected"). Inline status inside rows keeps the smaller [`badge`].
 pub fn status(text: impl Into<SharedString>, tone: Tone) -> Div {
     let color = tone.color();
-    let fill = if tone == Tone::Neutral { theme::default() } else { alpha(color, 0.12) };
+    let fill = if tone == Tone::Neutral {
+        theme::default()
+    } else {
+        alpha(color, 0.12)
+    };
     div()
         .flex_none()
         .h(px(crate::ui::button::Size::Md.height()))
@@ -183,6 +250,12 @@ pub fn stat(value: impl Into<SharedString>, caption_text: impl Into<SharedString
         .flex()
         .flex_col()
         .gap(px(2.))
-        .child(div().text_size(px(18.)).font_weight(FontWeight::BOLD).text_color(theme::foreground()).child(value.into()))
+        .child(
+            div()
+                .text_size(px(18.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme::foreground())
+                .child(value.into()),
+        )
         .child(caption(caption_text))
 }

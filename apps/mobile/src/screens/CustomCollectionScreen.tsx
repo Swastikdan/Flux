@@ -1,4 +1,10 @@
-import { ScrollView, ScrollViewContent, TextInput, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import {
+  ScrollView,
+  ScrollViewContent,
+  TextInput,
+  View,
+  useSafeAreaInsets,
+} from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useMemo, useState } from 'react'
 import chevronRight from '@/assets/icons/chevron-right.svg'
@@ -43,7 +49,9 @@ export function CustomCollectionScreen({
     moveCollectionTitle,
   } = useApp()
   const [selectedId, setSelectedId] = useState(route.params.id)
-  const [creating, setCreating] = useState(Boolean(route.params.create) || (!route.params.id && customCollections.length === 0))
+  const [creating, setCreating] = useState(
+    Boolean(route.params.create) || (!route.params.id && customCollections.length === 0),
+  )
   const [name, setName] = useState('')
   const [renameOpen, setRenameOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -52,15 +60,20 @@ export function CustomCollectionScreen({
   const collection = customCollections.find((entry) => entry.id === selectedId)
   const titles = useMemo(() => {
     void onlineCatalogRevision
-    return (collection?.titleIds ?? []).map(getTitle)
-      .filter((title): title is Title => Boolean(title && !isHidden(title.id) && isFamilyAllowed(title)))
+    return (collection?.titleIds ?? [])
+      .map(getTitle)
+      .filter((title): title is Title =>
+        Boolean(title && !isHidden(title.id) && isFamilyAllowed(title)),
+      )
   }, [collection, isHidden, isFamilyAllowed, onlineCatalogRevision])
   const requestedTitle = route.params.add ? getTitle(route.params.add) : undefined
   const canAdd = requestedTitle && (!collectionsSynced || requestedTitle.tmdbId > 0)
-  const alreadyAdded = requestedTitle && collection?.titleIds.some((id) => {
-    const item = getTitle(id)
-    return item ? mediaKey(item) === mediaKey(requestedTitle) : id === requestedTitle.id
-  })
+  const alreadyAdded =
+    requestedTitle &&
+    collection?.titleIds.some((id) => {
+      const item = getTitle(id)
+      return item ? mediaKey(item) === mediaKey(requestedTitle) : id === requestedTitle.id
+    })
 
   const create = () => {
     const value = name.trim()
@@ -83,31 +96,76 @@ export function CustomCollectionScreen({
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title={collection?.name ?? 'Collections'} onBack={back} />
-      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 28, gap: 12 }}>
+      <ScrollView
+        layout={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="never"
+        showsVerticalScrollIndicator={false}
+      >
+        <ScrollViewContent
+          layout={{
+            paddingHorizontal: 20,
+            paddingTop: 4,
+            paddingBottom: insets.bottom + 28,
+            gap: 12,
+          }}
+        >
           {collection ? (
             <>
-              {!collection.readonly ? <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <SecondaryButton label="Rename" onPress={() => { setRenameValue(collection.name); setRenameOpen(true) }} />
-                <SecondaryButton label="Delete collection" onPress={() => setDeleteOpen(true)} />
-              </View> : null}
+              {!collection.readonly ? (
+                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <SecondaryButton
+                    label="Rename"
+                    onPress={() => {
+                      setRenameValue(collection.name)
+                      setRenameOpen(true)
+                    }}
+                  />
+                  <SecondaryButton label="Delete collection" onPress={() => setDeleteOpen(true)} />
+                </View>
+              ) : null}
               {titles.length ? (
                 <SettingsGroup>
                   {titles.slice(0, visibleLimit).map((title) => (
-                    <View key={title.id} layout={{ gap: 10, paddingHorizontal: 14, paddingVertical: 12 }} style={{ background: colors.surface, cornerRadius: 6 }}>
-                      <Pressable onPress={() => navigation.push('Title', { id: title.id })} layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <View
+                      key={title.id}
+                      layout={{ gap: 10, paddingHorizontal: 14, paddingVertical: 12 }}
+                      style={{ background: colors.surface, cornerRadius: 6 }}
+                    >
+                      <Pressable
+                        onPress={() => navigation.push('Title', { id: title.id })}
+                        layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+                      >
                         <Poster title={title} width={44} height={64} radius={8} />
                         <View layout={{ flex: 1, gap: 2 }}>
-                          <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{title.name}</Text>
-                          <Text weight="regular" fontSize={12} color={colors.muted}>{`${title.year} · ${title.kind === 'series' ? 'TV Show' : 'Movie'}`}</Text>
+                          <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>
+                            {title.name}
+                          </Text>
+                          <Text
+                            weight="regular"
+                            fontSize={12}
+                            color={colors.muted}
+                          >{`${title.year} · ${title.kind === 'series' ? 'TV Show' : 'Movie'}`}</Text>
                         </View>
                         <Icon source={chevronRight} size={18} color={colors.muted} />
                       </Pressable>
-                      {!collection.readonly ? <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                        <SecondaryButton label="Move up" disabled={title.id === collection.titleIds[0]} onPress={() => moveCollectionTitle(collection.id, title.id, -1)} />
-                        <SecondaryButton label="Move down" disabled={title.id === collection.titleIds.at(-1)} onPress={() => moveCollectionTitle(collection.id, title.id, 1)} />
-                        <SecondaryButton label="Remove" onPress={() => removeFromCollection(collection.id, title.id)} />
-                      </View> : null}
+                      {!collection.readonly ? (
+                        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                          <SecondaryButton
+                            label="Move up"
+                            disabled={title.id === collection.titleIds[0]}
+                            onPress={() => moveCollectionTitle(collection.id, title.id, -1)}
+                          />
+                          <SecondaryButton
+                            label="Move down"
+                            disabled={title.id === collection.titleIds.at(-1)}
+                            onPress={() => moveCollectionTitle(collection.id, title.id, 1)}
+                          />
+                          <SecondaryButton
+                            label="Remove"
+                            onPress={() => removeFromCollection(collection.id, title.id)}
+                          />
+                        </View>
+                      ) : null}
                     </View>
                   ))}
                 </SettingsGroup>
@@ -125,29 +183,41 @@ export function CustomCollectionScreen({
                 />
               ) : null}
               {canAdd && !alreadyAdded && !collection.readonly ? (
-                <PrimaryButton label="Add this title" onPress={() => addToCollection(collection.id, requestedTitle.id)} />
+                <PrimaryButton
+                  label="Add this title"
+                  onPress={() => addToCollection(collection.id, requestedTitle.id)}
+                />
               ) : null}
             </>
           ) : creating ? (
             <>
-              <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
+              <View
+                layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }}
+                style={{ background: colors.surface, cornerRadius: 14 }}
+              >
                 <TextInput
                   placeholder="Collection name"
                   defaultValue={name}
-                  onBeforeTextChange={collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined}
+                  onBeforeTextChange={
+                    collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined
+                  }
                   onTextChanged={(change) => setName(change.text)}
                   layout={{ minHeight: 52 }}
                 />
               </View>
               <PrimaryButton label="Create" onPress={create} disabled={!name.trim()} />
-              {customCollections.length ? <SecondaryButton label="Cancel" onPress={() => setCreating(false)} /> : null}
+              {customCollections.length ? (
+                <SecondaryButton label="Cancel" onPress={() => setCreating(false)} />
+              ) : null}
             </>
           ) : (
             <>
               {customCollections.length ? (
                 <SettingsGroup>
                   {customCollections.map((entry) => {
-                    const cover = entry.titleIds.map(getTitle).find((title): title is Title => Boolean(title))
+                    const cover = entry.titleIds
+                      .map(getTitle)
+                      .find((title): title is Title => Boolean(title))
                     return (
                       <Pressable
                         key={entry.id}
@@ -155,20 +225,38 @@ export function CustomCollectionScreen({
                           setSelectedId(entry.id)
                           navigation.setParams?.({ id: entry.id })
                         }}
-                        layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}
+                        layout={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                          paddingHorizontal: 14,
+                          paddingVertical: 12,
+                        }}
                         style={{ background: colors.surface, cornerRadius: 6 }}
                       >
                         {cover ? (
                           <Poster title={cover} width={52} height={52} radius={12} />
                         ) : (
-                          <View layout={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }} style={{ background: colors.elevated, cornerRadius: 12 }}>
+                          <View
+                            layout={{
+                              width: 52,
+                              height: 52,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                            style={{ background: colors.elevated, cornerRadius: 12 }}
+                          >
                             <Icon source={folderIcon} size={22} color={colors.muted} />
                           </View>
                         )}
                         <View layout={{ flex: 1, gap: 2 }}>
-                          <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>{entry.name}</Text>
+                          <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={1}>
+                            {entry.name}
+                          </Text>
                           <Text weight="regular" fontSize={12} color={colors.muted}>
-                            {entry.titleIds.length === 1 ? '1 title' : `${entry.titleIds.length} titles`}
+                            {entry.titleIds.length === 1
+                              ? '1 title'
+                              : `${entry.titleIds.length} titles`}
                           </Text>
                         </View>
                         <Icon source={chevronRight} size={18} color={colors.muted} />
@@ -186,11 +274,21 @@ export function CustomCollectionScreen({
               ) : null}
               <Pressable
                 onPress={() => setCreating(true)}
-                layout={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderWidth: 1 }}
+                layout={{
+                  marginTop: 4,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  padding: 14,
+                  borderWidth: 1,
+                }}
                 style={{ borderColor: colors.line, cornerRadius: 18 }}
               >
                 <Icon source={plusIcon} size={16} color={colors.ink} />
-                <Text weight="medium" fontSize={14} color={colors.ink}>New collection</Text>
+                <Text weight="medium" fontSize={14} color={colors.ink}>
+                  New collection
+                </Text>
               </Pressable>
             </>
           )}
@@ -199,8 +297,18 @@ export function CustomCollectionScreen({
 
       <BottomSheet open={renameOpen} title="Rename collection" onClose={() => setRenameOpen(false)}>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-          <View layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }} style={{ background: colors.surface, cornerRadius: 14 }}>
-            <TextInput defaultValue={renameValue} onBeforeTextChange={collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined} onTextChanged={(change) => setRenameValue(change.text)} layout={{ minHeight: 52 }} />
+          <View
+            layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }}
+            style={{ background: colors.surface, cornerRadius: 14 }}
+          >
+            <TextInput
+              defaultValue={renameValue}
+              onBeforeTextChange={
+                collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined
+              }
+              onTextChanged={(change) => setRenameValue(change.text)}
+              layout={{ minHeight: 52 }}
+            />
           </View>
         </View>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 8 }}>
@@ -215,9 +323,15 @@ export function CustomCollectionScreen({
         </View>
       </BottomSheet>
 
-      <BottomSheet open={deleteOpen} title="Delete collection?" onClose={() => setDeleteOpen(false)}>
+      <BottomSheet
+        open={deleteOpen}
+        title="Delete collection?"
+        onClose={() => setDeleteOpen(false)}
+      >
         <View layout={{ paddingHorizontal: 14, gap: 8, paddingBottom: 8 }}>
-          <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>Your titles will stay in the library.</Text>
+          <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
+            Your titles will stay in the library.
+          </Text>
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}>
             <Icon source={trashIcon} size={18} color={colors.danger} />
           </View>

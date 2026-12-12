@@ -66,7 +66,7 @@ Do not add a second map in an app. Sidecar suffixes such as `.en-US.srt` and
 ## Verification
 
 ```bash
-bun test packages/media-core/tests packages/local-library/tests
+bun test packages/media-core/tests
 (cd packages/media-core && cargo test)
 (cd apps/server && cargo test)
 (cd apps/macos && cargo test)

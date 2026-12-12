@@ -33,7 +33,27 @@ fn normalizes_loopback_and_lan_addresses() {
         normalize_address("192.168.1.10:8766").unwrap(),
         "https://192.168.1.10:8766"
     );
-    assert!(normalize_address("").is_err());
+    assert_eq!(
+        normalize_address("localhost.evil.org").unwrap(),
+        "https://localhost.evil.org"
+    );
+    assert_eq!(
+        normalize_address("[::1]:8765").unwrap(),
+        "http://[::1]:8765"
+    );
+    assert_eq!(
+        normalize_address("https://host/flux/?q=1").unwrap(),
+        "https://host/flux"
+    );
+    for address in [
+        "",
+        "ftp://host",
+        "https://user:pass@host",
+        "bad host",
+        "http://",
+    ] {
+        assert!(normalize_address(address).is_err());
+    }
 }
 
 #[test]
@@ -58,6 +78,12 @@ fn login_response_becomes_a_storable_session() {
     assert_eq!(session.server_id, "server-1");
     assert_eq!(session.user.username, "owner");
     assert_eq!(session.device.id, "device-1");
+    let mut numeric = serde_json::to_value(&session).unwrap();
+    numeric["device"]["id"] = 42.into();
+    assert_eq!(
+        session_from(session.address, numeric).unwrap().device.id,
+        "42"
+    );
 }
 
 #[test]
@@ -82,24 +108,38 @@ fn artwork_authentication_stays_on_the_paired_origin() {
                     }
                 }
             }
-            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nart").expect("response");
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nart")
+                .expect("response");
             auth
         });
         (format!("http://127.0.0.1:{port}"), worker)
     };
     let (address, paired) = receiver();
     let (other_address, external) = receiver();
-    let session = session_from(address, serde_json::json!({
-        "token": "test-token",
-        "serverId": "server-1",
-        "user": { "id": 3, "username": "owner", "role": "admin" },
-        "device": { "id": "device-1", "name": "Flux for Mac" }
-    })).expect("session");
+    let session = session_from(
+        address,
+        serde_json::json!({
+            "token": "test-token",
+            "serverId": "server-1",
+            "user": { "id": 3, "username": "owner", "role": "admin" },
+            "device": { "id": "device-1", "name": "Flux for Mac" }
+        }),
+    )
+    .expect("session");
     let client = ServerClient::new(session);
 
     assert_eq!(client.image("/poster.jpg").expect("paired artwork"), b"art");
-    assert_eq!(paired.join().expect("paired server").as_deref(), Some("Bearer test-token"));
-    assert_eq!(client.image(&format!("{other_address}/poster.jpg")).expect("external artwork"), b"art");
+    assert_eq!(
+        paired.join().expect("paired server").as_deref(),
+        Some("Bearer test-token")
+    );
+    assert_eq!(
+        client
+            .image(&format!("{other_address}/poster.jpg"))
+            .expect("external artwork"),
+        b"art"
+    );
     assert_eq!(external.join().expect("external server"), None);
 }
 
@@ -119,9 +159,17 @@ fn live_lan_pinning() {
     let mut session = pair(&address, &code).expect("pairs once trusted");
     session.certificate = Some(certificate.pem());
     let client = ServerClient::new(session);
-    client.items(None, 0, 1).expect("catalog over the pinned connection");
+    client
+        .items(None, 0, 1)
+        .expect("catalog over the pinned connection");
     let path = crate::server_trust::ca_file(&certificate).expect("CA file");
-    println!("fingerprint {}\nca {}\nstream {}\ntoken {}", certificate.fingerprint, path.display(), client.stream_url(1), client.session.token);
+    println!(
+        "fingerprint {}\nca {}\nstream {}\ntoken {}",
+        certificate.fingerprint,
+        path.display(),
+        client.stream_url(1),
+        client.session.token
+    );
 }
 
 #[test]

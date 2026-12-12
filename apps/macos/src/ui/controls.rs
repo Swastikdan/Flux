@@ -1,8 +1,8 @@
-use gpui_kit::{AnyElement, Div, SharedString, Stateful, TestSupportExt as _, div, prelude::*, px};
+use gpui_kit::{div, prelude::*, px, AnyElement, Div, SharedString, Stateful, TestSupportExt as _};
 
 use crate::{
     theme,
-    ui::icon::{Icon, icon},
+    ui::icon::{icon, Icon},
     ui::interact::{clear, fill_layer, Fill},
 };
 
@@ -19,11 +19,19 @@ pub fn tab(
     // An inactive tab lights up under the pointer: the standard wash behind
     // it and its label brightening to full ink. Never a translucent grey,
     // which over the segment track read as the tab fading out.
-    let fill = if active { Fill::from_rest(theme::default()) } else { Fill::from_rest(clear()) };
+    let fill = if active {
+        Fill::from_rest(theme::default())
+    } else {
+        Fill::from_rest(clear())
+    };
     div()
         .id(gpui_kit::ElementId::Name(id.clone()))
         .relative()
-        .child(fill_layer(SharedString::from(format!("{id}-fill")), theme::RADIUS_LG, fill))
+        .child(fill_layer(
+            SharedString::from(format!("{id}-fill")),
+            theme::RADIUS_LG,
+            fill,
+        ))
         .h(px(38.))
         .px(px(12.))
         .flex()
@@ -38,7 +46,9 @@ pub fn tab(
             theme::muted()
         })
         .when(active, |el| el.font_weight(gpui_kit::FontWeight::SEMIBOLD))
-        .when(!active, |el| el.hover(|s| s.text_color(theme::foreground())))
+        .when(!active, |el| {
+            el.hover(|s| s.text_color(theme::foreground()))
+        })
         .child(label.into())
 }
 
@@ -54,12 +64,32 @@ pub fn search_compact(field: Stateful<Div>) -> Div {
 
 /// [`search`] with a clear button on the right while it holds text.
 /// `on_clear` empties the query; pass `None` when the field is empty.
-pub fn search_clearable(field: Stateful<Div>, id: &'static str, on_clear: Option<ClearHandler>) -> Div {
-    search_sized(field, 48., 20., 15., on_clear.map(|f| clear_button(id, 32., f)))
+pub fn search_clearable(
+    field: Stateful<Div>,
+    id: &'static str,
+    on_clear: Option<ClearHandler>,
+) -> Div {
+    search_sized(
+        field,
+        48.,
+        20.,
+        15.,
+        on_clear.map(|f| clear_button(id, 32., f)),
+    )
 }
 
-pub fn search_compact_clearable(field: Stateful<Div>, id: &'static str, on_clear: Option<ClearHandler>) -> Div {
-    search_sized(field, 36., 16., 13., on_clear.map(|f| clear_button(id, 26., f)))
+pub fn search_compact_clearable(
+    field: Stateful<Div>,
+    id: &'static str,
+    on_clear: Option<ClearHandler>,
+) -> Div {
+    search_sized(
+        field,
+        36.,
+        16.,
+        13.,
+        on_clear.map(|f| clear_button(id, 26., f)),
+    )
 }
 
 pub type ClearHandler = Box<dyn Fn(&mut gpui_kit::Window, &mut gpui_kit::App) + 'static>;
@@ -74,13 +104,23 @@ fn clear_button(id: &'static str, size: f32, on_clear: ClearHandler) -> AnyEleme
         .justify_center()
         .rounded_full()
         .cursor_pointer()
-        .child(fill_layer(SharedString::from(format!("{id}-fill")), 999., Fill::from_rest(clear()).with_hover(theme::default())))
+        .child(fill_layer(
+            SharedString::from(format!("{id}-fill")),
+            999.,
+            Fill::from_rest(clear()).with_hover(theme::default()),
+        ))
         .child(icon(Icon::Close, (size * 0.5).round(), theme::muted()))
         .on_click(move |_, window, cx| on_clear(window, cx))
         .into_any_element()
 }
 
-fn search_sized(field: Stateful<Div>, height: f32, glyph: f32, text: f32, trailing: Option<AnyElement>) -> Div {
+fn search_sized(
+    field: Stateful<Div>,
+    height: f32,
+    glyph: f32,
+    text: f32,
+    trailing: Option<AnyElement>,
+) -> Div {
     let inset = (height - glyph) / 2.;
     // Space for the clear button is always reserved so text never reflows
     // when it appears.
@@ -96,9 +136,24 @@ fn search_sized(field: Stateful<Div>, height: f32, glyph: f32, text: f32, traili
                 .bg(theme::surface())
                 .text_size(px(text)),
         )
-        .child(div().absolute().left(px(inset + 2.)).top(px(inset)).child(icon(Icon::Search, glyph, theme::muted())))
+        .child(
+            div()
+                .absolute()
+                .left(px(inset + 2.))
+                .top(px(inset))
+                .child(icon(Icon::Search, glyph, theme::muted())),
+        )
         .when_some(trailing, |el, button| {
-            el.child(div().absolute().top_0().bottom_0().right(px(6.)).flex().items_center().child(button))
+            el.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right(px(6.))
+                    .flex()
+                    .items_center()
+                    .child(button),
+            )
         })
 }
 
@@ -127,28 +182,52 @@ pub fn segmented(
             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
             .text_color(color)
             .child(label)
-            .when_some(count, |el, n| el.child(div().text_size(px(11.)).text_color(theme::muted()).child(n.to_string())))
+            .when_some(count, |el, n| {
+                el.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme::muted())
+                        .child(n.to_string()),
+                )
+            })
     };
     let row = || div().flex().items_center().gap(px(2.));
     let track = row().children(options.iter().enumerate().map(|(index, &(label, count))| {
         let on_select = on_select.clone();
         // The sliding pill is the selected fill, so only resting options hover.
-        let fill = if index == selected { Fill::from_rest(clear()) } else { Fill::from_rest(clear()).with_hover(theme::default_soft()) };
+        let fill = if index == selected {
+            Fill::from_rest(clear())
+        } else {
+            Fill::from_rest(clear()).with_hover(theme::default_soft())
+        };
         option(label, count, theme::muted())
             .id(gpui_kit::ElementId::NamedInteger(id.into(), index as u64))
             .relative()
-            .child(fill_layer(gpui_kit::ElementId::NamedInteger(format!("{id}-fill").into(), index as u64), 999., fill))
+            .child(fill_layer(
+                gpui_kit::ElementId::NamedInteger(format!("{id}-fill").into(), index as u64),
+                999.,
+                fill,
+            ))
             .cursor_pointer()
             .on_click(move |_, window, cx| on_select(index, window, cx))
             .test_support()
     }));
-    let active = row().children(options.iter().map(|&(label, count)| option(label, count, theme::foreground())));
+    let active = row().children(
+        options
+            .iter()
+            .map(|&(label, count)| option(label, count, theme::foreground())),
+    );
     div()
         .flex()
         .p(px(3.))
         .rounded_full()
         .bg(theme::surface())
-        .child(SlidingPill::new(SharedString::from(format!("{id}-pill")), selected, track, active))
+        .child(SlidingPill::new(
+            SharedString::from(format!("{id}-pill")),
+            selected,
+            track,
+            active,
+        ))
 }
 
 /// Paints a pill under the selected child of `track`, measured each frame.
@@ -179,7 +258,14 @@ struct PillState {
 
 impl SlidingPill {
     fn new(id: SharedString, selected: usize, track: Div, active: Div) -> Self {
-        Self { id, selected, track: Some(track), active: Some(active), children: Default::default(), pill: Default::default() }
+        Self {
+            id,
+            selected,
+            track: Some(track),
+            active: Some(active),
+            children: Default::default(),
+            pill: Default::default(),
+        }
     }
 }
 
@@ -208,11 +294,20 @@ impl gpui_kit::Element for SlidingPill {
             .take()
             .expect("a sliding pill lays out once")
             .on_children_prepainted(move |bounds, _, _| *children.borrow_mut() = bounds);
-        let active = self.active.take().expect("a sliding pill lays out once").absolute().top_0().left_0();
+        let active = self
+            .active
+            .take()
+            .expect("a sliding pill lays out once")
+            .absolute()
+            .top_0()
+            .left_0();
         let mut layers = div()
             .relative()
             .child(track)
-            .child(Clipped { mask: self.pill.clone(), child: active.into_any_element() })
+            .child(Clipped {
+                mask: self.pill.clone(),
+                child: active.into_any_element(),
+            })
             .into_any_element();
         (layers.request_layout(window, cx), layers)
     }
@@ -230,17 +325,32 @@ impl gpui_kit::Element for SlidingPill {
         track.prepaint(window, cx);
         let target = *self.children.borrow().get(self.selected)?;
         let origin = f32::from(bounds.origin.x);
-        let (to_left, to_right) = (f32::from(target.origin.x) - origin, f32::from(target.right()) - origin);
+        let (to_left, to_right) = (
+            f32::from(target.origin.x) - origin,
+            f32::from(target.right()) - origin,
+        );
         let id = id.expect("a sliding pill has an id");
         let (left, right) = window.with_element_state(id, |state: Option<PillState>, window| {
             let now = std::time::Instant::now();
-            let mut state = state.unwrap_or(PillState { left: to_left, right: to_right, left_velocity: 0., right_velocity: 0., last: now });
+            let mut state = state.unwrap_or(PillState {
+                left: to_left,
+                right: to_right,
+                left_velocity: 0.,
+                right_velocity: 0.,
+                last: now,
+            });
             let dt = now.saturating_duration_since(state.last).as_secs_f32();
             state.last = now;
             let rightward = (to_left + to_right) > (state.left + state.right);
-            let (left_spring, right_spring) = if rightward { (Spring::TRAIL, Spring::LEAD) } else { (Spring::LEAD, Spring::TRAIL) };
-            let left_done = left_spring.step(&mut state.left, &mut state.left_velocity, to_left, dt);
-            let right_done = right_spring.step(&mut state.right, &mut state.right_velocity, to_right, dt);
+            let (left_spring, right_spring) = if rightward {
+                (Spring::TRAIL, Spring::LEAD)
+            } else {
+                (Spring::LEAD, Spring::TRAIL)
+            };
+            let left_done =
+                left_spring.step(&mut state.left, &mut state.left_velocity, to_left, dt);
+            let right_done =
+                right_spring.step(&mut state.right, &mut state.right_velocity, to_right, dt);
             if !(left_done && right_done) {
                 window.request_animation_frame();
             }
@@ -324,7 +434,9 @@ impl gpui_kit::Element for Clipped {
         cx: &mut gpui_kit::App,
     ) {
         if let Some(bounds) = self.mask.get() {
-            window.with_content_mask(Some(gpui_kit::ContentMask { bounds }), |window| self.child.paint(window, cx));
+            window.with_content_mask(Some(gpui_kit::ContentMask { bounds }), |window| {
+                self.child.paint(window, cx)
+            });
         }
     }
 }
@@ -338,15 +450,26 @@ pub struct DialogParts {
     pub footer: AnyElement,
 }
 
-pub fn dialog(title: &'static str, body: impl IntoElement, footer: impl IntoElement) -> DialogParts {
-    DialogParts { title, body: body.into_any_element(), footer: footer.into_any_element() }
+pub fn dialog(
+    title: &'static str,
+    body: impl IntoElement,
+    footer: impl IntoElement,
+) -> DialogParts {
+    DialogParts {
+        title,
+        body: body.into_any_element(),
+        footer: footer.into_any_element(),
+    }
 }
 
 /// Fill a Kit `Dialog` from [`DialogParts`]. The Kit supplies the focus
 /// trap, Escape and overlay; the panel keeps Flux's modal look (raised
 /// overlay surface, large radius, 22 px padding, no close cross: the footer
 /// carries Cancel).
-pub fn open_kit_dialog(dialog: gpui_kit::component::dialog::Dialog, parts: DialogParts) -> gpui_kit::component::dialog::Dialog {
+pub fn open_kit_dialog(
+    dialog: gpui_kit::component::dialog::Dialog,
+    parts: DialogParts,
+) -> gpui_kit::component::dialog::Dialog {
     dialog
         .close_button(false)
         .centered()
@@ -355,7 +478,13 @@ pub fn open_kit_dialog(dialog: gpui_kit::component::dialog::Dialog, parts: Dialo
         .bg(theme::overlay())
         .rounded(px(theme::RADIUS_XL))
         .shadow_lg()
-        .title(div().text_size(px(20.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(theme::foreground()).child(parts.title))
+        .title(
+            div()
+                .text_size(px(20.))
+                .font_weight(gpui_kit::FontWeight::BOLD)
+                .text_color(theme::foreground())
+                .child(parts.title),
+        )
         .child(div().text_color(theme::foreground()).child(parts.body))
         .footer(div().flex().justify_end().gap(px(8.)).child(parts.footer))
 }

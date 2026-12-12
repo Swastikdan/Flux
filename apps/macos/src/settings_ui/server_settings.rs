@@ -5,8 +5,8 @@ use gpui_kit::{div, prelude::*, px, AnyElement, Context};
 
 use crate::app::PlayerView;
 use crate::theme;
-use crate::ui::icon::Icon;
 use crate::ui::button::Button;
+use crate::ui::icon::Icon;
 use crate::ui::surface::{self, badge, body, caption, card, card_header, Tone, PAD, STACK};
 
 use super::{SettingsSection, SELECT_W};
@@ -15,11 +15,13 @@ impl PlayerView {
     /// Whether Flux Server is turned on: the switch is on, or a server is
     /// already connected (a saved session from before the switch existed).
     pub(crate) fn server_enabled(&self) -> bool {
-        self.server.client.is_some() || self.catalog.setting("server_enabled").as_deref() == Some("on")
+        self.server.client.is_some()
+            || self.catalog.setting("server_enabled").as_deref() == Some("on")
     }
 
     fn set_server_enabled(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.catalog.set_setting("server_enabled", if on { "on" } else { "off" });
+        self.catalog
+            .set_setting("server_enabled", if on { "on" } else { "off" });
         if !on {
             if self.server.client.is_some() {
                 self.server_disconnect(cx);
@@ -34,7 +36,11 @@ impl PlayerView {
     /// The Flux Server card: a switch that adds the server to Settings. On
     /// the overview, a server that is switched on but not connected asks to
     /// be connected.
-    pub(super) fn render_server_switch(&self, overview: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_server_switch(
+        &self,
+        overview: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let enabled = self.server_enabled();
         let connected = self.server.client.is_some();
         let switch = gpui_kit::component::switch::Switch::new("server-enabled")
@@ -47,15 +53,29 @@ impl PlayerView {
             (true, false) => Some(surface::status("Not connected", Tone::Neutral)),
             (false, _) => None,
         };
-        let trailing = div().flex().items_center().gap(px(10.)).children(status).child(switch);
-        let mut card = card().child(card_header(Some(Icon::Server), "Flux Server", None, Some(trailing.into_any_element())));
+        let trailing = div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .children(status)
+            .child(switch);
+        let mut card = card().child(card_header(
+            Some(Icon::Server),
+            "Flux Server",
+            None,
+            Some(trailing.into_any_element()),
+        ));
         if overview && enabled {
             let (text, label, primary) = if connected {
                 ("Server settings", "Manage server", false)
             } else {
                 ("No server connected yet", "Connect a server", true)
             };
-            let button = Button::new("overview-server", label).icon(if connected { Icon::Server } else { Icon::Plus });
+            let button = Button::new("overview-server", label).icon(if connected {
+                Icon::Server
+            } else {
+                Icon::Plus
+            });
             let button = if primary { button.primary() } else { button };
             card = card.child(
                 div()
@@ -64,10 +84,19 @@ impl PlayerView {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .child(div().flex_1().min_w_0().text_size(px(13.)).font_weight(gpui_kit::FontWeight::MEDIUM).text_color(theme::foreground()).child(text))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(13.))
+                            .font_weight(gpui_kit::FontWeight::MEDIUM)
+                            .text_color(theme::foreground())
+                            .child(text),
+                    )
                     .child(button.build().on_click(cx.listener(|this, _, _, cx| {
                         this.settings_section = SettingsSection::Server;
-                        this.shell_scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
+                        this.shell_scroll
+                            .set_offset(gpui_kit::point(px(0.), px(0.)));
                         cx.notify();
                     }))),
             );
@@ -83,7 +112,9 @@ impl PlayerView {
         self.server.scanning = true;
         self.server.scanned = true;
         cx.notify();
-        let work = cx.background_spawn(async move { crate::discovery::scan(std::time::Duration::from_secs(3)) });
+        let work = cx.background_spawn(async move {
+            crate::discovery::scan(std::time::Duration::from_secs(3))
+        });
         cx.spawn(async move |view, cx| {
             let found = work.await;
             view.update(cx, |this, cx| {
@@ -101,22 +132,38 @@ impl PlayerView {
         let refresh = Button::icon_only("server-scan", Icon::Refresh)
             .build()
             .on_click(cx.listener(|this, _, _, cx| this.server_scan(cx)));
-        let mut row = div().flex().flex_wrap().items_center().justify_end().gap(px(8.));
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_end()
+            .gap(px(8.));
         if self.server.discovered.is_empty() {
-            row = row.child(caption(if self.server.scanning { "Searching…" } else { "None found" }));
+            row = row.child(caption(if self.server.scanning {
+                "Searching…"
+            } else {
+                "None found"
+            }));
         }
         for (index, server) in self.server.discovered.iter().enumerate() {
             let address = server.address.clone();
             let selected = self.server.address.trim() == address;
-            let button = Button::new(format!("server-found-{index}"), server.name.clone()).icon(Icon::Server);
+            let button = Button::new(format!("server-found-{index}"), server.name.clone())
+                .icon(Icon::Server);
             let button = if selected { button.primary() } else { button };
-            row = row.child(button.build().on_click(cx.listener(move |this, _, window, cx| {
-                this.server.address = address.clone();
-                if let Some(inputs) = &this.server.inputs {
-                    inputs.address.update(cx, |input, cx| input.set_value(&address, window, cx));
-                }
-                cx.notify();
-            })));
+            row = row.child(
+                button
+                    .build()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.server.address = address.clone();
+                        if let Some(inputs) = &this.server.inputs {
+                            inputs
+                                .address
+                                .update(cx, |input, cx| input.set_value(&address, window, cx));
+                        }
+                        cx.notify();
+                    })),
+            );
         }
         row.child(refresh).into_any_element()
     }
@@ -133,13 +180,20 @@ impl PlayerView {
                 .into_any_element();
         }
         let page = self.render_server_details(cx);
-        div().flex().flex_col().gap(px(STACK)).child(self.render_server_switch(false, cx)).child(page).into_any_element()
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(STACK))
+            .child(self.render_server_switch(false, cx))
+            .child(page)
+            .into_any_element()
     }
 
     fn render_server_details(&self, cx: &mut Context<Self>) -> AnyElement {
         let connected = self.server.client.is_some();
         let inputs = self.server.inputs.as_ref();
-        let field = |entity: Option<&gpui_kit::Entity<gpui_kit::component::input::InputState>>, secret: bool| {
+        let field = |entity: Option<&gpui_kit::Entity<gpui_kit::component::input::InputState>>,
+                     secret: bool| {
             match entity {
                 // Rows keep their control at its own width, so a field needs
                 // a fixed one (flex_1 inside a flex_none slot collapses to 0).
@@ -166,7 +220,11 @@ impl PlayerView {
                 .child(
                     Button::new(
                         "server-refresh",
-                        if self.server.busy { "Refreshing…" } else { "Refresh" },
+                        if self.server.busy {
+                            "Refreshing…"
+                        } else {
+                            "Refresh"
+                        },
                     )
                     .icon(Icon::Refresh)
                     .build()
@@ -192,19 +250,21 @@ impl PlayerView {
                     Icon::Server,
                     "Connection",
                     vec![
-                        Self::setting_row(
-                            "Status",
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(status)
-                                .when(self.server.online, |el| el.child(badge(format!("{count} titles"), Tone::Neutral))),
-                        ),
-                        Self::setting_row("Server", body(address)),
-                        Self::setting_row("Account", body(username)),
-                        Self::setting_row("Controls", buttons.into_any_element()),
-                    ],
+                            Self::setting_row(
+                                "Status",
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .child(status)
+                                    .when(self.server.online, |el| {
+                                        el.child(badge(format!("{count} titles"), Tone::Neutral))
+                                    }),
+                            ),
+                            Self::setting_row("Server", body(address)),
+                            Self::setting_row("Account", body(username)),
+                            Self::setting_row("Controls", buttons.into_any_element()),
+                        ],
                 ))
                 .into_any_element();
         }
@@ -241,44 +301,55 @@ impl PlayerView {
         };
         let connect = Button::new(
             "server-connect",
-            if self.server.busy { "Connecting…" } else { "Connect" },
+            if self.server.busy {
+                "Connecting…"
+            } else {
+                "Connect"
+            },
         )
         .icon(Icon::Play)
         .primary()
         .build()
         .on_click(cx.listener(|this, _, _, cx| this.server_connect(cx)));
-        let error = self
-            .server
-            .error
-            .clone()
-            .map(|error| caption(error).text_color(theme::danger()).into_any_element());
+        let error = self.server.error.clone().map(|error| {
+            caption(error)
+                .text_color(theme::danger())
+                .into_any_element()
+        });
         div()
             .flex()
             .flex_col()
             .gap(px(STACK))
-            .child(self.settings_card(
-                Icon::Server,
-                "Connection",
-                vec![
-                    Self::setting_row("On this network", self.render_discovered(cx)),
-                    Self::setting_row("Server address", address),
-                    Self::setting_row("Sign in with", auth.into_any_element()),
-                    Self::setting_row(if self.server.auth_mode == 0 { "Pairing code" } else { "Account" }, secret),
-                ]
-                .into_iter()
-                .chain(self.render_certificate_row(cx))
-                .chain([
-                    div()
+            .child(
+                self.settings_card(
+                    Icon::Server,
+                    "Connection",
+                    vec![
+                        Self::setting_row("On this network", self.render_discovered(cx)),
+                        Self::setting_row("Server address", address),
+                        Self::setting_row("Sign in with", auth.into_any_element()),
+                        Self::setting_row(
+                            if self.server.auth_mode == 0 {
+                                "Pairing code"
+                            } else {
+                                "Account"
+                            },
+                            secret,
+                        ),
+                    ]
+                    .into_iter()
+                    .chain(self.render_certificate_row(cx))
+                    .chain([div()
                         .flex()
                         .items_center()
                         .justify_end()
                         .gap(px(12.))
                         .child(div().flex_1().min_w_0().children(error))
                         .child(connect)
-                        .into_any_element(),
-                ])
-                .collect(),
-            ))
+                        .into_any_element()])
+                    .collect(),
+                ),
+            )
             .into_any_element()
     }
 

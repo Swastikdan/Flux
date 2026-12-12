@@ -3,18 +3,23 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::{
-    point, px, size, Bounds, Context, ExternalPaths, KeyDownEvent, KeyUpEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Point, Window,
+    point, px, size, Bounds, Context, ExternalPaths, KeyDownEvent, KeyUpEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, Window,
 };
 
 use crate::mpv::TrackKind;
-use crate::ui::icon::Icon;
 use crate::preview;
+use crate::ui::icon::Icon;
 
 use super::{format_time, HeldSeek, PlayerView, SUBTITLE_EXTENSIONS};
 
 impl PlayerView {
-    pub(super) fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let keystroke = &event.keystroke;
         let modifiers = keystroke.modifiers;
         if modifiers.platform || modifiers.control || modifiers.alt {
@@ -40,7 +45,10 @@ impl PlayerView {
                 self.episode_menu = None;
                 cx.notify();
             }
-            if !self.add_library_open && self.rating_target.is_none() && (key == "enter" || key == "space") {
+            if !self.add_library_open
+                && self.rating_target.is_none()
+                && (key == "enter" || key == "space")
+            {
                 self.prompt_open(window, cx);
             }
             return;
@@ -67,7 +75,10 @@ impl PlayerView {
                     self.seek_by(direction * step);
                 }
                 _ => {
-                    self.held_seek = Some(HeldSeek { key: id, started: Instant::now() });
+                    self.held_seek = Some(HeldSeek {
+                        key: id,
+                        started: Instant::now(),
+                    });
                     self.seek_by(direction * 10.0);
                 }
             }
@@ -147,7 +158,12 @@ impl PlayerView {
         ((f32::from(position.x) - f32::from(bounds.origin.x)) / width).clamp(0.0, 1.0)
     }
 
-    pub(super) fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_mouse_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.media.is_none() {
             return;
         }
@@ -158,7 +174,10 @@ impl PlayerView {
         }
         // A generous vertical hit area keeps the preview up while the
         // pointer drifts just off the thin line.
-        let hit = Bounds { origin: point(seek.origin.x, seek.origin.y - px(6.)), size: size(seek.size.width, seek.size.height + px(12.)) };
+        let hit = Bounds {
+            origin: point(seek.origin.x, seek.origin.y - px(6.)),
+            size: size(seek.size.width, seek.size.height + px(12.)),
+        };
         self.hover_fraction = (hit.contains(&event.position) || self.scrub_fraction.is_some())
             .then(|| Self::fraction_at(seek, event.position));
         cx.notify();
@@ -172,7 +191,10 @@ impl PlayerView {
         // between. `end_scrub` restores playback. Read `pause` from mpv
         // rather than the last snapshot so a just-started playback still
         // resumes when the drag ends.
-        let paused = self.player.get("pause").map_or(self.state.paused, |value| value == "yes");
+        let paused = self
+            .player
+            .get("pause")
+            .map_or(self.state.paused, |value| value == "yes");
         self.scrub_resume = !paused && !self.state.ended;
         if self.scrub_resume {
             let _ = self.player.set_paused(true);
@@ -195,13 +217,16 @@ impl PlayerView {
         // The plate is hidden during the drag, so a hover frame from the
         // previous position would appear stale on release. Drop it once the
         // drag leaves its 2 s bucket; the release position is requested anew.
-        if self.preview_image.as_ref().is_some_and(|(key, _)| *key != preview::bucket(target)) {
+        if self
+            .preview_image
+            .as_ref()
+            .is_some_and(|(key, _)| *key != preview::bucket(target))
+        {
             self.retire_preview();
         }
         let now = Instant::now();
         let due = self.scrub_seek.is_none_or(|(sent, last)| {
-            now.duration_since(sent) >= Duration::from_millis(100)
-                && (target - last).abs() >= 0.5
+            now.duration_since(sent) >= Duration::from_millis(100) && (target - last).abs() >= 0.5
         });
         if due {
             let _ = self.player.seek_to_keyframes(target);
@@ -232,7 +257,8 @@ impl PlayerView {
     pub(super) fn set_volume_from(&mut self, position: Point<Pixels>) {
         let bounds = self.volume_bounds.get();
         let height = f32::from(bounds.size.height).max(1.0);
-        let fraction = (1.0 - (f32::from(position.y) - f32::from(bounds.origin.y)) / height).clamp(0.0, 1.0);
+        let fraction =
+            (1.0 - (f32::from(position.y) - f32::from(bounds.origin.y)) / height).clamp(0.0, 1.0);
         let volume = (fraction * 100.0).round() as f64;
         let _ = self.player.set_volume(volume);
         if self.state.muted && volume > 0.0 {
@@ -241,12 +267,19 @@ impl PlayerView {
         self.state.volume = volume;
     }
 
-    pub(super) fn on_drop_paths(&mut self, paths: &ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_drop_paths(
+        &mut self,
+        paths: &ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         for path in paths.paths() {
             let is_subtitle = path
                 .extension()
                 .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| SUBTITLE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()));
+                .is_some_and(|ext| {
+                    SUBTITLE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+                });
             if is_subtitle && self.media.is_some() {
                 self.add_subtitle(path, cx);
             } else if !is_subtitle {

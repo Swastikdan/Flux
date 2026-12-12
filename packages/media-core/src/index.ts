@@ -59,7 +59,8 @@ const releaseBoundary = new RegExp(
 const explicitIdPattern = /[[{]tmdb(?:id)?\s*[=: -]\s*(\d+)[\]}]/i;
 const parenthesizedYearPattern = /\(((?:19|20)\d{2})\)/;
 const yearPattern = /(?:^|[ ._([-])((?:19|20)\d{2})(?:$|[ ._)\]-])/g;
-const standardEpisodePattern = /(?:^|[ ._-])s(\d{1,2})[ ._-]*e(\d{1,3})(?:\s*[-–E]+\s*E?(\d{1,3}))?/i;
+const standardEpisodePattern =
+  /(?:^|[ ._-])s(\d{1,2})[ ._-]*e(\d{1,3})(?:\s*[-–E]+\s*E?(\d{1,3}))?/i;
 const xEpisodePattern = /(?:^|[ ._-])(\d{1,2})x(\d{1,3})(?:v\d+)?(?:\b|$)/i;
 const animeEpisodePattern = /(?:^|[ ._-])(?:e|ep|episode)[ ._-]?(\d{1,3})(?:v\d+)?(?:\b|[ ._(\[])/i;
 const dashEpisodePattern = /(?:\s-\s|_)(\d{1,3})(?:v\d+)?(?:\b|[ ._(\[])/;
@@ -68,7 +69,8 @@ const namedEpisodePattern = /(?:^|[ ._-])(?:episode|ep)[ ._-]*(\d{1,3})(?:v\d+)?
 const leadingEpisodePattern = /^(\d{1,3})(?:\s*-\s*.*)?$/;
 const bareEpisodePattern = /^\d{1,3}$/;
 const trailingGroupPattern = /-\s*[A-Z0-9]{2,}$/;
-const parenthesizedNoisePattern = /\([^)]*(?:2160p|1080p|720p|480p|4k|uhd|x26[45]|hevc|web|bluray)[^)]*\)/i;
+const parenthesizedNoisePattern =
+  /\([^)]*(?:2160p|1080p|720p|480p|4k|uhd|x26[45]|hevc|web|bluray)[^)]*\)/i;
 const separatorPattern = /[._]+/g;
 const whitespacePattern = /\s+/g;
 
@@ -76,7 +78,10 @@ function lastYear(value: number): number {
   return new Date().getUTCFullYear() + value;
 }
 
-export function isVideoFile(name: string, extensions: readonly string[] = spec.videoExtensions): boolean {
+export function isVideoFile(
+  name: string,
+  extensions: readonly string[] = spec.videoExtensions,
+): boolean {
   const extension = name.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
   return extension != null && extensions.some((value) => value.toLowerCase() === extension);
 }
@@ -163,7 +168,11 @@ interface EpisodeMatch {
   kind: "standard" | "x" | "anime" | "dash" | "bracket" | "namedSeason" | "leadingSeason" | "bare";
 }
 
-function matchEpisode(clean: string, kind: LibraryKind, hasSeasonFolder: boolean): EpisodeMatch | null {
+function matchEpisode(
+  clean: string,
+  kind: LibraryKind,
+  hasSeasonFolder: boolean,
+): EpisodeMatch | null {
   let match = clean.match(standardEpisodePattern);
   if (match) {
     return {
@@ -289,7 +298,11 @@ function cleanEpisodeTitle(raw: string, year: number | null): string | null {
   return title;
 }
 
-export function parseMediaName(path: string, kind: LibraryKind, rootName?: string): ParsedMediaName {
+export function parseMediaName(
+  path: string,
+  kind: LibraryKind,
+  rootName?: string,
+): ParsedMediaName {
   const segments = splitPath(path);
   const fileName = segments.at(-1) ?? "";
   const fileStem = cleanStem(fileName);
@@ -304,17 +317,23 @@ export function parseMediaName(path: string, kind: LibraryKind, rootName?: strin
     }
   }
   const rootSeason = rootName ? seasonNumberFromFolder(rootName) : null;
-  const seasonFromFolder = seasonFolderIndex >= 0 ? seasonNumberFromFolder(folders[seasonFolderIndex]!) : rootSeason;
+  const seasonFromFolder =
+    seasonFolderIndex >= 0 ? seasonNumberFromFolder(folders[seasonFolderIndex]!) : rootSeason;
   const episode = matchEpisode(fileStem, kind, seasonFolderIndex >= 0 || rootSeason != null);
   const isSpecial = seasonFromFolder === 0 || (episode?.season === 0 && seasonFolderIndex >= 0);
 
-  const showKind = kind === "tv" || kind === "anime" || (kind === "auto" && (episode != null || seasonFolderIndex >= 0 || rootSeason != null));
+  const showKind =
+    kind === "tv" ||
+    kind === "anime" ||
+    (kind === "auto" && (episode != null || seasonFolderIndex >= 0 || rootSeason != null));
   const seriesFolder = seasonFolderIndex > 0 ? folders[seasonFolderIndex - 1] : undefined;
-  const usableSeriesFolder = seriesFolder && !isCategoryFolder(seriesFolder) ? seriesFolder : undefined;
+  const usableSeriesFolder =
+    seriesFolder && !isCategoryFolder(seriesFolder) ? seriesFolder : undefined;
   const usableRoot = rootName && !isCategoryFolder(rootName) ? rootName : undefined;
-  const prefix = episode && episode.kind !== "namedSeason" && episode.kind !== "leadingSeason"
-    ? fileStem.slice(0, episode.index)
-    : fileStem;
+  const prefix =
+    episode && episode.kind !== "namedSeason" && episode.kind !== "leadingSeason"
+      ? fileStem.slice(0, episode.index)
+      : fileStem;
 
   let raw: string;
   let titleFromFolder: boolean;
@@ -340,13 +359,17 @@ export function parseMediaName(path: string, kind: LibraryKind, rootName?: strin
     }
   } else {
     // A season folder ("S01") never names a title; look past it to the show.
-    const folder = [...folders].reverse().find((entry) => !isExtraFolder(entry) && seasonNumberFromFolder(entry) == null);
-    const usableFolder = folder && !(isCategoryFolder(folder) && fileStem.length > 0) ? folder : undefined;
+    const folder = [...folders]
+      .reverse()
+      .find((entry) => !isExtraFolder(entry) && seasonNumberFromFolder(entry) == null);
+    const usableFolder =
+      folder && !(isCategoryFolder(folder) && fileStem.length > 0) ? folder : undefined;
     // A movie library can still contain an episode-style file; keep its title
     // prefix instead of leaking "S01E01" into the card name.
-    const moviePrefix = episode && episode.kind !== "namedSeason" && episode.kind !== "leadingSeason"
-      ? fileStem.slice(0, episode.index)
-      : "";
+    const moviePrefix =
+      episode && episode.kind !== "namedSeason" && episode.kind !== "leadingSeason"
+        ? fileStem.slice(0, episode.index)
+        : "";
     if (usableFolder) {
       raw = usableFolder;
       titleFromFolder = true;
@@ -364,13 +387,14 @@ export function parseMediaName(path: string, kind: LibraryKind, rootName?: strin
   const title = cleanTitle(raw, year, fileStem);
 
   const season = episode
-    ? seasonFromFolder ?? episode.season ?? 1
+    ? (seasonFromFolder ?? episode.season ?? 1)
     : showKind
-      ? seasonFromFolder ?? 1
+      ? (seasonFromFolder ?? 1)
       : null;
 
   const episodeNumber = episode?.episode ?? (showKind ? 1 : null);
-  const rest = episode && episode.endIndex < fileStem.length ? fileStem.slice(episode.endIndex) : "";
+  const rest =
+    episode && episode.endIndex < fileStem.length ? fileStem.slice(episode.endIndex) : "";
   const episodeTitle = episode ? cleanEpisodeTitle(rest, year) : null;
 
   return {

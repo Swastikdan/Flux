@@ -15,8 +15,8 @@ use sha2::{Digest, Sha256};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use x509_parser::{extensions::GeneralName, pem::parse_x509_pem};
 
-pub use self::certificate::{env_supplied, read_supplied};
 use self::certificate::{Source, current, source, stamp};
+pub use self::certificate::{env_supplied, read_supplied};
 use crate::logger;
 
 /// The certificate the HTTPS listener is presenting right now.
@@ -82,9 +82,10 @@ fn remember(pem: String, stamp: Option<(SystemTime, SystemTime)>, supplied: bool
         .join(":");
     let (not_after, names) = match block.parse_x509() {
         Ok(cert) => {
-            let not_after = OffsetDateTime::from_unix_timestamp(cert.validity().not_after.timestamp())
-                .ok()
-                .and_then(|t| t.format(&Rfc3339).ok());
+            let not_after =
+                OffsetDateTime::from_unix_timestamp(cert.validity().not_after.timestamp())
+                    .ok()
+                    .and_then(|t| t.format(&Rfc3339).ok());
             let names = cert
                 .subject_alternative_name()
                 .ok()
@@ -107,7 +108,14 @@ fn remember(pem: String, stamp: Option<(SystemTime, SystemTime)>, supplied: bool
         }
         Err(_) => (None, Vec::new()),
     };
-    *ACTIVE.write() = Some(Active { pem, fingerprint, supplied, not_after, names, stamp });
+    *ACTIVE.write() = Some(Active {
+        pem,
+        fingerprint,
+        supplied,
+        not_after,
+        names,
+        stamp,
+    });
     Ok(())
 }
 
@@ -117,16 +125,25 @@ pub async fn load(hostname: &str, ips: &[Ipv4Addr]) -> Result<RustlsConfig> {
     let config = RustlsConfig::from_pem(pem.as_bytes().to_vec(), key).await?;
     let supplied = matches!(source()?, Source::Supplied(..));
     remember(pem, stamp, supplied)?;
-    let _ = LISTENER.set(Listener { config: config.clone(), hostname: hostname.into(), ips: ips.to_vec() });
+    let _ = LISTENER.set(Listener {
+        config: config.clone(),
+        hostname: hostname.into(),
+        ips: ips.to_vec(),
+    });
     Ok(config)
 }
 
 /// Swap the running listener to whatever certificate is configured now.
 /// A no-op when the HTTPS listener is off.
 pub async fn apply() -> Result<()> {
-    let Some(listener) = LISTENER.get() else { return Ok(()) };
+    let Some(listener) = LISTENER.get() else {
+        return Ok(());
+    };
     let (pem, key, stamp) = current(&listener.hostname, &listener.ips).await?;
-    listener.config.reload_from_pem(pem.as_bytes().to_vec(), key).await?;
+    listener
+        .config
+        .reload_from_pem(pem.as_bytes().to_vec(), key)
+        .await?;
     let supplied = matches!(source()?, Source::Supplied(..));
     remember(pem, stamp, supplied)
 }
@@ -136,14 +153,21 @@ pub fn watch() {
     tokio::spawn(async {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            let Ok(Source::Supplied(cert, key)) = source() else { continue };
+            let Ok(Source::Supplied(cert, key)) = source() else {
+                continue;
+            };
             let seen = ACTIVE.read().as_ref().and_then(|a| a.stamp);
             if stamp(&cert, &key).is_none_or(|now| Some(now) == seen) {
                 continue;
             }
             match apply().await {
                 Ok(()) => logger::write("info", "server", "Reloaded the HTTPS certificate", None),
-                Err(err) => logger::write("warn", "server", "Could not reload the HTTPS certificate", Some(json!({ "message": format!("{err:#}") }))),
+                Err(err) => logger::write(
+                    "warn",
+                    "server",
+                    "Could not reload the HTTPS certificate",
+                    Some(json!({ "message": format!("{err:#}") })),
+                ),
             }
         }
     });

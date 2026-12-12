@@ -15,7 +15,16 @@ fn main() {
         .flag("-fobjc-arc")
         .flag("-Wno-deprecated-declarations")
         .compile("flux_mpv");
-    for framework in ["AppKit", "OpenGL", "QuartzCore", "Foundation", "CoreGraphics", "ImageIO", "WebKit", "IOKit"] {
+    for framework in [
+        "AppKit",
+        "OpenGL",
+        "QuartzCore",
+        "Foundation",
+        "CoreGraphics",
+        "ImageIO",
+        "WebKit",
+        "IOKit",
+    ] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
     println!("cargo:rustc-link-lib=c++");
@@ -37,7 +46,11 @@ fn main() {
         .map(|n| format!("(\"icons/{n}\", include_bytes!(\"{manifest}/assets/icons/{n}\")),\n"))
         .collect();
     let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("icons.rs");
-    std::fs::write(out, format!("const ICONS: &[(&str, &[u8])] = &[\n{entries}];\n")).unwrap();
+    std::fs::write(
+        out,
+        format!("const ICONS: &[(&str, &[u8])] = &[\n{entries}];\n"),
+    )
+    .unwrap();
 }
 
 /// Bakes a TMDB read-access token into the binary so people never have to
@@ -48,14 +61,28 @@ fn bundle_tmdb_token() {
     println!("cargo:rerun-if-env-changed=FLUX_TMDB_TOKEN");
     println!("cargo:rerun-if-env-changed=TMDB_TOKEN");
     println!("cargo:rerun-if-changed=../../.env");
-    let from_env = ["FLUX_TMDB_TOKEN", "TMDB_TOKEN", "VITE_PUBLIC_TMDB_ACCESS_TOKEN"]
-        .iter()
-        .find_map(|key| std::env::var(key).ok().filter(|v| !v.trim().is_empty()));
+    let from_env = [
+        "FLUX_TMDB_TOKEN",
+        "TMDB_TOKEN",
+        "VITE_PUBLIC_TMDB_ACCESS_TOKEN",
+    ]
+    .iter()
+    .find_map(|key| std::env::var(key).ok().filter(|v| !v.trim().is_empty()));
     let token = from_env.or_else(|| {
         let text = std::fs::read_to_string("../../.env").ok()?;
-        ["FLUX_TMDB_TOKEN", "TMDB_TOKEN", "VITE_PUBLIC_TMDB_ACCESS_TOKEN"].iter().find_map(|key| {
+        [
+            "FLUX_TMDB_TOKEN",
+            "TMDB_TOKEN",
+            "VITE_PUBLIC_TMDB_ACCESS_TOKEN",
+        ]
+        .iter()
+        .find_map(|key| {
             text.lines().find_map(|line| {
-                let value = line.trim().strip_prefix(key)?.trim_start().strip_prefix('=')?;
+                let value = line
+                    .trim()
+                    .strip_prefix(key)?
+                    .trim_start()
+                    .strip_prefix('=')?;
                 let value = value.trim().trim_matches('"').trim_matches('\'');
                 (!value.is_empty()).then(|| value.to_string())
             })

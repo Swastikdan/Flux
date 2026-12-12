@@ -94,9 +94,7 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
                     fullWidth
                     wrapperClassName="mt-2"
                   />
-                  <span className="mt-1.5 block text-xs text-muted">
-                    At least 12 characters.
-                  </span>
+                  <span className="mt-1.5 block text-xs text-muted">At least 12 characters.</span>
                 </label>
                 {error && (
                   <p role="alert" className={`text-sm ${ERROR_TEXT}`}>

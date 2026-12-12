@@ -31,7 +31,9 @@ function ResultSection({
   return (
     <section className="pt-7 first:pt-5">
       <div className="flex items-baseline gap-2 pb-3">
-        <h2 className="font-sans text-[15px] font-bold tracking-[-0.02em] text-foreground">{title}</h2>
+        <h2 className="font-sans text-[15px] font-bold tracking-[-0.02em] text-foreground">
+          {title}
+        </h2>
         <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-muted">
           {count}
         </span>
@@ -64,9 +66,7 @@ function SearchPersonCard({ person }: { person: PersonSummary }) {
         <span className="block truncate text-[13px] font-semibold text-foreground">
           {person.name}
         </span>
-        <span className="mt-0.5 block text-[10.5px] text-muted">
-          Cast &amp; crew
-        </span>
+        <span className="mt-0.5 block text-[10.5px] text-muted">Cast &amp; crew</span>
       </span>
     </Link>
   );
@@ -124,7 +124,9 @@ function SearchRoute() {
   // progress and what just arrived, so people can start without typing.
   const home = useQuery({ ...queries.home(), enabled: !hasQuery });
   const continueRow = home.data?.rows.find((row) => row.key === "continue");
-  const recentRow = home.data?.rows.find((row) => row.key === "recent-shows" || row.key === "recent-movies");
+  const recentRow = home.data?.rows.find(
+    (row) => row.key === "recent-shows" || row.key === "recent-movies",
+  );
 
   return (
     <Page className="!pt-0">
@@ -167,12 +169,7 @@ function SearchRoute() {
             </>
           )}
           {continueRow && continueRow.items.length > 0 && (
-            <Row
-              title="Jump back in"
-              items={continueRow.items.slice(0, 8)}
-              directPlay
-              wide
-            />
+            <Row title="Jump back in" items={continueRow.items.slice(0, 8)} directPlay wide />
           )}
           {recentRow && recentRow.items.length > 0 && (
             <Row
@@ -185,7 +182,10 @@ function SearchRoute() {
                   className="group inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
                 >
                   See all
-                  <ArrowRight size={12} className="transition-transform duration-150 group-hover:translate-x-0.5" />
+                  <ArrowRight
+                    size={12}
+                    className="transition-transform duration-150 group-hover:translate-x-0.5"
+                  />
                 </Link>
               }
             />
@@ -211,12 +211,23 @@ function SearchRoute() {
       )}
 
       {hasQuery && data && count > 0 && (
-        <div className={isFetching ? "opacity-60 transition-opacity duration-150" : "transition-opacity duration-150"}>
+        <div
+          className={
+            isFetching
+              ? "opacity-60 transition-opacity duration-150"
+              : "transition-opacity duration-150"
+          }
+        >
           <div className="flex flex-wrap items-baseline justify-between gap-3 pb-1 pt-5">
             <h2 className="font-sans text-lg font-bold tracking-[-0.025em] text-foreground">
-              {count} {count === 1 ? "result" : "results"} for <span className="font-semibold text-muted">“{debounced}”</span>
+              {count} {count === 1 ? "result" : "results"} for{" "}
+              <span className="font-semibold text-muted">“{debounced}”</span>
             </h2>
-            {isFetching && <span role="status" className="text-[11px] font-medium text-muted">Updating…</span>}
+            {isFetching && (
+              <span role="status" className="text-[11px] font-medium text-muted">
+                Updating…
+              </span>
+            )}
           </div>
 
           <ResultSection title="Movies and series" count={titles.length}>

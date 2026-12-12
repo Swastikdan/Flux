@@ -1,3 +1,4 @@
+import { connectionClient } from "@flux/api-client/contracts/connection";
 import type { ServerStatus } from "@flux/api-client";
 import {
   getServerCandidates,
@@ -39,16 +40,11 @@ async function probeServerOnce(raw: string, timeoutMs: number): Promise<ProbeRes
   if (!base) {
     return {
       ok: false,
-      error:
-        "Enter a valid server address, for example http://192.168.1.20:8765.",
+      error: "Enter a valid server address, for example http://192.168.1.20:8765.",
     };
   }
 
-  if (
-    isSecurePage() &&
-    base.startsWith("http://") &&
-    !isLoopbackServerUrl(base)
-  ) {
+  if (isSecurePage() && base.startsWith("http://") && !isLoopbackServerUrl(base)) {
     return {
       ok: false,
       error:
@@ -61,12 +57,9 @@ async function probeServerOnce(raw: string, timeoutMs: number): Promise<ProbeRes
   const started = performance.now();
 
   try {
-    const response = await fetch(`${base}/api/server/status`, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal: controller.signal,
-    });
+    const response = await connectionClient((path, init) =>
+      fetch(base + path, { ...init, cache: "no-store", signal: controller.signal }),
+    ).status();
 
     if (!response.ok) {
       let detail = "";
@@ -96,15 +89,10 @@ async function probeServerOnce(raw: string, timeoutMs: number): Promise<ProbeRes
     }
 
     const data = (await response.json()) as Partial<ServerStatus> | null;
-    if (
-      !data ||
-      typeof data.version !== "string" ||
-      typeof data.setupComplete !== "boolean"
-    ) {
+    if (!data || typeof data.version !== "string" || typeof data.setupComplete !== "boolean") {
       return {
         ok: false,
-        error:
-          "That address is not a Flux server. Check the address and port.",
+        error: "That address is not a Flux server. Check the address and port.",
       };
     }
 
@@ -137,26 +125,27 @@ interface CandidateProbe {
 }
 
 /** Probe every remembered address in parallel, fastest first. */
-async function probeServerCandidates(
-  options: ProbeOptions = {},
-): Promise<CandidateProbe[]> {
+async function probeServerCandidates(options: ProbeOptions = {}): Promise<CandidateProbe[]> {
   const candidates = getServerCandidates();
   if (!candidates.length) return [];
-  const probes = await Promise.all(candidates.map(async (candidate) => {
-    const started = performance.now();
-    const result = await probeServer(candidate.url, {
-      timeoutMs: options.timeoutMs ?? 3_000,
-      retry: options.retry ?? false,
-    });
-    return {
-      candidate,
-      result,
-      latencyMs: result.ok ? Math.max(1, Math.round(performance.now() - started)) : null,
-    };
-  }));
-  return probes.sort((a, b) =>
-    Number(b.result.ok) - Number(a.result.ok) ||
-    (a.latencyMs ?? Number.MAX_SAFE_INTEGER) - (b.latencyMs ?? Number.MAX_SAFE_INTEGER),
+  const probes = await Promise.all(
+    candidates.map(async (candidate) => {
+      const started = performance.now();
+      const result = await probeServer(candidate.url, {
+        timeoutMs: options.timeoutMs ?? 3_000,
+        retry: options.retry ?? false,
+      });
+      return {
+        candidate,
+        result,
+        latencyMs: result.ok ? Math.max(1, Math.round(performance.now() - started)) : null,
+      };
+    }),
+  );
+  return probes.sort(
+    (a, b) =>
+      Number(b.result.ok) - Number(a.result.ok) ||
+      (a.latencyMs ?? Number.MAX_SAFE_INTEGER) - (b.latencyMs ?? Number.MAX_SAFE_INTEGER),
   );
 }
 
@@ -165,8 +154,9 @@ export async function findReachableAlternative(
   current: string,
 ): Promise<{ candidate: ServerCandidate; latencyMs: number } | null> {
   const normalized = normalizeServerUrl(current);
-  const currentId = getServerCandidates()
-    .find((candidate) => candidate.url === normalized)?.serverId;
+  const currentId = getServerCandidates().find(
+    (candidate) => candidate.url === normalized,
+  )?.serverId;
   const probes = await probeServerCandidates({ timeoutMs: 2_500, retry: false });
   for (const probe of probes) {
     if (!probe.result.ok) continue;

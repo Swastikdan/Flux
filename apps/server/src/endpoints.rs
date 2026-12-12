@@ -53,7 +53,10 @@ fn env_url(keys: &[&str], default: &str) -> String {
 }
 
 pub fn tmdb_api_base() -> String {
-    env_url(&["FLUX_TMDB_API_URL", "VITE_PUBLIC_TMDB_API_URL"], DEFAULT_TMDB_API)
+    env_url(
+        &["FLUX_TMDB_API_URL", "VITE_PUBLIC_TMDB_API_URL"],
+        DEFAULT_TMDB_API,
+    )
 }
 
 pub fn tmdb_image_base() -> String {

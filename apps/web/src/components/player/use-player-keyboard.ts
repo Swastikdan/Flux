@@ -50,9 +50,12 @@ export function usePlayerKeyboard({
     const seekBy = (delta: number) => {
       const video = videoRef.current;
       if (!video) return;
-      const total = knownDuration ?? (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null);
+      const total =
+        knownDuration ??
+        (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null);
       const target = video.currentTime + delta;
-      video.currentTime = total == null ? Math.max(0, target) : Math.min(total, Math.max(0, target));
+      video.currentTime =
+        total == null ? Math.max(0, target) : Math.min(total, Math.max(0, target));
     };
 
     const applyStep = (initial: boolean) => {
@@ -63,11 +66,8 @@ export function usePlayerKeyboard({
       }
       const heldFor = performance.now() - startedAt;
       const maxStep = effectivePath === "direct" || effectivePath === "hls" ? 30 : 10;
-      const step = heldFor < 350 ? 1
-        : heldFor < 800 ? 2
-          : heldFor < 1_400 ? 4
-            : heldFor < 2_200 ? 8
-              : maxStep;
+      const step =
+        heldFor < 350 ? 1 : heldFor < 800 ? 2 : heldFor < 1_400 ? 4 : heldFor < 2_200 ? 8 : maxStep;
       seekBy(direction * step);
     };
 
@@ -79,11 +79,18 @@ export function usePlayerKeyboard({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='menu'], [role='listbox']")) return;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable='true'], [role='menu'], [role='listbox']",
+        )
+      )
+        return;
       const key = event.key.toLowerCase();
       const nextDirection: 1 | -1 | null =
-        event.key === "ArrowRight" || key === "l" ? 1
-          : event.key === "ArrowLeft" || key === "j" ? -1
+        event.key === "ArrowRight" || key === "l"
+          ? 1
+          : event.key === "ArrowLeft" || key === "j"
+            ? -1
             : null;
       if (!nextDirection) return;
       event.preventDefault();

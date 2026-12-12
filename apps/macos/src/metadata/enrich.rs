@@ -24,13 +24,21 @@ pub fn fetch_image(catalog: &Catalog, tmdb: &Tmdb, path: &str) -> Option<PathBuf
     }
     let parent = file.parent()?;
     std::fs::create_dir_all(parent).ok()?;
-    let response = tmdb.agent.get(&format!("{}{path}", endpoints::tmdb_image_base())).call().ok()?;
+    let response = tmdb
+        .agent
+        .get(&format!("{}{path}", endpoints::tmdb_image_base()))
+        .call()
+        .ok()?;
     if response.status() != 200 {
         return None;
     }
     let max = crate::assets::MAX_ARTWORK_FILE_BYTES;
     let mut partial = tempfile::NamedTempFile::new_in(parent).ok()?;
-    let size = std::io::copy(&mut response.into_reader().take(max + 1), partial.as_file_mut()).ok()?;
+    let size = std::io::copy(
+        &mut response.into_reader().take(max + 1),
+        partial.as_file_mut(),
+    )
+    .ok()?;
     if !(64..=max).contains(&size) {
         return None;
     }
@@ -57,7 +65,13 @@ pub enum EnrichOutcome {
 /// search evidence. Downloads artwork, stores `title_metadata`, and for shows
 /// records episode stills and names per file.
 pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, target: &EnrichTarget) -> EnrichOutcome {
-    let EnrichTarget { key, title, year, is_show, explicit_ids } = target;
+    let EnrichTarget {
+        key,
+        title,
+        year,
+        is_show,
+        explicit_ids,
+    } = target;
     let (year, is_show) = (*year, *is_show);
     if !tmdb.has_token() {
         return EnrichOutcome::NoToken;
@@ -78,12 +92,14 @@ pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, target: &EnrichTarget) -> En
             Ok(results) => results,
             Err(_) => return EnrichOutcome::Offline,
         };
-        let candidates = results.iter().filter_map(|entry| Some(Evidence {
-            id: entry["id"].as_i64()?,
-            year: flux_media_core::tmdb::year(entry),
-            exact: exact_title(title, entry),
-            runtime_agrees: None,
-        }));
+        let candidates = results.iter().filter_map(|entry| {
+            Some(Evidence {
+                id: entry["id"].as_i64()?,
+                year: flux_media_core::tmdb::year(entry),
+                exact: exact_title(title, entry),
+                runtime_agrees: None,
+            })
+        });
         let Some(id) = choose_match(year.map(i64::from), candidates) else {
             catalog.record_match_status(key, "review");
             return EnrichOutcome::Review;
@@ -99,11 +115,27 @@ pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, target: &EnrichTarget) -> En
         Err(_) => return EnrichOutcome::Offline,
     };
 
-    let poster = detail.get("poster_path").and_then(|v| v.as_str()).and_then(|p| fetch_image(catalog, tmdb, p));
-    let backdrop = detail.get("backdrop_path").and_then(|v| v.as_str()).and_then(|p| fetch_image(catalog, tmdb, p));
-    let logo = tmdb.logo_path(&kind, id).and_then(|p| fetch_image(catalog, tmdb, &p));
+    let poster = detail
+        .get("poster_path")
+        .and_then(|v| v.as_str())
+        .and_then(|p| fetch_image(catalog, tmdb, p));
+    let backdrop = detail
+        .get("backdrop_path")
+        .and_then(|v| v.as_str())
+        .and_then(|p| fetch_image(catalog, tmdb, p));
+    let logo = tmdb
+        .logo_path(&kind, id)
+        .and_then(|p| fetch_image(catalog, tmdb, &p));
 
-    let genres: Vec<String> = detail.get("genres").and_then(|v| v.as_array()).map(|list| list.iter().filter_map(|g| g.get("name").and_then(|v| v.as_str()).map(str::to_string)).collect()).unwrap_or_default();
+    let genres: Vec<String> = detail
+        .get("genres")
+        .and_then(|v| v.as_array())
+        .map(|list| {
+            list.iter()
+                .filter_map(|g| g.get("name").and_then(|v| v.as_str()).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
     let cast: Vec<CastMember> = detail
         .pointer("/aggregate_credits/cast")
         .and_then(|v| v.as_array())
@@ -121,7 +153,10 @@ pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, target: &EnrichTarget) -> En
                         .and_then(|v| v.as_str())
                         .unwrap_or_default()
                         .to_string();
-                    let photo = person.get("profile_path").and_then(|v| v.as_str()).and_then(|p| fetch_image(catalog, tmdb, p));
+                    let photo = person
+                        .get("profile_path")
+                        .and_then(|v| v.as_str())
+                        .and_then(|p| fetch_image(catalog, tmdb, p));
                     Some(CastMember { name, role, photo })
                 })
                 .collect()
@@ -137,7 +172,11 @@ pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, target: &EnrichTarget) -> En
         .unwrap_or(title)
         .to_string();
     let year_out = detail
-        .get(if kind == "tv" { "first_air_date" } else { "release_date" })
+        .get(if kind == "tv" {
+            "first_air_date"
+        } else {
+            "release_date"
+        })
         .and_then(|v| v.as_str())
         .and_then(|date| date.get(..4)?.parse::<u32>().ok())
         .or(year);
@@ -148,10 +187,21 @@ pub fn enrich_title(catalog: &Catalog, tmdb: &Tmdb, target: &EnrichTarget) -> En
             tmdb_id: id,
             kind: kind.clone(),
             name,
-            overview: detail.get("overview").and_then(|v| v.as_str()).map(str::to_string).filter(|s| !s.is_empty()),
+            overview: detail
+                .get("overview")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                .filter(|s| !s.is_empty()),
             year: year_out,
-            rating: detail.get("vote_average").and_then(|v| v.as_f64()).filter(|r| *r > 0.),
-            runtime: detail.get("runtime").and_then(|v| v.as_i64()).filter(|r| *r > 0).map(|r| r as u32),
+            rating: detail
+                .get("vote_average")
+                .and_then(|v| v.as_f64())
+                .filter(|r| *r > 0.),
+            runtime: detail
+                .get("runtime")
+                .and_then(|v| v.as_i64())
+                .filter(|r| *r > 0)
+                .map(|r| r as u32),
             certification,
             genres,
             cast,
@@ -175,14 +225,35 @@ fn store_episode_details(catalog: &Catalog, tmdb: &Tmdb, key: &TitleKey, id: i64
         if season == 0 {
             continue;
         }
-        let Ok(episodes) = tmdb.season(id, season) else { continue };
-        let Some(list) = episodes.get("episodes").and_then(|v| v.as_array()) else { continue };
+        let Ok(episodes) = tmdb.season(id, season) else {
+            continue;
+        };
+        let Some(list) = episodes.get("episodes").and_then(|v| v.as_array()) else {
+            continue;
+        };
         for (path, local_episode) in paths {
-            let Some(local_episode) = local_episode else { continue };
-            let Some(entry) = list.iter().find(|e| e.get("episode_number").and_then(|v| v.as_i64()) == Some(local_episode as i64)) else { continue };
-            let still = entry.get("still_path").and_then(|v| v.as_str()).and_then(|p| fetch_image(catalog, tmdb, p)).map(|p| p.display().to_string());
-            let name = entry.get("name").and_then(|v| v.as_str()).map(str::to_string);
-            let overview = entry.get("overview").and_then(|v| v.as_str()).map(str::to_string).filter(|s| !s.is_empty());
+            let Some(local_episode) = local_episode else {
+                continue;
+            };
+            let Some(entry) = list.iter().find(|e| {
+                e.get("episode_number").and_then(|v| v.as_i64()) == Some(local_episode as i64)
+            }) else {
+                continue;
+            };
+            let still = entry
+                .get("still_path")
+                .and_then(|v| v.as_str())
+                .and_then(|p| fetch_image(catalog, tmdb, p))
+                .map(|p| p.display().to_string());
+            let name = entry
+                .get("name")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let overview = entry
+                .get("overview")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                .filter(|s| !s.is_empty());
             catalog.store_episode_meta(&path, still, name, overview);
         }
         std::thread::sleep(Duration::from_millis(MIN_GAP_MS));

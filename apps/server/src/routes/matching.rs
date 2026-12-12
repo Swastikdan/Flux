@@ -24,18 +24,30 @@ pub fn routes() -> Router {
 
 fn language_for(item_id: Option<i64>) -> Option<String> {
     let conn = db::conn();
-    db::one(&conn, "SELECT l.language FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?", [item_id?]).and_then(|r| r.str("language"))
+    db::one(
+        &conn,
+        "SELECT l.language FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?",
+        [item_id?],
+    )
+    .and_then(|r| r.str("language"))
 }
 
 async fn image(path: Option<&str>, kind: &str) -> Option<String> {
     let path = path.filter(|p| !p.is_empty())?;
     let cfg = tmdb::image_config().await.ok()?;
-    let size = if kind == "backdrop" { cfg.backdrop_size } else { cfg.poster_size };
+    let size = if kind == "backdrop" {
+        cfg.backdrop_size
+    } else {
+        cfg.poster_size
+    };
     Some(format!("{}{}{}", cfg.base_url, size, path))
 }
 
 fn tmdb_error(e: anyhow::Error) -> Response {
-    let message = e.downcast_ref::<tmdb::TmdbError>().map(|t| t.message.clone()).unwrap_or_else(|| "TMDB request failed".into());
+    let message = e
+        .downcast_ref::<tmdb::TmdbError>()
+        .map(|t| t.message.clone())
+        .unwrap_or_else(|| "TMDB request failed".into());
     api_error(&message, 502)
 }
 
@@ -48,7 +60,10 @@ fn title_folder(key: &str) -> String {
 }
 
 fn basename(p: &str) -> String {
-    std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.to_string())
+    std::path::Path::new(p)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| p.to_string())
 }
 
 #[derive(Deserialize)]
@@ -82,7 +97,10 @@ async fn review(ctx: Ctx, Query(q): Query<ReviewQuery>) -> Response {
     }
     let (rows, counts) = {
         let conn = db::conn();
-        let mut p: Vec<rusqlite::types::Value> = params.into_iter().map(rusqlite::types::Value::Text).collect();
+        let mut p: Vec<rusqlite::types::Value> = params
+            .into_iter()
+            .map(rusqlite::types::Value::Text)
+            .collect();
         p.push(rusqlite::types::Value::Integer(limit));
         let rows = db::all(
             &conn,
@@ -98,19 +116,29 @@ async fn review(ctx: Ctx, Query(q): Query<ReviewQuery>) -> Response {
         let rows: Vec<(db::Row, Vec<db::Row>)> = rows
             .into_iter()
             .map(|r| {
-                let c = db::all(&conn, "SELECT * FROM match_candidates WHERE item_id = ? ORDER BY position LIMIT 3", [r.id()]);
+                let c = db::all(
+                    &conn,
+                    "SELECT * FROM match_candidates WHERE item_id = ? ORDER BY position LIMIT 3",
+                    [r.id()],
+                );
                 (r, c)
             })
             .collect();
         let mut counts = json!({ "all": 0, "matched": 0, "review": 0, "unmatched": 0 });
-        for r in db::all(&conn, "SELECT match_status, COUNT(*) AS n FROM items WHERE kind IN ('movie','series') GROUP BY match_status", []) {
+        for r in db::all(
+            &conn,
+            "SELECT match_status, COUNT(*) AS n FROM items WHERE kind IN ('movie','series') GROUP BY match_status",
+            [],
+        ) {
             let n = r.i64("n").unwrap_or(0);
             counts["all"] = json!(counts["all"].as_i64().unwrap_or(0) + n);
             if let Some(s) = r.str("match_status").filter(|s| counts.get(s).is_some()) {
                 counts[s] = json!(n);
             }
         }
-        counts["attention"] = json!(counts["review"].as_i64().unwrap_or(0) + counts["unmatched"].as_i64().unwrap_or(0));
+        counts["attention"] = json!(
+            counts["review"].as_i64().unwrap_or(0) + counts["unmatched"].as_i64().unwrap_or(0)
+        );
         (rows, counts)
     };
     let mut items = Vec::new();
@@ -152,7 +180,11 @@ struct SearchBody {
 }
 
 fn num(v: &Option<Value>) -> Option<i64> {
-    v.as_ref().and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+    v.as_ref().and_then(|v| {
+        v.as_i64()
+            .or_else(|| v.as_f64().map(|f| f as i64))
+            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+    })
 }
 
 async fn search(ctx: Ctx, Json(body): Json<SearchBody>) -> Response {
@@ -204,16 +236,29 @@ async fn apply(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<ApplyBody>) -> Re
     if !ctx.is_admin() {
         return admin_required();
     }
-    let Some(tmdb_id) = num(&Some(body.tmdb_id)) else { return api_error("Invalid request.", 422) };
+    let Some(tmdb_id) = num(&Some(body.tmdb_id)) else {
+        return api_error("Invalid request.", 422);
+    };
     let kind = {
         let conn = db::conn();
         db::one(&conn, "SELECT kind FROM items WHERE id = ?", [id]).and_then(|r| r.str("kind"))
     };
-    let Some(kind) = kind else { return api_error("Not found", 404) };
+    let Some(kind) = kind else {
+        return api_error("Not found", 404);
+    };
     match (kind.as_str(), body.kind.as_str()) {
-        ("episode", _) => return api_error("Cannot match individual episodes. Match the parent series instead.", 400),
-        ("movie", t) if t != "movie" => return api_error("A movie cannot be matched as a TV show.", 400),
-        ("series", t) if t != "tv" => return api_error("A TV series cannot be matched as a movie.", 400),
+        ("episode", _) => {
+            return api_error(
+                "Cannot match individual episodes. Match the parent series instead.",
+                400,
+            );
+        }
+        ("movie", t) if t != "movie" => {
+            return api_error("A movie cannot be matched as a TV show.", 400);
+        }
+        ("series", t) if t != "tv" => {
+            return api_error("A TV series cannot be matched as a movie.", 400);
+        }
         _ => {}
     }
     let full = match tmdb::detail(&body.kind, tmdb_id, language_for(Some(id)).as_deref()).await {
@@ -231,9 +276,18 @@ async fn apply(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<ApplyBody>) -> Re
                sort_title = CASE WHEN kind IN ('movie','series') THEN ? ELSE sort_title END, refreshed_at = ? WHERE id = ?",
             rusqlite::params![body.kind, matched_id, tmdb::year_of(&full), title, parse::normalize_title(&title), logger::now_iso(), id],
         );
-        db::exec(&conn, "DELETE FROM match_candidates WHERE item_id = ?", [id]);
+        db::exec(
+            &conn,
+            "DELETE FROM match_candidates WHERE item_id = ?",
+            [id],
+        );
     }
-    logger::write("info", "matcher", "manual match applied", Some(json!({ "itemId": id, "tmdbId": matched_id, "type": body.kind })));
+    logger::write(
+        "info",
+        "matcher",
+        "manual match applied",
+        Some(json!({ "itemId": id, "tmdbId": matched_id, "type": body.kind })),
+    );
     match hydrate::item(id, &body.kind, matched_id).await {
         Ok(()) => ok(json!({ "ok": true })),
         Err(e) => tmdb_error(e),
@@ -248,8 +302,12 @@ async fn refresh(ctx: Ctx, Path(id): Path<i64>) -> Response {
         let conn = db::conn();
         db::one(&conn, "SELECT * FROM items WHERE id = ?", [id])
     };
-    let Some(row) = row else { return api_error("Not found", 404) };
-    let Some(tmdb_id) = row.i64("tmdb_id") else { return api_error("Item is not matched yet", 400) };
+    let Some(row) = row else {
+        return api_error("Not found", 404);
+    };
+    let Some(tmdb_id) = row.i64("tmdb_id") else {
+        return api_error("Item is not matched yet", 400);
+    };
     match hydrate::item(id, &row.str("tmdb_type").unwrap_or_default(), tmdb_id).await {
         Ok(()) => ok(json!({ "ok": true })),
         Err(e) => tmdb_error(e),
@@ -264,7 +322,11 @@ struct TestName {
 }
 
 async fn test_name(Json(body): Json<TestName>) -> Response {
-    let p = parse::parse_path(std::path::Path::new(&body.name), &body.kind, &["/".to_string()]);
+    let p = parse::parse_path(
+        std::path::Path::new(&body.name),
+        &body.kind,
+        &["/".to_string()],
+    );
     ok(json!({ "parsed": {
         "title": p.title, "year": p.year, "season": p.season, "episode": p.episode,
         "episodeEnd": p.episode_end, "explicitId": p.explicit_id, "isSpecial": p.is_special,

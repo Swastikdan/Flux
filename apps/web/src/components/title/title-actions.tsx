@@ -3,7 +3,24 @@
 /// refresh, download, clear progress, hide, remove).
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Captions, CircleCheck as CheckCircle2, Circle, Download, Globe, EyeOff, Layers as FolderHeart, MoreHorizontal, Play, RotateCcw, RotateCw, Star, Bin2 as Trash2, Video, Wrench } from "@keyline-icons/react";
+import {
+  Bookmark,
+  Captions,
+  CircleCheck as CheckCircle2,
+  Circle,
+  Download,
+  Globe,
+  EyeOff,
+  Layers as FolderHeart,
+  MoreHorizontal,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Star,
+  Bin2 as Trash2,
+  Video,
+  Wrench,
+} from "@keyline-icons/react";
 import { Dropdown } from "@heroui/react";
 import { api, type TitleDetail } from "@/client";
 import { cx } from "@/lib/cx";
@@ -72,7 +89,13 @@ export function TitleActions({
           disabled={!primaryFileId}
           className="hero-primary disabled:opacity-60"
         >
-          {hasResume ? <Play size={18} fill="currentColor" aria-hidden /> : isPlayed ? <RotateCcw size={18} aria-hidden /> : <Play size={18} fill="currentColor" aria-hidden />}
+          {hasResume ? (
+            <Play size={18} fill="currentColor" aria-hidden />
+          ) : isPlayed ? (
+            <RotateCcw size={18} aria-hidden />
+          ) : (
+            <Play size={18} fill="currentColor" aria-hidden />
+          )}
           {hasResume ? "Resume" : isPlayed ? "Watch again" : "Play"}
         </button>
 
@@ -93,7 +116,9 @@ export function TitleActions({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => watchMutation.mutate({ itemId: activeEpisode?.id ?? item.id, played: !isPlayed })}
+            onClick={() =>
+              watchMutation.mutate({ itemId: activeEpisode?.id ?? item.id, played: !isPlayed })
+            }
             disabled={watchMutation.isPending || clearWatchMutation.isPending}
             aria-label={isPlayed ? "Mark as unwatched" : "Mark as watched"}
             title={isPlayed ? "Mark as unwatched" : "Mark as watched"}
@@ -170,7 +195,13 @@ export function TitleActions({
                   textValue="Refresh metadata"
                   isDisabled={refreshMutation.isPending || unmatched}
                 >
-                  <RotateCw size={14} className={cx("shrink-0 text-muted", refreshMutation.isPending && "animate-spin")} />
+                  <RotateCw
+                    size={14}
+                    className={cx(
+                      "shrink-0 text-muted",
+                      refreshMutation.isPending && "animate-spin",
+                    )}
+                  />
                   <span>Refresh metadata</span>
                 </Dropdown.Item>
                 {item.kind !== "series" && file?.fileId && (
@@ -202,7 +233,11 @@ export function TitleActions({
                   </Dropdown.Item>
                 )}
                 <Dropdown.Section>
-                  <Dropdown.Item id="delete" textValue="Remove title and files" className="text-danger-soft-foreground">
+                  <Dropdown.Item
+                    id="delete"
+                    textValue="Remove title and files"
+                    className="text-danger-soft-foreground"
+                  >
                     <Trash2 size={14} className="shrink-0" />
                     <span>Remove title and files</span>
                   </Dropdown.Item>

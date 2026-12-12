@@ -1,6 +1,6 @@
-use crate::catalog::{Catalog, LibraryKind, Mark, TitleKey, TitleMeta};
 use super::client::{PebblyCollection, PebblyItem, PebblyMediaType, PebblyStatus, PebblyTitle};
 use super::{PebblyService, StoredState};
+use crate::catalog::{Catalog, LibraryKind, Mark, TitleKey, TitleMeta};
 
 #[test]
 fn apply_to_catalog_syncs_watchlist_and_collections_from_pebbly() {
@@ -9,7 +9,9 @@ fn apply_to_catalog_syncs_watchlist_and_collections_from_pebbly() {
     let catalog = Catalog::open_in(dir.path().to_path_buf()).unwrap();
     let movie = dir.path().join("The.Matrix.1999.mkv");
     std::fs::write(&movie, b"movie").unwrap();
-    let lib = catalog.add_library(LibraryKind::Movies, dir.path()).unwrap();
+    let lib = catalog
+        .add_library(LibraryKind::Movies, dir.path())
+        .unwrap();
     catalog.scan(Some(lib), false);
     let key = TitleKey::Movie(movie.clone());
     let pebbly = PebblyService::new(catalog.clone());

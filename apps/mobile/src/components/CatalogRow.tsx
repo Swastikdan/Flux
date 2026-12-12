@@ -199,9 +199,10 @@ export function CatalogRow({
   useEffect(() => () => source.release(), [source])
 
   const textBlockHeight = 6 + CARD_TITLE_LINE_HEIGHT + CARD_META_LINE_HEIGHT + 12
-  const height = variant === 'poster'
-    ? Math.round(cardWidth * 1.5) + textBlockHeight
-    : Math.round(WIDE_CARD_WIDTH * (9 / 16)) + textBlockHeight
+  const height =
+    variant === 'poster'
+      ? Math.round(cardWidth * 1.5) + textBlockHeight
+      : Math.round(WIDE_CARD_WIDTH * (9 / 16)) + textBlockHeight
 
   return (
     <View layout={{ marginBottom: 20, gap: 6 }}>
@@ -227,7 +228,9 @@ export function CatalogRow({
             <Icon source={playIcon} size={12} color={colors.onBrand} />
           </View>
         ) : null}
-        <Text weight="bold" fontSize={16} color={colors.ink}>{title}</Text>
+        <Text weight="bold" fontSize={16} color={colors.ink}>
+          {title}
+        </Text>
         {onSeeAll ? <Icon source={chevronRight} size={16} color={colors.ink} /> : null}
       </Pressable>
       <List

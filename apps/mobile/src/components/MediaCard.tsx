@@ -29,13 +29,17 @@ export function useGridCardWidth() {
     const subscription = controller.addOnSizeChangedListener((size) => update(size.width))
     return () => subscription.remove()
   }, [controller])
-  return Math.floor((Math.max(320, screenWidth) - GRID_PADDING * 2 - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS)
+  return Math.floor(
+    (Math.max(320, screenWidth) - GRID_PADDING * 2 - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
+  )
 }
 
 export function warmTitleArt(title: Title) {
   const url = title.posterPath
     ? posterUrl(title.posterPath)
-    : title.backdropPath ? backdropUrl(title.backdropPath) : undefined
+    : title.backdropPath
+      ? backdropUrl(title.backdropPath)
+      : undefined
   if (url) void warmArtwork(url).catch(() => {})
 }
 
@@ -44,11 +48,23 @@ export function CardText({ title, subtitle }: { title: string; subtitle?: string
   const colors = useColors()
   return (
     <View layout={{ gap: 1 }}>
-      <Text weight="bold" fontSize={CARD_TITLE_SIZE} lineHeight={CARD_TITLE_LINE_HEIGHT} numberOfLines={1} color={colors.ink}>
+      <Text
+        weight="bold"
+        fontSize={CARD_TITLE_SIZE}
+        lineHeight={CARD_TITLE_LINE_HEIGHT}
+        numberOfLines={1}
+        color={colors.ink}
+      >
         {title}
       </Text>
       {subtitle ? (
-        <Text weight="regular" fontSize={CARD_META_SIZE} lineHeight={CARD_META_LINE_HEIGHT} numberOfLines={1} color={colors.muted}>
+        <Text
+          weight="regular"
+          fontSize={CARD_META_SIZE}
+          lineHeight={CARD_META_LINE_HEIGHT}
+          numberOfLines={1}
+          color={colors.muted}
+        >
           {subtitle}
         </Text>
       ) : null}
@@ -93,7 +109,12 @@ export function MediaCard({
       />
       <CardText
         title={title.name}
-        subtitle={subtitle ?? [title.year ? String(title.year) : '', title.kind === 'series' ? 'TV Show' : 'Movie'].filter(Boolean).join(' · ')}
+        subtitle={
+          subtitle ??
+          [title.year ? String(title.year) : '', title.kind === 'series' ? 'TV Show' : 'Movie']
+            .filter(Boolean)
+            .join(' · ')
+        }
       />
     </Pressable>
   )
@@ -119,12 +140,21 @@ export function GridCard({
   width?: number | `${number}%`
 }) {
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} haptic="light" layout={{ width, gap: 6 }} pressScale={0.96}>
-      <Poster title={title} aspectRatio={2 / 3} progress={progress} online={online} watched={watched} />
-      <CardText
-        title={title.name}
-        subtitle={subtitle ?? (title.year ? String(title.year) : '')}
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      haptic="light"
+      layout={{ width, gap: 6 }}
+      pressScale={0.96}
+    >
+      <Poster
+        title={title}
+        aspectRatio={2 / 3}
+        progress={progress}
+        online={online}
+        watched={watched}
       />
+      <CardText title={title.name} subtitle={subtitle ?? (title.year ? String(title.year) : '')} />
     </Pressable>
   )
 }
@@ -155,7 +185,13 @@ export function WideCard({
   const height = Math.round(width * (9 / 16))
   const path = episode?.stillPath ?? title.backdropPath ?? title.posterPath
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} haptic="light" layout={{ width, gap: 6 }} pressScale={0.97}>
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      haptic="light"
+      layout={{ width, gap: 6 }}
+      pressScale={0.97}
+    >
       <Poster
         title={title}
         path={path}
@@ -165,10 +201,7 @@ export function WideCard({
         online={online}
         watched={watched}
       />
-      <CardText
-        title={title.name}
-        subtitle={label ?? `${title.year} · ${title.genres[0] ?? ''}`}
-      />
+      <CardText title={title.name} subtitle={label ?? `${title.year} · ${title.genres[0] ?? ''}`} />
     </Pressable>
   )
 }

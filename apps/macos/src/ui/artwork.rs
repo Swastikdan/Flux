@@ -44,7 +44,11 @@ impl FrameTone {
 pub fn frame(radius: f32) -> Div {
     // The placeholder color lives on the frame, which never grows, so its
     // rounded corners stay intact while the art layer scales on hover.
-    div().relative().rounded(px(radius)).overflow_hidden().bg(theme::surface_secondary())
+    div()
+        .relative()
+        .rounded(px(radius))
+        .overflow_hidden()
+        .bg(theme::surface_secondary())
 }
 
 /// A fixed-size overlay inside a frame: hover wash, veil, gradient, etc.
@@ -55,12 +59,9 @@ pub fn overlay(radius: f32) -> Div {
 /// Full-bleed artwork for a frame. The frame supplies the clip; this helper
 /// only paints the image/placeholder.
 pub fn art(image: Option<PathBuf>, radius: f32) -> impl IntoElement {
-    div()
-        .absolute()
-        .inset_0()
-        .when_some(image, |el, path| {
-            el.child(assets::artwork_cover(path, radius))
-        })
+    div().absolute().inset_0().when_some(image, |el, path| {
+        el.child(assets::artwork_cover(path, radius))
+    })
 }
 
 /// A fixed, clipped frame around a (possibly growing) art layer, with the
@@ -68,7 +69,9 @@ pub fn art(image: Option<PathBuf>, radius: f32) -> impl IntoElement {
 /// art layer paints (placeholder fills, gradients, images) keeps the frame's
 /// rounded corners while it grows.
 pub fn framed(radius: f32, tone: FrameTone, art: impl IntoElement) -> Div {
-    frame(radius).child(art).child(corner_mask(radius, tone.backdrop()))
+    frame(radius)
+        .child(art)
+        .child(corner_mask(radius, tone.backdrop()))
 }
 
 /// Paints the backdrop over the four corners outside a `radius` rounded rect.

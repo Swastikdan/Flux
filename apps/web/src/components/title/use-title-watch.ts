@@ -17,7 +17,8 @@ export function useTitleWatch(queryId: number | string) {
   };
 
   const watchMutation = useMutation({
-    mutationFn: (vars: { itemId: number; played: boolean }) => api.setWatched(vars.itemId, vars.played),
+    mutationFn: (vars: { itemId: number; played: boolean }) =>
+      api.setWatched(vars.itemId, vars.played),
     onSuccess: invalidateWatch,
   });
 

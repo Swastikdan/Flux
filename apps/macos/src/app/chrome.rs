@@ -1,50 +1,64 @@
 //! Player chrome: on-screen messages, the header, the footer transport,
 //! the "Up next" card and the skip / next-episode actions.
 
-use gpui_kit::{div, linear_color_stop, linear_gradient, prelude::*, px, rgba, Context, MouseButton, Window};
+use gpui_kit::{
+    div, linear_color_stop, linear_gradient, prelude::*, px, rgba, Context, MouseButton, Window,
+};
 
 use crate::ui::icon::{icon, Icon};
 
-use super::{black, format_time, near_episode_end, trim_number, white, Menu, PlayerView, AUTOPLAY_COUNTDOWN};
+use super::{
+    black, format_time, near_episode_end, trim_number, white, Menu, PlayerView, AUTOPLAY_COUNTDOWN,
+};
 
 impl PlayerView {
     pub(super) fn render_osd(&self) -> Option<impl IntoElement> {
         let osd = self.osd.clone()?;
         let age = osd.at.elapsed().as_secs_f32();
-        let opacity = if age < 0.6 { 1.0 } else { (1.0 - (age - 0.6) / 0.3).max(0.0) };
+        let opacity = if age < 0.6 {
+            1.0
+        } else {
+            (1.0 - (age - 0.6) / 0.3).max(0.0)
+        };
         let scale = 1.0 + (0.12 * (1.0 - (age / 0.25).min(1.0)));
         Some(
-            div().absolute().inset_0().flex().items_center().justify_center().child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(8.))
-                    .opacity(opacity)
-                    .child(
-                        div()
-                            .size(px(72. * scale))
-                            .rounded_full()
-                            .bg(black(0.55))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(icon(osd.icon, 32. * scale, white(1.0))),
-                    )
-                    .when(!osd.text.is_empty(), |el| {
-                        el.child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(8.))
+                        .opacity(opacity)
+                        .child(
                             div()
-                                .px(px(12.))
-                                .py(px(4.))
+                                .size(px(72. * scale))
                                 .rounded_full()
                                 .bg(black(0.55))
-                                .text_sm()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .text_color(white(0.95))
-                                .child(osd.text),
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(icon(osd.icon, 32. * scale, white(1.0))),
                         )
-                    }),
-            ),
+                        .when(!osd.text.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .px(px(12.))
+                                    .py(px(4.))
+                                    .rounded_full()
+                                    .bg(black(0.55))
+                                    .text_sm()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .text_color(white(0.95))
+                                    .child(osd.text),
+                            )
+                        }),
+                ),
         )
     }
 
@@ -94,7 +108,11 @@ impl PlayerView {
     }
 
     /// Top: close + title/episode on the left, utilities on the right.
-    pub(super) fn render_header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_header(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let identity = self.identity.clone();
         let title = identity
             .as_ref()
@@ -115,7 +133,11 @@ impl PlayerView {
             .pt(px(top))
             .pb(px(70.))
             .px(px(28.))
-            .bg(linear_gradient(180., linear_color_stop(black(0.75), 0.), linear_color_stop(black(0.0), 1.)))
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(black(0.75), 0.),
+                linear_color_stop(black(0.0), 1.),
+            ))
             .flex()
             .items_start()
             .justify_between()
@@ -126,7 +148,14 @@ impl PlayerView {
                     .items_start()
                     .gap(px(14.))
                     .min_w_0()
-                    .child(self.icon_button("close", Icon::Close, 24., false, cx, |this, window, cx| this.close_media(window, cx)))
+                    .child(self.icon_button(
+                        "close",
+                        Icon::Close,
+                        24.,
+                        false,
+                        cx,
+                        |this, window, cx| this.close_media(window, cx),
+                    ))
                     .child(
                         div()
                             .flex()
@@ -144,7 +173,14 @@ impl PlayerView {
                                     .child(title),
                             )
                             .when_some(subtitle, |el, subtitle| {
-                                el.child(div().text_size(px(18.)).font_weight(gpui_kit::FontWeight::MEDIUM).text_color(white(0.92)).truncate().child(subtitle))
+                                el.child(
+                                    div()
+                                        .text_size(px(18.))
+                                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                                        .text_color(white(0.92))
+                                        .truncate()
+                                        .child(subtitle),
+                                )
                             }),
                     ),
             )
@@ -156,17 +192,32 @@ impl PlayerView {
                     .flex_none()
                     .child(self.icon_button(
                         "subtitles",
-                        if self.state.subtitle_id.is_some() { Icon::SubtitlesOn } else { Icon::Subtitles },
+                        if self.state.subtitle_id.is_some() {
+                            Icon::SubtitlesOn
+                        } else {
+                            Icon::Subtitles
+                        },
                         22.,
                         self.state.subtitle_id.is_some(),
                         cx,
                         |this, _, _| this.toggle_subtitles(),
                     ))
                     .child(self.render_volume(cx))
-                    .child(self.icon_button("pip", Icon::Pip, 22., self.video.is_none(), cx, Self::toggle_pip))
+                    .child(self.icon_button(
+                        "pip",
+                        Icon::Pip,
+                        22.,
+                        self.video.is_none(),
+                        cx,
+                        Self::toggle_pip,
+                    ))
                     .child(self.icon_button(
                         "fullscreen",
-                        if fullscreen { Icon::FullscreenExit } else { Icon::Fullscreen },
+                        if fullscreen {
+                            Icon::FullscreenExit
+                        } else {
+                            Icon::Fullscreen
+                        },
                         22.,
                         false,
                         cx,
@@ -195,7 +246,14 @@ impl PlayerView {
                             }))
                             .child(format!("{}x", trim_number(self.state.speed))),
                     )
-                    .child(self.icon_button("more", Icon::More, 22., menu == Some(Menu::More), cx, |this, _, _| this.toggle_menu(Menu::More))),
+                    .child(self.icon_button(
+                        "more",
+                        Icon::More,
+                        22.,
+                        menu == Some(Menu::More),
+                        cx,
+                        |this, _, _| this.toggle_menu(Menu::More),
+                    )),
             )
     }
 
@@ -210,10 +268,22 @@ impl PlayerView {
         }
         let item = self.items.iter().find(|i| i.path == next);
         let em = self.episode_metas.get(&next);
-        let still = em.and_then(|m| m.still.clone()).or_else(|| item.and_then(|i| i.backdrop.clone().or(i.poster.clone())));
-        let code = item.and_then(|i| i.episode).map(|e| format!("Episode {e}")).unwrap_or_else(|| "Next episode".into());
-        let name = em.and_then(|m| m.name.clone()).or_else(|| item.and_then(|i| i.episode_title.clone()));
-        let countdown = self.autoplay_at.map(|at| AUTOPLAY_COUNTDOWN.saturating_sub(at.elapsed()).as_secs_f32().ceil() as u32);
+        let still = em
+            .and_then(|m| m.still.clone())
+            .or_else(|| item.and_then(|i| i.backdrop.clone().or(i.poster.clone())));
+        let code = item
+            .and_then(|i| i.episode)
+            .map(|e| format!("Episode {e}"))
+            .unwrap_or_else(|| "Next episode".into());
+        let name = em
+            .and_then(|m| m.name.clone())
+            .or_else(|| item.and_then(|i| i.episode_title.clone()));
+        let countdown = self.autoplay_at.map(|at| {
+            AUTOPLAY_COUNTDOWN
+                .saturating_sub(at.elapsed())
+                .as_secs_f32()
+                .ceil() as u32
+        });
         let button = |id: &'static str, label: &'static str, primary: bool| {
             div()
                 .id(id)
@@ -225,8 +295,16 @@ impl PlayerView {
                 .cursor_pointer()
                 .text_size(px(13.))
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .when(primary, |el| el.bg(white(0.97)).text_color(black(0.95)).hover(|s| s.bg(white(0.85))))
-                .when(!primary, |el| el.bg(rgba(0x27272ae6)).text_color(white(0.97)).hover(|s| s.bg(rgba(0x3f3f46f0))))
+                .when(primary, |el| {
+                    el.bg(white(0.97))
+                        .text_color(black(0.95))
+                        .hover(|s| s.bg(white(0.85)))
+                })
+                .when(!primary, |el| {
+                    el.bg(rgba(0x27272ae6))
+                        .text_color(white(0.97))
+                        .hover(|s| s.bg(rgba(0x3f3f46f0)))
+                })
                 .child(label)
         };
         Some(
@@ -261,31 +339,44 @@ impl PlayerView {
                         .flex()
                         .flex_col()
                         .gap(px(4.))
-                        .child(div().text_size(px(11.)).text_color(white(0.6)).child(match countdown {
-                            Some(n) => format!("Playing next in {n}s"),
-                            None => "Up next".into(),
-                        }))
-                        .child(div().text_size(px(14.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(white(0.97)).truncate().child(match name {
-                            Some(n) => format!("{code} · {n}"),
-                            None => code,
-                        }))
+                        .child(div().text_size(px(11.)).text_color(white(0.6)).child(
+                            match countdown {
+                                Some(n) => format!("Playing next in {n}s"),
+                                None => "Up next".into(),
+                            },
+                        ))
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .text_color(white(0.97))
+                                .truncate()
+                                .child(match name {
+                                    Some(n) => format!("{code} · {n}"),
+                                    None => code,
+                                }),
+                        )
                         .child(
                             div()
                                 .pt(px(4.))
                                 .flex()
                                 .gap(px(8.))
-                                .child(button("up-next-play", "Play now", true).on_click(cx.listener(|this, _, window, cx| {
-                                    cx.stop_propagation();
-                                    this.autoplay_fired = true;
-                                    this.play_next(window, cx);
-                                })))
-                                .when(countdown.is_some(), |el| {
-                                    el.child(button("up-next-cancel", "Cancel", false).on_click(cx.listener(|this, _, _, cx| {
+                                .child(button("up-next-play", "Play now", true).on_click(
+                                    cx.listener(|this, _, window, cx| {
                                         cx.stop_propagation();
-                                        this.autoplay_cancelled = true;
-                                        this.autoplay_at = None;
-                                        cx.notify();
-                                    })))
+                                        this.autoplay_fired = true;
+                                        this.play_next(window, cx);
+                                    }),
+                                ))
+                                .when(countdown.is_some(), |el| {
+                                    el.child(button("up-next-cancel", "Cancel", false).on_click(
+                                        cx.listener(|this, _, _, cx| {
+                                            cx.stop_propagation();
+                                            this.autoplay_cancelled = true;
+                                            this.autoplay_at = None;
+                                            cx.notify();
+                                        }),
+                                    ))
                                 }),
                         ),
                 ),
@@ -294,10 +385,19 @@ impl PlayerView {
 
     pub(super) fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let state = &self.state;
-        let shown = self.scrub_fraction.map(|f| f as f64 * state.duration).unwrap_or(state.position);
+        let shown = self
+            .scrub_fraction
+            .map(|f| f as f64 * state.duration)
+            .unwrap_or(state.position);
         let playing = !(state.paused || state.ended);
         let time = |text: String| {
-            div().flex_none().min_w(px(58.)).text_size(px(18.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(white(0.96)).child(text)
+            div()
+                .flex_none()
+                .min_w(px(58.))
+                .text_size(px(18.))
+                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .text_color(white(0.96))
+                .child(text)
         };
 
         div()
@@ -309,7 +409,11 @@ impl PlayerView {
             .pt(px(110.))
             .px(px(28.))
             .pb(px(18.))
-            .bg(linear_gradient(180., linear_color_stop(black(0.0), 0.), linear_color_stop(black(0.8), 1.)))
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(black(0.0), 0.),
+                linear_color_stop(black(0.8), 1.),
+            ))
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 this.over_controls = *hovered;
                 cx.notify();
@@ -325,7 +429,13 @@ impl PlayerView {
                     .items_center()
                     .gap(px(18.))
                     .child(time(format_time(shown)))
-                    .child(div().relative().flex_1().child(self.render_seek_bar(cx)).children(self.render_preview()))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .child(self.render_seek_bar(cx))
+                            .children(self.render_preview()),
+                    )
                     .child(time(format_time(state.duration))),
             )
             .child(
@@ -340,7 +450,14 @@ impl PlayerView {
                             .flex()
                             .items_center()
                             .gap(px(28.))
-                            .child(self.icon_button("back", Icon::Back, 28., false, cx, |this, _, _| this.seek_by(-10.0)))
+                            .child(self.icon_button(
+                                "back",
+                                Icon::Back,
+                                28.,
+                                false,
+                                cx,
+                                |this, _, _| this.seek_by(-10.0),
+                            ))
                             .child(
                                 div()
                                     .id("play")
@@ -360,10 +477,21 @@ impl PlayerView {
                                         this.toggle_pause();
                                         cx.notify();
                                     }))
-                                    .child(icon(if playing { Icon::Pause } else { Icon::Play }, 30., white(1.0))),
+                                    .child(icon(
+                                        if playing { Icon::Pause } else { Icon::Play },
+                                        30.,
+                                        white(1.0),
+                                    )),
                             )
-                            .child(self.icon_button("forward", Icon::Forward, 28., false, cx, |this, _, _| this.seek_by(10.0))),
-                    )
+                            .child(self.icon_button(
+                                "forward",
+                                Icon::Forward,
+                                28.,
+                                false,
+                                cx,
+                                |this, _, _| this.seek_by(10.0),
+                            )),
+                    ),
             )
     }
 
@@ -388,8 +516,16 @@ impl PlayerView {
                 .cursor_pointer()
                 .text_size(px(16.))
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .when(primary, |el| el.bg(white(0.97)).text_color(black(0.95)).hover(|s| s.bg(white(0.85))))
-                .when(!primary, |el| el.bg(rgba(0x27272ae6)).text_color(white(0.97)).hover(|s| s.bg(rgba(0x3f3f46f0))))
+                .when(primary, |el| {
+                    el.bg(white(0.97))
+                        .text_color(black(0.95))
+                        .hover(|s| s.bg(white(0.85)))
+                })
+                .when(!primary, |el| {
+                    el.bg(rgba(0x27272ae6))
+                        .text_color(white(0.97))
+                        .hover(|s| s.bg(rgba(0x3f3f46f0)))
+                })
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(label)
         };
@@ -398,16 +534,26 @@ impl PlayerView {
                 .absolute()
                 .right(px(28.))
                 // Level with the transport row, or lower when the chrome is hidden.
-                .bottom(px(if !visible { 40. } else if f32::from(self.viewport.width) < 900. { 128. } else { 31. }))
+                .bottom(px(if !visible {
+                    40.
+                } else if f32::from(self.viewport.width) < 900. {
+                    128.
+                } else {
+                    31.
+                }))
                 .flex()
                 .items_center()
                 .gap(px(12.))
                 .when(next, |el| {
-                    el.child(action("next", "Next Episode".into(), false).on_click(cx.listener(|this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.autoplay_fired = true;
-                        this.play_next(window, cx);
-                    })))
+                    el.child(
+                        action("next", "Next Episode".into(), false).on_click(cx.listener(
+                            |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.autoplay_fired = true;
+                                this.play_next(window, cx);
+                            },
+                        )),
+                    )
                 })
                 .when_some(auto_skip, |el, cd| {
                     let total = flux_media_core::markers::AUTO_SKIP_COUNTDOWN_SECONDS as f32;
@@ -415,10 +561,14 @@ impl PlayerView {
                     let remaining = (total - cd.elapsed.as_secs_f32()).ceil().max(1.0) as u64;
                     let kind = cd.kind;
                     let end = cd.end;
-                    el.child(action("watch-intro", kind.watch_label().into(), false).on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.cancel_auto_skip(kind, cx);
-                    })))
+                    el.child(
+                        action("watch-intro", kind.watch_label().into(), false).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.cancel_auto_skip(kind, cx);
+                            }),
+                        ),
+                    )
                     .child(
                         div()
                             .id("skip-intro")
@@ -458,10 +608,14 @@ impl PlayerView {
                 })
                 .when(auto_skip.is_none(), |el| {
                     el.when_some(skip, |el, (kind, label, end)| {
-                        el.child(action("skip-intro", label.into(), true).on_click(cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.run_skip(Some(kind), label, end, window, cx);
-                        })))
+                        el.child(
+                            action("skip-intro", label.into(), true).on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    cx.stop_propagation();
+                                    this.run_skip(Some(kind), label, end, window, cx);
+                                },
+                            )),
+                        )
                     })
                 }),
         )

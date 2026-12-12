@@ -11,7 +11,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNod
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
-import { createLayoutScheduler } from '@/hooks/useMeasuredLayout'
 import { useColors } from '@/theme'
 
 export type SwipeTabOption<T extends string> = {
@@ -28,11 +27,15 @@ export type TabSwipeController<T extends string> = {
 }
 
 function shouldBeginTabSwipe<T extends string>(
-  controller: Pick<TabSwipeController<T>, 'tabsRef' | 'valueRef' | 'enabledRef' | 'suppressUntilRef'>,
+  controller: Pick<
+    TabSwipeController<T>,
+    'tabsRef' | 'valueRef' | 'enabledRef' | 'suppressUntilRef'
+  >,
   recognizer: PanGestureRecognizer,
   view: Parameters<NonNullable<PanGestureRecognizer['gestureRecognizerShouldBegin']>>[1],
 ): boolean {
-  if (!controller.enabledRef.current || Date.now() < controller.suppressUntilRef.current) return false
+  if (!controller.enabledRef.current || Date.now() < controller.suppressUntilRef.current)
+    return false
   const list = controller.tabsRef.current
   if (list.length < 2) return false
   const index = list.indexOf(controller.valueRef.current)
@@ -51,11 +54,15 @@ function shouldBeginTabSwipe<T extends string>(
 }
 
 function resolveTabSwipeTarget<T extends string>(
-  controller: Pick<TabSwipeController<T>, 'tabsRef' | 'valueRef' | 'enabledRef' | 'suppressUntilRef'>,
+  controller: Pick<
+    TabSwipeController<T>,
+    'tabsRef' | 'valueRef' | 'enabledRef' | 'suppressUntilRef'
+  >,
   recognizer: PanGestureRecognizer,
   view: Parameters<NonNullable<PanGestureRecognizer['onPan']>>[1],
 ): T | undefined {
-  if (!controller.enabledRef.current || Date.now() < controller.suppressUntilRef.current) return undefined
+  if (!controller.enabledRef.current || Date.now() < controller.suppressUntilRef.current)
+    return undefined
   const { x, y } = recognizer.translation(view)
   const velocity = recognizer.velocity(view)
   const absX = Math.abs(x)
@@ -183,7 +190,11 @@ export function useTabSwipe<T extends string>({
         settleBack()
         return
       }
-      const next = resolveTabSwipeTarget({ tabsRef, valueRef, enabledRef, suppressUntilRef }, recognizer, view)
+      const next = resolveTabSwipeTarget(
+        { tabsRef, valueRef, enabledRef, suppressUntilRef },
+        recognizer,
+        view,
+      )
       if (next !== undefined) {
         dragOffsetRef.current = 0
         onChangeRef.current(next)
@@ -195,11 +206,14 @@ export function useTabSwipe<T extends string>({
     return [pan]
   }, [])
 
-  useEffect(() => () => {
-    for (const gesture of gestures) gesture.dispose()
-    animatorRef.current?.stopAnimation(true)
-    animatorRef.current = null
-  }, [gestures])
+  useEffect(
+    () => () => {
+      for (const gesture of gestures) gesture.dispose()
+      animatorRef.current?.stopAnimation(true)
+      animatorRef.current = null
+    },
+    [gestures],
+  )
 
   return { gestures, contentRef, suppressSwipe, lastDirection: lastStepRef.current }
 }
@@ -260,7 +274,8 @@ export function TabSwipeArea<T extends string>({
 }) {
   const gestures = useMemo(() => {
     const pan = new PanGestureRecognizer()
-    pan.gestureRecognizerShouldBegin = (recognizer, view) => shouldBeginTabSwipe(controller, recognizer, view)
+    pan.gestureRecognizerShouldBegin = (recognizer, view) =>
+      shouldBeginTabSwipe(controller, recognizer, view)
     pan.onPan = (recognizer, view) => {
       if (recognizer.state !== GestureRecognizerState.Ended) return
       const next = resolveTabSwipeTarget(controller, recognizer, view)
@@ -269,15 +284,14 @@ export function TabSwipeArea<T extends string>({
     return [pan]
   }, [controller])
 
-  useEffect(() => () => {
-    for (const gesture of gestures) gesture.dispose()
-  }, [gestures])
-
-  return (
-    <View gestureRecognizers={gestures}>
-      {children}
-    </View>
+  useEffect(
+    () => () => {
+      for (const gesture of gestures) gesture.dispose()
+    },
+    [gestures],
   )
+
+  return <View gestureRecognizers={gestures}>{children}</View>
 }
 
 /** Unified real tab strip with a spring-sliding active pill indicator. */
@@ -303,7 +317,10 @@ export function SwipeTabBar<T extends string>({
   const animatorRef = useRef<Animator | null>(null)
   const positionedRef = useRef(false)
   const prevCountRef = useRef(options.length)
-  const activeIndex = Math.max(0, options.findIndex((option) => option.value === value))
+  const activeIndex = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  )
   const count = Math.max(1, options.length)
 
   useLayoutEffect(() => {
@@ -313,10 +330,15 @@ export function SwipeTabBar<T extends string>({
     const track = trackRef.current
     if (!node || !track) return
 
-    const scheduler = createLayoutScheduler(8)
-    const place = (animateMove: boolean): boolean => {
+    let live = true
+    let raf: number | null = null
+    const place = (animateMove: boolean, attempt = 0) => {
+      if (!live) return
       const trackWidth = track.getFrame().width
-      if (trackWidth <= 0) return false
+      if (trackWidth <= 0) {
+        if (attempt < 8) raf = requestAnimationFrame(() => place(animateMove, attempt + 1))
+        return
+      }
       const target = (activeIndex * trackWidth) / count
       const slot = node.parent
       animatorRef.current?.stopAnimation(true)
@@ -332,28 +354,31 @@ export function SwipeTabBar<T extends string>({
           })
           animatorRef.current = animator
           animator.startAnimation()
-          return true
+          return
         }
       }
       positionedRef.current = true
       node.setTranslation(target, 0, 0)
-      return true
     }
 
-    scheduler.run(() => place(true))
+    place(true)
     const subscription = controller.addOnSizeChangedListener(() => {
-      scheduler.run(() => place(false))
+      place(false)
     })
     return () => {
-      scheduler.dispose()
+      live = false
+      if (raf !== null) cancelAnimationFrame(raf)
       subscription.remove()
     }
   }, [activeIndex, count, controller])
 
-  useEffect(() => () => {
-    animatorRef.current?.stopAnimation(true)
-    animatorRef.current = null
-  }, [])
+  useEffect(
+    () => () => {
+      animatorRef.current?.stopAnimation(true)
+      animatorRef.current = null
+    },
+    [],
+  )
 
   const trackBg = surface ?? colors.elevated
   const trackBorder = borderColor
@@ -365,7 +390,12 @@ export function SwipeTabBar<T extends string>({
 
   return (
     <View
-      layout={{ height: 48, flexDirection: 'row', padding: 4, borderWidth: trackBorder ? 0.75 : undefined }}
+      layout={{
+        height: 48,
+        flexDirection: 'row',
+        padding: 4,
+        borderWidth: trackBorder ? 0.75 : undefined,
+      }}
       style={{ background: trackBg, borderColor: trackBorder, cornerRadius: 16 }}
     >
       <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
@@ -392,7 +422,12 @@ export function SwipeTabBar<T extends string>({
               }}
               pressScale={0.96}
               pressOpacity={0.82}
-              layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }}
+              layout={{
+                flex: 1,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 2,
+              }}
             >
               <Text
                 weight={active ? 'bold' : 'medium'}
@@ -448,14 +483,13 @@ export function TabContentTransition({
     animator.startAnimation()
   }, [tabKey, direction])
 
-  useEffect(() => () => {
-    animRef.current?.stopAnimation(true)
-    animRef.current = null
-  }, [])
-
-  return (
-    <View ref={ref}>
-      {children}
-    </View>
+  useEffect(
+    () => () => {
+      animRef.current?.stopAnimation(true)
+      animRef.current = null
+    },
+    [],
   )
+
+  return <View ref={ref}>{children}</View>
 }

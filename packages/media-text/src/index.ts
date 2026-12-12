@@ -15,27 +15,37 @@ import {
   sidecarLanguage,
 } from "@flux/media-core";
 
-export {
-  findLanguageTrack,
-  languageIdentity,
-  languageNames,
-  languageTag,
-  mediaLanguageName,
-};
+export { findLanguageTrack, languageIdentity, languageNames, languageTag, mediaLanguageName };
 
 export const mediaLanguageOptions = languageOptions;
 export const subtitleFilenameLanguage = sidecarLanguage;
 
 const TECHNICAL_SUBTITLE_TOKENS = new Set([
-  "subrip", "srt", "vtt", "webvtt", "ass", "ssa", "mov_text", "text",
-  "default", "forced", "sdh", "cc", "embedded", "sidecar", "external",
+  "subrip",
+  "srt",
+  "vtt",
+  "webvtt",
+  "ass",
+  "ssa",
+  "mov_text",
+  "text",
+  "default",
+  "forced",
+  "sdh",
+  "cc",
+  "embedded",
+  "sidecar",
+  "external",
 ]);
 
 /** Remove codec/format clutter such as `(subrip, Default)` from a track title. */
 export function cleanSubtitleName(title: string | null | undefined): string {
   return (title ?? "")
     .replace(/\s*\(([^)]*)\)/g, (whole, inner: string) => {
-      const tokens = inner.split(",").map((token) => token.trim().toLowerCase()).filter(Boolean);
+      const tokens = inner
+        .split(",")
+        .map((token) => token.trim().toLowerCase())
+        .filter(Boolean);
       return tokens.length > 0 && tokens.every((token) => TECHNICAL_SUBTITLE_TOKENS.has(token))
         ? ""
         : whole;
@@ -53,7 +63,7 @@ export function subtitleTrackLabel(track: {
   const language = mediaLanguageName(track.language);
   const name = cleanSubtitleName(track.title);
   const titleIsCode = Boolean(name) && name.toLowerCase() === (track.language ?? "").toLowerCase();
-  const displayName = name && !titleIsCode ? name : language ?? name ?? "Subtitle";
+  const displayName = name && !titleIsCode ? name : (language ?? name ?? "Subtitle");
   if (!language || language.toLowerCase() === displayName.toLowerCase()) return displayName;
   return `${displayName} · ${language}`;
 }

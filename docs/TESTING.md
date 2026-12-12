@@ -24,7 +24,7 @@ the release files.
 | Command | Scope |
 | --- | --- |
 | `bun run test:server` | Rust server unit tests (`cargo test --release`) |
-| `bun run test:native` | Android logic and local-library suites |
+| `bun run test:native` | Android logic and shared package suites |
 | `bun run typecheck:native` | NitroUI Android app types |
 | `bun run bundle:native` | NitroUI Android bundle and assets |
 
@@ -45,8 +45,8 @@ first-run smoke flow on an emulator.
 
 Build on InstaBox with `FLUX_ANDROID_TEST_SIGNING=1 bun run build:mobile`, then use
 a test phone or an ARM64 Android 16 emulator. Install with `adb install -r`.
-Force-stop `app.flux.android.test`, then run
-`adb shell am start -W -n app.flux.android.test/com.example.fluxnitro.MainActivity` for a cold launch.
+Force-stop `app.flux.local.test`, then run
+`adb shell am start -W -n app.flux.local.test/com.example.fluxnitro.MainActivity` for a cold launch.
 Press Home and rerun the start command to measure a hot resume. Check that the
 screen and app PID survive resume. Use `adb logcat -b crash -d` for native or
 runtime crashes. For the React error boundary, look for `Flux render failed`

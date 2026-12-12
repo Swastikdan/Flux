@@ -35,25 +35,47 @@ pub(super) struct Report {
 impl Report {
     pub(super) fn check(&mut self, name: &str, ok: bool, detail: impl Into<String>) {
         let detail = detail.into();
-        eprintln!("[self-test] {} {name}: {detail}", if ok { "PASS" } else { "FAIL" });
+        eprintln!(
+            "[self-test] {} {name}: {detail}",
+            if ok { "PASS" } else { "FAIL" }
+        );
         self.checks.push((name.into(), ok, detail));
     }
 
     pub(super) fn json(&self) -> String {
-        let escape = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+        let escape = |s: &str| {
+            s.replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', "\\n")
+        };
         let mut out = String::from("{\n  \"passed\": ");
-        let _ = write!(out, "{},\n  \"checks\": [\n", self.checks.iter().all(|(_, ok, _)| *ok));
+        let _ = write!(
+            out,
+            "{},\n  \"checks\": [\n",
+            self.checks.iter().all(|(_, ok, _)| *ok)
+        );
         for (index, (name, ok, detail)) in self.checks.iter().enumerate() {
             let _ = write!(
                 out,
                 "    {{\"name\": \"{}\", \"ok\": {ok}, \"detail\": \"{}\"}}{}\n",
                 escape(name),
                 escape(detail),
-                if index + 1 == self.checks.len() { "" } else { "," }
+                if index + 1 == self.checks.len() {
+                    ""
+                } else {
+                    ","
+                }
             );
         }
         out.push_str("  ],\n  \"screenshots\": [");
-        out.push_str(&self.screenshots.iter().map(|s| format!("\"{}\"", escape(s))).collect::<Vec<_>>().join(", "));
+        out.push_str(
+            &self
+                .screenshots
+                .iter()
+                .map(|s| format!("\"{}\"", escape(s)))
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
         out.push_str("]\n}\n");
         out
     }
@@ -62,19 +84,26 @@ impl Report {
 pub(super) type Cx = AsyncWindowContext;
 
 pub(super) async fn sleep(cx: &mut Cx, ms: u64) {
-    cx.background_executor().timer(Duration::from_millis(ms)).await;
+    cx.background_executor()
+        .timer(Duration::from_millis(ms))
+        .await;
 }
 
 pub(super) fn state(this: &WeakEntity<PlayerView>, cx: &mut Cx) -> PlaybackState {
-    this.update(cx, |view, _| view.player.snapshot()).unwrap_or_default()
+    this.update(cx, |view, _| view.player.snapshot())
+        .unwrap_or_default()
 }
 
 pub(super) fn get(this: &WeakEntity<PlayerView>, cx: &mut Cx, name: &str) -> Option<String> {
-    this.update(cx, |view, _| view.player.get(name)).ok().flatten()
+    this.update(cx, |view, _| view.player.get(name))
+        .ok()
+        .flatten()
 }
 
 pub(super) fn time_pos(this: &WeakEntity<PlayerView>, cx: &mut Cx) -> f64 {
-    get(this, cx, "time-pos").and_then(|v| v.parse().ok()).unwrap_or(f64::NAN)
+    get(this, cx, "time-pos")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(f64::NAN)
 }
 
 pub(super) async fn wait_until(
@@ -114,8 +143,16 @@ pub(super) async fn click(this: &WeakEntity<PlayerView>, cx: &mut Cx, x: f32, y:
     mouse_click(this, cx, x, y, false).await;
 }
 
-pub(super) async fn mouse_click(this: &WeakEntity<PlayerView>, cx: &mut Cx, x: f32, y: f32, right: bool) {
-    let Ok(view) = this.update(cx, |view, _| view.gpui_view) else { return };
+pub(super) async fn mouse_click(
+    this: &WeakEntity<PlayerView>,
+    cx: &mut Cx,
+    x: f32,
+    y: f32,
+    right: bool,
+) {
+    let Ok(view) = this.update(cx, |view, _| view.gpui_view) else {
+        return;
+    };
     let (down, up) = if right { (3, 4) } else { (1, 2) };
     for (kind, wait) in [(0, 120u64), (down, 60), (up, 0)] {
         mpv::debug_mouse(view as *mut c_void, kind, x as f64, y as f64);
@@ -128,12 +165,21 @@ pub(super) async fn mouse_click(this: &WeakEntity<PlayerView>, cx: &mut Cx, x: f
 pub(super) fn play_button_point(cx: &mut Cx) -> (f32, f32) {
     cx.update(|window, _| {
         let size = window.viewport_size();
-        (f32::from(size.width) / 2.0, f32::from(size.height) - 18.0 - 32.0)
+        (
+            f32::from(size.width) / 2.0,
+            f32::from(size.height) - 18.0 - 32.0,
+        )
     })
     .unwrap_or((0.0, 0.0))
 }
 
-pub(super) async fn screenshot(this: &WeakEntity<PlayerView>, cx: &mut Cx, dir: &PathBuf, name: &str, report: &mut Report) {
+pub(super) async fn screenshot(
+    this: &WeakEntity<PlayerView>,
+    cx: &mut Cx,
+    dir: &PathBuf,
+    name: &str,
+    report: &mut Report,
+) {
     // Region capture records whatever is on screen there, so the player
     // must be the frontmost window first.
     cx.update(|window, cx| {
@@ -144,7 +190,12 @@ pub(super) async fn screenshot(this: &WeakEntity<PlayerView>, cx: &mut Cx, dir: 
     sleep(cx, 700).await;
     // Capture the window's screen rectangle: what a person would see,
     // including the libmpv surface beneath GPUI's layer.
-    let frame = this.update(cx, |view, _| mpv::window_frame(view.gpui_view as *mut c_void)).ok().flatten();
+    let frame = this
+        .update(cx, |view, _| {
+            mpv::window_frame(view.gpui_view as *mut c_void)
+        })
+        .ok()
+        .flatten();
     capture(frame, dir, name, report);
 }
 
@@ -160,7 +211,9 @@ pub(super) fn capture(frame: Option<[f64; 4]>, dir: &PathBuf, name: &str, report
         .arg(&path)
         .status();
     match status {
-        Ok(status) if status.success() && path.exists() => report.screenshots.push(path.display().to_string()),
+        Ok(status) if status.success() && path.exists() => {
+            report.screenshots.push(path.display().to_string())
+        }
         other => report.check(&format!("screenshot {name}"), false, format!("{other:?}")),
     }
 }

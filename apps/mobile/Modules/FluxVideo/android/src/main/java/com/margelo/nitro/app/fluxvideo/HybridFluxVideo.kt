@@ -14,6 +14,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -54,6 +56,11 @@ private constructor(
   }
 
   private val playerListener = object : Player.Listener {
+    override fun onEvents(player: Player, events: Player.Events) {
+      playerView.keepScreenOn = player.playWhenReady &&
+        (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+    }
+
     override fun onPlaybackStateChanged(playbackState: Int) {
       if (playbackState == Player.STATE_ENDED) {
         for (listener in endedListeners.toList()) listener.callOnUI()
@@ -84,12 +91,23 @@ private constructor(
     }.getOrDefault(emptyMap())
     sourceListener?.let(player::removeListener)
     httpFactory.setDefaultRequestProperties(headers)
-    player.setMediaItem(MediaItem.fromUri(uri))
+    player.setSeekParameters(SeekParameters.EXACT)
+    player.setMediaItem(MediaItem.fromUri(uri), (startAt.coerceAtLeast(0.0) * 1000).toLong())
     sourceListener = object : Player.Listener {
       override fun onPlaybackStateChanged(playbackState: Int) {
         if (sourceListener !== this) return
         when (playbackState) {
-          Player.STATE_READY -> onState.callOnUI(if (player.isCurrentMediaItemSeekable) "ready" else "unseekable")
+          Player.STATE_READY -> {
+            val tracks = player.currentTracks
+            val unsupported = listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO).any { type ->
+              tracks.containsType(type) && !tracks.isTypeSupported(type)
+            }
+            onState.callOnUI(when {
+              unsupported -> "unsupported"
+              player.isCurrentMediaItemSeekable -> "ready"
+              else -> "unseekable"
+            })
+          }
           Player.STATE_BUFFERING -> onState.callOnUI("buffering")
         }
       }
@@ -102,7 +120,6 @@ private constructor(
     player.setPlaybackSpeed(lastRate.toFloat())
     player.volume = if (muted) 0f else 1f
     player.prepare()
-    if (startAt > 0) player.seekTo((startAt * 1000).toLong())
     player.playWhenReady = !paused
   }
 
@@ -122,7 +139,13 @@ private constructor(
     } else {
       (maxOf(0.0, seconds) * 1000).toLong()
     }
+    player.setSeekParameters(SeekParameters.EXACT)
     player.seekTo(target)
+  }
+
+  override fun previewSeek(seconds: Double) {
+    player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+    player.seekTo((seconds.coerceAtLeast(0.0) * 1000).toLong())
   }
 
   override fun setRate(rate: Double) {
@@ -188,6 +211,7 @@ private constructor(
     sourceListener?.let(player::removeListener)
     sourceListener = null
     player.removeListener(playerListener)
+    playerView.keepScreenOn = false
     playerView.player = null
     player.release()
   }
@@ -227,7 +251,7 @@ private constructor(
     override fun constructor(): HybridFluxVideo {
       val context = AndroidHost.context
       val httpFactory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
-      val player = ExoPlayer.Builder(context)
+      val player = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
         .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, httpFactory)))
         .build()
       val view = PlayerView(context)

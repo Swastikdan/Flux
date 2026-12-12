@@ -13,7 +13,10 @@ test("Nitro changes release only the Android phone app", () => {
     expect(selected([file])).toEqual(["mobile"]);
 });
 test("TV app changes release only the TV app", () => {
-  for (const file of ["apps/tv/app/src/main/java/app/flux/tv/Flux.kt", "apps/tv/app/build.gradle.kts"])
+  for (const file of [
+    "apps/tv/app/src/main/java/app/flux/tv/Flux.kt",
+    "apps/tv/app/build.gradle.kts",
+  ])
     expect(selected([file])).toEqual(["tv"]);
 });
 test("backend and web UI changes release the server", () => {
@@ -32,7 +35,12 @@ test("backend and web UI changes release the server", () => {
     "scripts/package-server-macos.ts",
   ])
     expect(selected([file])).toEqual(["server"]);
-  expect(selected(["packages/api-client/src/types.ts"])).toEqual(["server"]);
+  expect(selected(["packages/api-client/src/contracts/routes.json"])).toEqual([
+    "macos",
+    "server",
+    "mobile",
+  ]);
+  expect(selected(["packages/api-client/src/types.ts"])).toEqual(["server", "mobile"]);
 });
 test("Rust macOS app changes release only the Mac app", () => {
   for (const file of [

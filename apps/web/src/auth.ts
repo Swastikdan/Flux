@@ -4,6 +4,7 @@
 /// images, video streams and HLS segments authenticate automatically. The
 /// desktop uses the same persistent cookie. Account credentials are required
 /// on every client, including the server machine.
+import { connectionClient, routes } from "@flux/api-client/contracts/connection";
 import { getApiBase, isLoopbackServerUrl } from "@/server-config";
 
 export interface AuthDevice {
@@ -55,8 +56,15 @@ export async function getAuthDevice(): Promise<AuthDevice | null> {
       cache: "no-store",
       headers: { Accept: "application/json" },
     });
-    if (!res.ok) { currentUser = null; return null; }
-    const body = (await res.json()) as { authenticated?: boolean; device?: AuthDevice; user?: AccountUser } | null;
+    if (!res.ok) {
+      currentUser = null;
+      return null;
+    }
+    const body = (await res.json()) as {
+      authenticated?: boolean;
+      device?: AuthDevice;
+      user?: AccountUser;
+    } | null;
     currentUser = body?.user ?? null;
     return body?.authenticated && body.device ? body.device : null;
   } catch {
@@ -74,10 +82,12 @@ export function isLocalPage(): boolean {
 /** Exchange a single-use account pairing code for a session. */
 export async function pairDevice(code: string, name?: string): Promise<AuthAttempt> {
   try {
-    await accountRequest("/pair", { code: code.trim(), name: name || "Paired device" });
+    await accountRequest(routes.pair, { code: code.trim(), name: name || "Paired device" });
     const device = await getAuthDevice();
     return device ? { ok: true, device } : { ok: false, error: cookieBlockedMessage() };
-  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Could not pair." }; }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Could not pair." };
+  }
 }
 
 export async function logout(): Promise<void> {
@@ -138,18 +148,39 @@ export async function removeRevokedDevice(id: number): Promise<void> {
   if (!res.ok) throw new Error(await readError(res));
 }
 
-export interface AccountUser { id: number; username: string; role: "admin" | "user"; disabled: boolean; maxAge: number | null; blockUnrated: boolean; avatar: string | null }
-export interface SetupState { ownerCreated: boolean; setupComplete: boolean; step: number }
-export async function accountRequest<T = unknown>(path: string, body?: unknown, method?: string): Promise<T> {
-  if (!isLoopbackServerUrl(getApiBase()) && new URL(getApiBase()).protocol !== "https:") throw new Error("Use the server’s HTTPS address to sign in securely.");
-  const response = await fetch(apiUrl(`/api/auth${path}`), { method: method || (body === undefined ? "GET" : "POST"), credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+export interface AccountUser {
+  id: number;
+  username: string;
+  role: "admin" | "user";
+  disabled: boolean;
+  maxAge: number | null;
+  blockUnrated: boolean;
+  avatar: string | null;
+}
+export interface SetupState {
+  ownerCreated: boolean;
+  setupComplete: boolean;
+  step: number;
+}
+export async function accountRequest<T = unknown>(
+  path: string,
+  body?: unknown,
+  method?: string,
+): Promise<T> {
+  if (!isLoopbackServerUrl(getApiBase()) && new URL(getApiBase()).protocol !== "https:")
+    throw new Error("Use the server’s HTTPS address to sign in securely.");
+  const response = await connectionClient((route, init) =>
+    fetch(apiUrl(route), { ...init, credentials: "include", cache: "no-store" }),
+  ).account(path, body, method);
   if (!response.ok) throw new Error(await readError(response));
   return response.json() as Promise<T>;
 }
 export async function login(username: string, password: string): Promise<void> {
-  await accountRequest("/login", { username, password });
-  if (!await getAuthDevice()) throw new Error(cookieBlockedMessage());
+  await accountRequest(routes.login, { username, password });
+  if (!(await getAuthDevice())) throw new Error(cookieBlockedMessage());
 }
 
 let currentUser: AccountUser | null = null;
-export function getSignedInUser(): AccountUser | null { return currentUser; }
+export function getSignedInUser(): AccountUser | null {
+  return currentUser;
+}

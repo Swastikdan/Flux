@@ -34,7 +34,10 @@ export function entryYear(entry: Record<string, unknown>): number | null {
 
 /** Only accept a unique best title/year match. Where title and year tie,
  * runtime can resolve the tie if all contenders have known runtimes. */
-export function chooseMatch(year: number | null, candidates: Iterable<MatchEvidence>): number | null {
+export function chooseMatch(
+  year: number | null,
+  candidates: Iterable<MatchEvidence>,
+): number | null {
   const exact: MatchEvidence[] = [];
   for (const candidate of candidates) {
     if (candidate.exact && candidate.id > 0) exact.push(candidate);
@@ -56,7 +59,9 @@ export function chooseMatch(year: number | null, candidates: Iterable<MatchEvide
   }
   if (!ranked.length) return null;
   const bestDistance = Math.min(...ranked.map((entry) => entry.distance));
-  const best = ranked.filter((entry) => entry.distance === bestDistance).map((entry) => entry.candidate);
+  const best = ranked
+    .filter((entry) => entry.distance === bestDistance)
+    .map((entry) => entry.candidate);
   const first = best[0]!;
   if (best.every((candidate) => candidate.id === first.id)) return first.id;
   let runtimeMatch: number | null = null;

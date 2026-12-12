@@ -3,11 +3,10 @@
   "extends": "@flux/tsconfig/bun.json",
   "compilerOptions": {
     "paths": {
+      "@flux/itch-downloads": ["./packages/itch-downloads/worker.mjs"],
       "@scripts/*": ["./scripts/*"],
       "@flux/api-client": ["./packages/api-client/src/index.ts"],
-      "@flux/api-client/*": ["./packages/api-client/src/*"],
-      "@flux/local-library": ["./packages/local-library/src/library.ts"],
-      "@flux/local-library/*": ["./packages/local-library/src/*"]
+      "@flux/api-client/*": ["./packages/api-client/src/*"]
     }
   },
   "include": ["scripts/**/*.ts"]

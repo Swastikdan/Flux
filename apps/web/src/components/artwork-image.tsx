@@ -101,7 +101,9 @@ export function ArtworkImage({
 
   return (
     <>
-      {showShimmer && !image.ready && !image.failed && <span aria-hidden className="image-shimmer" />}
+      {showShimmer && !image.ready && !image.failed && (
+        <span aria-hidden className="image-shimmer" />
+      )}
       <img
         ref={image.ref}
         src={source?.src ?? fallback}

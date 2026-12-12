@@ -70,7 +70,10 @@ impl TitleView {
         Self {
             key: TitleKey::Movie(movie.path.clone()),
             title: movie.title.clone(),
-            subtitle: movie.year.map(|y| y.to_string()).unwrap_or_else(|| "Movie".into()),
+            subtitle: movie
+                .year
+                .map(|y| y.to_string())
+                .unwrap_or_else(|| "Movie".into()),
             poster: movie.poster.clone(),
             fraction: movie.progress.map(|p| p.fraction()).unwrap_or(0.0),
             watched: movie.watched(),
@@ -85,7 +88,11 @@ impl TitleView {
         Self {
             key: TitleKey::Show(show.key.clone()),
             title: show.title.clone(),
-            subtitle: if unwatched == 0 { format!("{total} episodes · Watched") } else { format!("{total} episodes · {unwatched} unwatched") },
+            subtitle: if unwatched == 0 {
+                format!("{total} episodes · Watched")
+            } else {
+                format!("{total} episodes · {unwatched} unwatched")
+            },
             poster: show.poster.clone(),
             fraction: 0.0,
             watched: unwatched == 0,
@@ -107,11 +114,17 @@ impl PlayerView {
     }
 
     pub fn visible_movies(&self) -> Vec<Item> {
-        self.movies().into_iter().filter(|m| self.listed(&TitleKey::Movie(m.path.clone()))).collect()
+        self.movies()
+            .into_iter()
+            .filter(|m| self.listed(&TitleKey::Movie(m.path.clone())))
+            .collect()
     }
 
     pub fn visible_shows(&self) -> Vec<Show> {
-        self.shows().into_iter().filter(|s| self.listed(&TitleKey::Show(s.key.clone()))).collect()
+        self.shows()
+            .into_iter()
+            .filter(|s| self.listed(&TitleKey::Show(s.key.clone())))
+            .collect()
     }
 
     /// Not hidden by the person and not mid-identification.
@@ -121,10 +134,14 @@ impl PlayerView {
 
     pub fn title_view(&self, key: &TitleKey) -> Option<TitleView> {
         match key {
-            TitleKey::Movie(path) => self.items.iter()
+            TitleKey::Movie(path) => self
+                .items
+                .iter()
                 .find(|item| &item.path == path && !item.missing)
                 .map(TitleView::from_movie),
-            TitleKey::Show(show_key) => self.shows().iter()
+            TitleKey::Show(show_key) => self
+                .shows()
+                .iter()
                 .find(|show| &show.key == show_key)
                 .map(TitleView::from_show),
         }
@@ -149,7 +166,11 @@ impl PlayerView {
     }
 
     pub(crate) fn display_title<'a>(&'a self, key: &TitleKey, fallback: &'a str) -> &'a str {
-        self.metas.get(key).map(|meta| meta.name.as_str()).filter(|name| !name.is_empty()).unwrap_or(fallback)
+        self.metas
+            .get(key)
+            .map(|meta| meta.name.as_str())
+            .filter(|name| !name.is_empty())
+            .unwrap_or(fallback)
     }
 
     /// Fills poster and the year caption from TMDB when matched.
@@ -175,7 +196,12 @@ impl PlayerView {
         match self.sort {
             Sort::Title => titles.sort_by_key(|t| t.title.to_lowercase()),
             Sort::Added => titles.sort_by_key(|t| std::cmp::Reverse(t.added_at)),
-            Sort::Year => titles.sort_by_key(|t| (std::cmp::Reverse(t.year.unwrap_or(0)), t.title.to_lowercase())),
+            Sort::Year => titles.sort_by_key(|t| {
+                (
+                    std::cmp::Reverse(t.year.unwrap_or(0)),
+                    t.title.to_lowercase(),
+                )
+            }),
         }
         titles
     }
@@ -196,10 +222,18 @@ impl PlayerView {
                     cx.notify();
                 }))
                 .into_any_element()
-        })).p(px(2.)).rounded(px(theme::RADIUS_LG)).bg(theme::surface_secondary())
+        }))
+        .p(px(2.))
+        .rounded(px(theme::RADIUS_LG))
+        .bg(theme::surface_secondary())
     }
 
-    pub fn grid_toolbar(&self, title: &str, years: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn grid_toolbar(
+        &self,
+        title: &str,
+        years: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let mut sorts = vec![(Sort::Title, "Title"), (Sort::Added, "Recently Added")];
         if years {
             sorts.push((Sort::Year, "Year"));
@@ -218,7 +252,11 @@ impl PlayerView {
                     .child(self.segment("sort", &sorts, self.sort, cx, |this, v| this.sort = v))
                     .child(self.segment(
                         "filter",
-                        &[(WatchFilter::All, "All"), (WatchFilter::Unwatched, "Unwatched"), (WatchFilter::Watched, "Watched")],
+                        &[
+                            (WatchFilter::All, "All"),
+                            (WatchFilter::Unwatched, "Unwatched"),
+                            (WatchFilter::Watched, "Watched"),
+                        ],
                         self.watch_filter,
                         cx,
                         |this, v| this.watch_filter = v,

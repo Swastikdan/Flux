@@ -10,9 +10,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::{px, Bounds, Context, FocusHandle};
 
 use crate::catalog::{Catalog, Personal};
-use crate::personal_ui::{Sort, WatchFilter};
 use crate::library_ui::Screen;
 use crate::mpv::{PlaybackState, Player};
+use crate::personal_ui::{Sort, WatchFilter};
 use crate::preview::PreviewService;
 
 use super::PlayerView;
@@ -72,7 +72,10 @@ impl PlayerView {
             libraries: Vec::new(),
             items: Vec::new(),
             personal: Personal::default(),
-            search_query: launch_screen.strip_prefix("search:").unwrap_or_default().to_string(),
+            search_query: launch_screen
+                .strip_prefix("search:")
+                .unwrap_or_default()
+                .to_string(),
             search_focus: cx.focus_handle(),
             collection_draft: String::new(),
             collection_focus: cx.focus_handle(),
@@ -178,11 +181,16 @@ impl PlayerView {
                     }
                 } else if this.catalog.tmdb_token().is_some() && this.scan_progress.0 != 0 {
                     let catalog = this.catalog.clone();
-                    cx.background_spawn(async move { crate::metadata::enrich_missing(&catalog); }).detach();
+                    cx.background_spawn(async move {
+                        crate::metadata::enrich_missing(&catalog);
+                    })
+                    .detach();
                 }
                 cx.notify();
-            }).ok();
-        }).detach();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub fn focus_handle(&self) -> &FocusHandle {

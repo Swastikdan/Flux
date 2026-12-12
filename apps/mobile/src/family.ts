@@ -55,7 +55,9 @@ const certificationAges: Record<string, number> = {
 
 /** Numeric age for a movie or TV certificate. */
 export function certificationAge(value: unknown): number | null {
-  const label = String(value ?? '').trim().toUpperCase()
+  const label = String(value ?? '')
+    .trim()
+    .toUpperCase()
   if (label in certificationAges) return certificationAges[label]!
   const match = /^(?:U\/?A\s*)?(0|6|7|9|12|13|14|15|16|17|18|21)(?:A|\+)?$/.exec(label)
   return match ? Number(match[1]) : null

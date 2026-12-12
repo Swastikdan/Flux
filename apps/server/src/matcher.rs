@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use flux_media_core::tmdb::{choose_match, exact_title, Evidence};
+use flux_media_core::tmdb::{Evidence, choose_match, exact_title};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -79,14 +79,24 @@ pub fn jaro_winkler(a: &str, b: &str) -> f64 {
         }
     }
     let m = matches as f64;
-    let jaro = (m / s1.len() as f64 + m / s2.len() as f64 + (m - transpositions as f64 / 2.0) / m) / 3.0;
-    let prefix = s1.iter().zip(s2.iter()).take(4).take_while(|(a, b)| a == b).count() as f64;
+    let jaro =
+        (m / s1.len() as f64 + m / s2.len() as f64 + (m - transpositions as f64 / 2.0) / m) / 3.0;
+    let prefix = s1
+        .iter()
+        .zip(s2.iter())
+        .take(4)
+        .take_while(|(a, b)| a == b)
+        .count() as f64;
     jaro + prefix * 0.1 * (1.0 - jaro)
 }
 
 fn score(title: &str, year: Option<i64>, kind: &str, c: &Value) -> Candidate {
     let candidate_title = tmdb::title_of(c);
-    let original = c["original_title"].as_str().or_else(|| c["original_name"].as_str()).map(String::from).unwrap_or_else(|| candidate_title.clone());
+    let original = c["original_title"]
+        .as_str()
+        .or_else(|| c["original_name"].as_str())
+        .map(String::from)
+        .unwrap_or_else(|| candidate_title.clone());
     let candidate_year = tmdb::year_of(c);
     let mut reasons = Vec::new();
     let sim = jaro_winkler(title, &candidate_title).max(jaro_winkler(title, &original) * 0.95);
@@ -126,23 +136,46 @@ fn score(title: &str, year: Option<i64>, kind: &str, c: &Value) -> Candidate {
 }
 
 /// Add the runtime component when the file is within 5% of the candidate.
-async fn refine_with_runtime(mut candidates: Vec<Candidate>, minutes: f64, lang: Option<&str>) -> Vec<Candidate> {
+async fn refine_with_runtime(
+    mut candidates: Vec<Candidate>,
+    minutes: f64,
+    lang: Option<&str>,
+) -> Vec<Candidate> {
     for c in candidates.iter_mut().take(5) {
-        let Ok(full) = tmdb::detail(&c.tmdb_type, c.tmdb_id, lang).await else { continue };
-        let Some(runtime) = full["runtime"].as_f64().filter(|r| *r > 0.0) else { continue };
+        let Ok(full) = tmdb::detail(&c.tmdb_type, c.tmdb_id, lang).await else {
+            continue;
+        };
+        let Some(runtime) = full["runtime"].as_f64().filter(|r| *r > 0.0) else {
+            continue;
+        };
         let agrees = (runtime - minutes).abs() / runtime <= 0.05;
         c.runtime_agrees = Some(agrees);
         if agrees {
             c.score = (c.score + 0.15).min(1.0);
-            c.reason = format!("{}, runtime {runtime}m ≈ file {}m", c.reason, minutes.round());
+            c.reason = format!(
+                "{}, runtime {runtime}m ≈ file {}m",
+                c.reason,
+                minutes.round()
+            );
         } else {
-            c.reason = format!("{}, runtime {runtime}m vs file {}m", c.reason, minutes.round());
+            c.reason = format!(
+                "{}, runtime {runtime}m vs file {}m",
+                c.reason,
+                minutes.round()
+            );
         }
     }
     candidates
 }
 
-pub async fn run(title: &str, year: Option<i64>, kind: &str, runtime_minutes: Option<f64>, lang: Option<&str>, explicit_id: Option<i64>) -> anyhow::Result<MatchResult> {
+pub async fn run(
+    title: &str,
+    year: Option<i64>,
+    kind: &str,
+    runtime_minutes: Option<f64>,
+    lang: Option<&str>,
+    explicit_id: Option<i64>,
+) -> anyhow::Result<MatchResult> {
     if let Some(id) = explicit_id {
         if let Ok(full) = tmdb::detail(kind, id, lang).await
             && full["id"].as_i64() == Some(id)
@@ -158,55 +191,112 @@ pub async fn run(title: &str, year: Option<i64>, kind: &str, runtime_minutes: Op
                 exact_title: true,
                 runtime_agrees: None,
             };
-            return Ok(MatchResult { status: "matched", matched_by: "id-tag", best: Some(best), candidates: vec![] });
+            return Ok(MatchResult {
+                status: "matched",
+                matched_by: "id-tag",
+                best: Some(best),
+                candidates: vec![],
+            });
         }
     }
     let results = tmdb::search(kind, title, year, lang).await?;
-    let mut candidates: Vec<Candidate> = results.iter().map(|c| score(title, year, kind, c)).collect();
+    let mut candidates: Vec<Candidate> = results
+        .iter()
+        .map(|c| score(title, year, kind, c))
+        .collect();
     candidates.retain(|candidate| candidate.tmdb_id > 0);
-    candidates.sort_by(|a, b| b.exact_title.cmp(&a.exact_title).then_with(|| b.score.total_cmp(&a.score)));
+    candidates.sort_by(|a, b| {
+        b.exact_title
+            .cmp(&a.exact_title)
+            .then_with(|| b.score.total_cmp(&a.score))
+    });
     if kind == "movie" {
         if let Some(m) = runtime_minutes.filter(|m| *m > 0.0) {
             candidates = refine_with_runtime(candidates, m, lang).await;
         }
     }
-    let selected = choose_match(year, candidates.iter().map(|candidate| Evidence {
-        id: candidate.tmdb_id,
-        year: candidate.year,
-        exact: candidate.exact_title,
-        runtime_agrees: candidate.runtime_agrees,
-    }));
-    if let Some(mut best) = candidates.iter().find(|candidate| Some(candidate.tmdb_id) == selected).cloned() {
+    let selected = choose_match(
+        year,
+        candidates.iter().map(|candidate| Evidence {
+            id: candidate.tmdb_id,
+            year: candidate.year,
+            exact: candidate.exact_title,
+            runtime_agrees: candidate.runtime_agrees,
+        }),
+    );
+    if let Some(mut best) = candidates
+        .iter()
+        .find(|candidate| Some(candidate.tmdb_id) == selected)
+        .cloned()
+    {
         best.score = best.score.max(AUTO);
         best.reason = format!("{}, exact title", best.reason);
-        return Ok(MatchResult { status: "matched", matched_by: "search", best: Some(best), candidates: vec![] });
+        return Ok(MatchResult {
+            status: "matched",
+            matched_by: "search",
+            best: Some(best),
+            candidates: vec![],
+        });
     }
-    candidates.sort_by(|a, b| b.exact_title.cmp(&a.exact_title).then_with(|| b.score.total_cmp(&a.score)));
+    candidates.sort_by(|a, b| {
+        b.exact_title
+            .cmp(&a.exact_title)
+            .then_with(|| b.score.total_cmp(&a.score))
+    });
     candidates.truncate(3);
-    let status = if candidates.iter().any(|candidate| candidate.exact_title || candidate.score >= REVIEW) {
+    let status = if candidates
+        .iter()
+        .any(|candidate| candidate.exact_title || candidate.score >= REVIEW)
+    {
         "review"
     } else {
         "unmatched"
     };
-    Ok(MatchResult { status, matched_by: "search", best: None, candidates })
+    Ok(MatchResult {
+        status,
+        matched_by: "search",
+        best: None,
+        candidates,
+    })
 }
 
 fn store_candidates(item_id: i64, candidates: &[Candidate]) {
     let conn = db::conn();
-    db::exec(&conn, "DELETE FROM match_candidates WHERE item_id=?", [item_id]);
+    db::exec(
+        &conn,
+        "DELETE FROM match_candidates WHERE item_id=?",
+        [item_id],
+    );
     for (i, c) in candidates.iter().enumerate() {
         db::exec(
             &conn,
             "INSERT INTO match_candidates (item_id, tmdb_id, tmdb_type, title, year, poster_path, score, reason, position) VALUES (?,?,?,?,?,?,?,?,?)",
-            rusqlite::params![item_id, c.tmdb_id, c.tmdb_type, c.title, c.year, c.poster_path, c.score, c.reason, i as i64],
+            rusqlite::params![
+                item_id,
+                c.tmdb_id,
+                c.tmdb_type,
+                c.title,
+                c.year,
+                c.poster_path,
+                c.score,
+                c.reason,
+                i as i64
+            ],
         );
     }
 }
 
-static MATCHING: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashSet<i64>>> = once_cell::sync::Lazy::new(Default::default);
+static MATCHING: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashSet<i64>>> =
+    once_cell::sync::Lazy::new(Default::default);
 
 /// Match one movie or series item from the scanner and persist the decision.
-pub async fn match_item(item_id: i64, kind: &str, parsed: &Parsed, path: &Path, nfo_id: Option<i64>) {
+pub async fn match_item(
+    item_id: i64,
+    kind: &str,
+    parsed: &Parsed,
+    path: &Path,
+    nfo_id: Option<i64>,
+) {
     if !MATCHING.lock().insert(item_id) {
         return;
     }
@@ -217,11 +307,18 @@ pub async fn match_item(item_id: i64, kind: &str, parsed: &Parsed, path: &Path, 
 async fn match_once(item_id: i64, kind: &str, parsed: &Parsed, path: &Path, nfo_id: Option<i64>) {
     let (language, runtime) = {
         let conn = db::conn();
-        let Some(item) = db::one(&conn, "SELECT locked FROM items WHERE id=?", [item_id]) else { return };
+        let Some(item) = db::one(&conn, "SELECT locked FROM items WHERE id=?", [item_id]) else {
+            return;
+        };
         if item.truthy("locked") {
             return;
         }
-        let language = db::one(&conn, "SELECT l.language FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?", [item_id]).and_then(|r| r.str("language"));
+        let language = db::one(
+            &conn,
+            "SELECT l.language FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?",
+            [item_id],
+        )
+        .and_then(|r| r.str("language"));
         let runtime = if kind == "movie" {
             db::one(&conn, "SELECT duration FROM media_files WHERE item_id=? AND duration IS NOT NULL ORDER BY id LIMIT 1", [item_id]).and_then(|r| r.f64("duration")).map(|d| (d / 60.0).round())
         } else {
@@ -230,14 +327,34 @@ async fn match_once(item_id: i64, kind: &str, parsed: &Parsed, path: &Path, nfo_
         (language, runtime)
     };
     let tmdb_kind = if kind == "series" { "tv" } else { "movie" };
-    let explicit = parsed.explicit_id.or(nfo_id).or_else(|| parse::extract_explicit_id(&path.to_string_lossy()));
-    let result = run(&parsed.title, parsed.year, tmdb_kind, runtime, language.as_deref(), explicit).await;
+    let explicit = parsed
+        .explicit_id
+        .or(nfo_id)
+        .or_else(|| parse::extract_explicit_id(&path.to_string_lossy()));
+    let result = run(
+        &parsed.title,
+        parsed.year,
+        tmdb_kind,
+        runtime,
+        language.as_deref(),
+        explicit,
+    )
+    .await;
     let result = match result {
         Ok(r) => r,
         Err(e) => {
             let conn = db::conn();
-            db::exec(&conn, "UPDATE items SET match_status='unmatched', reason=? WHERE id=?", (format!("TMDB unavailable: {e}"), item_id));
-            logger::write("warn", "matcher", "match failed", Some(json!({ "itemId": item_id, "message": e.to_string() })));
+            db::exec(
+                &conn,
+                "UPDATE items SET match_status='unmatched', reason=? WHERE id=?",
+                (format!("TMDB unavailable: {e}"), item_id),
+            );
+            logger::write(
+                "warn",
+                "matcher",
+                "match failed",
+                Some(json!({ "itemId": item_id, "message": e.to_string() })),
+            );
             return;
         }
     };
@@ -248,15 +365,32 @@ async fn match_once(item_id: i64, kind: &str, parsed: &Parsed, path: &Path, nfo_
                 db::exec(
                     &conn,
                     "UPDATE items SET match_status='matched', tmdb_type=?, tmdb_id=?, score=?, matched_by=?, reason=?, refreshed_at=? WHERE id=?",
-                    rusqlite::params![best.tmdb_type, best.tmdb_id, best.score, result.matched_by, best.reason, logger::now_iso(), item_id],
+                    rusqlite::params![
+                        best.tmdb_type,
+                        best.tmdb_id,
+                        best.score,
+                        result.matched_by,
+                        best.reason,
+                        logger::now_iso(),
+                        item_id
+                    ],
                 );
             }
             store_candidates(item_id, &[]);
-            let art_dir = if kind == "series" { crate::scan::series_dir(path) } else { path.parent().unwrap_or(path).to_path_buf() };
+            let art_dir = if kind == "series" {
+                crate::scan::series_dir(path)
+            } else {
+                path.parent().unwrap_or(path).to_path_buf()
+            };
             let (tmdb_type, tmdb_id) = (best.tmdb_type.clone(), best.tmdb_id);
             tokio::spawn(async move {
                 if let Err(e) = hydrate::item(item_id, &tmdb_type, tmdb_id).await {
-                    logger::write("warn", "tmdb", "hydrating metadata failed", Some(json!({ "itemId": item_id, "message": e.to_string() })));
+                    logger::write(
+                        "warn",
+                        "tmdb",
+                        "hydrating metadata failed",
+                        Some(json!({ "itemId": item_id, "message": e.to_string() })),
+                    );
                 }
                 crate::scan::attach_local_artwork(item_id, &art_dir, None);
             });
@@ -267,7 +401,13 @@ async fn match_once(item_id: i64, kind: &str, parsed: &Parsed, path: &Path, nfo_
             db::exec(
                 &conn,
                 "UPDATE items SET match_status='review', score=?, matched_by=?, reason=?, tmdb_type=NULL, tmdb_id=NULL WHERE id=?",
-                rusqlite::params![top.map(|c| c.score), result.matched_by, top.map(|c| format!("candidate: {}", c.reason)).unwrap_or_else(|| "ambiguous candidates".into()), item_id],
+                rusqlite::params![
+                    top.map(|c| c.score),
+                    result.matched_by,
+                    top.map(|c| format!("candidate: {}", c.reason))
+                        .unwrap_or_else(|| "ambiguous candidates".into()),
+                    item_id
+                ],
             );
             drop(conn);
             store_candidates(item_id, &result.candidates);
@@ -278,7 +418,11 @@ async fn match_once(item_id: i64, kind: &str, parsed: &Parsed, path: &Path, nfo_
                 None => "no search results".into(),
             };
             let conn = db::conn();
-            db::exec(&conn, "UPDATE items SET match_status='unmatched', score=NULL, tmdb_type=NULL, tmdb_id=NULL, reason=? WHERE id=?", (reason, item_id));
+            db::exec(
+                &conn,
+                "UPDATE items SET match_status='unmatched', score=NULL, tmdb_type=NULL, tmdb_id=NULL, reason=? WHERE id=?",
+                (reason, item_id),
+            );
         }
     }
 }
@@ -293,14 +437,37 @@ mod tests {
         assert!(score("LÉON", Some(1994), "movie", &entry).exact_title);
         assert!(!score("!!!", None, "movie", &entry).exact_title);
 
-        let evidence = |first_runtime, second_runtime| [
-            Evidence { id: 1, year: Some(1994), exact: true, runtime_agrees: first_runtime },
-            Evidence { id: 2, year: Some(1994), exact: true, runtime_agrees: second_runtime },
-            Evidence { id: 3, year: None, exact: true, runtime_agrees: None },
-        ];
-        assert_eq!(choose_match(Some(1994), evidence(Some(true), Some(false))), Some(1));
+        let evidence = |first_runtime, second_runtime| {
+            [
+                Evidence {
+                    id: 1,
+                    year: Some(1994),
+                    exact: true,
+                    runtime_agrees: first_runtime,
+                },
+                Evidence {
+                    id: 2,
+                    year: Some(1994),
+                    exact: true,
+                    runtime_agrees: second_runtime,
+                },
+                Evidence {
+                    id: 3,
+                    year: None,
+                    exact: true,
+                    runtime_agrees: None,
+                },
+            ]
+        };
+        assert_eq!(
+            choose_match(Some(1994), evidence(Some(true), Some(false))),
+            Some(1)
+        );
         assert_eq!(choose_match(Some(1994), evidence(Some(true), None)), None);
-        assert_eq!(choose_match(Some(2000), evidence(Some(true), Some(false))), None);
+        assert_eq!(
+            choose_match(Some(2000), evidence(Some(true), Some(false))),
+            None
+        );
     }
 
     #[test]

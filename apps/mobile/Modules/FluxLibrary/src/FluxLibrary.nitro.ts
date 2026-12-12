@@ -25,7 +25,6 @@ export declare class FluxLibrary extends HybridObject {
   pauseDownload(key: string): Promise<string>
   resumeDownload(key: string): Promise<string>
   removeDownload(key: string): Promise<string>
-  promptDownloadAccount(create: boolean): Promise<string>
   startCast(uri: string, title: string, seconds: number): Promise<string>
   castStatus(): Promise<string>
   castCommand(command: string, seconds: number): Promise<string>

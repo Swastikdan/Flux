@@ -5,7 +5,11 @@ import { execFileSync } from "node:child_process";
 
 const root = join(import.meta.dir, "..");
 const blue = "#2563EB";
-const svgContents = (svg: string) => svg.trim().replace(/^<svg[^>]*>\n?/, "").replace(/<\/svg>$/, "");
+const svgContents = (svg: string) =>
+  svg
+    .trim()
+    .replace(/^<svg[^>]*>\n?/, "")
+    .replace(/<\/svg>$/, "");
 
 export async function generateIcons() {
   if (process.platform !== "darwin") {
@@ -28,10 +32,15 @@ export async function generateIcons() {
     await writeFile(join(web, "client-icon.svg"), masterSvg);
     await writeFile(join(web, "favicon.svg"), tile);
     await writeFile(join(web, "icon.svg"), tile);
-    const maskable = masterSvg.replace(/>\n/, `>
+    const maskable = masterSvg
+      .replace(
+        />\n/,
+        `>
 <rect width="48" height="48" fill="${blue}"/>
 <g transform="translate(4.8 4.8) scale(.8)">
-`).replace("</svg>", "</g>\n</svg>");
+`,
+      )
+      .replace("</svg>", "</g>\n</svg>");
     await writeFile(join(web, "client-icon-maskable.svg"), maskable);
     await writeFile(join(root, "apps/macos/assets/icons/flux-logo.svg"), tile);
 
@@ -61,7 +70,10 @@ export async function generateIcons() {
 
     // AppKit tints the menu-bar template to match the system appearance.
     const status = join(root, "apps/server-macos/Resources");
-    for (const [size, name] of [[44, "status-icon.png"], [88, "status-icon@2x.png"]] as const) {
+    for (const [size, name] of [
+      [44, "status-icon.png"],
+      [88, "status-icon@2x.png"],
+    ] as const) {
       await render(
         `<svg width="${size}" height="${size}" viewBox="7 7 34 34" xmlns="http://www.w3.org/2000/svg"><g fill="black">${monochrome}</g></svg>`,
         join(status, name),
@@ -69,7 +81,10 @@ export async function generateIcons() {
     }
 
     const tv = join(root, "apps/tv/app/src/main/res");
-    for (const [size, path] of [[192, "mipmap-xhdpi/ic_launcher.png"], [96, "drawable-xhdpi/banner_icon.png"]] as const) {
+    for (const [size, path] of [
+      [192, "mipmap-xhdpi/ic_launcher.png"],
+      [96, "drawable-xhdpi/banner_icon.png"],
+    ] as const) {
       execFileSync("sips", ["-z", String(size), String(size), master, "--out", join(tv, path)]);
     }
     await render(

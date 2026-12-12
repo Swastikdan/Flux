@@ -8,7 +8,13 @@ import { Button } from "@heroui/react";
 import { PenLine as Pencil } from "@keyline-icons/react";
 import { PageLoader } from "@/components/page-loader";
 import { UserAvatar } from "@/components/user-avatar";
-import { SettingsCard, SettingsEmpty, SettingsItem, SettingsNote, SettingsTag } from "@/components/settings/section";
+import {
+  SettingsCard,
+  SettingsEmpty,
+  SettingsItem,
+  SettingsNote,
+  SettingsTag,
+} from "@/components/settings/section";
 import { CreateUserDialog } from "@/components/users/create-user-dialog";
 import { EditUserDialog } from "@/components/users/edit-user-dialog";
 import { RoleBadge } from "@/components/users/shared";
@@ -25,7 +31,13 @@ export function UserManagement({
     queryFn: () => accountRequest<{ user: AccountUser }>("/me"),
   });
   if (me.data?.user.role !== "admin") return null;
-  return <Users currentUserId={me.data.user.id} creating={creating} onCreatingChange={onCreatingChange} />;
+  return (
+    <Users
+      currentUserId={me.data.user.id}
+      creating={creating}
+      onCreatingChange={onCreatingChange}
+    />
+  );
 }
 
 function Users({
@@ -60,7 +72,9 @@ function Users({
                 onManage={() => setEditing(user)}
               />
             ))}
-            {!users.data?.users.length && <SettingsEmpty>No accounts yet. Create one to let someone sign in.</SettingsEmpty>}
+            {!users.data?.users.length && (
+              <SettingsEmpty>No accounts yet. Create one to let someone sign in.</SettingsEmpty>
+            )}
           </SettingsCard>
         )
       )}

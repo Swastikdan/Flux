@@ -1,9 +1,9 @@
 //! Account management: password and avatar changes for the signed-in user;
 //! user creation, roles, parental limits and access rules for admins.
 
+use axum::Json;
 use axum::extract::Path;
 use axum::response::Response;
-use axum::Json;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -22,7 +22,9 @@ pub(super) struct PasswordChange {
 }
 
 pub(super) async fn change_password(ctx: Ctx, Json(body): Json<PasswordChange>) -> Response {
-    let Some(user) = ctx.user() else { return api_error("Sign in first.", 401) };
+    let Some(user) = ctx.user() else {
+        return api_error("Sign in first.", 401);
+    };
     if !auth::allowed(&format!("password:{}", user.id), 12) {
         return api_error("Too many attempts. Wait a minute.", 429);
     }
@@ -32,7 +34,9 @@ pub(super) async fn change_password(ctx: Ctx, Json(body): Json<PasswordChange>) 
     let name = user.username.clone();
     let hash = match password_task(move || {
         accounts::login(&name, &body.password).map(|_| accounts::hash_password(&body.new_password))
-    }).await {
+    })
+    .await
+    {
         Ok(Some(hash)) if !hash.is_empty() => hash,
         Ok(None) => return api_error("Incorrect password.", 401),
         Ok(Some(_)) => return api_error("The password operation failed.", 500),
@@ -40,7 +44,11 @@ pub(super) async fn change_password(ctx: Ctx, Json(body): Json<PasswordChange>) 
     };
     {
         let conn = db::conn();
-        db::exec(&conn, "UPDATE users SET password_hash=? WHERE id=?", (&hash, user.id));
+        db::exec(
+            &conn,
+            "UPDATE users SET password_hash=? WHERE id=?",
+            (&hash, user.id),
+        );
         accounts::revoke_sessions(&conn, user.id);
     }
     sessions::stop_user(user.id);
@@ -56,10 +64,13 @@ pub(super) struct Avatar {
 }
 
 pub(super) async fn avatar(ctx: Ctx, Json(body): Json<Avatar>) -> Response {
-    let Some(user) = ctx.user() else { return api_error("Sign in first.", 401) };
+    let Some(user) = ctx.user() else {
+        return api_error("Sign in first.", 401);
+    };
     let avatar = body.avatar.filter(|a| !a.is_empty());
     if let Some(a) = &avatar {
-        let re = regex::Regex::new(r"(?i)^data:image/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/]+=*$").unwrap();
+        let re = regex::Regex::new(r"(?i)^data:image/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/]+=*$")
+            .unwrap();
         if !re.is_match(a) {
             return api_error("Use a PNG, JPEG, WebP, or GIF image.", 400);
         }
@@ -67,7 +78,11 @@ pub(super) async fn avatar(ctx: Ctx, Json(body): Json<Avatar>) -> Response {
             return api_error("That profile photo is too large.", 413);
         }
     }
-    db::exec(&db::conn(), "UPDATE users SET avatar=? WHERE id=?", (&avatar, user.id));
+    db::exec(
+        &db::conn(),
+        "UPDATE users SET avatar=? WHERE id=?",
+        (&avatar, user.id),
+    );
     ok(json!({ "user": accounts::get(user.id) }))
 }
 
@@ -95,7 +110,11 @@ pub(super) async fn create_user(ctx: Ctx, Json(body): Json<NewUser>) -> Response
     if let Some(invalid) = accounts::validate(&body.username, &body.password) {
         return api_error(invalid, 400);
     }
-    let created = match password_task(move || accounts::create(&body.username, &body.password, &body.role, false)).await {
+    let created = match password_task(move || {
+        accounts::create(&body.username, &body.password, &body.role, false)
+    })
+    .await
+    {
         Ok(result) => result,
         Err(response) => return response,
     };
@@ -103,7 +122,11 @@ pub(super) async fn create_user(ctx: Ctx, Json(body): Json<NewUser>) -> Response
         Ok(user) => {
             let conn = db::conn();
             for lib in db::all(&conn, "SELECT id FROM libraries", []) {
-                db::exec(&conn, "INSERT OR IGNORE INTO access_rules(user_id,scope,target,allowed) VALUES(?,'library',?,1)", (user.id, lib.id().to_string()));
+                db::exec(
+                    &conn,
+                    "INSERT OR IGNORE INTO access_rules(user_id,scope,target,allowed) VALUES(?,'library',?,1)",
+                    (user.id, lib.id().to_string()),
+                );
             }
             ok(json!({ "user": user }))
         }
@@ -120,20 +143,41 @@ pub(super) struct UserUpdate {
     block_unrated: bool,
 }
 
-pub(super) async fn update_user(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<UserUpdate>) -> Response {
-    let Some(actor) = ctx.user().filter(|u| u.role == "admin") else { return admin_required() };
+pub(super) async fn update_user(
+    ctx: Ctx,
+    Path(id): Path<i64>,
+    Json(body): Json<UserUpdate>,
+) -> Response {
+    let Some(actor) = ctx.user().filter(|u| u.role == "admin") else {
+        return admin_required();
+    };
     if accounts::get(id).is_none() {
         return api_error("User not found.", 404);
     }
-    if body.role != "user" && body.role != "admin" || body.max_age.is_some_and(|a| !(0..=21).contains(&a)) {
+    if body.role != "user" && body.role != "admin"
+        || body.max_age.is_some_and(|a| !(0..=21).contains(&a))
+    {
         return api_error("Invalid request.", 422);
     }
     if actor.id == id && (body.disabled || body.role != "admin") {
-        return api_error("You cannot disable or demote your own administrator account.", 400);
+        return api_error(
+            "You cannot disable or demote your own administrator account.",
+            400,
+        );
     }
     {
         let conn = db::conn();
-        db::exec(&conn, "UPDATE users SET role=?,disabled=?,max_age=?,block_unrated=? WHERE id=?", (&body.role, body.disabled as i64, body.max_age, body.block_unrated as i64, id));
+        db::exec(
+            &conn,
+            "UPDATE users SET role=?,disabled=?,max_age=?,block_unrated=? WHERE id=?",
+            (
+                &body.role,
+                body.disabled as i64,
+                body.max_age,
+                body.block_unrated as i64,
+                id,
+            ),
+        );
         if body.disabled {
             accounts::revoke_sessions(&conn, id);
         }
@@ -149,7 +193,14 @@ pub(super) async fn get_rules(ctx: Ctx, Path(id): Path<i64>) -> Response {
         return admin_required();
     }
     let conn = db::conn();
-    let rules: Vec<Value> = db::all(&conn, "SELECT scope,target,allowed FROM access_rules WHERE user_id=?", [id]).into_iter().map(Value::Object).collect();
+    let rules: Vec<Value> = db::all(
+        &conn,
+        "SELECT scope,target,allowed FROM access_rules WHERE user_id=?",
+        [id],
+    )
+    .into_iter()
+    .map(Value::Object)
+    .collect();
     ok(json!({ "rules": rules }))
 }
 
@@ -172,14 +223,25 @@ pub(super) async fn set_rules(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<Ru
     if accounts::get(id).is_none() {
         return api_error("User not found.", 404);
     }
-    if body.rules.len() > 500 || body.rules.iter().any(|r| !["library", "folder", "item"].contains(&r.scope.as_str()) || r.target.is_empty() || r.target.len() > 1000) {
+    if body.rules.len() > 500
+        || body.rules.iter().any(|r| {
+            !["library", "folder", "item"].contains(&r.scope.as_str())
+                || r.target.is_empty()
+                || r.target.len() > 1000
+        })
+    {
         return api_error("Invalid request.", 422);
     }
     let mut conn = db::conn();
-    let Ok(tx) = conn.transaction() else { return api_error("Something went wrong on the server.", 500) };
+    let Ok(tx) = conn.transaction() else {
+        return api_error("Something went wrong on the server.", 500);
+    };
     let _ = tx.execute("DELETE FROM access_rules WHERE user_id=?", [id]);
     for r in &body.rules {
-        let _ = tx.execute("INSERT INTO access_rules(user_id,scope,target,allowed) VALUES(?,?,?,?)", (id, &r.scope, &r.target, r.allowed as i64));
+        let _ = tx.execute(
+            "INSERT INTO access_rules(user_id,scope,target,allowed) VALUES(?,?,?,?)",
+            (id, &r.scope, &r.target, r.allowed as i64),
+        );
     }
     let _ = tx.commit();
     ok(json!({ "ok": true }))

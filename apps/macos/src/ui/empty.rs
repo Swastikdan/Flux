@@ -93,7 +93,14 @@ pub struct EmptyState {
 
 impl EmptyState {
     pub fn new(icon: Icon, title: impl Into<SharedString>) -> Self {
-        Self { icon, title: title.into(), body: None, actions: Vec::new(), size: EmptySize::Page, tone: EmptyTone::Neutral }
+        Self {
+            icon,
+            title: title.into(),
+            body: None,
+            actions: Vec::new(),
+            size: EmptySize::Page,
+            tone: EmptyTone::Neutral,
+        }
     }
 
     pub fn body(mut self, body: impl Into<SharedString>) -> Self {
@@ -166,12 +173,35 @@ impl EmptyState {
                             .child(icon(self.icon, (tile * 0.43).round(), self.tone.icon())),
                     ),
             )
-            .child(div().text_size(px(size.title())).font_weight(FontWeight::BOLD).text_color(theme::foreground()).text_center().child(self.title))
+            .child(
+                div()
+                    .text_size(px(size.title()))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme::foreground())
+                    .text_center()
+                    .child(self.title),
+            )
             .when_some(self.body, |el, body| {
-                el.child(div().max_w(px(420.)).text_size(px(size.body())).line_height(px(size.body() * 1.5)).text_color(theme::muted()).text_center().child(body))
+                el.child(
+                    div()
+                        .max_w(px(420.))
+                        .text_size(px(size.body()))
+                        .line_height(px(size.body() * 1.5))
+                        .text_color(theme::muted())
+                        .text_center()
+                        .child(body),
+                )
             })
             .when(!self.actions.is_empty(), |el| {
-                el.child(div().pt(px(if size == EmptySize::Page { 16. } else { 12. })).flex().flex_wrap().justify_center().gap(px(8.)).children(self.actions))
+                el.child(
+                    div()
+                        .pt(px(if size == EmptySize::Page { 16. } else { 12. }))
+                        .flex()
+                        .flex_wrap()
+                        .justify_center()
+                        .gap(px(8.))
+                        .children(self.actions),
+                )
             })
     }
 }
@@ -185,6 +215,13 @@ impl IntoElement for EmptyState {
 
 /// The page-size empty state with one optional action. Kept for the call
 /// sites that predate the builder.
-pub fn empty_state(icon_name: Icon, title: &str, body: &str, action: Option<AnyElement>) -> EmptyState {
-    EmptyState::new(icon_name, title.to_string()).body(body.to_string()).action_opt(action)
+pub fn empty_state(
+    icon_name: Icon,
+    title: &str,
+    body: &str,
+    action: Option<AnyElement>,
+) -> EmptyState {
+    EmptyState::new(icon_name, title.to_string())
+        .body(body.to_string())
+        .action_opt(action)
 }

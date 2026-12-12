@@ -10,7 +10,10 @@ use anyhow::Result;
 use parking_lot::Mutex;
 use rusqlite::{params, Connection, OpenFlags};
 
-use super::{data_dir, Catalog, EpisodeMeta, Item, Library, LibraryKind, Personal, ScanStatus, TitleKey, TitleMeta};
+use super::{
+    data_dir, Catalog, EpisodeMeta, Item, Library, LibraryKind, Personal, ScanStatus, TitleKey,
+    TitleMeta,
+};
 
 /// Everything the library UI renders, read in one consistent transaction.
 pub struct CatalogSnapshot {
@@ -70,7 +73,9 @@ impl Catalog {
         )?;
         // Additive migrations for databases created by earlier builds.
         let _ = db.execute("ALTER TABLE items ADD COLUMN backdrop TEXT", []);
-        db.execute_batch("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);")?;
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+        )?;
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS tmdb_cache (
                key INTEGER PRIMARY KEY, endpoint TEXT NOT NULL, body TEXT NOT NULL, expires_at INTEGER NOT NULL);
@@ -103,7 +108,15 @@ impl Catalog {
         db.set_prepared_statement_cache_capacity(256);
         let _ = db.execute_batch("PRAGMA optimize = 0x10002;");
         let credentials = Arc::new(crate::credentials::Credentials::new(&dir));
-        let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), identify_queued: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };
+        let catalog = Self {
+            credentials,
+            db: Arc::new(Mutex::new(db)),
+            dir,
+            status: Arc::new(Mutex::new(ScanStatus::default())),
+            metadata_work: Default::default(),
+            identify_queued: Default::default(),
+            metadata_epoch: Arc::new(AtomicU64::new(0)),
+        };
         catalog.import_legacy_progress(&catalog.dir);
         Ok(catalog)
     }
@@ -122,11 +135,17 @@ impl Catalog {
              PRAGMA busy_timeout=5000;
              BEGIN DEFERRED;",
         )?;
-        let reader = Self { db: Arc::new(Mutex::new(db)), ..self.clone() };
+        let reader = Self {
+            db: Arc::new(Mutex::new(db)),
+            ..self.clone()
+        };
         let libraries = reader.libraries();
         let items = reader.items();
-        let tv = libraries.iter().filter(|library| library.kind == LibraryKind::Shows)
-            .map(|library| library.id).collect::<HashSet<_>>();
+        let tv = libraries
+            .iter()
+            .filter(|library| library.kind == LibraryKind::Shows)
+            .map(|library| library.id)
+            .collect::<HashSet<_>>();
         let mut keys = HashSet::new();
         for item in &items {
             if !item.missing && tv.contains(&item.library_id) {
@@ -140,7 +159,14 @@ impl Catalog {
         let episode_metas = reader.library_episode_metadata();
         let metas = reader.matched_title_metadata(&keys);
         let identifying = reader.identifying(&keys);
-        Ok(CatalogSnapshot { libraries, items, personal, episode_metas, metas, identifying })
+        Ok(CatalogSnapshot {
+            libraries,
+            items,
+            personal,
+            episode_metas,
+            metas,
+            identifying,
+        })
     }
 
     /// Titles not yet tried against TMDB while a scan, or the identification
@@ -149,22 +175,33 @@ impl Catalog {
     /// to its real name and art. Once nothing is running (done, offline or no
     /// token) this is empty and every title shows with whatever it has.
     fn identifying(&self, keys: &HashSet<TitleKey>) -> HashSet<TitleKey> {
-        let running = self.status.lock().running || self.identify_queued.load(Ordering::Relaxed) > 0;
+        let running =
+            self.status.lock().running || self.identify_queued.load(Ordering::Relaxed) > 0;
         if !running || self.tmdb_token().is_none() {
             return HashSet::new();
         }
         let db = self.db.lock();
-        let Ok(mut stmt) = db.prepare_cached("SELECT title_key FROM match_status UNION SELECT title_key FROM title_metadata") else {
+        let Ok(mut stmt) = db.prepare_cached(
+            "SELECT title_key FROM match_status UNION SELECT title_key FROM title_metadata",
+        ) else {
             return HashSet::new();
         };
-        let attempted: HashSet<String> = stmt.query_map([], |r| r.get(0)).map(|rows| rows.flatten().collect()).unwrap_or_default();
-        keys.iter().filter(|key| !attempted.contains(&key.encode())).cloned().collect()
+        let attempted: HashSet<String> = stmt
+            .query_map([], |r| r.get(0))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default();
+        keys.iter()
+            .filter(|key| !attempted.contains(&key.encode()))
+            .cloned()
+            .collect()
     }
 
     /// Keeps resume points recorded by the earlier per-file progress store.
     fn import_legacy_progress(&self, dir: &Path) {
         let legacy = dir.join("progress.tsv");
-        let Ok(text) = std::fs::read_to_string(&legacy) else { return };
+        let Ok(text) = std::fs::read_to_string(&legacy) else {
+            return;
+        };
         let mut db = self.db.lock();
         if let Ok(tx) = db.transaction() {
             for line in text.lines() {

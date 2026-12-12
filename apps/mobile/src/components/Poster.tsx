@@ -64,13 +64,21 @@ export function Poster({
           recyclingKey={recyclingKey ?? title.id}
           fallback={
             <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={28} color={colors.muted} />
+              <Icon
+                source={title.kind === 'series' ? tvIcon : filmIcon}
+                size={28}
+                color={colors.muted}
+              />
             </View>
           }
         />
       ) : (
         <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={28} color={colors.muted} />
+          <Icon
+            source={title.kind === 'series' ? tvIcon : filmIcon}
+            size={28}
+            color={colors.muted}
+          />
         </View>
       )}
       {overlay ? (
@@ -95,7 +103,14 @@ export function Poster({
           style={{ background: colors.brand, cornerRadius: 6 }}
         >
           <Icon source={status?.icon ?? checkIcon} size={11} color={colors.onBrand} />
-          <Text weight="bold" fontSize={9.5} lineHeight={12} color={colors.onBrand} numberOfLines={1} layout={{ flexShrink: 1 }}>
+          <Text
+            weight="bold"
+            fontSize={9.5}
+            lineHeight={12}
+            color={colors.onBrand}
+            numberOfLines={1}
+            layout={{ flexShrink: 1 }}
+          >
             {status?.label ?? 'Seen'}
           </Text>
         </View>
@@ -121,7 +136,14 @@ export function Poster({
           }}
         >
           <Icon source={globeIcon} size={11} color={colors.ink} />
-          <Text weight="bold" fontSize={9.5} lineHeight={12} color={colors.ink} numberOfLines={1} layout={{ flexShrink: 1 }}>
+          <Text
+            weight="bold"
+            fontSize={9.5}
+            lineHeight={12}
+            color={colors.ink}
+            numberOfLines={1}
+            layout={{ flexShrink: 1 }}
+          >
             Online
           </Text>
         </View>
