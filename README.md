@@ -205,9 +205,13 @@ See [docs/TESTING.md](docs/TESTING.md) for test commands and mobile build checks
 
 ## Release
 
-The download Worker is tested and bundled on release PRs and before publishing. Worker changes merged into `main` deploy automatically through the Flux download Worker workflow. It also supports manual deployment from `main`. Configure `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `ITCH_API_KEY` as Actions secrets. Worker-only changes do not reserve an app version.
+The download Worker is tested and bundled before publishing and on release PRs that include changes outside the TV app. Worker changes merged into `main` deploy automatically through the Flux download Worker workflow. It also supports manual deployment from `main`. Configure `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `ITCH_API_KEY` as Actions secrets. Worker-only changes do not reserve an app version.
 
-Pull requests from `main` to `release` run tests and build packages for the affected apps. The release workflow reserves a version and publishes packages from the merged commit. Run `bun run build:check` for workspace checks, the Worker build, the Android check, and server assembly. Run `bun run build:check:mobile` for the Android typecheck, tests, and bundle.
+Pull requests from `main` to `release` run tests and build packages for the affected apps. The release plan links to successful checks reused from earlier pushes to the same PR. A TV-only fix runs TV validation and skips unrelated workspace checks.
+
+If a job fails without a code change, use **Re-run failed jobs** in GitHub Actions while the artifacts are available. For a code fix, push to the open PR or open another `main` → `release` PR if it already merged. Publication includes changes since the last release tag. When a build failed before publication, Flux can reuse unchanged packages with the same version and build number for one day. On a new merge, missing or expired packages rebuild automatically. Shared inputs and workflow changes invalidate reuse.
+
+Run `bun run build:check` for workspace checks, the Worker build, the Android check, and server assembly. Run `bun run build:check:mobile` for the Android typecheck, tests, and bundle.
 
 When GitHub Actions abandons or cancels a macOS release job, the workflow can
 run the same tests or packaging on CircleCI. Configure an API-triggered

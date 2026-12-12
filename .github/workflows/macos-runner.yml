@@ -80,10 +80,11 @@ jobs:
           FLUX_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
           FLUX_SYNC_URL: ${{ vars.FLUX_SYNC_URL }}
         run: bash scripts/ci/macos-release.sh package
+      # PR builds use the placeholder build number 1 and only need the result.
       - uses: actions/upload-artifact@v7
-        if: inputs.task == 'package'
+        if: inputs.task == 'package' && inputs.build_number != '1'
         with:
           name: macos
           path: dist/release-mac/*
-          retention-days: 3
+          retention-days: 1
           if-no-files-found: error

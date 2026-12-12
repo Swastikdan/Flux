@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildTargets } from "@scripts/build-targets";
+import { reusableJobs, reusablePackages } from "@scripts/ci/release-plan";
+
 const selected = (files: string[], target = "") =>
   Object.entries(buildTargets(files, target))
     .filter(([, value]) => value)
@@ -69,4 +71,58 @@ test("manual targets, shared inputs and documentation", () => {
   expect(selected([], "all")).toEqual(["macos", "server", "mobile", "tv"]);
   expect(() => selected([], "desktop")).toThrow();
   expect(() => selected([], "web")).toThrow();
+});
+
+test("TV fixes preserve unrelated checks and packages, shared changes invalidate them", () => {
+  const all = buildTargets([], "all");
+  expect(reusableJobs(["apps/tv/app/build.gradle.kts"], all, all)).toEqual({
+    checks: true,
+    worker: true,
+    mac_tests: true,
+    android: true,
+    tv: false,
+    linux: true,
+    mac: true,
+  });
+  for (const path of [
+    "bun.lock",
+    ".github/workflows/release.yml",
+    "packages/media-core/src/lib.rs",
+  ]) {
+    expect(Object.values(reusableJobs(["apps/tv/app/Flux.kt", path], all, all))).not.toContain(
+      true,
+    );
+  }
+  // The macOS artifact contains both selected products.
+  expect(reusableJobs(["apps/tv/app/Flux.kt"], all, buildTargets([], "macos")).mac).toBe(false);
+});
+
+test("release retries require matching successful versioned jobs and unexpired packages", () => {
+  const all = buildTargets([], "all");
+  const allowed = reusableJobs(["apps/tv/app/Flux.kt"], all, all);
+  const jobs = [
+    { name: "Android APK 1.0.1-build.2001", conclusion: "success" },
+    { name: "TV APK 1.0.1-build.2001", conclusion: "success" },
+    { name: "Backend (linux-x64) 1.0.1-build.2001", conclusion: "failure" },
+    { name: "Mac (Rust app, backend, server app) 1.0.1-build.2001", conclusion: "success" },
+  ];
+  const artifacts = ["android", "tv", "flux-server-linux-x64", "macos"].map((name) => ({
+    name,
+    expired: name === "macos",
+  }));
+  expect(reusablePackages(allowed, jobs, artifacts, "1.0.1", "2001")).toEqual({
+    android: "android",
+  });
+  expect(reusablePackages(allowed, jobs, artifacts, "1.0.2", "2001")).toEqual({});
+  expect(reusablePackages(allowed, jobs, artifacts, "1.0.1", "2002")).toEqual({});
+  expect(reusablePackages(allowed, jobs, [], "1.0.1", "2001")).toEqual({});
+  expect(
+    reusablePackages(
+      allowed,
+      [{ name: "Android APK", conclusion: "success" }],
+      artifacts,
+      "1.0.1",
+      "2001",
+    ),
+  ).toEqual({});
 });
