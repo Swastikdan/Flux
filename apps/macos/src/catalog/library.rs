@@ -3,7 +3,6 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
@@ -44,7 +43,6 @@ impl Catalog {
              ON CONFLICT(key) DO UPDATE SET position = excluded.position, duration = excluded.duration, updated = excluded.updated",
             params![progress_key(path), path.display().to_string(), position, duration, now()],
         );
-        self.queue_sync("progress", &path.display().to_string());
     }
 
     pub fn set_watched(&self, path: &Path, watched: bool) {
@@ -53,31 +51,7 @@ impl Catalog {
             self.record_progress(path, duration, duration);
         } else {
             let _ = self.db.lock().execute("DELETE FROM progress WHERE key = ?1", params![progress_key(path)]);
-            self.queue_sync("progress", &path.display().to_string());
         }
-    }
-
-    /// Queues a local edit for Flux Sync, if it is on. `local` is a file path
-    /// (progress) or an encoded title key (watchlist, favorite, hidden, rating); the sync key is worked
-    /// out when it is pushed, so a match that lands later still applies.
-    pub(crate) fn queue_sync(&self, kind: &str, local: &str) {
-        if !self.sync_on.load(Ordering::Relaxed) {
-            return;
-        }
-        let _ = self.db.lock().execute(
-            "INSERT INTO sync_outbox(kind, local, updated_at) VALUES (?1, ?2, ?3)
-             ON CONFLICT(kind, local) DO UPDATE SET updated_at = MAX(excluded.updated_at, sync_outbox.updated_at + 1)",
-            params![kind, local, crate::sync::now_ms()],
-        );
-        self.sync_edits.fetch_add(1, Ordering::Relaxed);
-    }
-
-    pub(crate) fn sync_edits(&self) -> u64 {
-        self.sync_edits.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn set_sync_on(&self, on: bool) {
-        self.sync_on.store(on, Ordering::Relaxed);
     }
 
     pub(crate) fn credentials(&self) -> &crate::credentials::Credentials {

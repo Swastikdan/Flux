@@ -95,18 +95,6 @@ impl PlayerView {
     pub(crate) fn ensure_setting_selects(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use gpui_kit::component::{select::{SelectEvent, SelectState}, IndexPath};
         use gpui_kit::component::input::{InputEvent, InputState};
-        if self.sync_url_input.is_none() {
-            let initial = self.sync_url.clone();
-            let input = cx.new(|cx| InputState::new(window, cx).placeholder("https://sync.example.com"));
-            input.update(cx, |input, cx| input.set_value(&initial, window, cx));
-            let subscription = cx.subscribe_in(&input, window, |this, input, event: &InputEvent, _, cx| {
-                if matches!(event, InputEvent::Change) {
-                    this.sync_url = input.read(cx).value().to_string();
-                }
-            });
-            self.select_subscriptions.push(subscription);
-            self.sync_url_input = Some(input);
-        }
         if self.server.inputs.is_none() {
             let initial_address = self.server.address.clone();
             let initial_code = self.server.code.clone();

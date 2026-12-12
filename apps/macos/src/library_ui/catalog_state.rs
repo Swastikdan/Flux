@@ -70,6 +70,7 @@ impl PlayerView {
                         if this.server.client.is_some() {
                             this.rebuild_server_meta();
                         }
+                        this.pebbly.set_extra_metas(&this.metas);
                         if !this.catalog_loaded {
                             this.catalog_loaded = true;
                             this.start_auto_scan();

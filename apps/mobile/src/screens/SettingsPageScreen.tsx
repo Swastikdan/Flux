@@ -474,14 +474,20 @@ function PageBody({ page }: { page: SettingsPage }) {
             </Text>
           </ScrollViewContent>
         </ScrollView>
-        <BottomSheet open={familySheet !== null} title={familySheet === 'region' ? 'Rating system' : 'Kids & family mode'} onClose={() => setFamilySheet(null)}>
+        <BottomSheet
+          open={familySheet !== null}
+          title={familySheet === 'region' ? 'Rating system' : 'Kids & family mode'}
+          scrollable={familySheet === 'region'}
+          onClose={() => setFamilySheet(null)}
+        >
           {familySheet === 'region' ? (
-            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8, paddingBottom: 12 }}>
+            <View layout={{ paddingBottom: 8 }}>
               {familyRegions.map(([code, label]) => (
-                <Chip
+                <SheetRow
                   key={code}
                   label={label}
-                  selected={preferences.familyRegion === code}
+                  role="radio"
+                  active={preferences.familyRegion === code}
                   onPress={() => {
                     setFamilySheet(null)
                     if (code !== preferences.familyRegion) requestFamilyChange({ familyRegion: code })
@@ -684,13 +690,19 @@ function PageBody({ page }: { page: SettingsPage }) {
             {message ? <Notice message={message} /> : null}
           </ScrollViewContent>
         </ScrollView>
-        <BottomSheet open={metadataPicker !== null} title={pickerTitle} onClose={() => setMetadataPicker(null)}>
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8, paddingBottom: 12 }}>
+        <BottomSheet
+          open={metadataPicker !== null}
+          title={pickerTitle}
+          scrollable={pickerOptions.length > 5}
+          onClose={() => setMetadataPicker(null)}
+        >
+          <View layout={{ paddingBottom: 8 }}>
             {pickerOptions.map(([value, label]) => (
-              <Chip
+              <SheetRow
                 key={value}
                 label={label}
-                selected={pickerValue === value}
+                role="radio"
+                active={pickerValue === value}
                 onPress={() => {
                   if (metadataPicker === 'language') setPreference('metadataLanguage', value)
                   else if (metadataPicker === 'region') setPreference('metadataRegion', value)
@@ -777,7 +789,12 @@ function PlaybackSettings() {
           </> : null}
         </ScrollViewContent>
       </ScrollView>
-      <BottomSheet open={picker !== null} title={picker === 'seek' ? 'Seek duration' : picker === 'skips' ? 'Intro, recap and credits' : languageLabel} onClose={() => setPicker(null)}>
+      <BottomSheet
+        open={picker !== null}
+        title={picker === 'seek' ? 'Seek duration' : picker === 'skips' ? 'Intro, recap and credits' : languageLabel}
+        scrollable={picker === 'audioLanguage' || picker === 'subtitleLanguage' || picker === 'seek'}
+        onClose={() => setPicker(null)}
+      >
         {picker === 'seek' ? [5, 10, 15, 20, 30, 60].map((seconds) => (
           <SheetRow key={seconds} label={`${seconds} seconds`} role="radio" active={preferences.seekSeconds === seconds} onPress={() => {
             setPreference('seekSeconds', seconds)
@@ -789,12 +806,13 @@ function PlaybackSettings() {
             setPicker(null)
           }} />
         )) : picker ? (
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8, paddingBottom: 12 }}>
+          <View layout={{ paddingBottom: 8 }}>
             {languages.map((language) => (
-              <Chip
+              <SheetRow
                 key={language}
                 label={language}
-                selected={preferences[picker] === language}
+                role="radio"
+                active={preferences[picker] === language}
                 onPress={() => {
                   setPreference(picker, language)
                   setPicker(null)

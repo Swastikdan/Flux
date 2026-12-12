@@ -531,6 +531,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     cancelDownload,
     localCatalogRevision,
     refreshLibrary,
+    syncServerTitleDetail,
   } = useApp()
   const { progressFor, isEpisodeWatched: isEpisodeWatchedSaved, setEpisodeWatched, setEpisodesWatched } = usePlaybackProgress()
   const [title, setTitle] = useState(() =>
@@ -552,6 +553,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const actionsTrigger = useRef<ViewRef>(null)
   const watchTrigger = useRef<ViewRef>(null)
   const moreTrigger = useRef<ViewRef>(null)
+  const heroArtRef = useRef<ViewRef>(null)
   const [selecting, setSelecting] = useState(false)
   const [selectedEpisodes, setSelectedEpisodes] = useState<string[]>([])
   const [downloadSheetOpen, setDownloadSheetOpen] = useState(false)
@@ -627,6 +629,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     void loadServerDetail(serverSession, current)
       .then((next) => {
         if (!live) return
+        syncServerTitleDetail(next)
         setTitle(next)
         const firstSeason = next.seasons?.[0]?.number
         if (!current.onlineSeasonsLoaded && !entry?.season && firstSeason !== undefined) {
@@ -787,7 +790,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     }
     if (title?.source === 'server' && serverSession) {
       tasks.push(
-        loadServerDetail(serverSession, title).then((next) => setTitle(next)),
+        loadServerDetail(serverSession, title).then((next) => {
+          syncServerTitleDetail(next)
+          setTitle(next)
+        }),
       )
     }
     if (tab === 'episodes' && online && title?.kind === 'series' && (title.source === 'online' || (allowStreaming && title.tmdbId > 0))) {
@@ -1477,22 +1483,24 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   headerRenderRef.current = () => (
     <View layout={{ paddingBottom: 16 }}>
       <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
-        {artUrl ? (
-          <>
-            {hasPosterHero ? (
-              <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+        <View ref={heroArtRef} layout={fill}>
+          {artUrl ? (
+            <>
+              {hasPosterHero ? (
+                <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+                  <ArtworkImage url={artUrl} resizeMode="cover" />
+                </View>
+              ) : (
                 <ArtworkImage url={artUrl} resizeMode="cover" />
-              </View>
-            ) : (
-              <ArtworkImage url={artUrl} resizeMode="cover" />
-            )}
-            <View layout={fill} style={{ background: heroFade }} />
-          </>
-        ) : null}
-        <View
-          layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
-          style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
-        />
+              )}
+              <View layout={fill} style={{ background: heroFade }} />
+            </>
+          ) : null}
+          <View
+            layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
+            style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+          />
+        </View>
         <View layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}>
           <TitleLogo
             path={logo}
@@ -1790,6 +1798,23 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     )
   }
 
+  const stickyBackdrop = artUrl ? (
+    <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
+      {hasPosterHero ? (
+        <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+          <ArtworkImage url={artUrl} resizeMode="cover" />
+        </View>
+      ) : (
+        <ArtworkImage url={artUrl} resizeMode="cover" />
+      )}
+      <View layout={fill} style={{ background: heroFade }} />
+      <View
+        layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
+        style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+      />
+    </View>
+  ) : undefined
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View layout={{ flex: 1 }}>
@@ -1800,6 +1825,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           topTint={pageTint}
           capsuleColor={palette.tonal}
           capsuleBorder={palette.border}
+          stickyBackdrop={stickyBackdrop}
+          heroArtRef={heroArtRef}
         >
           <TitleSwipeContext.Provider value={tabSwipeController}>
             <List
@@ -2652,10 +2679,12 @@ function WatchlistPill({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          paddingHorizontal: 22,
+          gap: 8,
+          paddingHorizontal: 20,
         }}
         style={{ background: colors.tonal, cornerRadius: 999 }}
       >
+        <Icon source={bookmarkIcon} size={17} color={colors.ink} />
         <Text weight="bold" fontSize={14.5} color={colors.ink} numberOfLines={1}>
           Add to Watchlist
         </Text>
@@ -2674,10 +2703,12 @@ function WatchlistPill({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          paddingHorizontal: 22,
+          gap: 8,
+          paddingHorizontal: 20,
         }}
         style={{ background: colors.brand, cornerRadius: 999 }}
       >
+        <Icon source={option.icon} size={17} color={colors.onBrand} />
         <Text weight="bold" fontSize={14.5} color={colors.onBrand} numberOfLines={1}>
           {option.label}
         </Text>
@@ -2696,12 +2727,16 @@ function WatchlistPill({
       <View
         layout={{
           minHeight: 46,
+          flexDirection: 'row',
+          alignItems: 'center',
           justifyContent: 'center',
-          paddingLeft: 20,
+          gap: 8,
+          paddingLeft: 18,
           paddingRight: 14,
         }}
         style={{ background: colors.brand, cornerRadius: 8 }}
       >
+        <Icon source={option.icon} size={17} color={colors.onBrand} />
         <Text weight="bold" fontSize={14.5} color={colors.onBrand} numberOfLines={1}>
           {option.label}
         </Text>
@@ -2709,15 +2744,14 @@ function WatchlistPill({
       <View
         layout={{
           minHeight: 46,
+          alignItems: 'center',
           justifyContent: 'center',
-          paddingLeft: 14,
-          paddingRight: 20,
+          paddingLeft: 12,
+          paddingRight: 16,
         }}
         style={{ background: colors.tonal, cornerRadius: 8 }}
       >
-        <Text weight="bold" fontSize={14.5} color={colors.ink} numberOfLines={1}>
-          {moodOption.label}
-        </Text>
+        <Icon source={moodOption.icon} size={18} color={colors.ink} />
       </View>
     </Pressable>
   )

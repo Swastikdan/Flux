@@ -100,6 +100,8 @@ export function TitleContextMenu({
     collectionsSynced,
     deleteLibraryFile,
     offlineDownloads,
+    syncServerTitleWatched,
+    clearServerTitleWatch,
   } = useApp()
   const { progressFor, setProgress } = usePlaybackProgress()
   const [confirmMode, setConfirmMode] = useState<'hide' | 'delete' | 'watchlist' | 'mood' | null>(null)
@@ -133,6 +135,7 @@ export function TitleContextMenu({
   const toggleWatched = () => {
     if (!title) return
     triggerHaptic('light')
+    const nextWatched = !isFinished
     if (isFinished) {
       setProgress(title.id, { position: 0, duration: entry?.duration ?? Math.max(title.runtime, 1) * 60 })
     } else {
@@ -144,6 +147,7 @@ export function TitleContextMenu({
         episode: entry?.episode,
       })
     }
+    syncServerTitleWatched(title.id, nextWatched)
     closeAll()
   }
 
@@ -292,6 +296,7 @@ export function TitleContextMenu({
               onPress={() => {
                 triggerHaptic('light')
                 setProgress(title.id, { position: 0, duration: entry?.duration ?? 0 })
+                clearServerTitleWatch(title.id)
                 closeAll()
               }}
             />

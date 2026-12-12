@@ -117,7 +117,7 @@ function checkImport(file: string, specifier: string, aliases: Alias[], scope?: 
 }
 
 const generatedRouteTree = join(root, "apps/web/src/routeTree.gen.ts");
-const aliasApps = new Set(["web", "mobile"]);
+const aliasApps = new Set(["web", "mobile", "mobile-local"]);
 const sourceGroups: SourceGroup[] = [
   ...apps.map<SourceGroup>((name) => {
     const dir = join(root, "apps", name);
@@ -134,10 +134,6 @@ const sourceGroups: SourceGroup[] = [
     aliases: [],
     files: sourceFiles(join(root, "packages", name, "src")),
   })),
-  {
-    aliases: [{ prefix: "@/", dir: join(root, "services/sync/src") }],
-    files: ["src", "tests", "scripts"].flatMap((folder) => sourceFiles(join(root, "services/sync", folder))),
-  },
   {
     aliases: [{ prefix: "@scripts/", dir: join(root, "scripts") }],
     files: sourceFiles(join(root, "scripts"), /\.(?:ts|mts|cts)$/),

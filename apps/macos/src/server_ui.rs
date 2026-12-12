@@ -42,6 +42,7 @@ pub struct ServerState {
     pub home: Option<ServerHome>,
     pub cards: Vec<ServerCard>,
     pub episodes: HashMap<String, Vec<ServerCard>>,
+    pub episodes_loading: std::collections::HashSet<String>,
     pub filter: u8,
     pub artwork: HashMap<String, PathBuf>,
     pub inputs: Option<ServerInputs>,
@@ -89,6 +90,7 @@ impl ServerState {
             home: None,
             cards: Vec::new(),
             episodes: HashMap::new(),
+            episodes_loading: std::collections::HashSet::new(),
             filter: SOURCE_ALL,
             artwork: HashMap::new(),
             inputs: None,
@@ -246,7 +248,7 @@ pub struct RemotePlayback {
 
 pub fn fetch_catalog(
     client: &ServerClient,
-) -> Result<(ServerHome, Vec<ServerCard>), crate::server_client::ServerError> {
+) -> Result<(ServerHome, Vec<ServerCard>, HashMap<String, Vec<ServerCard>>), crate::server_client::ServerError> {
     let home = client.home()?;
     let movies = client.items(Some("movie"), 0, 500)?;
     let series = client.items(Some("series"), 0, 500)?;
@@ -260,10 +262,20 @@ pub fn fetch_catalog(
     cards.extend(movies.items);
     cards.extend(series.items);
     let mut cards = dedupe_cards(cards);
+    let mut episodes_by_series = HashMap::new();
+    for card in &cards {
+        if card.is_series() && !card.public_id.is_empty() && !episodes_by_series.contains_key(&card.public_id) {
+            if let Ok(detail) = client.detail(&card.public_id) {
+                if let Some(episodes) = detail.episodes {
+                    episodes_by_series.insert(card.public_id.clone(), episodes);
+                }
+            }
+        }
+    }
     // Current server APIs expose credits through the existing skips endpoint.
     // Only request them for files this desktop would otherwise offer to resume.
     let mut credits = HashMap::new();
-    for card in &mut cards {
+    for card in cards.iter_mut().chain(episodes_by_series.values_mut().flat_map(|v| v.iter_mut())) {
         let Some(file_id) = card.file_id.or(card.play_file_id) else { continue };
         let Some(watch) = card.watch.as_mut().or(card.play_watch.as_mut()) else { continue };
         let Some(mut progress) = progress_of(Some(watch)).filter(Progress::resumable) else { continue };
@@ -273,7 +285,7 @@ pub fn fetch_catalog(
         });
         watch.played |= progress.reached_credits();
     }
-    Ok((home, cards))
+    Ok((home, cards, episodes_by_series))
 }
 
 pub fn segment_window(value: Option<super::server_client::ServerSegment>) -> Option<crate::catalog::SegmentWindow> {

@@ -7,6 +7,7 @@
   "workspaces": [
     "apps/*",
     "!apps/mobile",
+    "!apps/mobile-local",
     "packages/*"
   ],
   "scripts": {
@@ -23,7 +24,7 @@
     "build:server": "turbo run assemble:server --filter=@flux/server",
     "build:server:minimal": "FLUX_FFMPEG_VARIANT=custom bun run build:server",
     "build:mobile": "cd apps/mobile && bun run build:android",
-    "check": "bun run arch:check && turbo run typecheck typecheck:scripts test && bun test scripts/build-targets.test.ts scripts/package-server-macos.test.ts && bun run test:sync && bun run smoke:playback",
+    "check": "bun run arch:check && turbo run typecheck typecheck:scripts test && bun test scripts/build-targets.test.ts scripts/package-server-macos.test.ts && bun run smoke:playback",
     "smoke:playback": "bun --no-env-file scripts/smoke-playback.ts",
     "build:check": "bun run check && bun run build:check:mobile && turbo run assemble:server --filter=@flux/server",
     "build:check:mobile": "bun run typecheck:native && bun run test:mobile && bun run bundle:native",
@@ -31,9 +32,7 @@
     "start": "bun run --filter @flux/server start",
     "test": "turbo run test",
     "test:server": "turbo run test --filter=@flux/server",
-    "test:packages": "turbo run test --filter=@flux/local-library --filter=@flux/sync-client",
-    "test:sync": "bun test services/sync/tests",
-    "deploy:sync": "cd services/sync && bun run deploy",
+    "test:packages": "turbo run test --filter=@flux/local-library",
     "test:native": "bun run test:mobile && turbo run test --filter=@flux/local-library",
     "typecheck": "turbo run typecheck typecheck:scripts",
     "typecheck:native": "cd apps/mobile && bun run typecheck",

@@ -22,6 +22,8 @@ import { Text } from '@/components/Text'
 import { useSheetDock } from '@/sheet-dock'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
+const SCROLL_SHEET_SLIDE = 32
+let cachedCloseIcon: NativeImage | null = null
 
 /** A dark-scrim sheet anchored to the bottom edge, matching the mobile sheets. */
 export function BottomSheet({
@@ -45,7 +47,7 @@ export function BottomSheet({
   const { registerSheet } = useSheetDock()
   const [visible, setVisible] = useState(open)
   const [expanded, setExpanded] = useState<{ top: number; height: number } | null>(null)
-  const [resolvedCloseIcon, setResolvedCloseIcon] = useState<NativeImage | null>(null)
+  const [resolvedCloseIcon, setResolvedCloseIcon] = useState<NativeImage | null>(() => cachedCloseIcon)
   const scrim = useRef<ViewRef>(null)
   const sheet = useRef<ViewRef>(null)
   const scrimAnim = useRef<Animator | null>(null)
@@ -53,7 +55,6 @@ export function BottomSheet({
   const dragAnim = useRef<Animator | null>(null)
   const transitionId = useRef(0)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const frameHandle = useRef<number | null>(null)
 
   const stopAnimations = () => {
     scrimAnim.current?.stopAnimation(true)
@@ -66,16 +67,14 @@ export function BottomSheet({
       clearTimeout(closeTimer.current)
       closeTimer.current = null
     }
-    if (frameHandle.current !== null) {
-      cancelAnimationFrame(frameHandle.current)
-      frameHandle.current = null
-    }
   }
 
   useEffect(() => {
+    if (cachedCloseIcon) return
     let live = true
     void closeIcon.loadImage()
       .then((image) => {
+        cachedCloseIcon = image
         if (live) setResolvedCloseIcon(image)
       })
       .catch(() => {})
@@ -238,34 +237,23 @@ export function BottomSheet({
         nextSheet.startAnimation()
         return
       }
-      let attempt = 0
-      const animateIn = () => {
-        if (transitionId.current !== token) return
-        const height = panel.getFrame().height
-        if (height <= 0 && attempt < 5) {
-          attempt += 1
-          frameHandle.current = requestAnimationFrame(animateIn)
-          return
-        }
-        frameHandle.current = null
-        panel.setTranslation(0, height > 0 ? height : 600, 0)
-        panel.setScale(1, 1, 1)
+      // Keep scrollable sheets inside window bounds during entry so Android's
+      // VisibleImageView does not drop button icons while sliding in.
+      panel.setTranslation(0, SCROLL_SHEET_SLIDE, 0)
+      panel.setScale(1, 1, 1)
+      panel.opacity = 0
+      background.opacity = 0
+      const nextScrim = background.animate(0.18, AnimationCurve.EaseOut, () => {
+        background.opacity = 1
+      })
+      const nextSheet = panel.animate(0.22, AnimationCurve.EaseOut, () => {
+        panel.setTranslation(0, 0, 0)
         panel.opacity = 1
-        background.opacity = 0
-        const nextScrim = background.animate(0.18, AnimationCurve.EaseOut, () => {
-          background.opacity = 1
-        })
-        const nextSheet = panel.animate(0.26, AnimationCurve.EaseOut, () => {
-          panel.setTranslation(0, 0, 0)
-          panel.opacity = 1
-        })
-        scrimAnim.current = nextScrim
-        sheetAnim.current = nextSheet
-        nextScrim.startAnimation()
-        nextSheet.startAnimation()
-      }
-      // The sheet mounts transparent so the first frame cannot flash at rest.
-      frameHandle.current = requestAnimationFrame(animateIn)
+      })
+      scrimAnim.current = nextScrim
+      sheetAnim.current = nextSheet
+      nextScrim.startAnimation()
+      nextSheet.startAnimation()
       return
     }
 
@@ -290,12 +278,11 @@ export function BottomSheet({
       return
     }
 
-    const height = panel.getFrame().height || 600
     const nextScrim = background.animate(0.16, AnimationCurve.EaseOut, () => {
       background.opacity = 0
     })
-    const nextSheet = panel.animate(0.22, AnimationCurve.EaseOut, () => {
-      panel.setTranslation(0, height, 0)
+    const nextSheet = panel.animate(0.18, AnimationCurve.EaseOut, () => {
+      panel.setTranslation(0, SCROLL_SHEET_SLIDE, 0)
       panel.opacity = 0
     })
     scrimAnim.current = nextScrim
@@ -306,7 +293,7 @@ export function BottomSheet({
       if (transitionId.current !== token) return
       closeTimer.current = null
       setVisible(false)
-    }, 230)
+    }, 190)
   }, [open, visible, scrollable])
 
   useEffect(() => {

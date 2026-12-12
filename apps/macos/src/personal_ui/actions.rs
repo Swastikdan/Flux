@@ -47,6 +47,10 @@ impl PlayerView {
             };
             row = row.child(self.chip(format!("mark-{label}-{encoded}"), text, active).on_click(cx.listener(move |this, _, _, cx| {
                 this.catalog.toggle_mark(&key, mark);
+                if mark == Mark::Watchlist {
+                    let meta = this.metas.get(&key).cloned();
+                    this.pebbly.on_toggle_watchlist(&key, !active, meta.as_ref());
+                }
                 this.reload_catalog(cx);
                 cx.notify();
             })));
@@ -82,6 +86,8 @@ impl PlayerView {
                     crate::ui::menu::MenuRow::collection(format!("pick-{id}"), collection.name.clone(), member).on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.catalog.toggle_in_collection(id, &key);
+                            let meta = this.metas.get(&key).cloned();
+                            this.pebbly.on_collection_item_toggled(id, &key, !member, meta.as_ref());
                             this.reload_catalog(cx);
                             cx.notify();
                         },
@@ -145,9 +151,12 @@ impl PlayerView {
         let items = self.personal.collections.iter().map(|collection| {
             let id = collection.id;
             let key = key.clone();
-            crate::ui::menu::MenuRow::collection(format!("collection-choice-{id}"), collection.name.clone(), collection.titles.contains(&key))
+            let member = collection.titles.contains(&key);
+            crate::ui::menu::MenuRow::collection(format!("collection-choice-{id}"), collection.name.clone(), member)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.catalog.toggle_in_collection(id, &key);
+                    let meta = this.metas.get(&key).cloned();
+                    this.pebbly.on_collection_item_toggled(id, &key, !member, meta.as_ref());
                     this.reload_catalog(cx);
                     cx.notify();
                 }))

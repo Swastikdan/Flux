@@ -74,7 +74,7 @@ impl PlayerView {
                                 })))
                             })
                             .child(self.button("movie-watched", if watched { "Mark Unwatched" } else { "Mark Watched" }, false).on_click(cx.listener(move |this, _, _, cx| {
-                                this.catalog.set_watched(&toggle_path, !watched);
+                                this.set_item_watched(&toggle_path, !watched);
                                 this.reload_catalog(cx);
                                 cx.notify();
                             }))),
@@ -102,8 +102,7 @@ impl PlayerView {
         });
         let mut page = div().flex().flex_col().gap(px(28.)).child(crate::ui::controls::search_clearable(field, "search-clear", clear));
         if query.is_empty() {
-            let mut resuming: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();
-            resuming.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
+            let resuming = self.continue_watching_items(|_| true);
             if !resuming.is_empty() {
                 let cards: Vec<gpui_kit::AnyElement> = resuming.iter().take(12).map(|i| self.continue_card(i, cx).into_any_element()).collect();
                 page = page.child(self.section("Jump back in", None, div().id("row-jump").flex().gap(px(20.)).overflow_x_scroll().children(cards)));

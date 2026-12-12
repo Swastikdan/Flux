@@ -77,7 +77,6 @@ impl Catalog {
             let _ = db.execute("INSERT INTO marks(title_key, kind, created_at) VALUES (?1, ?2, ?3)", params![key.encode(), mark.as_str(), now()]);
         }
         drop(db);
-        self.queue_sync(mark.as_str(), &key.encode());
     }
 
     /// 1–5 stars; setting the current rating again clears it.
@@ -97,7 +96,6 @@ impl Catalog {
             );
         }
         drop(db);
-        self.queue_sync("rating", &key.encode());
     }
 
     pub fn create_collection(&self, name: &str) -> Option<i64> {

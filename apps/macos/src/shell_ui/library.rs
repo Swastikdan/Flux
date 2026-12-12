@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use gpui_kit::{div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Hsla, SharedString};
 
 use crate::app::PlayerView;
-use crate::catalog::{Item, Mark, TitleKey};
+use crate::catalog::{Mark, TitleKey};
 use crate::library_ui::Screen;
 use crate::personal_ui::{Sort, TitleView, WatchFilter};
 use crate::theme;
@@ -211,11 +211,12 @@ impl PlayerView {
             .h(px(37.))
             .items_center()
         });
-        let resuming: Vec<AnyElement> = {
-            let mut r: Vec<&Item> = self.items.iter().filter(|i| !i.missing && in_source(i.source.server().is_some()) && i.progress.is_some_and(|p| p.resumable())).collect();
-            r.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
-            r.into_iter().take(12).map(|i| self.continue_card(i, cx).into_any_element()).collect()
-        };
+        let resuming: Vec<AnyElement> = self
+            .continue_watching_items(|i| in_source(i.source.server().is_some()))
+            .into_iter()
+            .take(12)
+            .map(|i| self.continue_card(i, cx).into_any_element())
+            .collect();
         let mut genre_counts: std::collections::HashMap<String, usize> = Default::default();
         for meta in self.metas.values() {
             for g in &meta.genres {

@@ -77,7 +77,7 @@ import { triggerHaptic } from '@/haptics'
 import { offlineUriFor } from '@/offline-downloads'
 import { usePlayerLayout } from '@/player-layout'
 import { posterUrl } from '@/remote-image'
-import { loadServerDetail, loadServerPlayback, reportServerProgress, type ServerPlayback } from '@/server/catalog'
+import { loadServerDetail, loadServerPlayback, type ServerPlayback } from '@/server/catalog'
 import { mobileFallbackQuality, playbackClock, playbackRequest, type PlaybackSource } from '@/server/playback-source'
 import { useApp, usePlaybackProgress } from '@/state'
 import { gradient, rgba, timeLabel, useColors } from '@/theme'
@@ -259,7 +259,15 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const controller = useContext(ViewControllerContext)
   const insets = useSafeAreaInsets()
   const colors = useColors()
-  const { preferences, setPreference, serverSession, offlineDownloads, offlineDownloadsLoaded } = useApp()
+  const {
+    preferences,
+    setPreference,
+    serverSession,
+    offlineDownloads,
+    offlineDownloadsLoaded,
+    syncServerProgress,
+    syncServerTitleDetail,
+  } = useApp()
   const { progressFor, setProgress } = usePlaybackProgress()
   const entry = title ? progressFor(title.id) : undefined
   const initialSeason = route.params.season ?? entry?.season ?? title?.seasons?.[0]?.number ?? 1
@@ -548,6 +556,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       if (current.kind === 'series' && !entry?.fileId) {
         current = await loadServerDetail(serverSession, current)
         if (!live) return
+        syncServerTitleDetail(current)
         loadedTitle.current = current
         setTitle(current)
       }
@@ -755,38 +764,38 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     void video.setResizeMode(fitMode)
   }, [video, fitMode])
 
+  const lastServerSyncRef = useRef(0)
   useEffect(() => {
     if (!title) return
     const timer = setInterval(() => {
       const current = positionRef.current
       if (!stream || current <= 0) return
-      setProgress(title.id, {
+      const next = {
         position: current,
         duration: durationRef.current,
         season: title.kind === 'series' ? season : undefined,
         episode: title.kind === 'series' ? episode : undefined,
-      })
+      }
+      setProgress(title.id, next)
+      if (Date.now() - lastServerSyncRef.current >= 12_000) {
+        lastServerSyncRef.current = Date.now()
+        syncServerProgress(title.id, next, serverItemId ?? undefined)
+      }
     }, 4000)
     return () => clearInterval(timer)
-  }, [title, stream, season, episode, setProgress])
+  }, [title, stream, season, episode, serverItemId, setProgress, syncServerProgress])
 
   const saveProgress = () => {
     if (!title || positionRef.current <= 0) return
-    setProgress(title.id, {
+    const next = {
       position: positionRef.current,
       duration: durationRef.current,
       season: title.kind === 'series' ? season : undefined,
       episode: title.kind === 'series' ? episode : undefined,
-    })
-    if (title.source === 'server' && serverSession && serverItemId) {
-      void reportServerProgress(
-        serverSession,
-        serverItemId,
-        positionRef.current,
-        durationRef.current,
-        durationRef.current > 0 && positionRef.current / durationRef.current >= 0.95,
-      ).catch(() => {})
     }
+    setProgress(title.id, next)
+    lastServerSyncRef.current = Date.now()
+    syncServerProgress(title.id, next, serverItemId ?? undefined)
   }
 
   const saveRef = useRef(saveProgress)

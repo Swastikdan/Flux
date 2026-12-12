@@ -40,9 +40,7 @@ impl PlayerView {
             next.as_ref().map(|n| (n.path.clone(), n.progress.filter(|p| p.resumable()).map(|p| p.position))),
             all_watched,
             move |this, _| {
-                for path in &paths {
-                    this.catalog.set_watched(path, !all_watched);
-                }
+                this.set_items_watched(&paths, !all_watched);
             },
             cx,
         );
@@ -223,7 +221,7 @@ impl PlayerView {
             movie.backdrop.clone().or(movie.poster.clone()),
             Some((path.clone(), movie.progress.filter(|p| p.resumable()).map(|p| p.position))),
             watched,
-            move |this, _| this.catalog.set_watched(&toggle, !watched),
+            move |this, _| this.set_item_watched(&toggle, !watched),
             cx,
         );
         let size = std::fs::metadata(path).map(|m| format!("{:.2} GB", m.len() as f64 / 1e9)).unwrap_or_default();

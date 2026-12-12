@@ -18,7 +18,7 @@ mod blocks;
 mod delete;
 mod frame;
 mod hero;
-mod home;
+pub(crate) mod home;
 mod library;
 mod loading;
 mod title;

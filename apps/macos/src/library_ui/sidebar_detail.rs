@@ -102,7 +102,7 @@ impl PlayerView {
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
-                                    this.catalog.set_watched(&toggle_path, !watched);
+                                    this.set_item_watched(&toggle_path, !watched);
                                     this.reload_catalog(cx);
                                     cx.notify();
                                 }))

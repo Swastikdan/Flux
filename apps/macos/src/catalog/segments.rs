@@ -20,21 +20,32 @@ impl Catalog {
         }).map(|window| window.start)
     }
 
+    #[cfg(test)]
     pub fn store_segments(&self, path: &Path, imdb: &str, segments: &SkipSegments, source: &str) -> rusqlite::Result<()> {
+        self.store_merged_segments(path, Some(imdb), segments, [Some(source); 3])
+    }
+
+    pub fn store_merged_segments(
+        &self,
+        path: &Path,
+        lookup_id: Option<&str>,
+        segments: &SkipSegments,
+        sources: [Option<&str>; 3],
+    ) -> rusqlite::Result<()> {
         let mut db = self.db.lock();
         let tx = db.transaction()?;
         tx.execute("DELETE FROM skip_segments WHERE path = ?1", params![path.display().to_string()])?;
-        for (kind, window) in [("intro", &segments.intro), ("recap", &segments.recap), ("outro", &segments.outro)] {
+        for (idx, (kind, window)) in [("intro", &segments.intro), ("recap", &segments.recap), ("outro", &segments.outro)].into_iter().enumerate() {
             if let Some(window) = window {
                 tx.execute(
                     "INSERT INTO skip_segments(path, kind, start_seconds, end_seconds, confidence, submission_count, source, updated_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![path.display().to_string(), kind, window.start, window.end, window.confidence, window.submission_count, source, now()],
+                    params![path.display().to_string(), kind, window.start, window.end, window.confidence, window.submission_count, sources[idx].unwrap_or("introdb"), now()],
                 )?;
             }
         }
         let found = segments.intro.is_some() || segments.recap.is_some() || segments.outro.is_some();
-        write_skip_lookup(&tx, path, if found { "found" } else { "none" }, Some(imdb), if found { 30 * 24 * 3600 } else { 7 * 24 * 3600 })?;
+        write_skip_lookup(&tx, path, if found { "found" } else { "none" }, lookup_id, if found { 30 * 24 * 3600 } else { 7 * 24 * 3600 })?;
         tx.commit()
     }
 
@@ -168,7 +179,17 @@ impl Catalog {
 
     /// Playable files with a matched IMDb id:
     /// (path, imdb, season, episode, is_movie).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn marker_lookup_paths(&self) -> Vec<(PathBuf, String, Option<u32>, Option<u32>, bool)> {
+        self.marker_lookup_targets()
+            .into_iter()
+            .filter_map(|(path, imdb, _, season, episode, is_movie)| Some((path, imdb?, season, episode, is_movie)))
+            .collect()
+    }
+
+    /// Playable files with a matched IMDb or TMDB id:
+    /// (path, imdb, tmdb_id, season, episode, is_movie).
+    pub fn marker_lookup_targets(&self) -> Vec<(PathBuf, Option<String>, Option<i64>, Option<u32>, Option<u32>, bool)> {
         let mut out = Vec::new();
         let tv = self.tv_library_ids_pub();
         for item in self.items().into_iter().filter(|i| !i.missing) {
@@ -181,8 +202,11 @@ impl Catalog {
                 continue;
             };
             let Some(meta) = self.title_meta(&key) else { continue };
-            let Some(imdb) = meta.imdb_id.clone() else { continue };
-            out.push((item.path, imdb, item.season, item.episode, !is_show));
+            let tmdb_id = (meta.tmdb_id > 0).then_some(meta.tmdb_id);
+            if meta.imdb_id.is_none() && tmdb_id.is_none() {
+                continue;
+            }
+            out.push((item.path, meta.imdb_id.clone(), tmdb_id, item.season, item.episode, !is_show));
         }
         out
     }

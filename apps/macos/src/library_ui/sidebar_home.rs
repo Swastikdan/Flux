@@ -76,8 +76,7 @@ impl PlayerView {
         if self.libraries.is_empty() && self.server_items.is_empty() {
             return self.render_welcome(cx).into_any_element();
         }
-        let mut continue_watching: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();
-        continue_watching.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
+        let continue_watching = self.continue_watching_items(|_| true);
 
         let shows = self.visible_shows();
         let resuming: HashSet<PathBuf> = continue_watching.iter().map(|i| i.path.clone()).collect();

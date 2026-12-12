@@ -1,4 +1,4 @@
-//! Community skip markers from IntroDB and SkipDB, keyed by IMDb id.
+//! Community skip markers from IntroDB, TheIntroDB, and SkipDB.
 
 use std::time::Duration;
 
@@ -10,26 +10,97 @@ use super::{Tmdb, MIN_GAP_MS};
 use crate::catalog::{Catalog, SegmentKind, SegmentWindow, SkipSegments};
 
 const INTRODB_URL: &str = "https://api.introdb.app/segments";
+const THEINTRODB_URL: &str = "https://api.theintrodb.org/v4/media";
 const SKIPDB_URL: &str = "https://api.skipdb.tv/api/segments";
 const MARKER_TIMEOUT_MS: u64 = 2500;
 
-/// Fetches and stores IntroDB markers for one file, recording a failed
-/// lookup so it is retried later.
+fn from_parsed(parsed: flux_media_core::markers::ParsedSegment) -> SegmentWindow {
+    SegmentWindow {
+        start: parsed.start,
+        end: parsed.end,
+        confidence: parsed.confidence,
+        submission_count: parsed.submission_count,
+    }
+}
+
+fn kind_name(kind: SegmentKind) -> &'static str {
+    match kind {
+        SegmentKind::Intro => "intro",
+        SegmentKind::Recap => "recap",
+        SegmentKind::Outro => "outro",
+    }
+}
+
+fn fill_missing(
+    target: &mut SkipSegments,
+    sources: &mut [Option<&'static str>; 3],
+    incoming: SkipSegments,
+    source: &'static str,
+) {
+    for kind in SegmentKind::ALL {
+        if target.kind(kind).is_none() {
+            if let Some(window) = incoming.kind(kind) {
+                target.set(kind, Some(window));
+                sources[kind.index()] = Some(source);
+            }
+        }
+    }
+}
+
+/// Fetches and stores IntroDB + TheIntroDB markers for one file, recording a
+/// failed lookup so it is retried later.
 pub fn refresh_marker_file(
     catalog: &Catalog,
     tmdb: &Tmdb,
     path: &std::path::Path,
-    imdb: &str,
+    imdb: Option<&str>,
+    tmdb_id: Option<i64>,
     season: Option<u32>,
     episode: Option<u32>,
     is_movie: bool,
+    duration: Option<f64>,
 ) -> Result<SkipSegments> {
-    let result = fetch_markers(tmdb, imdb, season, episode, is_movie);
-    match &result {
-        Ok(segments) => catalog.store_segments(path, imdb, segments, "introdb")?,
-        Err(_) => catalog.record_skip_lookup(path, "error", Some(imdb), 3600),
+    let mut resolved_imdb = imdb.map(str::to_string);
+    if resolved_imdb.is_none() && tmdb.has_token() {
+        if let Some(id) = tmdb_id.filter(|id| *id > 0) {
+            resolved_imdb = tmdb.external_imdb_id(if is_movie { "movie" } else { "tv" }, id).ok().flatten();
+        }
     }
-    result
+
+    let mut merged = SkipSegments::default();
+    let mut sources = [None; 3];
+    let mut any_ok = false;
+    let mut last_err = None;
+
+    if let Some(imdb_id) = resolved_imdb.as_deref() {
+        match fetch_markers(tmdb, imdb_id, season, episode, is_movie) {
+            Ok(seg) => {
+                any_ok = true;
+                fill_missing(&mut merged, &mut sources, seg, "introdb");
+            }
+            Err(err) => last_err = Some(err),
+        }
+    }
+
+    if SegmentKind::ALL.into_iter().any(|kind| merged.kind(kind).is_none()) {
+        match fetch_theintrodb(tmdb, resolved_imdb.as_deref(), tmdb_id, season, episode, is_movie, duration) {
+            Ok(seg) => {
+                any_ok = true;
+                fill_missing(&mut merged, &mut sources, seg, "theintrodb");
+            }
+            Err(err) => last_err = Some(err),
+        }
+    }
+
+    if any_ok {
+        let lookup_id = resolved_imdb.as_deref().map(str::to_string).or_else(|| tmdb_id.map(|id| format!("tmdb:{id}")));
+        catalog.store_merged_segments(path, lookup_id.as_deref(), &merged, sources)?;
+        Ok(merged)
+    } else {
+        let lookup_id = resolved_imdb.as_deref().map(str::to_string).or_else(|| tmdb_id.map(|id| format!("tmdb:{id}")));
+        catalog.record_skip_lookup(path, "error", lookup_id.as_deref(), 3600);
+        Err(last_err.unwrap_or_else(|| anyhow!("No metadata ID available for skip lookup")))
+    }
 }
 
 /// Explicit refresh bypasses the per-file lookup cache.
@@ -39,9 +110,9 @@ pub fn refresh_markers(catalog: &Catalog) -> (usize, usize, usize) {
     let mut checked = 0;
     let mut found = 0;
     let mut failed = 0;
-    for (path, imdb, season, episode, movie) in catalog.marker_lookup_paths() {
+    for (path, imdb, tmdb_id, season, episode, movie) in catalog.marker_lookup_targets() {
         checked += 1;
-        match refresh_marker_file(catalog, &tmdb, &path, &imdb, season, episode, movie) {
+        match refresh_marker_file(catalog, &tmdb, &path, imdb.as_deref(), tmdb_id, season, episode, movie, None) {
             Ok(markers) if markers != SkipSegments::default() => found += 1,
             Ok(_) => {}
             Err(_) => failed += 1,
@@ -73,10 +144,47 @@ fn fetch_markers(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Option<u
     })
 }
 
+/// Fetches markers from TheIntroDB v4 using TMDB ID or IMDb ID.
+pub fn fetch_theintrodb(
+    tmdb: &Tmdb,
+    imdb: Option<&str>,
+    tmdb_id: Option<i64>,
+    season: Option<u32>,
+    episode: Option<u32>,
+    is_movie: bool,
+    duration: Option<f64>,
+) -> Result<SkipSegments> {
+    let id_param = if let Some(id) = tmdb_id.filter(|id| *id > 0) {
+        format!("tmdb_id={id}")
+    } else if let Some(imdb_id) = imdb.filter(|id| !id.is_empty()) {
+        format!("imdb_id={}", url_encode(imdb_id))
+    } else {
+        return Ok(SkipSegments::default());
+    };
+    let url = if is_movie {
+        format!("{THEINTRODB_URL}?{id_param}&type=movie")
+    } else {
+        let (Some(season), Some(episode)) = (season, episode) else {
+            return Ok(SkipSegments::default());
+        };
+        format!("{THEINTRODB_URL}?{id_param}&season={season}&episode={episode}&type=tv")
+    };
+    let value = fetch_json(tmdb, &url)?;
+    Ok(theintrodb_segments(&value, duration))
+}
+
+pub(super) fn theintrodb_segments(value: &Value, duration: Option<f64>) -> SkipSegments {
+    SkipSegments {
+        intro: flux_media_core::markers::theintrodb_segment(value, kind_name(SegmentKind::Intro), duration).map(from_parsed),
+        recap: flux_media_core::markers::theintrodb_segment(value, kind_name(SegmentKind::Recap), duration).map(from_parsed),
+        outro: flux_media_core::markers::theintrodb_segment(value, kind_name(SegmentKind::Outro), duration).map(from_parsed),
+    }
+}
+
 /// SkipDB is used for read-only playback lookup. Its data is never imported
 /// into the local marker catalog.
 pub fn fetch_skipdb(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Option<u32>, is_movie: bool, duration: f64) -> Result<SkipSegments> {
-    let mut url = format!("{SKIPDB_URL}?imdb_id={}&duration={duration:.3}&adjust=none", url_encode(imdb));
+    let mut url = format!("{SKIPDB_URL}?imdb_id={}&duration={duration:.3}&adjust=conservative", url_encode(imdb));
     if !is_movie {
         let (Some(season), Some(episode)) = (season, episode) else { return Ok(SkipSegments::default()) };
         url.push_str(&format!("&season={season}&episode={episode}"));
@@ -86,20 +194,10 @@ pub fn fetch_skipdb(tmdb: &Tmdb, imdb: &str, season: Option<u32>, episode: Optio
 }
 
 pub(super) fn skipdb_segments(value: &Value, duration: f64) -> SkipSegments {
-    let marker = |name, kind| {
-        let segment = value.get("segments")?.get(name)?;
-        // SkipDB can report "exact" with a larger offset when adjustment is off.
-        if segment["match"].as_str() != Some("exact")
-            || !segment["offset_ms"].as_f64().is_some_and(|offset| offset.abs() <= 2000.)
-        {
-            return None;
-        }
-        normalize_segment(Some(segment), Some(duration), kind)
-    };
     SkipSegments {
-        intro: marker("intro", SegmentKind::Intro),
-        recap: marker("recap", SegmentKind::Recap),
-        outro: marker("outro", SegmentKind::Outro),
+        intro: flux_media_core::markers::skipdb_segment(value, kind_name(SegmentKind::Intro), duration).map(from_parsed),
+        recap: flux_media_core::markers::skipdb_segment(value, kind_name(SegmentKind::Recap), duration).map(from_parsed),
+        outro: flux_media_core::markers::skipdb_segment(value, kind_name(SegmentKind::Outro), duration).map(from_parsed),
     }
 }
 

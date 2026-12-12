@@ -137,7 +137,18 @@ pub(super) async fn home(ctx: Ctx) -> Response {
         Some(card)
     });
     let q = |sql: String| attach_art(&conn, db::all(&conn, &sql, []), user.as_ref());
-    let cont = q(format!("SELECT i.* FROM items i JOIN watch_state w ON w.item_id = i.id WHERE w.user_id = {uid} AND w.position_seconds > 15 AND w.played = 0 AND w.duration_seconds IS NOT NULL AND w.position_seconds < w.duration_seconds * 0.95 {hidden} ORDER BY w.updated_at DESC LIMIT 50"));
+    let mut cont_rows = db::all(&conn, &format!("SELECT i.* FROM items i JOIN watch_state w ON w.item_id = i.id WHERE w.user_id = {uid} AND w.position_seconds > 15 AND w.played = 0 AND w.duration_seconds IS NOT NULL AND w.position_seconds < w.duration_seconds * 0.95 {hidden} ORDER BY w.updated_at DESC LIMIT 100"), []);
+    let mut seen_series = HashSet::new();
+    cont_rows.retain(|row| {
+        if row.str("kind").as_deref() == Some("episode")
+            && let Some(parent_id) = row.i64("parent_id")
+        {
+            return seen_series.insert(parent_id);
+        }
+        true
+    });
+    cont_rows.truncate(50);
+    let cont = attach_art(&conn, cont_rows, user.as_ref());
     let next = next_up(&conn, user.as_ref());
     let flag_rows = |flag: &str| {
         if uid == 0 {

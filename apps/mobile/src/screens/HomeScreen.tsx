@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, View, useSafeAreaInsets, type ViewRef } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   episodeName,
   episodesFor,
@@ -22,6 +22,7 @@ import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleCon
 import { canPlayOnline, useApp, usePlaybackProgress } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
 import filmIcon from '@/assets/icons/film.svg'
+import { ArtworkImage } from '@/components/ArtworkImage'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { Icon } from '@/components/Icon'
 import { HomeSkeleton } from '@/components/Skeleton'
@@ -30,7 +31,9 @@ import { PrimaryButton } from '@/components/Buttons'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
 import { TopFade } from '@/components/TopFade'
-import { useColors } from '@/theme'
+import { artworkFadeToCanvas, gradient, rgba, useColors } from '@/theme'
+
+const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -55,6 +58,8 @@ export function HomeScreen() {
   const serverEnabled = serverSelected && Boolean(serverHome)
   const { language, region } = getMetadataPreferences()
   const [heroPalette, setHeroPalette] = useState<ArtworkPalette>()
+  const [heroArt, setHeroArt] = useState<{ url: string; isPoster: boolean; palette: ArtworkPalette } | null>(null)
+  const heroArtRef = useRef<ViewRef>(null)
   const [familyFeatured, setFamilyFeatured] = useState<{ key: string; titles: Title[] }>()
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
 
@@ -295,6 +300,35 @@ export function HomeScreen() {
     [colors, heroPalette],
   )
   const backdropTint = activePalette.backdrop
+  const heroBackdrop = !awaitingCatalog && heroItems.length && heroArt ? (
+    <View layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}>
+      <View layout={heroArt.isPoster ? { position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 } : fill}>
+        <ArtworkImage url={heroArt.url} />
+      </View>
+      <View
+        isUserInteractionEnabled={false}
+        layout={fill}
+        style={{
+          background: artworkFadeToCanvas(
+            heroArt.palette.backdrop,
+            colors.canvas,
+            heroArt.isPoster ? 0.36 : 0.32,
+            heroArt.isPoster ? 0.78 : 0.76,
+          ),
+        }}
+      />
+      <View
+        isUserInteractionEnabled={false}
+        layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 184 }}
+        style={{ background: gradient([rgba(colors.canvas, 0), rgba(colors.canvas, 1)]) }}
+      />
+      <View
+        isUserInteractionEnabled={false}
+        layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 48 }}
+        style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+      />
+    </View>
+  ) : undefined
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -305,6 +339,8 @@ export function HomeScreen() {
         topTint={backdropTint}
         capsuleColor={activePalette.tonal}
         capsuleBorder={activePalette.border}
+        stickyBackdrop={heroBackdrop}
+        heroArtRef={heroArtRef}
       >
         <ScrollView
           layout={{ flex: 1 }}
@@ -321,6 +357,8 @@ export function HomeScreen() {
               onLongPress={(title) => setContextTarget({ title, onPlay: () => play(title) })}
               progressFor={(title) => progressFor(title.id)}
               onAmbient={setHeroPalette}
+              onHeroArt={setHeroArt}
+              artRef={heroArtRef}
             />
           ) : (
             <View layout={{ height: insets.top + 24 }} />

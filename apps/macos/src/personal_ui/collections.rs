@@ -17,8 +17,11 @@ impl PlayerView {
             return;
         }
         if let Some(id) = self.catalog.create_collection(&name) {
+            self.pebbly.on_collection_created(id, &name);
             if let Some(key) = self.collection_target.clone() {
                 self.catalog.toggle_in_collection(id, &key);
+                let meta = self.metas.get(&key).cloned();
+                self.pebbly.on_collection_item_toggled(id, &key, true, meta.as_ref());
             }
             self.collection_draft.clear();
             self.reload_catalog(cx);
@@ -130,6 +133,7 @@ impl PlayerView {
                             .child(
                                 Button::icon_only(format!("collection-delete-{id}"), Icon::Trash).danger_hover().small().build().on_click(cx.listener(move |this, _, _, cx| {
                                     this.catalog.delete_collection(id);
+                                    this.pebbly.on_collection_deleted(id);
                                     this.reload_catalog(cx);
                                     cx.notify();
                                 })),

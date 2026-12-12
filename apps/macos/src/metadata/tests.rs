@@ -193,6 +193,20 @@ fn skipdb_uses_only_markers_matching_the_file_duration() {
     assert_eq!(result.intro, None);
     assert_eq!(result.recap.map(|window| (window.start, window.end)), Some((0., 91.)));
     assert_eq!(result.outro, None);
+
+    let shifted = serde_json::json!({"segments": {
+        "intro": {"match": "shifted", "offset_ms": -5000, "start_ms": 224500, "end_ms": 241500, "confidence": 0.82},
+        "recap": {"match": "agnostic", "offset_ms": 0, "start_ms": 0, "end_ms": 40000}
+    }});
+    let shifted_result = super::markers::theintrodb_segments(&serde_json::json!({
+        "intro": [{"start_ms": 228664, "end_ms": 246511}],
+        "credits": [{"start_ms": 3433024, "end_ms": null}]
+    }), Some(3500.0));
+    assert_eq!(shifted_result.intro.map(|w| (w.start, w.end)), Some((228.664, 246.511)));
+    assert_eq!(shifted_result.outro.map(|w| (w.start, w.end)), Some((3433.024, 3500.0)));
+    let sdb = skipdb_segments(&shifted, 3495.0);
+    assert_eq!(sdb.intro.map(|w| (w.start, w.end)), Some((224.5, 241.5)));
+    assert_eq!(sdb.recap, None);
 }
 
 #[test]

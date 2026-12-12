@@ -31,12 +31,6 @@ impl PlayerView {
         let tmdb = self.metas.get(key).cloned();
         let title = tmdb.as_ref().map(|meta| meta.name.as_str()).filter(|name| !name.is_empty()).unwrap_or(title);
         let scope = key.encode();
-        let online = self.catalog.setting("online_player").as_deref() == Some("on");
-        let online_url = tmdb.as_ref().filter(|m| online && m.tmdb_id > 0).map(|m| {
-            let item = play.as_ref().and_then(|(path, _)| self.items.iter().find(|i| &i.path == path));
-            crate::assets::vidy_embed_url(&m.kind, m.tmdb_id, item.and_then(|i| i.season), item.and_then(|i| i.episode))
-        });
-        let online_title = title.to_string();
         let marker_path = match key {
             TitleKey::Movie(path) => self.items.iter().any(|item| item.path == *path && !item.missing && item.source.server().is_none())
                 .then(|| path.clone()),
@@ -105,13 +99,10 @@ impl PlayerView {
                                             })))
                                         })
                                     })
-                                    .when_some(online_url, |el, url| {
-                                        el.child(self.pill_button("title-online", Some(Icon::Play), "Watch online", false).on_click(move |_, _, _| {
-                                            crate::assets::open_web_player(&url, &online_title)
-                                        }))
-                                    })
                                     .child(self.circle_button("title-watchlist", Icon::Bookmark, in_watchlist).on_click(cx.listener(move |this, _, _, cx| {
                                         this.catalog.toggle_mark(&watchlist_key, Mark::Watchlist);
+                                        let meta = this.metas.get(&watchlist_key).cloned();
+                                        this.pebbly.on_toggle_watchlist(&watchlist_key, !in_watchlist, meta.as_ref());
                                         this.reload_catalog(cx);
                                         cx.notify();
                                     })))
@@ -353,7 +344,7 @@ impl PlayerView {
             "episode-watched", Some(Icon::CircleCheck),
             if watched { "Remove from watched" } else { "Mark as watched" }, false,
         ).on_click(cx.listener(move |this, _, _, cx| {
-            this.catalog.set_watched(&watch, !watched);
+            this.set_item_watched(&watch, !watched);
             this.episode_menu = None;
             this.reload_catalog(cx);
             cx.notify();
@@ -362,7 +353,7 @@ impl PlayerView {
             let path = path.clone();
             rows.push(menu_item("episode-clear", Some(Icon::Restart), "Clear watch progress", false)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.catalog.set_watched(&path, false);
+                    this.set_item_watched(&path, false);
                     this.episode_menu = None;
                     this.reload_catalog(cx);
                     cx.notify();

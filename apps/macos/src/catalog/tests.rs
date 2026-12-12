@@ -230,3 +230,63 @@ fn skip_behavior_learns_and_persists() {
     assert!(!w.auto_skip);
     assert!(!catalog.skip_behavior(key).is_auto_skip(super::SegmentKind::Intro));
 }
+
+#[test]
+fn continue_watching_keeps_only_most_recent_episode_per_show() {
+    use std::collections::HashSet;
+    use std::path::PathBuf;
+    use crate::catalog::{Item, ItemKind};
+    use crate::media::Progress;
+
+    let tv_libs = HashSet::from([1_i64]);
+    let items = vec![
+        Item {
+            id: 1,
+            library_id: 1,
+            path: PathBuf::from("/tv/Show/S01E19.mkv"),
+            title: "Show".into(),
+            season: Some(1),
+            episode: Some(19),
+            progress: Some(Progress { position: 400.0, duration: 1200.0, updated: 100, ..Default::default() }),
+            ..Default::default()
+        },
+        Item {
+            id: 2,
+            library_id: 1,
+            path: PathBuf::from("/tv/Show/S01E21.mkv"),
+            title: "Show".into(),
+            season: Some(1),
+            episode: Some(21),
+            progress: Some(Progress { position: 300.0, duration: 1200.0, updated: 200, ..Default::default() }),
+            ..Default::default()
+        },
+        Item {
+            id: 3,
+            library_id: 1,
+            path: PathBuf::from("server://srv/series/show"),
+            title: "Show".into(),
+            kind: ItemKind::Series,
+            progress: Some(Progress { position: 300.0, duration: 1200.0, updated: 300, ..Default::default() }),
+            ..Default::default()
+        },
+        Item {
+            id: 4,
+            library_id: 2,
+            path: PathBuf::from("/movies/Film.mkv"),
+            title: "Film".into(),
+            progress: Some(Progress { position: 500.0, duration: 5400.0, updated: 150, ..Default::default() }),
+            ..Default::default()
+        },
+    ];
+    let kept = crate::shell_ui::home::dedupe_continue_watching(&items, &tv_libs, |_| true);
+    let ids: Vec<i64> = kept.into_iter().map(|i| i.id).collect();
+    assert_eq!(ids, vec![2, 4]);
+}
+
+#[test]
+fn chapter_kind_and_seek_guard_handle_opening_credits_and_scrubs() {
+    assert_eq!(crate::app::playback::chapter_kind("Opening Credits"), Some(super::SegmentKind::Intro));
+    assert_eq!(crate::app::playback::chapter_kind("End Credits"), Some(super::SegmentKind::Outro));
+    assert!(!crate::app::tick::should_record_watch_segment(5.0, 25.0, 1.0));
+    assert!(crate::app::tick::should_record_watch_segment(15.0, 15.0, 1.0));
+}

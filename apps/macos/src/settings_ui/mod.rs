@@ -143,7 +143,6 @@ impl PlayerView {
             SettingsSection::Playback => {
                 let subs_on = self.catalog.setting("subtitles_on").as_deref() != Some("no");
                 let autoplay = self.catalog.setting("autoplay").as_deref() == Some("on");
-                let online = self.catalog.setting("online_player").as_deref() == Some("on");
                 div()
                     .flex()
                     .flex_col()
@@ -164,13 +163,6 @@ impl PlayerView {
                             Self::setting_row("Autoplay next episode", self.toggle("set-autoplay", autoplay, cx, move |this| this.catalog.set_setting("autoplay", if autoplay { "off" } else { "on" }))),
                         ],
                     ))
-                    .child(self.settings_card(
-                        Icon::Play,
-                        "Online",
-                        vec![
-                            Self::setting_row("Watch online with Vidy", self.toggle("set-online", online, cx, move |this| this.catalog.set_setting("online_player", if online { "off" } else { "on" }))),
-                        ],
-                    ))
                     .into_any_element()
             }
             SettingsSection::Metadata => self.render_metadata_settings(window, cx),
@@ -189,7 +181,7 @@ impl PlayerView {
             SettingsSection::FixMatches => "Fix matches",
             SettingsSection::Maintenance => "Maintenance & diagnostics",
             SettingsSection::Server => "Flux Server",
-            SettingsSection::Sync => "Sync",
+            SettingsSection::Sync => "Pebbly sync",
         };
         div()
             .when(section == SettingsSection::FixMatches, |el| el.h(self.viewport.height).min_h(px(440.)))
@@ -265,7 +257,7 @@ impl PlayerView {
             .when(!compact, |el| el.child(group("Settings").pt(px(0.))))
             .child(item("settings-overview", "Overview", SettingsSection::Overview, cx))
             .child(item("settings-playback", "Playback", SettingsSection::Playback, cx))
-            .child(item("settings-sync", "Sync", SettingsSection::Sync, cx))
+            .child(item("settings-sync", "Pebbly sync", SettingsSection::Sync, cx))
             .when(!compact, |el| el.child(group("Library")))
             .child(item("settings-libraries", "Libraries", SettingsSection::Libraries, cx))
             .child(item("settings-matches", "Fix matches", SettingsSection::FixMatches, cx))

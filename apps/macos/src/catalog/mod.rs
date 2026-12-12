@@ -28,7 +28,7 @@ mod tests;
 mod titles;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
+use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -77,12 +77,7 @@ pub struct Catalog {
     pub(crate) metadata_work: Arc<Mutex<()>>,
     /// Identification passes queued after a scan and not yet finished.
     identify_queued: Arc<AtomicUsize>,
-    /// Whether Flux Sync is on, so edits are queued for it.
-    sync_on: Arc<AtomicBool>,
-    /// Bumped on every queued sync edit, so the sync engine can skip
-    /// counting the outbox while nothing changed.
-    sync_edits: Arc<AtomicU64>,
-    /// Bumped when background metadata or marker work changes the database,
+    /// Bumped when background metadata, marker, or Pebbly sync work changes the database,
     /// so the UI can reload without polling the network.
     metadata_epoch: Arc<AtomicU64>,
     credentials: Arc<crate::credentials::Credentials>,

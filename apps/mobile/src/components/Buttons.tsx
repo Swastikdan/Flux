@@ -163,7 +163,7 @@ export function SegmentedControl<T extends string>({
   return (
     <View
       layout={{ flexDirection: 'row', padding: 4, gap: 2, borderWidth: 0.75 }}
-      style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
+      style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 16 }}
     >
       {options.map((option) => {
         const active = option.value === value
@@ -178,7 +178,7 @@ export function SegmentedControl<T extends string>({
             layout={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }}
             style={{
               background: active ? colors.elevated : undefined,
-              cornerRadius: 999,
+              cornerRadius: 12,
             }}
           >
             <Text weight={active ? 'bold' : 'medium'} fontSize={13} color={active ? colors.ink : colors.muted} numberOfLines={1}>

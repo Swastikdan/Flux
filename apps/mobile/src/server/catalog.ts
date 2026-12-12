@@ -113,6 +113,7 @@ function isTopLevel(card: ApiCard) {
 }
 
 function titleFromCard(session: ServerSession, card: ApiCard): Title {
+  const watch = card.watch ?? (card.kind === 'series' ? undefined : card.playWatch)
   return {
     id: itemKey(card.publicId),
     tmdbId: card.tmdbId ?? 0,
@@ -133,11 +134,11 @@ function titleFromCard(session: ServerSession, card: ApiCard): Title {
     addedAt: Date.now(),
     collectionIds: [],
     source: 'server',
-    serverWatch: card.watch
+    serverWatch: watch
       ? {
-          position: card.watch.position,
-          duration: card.watch.duration ?? 0,
-          played: Boolean(card.watch.played),
+          position: watch.position,
+          duration: watch.duration ?? 0,
+          played: Boolean(watch.played),
         }
       : undefined,
     server: {
@@ -162,6 +163,13 @@ function episodeFromCard(session: ServerSession, title: Title, card: ApiCard): E
     stillPath: media(session, card.poster ?? card.backdrop) || title.posterPath,
     fileId: card.fileId ?? null,
     itemId: card.id,
+    serverWatch: card.watch
+      ? {
+          position: card.watch.position,
+          duration: card.watch.duration ?? 0,
+          played: Boolean(card.watch.played),
+        }
+      : undefined,
   }
 }
 
@@ -423,5 +431,11 @@ export async function setServerWatched(session: ServerSession, itemId: number, p
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ played }),
+  })
+}
+
+export async function clearServerWatch(session: ServerSession, itemId: number) {
+  await serverJson<{ ok: boolean }>(session, `/api/watch/${itemId}`, {
+    method: 'DELETE',
   })
 }

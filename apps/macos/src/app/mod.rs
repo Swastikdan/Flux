@@ -19,11 +19,11 @@ mod dialogs;
 mod input;
 mod menus;
 mod open;
-mod playback;
+pub(crate) mod playback;
 mod render;
 mod seek_bar;
 mod setup;
-mod tick;
+pub(crate) mod tick;
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -189,15 +189,9 @@ pub struct PlayerView {
     pub metas: std::collections::HashMap<TitleKey, crate::catalog::TitleMeta>,
     /// Titles hidden while their first identification attempt is pending.
     pub identifying: std::collections::HashSet<TitleKey>,
-    /// Flux Sync: the engine, the server field and the status last drawn.
-    pub sync: crate::sync::SyncService,
-    pub sync_url: String,
-    /// The default sync server (connected Flux Server or the hosted service), worked out once.
-    pub sync_default: Option<String>,
-    /// Signing in to a server the person typed instead of the default.
-    pub sync_custom: bool,
-    pub sync_url_input: Option<gpui_kit::Entity<gpui_kit::component::input::InputState>>,
-    sync_seen: u64,
+    /// Pebbly Sync: watchlist, status and collections shared with mobile.
+    pub pebbly: crate::pebbly::PebblyService,
+    pebbly_seen: u64,
     pub token_draft: String,
     pub fix_filter: u8,
     pub fix_query: String,

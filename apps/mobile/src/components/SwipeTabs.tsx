@@ -370,7 +370,7 @@ export function SwipeTabBar<T extends string>({
   return (
     <View
       layout={{ height: 48, flexDirection: 'row', padding: 4, borderWidth: trackBorder ? 0.75 : undefined }}
-      style={{ background: trackBg, borderColor: trackBorder, cornerRadius: 999 }}
+      style={{ background: trackBg, borderColor: trackBorder, cornerRadius: 16 }}
     >
       <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
         <View
@@ -380,7 +380,7 @@ export function SwipeTabBar<T extends string>({
           <View
             ref={pillRef}
             layout={{ width: '100%', height: '100%' }}
-            style={{ background: activeBg, cornerRadius: 999 }}
+            style={{ background: activeBg, cornerRadius: 12 }}
           />
         </View>
         {options.map((option) => {

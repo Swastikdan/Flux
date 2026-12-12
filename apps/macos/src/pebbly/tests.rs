@@ -1,0 +1,85 @@
+use crate::catalog::{Catalog, LibraryKind, Mark, TitleKey, TitleMeta};
+use super::client::{PebblyCollection, PebblyItem, PebblyMediaType, PebblyStatus, PebblyTitle};
+use super::{PebblyService, StoredState};
+
+#[test]
+fn apply_to_catalog_syncs_watchlist_and_collections_from_pebbly() {
+    let _guard = crate::catalog::test_support::lock();
+    let dir = tempfile::tempdir().unwrap();
+    let catalog = Catalog::open_in(dir.path().to_path_buf()).unwrap();
+    let movie = dir.path().join("The.Matrix.1999.mkv");
+    std::fs::write(&movie, b"movie").unwrap();
+    let lib = catalog.add_library(LibraryKind::Movies, dir.path()).unwrap();
+    catalog.scan(Some(lib), false);
+    let key = TitleKey::Movie(movie.clone());
+    let pebbly = PebblyService::new(catalog.clone());
+    let mut metas = std::collections::HashMap::new();
+    metas.insert(
+        key.clone(),
+        TitleMeta {
+            tmdb_id: 603,
+            kind: "movie".into(),
+            name: "The Matrix".into(),
+            overview: None,
+            year: Some(1999),
+            rating: Some(8.7),
+            runtime: None,
+            certification: None,
+            genres: vec![],
+            cast: vec![],
+            poster: None,
+            backdrop: None,
+            logo: None,
+            imdb_id: None,
+            manual: false,
+            matched: true,
+        },
+    );
+    pebbly.set_extra_metas(&metas);
+
+    let mut state = StoredState {
+        items: vec![PebblyItem {
+            tmdb_id: 603,
+            media_type: PebblyMediaType::Movie,
+            in_watchlist: true,
+            progress_status: Some(PebblyStatus::Watching),
+            reaction: None,
+            title: Some("The Matrix".into()),
+            image: None,
+            rating: None,
+            release_date: None,
+            overview: None,
+            updated_at: 1000,
+        }],
+        collections: Some(vec![PebblyCollection {
+            id: "col-1".into(),
+            name: "Sci-Fi".into(),
+            readonly: false,
+            items: vec![PebblyTitle {
+                tmdb_id: 603,
+                media_type: PebblyMediaType::Movie,
+                title: Some("The Matrix".into()),
+                image: None,
+                rating: None,
+                release_date: None,
+                overview: None,
+            }],
+        }]),
+        ..Default::default()
+    };
+
+    assert!(pebbly.apply_to_catalog(&mut state));
+    let personal = catalog.personal();
+    assert!(personal.has(&key, Mark::Watchlist));
+    assert_eq!(personal.collections.len(), 1);
+    assert_eq!(personal.collections[0].name, "Sci-Fi");
+    assert_eq!(personal.collections[0].titles, vec![key.clone()]);
+
+    // Removing from Pebbly watchlist and deleting collection removes local copy.
+    state.items[0].in_watchlist = false;
+    state.collections = Some(vec![]);
+    assert!(pebbly.apply_to_catalog(&mut state));
+    let personal = catalog.personal();
+    assert!(!personal.has(&key, Mark::Watchlist));
+    assert!(personal.collections.is_empty());
+}

@@ -12,7 +12,7 @@ import folderIcon from '@/assets/icons/folder.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
-import { Chip, PrimaryButton } from '@/components/Buttons'
+import { PrimaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
 import { warmTitleArt } from '@/components/MediaCard'
@@ -397,14 +397,23 @@ export function LibrariesScreen() {
         ) : null}
       </BottomSheet>
 
-      <BottomSheet open={sheet === 'genre'} title="Genre" scrollable={genreList.length > 12} onClose={() => setSheet('filter')}>
-        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8, paddingBottom: 12 }}>
-          <Chip label="Any genre" selected={!genre} onPress={() => { setGenre(undefined); setSheet('filter') }} />
+      <BottomSheet open={sheet === 'genre'} title="Genre" scrollable={genreList.length > 5} onClose={() => setSheet('filter')}>
+        <View layout={{ paddingBottom: 8 }}>
+          <SheetRow
+            label="Any genre"
+            role="radio"
+            active={!genre}
+            onPress={() => {
+              setGenre(undefined)
+              setSheet('filter')
+            }}
+          />
           {genreList.map((value) => (
-            <Chip
+            <SheetRow
               key={value}
               label={value}
-              selected={genre === value}
+              role="radio"
+              active={genre === value}
               onPress={() => {
                 setGenre(value)
                 setSheet('filter')

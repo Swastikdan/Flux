@@ -13,6 +13,12 @@ use crate::preview;
 
 use super::{near_episode_end, Menu, Osd, PlayerView, AUTOPLAY_COUNTDOWN, BACKGROUND_TICK, HIDE_AFTER};
 
+pub(crate) fn should_record_watch_segment(wall_elapsed: f64, played_delta: f64, speed: f64) -> bool {
+    wall_elapsed >= 4.0
+        && played_delta >= 3.0
+        && played_delta <= wall_elapsed * speed.max(1.0) + 3.0
+}
+
 /// Subset of [`mpv::PlaybackState`] that can visibly change the player chrome.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct VisiblePlayback {
@@ -123,8 +129,11 @@ impl PlayerView {
                     } else if let Some((entered_at, entered_pos)) = self.entered_segments[idx].take() {
                         if !self.dismissed_skips[idx]
                             && !self.skip_behavior.is_auto_skip(kind)
-                            && entered_at.elapsed() >= Duration::from_secs(4)
-                            && self.state.position - entered_pos >= 3.0
+                            && should_record_watch_segment(
+                                entered_at.elapsed().as_secs_f64(),
+                                self.state.position - entered_pos,
+                                self.state.speed,
+                            )
                         {
                             self.record_skip_behavior(kind, flux_media_core::markers::SkipBehaviorAction::Watch);
                         }
@@ -216,11 +225,11 @@ impl PlayerView {
         }
         // A scan can add titles that parked sync records were waiting for.
         if scan_finished {
-            self.sync.sync_now();
+            self.pebbly.sync_now();
         }
-        let sync_version = self.sync.version();
-        if sync_version != self.sync_seen {
-            self.sync_seen = sync_version;
+        let pebbly_version = self.pebbly.version();
+        if pebbly_version != self.pebbly_seen {
+            self.pebbly_seen = pebbly_version;
             cx.notify();
         }
         let epoch = self.catalog.metadata_epoch();

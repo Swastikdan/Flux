@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::{div, Animation, AnimationExt, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, ObjectFit, SharedString};
 
 use crate::app::PlayerView;
-use crate::catalog::{Item, Mark, TitleKey};
+use crate::catalog::{Mark, TitleKey};
 use crate::library_ui::Screen;
 use crate::theme;
 use crate::ui::icon::{icon, Icon};
@@ -20,11 +20,10 @@ const HERO_INTERVAL: Duration = Duration::from_secs(8);
 impl PlayerView {
     pub fn heroes(&self) -> Vec<Hero> {
         let mut heroes: Vec<Hero> = Vec::new();
-        let mut resuming: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();
-        resuming.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
+        let resuming = self.continue_watching_items(|_| true);
         let tv = self.tv_library_ids();
         for item in resuming {
-            let key = if tv.contains(&item.library_id) { TitleKey::Show(item.show_key()) } else { TitleKey::Movie(item.path.clone()) };
+            let key = if item.season.is_some() || tv.contains(&item.library_id) { TitleKey::Show(item.show_key()) } else { TitleKey::Movie(item.path.clone()) };
             if self.hidden(&key) || heroes.iter().any(|h| h.key == key) {
                 continue;
             }

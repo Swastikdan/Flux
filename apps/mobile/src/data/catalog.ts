@@ -143,6 +143,8 @@ export type Episode = {
   /** Flux Server file and item ids for direct playback and progress sync. */
   fileId?: number | null
   itemId?: number | null
+  /** Progress reported by Flux Server for this episode. */
+  serverWatch?: { position: number; duration: number; played: boolean }
   /** Local video URI for episodes scanned from a device folder. */
   filePath?: string
 }

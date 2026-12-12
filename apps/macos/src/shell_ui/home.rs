@@ -6,13 +6,45 @@ use std::path::PathBuf;
 use gpui_kit::{div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, SharedString, Window};
 
 use crate::app::{format_time, PlayerView};
-use crate::catalog::{Item, Mark, TitleKey};
+use crate::catalog::{Item, ItemKind, Mark, TitleKey};
 use crate::library_ui::Screen;
 use crate::personal_ui::TitleView;
 use crate::theme;
 use crate::ui::icon::{icon, Icon};
 
 use super::{badge, cover, cover_r, cover_titled, empty_state, ink, progress_ring, snow, PAGE_X};
+
+/// Keeps at most one resumable item per show or movie, preserving the order
+/// of most recently updated progress first.
+pub(crate) fn dedupe_continue_watching<'a, F: Fn(&Item) -> bool>(
+    items: &'a [Item],
+    tv_libraries: &std::collections::HashSet<i64>,
+    include: F,
+) -> Vec<&'a Item> {
+    let mut candidates: Vec<&'a Item> = items
+        .iter()
+        .filter(|i| {
+            !i.missing
+                && i.kind != ItemKind::Series
+                && i.progress.is_some_and(|p| p.resumable())
+                && include(i)
+        })
+        .collect();
+    candidates.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
+    let mut seen: std::collections::HashSet<TitleKey> = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(candidates.len());
+    for item in candidates {
+        let key = if item.season.is_some() || tv_libraries.contains(&item.library_id) {
+            TitleKey::Show(item.show_key())
+        } else {
+            TitleKey::Movie(item.path.clone())
+        };
+        if seen.insert(key) {
+            out.push(item);
+        }
+    }
+    out
+}
 
 impl PlayerView {
     /// Landscape Continue Watching card with episode and remaining badges.
@@ -242,6 +274,15 @@ impl PlayerView {
         !self.visible_movies().is_empty() || !self.visible_shows().is_empty()
     }
 
+    pub(crate) fn continue_watching_items(&self, include: impl Fn(&Item) -> bool) -> Vec<&Item> {
+        let tv = self.tv_library_ids();
+        dedupe_continue_watching(&self.items, &tv, |item| {
+            !self.hidden(&TitleKey::Movie(item.path.clone()))
+                && !self.hidden(&TitleKey::Show(item.show_key()))
+                && include(item)
+        })
+    }
+
     pub fn render_home_page(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.libraries.is_empty() && self.server_items.is_empty() {
             return self.empty_page(self.render_welcome_public(cx));
@@ -249,9 +290,7 @@ impl PlayerView {
         if !self.has_visible_titles() {
             return self.empty_page(self.no_titles_state(cx));
         }
-        let mut resuming: Vec<&Item> = self.items.iter().filter(|i| !i.missing && i.progress.is_some_and(|p| p.resumable())).collect();
-        resuming.sort_by_key(|i| std::cmp::Reverse(i.progress.map(|p| p.updated).unwrap_or(0)));
-        resuming.retain(|i| !self.hidden(&TitleKey::Movie(i.path.clone())) && !self.hidden(&TitleKey::Show(i.show_key())));
+        let resuming = self.continue_watching_items(|_| true);
 
         let mut rows = div().px(px(PAGE_X)).pt(px(8.)).pb(px(48.)).flex().flex_col().gap(px(48.));
         if !resuming.is_empty() {

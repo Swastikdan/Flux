@@ -67,17 +67,22 @@ const BottomTabDock = memo(function BottomTabDock({
   const activeIndex = tabs.findIndex((entry) => entry.key === activeTab)
 
   // A sheet belongs to the screen, but the dock is drawn above every screen.
-  // Fade the dock while staying inside window bounds so Android's VisibleImageView
-  // retains loaded tab icons instead of dropping and re-decoding them on close.
+  // Fade and nudge the dock while staying inside window bounds so Android's
+  // VisibleImageView retains loaded tab icons instead of dropping them.
   useLayoutEffect(() => {
     const node = dockRef.current
     if (!node) return
     dockAnimatorRef.current?.stopAnimation(true)
     node.isUserInteractionEnabled = !hidden
-    const animator = node.animate(hidden ? 0.16 : 0.18, AnimationCurve.EaseOut, () => {
-      node.setTranslation(0, hidden ? 86 : 0, 0)
-      node.opacity = hidden ? 0 : 1
-    })
+    const animator = hidden
+      ? node.animate(0.16, AnimationCurve.EaseOut, () => {
+          node.setTranslation(0, 24, 0)
+          node.opacity = 0
+        })
+      : node.animateSpring(0.24, 0.86, () => {
+          node.setTranslation(0, 0, 0)
+          node.opacity = 1
+        })
     dockAnimatorRef.current = animator
     animator.startAnimation()
     return () => animator.stopAnimation(true)
@@ -248,9 +253,13 @@ export function TabsScreen() {
   const scrollGestures = useMemo(() => {
     const pan = new PanGestureRecognizer()
     pan.gestureRecognizerShouldBegin = (recognizer, view) => {
-      const { x, y } = recognizer.translation(view)
-      if (Math.abs(y) > Math.abs(x) * 1.25 && Math.abs(y) > 10) {
-        setScrollHidden(y < 0)
+      const translation = recognizer.translation(view)
+      const velocity = recognizer.velocity(view)
+      const hasTranslation = translation.x !== 0 || translation.y !== 0
+      const dx = hasTranslation ? translation.x : velocity.x
+      const dy = hasTranslation ? translation.y : velocity.y
+      if (Math.abs(dy) > Math.abs(dx) * 1.1 && Math.abs(dy) > 3) {
+        setScrollHidden(dy < 0)
       }
       return false
     }

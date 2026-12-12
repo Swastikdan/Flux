@@ -52,6 +52,8 @@ export function HeroCarousel({
   onLongPress,
   progressFor,
   onAmbient,
+  onHeroArt,
+  artRef,
   active = true,
 }: {
   items: Title[]
@@ -60,6 +62,8 @@ export function HeroCarousel({
   onLongPress?: (title: Title) => void
   progressFor?: (title: Title) => { position: number; duration: number } | undefined
   onAmbient?: (palette: ArtworkPalette) => void
+  onHeroArt?: (art: { url: string; isPoster: boolean; palette: ArtworkPalette } | null) => void
+  artRef?: React.RefObject<ViewRef | null>
   /** Pauses rotation while another tab is visible. */
   active?: boolean
 }) {
@@ -140,6 +144,10 @@ export function HeroCarousel({
   useEffect(() => {
     onAmbient?.(palette)
   }, [palette, onAmbient])
+
+  useEffect(() => {
+    onHeroArt?.(artUrl ? { url: artUrl, isPoster, palette } : null)
+  }, [artUrl, isPoster, palette, onHeroArt])
 
   const nextIndex = (index + 1) % Math.max(1, items.length)
   const next = items[nextIndex]
@@ -332,41 +340,40 @@ export function HeroCarousel({
   const detailsPending = current.source === 'online' && !current.onlineDetailsLoaded && online && slideDetailQuery.isPending
 
   return (
-    <View
-      layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}
-      style={{ background: colors.canvas }}
-    >
+    <View layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}>
       <View layout={fill}>
-        {outgoingArt ? (
-          <View layout={outgoingArt.isPoster ? { position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 } : fill}>
-            <Image
-              image={imageLoader(outgoingArt.url)}
-              decodeSize="view"
-              resizeMode="cover"
-              recyclingKey={`${outgoingArt.id}:${outgoingArt.url}`}
-              layout={fill}
-            />
-          </View>
-        ) : null}
-        {artUrl && (!outgoingArt || artReady) ? (
-          <View ref={incomingArt} layout={isPoster ? { position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 } : fill}>
-            <ArtworkImage
-              url={artUrl}
-              recyclingKey={current.id}
-            />
-          </View>
-        ) : null}
-        <View isUserInteractionEnabled={false} layout={fill} style={{ background: artFade }} />
-        <View
-          isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 184 }}
-          style={{ background: gradient(bottomFade) }}
-        />
-        <View
-          isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 48 }}
-          style={{ background: gradient(topFeather) }}
-        />
+        <View ref={artRef} layout={fill}>
+          {outgoingArt ? (
+            <View layout={outgoingArt.isPoster ? { position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 } : fill}>
+              <Image
+                image={imageLoader(outgoingArt.url)}
+                decodeSize="view"
+                resizeMode="cover"
+                recyclingKey={`${outgoingArt.id}:${outgoingArt.url}`}
+                layout={fill}
+              />
+            </View>
+          ) : null}
+          {artUrl && (!outgoingArt || artReady) ? (
+            <View ref={incomingArt} layout={isPoster ? { position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 } : fill}>
+              <ArtworkImage
+                url={artUrl}
+                recyclingKey={current.id}
+              />
+            </View>
+          ) : null}
+          <View isUserInteractionEnabled={false} layout={fill} style={{ background: artFade }} />
+          <View
+            isUserInteractionEnabled={false}
+            layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 184 }}
+            style={{ background: gradient(bottomFade) }}
+          />
+          <View
+            isUserInteractionEnabled={false}
+            layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 48 }}
+            style={{ background: gradient(topFeather) }}
+          />
+        </View>
 
         <View
           ref={contentRef}

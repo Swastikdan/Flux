@@ -66,15 +66,6 @@ impl Catalog {
         // Additive migrations for databases created by earlier builds.
         let _ = db.execute("ALTER TABLE items ADD COLUMN backdrop TEXT", []);
         db.execute_batch("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);")?;
-        // Flux Sync: local edits waiting to be pushed (one row per thing
-        // edited, by local path or title key), and remote records for titles
-        // this Mac does not have yet. See `crate::sync`.
-        db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS sync_outbox (
-               kind TEXT NOT NULL, local TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(kind, local));
-             CREATE TABLE IF NOT EXISTS sync_deferred (
-               kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY(kind, key));",
-        )?;
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS tmdb_cache (
                key INTEGER PRIMARY KEY, endpoint TEXT NOT NULL, body TEXT NOT NULL, expires_at INTEGER NOT NULL);
@@ -105,8 +96,7 @@ impl Catalog {
                updated_at INTEGER NOT NULL, PRIMARY KEY(series_key, kind));",
         )?;
         let credentials = Arc::new(crate::credentials::Credentials::new(&dir));
-        let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), identify_queued: Default::default(), sync_on: Default::default(), sync_edits: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };
-        catalog.sync_on.store(catalog.setting(crate::sync::CONFIG_SETTING).is_some(), Ordering::Relaxed);
+        let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), identify_queued: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };
         catalog.import_legacy_progress(&catalog.dir);
         Ok(catalog)
     }

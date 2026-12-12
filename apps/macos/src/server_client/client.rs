@@ -89,6 +89,16 @@ impl ServerClient {
         Ok(())
     }
 
+    pub fn set_watched(&self, item_id: i64, played: bool) -> Result<(), ServerError> {
+        let request = self
+            .agent
+            .post(&self.url(&format!("/api/watch/{item_id}/played")))
+            .set("Authorization", &format!("Bearer {}", self.session.token))
+            .send_json(serde_json::json!({ "played": played }));
+        let _: Value = call_response(request)?;
+        Ok(())
+    }
+
     pub fn image(&self, path: &str) -> Result<Vec<u8>, ServerError> {
         let url = if path.starts_with("http://") || path.starts_with("https://") {
             path.to_string()

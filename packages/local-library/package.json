@@ -9,8 +9,7 @@
   "exports": {
     ".": "./src/library.ts",
     "./library": "./src/library.ts",
-    "./metadata": "./src/metadata.ts",
-    "./sync": "./src/sync.ts"
+    "./metadata": "./src/metadata.ts"
   },
   "scripts": {
     "test": "bun test",
@@ -18,8 +17,7 @@
   },
   "dependencies": {
     "@flux/api-client": "workspace:*",
-    "@flux/media-core": "workspace:*",
-    "@flux/sync-client": "workspace:*"
+    "@flux/media-core": "workspace:*"
   },
   "devDependencies": {
     "@flux/tsconfig": "workspace:*",
