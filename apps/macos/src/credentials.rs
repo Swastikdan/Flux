@@ -3,11 +3,13 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension};
-use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
+use security_framework::passwords::{
+    delete_generic_password, get_generic_password, set_generic_password,
+};
 
 const SERVICE: &str = "com.flux.beta.tmdb";
-/// The Flux Sync device token, stored per profile like the TMDB token.
-const SYNC_SERVICE: &str = "com.flux.beta.sync";
+/// The Pebbly Sync device token, stored per profile like the TMDB token.
+const PEBBLY_SERVICE: &str = "com.flux.beta.pebbly";
 #[cfg_attr(test, allow(dead_code))]
 const ITEM_NOT_FOUND: i32 = -25300;
 
@@ -89,18 +91,20 @@ impl Credentials {
         remove_legacy_token(&db)
     }
 
-    /// This profile's Flux Sync device token, if it is signed in.
-    pub fn sync_token(&self) -> Option<String> {
-        get_generic_password(SYNC_SERVICE, &self.account).ok().and_then(|bytes| String::from_utf8(bytes).ok())
+    /// This profile's Pebbly Sync device token, if it is linked.
+    pub fn pebbly_token(&self) -> Option<String> {
+        get_generic_password(PEBBLY_SERVICE, &self.account)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
     }
 
-    pub fn set_sync_token(&self, token: &str) -> Result<()> {
-        set_generic_password(SYNC_SERVICE, &self.account, token.as_bytes())
-            .context("Couldn’t save the sync sign-in in Keychain.")
+    pub fn set_pebbly_token(&self, token: &str) -> Result<()> {
+        set_generic_password(PEBBLY_SERVICE, &self.account, token.as_bytes())
+            .context("Couldn’t save the Pebbly link in Keychain.")
     }
 
-    pub fn delete_sync_token(&self) {
-        let _ = delete_generic_password(SYNC_SERVICE, &self.account);
+    pub fn delete_pebbly_token(&self) {
+        let _ = delete_generic_password(PEBBLY_SERVICE, &self.account);
     }
 
     fn write(&self, token: &str) -> Result<()> {

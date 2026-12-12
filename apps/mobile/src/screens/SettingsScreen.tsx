@@ -14,7 +14,6 @@ import lockIcon from '@/assets/icons/lock.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import serverIcon from '@/assets/icons/server-stack.svg'
 import speedIcon from '@/assets/icons/speed.svg'
-import tvIcon from '@/assets/icons/tv.svg'
 import { familyLevelLabels } from '@/family'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { SecondaryButton } from '@/components/Buttons'
@@ -46,7 +45,7 @@ async function findAndroidUpdate(signal: AbortSignal) {
       signal,
     })
     if (!response.ok) throw new Error('Could not check releases')
-    const releases = await response.json() as AndroidRelease[]
+    const releases = (await response.json()) as AndroidRelease[]
     for (const release of releases) {
       if (release.prerelease) continue
       const build = Number(/-build\.(\d+)$/.exec(release.tag_name)?.[1])
@@ -58,12 +57,10 @@ async function findAndroidUpdate(signal: AbortSignal) {
   }
 }
 
-const modeLabels = { local: 'Local only', hybrid: 'Hybrid', online: 'Fully online' }
 const sourceLabels = {
   all: 'All',
   device: 'This device',
   server: 'Flux Server',
-  online: 'Online',
 }
 
 export function SettingsScreen() {
@@ -71,13 +68,20 @@ export function SettingsScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
-  const { preferences, setPreference, localTitles, hidden, refreshLibrary, serverStatus, pebbly } = useApp()
-  const [update, setUpdate] = useState<{ status: string; url?: string; apk?: { url: string; digest: string } }>()
+  const { preferences, setPreference, localTitles, hidden, refreshLibrary, serverStatus, pebbly } =
+    useApp()
+  const [update, setUpdate] = useState<{
+    status: string
+    url?: string
+    apk?: { url: string; digest: string }
+  }>()
   const [checking, setChecking] = useState(false)
   const [installing, setInstalling] = useState(false)
   const [downloadPercent, setDownloadPercent] = useState<number | null>(null)
   const downloadLabel = installing
-    ? downloadPercent == null ? 'Downloading…' : `Downloading… ${downloadPercent}%`
+    ? downloadPercent == null
+      ? 'Downloading…'
+      : `Downloading… ${downloadPercent}%`
     : undefined
   const checkUpdate = async () => {
     setChecking(true)
@@ -93,11 +97,13 @@ export function SettingsScreen() {
       const digest = /^sha256:([a-f0-9]{64})$/.exec(asset.digest ?? '')?.[1]
       const current = Platform.OS === 'android' ? nativeLibrary().installedBuild() : 0
       setUpdate({
-        status: build <= current ? 'Flux is up to date' : `Latest Android release ${release.tag_name}`,
+        status:
+          build <= current ? 'Flux is up to date' : `Latest Android release ${release.tag_name}`,
         url: release.html_url,
-        apk: Platform.OS === 'android' && build > current && digest
-          ? { url: asset.browser_download_url, digest }
-          : undefined,
+        apk:
+          Platform.OS === 'android' && build > current && digest
+            ? { url: asset.browser_download_url, digest }
+            : undefined,
       })
     } catch {
       setUpdate({ status: 'Could not check for updates' })
@@ -111,21 +117,30 @@ export function SettingsScreen() {
     setInstalling(true)
     setDownloadPercent(null)
     setMessage('')
-    const poll = Platform.OS === 'android'
-      ? setInterval(() => {
-          try {
-            const percent = Math.round(nativeLibrary().updateProgress())
-            if (percent >= 0) setDownloadPercent(percent)
-          } catch {}
-        }, 250)
-      : null
+    const poll =
+      Platform.OS === 'android'
+        ? setInterval(() => {
+            try {
+              const percent = Math.round(nativeLibrary().updateProgress())
+              if (percent >= 0) setDownloadPercent(percent)
+            } catch {}
+          }, 250)
+        : null
     try {
       const result = await nativeLibrary().installUpdate(update.apk.url, update.apk.digest)
-      setMessage(result === 'permission' ? 'Allow installs from Flux in Android settings, then tap Install update again.' : 'Confirm the update in the Android installer.')
+      setMessage(
+        result === 'permission'
+          ? 'Allow installs from Flux in Android settings, then tap Install update again.'
+          : 'Confirm the update in the Android installer.',
+      )
     } catch (error) {
-      const detail = error instanceof Error
-        ? error.message.replace(/^(?:java|javax|android)(?:\.[\w$]+)+:\s*/, '').split('\n')[0]?.trim() ?? ''
-        : ''
+      const detail =
+        error instanceof Error
+          ? (error.message
+              .replace(/^(?:java|javax|android)(?:\.[\w$]+)+:\s*/, '')
+              .split('\n')[0]
+              ?.trim() ?? '')
+          : ''
       setMessage(detail || 'The update could not be installed.')
     } finally {
       if (poll) clearInterval(poll)
@@ -136,40 +151,43 @@ export function SettingsScreen() {
   const [scanning, setScanning] = useState(false)
   const [message, setMessage] = useState('')
   const [sourceSheet, setSourceSheet] = useState(false)
-  const reviewCount = localTitles.filter((title) => !title.tmdbId && !hidden.includes(title.id)).length
-  const showLibrarySource = preferences.mode === 'hybrid' || (preferences.mode === 'local' && preferences.connected)
+  const reviewCount = localTitles.filter(
+    (title) => !title.tmdbId && !hidden.includes(title.id),
+  ).length
+  const showLibrarySource = preferences.connected
   const push = (page: SettingsPage) => navigation.push('SettingsPage', { page })
   const goHome = () => showTab('home')
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <TabHeader title="Settings" onBack={goHome} />
-      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
-        <ScrollViewContent layout={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 98, gap: 14 }}>
-          <SettingsSectionLabel>Mode</SettingsSectionLabel>
-          <SettingsGroup>
-            <SettingsRow
-              title="Watching mode"
-              icon={tvIcon}
-              value={modeLabels[preferences.mode]}
-              navigation
-              onPress={() => push('watching-mode')}
-              last
-            />
-          </SettingsGroup>
-
+      <ScrollView
+        layout={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="never"
+        showsVerticalScrollIndicator={false}
+      >
+        <ScrollViewContent
+          layout={{
+            paddingHorizontal: 20,
+            paddingTop: 4,
+            paddingBottom: insets.bottom + 98,
+            gap: 14,
+          }}
+        >
           <SettingsSectionLabel>Flux Server & sources</SettingsSectionLabel>
           <SettingsGroup>
             <SettingsRow
               title="Flux Server"
               icon={serverIcon}
-              value={!preferences.connected || serverStatus === 'disconnected'
-                ? 'Not connected'
-                : serverStatus === 'loading'
-                  ? 'Checking…'
-                  : serverStatus === 'error'
-                    ? 'Not reachable'
-                    : preferences.serverUrl.replace(/^https?:\/\//, '')}
+              value={
+                !preferences.connected || serverStatus === 'disconnected'
+                  ? 'Not connected'
+                  : serverStatus === 'loading'
+                    ? 'Checking…'
+                    : serverStatus === 'error'
+                      ? 'Not reachable'
+                      : preferences.serverUrl.replace(/^https?:\/\//, '')
+              }
               navigation
               onPress={() => navigation.navigate('ServerConnect')}
               last={!showLibrarySource}
@@ -225,55 +243,62 @@ export function SettingsScreen() {
               icon={listVideoIcon}
               navigation
               onPress={() => navigation.navigate('Watchlist')}
-              last={preferences.mode === 'online'}
             />
-            {Platform.OS === 'android' ? <SettingsRow title="Downloads" icon={downloadIcon}
-              navigation onPress={() => navigation.navigate('Downloads')} /> : null}
-            {preferences.mode !== 'online' ? <>
+            {Platform.OS === 'android' ? (
               <SettingsRow
-                title="Library report"
-                icon={libraryIcon}
-                value={reviewCount ? `${reviewCount} to review` : undefined}
+                title="Downloads"
+                icon={downloadIcon}
                 navigation
-                onPress={() => push('report')}
+                onPress={() => navigation.navigate('Downloads')}
               />
-              <SettingsRow
-                title="Metadata"
-                icon={filmIcon}
-                navigation
-                onPress={() => push('metadata')}
-              />
-              <SettingsRow
-                title="Media folders"
-                icon={folderIcon}
-                navigation
-                onPress={() => push('folders')}
-              />
-              <SettingsRow
-                title={scanning ? 'Scanning…' : 'Scan library'}
-                icon={refreshIcon}
-                onPress={scanning ? undefined : async () => {
-                  setScanning(true)
-                  setMessage('')
-                  try {
-                    await refreshLibrary()
-                    triggerHaptic('success')
-                  } catch {
-                    triggerHaptic('error')
-                    setMessage('Could not scan the media folders.')
-                  } finally {
-                    setScanning(false)
-                  }
-                }}
-              />
-              <SettingsRow
-                title="Reconnect media"
-                icon={refreshIcon}
-                navigation
-                onPress={() => navigation.navigate('LibraryRecovery')}
-                last
-              />
-            </> : null}
+            ) : null}
+            <SettingsRow
+              title="Library report"
+              icon={libraryIcon}
+              value={reviewCount ? `${reviewCount} to review` : undefined}
+              navigation
+              onPress={() => push('report')}
+            />
+            <SettingsRow
+              title="Metadata"
+              icon={filmIcon}
+              navigation
+              onPress={() => push('metadata')}
+            />
+            <SettingsRow
+              title="Media folders"
+              icon={folderIcon}
+              navigation
+              onPress={() => push('folders')}
+            />
+            <SettingsRow
+              title={scanning ? 'Scanning…' : 'Scan library'}
+              icon={refreshIcon}
+              onPress={
+                scanning
+                  ? undefined
+                  : async () => {
+                      setScanning(true)
+                      setMessage('')
+                      try {
+                        await refreshLibrary()
+                        triggerHaptic('success')
+                      } catch {
+                        triggerHaptic('error')
+                        setMessage('Could not scan the media folders.')
+                      } finally {
+                        setScanning(false)
+                      }
+                    }
+              }
+            />
+            <SettingsRow
+              title="Reconnect media"
+              icon={refreshIcon}
+              navigation
+              onPress={() => navigation.navigate('LibraryRecovery')}
+              last
+            />
           </SettingsGroup>
 
           <SettingsSectionLabel>Playback</SettingsSectionLabel>
@@ -289,19 +314,46 @@ export function SettingsScreen() {
 
           <SettingsSectionLabel>About</SettingsSectionLabel>
           <SettingsGroup>
-            <View layout={{ overflow: 'hidden' }} style={{ background: colors.surface, cornerRadius: 6 }}>
-              <SettingsRow title="App update" icon={downloadIcon} subtitle={downloadLabel ?? update?.status ?? 'Flux'} divider={false} />
-              <View layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+            <View
+              layout={{ overflow: 'hidden' }}
+              style={{ background: colors.surface, cornerRadius: 6 }}
+            >
+              <SettingsRow
+                title="App update"
+                icon={downloadIcon}
+                subtitle={downloadLabel ?? update?.status ?? 'Flux'}
+                divider={false}
+              />
+              <View
+                layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}
+              >
                 <View layout={{ flex: 1 }}>
-                  <SecondaryButton label={checking ? 'Checking…' : 'Check'} disabled={checking} onPress={() => void checkUpdate()} />
+                  <SecondaryButton
+                    label={checking ? 'Checking…' : 'Check'}
+                    disabled={checking}
+                    onPress={() => void checkUpdate()}
+                  />
                 </View>
-                {update?.apk ? <View layout={{ flex: 1 }}>
-                  <SecondaryButton label={downloadLabel ?? 'Install update'} disabled={installing} onPress={() => void install()} />
-                </View> : <View layout={{ flex: 1 }}>
-                  <SecondaryButton label="Get from GitHub" onPress={() => {
-                    void Linking.openURL(update?.url ?? RELEASES).catch(() => setMessage('Could not open GitHub.'))
-                  }} />
-                </View>}
+                {update?.apk ? (
+                  <View layout={{ flex: 1 }}>
+                    <SecondaryButton
+                      label={downloadLabel ?? 'Install update'}
+                      disabled={installing}
+                      onPress={() => void install()}
+                    />
+                  </View>
+                ) : (
+                  <View layout={{ flex: 1 }}>
+                    <SecondaryButton
+                      label="Get from GitHub"
+                      onPress={() => {
+                        void Linking.openURL(update?.url ?? RELEASES).catch(() =>
+                          setMessage('Could not open GitHub.'),
+                        )
+                      }}
+                    />
+                  </View>
+                )}
               </View>
             </View>
             <SettingsRow
@@ -314,8 +366,12 @@ export function SettingsScreen() {
           {message ? <Notice message={message} /> : null}
         </ScrollViewContent>
       </ScrollView>
-      <BottomSheet open={showLibrarySource && sourceSheet} title="Library source" onClose={() => setSourceSheet(false)}>
-        {(['all', 'device', 'server', ...(preferences.mode === 'local' ? [] : ['online'] as const)] as const).map((source) => (
+      <BottomSheet
+        open={showLibrarySource && sourceSheet}
+        title="Library source"
+        onClose={() => setSourceSheet(false)}
+      >
+        {(['all', 'device', 'server'] as const).map((source) => (
           <SheetRow
             key={source}
             label={sourceLabels[source]}

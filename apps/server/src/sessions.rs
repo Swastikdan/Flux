@@ -7,11 +7,18 @@ use crate::db::{self, RowExt};
 use crate::http::Ctx;
 
 fn client(ctx: &Ctx) -> Option<String> {
-    ctx.header("user-agent").map(|u| u.chars().take(220).collect())
+    ctx.header("user-agent")
+        .map(|u| u.chars().take(220).collect())
 }
 
 /// Start or refresh a session when a play manifest is requested.
-pub fn begin(ctx: &Ctx, file_id: Option<i64>, item_id: Option<i64>, position: f64, duration: Option<f64>) {
+pub fn begin(
+    ctx: &Ctx,
+    file_id: Option<i64>,
+    item_id: Option<i64>,
+    position: f64,
+    duration: Option<f64>,
+) {
     let Some(user) = ctx.user() else { return };
     let device = crate::auth::request_device(&ctx.headers);
     let device_id = device.as_ref().map(|d| d.id);
@@ -34,18 +41,44 @@ pub fn begin(ctx: &Ctx, file_id: Option<i64>, item_id: Option<i64>, position: f6
     db::exec(
         &conn,
         "INSERT INTO playback_sessions (user_id, device_id, item_id, file_id, position_seconds, duration_seconds, paused, status, client, ip) VALUES (?,?,?,?,?,?,0,'playing',?,?)",
-        rusqlite::params![user.id, device_id, item_id, file_id, position.max(0.0), duration, client(ctx), ip],
+        rusqlite::params![
+            user.id,
+            device_id,
+            item_id,
+            file_id,
+            position.max(0.0),
+            duration,
+            client(ctx),
+            ip
+        ],
     );
-    db::exec(&conn, "DELETE FROM playback_sessions WHERE updated_at < datetime('now', '-14 days')", []);
+    db::exec(
+        &conn,
+        "DELETE FROM playback_sessions WHERE updated_at < datetime('now', '-14 days')",
+        [],
+    );
 }
 
 /// Refresh from `/api/progress`; returns whether an admin asked to stop.
-pub fn report(ctx: &Ctx, item_id: Option<i64>, position: f64, duration: Option<f64>, played: bool, paused: bool) -> bool {
+pub fn report(
+    ctx: &Ctx,
+    item_id: Option<i64>,
+    position: f64,
+    duration: Option<f64>,
+    played: bool,
+    paused: bool,
+) -> bool {
     let Some(user) = ctx.user() else { return false };
     let device = crate::auth::request_device(&ctx.headers);
     let device_id = device.as_ref().map(|d| d.id);
     let ip = device.as_ref().and_then(|d| d.last_ip.clone());
-    let status = if played { "ended" } else if paused { "paused" } else { "playing" };
+    let status = if played {
+        "ended"
+    } else if paused {
+        "paused"
+    } else {
+        "playing"
+    };
     let paused_flag = (paused && !played) as i64;
     let conn = db::conn();
     let row = db::one(
@@ -55,7 +88,11 @@ pub fn report(ctx: &Ctx, item_id: Option<i64>, position: f64, duration: Option<f
     );
     if let Some(row) = row {
         if row.truthy("stop_requested") {
-            db::exec(&conn, "UPDATE playback_sessions SET stop_requested = 0, status = 'stopped', updated_at = datetime('now') WHERE id = ?", [row.id()]);
+            db::exec(
+                &conn,
+                "UPDATE playback_sessions SET stop_requested = 0, status = 'stopped', updated_at = datetime('now') WHERE id = ?",
+                [row.id()],
+            );
             return true;
         }
         db::exec(
@@ -69,14 +106,28 @@ pub fn report(ctx: &Ctx, item_id: Option<i64>, position: f64, duration: Option<f
     db::exec(
         &conn,
         "INSERT INTO playback_sessions (user_id, device_id, item_id, file_id, position_seconds, duration_seconds, paused, status, client, ip) VALUES (?,?,?,NULL,?,?,?,?,?,?)",
-        rusqlite::params![user.id, device_id, item_id, position.max(0.0), duration, paused_flag, status, client(ctx), ip],
+        rusqlite::params![
+            user.id,
+            device_id,
+            item_id,
+            position.max(0.0),
+            duration,
+            paused_flag,
+            status,
+            client(ctx),
+            ip
+        ],
     );
     false
 }
 
 pub fn list() -> Value {
     let conn = db::conn();
-    db::exec(&conn, "UPDATE playback_sessions SET status = 'ended' WHERE status IN ('playing','paused') AND updated_at < datetime('now', '-15 minutes')", []);
+    db::exec(
+        &conn,
+        "UPDATE playback_sessions SET status = 'ended' WHERE status IN ('playing','paused') AND updated_at < datetime('now', '-15 minutes')",
+        [],
+    );
     let recent: std::collections::HashSet<i64> = db::all(
         &conn,
         "SELECT id FROM playback_sessions WHERE status IN ('playing','paused') AND updated_at > datetime('now', '-3 minutes')",
@@ -122,7 +173,10 @@ pub fn list() -> Value {
             })
         })
         .collect();
-    let active = sessions.iter().filter(|s| s["active"] == json!(true)).count();
+    let active = sessions
+        .iter()
+        .filter(|s| s["active"] == json!(true))
+        .count();
     json!({ "sessions": sessions, "active": active, "liveEncodes": { "active": crate::quality::active(), "max": crate::quality::max_live() } })
 }
 
@@ -131,16 +185,28 @@ pub fn stop(id: i64) -> bool {
     if db::one(&conn, "SELECT id FROM playback_sessions WHERE id = ? AND status IN ('playing','paused','stopped')", [id]).is_none() {
         return false;
     }
-    db::exec(&conn, "UPDATE playback_sessions SET status = 'stopped', stop_requested = 1, updated_at = datetime('now') WHERE id = ?", [id]);
+    db::exec(
+        &conn,
+        "UPDATE playback_sessions SET status = 'stopped', stop_requested = 1, updated_at = datetime('now') WHERE id = ?",
+        [id],
+    );
     true
 }
 
 pub fn stop_device(device_id: i64) {
     let conn = db::conn();
-    db::exec(&conn, "UPDATE playback_sessions SET status = 'stopped', stop_requested = 1, updated_at = datetime('now') WHERE device_id = ? AND status IN ('playing','paused')", [device_id]);
+    db::exec(
+        &conn,
+        "UPDATE playback_sessions SET status = 'stopped', stop_requested = 1, updated_at = datetime('now') WHERE device_id = ? AND status IN ('playing','paused')",
+        [device_id],
+    );
 }
 
 pub fn stop_user(user_id: i64) {
     let conn = db::conn();
-    db::exec(&conn, "UPDATE playback_sessions SET status = 'stopped', stop_requested = 1, updated_at = datetime('now') WHERE user_id = ? AND status IN ('playing','paused')", [user_id]);
+    db::exec(
+        &conn,
+        "UPDATE playback_sessions SET status = 'stopped', stop_requested = 1, updated_at = datetime('now') WHERE user_id = ? AND status IN ('playing','paused')",
+        [user_id],
+    );
 }

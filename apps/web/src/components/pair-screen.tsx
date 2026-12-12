@@ -4,13 +4,7 @@ import { PasswordInput } from "@/components/password-input";
 import { login, pairDevice } from "@/auth";
 import { cx } from "@/lib/cx";
 
-export function PairScreen({
-  serverUrl,
-  onPaired,
-}: {
-  serverUrl: string;
-  onPaired: () => void;
-}) {
+export function PairScreen({ serverUrl, onPaired }: { serverUrl: string; onPaired: () => void }) {
   const [mode, setMode] = useState<"password" | "pair">("password");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -75,9 +69,7 @@ export function PairScreen({
               }
               onPaired();
             } catch (error) {
-              setError(
-                error instanceof Error ? error.message : "Sign in failed.",
-              );
+              setError(error instanceof Error ? error.message : "Sign in failed.");
             } finally {
               setBusy(false);
             }
@@ -127,14 +119,17 @@ export function PairScreen({
                 className="mt-1.5 text-center font-mono text-2xl tracking-[0.3em] tabular-nums text-foreground"
               />
               <span className="mt-2 block text-[11px] leading-relaxed text-muted">
-                Create a six-digit code in My account on a device where you are signed in.
-                The code signs in to that same account and works once.
+                Create a six-digit code in My account on a device where you are signed in. The code
+                signs in to that same account and works once.
               </span>
             </label>
           )}
 
           {error && (
-            <div role="alert" className="rounded-xl border border-danger/20 bg-danger/8 p-3 text-xs text-danger-soft-foreground">
+            <div
+              role="alert"
+              className="rounded-xl border border-danger/20 bg-danger/8 p-3 text-xs text-danger-soft-foreground"
+            >
               {error}
             </div>
           )}
@@ -150,10 +145,13 @@ export function PairScreen({
         </form>
 
         <div className="text-center pt-1">
-            <a href="/connect" className="text-xs text-muted hover:text-foreground underline transition-colors">
-              Choose a different server
-            </a>
-          </div>
+          <a
+            href="/connect"
+            className="text-xs text-muted hover:text-foreground underline transition-colors"
+          >
+            Choose a different server
+          </a>
+        </div>
       </div>
     </main>
   );

@@ -23,7 +23,7 @@ A simpler alternative to Plex and Emby—no vendor accounts, cloud relays, ad-su
 ### 1. Local-first playback (no server required)
 
 * **macOS (`apps/macos`)**: Native Rust desktop app built with GPUI and `libmpv`. Point it at local media folders for direct playback, or connect it to a Flux Server as a client.
-* **Android (`apps/mobile`)**: Native NitroUI app for local folders, Flux Server, and online discovery. See the [Android transition](apps/mobile/README.md#android-transition) for install and migration details.
+* **Android (`apps/mobile`)**: Native NitroUI app for title discovery, local folders and Flux Server. See the [Android transition](apps/mobile/README.md#android-transition) for install and migration details.
 
 ### 2. Optional server & browser UI (`apps/server`)
 
@@ -51,7 +51,7 @@ xattr -dr com.apple.quarantine /path/to/flux-server
 * **Focused library tools**: Instant SQLite FTS5 search (titles, episodes, people, genres), Continue Watching, Next Up, watch history, watchlists, favorites, 1–5 star ratings, custom collections, TMDB franchise groups, and local genre/cast recommendations.
 * **Subtitles, scrubbing & skipping**: Embedded and sidecar WebVTT tracks, built-in OpenSubtitles search/download, trickplay scrub-preview sprites, chapters, alternate versions, and opt-in community intro/recap/credits skip markers.
 * **LAN security by default**: Loopback-only initial setup, automatic LAN TLS (`https://<address>:<port+1>`) with mDNS/Bonjour discovery, short-lived pairing codes that mint hashed revocable Bearer tokens, live session monitoring, and remote session stop.
-* **Optional sync**: Off by default. Keeps watch progress, the watchlist (and on Mac, favorites and ratings) in step across devices, matching the same title even when only one device has a TMDB match; the newest edit wins. Releases use the hosted Flux Sync service by default; **Settings → Sync → Custom server** switches to Flux Server (`https://<server>/sync`) or your own `services/sync`, deployable to Cloudflare in one command or with Docker ([docs/SYNC.md](docs/SYNC.md)).
+* **Optional sync** uses Pebbly to share watchlists and watch status between the Mac and Android apps.
 * **Offline source downloads**: Resumable `HEAD`/byte-range downloads (`/api/download/:fileId`) for native clients.
 
 ## Adding a server (Quick start)
@@ -138,8 +138,12 @@ adb install -r Flux-tv-<version>.apk
 | `apps/server-macos` | macOS menu bar wrapper (`Flux Server.app`) |
 | `apps/mobile` | Android phone app (NitroUI) |
 | `apps/tv` | Android TV / Google TV / Fire TV app (Kotlin, Compose for TV) |
-| `packages/` | Shared workspaces (`api-client`, `local-library`, `media-text`, `sync-client`) |
-| `services/sync` | Optional sync backend (Cloudflare Worker + D1 or Docker + SQLite, Clerk sign-in) |
+| `packages/api-client` | Shared routes for Mac, Android, and web, plus TypeScript requests and response types |
+| `packages/media-core` | Media identification rules for Rust and TypeScript |
+| `packages/media-text` | Web media labels and formatting |
+| `packages/tsconfig` | Base TypeScript configuration |
+| `apps/landing` | Astro downloads site and user guide ([live](https://flux.swastik.workers.dev/)). |
+| `packages/itch-downloads` | itch.io release lookups, download redirects and Worker deployment. |
 
 ## Develop locally
 
@@ -156,6 +160,7 @@ needs its standalone dependencies installed with
 bun run dev                          # Rust server (data in /tmp/flux-dev) + Vite web UI
 bun run dev:server                   # Build the web UI, then serve it from the Rust server (:8765)
 bun run dev:web                      # Vite web UI only
+bun run dev:landing                  # Astro downloads site and user guide
 bun run dev:mac                      # Native Mac app (GPUI + libmpv)
 bun run dev:mobile                   # NitroUI dev server
 bun run android:mobile               # NitroUI Android CLI (pass --device <serial>)
@@ -165,6 +170,8 @@ bun run check:rust                   # or check:server / check:mac
 bun run test:rust                    # or test:server / test:mac
 ```
 
+The landing site reads `apps/landing/.dev.vars` for `ITCH_API_KEY`. Without it, local download cards link to GitHub releases instead of the release files.
+
 ```sh
 # Full PR check (boundaries, typechecks, lint, unit tests, playback smoke)
 bun run check
@@ -173,7 +180,9 @@ bun run check
 bun run test:server                  # Rust server tests (cargo test --release)
 bun run test:mac                     # Mac app tests
 bun run test:mobile                  # Mobile tests
-bun run test:native                  # Mobile and local-library tests
+bun run format                       # Biome and rustfmt
+bun run format:check                 # Verify formatting without writing
+bun run test:native                  # Mobile and shared package tests
 bun run test:native:coverage         # Native tests with coverage floor check
 bun run smoke:playback               # End-to-end scan + byte-range playback smoke test
 
@@ -189,13 +198,16 @@ bun run build:mac                    # Flux.app (stable)
 bun run build:mac:beta               # Flux Beta.app
 bun run build:mac-apps               # Flux.app + server + Flux Server.app
 bun run build:mobile                 # Nitro Android APK
+bun run build:worker                 # Build the Astro downloads site and Worker bundle
 ```
 
 See [docs/TESTING.md](docs/TESTING.md) for test commands and mobile build checks (`bun run build:check:mobile`).
 
 ## Release
 
-Pull requests from `main` to `release` run tests and build packages for the affected apps. The release workflow reserves a version and publishes packages from the merged commit. Run `bun run build:check` for workspace checks, the Android check, and server assembly. Run `bun run build:check:mobile` for the Android typecheck, tests, and bundle.
+The download Worker is tested and bundled on release PRs and before publishing. Worker changes merged into `main` deploy automatically through the Flux download Worker workflow. It also supports manual deployment from `main`. Configure `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `ITCH_API_KEY` as Actions secrets. Worker-only changes do not reserve an app version.
+
+Pull requests from `main` to `release` run tests and build packages for the affected apps. The release workflow reserves a version and publishes packages from the merged commit. Run `bun run build:check` for workspace checks, the Worker build, the Android check, and server assembly. Run `bun run build:check:mobile` for the Android typecheck, tests, and bundle.
 
 When GitHub Actions abandons or cancels a macOS release job, the workflow can
 run the same tests or packaging on CircleCI. Configure an API-triggered
@@ -212,5 +224,4 @@ and publishes the packages from GitHub.
 * [Server setup & migration](docs/SERVER_SETUP.md) — installation, LAN TLS, `Flux Server.app`, backups, and upgrades
 * [Playback preparation](docs/PLAYBACK_PREPARATION.md) — live browser conversion, opt-in background preparation, cache layout, and original replacement
 * [Server API](docs/API.md) — pairing, playback manifest, subtitles, catalog, and admin endpoints
-* [Sync](docs/SYNC.md) — optional cross-device sync of progress and lists, protocol, and self-hosting
 * [Testing](docs/TESTING.md) — CI checks, focused suites, and coverage rules

@@ -1,25 +1,55 @@
-name: Deploy Flux itch.io download Worker
+name: Flux download Worker
+
 on:
+  workflow_call:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - apps/landing/**
+      - packages/itch-downloads/**
+      - .github/workflows/deploy-itch-worker.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - apps/landing/**
+      - packages/itch-downloads/**
+      - .github/workflows/deploy-itch-worker.yml
 
 permissions:
   contents: read
 
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/main'
+  worker:
+    concurrency:
+      group: worker-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: services/itch-downloads
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
           package-manager-cache: false
-      - name: Deploy the Worker
+      - name: Restore Bun packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-1.4.4-
+      - run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - run: bun test packages/itch-downloads
+      - run: bun run build:worker
+      - name: Deploy verified Worker
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -27,5 +57,8 @@ jobs:
         run: |
           set -euo pipefail
           : "${ITCH_API_KEY:?}"
-          npx --yes wrangler@4.166.0 deploy
-          printf '%s' "$ITCH_API_KEY" | npx --yes wrangler@4.166.0 secret put ITCH_API_KEY
+          cd apps/landing
+          printf '%s' "$ITCH_API_KEY" | bunx wrangler@4.173.1 secret put ITCH_API_KEY
+          bunx wrangler@4.173.1 deploy
+          cd ../../packages/itch-downloads
+          bunx wrangler@4.173.1 deploy --config wrangler.redirect.toml

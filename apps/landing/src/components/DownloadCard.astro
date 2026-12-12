@@ -1,0 +1,22 @@
+---
+import { platforms } from "@flux/itch-downloads";
+import DownloadArrow from "./DownloadArrow.astro";
+
+interface Props {
+  channel: string;
+  name: string;
+  detail: string;
+  versions: Map<string, string>;
+  releases: string;
+}
+
+const { channel, name, detail, versions, releases } = Astro.props;
+const tag = versions.get(channel);
+const extension = platforms.get(channel)?.[2] ?? "";
+const meta = tag ? `${detail} · ${tag.replaceAll("-", "\u2011")}` : detail;
+---
+
+<a class="card" href={tag ? `/${channel}/${tag}` : releases}>
+  <span class="card-name">{name}<small>{meta}</small></span>
+  <span class="card-action">{tag ? extension : "See releases"}{tag && <DownloadArrow />}</span>
+</a>

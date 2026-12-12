@@ -159,7 +159,13 @@ impl PlaybackState {
 
 pub(super) type Shared = Arc<Mutex<PlaybackState>>;
 
-pub(super) extern "C" fn on_event(context: *mut c_void, kind: c_int, name: *const c_char, text: *const c_char, number: f64) {
+pub(super) extern "C" fn on_event(
+    context: *mut c_void,
+    kind: c_int,
+    name: *const c_char,
+    text: *const c_char,
+    number: f64,
+) {
     // SAFETY: the raw Arc reference created in NativePlayer::new stays live
     // until Drop has joined the native event thread.
     let state = unsafe { &*(context as *const Mutex<PlaybackState>) };

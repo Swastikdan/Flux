@@ -1,7 +1,7 @@
 # Flux for Android (NitroUI)
 
 The Flux mobile app is built with
-[NitroUI](https://nitro-ui.com), React and TypeScript. It includes onboarding modes, the Home carousel,
+[NitroUI](https://nitro-ui.com), React and TypeScript. It includes folder and server setup, the Home carousel,
 continue watching,
 library browsing, search, title pages with seasons and episodes, a player
 surface, watchlist, collections, episode calendar, storage and
@@ -11,10 +11,16 @@ This app is standalone and excluded from the root Bun workspace so its
 NitroUI/React versions and generated native projects stay independent. It has
 its own `bun.lock` and `node_modules`.
 
+## Discovery and playback
+
+Choose **Discover titles** without connecting a library. Search shows trending titles and metadata from TMDB when online metadata is enabled. Add your own folders or pair a Flux Server to play videos. Only paired servers can supply offline downloads. Discovery does not supply video streams or downloads.
+
+Android tries available device decoders for local files, including MKV. A paired server can also prepare or convert incompatible tracks. Direct playback previews nearby keyframes while dragging and seeks precisely on release. Live conversions restart at the chosen position on release.
+
 ## Android transition
 
 Flux Android releases ship as `Flux-Android-<version>.apk` on GitHub. The
-production package is `app.flux.android`. Install it alongside Flux Beta
+production package is `app.flux.local`. It installs separately from `app.flux.android`, Flux Beta
 (`com.example.fluxnitro`) or Flux Legacy (`app.flux.mobile`). The first stable
 install starts with a fresh local profile because those apps use different
 package IDs and signing keys. Reconnect your Flux Server or Pebbly account
@@ -26,7 +32,7 @@ from an earlier install, reopen that app before removing it.
 
 ## Android signing
 
-Use a private release keystore for `app.flux.android` and keep an encrypted,
+Use a private release keystore for `app.flux.local` and keep an encrypted,
 recoverable copy outside the repository. Keep using that certificate for
 subsequent GitHub APKs. Store the base64-encoded keystore as the GitHub secret
 `FLUX_ANDROID_KEYSTORE_BASE64` and add secrets
@@ -40,15 +46,14 @@ For local production builds, provide the same password and alias variables
 and set `FLUX_ANDROID_KEYSTORE` to the absolute keystore path. The build rejects
 the checked-in Beta certificate. For a disposable device build, use
 `FLUX_ANDROID_TEST_SIGNING=1 bun run build:mobile`. The test package is
-`app.flux.android.test`. Debug builds use `app.flux.android.dev`.
+`app.flux.local.test`. Debug builds use `app.flux.local.dev`.
 
 ## Offline playback and Google Cast
 
 Download Flux Server movies from their title pages and episodes from their
-episode menus. For online titles and episodes, sign in to Movy or create an
-account with your email, then select a quality. **Settings → Downloads** shows progress, cancellation, removal, and
+episode menus. **Settings → Downloads** shows progress, cancellation, removal, and
 offline playback. A transfer interrupted by Android can be retried from the
-beginning. Failed online transfers can be queued again from their title.
+beginning.
 Downloaded originals require codecs the phone supports.
 
 Open the settings drawer while playing a local MP4 or M4V to choose a Google
@@ -86,16 +91,12 @@ From the repository root, run `bun run build:check:mobile`.
 | --- | --- |
 | `src/App.tsx` | Root stack, bottom tabs, native tab icons |
 | `src/state.tsx` | Preferences, watchlist, progress, hidden titles |
-| `src/data/catalog.ts` | Demo library, seasons, episodes, collections, air dates |
-| `src/theme.ts` | Archivo typography, light/dark palette, gradients |
+| `src/data/catalog.ts` | Local and server library, seasons, episodes, collections, air dates |
+| `src/theme.ts` | Archivo typography, dark palette, gradients |
 | `src/components` | Header, pressable, posters, rails, hero carousel, settings controls |
 | `src/screens` | Home, Libraries, Search, Settings, Title, Player and library tools |
 
-Artwork is loaded from TMDB's public image CDN with native `ImageLoader` and
-`fetch`. Online mode uses the live TMDB catalog (Home shelves, search, title
-details, seasons and recommendations). The bundled library, progress and
-watchlist records are local demo data so the interface can be exercised without
-a media server; preferences, progress and collections persist through the
+Preferences, progress and collections persist through the
 `FluxStorage` Nitro module (SharedPreferences / UserDefaults).
 
 ## Current scope
@@ -111,8 +112,6 @@ a media server; preferences, progress and collections persist through the
   progress and watchlist changes are written back to the server. Direct
   playback is attempted first; if the codec is unsupported, the player falls
   back to the server's live 720p transcode.
-- Hybrid and Fully online modes also fetch the live TMDB catalog; local mode
-  keeps the bundled library.
 - Local titles play in a native AVPlayer / ExoPlayer surface with real
   progress, seeking, speed, locking, episode switching and landscape playback.
   `Add media folder` opens the native folder picker, recursively scans video
@@ -120,8 +119,6 @@ a media server; preferences, progress and collections persist through the
   Home, Libraries, Search and the player. When metadata is enabled, scans match
   recognizable titles against TMDB and group matching movies into collections.
   Storage can delete individual videos after confirmation.
-- Online titles open a CNO watch page in an iframe hosted by WKWebView or the
-  Android WebView.
 - Tabs switch with a short shift/fade instead of a hard cut, with no swipe
   gesture between them. Page headers use the tightened Archivo Black face,
   skeleton groups pulse natively, and bottom sheets slide up from the bottom

@@ -1,6 +1,14 @@
 /// Final first-run step: summary, addresses for other devices, and finish.
 import { useState } from "react";
-import { ArrowRight, Check, Copy, FolderPlus, Globe, Server, ShieldCheck } from "@keyline-icons/react";
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  FolderPlus,
+  Globe,
+  Server,
+  ShieldCheck,
+} from "@keyline-icons/react";
 import { accountRequest } from "@/auth";
 import { type ServerStatus } from "@/client";
 import { Button } from "@heroui/react";
@@ -71,7 +79,9 @@ export function ReadyStep({
             <ShieldCheck size={18} />
           </span>
           <div className="min-w-0">
-            <p className="text-[12.5px] font-semibold text-foreground">Connect your other devices</p>
+            <p className="text-[12.5px] font-semibold text-foreground">
+              Connect your other devices
+            </p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
               Pairing codes, users, and content permissions live in Settings in the app.
             </p>
@@ -90,7 +100,11 @@ export function ReadyStep({
                 onClick={() => copy(entry)}
                 className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-surface-secondary"
               >
-                {copied === entry ? <Check size={12} className="text-success-soft-foreground" /> : <Copy size={12} />}
+                {copied === entry ? (
+                  <Check size={12} className="text-success-soft-foreground" />
+                ) : (
+                  <Copy size={12} />
+                )}
                 {copied === entry ? "Copied" : "Copy"}
               </button>
             </div>
@@ -98,8 +112,8 @@ export function ReadyStep({
             <div className="mt-1.5 flex items-start gap-3 rounded-lg border border-border bg-surface-secondary/35 p-3">
               <Server size={15} className="mt-0.5 shrink-0 text-muted" />
               <p className="text-[11.5px] leading-relaxed text-muted">
-                LAN access is off. Turn it on in Server settings after setup, then this page shows the
-                address other devices should open.
+                LAN access is off. Turn it on in Server settings after setup, then this page shows
+                the address other devices should open.
               </p>
             </div>
           )}

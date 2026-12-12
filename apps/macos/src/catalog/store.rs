@@ -10,7 +10,10 @@ use anyhow::Result;
 use parking_lot::Mutex;
 use rusqlite::{params, Connection, OpenFlags};
 
-use super::{data_dir, Catalog, EpisodeMeta, Item, Library, LibraryKind, Personal, ScanStatus, TitleKey, TitleMeta};
+use super::{
+    data_dir, Catalog, EpisodeMeta, Item, Library, LibraryKind, Personal, ScanStatus, TitleKey,
+    TitleMeta,
+};
 
 /// Everything the library UI renders, read in one consistent transaction.
 pub struct CatalogSnapshot {
@@ -34,6 +37,11 @@ impl Catalog {
         db.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA foreign_keys=ON;
+             PRAGMA synchronous=NORMAL;
+             PRAGMA cache_size=-16384;
+             PRAGMA mmap_size=268435456;
+             PRAGMA temp_store=MEMORY;
+             PRAGMA busy_timeout=5000;
              CREATE TABLE IF NOT EXISTS libraries (
                id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
                auto_refresh INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
@@ -65,15 +73,8 @@ impl Catalog {
         )?;
         // Additive migrations for databases created by earlier builds.
         let _ = db.execute("ALTER TABLE items ADD COLUMN backdrop TEXT", []);
-        db.execute_batch("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);")?;
-        // Flux Sync: local edits waiting to be pushed (one row per thing
-        // edited, by local path or title key), and remote records for titles
-        // this Mac does not have yet. See `crate::sync`.
         db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS sync_outbox (
-               kind TEXT NOT NULL, local TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(kind, local));
-             CREATE TABLE IF NOT EXISTS sync_deferred (
-               kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY(kind, key));",
+            "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         )?;
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS tmdb_cache (
@@ -104,9 +105,18 @@ impl Catalog {
                skip_count INTEGER NOT NULL DEFAULT 0, watch_count INTEGER NOT NULL DEFAULT 0,
                updated_at INTEGER NOT NULL, PRIMARY KEY(series_key, kind));",
         )?;
+        db.set_prepared_statement_cache_capacity(256);
+        let _ = db.execute_batch("PRAGMA optimize = 0x10002;");
         let credentials = Arc::new(crate::credentials::Credentials::new(&dir));
-        let catalog = Self { credentials, db: Arc::new(Mutex::new(db)), dir, status: Arc::new(Mutex::new(ScanStatus::default())), metadata_work: Default::default(), identify_queued: Default::default(), sync_on: Default::default(), sync_edits: Default::default(), metadata_epoch: Arc::new(AtomicU64::new(0)) };
-        catalog.sync_on.store(catalog.setting(crate::sync::CONFIG_SETTING).is_some(), Ordering::Relaxed);
+        let catalog = Self {
+            credentials,
+            db: Arc::new(Mutex::new(db)),
+            dir,
+            status: Arc::new(Mutex::new(ScanStatus::default())),
+            metadata_work: Default::default(),
+            identify_queued: Default::default(),
+            metadata_epoch: Arc::new(AtomicU64::new(0)),
+        };
         catalog.import_legacy_progress(&catalog.dir);
         Ok(catalog)
     }
@@ -114,13 +124,28 @@ impl Catalog {
     /// Uses a separate connection so reading a large library never holds the
     /// mutex that protects settings and playback writes.
     pub fn snapshot(&self) -> Result<CatalogSnapshot> {
-        let db = Connection::open_with_flags(self.dir.join("library.sqlite"), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        db.execute_batch("BEGIN")?;
-        let reader = Self { db: Arc::new(Mutex::new(db)), ..self.clone() };
+        let db = Connection::open_with_flags(
+            self.dir.join("library.sqlite"),
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        db.execute_batch(
+            "PRAGMA query_only=ON;
+             PRAGMA cache_size=-8192;
+             PRAGMA temp_store=MEMORY;
+             PRAGMA busy_timeout=5000;
+             BEGIN DEFERRED;",
+        )?;
+        let reader = Self {
+            db: Arc::new(Mutex::new(db)),
+            ..self.clone()
+        };
         let libraries = reader.libraries();
         let items = reader.items();
-        let tv = libraries.iter().filter(|library| library.kind == LibraryKind::Shows)
-            .map(|library| library.id).collect::<HashSet<_>>();
+        let tv = libraries
+            .iter()
+            .filter(|library| library.kind == LibraryKind::Shows)
+            .map(|library| library.id)
+            .collect::<HashSet<_>>();
         let mut keys = HashSet::new();
         for item in &items {
             if !item.missing && tv.contains(&item.library_id) {
@@ -134,7 +159,14 @@ impl Catalog {
         let episode_metas = reader.library_episode_metadata();
         let metas = reader.matched_title_metadata(&keys);
         let identifying = reader.identifying(&keys);
-        Ok(CatalogSnapshot { libraries, items, personal, episode_metas, metas, identifying })
+        Ok(CatalogSnapshot {
+            libraries,
+            items,
+            personal,
+            episode_metas,
+            metas,
+            identifying,
+        })
     }
 
     /// Titles not yet tried against TMDB while a scan, or the identification
@@ -143,32 +175,46 @@ impl Catalog {
     /// to its real name and art. Once nothing is running (done, offline or no
     /// token) this is empty and every title shows with whatever it has.
     fn identifying(&self, keys: &HashSet<TitleKey>) -> HashSet<TitleKey> {
-        let running = self.status.lock().running || self.identify_queued.load(Ordering::Relaxed) > 0;
+        let running =
+            self.status.lock().running || self.identify_queued.load(Ordering::Relaxed) > 0;
         if !running || self.tmdb_token().is_none() {
             return HashSet::new();
         }
         let db = self.db.lock();
-        let Ok(mut stmt) = db.prepare_cached("SELECT title_key FROM match_status UNION SELECT title_key FROM title_metadata") else {
+        let Ok(mut stmt) = db.prepare_cached(
+            "SELECT title_key FROM match_status UNION SELECT title_key FROM title_metadata",
+        ) else {
             return HashSet::new();
         };
-        let attempted: HashSet<String> = stmt.query_map([], |r| r.get(0)).map(|rows| rows.flatten().collect()).unwrap_or_default();
-        keys.iter().filter(|key| !attempted.contains(&key.encode())).cloned().collect()
+        let attempted: HashSet<String> = stmt
+            .query_map([], |r| r.get(0))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default();
+        keys.iter()
+            .filter(|key| !attempted.contains(&key.encode()))
+            .cloned()
+            .collect()
     }
 
     /// Keeps resume points recorded by the earlier per-file progress store.
     fn import_legacy_progress(&self, dir: &Path) {
         let legacy = dir.join("progress.tsv");
-        let Ok(text) = std::fs::read_to_string(&legacy) else { return };
-        let db = self.db.lock();
-        for line in text.lines() {
-            let parts: Vec<&str> = line.splitn(4, '\t').collect();
-            if let [pos, dur, upd, key] = parts[..] {
-                let path = key.rsplit_once('#').map(|(p, _)| p).unwrap_or(key);
-                let _ = db.execute(
-                    "INSERT OR IGNORE INTO progress(key, path, position, duration, updated) VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![key, path, pos.parse::<f64>().unwrap_or(0.0), dur.parse::<f64>().unwrap_or(0.0), upd.parse::<i64>().unwrap_or(0)],
-                );
+        let Ok(text) = std::fs::read_to_string(&legacy) else {
+            return;
+        };
+        let mut db = self.db.lock();
+        if let Ok(tx) = db.transaction() {
+            for line in text.lines() {
+                let parts: Vec<&str> = line.splitn(4, '\t').collect();
+                if let [pos, dur, upd, key] = parts[..] {
+                    let path = key.rsplit_once('#').map(|(p, _)| p).unwrap_or(key);
+                    let _ = tx.execute(
+                        "INSERT OR IGNORE INTO progress(key, path, position, duration, updated) VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![key, path, pos.parse::<f64>().unwrap_or(0.0), dur.parse::<f64>().unwrap_or(0.0), upd.parse::<i64>().unwrap_or(0)],
+                    );
+                }
             }
+            let _ = tx.commit();
         }
         let _ = std::fs::rename(&legacy, legacy.with_extension("tsv.imported"));
     }

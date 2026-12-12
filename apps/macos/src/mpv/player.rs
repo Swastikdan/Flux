@@ -67,7 +67,9 @@ impl Player {
     /// Whether the Picture in Picture window is open. It closes itself when
     /// the person closes or double-clicks it.
     pub fn pip_active(&self) -> bool {
-        self.native.get().is_some_and(|native| unsafe { flux_pip_active(native.raw) } != 0)
+        self.native
+            .get()
+            .is_some_and(|native| unsafe { flux_pip_active(native.raw) } != 0)
     }
 
     /// The Picture in Picture window as (x, y, width, height) in top-left
@@ -89,13 +91,28 @@ impl NativePlayer {
         let context = Arc::into_raw(state.clone());
         let lib = cstring(&libmpv.to_string_lossy());
         let mut error = [0 as c_char; 512];
-        let raw = unsafe { flux_player_create(lib.as_ptr(), on_event, context.cast_mut().cast(), error.as_mut_ptr(), error.len()) };
+        let raw = unsafe {
+            flux_player_create(
+                lib.as_ptr(),
+                on_event,
+                context.cast_mut().cast(),
+                error.as_mut_ptr(),
+                error.len(),
+            )
+        };
         if raw.is_null() {
             unsafe { drop(Arc::from_raw(context)) };
-            let message = unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy().into_owned();
+            let message = unsafe { CStr::from_ptr(error.as_ptr()) }
+                .to_string_lossy()
+                .into_owned();
             bail!(message);
         }
-        Ok(Self { raw, view: Default::default(), state, context })
+        Ok(Self {
+            raw,
+            view: Default::default(),
+            state,
+            context,
+        })
     }
 
     /// Clears per-file state before a load, keeping the person's volume,
@@ -130,7 +147,13 @@ impl Player {
     /// receives the token in `http-header-fields`; the URL itself never
     /// contains credentials. With `ca_file` (a server certificate the user
     /// trusted), mpv verifies the server against it before sending the token.
-    pub fn load_url(&self, url: &str, headers: &[(String, String)], ca_file: Option<&Path>, start: f64) -> Result<()> {
+    pub fn load_url(
+        &self,
+        url: &str,
+        headers: &[(String, String)],
+        ca_file: Option<&Path>,
+        start: f64,
+    ) -> Result<()> {
         let native = self.native()?;
         native.reset_for_load();
         let fields = headers
@@ -160,10 +183,15 @@ impl Player {
     /// A snapshot for rendering. Track and chapter lists are re-read lazily
     /// after libmpv reports that they changed.
     pub fn snapshot(&self) -> PlaybackState {
-        let Some(native) = self.native.get() else { return PlaybackState::default() };
+        let Some(native) = self.native.get() else {
+            return PlaybackState::default();
+        };
         let (tracks_dirty, chapters_dirty) = {
             let mut state = native.state.lock();
-            (std::mem::take(&mut state.tracks_dirty), std::mem::take(&mut state.chapters_dirty))
+            (
+                std::mem::take(&mut state.tracks_dirty),
+                std::mem::take(&mut state.chapters_dirty),
+            )
         };
         if tracks_dirty {
             let tracks = self.read_tracks();
@@ -189,7 +217,9 @@ impl Player {
 
     pub fn set(&self, name: &str, value: &str) -> Result<()> {
         let (name, value) = (cstring(name), cstring(value));
-        check(unsafe { flux_player_set_property(self.native()?.raw, name.as_ptr(), value.as_ptr()) })
+        check(unsafe {
+            flux_player_set_property(self.native()?.raw, name.as_ptr(), value.as_ptr())
+        })
     }
 
     pub fn get(&self, name: &str) -> Option<String> {
@@ -198,7 +228,9 @@ impl Player {
         if raw.is_null() {
             return None;
         }
-        let value = unsafe { CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+        let value = unsafe { CStr::from_ptr(raw) }
+            .to_string_lossy()
+            .into_owned();
         unsafe { flux_free(raw) };
         Some(value)
     }
@@ -224,12 +256,20 @@ impl Player {
         Ok(paused)
     }
     pub fn seek_to(&self, seconds: f64) -> Result<()> {
-        self.command(&["seek", &format!("{:.3}", seconds.max(0.0)), "absolute+exact"])
+        self.command(&[
+            "seek",
+            &format!("{:.3}", seconds.max(0.0)),
+            "absolute+exact",
+        ])
     }
     /// Fast seek to the preceding keyframe, used while the scrub thumb moves.
     /// The exact frame is committed by a following [`Self::seek_to`].
     pub fn seek_to_keyframes(&self, seconds: f64) -> Result<()> {
-        self.command(&["seek", &format!("{:.3}", seconds.max(0.0)), "absolute+keyframes"])
+        self.command(&[
+            "seek",
+            &format!("{:.3}", seconds.max(0.0)),
+            "absolute+keyframes",
+        ])
     }
     pub fn seek_by(&self, delta: f64) -> Result<()> {
         let state = self.native()?.state.lock().clone();
@@ -269,10 +309,16 @@ impl Player {
     }
 
     fn read_tracks(&self) -> Vec<Track> {
-        let count: usize = self.get("track-list/count").and_then(|v| v.parse().ok()).unwrap_or(0);
+        let count: usize = self
+            .get("track-list/count")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
         (0..count)
             .filter_map(|index| {
-                let field = |name: &str| self.get(&format!("track-list/{index}/{name}")).filter(|v| !v.is_empty());
+                let field = |name: &str| {
+                    self.get(&format!("track-list/{index}/{name}"))
+                        .filter(|v| !v.is_empty())
+                };
                 let kind = match field("type")?.as_str() {
                     "video" => TrackKind::Video,
                     "audio" => TrackKind::Audio,
@@ -292,15 +338,15 @@ impl Player {
                     }),
                     lang: field("lang"),
                     codec: field("codec"),
-                    channels: field("demux-channel-count").and_then(|n| n.parse::<u32>().ok()).map(|count| {
-                        match count {
+                    channels: field("demux-channel-count")
+                        .and_then(|n| n.parse::<u32>().ok())
+                        .map(|count| match count {
                             1 => "Mono".into(),
                             2 => "Stereo".into(),
                             6 => "5.1".into(),
                             8 => "7.1".into(),
                             n => format!("{n} ch"),
-                        }
-                    }),
+                        }),
                     external: field("external").as_deref() == Some("yes"),
                     forced: field("forced").as_deref() == Some("yes"),
                 })
@@ -309,10 +355,16 @@ impl Player {
     }
 
     fn read_chapters(&self) -> Vec<Chapter> {
-        let count: usize = self.get("chapter-list/count").and_then(|v| v.parse().ok()).unwrap_or(0);
+        let count: usize = self
+            .get("chapter-list/count")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
         (0..count)
             .filter_map(|index| {
-                let time = self.get(&format!("chapter-list/{index}/time"))?.parse().ok()?;
+                let time = self
+                    .get(&format!("chapter-list/{index}/time"))?
+                    .parse()
+                    .ok()?;
                 let title = self
                     .get(&format!("chapter-list/{index}/title"))
                     .filter(|t| !t.is_empty())

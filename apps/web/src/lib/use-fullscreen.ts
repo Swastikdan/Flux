@@ -33,9 +33,10 @@ export function useIsFullscreen(): boolean {
       if (isSubscribed) setDocumentFullscreen(checkDocumentFullscreen());
     };
 
-    const mediaQuery = typeof window !== "undefined" && window.matchMedia
-      ? window.matchMedia("(display-mode: fullscreen)")
-      : null;
+    const mediaQuery =
+      typeof window !== "undefined" && window.matchMedia
+        ? window.matchMedia("(display-mode: fullscreen)")
+        : null;
 
     if (mediaQuery?.addEventListener) {
       mediaQuery.addEventListener("change", update);

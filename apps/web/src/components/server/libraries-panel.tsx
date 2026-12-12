@@ -3,7 +3,14 @@
 /// server; the server enforces that boundary.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bin2 as Trash2, ScanLine, PenLine as Pencil, RotateCw, X, LibraryBig as LibraryIcon } from "@keyline-icons/react";
+import {
+  Bin2 as Trash2,
+  ScanLine,
+  PenLine as Pencil,
+  RotateCw,
+  X,
+  LibraryBig as LibraryIcon,
+} from "@keyline-icons/react";
 import { api, type LibraryItem } from "@/client";
 import { queries } from "@/queries";
 import { Button, Modal } from "@heroui/react";
@@ -52,7 +59,11 @@ export function LibrariesPanel() {
   };
 
   if (isError) {
-    return <p className={`text-sm ${ERROR_TEXT}`}>Administrative tools work only on the machine running Flux.</p>;
+    return (
+      <p className={`text-sm ${ERROR_TEXT}`}>
+        Administrative tools work only on the machine running Flux.
+      </p>
+    );
   }
 
   const scanRunning = status.data ?? false;
@@ -66,7 +77,11 @@ export function LibrariesPanel() {
           {data.map((lib) => (
             <SettingsItem
               key={lib.id}
-              leading={<SettingsGlyph><LibraryIcon /></SettingsGlyph>}
+              leading={
+                <SettingsGlyph>
+                  <LibraryIcon />
+                </SettingsGlyph>
+              }
               title={lib.name}
               tags={
                 scanning === lib.id ? (
@@ -84,7 +99,11 @@ export function LibrariesPanel() {
                   <IconButton label={`Edit ${lib.name}`} onClick={() => setEditing(lib)}>
                     <Pencil />
                   </IconButton>
-                  <IconButton label={`Rescan ${lib.name}`} onClick={() => void rescan(lib.id)} disabled={scanning != null || scanRunning}>
+                  <IconButton
+                    label={`Rescan ${lib.name}`}
+                    onClick={() => void rescan(lib.id)}
+                    disabled={scanning != null || scanRunning}
+                  >
                     <ScanLine className={scanning === lib.id ? "animate-pulse" : ""} />
                   </IconButton>
                   <IconButton label={`Remove ${lib.name}`} onClick={() => setConfirmRemove(lib)}>
@@ -94,27 +113,47 @@ export function LibrariesPanel() {
               }
             />
           ))}
-          {data.length === 0 && <SettingsEmpty>No libraries yet. Add a folder of movies or shows to start.</SettingsEmpty>}
+          {data.length === 0 && (
+            <SettingsEmpty>
+              No libraries yet. Add a folder of movies or shows to start.
+            </SettingsEmpty>
+          )}
         </SettingsCard>
       )}
 
       {remove.isError && <SettingsNote tone="danger">{remove.error.message}</SettingsNote>}
 
-      <Modal isOpen={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
+      <Modal
+        isOpen={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+      >
         <Modal.Backdrop>
           <Modal.Container>
             <Modal.Dialog className="w-[min(760px,calc(100vw-2rem))] max-w-none">
               <Modal.Header className="mb-4 flex items-start justify-between gap-4">
                 <div>
-                  <Modal.Heading className="font-sans text-xl font-bold text-foreground">Configure library</Modal.Heading>
-                  <p className="mt-1 text-xs text-muted">Change its name, media type, or scanned folders.</p>
+                  <Modal.Heading className="font-sans text-xl font-bold text-foreground">
+                    Configure library
+                  </Modal.Heading>
+                  <p className="mt-1 text-xs text-muted">
+                    Change its name, media type, or scanned folders.
+                  </p>
                 </div>
                 <Modal.CloseTrigger className="text-muted hover:text-foreground" aria-label="Close">
                   <X size={18} />
                 </Modal.CloseTrigger>
               </Modal.Header>
               <Modal.Body>
-                {editing && <LibraryFolderForm key={editing.id} initialLibrary={editing} onComplete={() => setEditing(null)} completeLabel="Save library" />}
+                {editing && (
+                  <LibraryFolderForm
+                    key={editing.id}
+                    initialLibrary={editing}
+                    onComplete={() => setEditing(null)}
+                    completeLabel="Save library"
+                  />
+                )}
               </Modal.Body>
             </Modal.Dialog>
           </Modal.Container>
@@ -139,7 +178,17 @@ export function LibrariesPanel() {
   );
 }
 
-function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+function IconButton({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <Button
       type="button"

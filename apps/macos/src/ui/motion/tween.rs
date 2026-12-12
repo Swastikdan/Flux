@@ -1,10 +1,7 @@
 //! The target-driven [`Tween`] element and the per-element state it keeps
 //! across frames.
 
-use std::{
-    panic::Location,
-    time::Instant,
-};
+use std::{panic::Location, time::Instant};
 
 use gpui_kit::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,

@@ -64,7 +64,10 @@ fn json_to_sql(v: &Value) -> V {
     match v {
         Value::Null => V::Null,
         Value::Bool(b) => V::Integer(*b as i64),
-        Value::Number(n) => n.as_i64().map(V::Integer).unwrap_or_else(|| V::Real(n.as_f64().unwrap_or(0.0))),
+        Value::Number(n) => n
+            .as_i64()
+            .map(V::Integer)
+            .unwrap_or_else(|| V::Real(n.as_f64().unwrap_or(0.0))),
         Value::String(s) => V::Text(s.clone()),
         other => V::Text(other.to_string()),
     }
@@ -72,9 +75,16 @@ fn json_to_sql(v: &Value) -> V {
 
 pub(super) fn set_variant(row: &Row, index: i64, status: &str, patch: &[(&str, Value)]) {
     let conn = db::conn();
-    db::exec(&conn, "INSERT OR IGNORE INTO media_audio_variants (file_id, audio_index, source_mtime, status) VALUES (?, ?, ?, ?)", (row.id(), index, row.i64("mtime").unwrap_or(0), status));
+    db::exec(
+        &conn,
+        "INSERT OR IGNORE INTO media_audio_variants (file_id, audio_index, source_mtime, status) VALUES (?, ?, ?, ?)",
+        (row.id(), index, row.i64("mtime").unwrap_or(0), status),
+    );
     let mut sql = String::from("UPDATE media_audio_variants SET source_mtime = ?, status = ?");
-    let mut params = vec![V::Integer(row.i64("mtime").unwrap_or(0)), V::Text(status.into())];
+    let mut params = vec![
+        V::Integer(row.i64("mtime").unwrap_or(0)),
+        V::Text(status.into()),
+    ];
     push_patch(&mut sql, &mut params, patch);
     sql.push_str(", updated_at = datetime('now') WHERE file_id = ? AND audio_index = ?");
     params.push(V::Integer(row.id()));
@@ -99,7 +109,9 @@ pub fn try_pause_for_trickplay() -> bool {
 /// True when trickplay should stop so preparation (or a scan/reset) can proceed.
 pub fn trickplay_should_yield() -> bool {
     let state = STATE.lock();
-    state.pause.contains("scan") || state.pause.contains("reset") || (state.pause.len() == 1 && !state.queue.is_empty())
+    state.pause.contains("scan")
+        || state.pause.contains("reset")
+        || (state.pause.len() == 1 && !state.queue.is_empty())
 }
 
 /// Holds the queue paused for a data reset; resumes it when dropped.
@@ -159,10 +171,22 @@ pub fn enqueue(file_id: i64) {
         }
     }
     let Some(row) = file_row(file_id) else { return };
-    if row.truthy("unavailable") || row.str("analysis_status").as_deref() != Some("probed") || usable_path(&row).is_some() {
+    if row.truthy("unavailable")
+        || row.str("analysis_status").as_deref() != Some("probed")
+        || usable_path(&row).is_some()
+    {
         return;
     }
-    mark(file_id, "queued", &[("optimized_progress", json!(0)), ("optimized_error", Value::Null), ("optimized_speed", Value::Null), ("optimized_eta_seconds", Value::Null)]);
+    mark(
+        file_id,
+        "queued",
+        &[
+            ("optimized_progress", json!(0)),
+            ("optimized_error", Value::Null),
+            ("optimized_speed", Value::Null),
+            ("optimized_eta_seconds", Value::Null),
+        ],
+    );
     STATE.lock().queue.push_back(job);
     kick();
 }
@@ -174,7 +198,12 @@ pub fn enqueue_variant(file_id: i64, index: i64) {
         return;
     }
     let Some(row) = file_row(file_id) else { return };
-    if row.truthy("unavailable") || row.str("analysis_status").as_deref() != Some("probed") || index < 1 || index as usize >= audio_tracks(&row).len() || usable_variant(&row, index).is_some() {
+    if row.truthy("unavailable")
+        || row.str("analysis_status").as_deref() != Some("probed")
+        || index < 1
+        || index as usize >= audio_tracks(&row).len()
+        || usable_variant(&row, index).is_some()
+    {
         return;
     }
     let job = Job::Variant(file_id, index);
@@ -190,7 +219,18 @@ pub fn enqueue_variant(file_id: i64, index: i64) {
     if recent_fail {
         return;
     }
-    set_variant(&row, index, "queued", &[("progress", json!(0)), ("eta_seconds", Value::Null), ("error", Value::Null), ("path", Value::Null), ("size", Value::Null)]);
+    set_variant(
+        &row,
+        index,
+        "queued",
+        &[
+            ("progress", json!(0)),
+            ("eta_seconds", Value::Null),
+            ("error", Value::Null),
+            ("path", Value::Null),
+            ("size", Value::Null),
+        ],
+    );
     STATE.lock().queue.push_back(job);
     kick();
 }
@@ -203,11 +243,23 @@ fn kick() {
 pub fn start() {
     {
         let conn = db::conn();
-        db::exec(&conn, "UPDATE media_files SET optimized_status = 'none', optimized_progress = NULL, optimized_speed = NULL, optimized_eta_seconds = NULL, optimized_started_at = NULL WHERE optimized_status IN ('running','queued')", []);
-        db::exec(&conn, "UPDATE media_audio_variants SET status = 'none', progress = NULL, eta_seconds = NULL, error = NULL WHERE status IN ('running','queued')", []);
+        db::exec(
+            &conn,
+            "UPDATE media_files SET optimized_status = 'none', optimized_progress = NULL, optimized_speed = NULL, optimized_eta_seconds = NULL, optimized_started_at = NULL WHERE optimized_status IN ('running','queued')",
+            [],
+        );
+        db::exec(
+            &conn,
+            "UPDATE media_audio_variants SET status = 'none', progress = NULL, eta_seconds = NULL, error = NULL WHERE status IN ('running','queued')",
+            [],
+        );
     }
     let _ = std::fs::create_dir_all(paths::optimized_dir());
-    for entry in std::fs::read_dir(paths::optimized_dir()).into_iter().flatten().flatten() {
+    for entry in std::fs::read_dir(paths::optimized_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
         if entry.file_name().to_string_lossy().ends_with(".part") {
             let _ = std::fs::remove_file(entry.path());
         }
@@ -245,21 +297,58 @@ pub fn start() {
                 (Err(_), true) => {
                     STATE.lock().queue.push_front(job);
                     match job {
-                        Job::File(id) => mark(id, "queued", &[("optimized_progress", json!(0)), ("optimized_speed", Value::Null), ("optimized_eta_seconds", Value::Null)]),
+                        Job::File(id) => mark(
+                            id,
+                            "queued",
+                            &[
+                                ("optimized_progress", json!(0)),
+                                ("optimized_speed", Value::Null),
+                                ("optimized_eta_seconds", Value::Null),
+                            ],
+                        ),
                         Job::Variant(id, index) => {
                             if let Some(row) = file_row(id) {
-                                set_variant(&row, index, "queued", &[("progress", json!(0)), ("eta_seconds", Value::Null)]);
+                                set_variant(
+                                    &row,
+                                    index,
+                                    "queued",
+                                    &[("progress", json!(0)), ("eta_seconds", Value::Null)],
+                                );
                             }
                         }
                     }
                 }
                 (Err(e), false) => {
-                    logger::write("error", "optimizer", "job failed", Some(json!({ "job": format!("{job:?}"), "message": e.to_string() })));
+                    logger::write(
+                        "error",
+                        "optimizer",
+                        "job failed",
+                        Some(json!({ "job": format!("{job:?}"), "message": e.to_string() })),
+                    );
                     match job {
-                        Job::File(id) => mark(id, "failed", &[("optimized_error", json!(e.to_string())), ("optimized_progress", Value::Null), ("optimized_speed", Value::Null), ("optimized_eta_seconds", Value::Null), ("optimized_at", json!(logger::now_iso()))]),
+                        Job::File(id) => mark(
+                            id,
+                            "failed",
+                            &[
+                                ("optimized_error", json!(e.to_string())),
+                                ("optimized_progress", Value::Null),
+                                ("optimized_speed", Value::Null),
+                                ("optimized_eta_seconds", Value::Null),
+                                ("optimized_at", json!(logger::now_iso())),
+                            ],
+                        ),
                         Job::Variant(id, index) => {
                             if let Some(row) = file_row(id) {
-                                set_variant(&row, index, "failed", &[("error", json!(e.to_string())), ("progress", Value::Null), ("eta_seconds", Value::Null)]);
+                                set_variant(
+                                    &row,
+                                    index,
+                                    "failed",
+                                    &[
+                                        ("error", json!(e.to_string())),
+                                        ("progress", Value::Null),
+                                        ("eta_seconds", Value::Null),
+                                    ],
+                                );
                             }
                         }
                     }

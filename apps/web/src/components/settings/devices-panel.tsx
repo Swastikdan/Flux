@@ -70,7 +70,10 @@ export function DevicesPanel() {
 
   return (
     <SettingsPage>
-      <SettingsSection title="Pair a device" description="Enter the code on a phone or TV to sign it in as you.">
+      <SettingsSection
+        title="Pair a device"
+        description="Enter the code on a phone or TV to sign it in as you."
+      >
         <SettingsCard>
           {pairing ? (
             <div className="page-enter flex flex-wrap items-center justify-between gap-4 px-5 py-5">
@@ -78,7 +81,9 @@ export function DevicesPanel() {
                 <p className="select-all font-mono text-[2rem] font-semibold leading-none tracking-[0.22em] tabular-nums text-foreground">
                   {pairing.code}
                 </p>
-                <p className="mt-2 text-[12px] text-muted">Expires {formatTimestamp(pairing.expiresAt)}</p>
+                <p className="mt-2 text-[12px] text-muted">
+                  Expires {formatTimestamp(pairing.expiresAt)}
+                </p>
               </div>
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="secondary" onPress={copy}>
@@ -123,7 +128,11 @@ export function DevicesPanel() {
                 key={device.id}
                 leading={
                   <SettingsGlyph>
-                    {/iphone|ipad|android|phone|mobile/i.test(device.name) ? <Smartphone /> : <Laptop />}
+                    {/iphone|ipad|android|phone|mobile/i.test(device.name) ? (
+                      <Smartphone />
+                    ) : (
+                      <Laptop />
+                    )}
                   </SettingsGlyph>
                 }
                 title={device.name}
@@ -157,7 +166,11 @@ export function DevicesPanel() {
                       Remove
                     </Button>
                   ) : (
-                    <Button size="sm" variant="danger-soft" onPress={() => setConfirmSignOut(device)}>
+                    <Button
+                      size="sm"
+                      variant="danger-soft"
+                      onPress={() => setConfirmSignOut(device)}
+                    >
                       Sign out
                     </Button>
                   )
@@ -165,7 +178,9 @@ export function DevicesPanel() {
               />
             );
           })}
-          {!devices.isLoading && list.length === 0 && <SettingsEmpty>No devices are signed in yet.</SettingsEmpty>}
+          {!devices.isLoading && list.length === 0 && (
+            <SettingsEmpty>No devices are signed in yet.</SettingsEmpty>
+          )}
         </SettingsCard>
       </SettingsSection>
 
@@ -185,7 +200,9 @@ export function DevicesPanel() {
               await queryClient.invalidateQueries({ queryKey: ["my-devices"] });
               if (device.id === currentDeviceId) window.location.reload();
             })
-            .catch((caught) => setError(caught instanceof Error ? caught.message : "Could not revoke the device."));
+            .catch((caught) =>
+              setError(caught instanceof Error ? caught.message : "Could not revoke the device."),
+            );
         }}
       />
     </SettingsPage>

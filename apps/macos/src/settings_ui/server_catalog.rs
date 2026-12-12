@@ -48,17 +48,17 @@ impl PlayerView {
             }?;
             session.certificate = trusted.map(|certificate| certificate.pem());
             let client = ServerClient::new(session.clone());
-            let (home, cards) = server_ui::fetch_catalog(&client)?;
+            let (home, cards, episodes) = server_ui::fetch_catalog(&client)?;
             let mut artwork = std::collections::HashMap::new();
             server_ui::download_catalog_art(&client, &cards, &mut artwork);
-            Ok::<_, server_client::ServerError>((session, home, cards, artwork))
+            Ok::<_, server_client::ServerError>((session, home, cards, episodes, artwork))
         });
         cx.spawn(async move |view, cx| {
             let result = work.await;
             view.update(cx, |this, cx| {
                 this.server.busy = false;
                 match result {
-                    Ok((session, home, cards, artwork)) => {
+                    Ok((session, home, cards, episodes, artwork)) => {
                         if let Err(error) = session.save() {
                             this.server.error = Some(error.to_string());
                         }
@@ -67,7 +67,8 @@ impl PlayerView {
                         this.server.home = Some(home);
                         this.server.cards = cards;
                         this.server.artwork = artwork;
-                        this.server.episodes.clear();
+                        this.server.episodes = episodes;
+                        this.server.episodes_loading.clear();
                         this.server.status = format!("Connected to {}", session.address);
                         this.server.online = true;
                         this.server.filter = server_ui::SOURCE_ALL;
@@ -98,18 +99,19 @@ impl PlayerView {
             let result = server_ui::fetch_catalog(&client)?;
             let mut artwork = std::collections::HashMap::new();
             server_ui::download_catalog_art(&client, &result.1, &mut artwork);
-            Ok::<_, server_client::ServerError>((result.0, result.1, artwork))
+            Ok::<_, server_client::ServerError>((result.0, result.1, result.2, artwork))
         });
         cx.spawn(async move |view, cx| {
             let result = work.await;
             view.update(cx, |this, cx| {
                 this.server.busy = false;
                 match result {
-                    Ok((home, cards, artwork)) => {
+                    Ok((home, cards, episodes, artwork)) => {
                         this.server.home = Some(home);
                         this.server.cards = cards;
                         this.server.artwork = artwork;
-                        this.server.episodes.clear();
+                        this.server.episodes = episodes;
+                        this.server.episodes_loading.clear();
                         this.server.status = "Connected".into();
                         this.server.online = true;
                         this.apply_server_cards();
@@ -160,6 +162,7 @@ impl PlayerView {
         }
         self.server_items = items;
         self.rebuild_server_meta();
+        self.pebbly.set_extra_metas(&self.metas);
         self.refresh_display_items();
     }
 
@@ -189,7 +192,11 @@ impl PlayerView {
                 key,
                 crate::catalog::TitleMeta {
                     tmdb_id: card.tmdb_id.unwrap_or(0),
-                    kind: if card.is_series() { "tv".into() } else { "movie".into() },
+                    kind: if card.is_series() {
+                        "tv".into()
+                    } else {
+                        "movie".into()
+                    },
                     name: card.name.clone(),
                     overview: card.overview.clone(),
                     year: card.year,
@@ -209,19 +216,29 @@ impl PlayerView {
         }
     }
 
-    pub(crate) fn fetch_server_episodes(&mut self, remote: crate::catalog::ServerRef, cx: &mut Context<Self>) {
-        if remote.kind != "series" || self.server.episodes.contains_key(&remote.public_id) {
+    pub(crate) fn fetch_server_episodes(
+        &mut self,
+        remote: crate::catalog::ServerRef,
+        cx: &mut Context<Self>,
+    ) {
+        if remote.kind != "series"
+            || !self
+                .server
+                .episodes_loading
+                .insert(remote.public_id.clone())
+        {
             return;
         }
         let Some(client) = self.server.client.clone() else {
+            self.server.episodes_loading.remove(&remote.public_id);
             return;
         };
-        self.server.episodes.insert(remote.public_id.clone(), Vec::new());
         let id = remote.public_id.clone();
         let work = cx.background_spawn(async move { client.detail(&id) });
         cx.spawn(async move |view, cx| {
             let result = work.await;
             view.update(cx, |this, cx| {
+                this.server.episodes_loading.remove(&remote.public_id);
                 match result {
                     Ok(detail) => {
                         let server_id = remote.server_id.clone();
@@ -235,19 +252,21 @@ impl PlayerView {
                             .episodes
                             .insert(remote.public_id.clone(), episodes);
                         for item in items {
-                            if !this
+                            if let Some(existing) = this
                                 .server_items
-                                .iter()
-                                .any(|existing| existing.path == item.path)
+                                .iter_mut()
+                                .find(|existing| existing.path == item.path)
                             {
+                                existing.progress = item.progress;
+                            } else {
                                 this.server_items.push(item);
                             }
                         }
                         this.rebuild_server_meta();
+                        this.pebbly.set_extra_metas(&this.metas);
                         this.refresh_display_items();
                     }
                     Err(error) => {
-                        this.server.episodes.remove(&remote.public_id);
                         this.server.error = Some(error.message);
                     }
                 }

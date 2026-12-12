@@ -1,0 +1,12 @@
+{
+  "name": "@flux/itch-downloads",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./worker.mjs"
+  },
+  "scripts": {
+    "test": "bun test"
+  }
+}

@@ -61,7 +61,9 @@ export function TrailerModal({
   if (!open || !(embedSrc || trailerKey)) return null;
 
   const origin = typeof window === "undefined" ? "" : encodeURIComponent(window.location.origin);
-  const src = embedSrc ?? `https://www.youtube.com/embed/${encodeURIComponent(trailerKey ?? "")}?autoplay=1&rel=0&playsinline=1&modestbranding=1&fs=1&origin=${origin}`;
+  const src =
+    embedSrc ??
+    `https://www.youtube.com/embed/${encodeURIComponent(trailerKey ?? "")}?autoplay=1&rel=0&playsinline=1&modestbranding=1&fs=1&origin=${origin}`;
 
   return createPortal(
     <div

@@ -6,7 +6,9 @@ import { isPrefetchActive, prefetchAssets, prefetchTrickplayTrack } from "@/lib/
 import type { TimeSliderThumbnails } from "@/components/videojs/ui/time-slider";
 
 /** One scrub-preview frame per trickplay cell, cut from the server's sprite sheets. */
-export function trickplayThumbnails(trickplay: Playability["trickplay"]): TimeSliderThumbnails | undefined {
+export function trickplayThumbnails(
+  trickplay: Playability["trickplay"],
+): TimeSliderThumbnails | undefined {
   const sprites = trickplay?.sprites;
   if (!trickplay?.ready || !sprites?.length || !(trickplay.interval > 0)) return undefined;
   const columns = trickplay.columns ?? 10;

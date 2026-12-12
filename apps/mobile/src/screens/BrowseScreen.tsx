@@ -7,12 +7,7 @@ import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
-import {
-  episodeName,
-  getTitle,
-  nextLibraryEpisode,
-  type Title,
-} from '@/data/catalog'
+import { episodeName, getTitle, nextLibraryEpisode, type Title } from '@/data/catalog'
 import type { BrowseKey, RootStackParamList } from '@/navigation'
 import { useApp, usePlaybackProgress } from '@/state'
 import { useColors } from '@/theme'
@@ -42,14 +37,14 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = []
-    if (preferences.mode !== 'online' && preferences.source !== 'server' && preferences.source !== 'online') {
+    if (preferences.source !== 'server') {
       tasks.push(refreshLibrary())
     }
-    if (preferences.mode !== 'online' && ['all', 'server'].includes(preferences.source)) {
+    if (['all', 'server'].includes(preferences.source)) {
       tasks.push(refreshServer())
     }
     await Promise.allSettled(tasks)
-  }, [preferences.mode, preferences.source, refreshLibrary, refreshServer])
+  }, [preferences.source, refreshLibrary, refreshServer])
 
   const items = useMemo(() => {
     if (key === 'movies') return libraryTitles.filter((title) => title.kind === 'movie')
@@ -59,32 +54,52 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
     if (key === 'top-rated') return [...libraryTitles].sort((a, b) => b.rating - a.rating)
     if (key === 'airing') return libraryTitles.filter((title) => title.kind === 'series')
     if (key === 'new') return [...libraryTitles].sort((a, b) => b.addedAt - a.addedAt)
-    if (key === 'next') return libraryTitles.filter((title) => {
-      const entry = progress[title.id]
-      return entry?.season && entry.episode && entry.duration > 0 && entry.position / entry.duration >= 0.95 &&
-        nextLibraryEpisode(getTitle(title.id) ?? title, entry.season, entry.episode)
-    })
+    if (key === 'next')
+      return libraryTitles.filter((title) => {
+        const entry = progress[title.id]
+        return (
+          entry?.season &&
+          entry.episode &&
+          entry.duration > 0 &&
+          entry.position / entry.duration >= 0.95 &&
+          nextLibraryEpisode(getTitle(title.id) ?? title, entry.season, entry.episode)
+        )
+      })
     return Object.entries(progress)
-      .filter(([, entry]) => entry.position > 0 && entry.duration > 0 && entry.position / entry.duration < 0.95)
+      .filter(
+        ([, entry]) =>
+          entry.position > 0 && entry.duration > 0 && entry.position / entry.duration < 0.95,
+      )
       .map(([id]) => getTitle(id))
       .filter((title): title is Title => Boolean(title))
   }, [key, progress, libraryTitles])
 
-  const gridItems = useMemo<PosterGridItem[]>(() => items.map((title) => {
-    const entry = progressFor(title.id)
-    const next = key === 'next' && entry?.season && entry.episode
-      ? nextLibraryEpisode(getTitle(title.id) ?? title, entry.season, entry.episode)
-      : undefined
-    return {
-      title,
-      subtitle: next ? `S${next.season} E${next.episode} · ${episodeName(title, next.season, next.episode)}` : undefined,
-      progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
-    }
-  }), [items, key, progressFor])
+  const gridItems = useMemo<PosterGridItem[]>(
+    () =>
+      items.map((title) => {
+        const entry = progressFor(title.id)
+        const next =
+          key === 'next' && entry?.season && entry.episode
+            ? nextLibraryEpisode(getTitle(title.id) ?? title, entry.season, entry.episode)
+            : undefined
+        return {
+          title,
+          subtitle: next
+            ? `S${next.season} E${next.episode} · ${episodeName(title, next.season, next.episode)}`
+            : undefined,
+          progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
+        }
+      }),
+    [items, key, progressFor],
+  )
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader title={label.title} subtitle={label.subtitle} onBack={() => navigation.goBack()} />
+      <PageHeader
+        title={label.title}
+        subtitle={label.subtitle}
+        onBack={() => navigation.goBack()}
+      />
       {gridItems.length ? (
         <PosterGridList
           items={gridItems}
@@ -100,7 +115,10 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
         />
       ) : (
         <PullToRefresh onRefresh={handleRefresh} enabled={!contextTarget} indicatorTop={8}>
-          <EmptyState title="Nothing here yet" message="Titles you add to your library will show up here." />
+          <EmptyState
+            title="Nothing here yet"
+            message="Titles you add to your library will show up here."
+          />
         </PullToRefresh>
       )}
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />

@@ -4,7 +4,11 @@
 import { PageLoader } from "@/components/page-loader";
 import { SettingsPage } from "@/components/settings/section";
 import { ServerUpdates } from "@/components/server/server-updates";
-import { ActiveSessionsPanel, SystemUsage, TrickplayPanel } from "@/components/server/activity-panels";
+import {
+  ActiveSessionsPanel,
+  SystemUsage,
+  TrickplayPanel,
+} from "@/components/server/activity-panels";
 import { Crashes, DiagnosticsLogs } from "@/components/server/diagnostics";
 import { OptimizerSettings, TitleRemovalSettings } from "@/components/server/maintenance-settings";
 import { OfflineLibrarySettings } from "@/components/server/offline-settings";

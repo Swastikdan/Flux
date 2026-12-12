@@ -1,6 +1,7 @@
 import { View } from 'nitro-ui-renderer'
 import checkIcon from '@/assets/icons/check.svg'
 import filmIcon from '@/assets/icons/film.svg'
+import globeIcon from '@/assets/icons/globe.svg'
 import tvIcon from '@/assets/icons/tv.svg'
 import { posterUrl } from '@/remote-image'
 import { gradient, rgba, useColors } from '@/theme'
@@ -22,7 +23,7 @@ export function Poster({
   progress,
   recyclingKey,
   overlay,
-  online: _online = false,
+  online = false,
   watched = false,
   showBadge,
 }: {
@@ -63,13 +64,21 @@ export function Poster({
           recyclingKey={recyclingKey ?? title.id}
           fallback={
             <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={28} color={colors.muted} />
+              <Icon
+                source={title.kind === 'series' ? tvIcon : filmIcon}
+                size={28}
+                color={colors.muted}
+              />
             </View>
           }
         />
       ) : (
         <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon source={title.kind === 'series' ? tvIcon : filmIcon} size={28} color={colors.muted} />
+          <Icon
+            source={title.kind === 'series' ? tvIcon : filmIcon}
+            size={28}
+            color={colors.muted}
+          />
         </View>
       )}
       {overlay ? (
@@ -91,11 +100,51 @@ export function Poster({
             alignItems: 'center',
             gap: 4,
           }}
-          style={{ background: colors.brand, cornerRadius: 999 }}
+          style={{ background: colors.brand, cornerRadius: 6 }}
         >
           <Icon source={status?.icon ?? checkIcon} size={11} color={colors.onBrand} />
-          <Text weight="bold" fontSize={9.5} lineHeight={12} color={colors.onBrand} numberOfLines={1} layout={{ flexShrink: 1 }}>
+          <Text
+            weight="bold"
+            fontSize={9.5}
+            lineHeight={12}
+            color={colors.onBrand}
+            numberOfLines={1}
+            layout={{ flexShrink: 1 }}
+          >
             {status?.label ?? 'Seen'}
+          </Text>
+        </View>
+      ) : null}
+      {badgeVisible && online ? (
+        <View
+          layout={{
+            position: 'absolute',
+            bottom: progress !== undefined && progress > 0 ? 10 : 6,
+            right: 6,
+            maxWidth: '88%',
+            height: 20,
+            paddingHorizontal: 7,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            borderWidth: 0.75,
+          }}
+          style={{
+            background: 'rgba(20, 20, 24, 0.88)',
+            borderColor: colors.line,
+            cornerRadius: 6,
+          }}
+        >
+          <Icon source={globeIcon} size={11} color={colors.ink} />
+          <Text
+            weight="bold"
+            fontSize={9.5}
+            lineHeight={12}
+            color={colors.ink}
+            numberOfLines={1}
+            layout={{ flexShrink: 1 }}
+          >
+            Online
           </Text>
         </View>
       ) : null}

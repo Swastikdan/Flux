@@ -12,29 +12,66 @@ impl Catalog {
     // MARK: Skip markers
 
     pub(super) fn credits_start(&self, path: &Path, duration: f64) -> Option<f64> {
-        self.manual_segments(path).outro.or_else(|| {
-            if self.setting("skip_markers").as_deref() == Some("off") {
-                return None;
-            }
-            self.stored_segments(path, Some(duration)).outro
-        }).map(|window| window.start)
+        self.manual_segments(path)
+            .outro
+            .or_else(|| {
+                if self.setting("skip_markers").as_deref() == Some("off") {
+                    return None;
+                }
+                self.stored_segments(path, Some(duration)).outro
+            })
+            .map(|window| window.start)
     }
 
-    pub fn store_segments(&self, path: &Path, imdb: &str, segments: &SkipSegments, source: &str) -> rusqlite::Result<()> {
+    #[cfg(test)]
+    pub fn store_segments(
+        &self,
+        path: &Path,
+        imdb: &str,
+        segments: &SkipSegments,
+        source: &str,
+    ) -> rusqlite::Result<()> {
+        self.store_merged_segments(path, Some(imdb), segments, [Some(source); 3])
+    }
+
+    pub fn store_merged_segments(
+        &self,
+        path: &Path,
+        lookup_id: Option<&str>,
+        segments: &SkipSegments,
+        sources: [Option<&str>; 3],
+    ) -> rusqlite::Result<()> {
         let mut db = self.db.lock();
         let tx = db.transaction()?;
-        tx.execute("DELETE FROM skip_segments WHERE path = ?1", params![path.display().to_string()])?;
-        for (kind, window) in [("intro", &segments.intro), ("recap", &segments.recap), ("outro", &segments.outro)] {
+        tx.execute(
+            "DELETE FROM skip_segments WHERE path = ?1",
+            params![path.display().to_string()],
+        )?;
+        for (idx, (kind, window)) in [
+            ("intro", &segments.intro),
+            ("recap", &segments.recap),
+            ("outro", &segments.outro),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             if let Some(window) = window {
                 tx.execute(
                     "INSERT INTO skip_segments(path, kind, start_seconds, end_seconds, confidence, submission_count, source, updated_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![path.display().to_string(), kind, window.start, window.end, window.confidence, window.submission_count, source, now()],
+                    params![path.display().to_string(), kind, window.start, window.end, window.confidence, window.submission_count, sources[idx].unwrap_or("introdb"), now()],
                 )?;
             }
         }
-        let found = segments.intro.is_some() || segments.recap.is_some() || segments.outro.is_some();
-        write_skip_lookup(&tx, path, if found { "found" } else { "none" }, Some(imdb), if found { 30 * 24 * 3600 } else { 7 * 24 * 3600 })?;
+        let found =
+            segments.intro.is_some() || segments.recap.is_some() || segments.outro.is_some();
+        write_skip_lookup(
+            &tx,
+            path,
+            if found { "found" } else { "none" },
+            lookup_id,
+            if found { 30 * 24 * 3600 } else { 7 * 24 * 3600 },
+        )?;
         tx.commit()
     }
 
@@ -45,7 +82,13 @@ impl Catalog {
             return SkipSegments::default();
         };
         let Ok(rows) = stmt.query_map(params![path.display().to_string()], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?, r.get::<_, f64>(2)?, r.get::<_, Option<f64>>(3)?, r.get::<_, Option<i64>>(4)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, f64>(1)?,
+                r.get::<_, f64>(2)?,
+                r.get::<_, Option<f64>>(3)?,
+                r.get::<_, Option<i64>>(4)?,
+            ))
         }) else {
             return SkipSegments::default();
         };
@@ -57,7 +100,14 @@ impl Catalog {
                 "outro" => (SegmentKind::Outro, duration),
                 _ => continue,
             };
-            let window = crate::metadata::clamp_window(start, end, clamp_duration, kind, confidence, submission_count);
+            let window = crate::metadata::clamp_window(
+                start,
+                end,
+                clamp_duration,
+                kind,
+                confidence,
+                submission_count,
+            );
             match kind {
                 SegmentKind::Intro => segments.intro = window,
                 SegmentKind::Recap => segments.recap = window,
@@ -81,7 +131,12 @@ impl Catalog {
         segments
     }
 
-    pub fn save_manual_segment(&self, path: &Path, kind: SegmentKind, window: Option<SegmentWindow>) -> rusqlite::Result<()> {
+    pub fn save_manual_segment(
+        &self,
+        path: &Path,
+        kind: SegmentKind,
+        window: Option<SegmentWindow>,
+    ) -> rusqlite::Result<()> {
         let path = path.display().to_string();
         let db = self.db.lock();
         if let Some(window) = window {
@@ -91,7 +146,10 @@ impl Catalog {
                 params![path, kind.label(), window.start, window.end],
             )?;
         } else {
-            db.execute("DELETE FROM local_skip_segments WHERE path = ?1 AND kind = ?2", params![path, kind.label()])?;
+            db.execute(
+                "DELETE FROM local_skip_segments WHERE path = ?1 AND kind = ?2",
+                params![path, kind.label()],
+            )?;
         }
         Ok(())
     }
@@ -99,29 +157,46 @@ impl Catalog {
     pub fn skip_lookup(&self, path: &Path) -> Option<(String, i64)> {
         self.db
             .lock()
-            .query_row("SELECT status, expires_at FROM skip_lookups WHERE path = ?1", params![path.display().to_string()], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row(
+                "SELECT status, expires_at FROM skip_lookups WHERE path = ?1",
+                params![path.display().to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
             .optional()
             .ok()
             .flatten()
     }
 
-    pub fn record_skip_lookup(&self, path: &Path, status: &str, imdb: Option<&str>, ttl_seconds: i64) {
+    pub fn record_skip_lookup(
+        &self,
+        path: &Path,
+        status: &str,
+        imdb: Option<&str>,
+        ttl_seconds: i64,
+    ) {
         let _ = write_skip_lookup(&self.db.lock(), path, status, imdb, ttl_seconds);
     }
 
     pub fn skip_behavior(&self, series_key: &str) -> SkipBehaviorMap {
         let db = self.db.lock();
-        let Ok(mut stmt) = db.prepare("SELECT kind, skip_count, watch_count FROM skip_behavior WHERE series_key = ?1") else {
+        let Ok(mut stmt) = db.prepare(
+            "SELECT kind, skip_count, watch_count FROM skip_behavior WHERE series_key = ?1",
+        ) else {
             return SkipBehaviorMap::default();
         };
         let Ok(rows) = stmt.query_map(params![series_key], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
         }) else {
             return SkipBehaviorMap::default();
         };
         let mut map = SkipBehaviorMap::default();
         for (kind, skip_count, watch_count) in rows.flatten() {
-            let state = SkipBehaviorState::from_counts(skip_count.max(0) as u32, watch_count.max(0) as u32);
+            let state =
+                SkipBehaviorState::from_counts(skip_count.max(0) as u32, watch_count.max(0) as u32);
             match kind.as_str() {
                 "intro" => map.intro = state,
                 "recap" => map.recap = state,
@@ -161,14 +236,41 @@ impl Catalog {
                skip_count = excluded.skip_count,
                watch_count = excluded.watch_count,
                updated_at = excluded.updated_at",
-            params![series_key, kind_str, next.skip_count as i64, next.watch_count as i64, now()],
+            params![
+                series_key,
+                kind_str,
+                next.skip_count as i64,
+                next.watch_count as i64,
+                now()
+            ],
         );
         next
     }
 
     /// Playable files with a matched IMDb id:
     /// (path, imdb, season, episode, is_movie).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn marker_lookup_paths(&self) -> Vec<(PathBuf, String, Option<u32>, Option<u32>, bool)> {
+        self.marker_lookup_targets()
+            .into_iter()
+            .filter_map(|(path, imdb, _, season, episode, is_movie)| {
+                Some((path, imdb?, season, episode, is_movie))
+            })
+            .collect()
+    }
+
+    /// Playable files with a matched IMDb or TMDB id:
+    /// (path, imdb, tmdb_id, season, episode, is_movie).
+    pub fn marker_lookup_targets(
+        &self,
+    ) -> Vec<(
+        PathBuf,
+        Option<String>,
+        Option<i64>,
+        Option<u32>,
+        Option<u32>,
+        bool,
+    )> {
         let mut out = Vec::new();
         let tv = self.tv_library_ids_pub();
         for item in self.items().into_iter().filter(|i| !i.missing) {
@@ -180,15 +282,33 @@ impl Catalog {
             } else {
                 continue;
             };
-            let Some(meta) = self.title_meta(&key) else { continue };
-            let Some(imdb) = meta.imdb_id.clone() else { continue };
-            out.push((item.path, imdb, item.season, item.episode, !is_show));
+            let Some(meta) = self.title_meta(&key) else {
+                continue;
+            };
+            let tmdb_id = (meta.tmdb_id > 0).then_some(meta.tmdb_id);
+            if meta.imdb_id.is_none() && tmdb_id.is_none() {
+                continue;
+            }
+            out.push((
+                item.path,
+                meta.imdb_id.clone(),
+                tmdb_id,
+                item.season,
+                item.episode,
+                !is_show,
+            ));
         }
         out
     }
 }
 
-fn write_skip_lookup(db: &rusqlite::Connection, path: &Path, status: &str, imdb: Option<&str>, ttl_seconds: i64) -> rusqlite::Result<()> {
+fn write_skip_lookup(
+    db: &rusqlite::Connection,
+    path: &Path,
+    status: &str,
+    imdb: Option<&str>,
+    ttl_seconds: i64,
+) -> rusqlite::Result<()> {
     db.execute(
         "INSERT INTO skip_lookups(path, status, imdb_id, expires_at) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(path) DO UPDATE SET status = excluded.status, imdb_id = excluded.imdb_id, expires_at = excluded.expires_at",

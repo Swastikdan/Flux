@@ -11,6 +11,7 @@ use tokio::sync::Mutex as AsyncMutex;
 
 use crate::config;
 use crate::db::{self, RowExt};
+use crate::endpoints;
 
 const MIN_GAP: Duration = Duration::from_millis(1050);
 const DAY_MS: i64 = 24 * 3600 * 1000;
@@ -30,20 +31,19 @@ impl std::fmt::Display for TmdbError {
 impl std::error::Error for TmdbError {}
 
 fn err(message: impl Into<String>) -> anyhow::Error {
-    TmdbError { message: message.into() }.into()
+    TmdbError {
+        message: message.into(),
+    }
+    .into()
 }
 
-static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .user_agent(concat!("Flux/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .expect("http client")
-});
 static THROTTLE: Lazy<AsyncMutex<Option<Instant>>> = Lazy::new(|| AsyncMutex::new(None));
 
 fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 pub fn token() -> Option<String> {
@@ -51,7 +51,7 @@ pub fn token() -> Option<String> {
 }
 
 fn api_base() -> String {
-    std::env::var("VITE_PUBLIC_TMDB_API_URL").unwrap_or_else(|_| "https://api.themoviedb.org/3".into()).trim_end_matches('/').to_string()
+    endpoints::tmdb_api_base()
 }
 
 fn cache_key(url: &str) -> String {
@@ -59,9 +59,15 @@ fn cache_key(url: &str) -> String {
 }
 
 fn cache_get(key: &str, allow_stale: bool) -> Option<String> {
-    let conn = db::conn();
-    let row = db::one(&conn, "SELECT body, expires_at FROM tmdb_cache WHERE key = ?", [key])?;
-    (allow_stale || row.i64("expires_at").unwrap_or(0) >= now_ms()).then(|| row.str("body")).flatten()
+    let conn = db::read();
+    let row = db::one(
+        &conn,
+        "SELECT body, expires_at FROM tmdb_cache WHERE key = ?",
+        [key],
+    )?;
+    (allow_stale || row.i64("expires_at").unwrap_or(0) >= now_ms())
+        .then(|| row.str("body"))
+        .flatten()
 }
 
 fn cache_put(key: &str, endpoint: &str, body: &str, ttl_ms: i64) {
@@ -76,7 +82,9 @@ fn cache_put(key: &str, endpoint: &str, body: &str, ttl_ms: i64) {
 
 pub fn clear_cache() -> i64 {
     let conn = db::conn();
-    let n = db::one(&conn, "SELECT COUNT(*) AS n FROM tmdb_cache", []).and_then(|r| r.i64("n")).unwrap_or(0);
+    let n = db::one(&conn, "SELECT COUNT(*) AS n FROM tmdb_cache", [])
+        .and_then(|r| r.i64("n"))
+        .unwrap_or(0);
     db::exec(&conn, "DELETE FROM tmdb_cache", []);
     n
 }
@@ -84,7 +92,11 @@ pub fn clear_cache() -> i64 {
 /// Drop search responses older than 30 days; details stay for offline use.
 pub fn prune_cache() {
     let conn = db::conn();
-    db::exec(&conn, "DELETE FROM tmdb_cache WHERE endpoint LIKE 'search/%' AND expires_at < ?", [now_ms() - 30 * DAY_MS]);
+    db::exec(
+        &conn,
+        "DELETE FROM tmdb_cache WHERE endpoint LIKE 'search/%' AND expires_at < ?",
+        [now_ms() - 30 * DAY_MS],
+    );
 }
 
 async fn request(path_and_query: &str, endpoint: &str, ttl_ms: i64) -> anyhow::Result<Value> {
@@ -103,7 +115,13 @@ async fn request(path_and_query: &str, endpoint: &str, ttl_ms: i64) -> anyhow::R
     }
 }
 
-async fn fetch(url: &str, key: &str, endpoint: &str, ttl_ms: i64, token: &str) -> anyhow::Result<Value> {
+async fn fetch(
+    url: &str,
+    key: &str,
+    endpoint: &str,
+    ttl_ms: i64,
+    token: &str,
+) -> anyhow::Result<Value> {
     // Holding the throttle across the request serializes TMDB traffic.
     let mut last = THROTTLE.lock().await;
     for attempt in 0..=2u32 {
@@ -114,11 +132,22 @@ async fn fetch(url: &str, key: &str, endpoint: &str, ttl_ms: i64, token: &str) -
             }
         }
         *last = Some(Instant::now());
-        let res = CLIENT.get(url).bearer_auth(token).header("accept", "application/json").send().await;
+        let res = endpoints::client()
+            .get(url)
+            .timeout(endpoints::TMDB_TIMEOUT)
+            .bearer_auth(token)
+            .header("accept", "application/json")
+            .send()
+            .await;
         let res = match res {
             Ok(r) => r,
             Err(e) if attempt < 2 => {
-                crate::logger::write("warn", "tmdb", &format!("{endpoint} network error"), Some(json!({ "attempt": attempt, "message": e.to_string() })));
+                crate::logger::write(
+                    "warn",
+                    "tmdb",
+                    &format!("{endpoint} network error"),
+                    Some(json!({ "attempt": attempt, "message": e.to_string() })),
+                );
                 tokio::time::sleep(Duration::from_millis(500 * 2u64.pow(attempt))).await;
                 continue;
             }
@@ -131,14 +160,35 @@ async fn fetch(url: &str, key: &str, endpoint: &str, ttl_ms: i64, token: &str) -
             crate::logger::write("debug", "tmdb", &format!("{endpoint} {status}"), None);
             return Ok(serde_json::from_str(&body)?);
         }
-        let retry_after: u64 = res.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(60);
-        crate::logger::write("warn", "tmdb", &format!("{endpoint} {status}"), Some(json!({ "attempt": attempt })));
+        let retry_after: u64 = res
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(60);
+        crate::logger::write(
+            "warn",
+            "tmdb",
+            &format!("{endpoint} {status}"),
+            Some(json!({ "attempt": attempt })),
+        );
         if ![418, 429, 500, 502, 503, 504].contains(&status) || attempt == 2 {
-            let message = if status == 429 { "TMDB rate limit reached".to_string() } else { format!("TMDB request failed ({status})") };
+            let message = if status == 429 {
+                "TMDB rate limit reached".to_string()
+            } else {
+                format!("TMDB request failed ({status})")
+            };
             return Err(err(message));
         }
-        let backoff = if status == 429 { retry_after * 1000 } else { 500 * 2u64.pow(attempt) };
-        tokio::time::sleep(Duration::from_millis(backoff.min(retry_after * 1000).min(15_000))).await;
+        let backoff = if status == 429 {
+            retry_after * 1000
+        } else {
+            500 * 2u64.pow(attempt)
+        };
+        tokio::time::sleep(Duration::from_millis(
+            backoff.min(retry_after * 1000).min(15_000),
+        ))
+        .await;
     }
     Err(err("TMDB request failed after retries"))
 }
@@ -163,50 +213,109 @@ fn pick(sizes: &[String], prefs: &[&str], fallback_last: bool) -> String {
         .iter()
         .find(|p| sizes.iter().any(|s| s == *p))
         .map(|s| s.to_string())
-        .or_else(|| if fallback_last { sizes.last().cloned() } else { None })
+        .or_else(|| {
+            if fallback_last {
+                sizes.last().cloned()
+            } else {
+                None
+            }
+        })
         .unwrap_or_else(|| "original".into())
 }
 
 pub async fn image_config() -> anyhow::Result<ImageConfig> {
-    if let Some(cached) = cache_get(CONFIG_KEY, false).and_then(|c| serde_json::from_str::<ImageConfig>(&c).ok()) {
+    if let Some(cached) =
+        cache_get(CONFIG_KEY, false).and_then(|c| serde_json::from_str::<ImageConfig>(&c).ok())
+    {
         return Ok(cached);
     }
     let v = request("/configuration", "configuration", 10_000).await?;
     let img = &v["images"];
     let list = |k: &str, default: &[&str]| -> Vec<String> {
-        img[k].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_else(|| default.iter().map(|s| s.to_string()).collect())
+        img[k]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|s| s.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_else(|| default.iter().map(|s| s.to_string()).collect())
     };
     let cfg = ImageConfig {
-        base_url: img["secure_base_url"].as_str().or_else(|| img["base_url"].as_str()).ok_or_else(|| err("TMDB returned unexpected data"))?.to_string(),
+        base_url: img["secure_base_url"]
+            .as_str()
+            .or_else(|| img["base_url"].as_str())
+            .ok_or_else(|| err("TMDB returned unexpected data"))?
+            .to_string(),
         poster_size: pick(&list("poster_sizes", &[]), &["w780", "w500"], false),
-        backdrop_size: pick(&list("backdrop_sizes", &[]), &["w1280", "original", "w780"], true),
-        still_size: pick(&list("still_sizes", &["w300", "original"]), &["w300", "original"], true),
-        profile_size: pick(&list("profile_sizes", &["h632", "w185", "original"]), &["h632", "w185"], false),
-        logo_size: pick(&list("logo_sizes", &["w500", "original"]), &["w500", "original"], true),
+        backdrop_size: pick(
+            &list("backdrop_sizes", &[]),
+            &["w1280", "original", "w780"],
+            true,
+        ),
+        still_size: pick(
+            &list("still_sizes", &["w300", "original"]),
+            &["w300", "original"],
+            true,
+        ),
+        profile_size: pick(
+            &list("profile_sizes", &["h632", "w185", "original"]),
+            &["h632", "w185"],
+            false,
+        ),
+        logo_size: pick(
+            &list("logo_sizes", &["w500", "original"]),
+            &["w500", "original"],
+            true,
+        ),
     };
-    cache_put(CONFIG_KEY, "configuration", &serde_json::to_string(&cfg)?, DAY_MS);
+    cache_put(
+        CONFIG_KEY,
+        "configuration",
+        &serde_json::to_string(&cfg)?,
+        DAY_MS,
+    );
     Ok(cfg)
 }
 
 pub async fn test_token() -> Value {
     match image_config().await {
-        Ok(cfg) => json!({ "ok": true, "message": format!("Connected — image base {}", cfg.base_url) }),
-        Err(e) => json!({ "ok": false, "message": e.downcast_ref::<TmdbError>().map(|t| t.message.clone()).unwrap_or_else(|| "TMDB is unreachable".into()) }),
+        Ok(cfg) => {
+            json!({ "ok": true, "message": format!("Connected — image base {}", cfg.base_url) })
+        }
+        Err(e) => {
+            json!({ "ok": false, "message": e.downcast_ref::<TmdbError>().map(|t| t.message.clone()).unwrap_or_else(|| "TMDB is unreachable".into()) })
+        }
     }
 }
 
 // --- endpoints ----------------------------------------------------------------------
 
 fn language(lang: Option<&str>) -> String {
-    lang.filter(|l| !l.is_empty()).map(String::from).unwrap_or_else(|| config::get().metadata_language)
+    lang.filter(|l| !l.is_empty())
+        .map(String::from)
+        .unwrap_or_else(|| config::get().metadata_language)
 }
 
 /// Search with year, then without, then a simplified title.
-pub async fn search(kind: &str, query: &str, year: Option<i64>, lang: Option<&str>) -> anyhow::Result<Vec<Value>> {
+pub async fn search(
+    kind: &str,
+    query: &str,
+    year: Option<i64>,
+    lang: Option<&str>,
+) -> anyhow::Result<Vec<Value>> {
     let lang = language(lang);
-    let year_key = if kind == "tv" { "first_air_date_year" } else { "year" };
+    let year_key = if kind == "tv" {
+        "first_air_date_year"
+    } else {
+        "year"
+    };
     let mk = |q: &str, y: Option<i64>| {
-        let mut path = format!("/search/{kind}?query={}&language={}", urlencoding::encode(q), urlencoding::encode(&lang));
+        let mut path = format!(
+            "/search/{kind}?query={}&language={}",
+            urlencoding::encode(q),
+            urlencoding::encode(&lang)
+        );
         if let Some(y) = y {
             path.push_str(&format!("&{year_key}={y}"));
         }
@@ -214,8 +323,12 @@ pub async fn search(kind: &str, query: &str, year: Option<i64>, lang: Option<&st
     };
     let mut attempts = vec![mk(query, year), mk(query, None)];
     static TAIL: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"[:\-–].*$").unwrap());
-    static ARTICLE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"(?i)\s+(the|a|an)\s+").unwrap());
-    let simplified = ARTICLE.replace(&TAIL.replace(query, ""), " ").trim().to_string();
+    static ARTICLE: Lazy<regex::Regex> =
+        Lazy::new(|| regex::Regex::new(r"(?i)\s+(the|a|an)\s+").unwrap());
+    let simplified = ARTICLE
+        .replace(&TAIL.replace(query, ""), " ")
+        .trim()
+        .to_string();
     if !simplified.is_empty() && simplified.to_lowercase() != query.to_lowercase() {
         attempts.push(mk(&simplified, year));
     }
@@ -241,7 +354,12 @@ pub async fn detail(kind: &str, id: i64, lang: Option<&str>) -> anyhow::Result<V
 
 pub async fn season(series_id: i64, season: i64, lang: Option<&str>) -> anyhow::Result<Vec<Value>> {
     let lang = language(lang);
-    let v = request(&format!("/tv/{series_id}/season/{season}?language={lang}"), &format!("season/{series_id}/{season}"), DETAIL_TTL).await?;
+    let v = request(
+        &format!("/tv/{series_id}/season/{season}?language={lang}"),
+        &format!("season/{series_id}/{season}"),
+        DETAIL_TTL,
+    )
+    .await?;
     Ok(v["episodes"].as_array().cloned().unwrap_or_default())
 }
 
@@ -249,7 +367,15 @@ pub async fn season(series_id: i64, season: i64, lang: Option<&str>) -> anyhow::
 pub async fn logo(kind: &str, id: i64, lang: Option<&str>) -> anyhow::Result<Option<String>> {
     let lang = language(lang);
     let base = lang.split('-').next().unwrap_or("en").to_string();
-    let v = request(&format!("/{kind}/{id}/images?include_image_language={}", urlencoding::encode(&format!("{lang},{base},en,null"))), &format!("images/{kind}"), DETAIL_TTL).await?;
+    let v = request(
+        &format!(
+            "/{kind}/{id}/images?include_image_language={}",
+            urlencoding::encode(&format!("{lang},{base},en,null"))
+        ),
+        &format!("images/{kind}"),
+        DETAIL_TTL,
+    )
+    .await?;
     let logos = v["logos"].as_array().cloned().unwrap_or_default();
     let preferred: Vec<&Value> = logos
         .iter()
@@ -258,12 +384,26 @@ pub async fn logo(kind: &str, id: i64, lang: Option<&str>) -> anyhow::Result<Opt
             Some(code) => code == base || code == lang || code == "en",
         })
         .collect();
-    let mut pool: Vec<&Value> = if preferred.is_empty() { logos.iter().collect() } else { preferred };
+    let mut pool: Vec<&Value> = if preferred.is_empty() {
+        logos.iter().collect()
+    } else {
+        preferred
+    };
     pool.sort_by(|a, b| {
         let f = |v: &Value, k: &str| v[k].as_f64().unwrap_or(0.0);
-        f(b, "vote_average").partial_cmp(&f(a, "vote_average")).unwrap_or(std::cmp::Ordering::Equal).then(f(b, "vote_count").partial_cmp(&f(a, "vote_count")).unwrap_or(std::cmp::Ordering::Equal))
+        f(b, "vote_average")
+            .partial_cmp(&f(a, "vote_average"))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(
+                f(b, "vote_count")
+                    .partial_cmp(&f(a, "vote_count"))
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
     });
-    Ok(pool.first().and_then(|l| l["file_path"].as_str()).map(String::from))
+    Ok(pool
+        .first()
+        .and_then(|l| l["file_path"].as_str())
+        .map(String::from))
 }
 
 /// Regional certification: configured region, then US, then the first rating.
@@ -271,14 +411,23 @@ pub use flux_media_core::tmdb::certification;
 
 /// IMDb id used by subtitle and skip-marker services.
 pub async fn external_imdb_id(kind: &str, id: i64) -> anyhow::Result<Option<String>> {
-    let v = request(&format!("/{kind}/{id}/external_ids"), &format!("external-ids/{kind}"), DETAIL_TTL).await?;
+    let v = request(
+        &format!("/{kind}/{id}/external_ids"),
+        &format!("external-ids/{kind}"),
+        DETAIL_TTL,
+    )
+    .await?;
     Ok(v["imdb_id"].as_str().map(String::from))
 }
 
 pub use flux_media_core::tmdb::year as year_of;
 
 pub fn title_of(v: &Value) -> String {
-    v["title"].as_str().or_else(|| v["name"].as_str()).unwrap_or("").to_string()
+    v["title"]
+        .as_str()
+        .or_else(|| v["name"].as_str())
+        .unwrap_or("")
+        .to_string()
 }
 
 #[cfg(test)]
@@ -293,8 +442,14 @@ mod tests {
             {"iso_3166_1": "GB", "release_dates": [{"certification": ""}, {"certification": " 15 "}]},
             {"iso_3166_1": "US", "release_dates": [{"certification": "PG-13"}]}
         ]}});
-        assert_eq!(certification(&movie, "movie", " gb ").as_deref(), Some("15"));
-        assert_eq!(certification(&movie, "movie", "AU").as_deref(), Some("PG-13"));
+        assert_eq!(
+            certification(&movie, "movie", " gb ").as_deref(),
+            Some("15")
+        );
+        assert_eq!(
+            certification(&movie, "movie", "AU").as_deref(),
+            Some("PG-13")
+        );
 
         let tv = json!({"content_ratings": {"results": [
             {"iso_3166_1": "US", "rating": " "},

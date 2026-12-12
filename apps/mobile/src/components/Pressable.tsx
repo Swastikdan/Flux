@@ -9,6 +9,8 @@ import {
 } from 'nitro-ui-renderer'
 import { triggerHaptic, type HapticStyle } from '@/haptics'
 
+const MIN_TOUCH_TARGET = 48
+
 type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   children?: ReactNode
   onPress?: () => void
@@ -40,6 +42,7 @@ export function Pressable({
   pressOpacity = 0.85,
   allowableMovement = 8,
   style,
+  layout,
   ...props
 }: PressableProps) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -47,8 +50,26 @@ export function Pressable({
   const longFired = useRef(false)
   const startCenter = useRef<{ x: number; y: number } | null>(null)
   const restOpacity = style?.opacity ?? 1
-  const stateRef = useRef({ onPress, onPressIn, onLongPress, haptic, longHaptic, pressScale, pressOpacity, restOpacity })
-  stateRef.current = { onPress, onPressIn, onLongPress, haptic, longHaptic, pressScale, pressOpacity, restOpacity }
+  const stateRef = useRef({
+    onPress,
+    onPressIn,
+    onLongPress,
+    haptic,
+    longHaptic,
+    pressScale,
+    pressOpacity,
+    restOpacity,
+  })
+  stateRef.current = {
+    onPress,
+    onPressIn,
+    onLongPress,
+    haptic,
+    longHaptic,
+    pressScale,
+    pressOpacity,
+    restOpacity,
+  }
 
   const recognizer = useMemo(() => {
     const gesture = new LongPressGestureRecognizer()
@@ -77,7 +98,8 @@ export function Pressable({
         }
         return
       }
-      if (state !== GestureRecognizerState.Ended && state !== GestureRecognizerState.Cancelled) return
+      if (state !== GestureRecognizerState.Ended && state !== GestureRecognizerState.Cancelled)
+        return
       if (timer.current) {
         clearTimeout(timer.current)
         timer.current = null
@@ -90,7 +112,8 @@ export function Pressable({
       animatorRef.current = restore
       restore.startAnimation()
       const endCenter = frameCenter(view.getFrameInWindow())
-      const shifted = startCenter.current !== null &&
+      const shifted =
+        startCenter.current !== null &&
         Math.hypot(endCenter.x - startCenter.current.x, endCenter.y - startCenter.current.y) > 4
       startCenter.current = null
       if (state === GestureRecognizerState.Ended && !longFired.current && !shifted) {
@@ -112,7 +135,22 @@ export function Pressable({
   }, [recognizer])
 
   return (
-    <View {...props} style={style} gestureRecognizers={disabled ? undefined : [recognizer]}>
+    <View
+      {...props}
+      layout={{
+        ...layout,
+        minWidth:
+          typeof layout?.minWidth === 'number'
+            ? Math.max(MIN_TOUCH_TARGET, layout.minWidth)
+            : (layout?.minWidth ?? MIN_TOUCH_TARGET),
+        minHeight:
+          typeof layout?.minHeight === 'number'
+            ? Math.max(MIN_TOUCH_TARGET, layout.minHeight)
+            : (layout?.minHeight ?? MIN_TOUCH_TARGET),
+      }}
+      style={style}
+      gestureRecognizers={disabled ? undefined : [recognizer]}
+    >
       {children}
     </View>
   )

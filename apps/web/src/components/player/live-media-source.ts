@@ -1,10 +1,16 @@
 // WebKit's native media loader expects byte ranges. Feed the same fragmented
 // MP4 through Media Source Extensions so WebKit can play it as it arrives.
 export function webKitMediaSource(): typeof MediaSource | undefined {
-  if (!/AppleWebKit/.test(navigator.userAgent) || /Chrome|Chromium|Edg|OPR/.test(navigator.userAgent)) {
+  if (
+    !/AppleWebKit/.test(navigator.userAgent) ||
+    /Chrome|Chromium|Edg|OPR/.test(navigator.userAgent)
+  ) {
     return undefined;
   }
-  return window.MediaSource ?? (window as Window & { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource;
+  return (
+    window.MediaSource ??
+    (window as Window & { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource
+  );
 }
 
 // Read ahead of the playhead like streaming sites do, so a seek inside the
@@ -18,18 +24,30 @@ function updateBuffer(buffer: SourceBuffer, signal: AbortSignal, update: () => v
     signal.throwIfAborted();
     const events = new AbortController();
     const options = { signal: events.signal };
-    buffer.addEventListener("updateend", () => {
-      events.abort();
-      resolve();
-    }, options);
-    buffer.addEventListener("error", () => {
-      events.abort();
-      reject(new Error("Could not decode the live stream"));
-    }, options);
-    signal.addEventListener("abort", () => {
-      events.abort();
-      reject(signal.reason);
-    }, options);
+    buffer.addEventListener(
+      "updateend",
+      () => {
+        events.abort();
+        resolve();
+      },
+      options,
+    );
+    buffer.addEventListener(
+      "error",
+      () => {
+        events.abort();
+        reject(new Error("Could not decode the live stream"));
+      },
+      options,
+    );
+    signal.addEventListener(
+      "abort",
+      () => {
+        events.abort();
+        reject(signal.reason);
+      },
+      options,
+    );
     try {
       update();
     } catch (error) {
@@ -49,7 +67,10 @@ export function attachLiveMediaSource(
   const objectUrl = URL.createObjectURL(media);
   const controller = new AbortController();
   const { signal } = controller;
-  const nativeTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime")?.get;
+  const nativeTime = Object.getOwnPropertyDescriptor(
+    HTMLMediaElement.prototype,
+    "currentTime",
+  )?.get;
 
   async function pump() {
     const buffer = media.addSourceBuffer("video/mp4");
@@ -79,7 +100,8 @@ export function attachLiveMediaSource(
             await updateBuffer(buffer, signal, () => buffer.appendBuffer(value.slice()));
             break;
           } catch (error) {
-            if (!(error instanceof DOMException) || error.name !== "QuotaExceededError") throw error;
+            if (!(error instanceof DOMException) || error.name !== "QuotaExceededError")
+              throw error;
             const now = nativeTime?.call(video) ?? 0;
             if (buffer.buffered.length > 0 && buffer.buffered.start(0) < now - 2) {
               await updateBuffer(buffer, signal, () => buffer.remove(0, now - 2));
@@ -94,11 +116,15 @@ export function attachLiveMediaSource(
     }
   }
 
-  media.addEventListener("sourceopen", () => {
-    void pump().catch(() => {
-      if (!signal.aborted) onError();
-    });
-  }, { once: true, signal });
+  media.addEventListener(
+    "sourceopen",
+    () => {
+      void pump().catch(() => {
+        if (!signal.aborted) onError();
+      });
+    },
+    { once: true, signal },
+  );
   video.src = objectUrl;
   return () => {
     controller.abort();

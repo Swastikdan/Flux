@@ -12,7 +12,8 @@ fn executable(path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        path.metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
     }
     #[cfg(not(unix))]
     {
@@ -21,7 +22,11 @@ fn executable(path: &Path) -> bool {
 }
 
 fn which(name: &str) -> Option<PathBuf> {
-    std::env::var_os("PATH").and_then(|paths| std::env::split_paths(&paths).map(|d| d.join(name)).find(|p| executable(p)))
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|d| d.join(name))
+            .find(|p| executable(p))
+    })
 }
 
 fn resolve(tool: &str, env_key: &str) -> Option<PathBuf> {
@@ -34,17 +39,25 @@ fn resolve(tool: &str, env_key: &str) -> Option<PathBuf> {
     if let Some(res) = std::env::var_os("FLUX_RESOURCES_DIR") {
         candidates.push(PathBuf::from(res).join("bin").join(tool));
     }
-    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)) {
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from))
+    {
         candidates.push(dir.join(tool));
         candidates.push(dir.join("bin").join(tool));
         candidates.push(dir.join("../Resources/bin").join(tool));
     }
-    candidates.into_iter().find(|c| executable(c)).or_else(|| which(tool))
+    candidates
+        .into_iter()
+        .find(|c| executable(c))
+        .or_else(|| which(tool))
 }
 
 pub fn ffmpeg() -> Option<PathBuf> {
     static CACHE: OnceCell<Option<PathBuf>> = OnceCell::new();
-    CACHE.get_or_init(|| resolve("ffmpeg", "FLUX_FFMPEG")).clone()
+    CACHE
+        .get_or_init(|| resolve("ffmpeg", "FLUX_FFMPEG"))
+        .clone()
 }
 
 /// `FLUX_FFPROBE`, an ffprobe beside the resolved ffmpeg, then the usual places.
@@ -122,13 +135,17 @@ fn classify_hdr(desc: &str) -> Option<String> {
 }
 
 fn num(v: &Value) -> Option<f64> {
-    v.as_f64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+    v.as_f64()
+        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
 }
 
 fn parse(data: &Value) -> Probe {
     let format = &data["format"];
     let mut probe = Probe {
-        container: format["format_name"].as_str().and_then(|s| s.split(',').next()).map(|s| s.trim().to_string()),
+        container: format["format_name"]
+            .as_str()
+            .and_then(|s| s.split(',').next())
+            .map(|s| s.trim().to_string()),
         duration: num(&format["duration"]),
         bitrate: num(&format["bit_rate"]).map(|b| b as i64),
         ..Default::default()
@@ -176,12 +193,20 @@ fn parse(data: &Value) -> Probe {
             _ => {}
         }
     }
-    for (i, c) in data["chapters"].as_array().into_iter().flatten().enumerate() {
+    for (i, c) in data["chapters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
         let start = num(&c["start_time"]).unwrap_or(0.0);
         probe.chapters.push(Chapter {
             start,
             end: num(&c["end_time"]).unwrap_or(start),
-            label: c["tags"]["title"].as_str().map(String::from).unwrap_or_else(|| format!("Chapter {}", i + 1)),
+            label: c["tags"]["title"]
+                .as_str()
+                .map(String::from)
+                .unwrap_or_else(|| format!("Chapter {}", i + 1)),
         });
     }
     probe
@@ -197,7 +222,15 @@ pub async fn probe(path: &Path, timeout: Duration) -> anyhow::Result<Probe> {
         let output = tokio::time::timeout(
             timeout,
             Command::new(ffprobe)
-                .args(["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"])
+                .args([
+                    "-v",
+                    "quiet",
+                    "-print_format",
+                    "json",
+                    "-show_format",
+                    "-show_streams",
+                    "-show_chapters",
+                ])
                 .arg(path)
                 .kill_on_drop(true)
                 .output(),
@@ -213,10 +246,18 @@ pub async fn probe(path: &Path, timeout: Duration) -> anyhow::Result<Probe> {
             }
         }
     }
-    let ffmpeg = ffmpeg().ok_or_else(|| anyhow::anyhow!("Neither ffprobe nor ffmpeg is available for probing"))?;
-    let output = tokio::time::timeout(timeout, Command::new(ffmpeg).args(["-hide_banner", "-i"]).arg(path).kill_on_drop(true).output())
-        .await
-        .map_err(|_| anyhow::anyhow!("probe timed out"))??;
+    let ffmpeg = ffmpeg()
+        .ok_or_else(|| anyhow::anyhow!("Neither ffprobe nor ffmpeg is available for probing"))?;
+    let output = tokio::time::timeout(
+        timeout,
+        Command::new(ffmpeg)
+            .args(["-hide_banner", "-i"])
+            .arg(path)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("probe timed out"))??;
     let probe = parse_ffmpeg_stderr(&String::from_utf8_lossy(&output.stderr));
     if probe.video.is_none() && probe.audio.is_empty() {
         anyhow::bail!("no audio or video streams");
@@ -229,17 +270,29 @@ pub fn parse_ffmpeg_stderr(text: &str) -> Probe {
     use once_cell::sync::Lazy;
     use regex::Regex;
     static INPUT: Lazy<Regex> = Lazy::new(|| Regex::new(r"Input #0,\s*([^,]+)").unwrap());
-    static DURATION: Lazy<Regex> = Lazy::new(|| Regex::new(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)").unwrap());
+    static DURATION: Lazy<Regex> =
+        Lazy::new(|| Regex::new(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)").unwrap());
     static BITRATE: Lazy<Regex> = Lazy::new(|| Regex::new(r"bitrate:\s*(\d+)\s*kb/s").unwrap());
-    static STREAM: Lazy<Regex> = Lazy::new(|| Regex::new(r"Stream #0:\d+(?:\[0x[0-9a-fA-F]+\])?(?:\(([^)]+)\))?:\s*(Video|Audio|Subtitle):\s*([^\n\r]+)").unwrap());
+    static STREAM: Lazy<Regex> = Lazy::new(|| {
+        Regex::new(r"Stream #0:\d+(?:\[0x[0-9a-fA-F]+\])?(?:\(([^)]+)\))?:\s*(Video|Audio|Subtitle):\s*([^\n\r]+)").unwrap()
+    });
     static CODEC: Lazy<Regex> = Lazy::new(|| Regex::new(r"^([^\s(]+)(?:\s*\(([^)]+)\))?").unwrap());
     static DIM: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b(\d{2,5})x(\d{2,5})\b").unwrap());
     static FPS: Lazy<Regex> = Lazy::new(|| Regex::new(r"([\d.]+)\s*fps").unwrap());
     static CHANNELS: Lazy<Regex> = Lazy::new(|| Regex::new(r"(\d+)\s*channels").unwrap());
     let mut probe = Probe {
         container: INPUT.captures(text).map(|c| c[1].trim().to_string()),
-        duration: DURATION.captures(text).and_then(|c| Some(c[1].parse::<f64>().ok()? * 3600.0 + c[2].parse::<f64>().ok()? * 60.0 + c[3].parse::<f64>().ok()?)),
-        bitrate: BITRATE.captures(text).and_then(|c| c[1].parse::<i64>().ok()).map(|k| k * 1000),
+        duration: DURATION.captures(text).and_then(|c| {
+            Some(
+                c[1].parse::<f64>().ok()? * 3600.0
+                    + c[2].parse::<f64>().ok()? * 60.0
+                    + c[3].parse::<f64>().ok()?,
+            )
+        }),
+        bitrate: BITRATE
+            .captures(text)
+            .and_then(|c| c[1].parse::<i64>().ok())
+            .map(|k| k * 1000),
         ..Default::default()
     };
     for c in STREAM.captures_iter(text) {
@@ -250,10 +303,16 @@ pub fn parse_ffmpeg_stderr(text: &str) -> Probe {
         match &c[2] {
             "Video" if probe.video.is_none() => {
                 let codec = CODEC.captures(first);
-                let (width, height) = DIM.captures(&rest).map(|d| (d[1].parse().unwrap_or(0), d[2].parse().unwrap_or(0))).unwrap_or((0, 0));
+                let (width, height) = DIM
+                    .captures(&rest)
+                    .map(|d| (d[1].parse().unwrap_or(0), d[2].parse().unwrap_or(0)))
+                    .unwrap_or((0, 0));
                 probe.video = Some(Video {
                     codec: codec.as_ref().map(|m| m[1].to_lowercase()),
-                    profile: codec.as_ref().and_then(|m| m.get(2)).map(|m| m.as_str().to_string()),
+                    profile: codec
+                        .as_ref()
+                        .and_then(|m| m.get(2))
+                        .map(|m| m.as_str().to_string()),
                     width,
                     height,
                     fps: FPS.captures(&rest).and_then(|f| f[1].parse().ok()),
@@ -270,11 +329,24 @@ pub fn parse_ffmpeg_stderr(text: &str) -> Probe {
                 } else if rest.contains("7.1") {
                     8
                 } else {
-                    CHANNELS.captures(&rest).and_then(|m| m[1].parse().ok()).unwrap_or(2)
+                    CHANNELS
+                        .captures(&rest)
+                        .and_then(|m| m[1].parse().ok())
+                        .unwrap_or(2)
                 };
-                probe.audio.push(Audio { codec: first.split(' ').next().unwrap_or("").to_lowercase(), channels, language: lang, is_default: default });
+                probe.audio.push(Audio {
+                    codec: first.split(' ').next().unwrap_or("").to_lowercase(),
+                    channels,
+                    language: lang,
+                    is_default: default,
+                });
             }
-            "Subtitle" => probe.subtitles.push(Subtitle { codec: Some(first.split(' ').next().unwrap_or("").to_lowercase()), language: lang, title: None, is_default: default }),
+            "Subtitle" => probe.subtitles.push(Subtitle {
+                codec: Some(first.split(' ').next().unwrap_or("").to_lowercase()),
+                language: lang,
+                title: None,
+                is_default: default,
+            }),
             _ => {}
         }
     }
@@ -290,7 +362,10 @@ mod tests {
         assert_eq!(p.container.as_deref(), Some("mov"));
         assert_eq!(p.duration, Some(2.0));
         let v = p.video.unwrap();
-        assert_eq!((v.codec.as_deref(), v.width, v.height), (Some("h264"), 160, 90));
+        assert_eq!(
+            (v.codec.as_deref(), v.width, v.height),
+            (Some("h264"), 160, 90)
+        );
         assert_eq!(p.audio[0].codec, "aac");
         assert_eq!(p.audio[0].language, "eng");
     }

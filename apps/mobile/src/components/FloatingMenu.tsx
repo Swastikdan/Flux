@@ -55,14 +55,16 @@ export function FloatingMenu({
   const controller = useContext(ViewControllerContext)
   const overlayRef = useRef<ViewRef>(null)
   const contentRef = useRef<ViewRef>(null)
-  const [measured, setMeasured] = useState<{ vw: number; vh: number; contentHeight: number }>(() => {
-    const frame = controller?.view.getFrame()
-    return {
-      vw: frame?.width ?? 0,
-      vh: frame?.height ?? 0,
-      contentHeight: height,
-    }
-  })
+  const [measured, setMeasured] = useState<{ vw: number; vh: number; contentHeight: number }>(
+    () => {
+      const frame = controller?.view.getFrame()
+      return {
+        vw: frame?.width ?? 0,
+        vh: frame?.height ?? 0,
+        contentHeight: height,
+      }
+    },
+  )
 
   useLayoutEffect(() => {
     let live = true
@@ -82,11 +84,7 @@ export function FloatingMenu({
           const nextVw = vw > 0 ? vw : prev.vw
           const nextVh = vh > 0 ? vh : prev.vh
           const nextContent = contentHeight > 0 ? contentHeight : prev.contentHeight
-          if (
-            prev.vw === nextVw &&
-            prev.vh === nextVh &&
-            prev.contentHeight === nextContent
-          ) {
+          if (prev.vw === nextVw && prev.vh === nextVh && prev.contentHeight === nextContent) {
             return prev
           }
           return { vw: nextVw, vh: nextVh, contentHeight: nextContent }
@@ -103,7 +101,10 @@ export function FloatingMenu({
   const vw = measured.vw > 0 ? measured.vw : 390
   const vh = measured.vh > 0 ? measured.vh : 844
   const topLimit = Math.max(insets.top + 8, EDGE_MARGIN)
-  const bottomLimit = Math.max(topLimit + MIN_MENU_HEIGHT, vh - Math.max(insets.bottom + 8, EDGE_MARGIN))
+  const bottomLimit = Math.max(
+    topLimit + MIN_MENU_HEIGHT,
+    vh - Math.max(insets.bottom + 8, EDGE_MARGIN),
+  )
   const spaceBelow = Math.max(0, bottomLimit - (anchor.y + anchor.height + MENU_GAP))
   const spaceAbove = Math.max(0, anchor.y - MENU_GAP - topLimit)
   const needed = measured.contentHeight > 0 ? measured.contentHeight : height
@@ -119,16 +120,22 @@ export function FloatingMenu({
     side = spaceBelow < 180 && spaceAbove > spaceBelow ? 'above' : 'below'
   }
 
-  const maxAvailable = Math.max(MIN_MENU_HEIGHT, Math.min(side === 'below' ? spaceBelow : spaceAbove, MAX_MENU_HEIGHT))
-  const resolvedHeight = measured.contentHeight > 0
-    ? Math.min(measured.contentHeight, maxAvailable)
-    : undefined
+  const maxAvailable = Math.max(
+    MIN_MENU_HEIGHT,
+    Math.min(side === 'below' ? spaceBelow : spaceAbove, MAX_MENU_HEIGHT),
+  )
+  const resolvedHeight =
+    measured.contentHeight > 0 ? Math.min(measured.contentHeight, maxAvailable) : undefined
 
   const rawLeft = align === 'start' ? anchor.x : anchor.x + anchor.width - width
-  const left = Math.max(EDGE_MARGIN, Math.min(rawLeft, Math.max(EDGE_MARGIN, vw - width - EDGE_MARGIN)))
-  const verticalPosition = side === 'below'
-    ? { top: Math.max(topLimit, anchor.y + anchor.height + MENU_GAP) }
-    : { bottom: Math.max(EDGE_MARGIN, vh - (anchor.y - MENU_GAP)) }
+  const left = Math.max(
+    EDGE_MARGIN,
+    Math.min(rawLeft, Math.max(EDGE_MARGIN, vw - width - EDGE_MARGIN)),
+  )
+  const verticalPosition =
+    side === 'below'
+      ? { top: Math.max(topLimit, anchor.y + anchor.height + MENU_GAP) }
+      : { bottom: Math.max(EDGE_MARGIN, vh - (anchor.y - MENU_GAP)) }
 
   return (
     <View ref={overlayRef} layout={fill}>
@@ -144,7 +151,12 @@ export function FloatingMenu({
           overflow: 'hidden',
           borderWidth: 0.75,
         }}
-        style={{ background: surface ?? colors.surface, borderColor: borderColor ?? colors.line, cornerRadius: 22, boxShadow: glass.menuShadow }}
+        style={{
+          background: surface ?? colors.surface,
+          borderColor: borderColor ?? colors.line,
+          cornerRadius: 22,
+          boxShadow: glass.menuShadow,
+        }}
       >
         <ScrollView
           layout={{
@@ -157,7 +169,11 @@ export function FloatingMenu({
           showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent layout={{ width: '100%' }}>
-            <View ref={contentRef} layout={{ width: '100%', overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 16 }}>
+            <View
+              ref={contentRef}
+              layout={{ width: '100%', overflow: 'hidden', gap: 2.5 }}
+              style={{ cornerRadius: 16 }}
+            >
               {children}
             </View>
           </ScrollViewContent>
@@ -187,11 +203,27 @@ export function FloatingMenuItem({
       onPress={onPress}
       haptic="selection"
       pressScale={0.985}
-      layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10 }}
-      style={{ background: selected ? colors.brand : (background ?? colors.elevated), cornerRadius: 6 }}
+      layout={{
+        minHeight: 48,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+      }}
+      style={{
+        background: selected ? colors.brand : (background ?? colors.elevated),
+        cornerRadius: 6,
+      }}
     >
       {icon ? <Icon source={icon} size={18} color={contentColor} /> : null}
-      <Text weight={selected ? 'bold' : 'medium'} fontSize={14} color={contentColor} layout={{ flex: 1 }} numberOfLines={1}>
+      <Text
+        weight={selected ? 'bold' : 'medium'}
+        fontSize={14}
+        color={contentColor}
+        layout={{ flex: 1 }}
+        numberOfLines={1}
+      >
         {label}
       </Text>
       {selected ? <Icon source={checkIcon} size={16} color={colors.onBrand} /> : null}

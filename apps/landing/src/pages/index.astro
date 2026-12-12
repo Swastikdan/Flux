@@ -1,0 +1,113 @@
+---
+import { env } from "cloudflare:workers";
+import { latestVersions } from "@flux/itch-downloads";
+import DownloadCard from "../components/DownloadCard.astro";
+import DownloadArrow from "../components/DownloadArrow.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+export const prerender = false;
+
+const repo = "https://github.com/Swastikdan/Flux";
+const releases = `${repo}/releases`;
+const versions = await latestVersions(env);
+const macHref = versions.has("mac-arm64") ? `/mac-arm64/${versions.get("mac-arm64")}` : releases;
+const androidHref = versions.has("android-phone-arm64")
+  ? `/android-phone-arm64/${versions.get("android-phone-arm64")}`
+  : releases;
+---
+
+<BaseLayout
+  title="Flux · Personal media player"
+  description="Play your own movies and shows on Mac and Android. Add Flux Server for browser playback, other screens, and offline downloads."
+>
+  <section class="hero">
+    <div class="hero-inner">
+      <h1>One place for your movies and shows.</h1>
+      <p>
+        Play your folders on Mac and Android. Add a server for browser playback, offline
+        downloads, and other screens.
+      </p>
+      <div class="hero-actions">
+        <a class="cta" href={macHref}>Download for macOS<DownloadArrow /></a>
+        <a class="source" href={repo}>View the code on GitHub</a>
+      </div>
+      <p class="phone">
+        Also on your phone: <a href={androidHref}>Android</a>. iPhone coming soon.
+      </p>
+    </div>
+  </section>
+
+  <section class="downloads" id="downloads">
+    <div class="section-head">
+      <h2>Download Flux</h2>
+      <p>Players work on their own. The server is optional.</p>
+    </div>
+
+    <div class="group">
+      <h3 id="mobile">Mobile app</h3>
+      <div class="grid">
+        <DownloadCard
+          channel="android-phone-arm64"
+          name="Android"
+          detail="ARM64"
+          versions={versions}
+          releases={releases}
+        />
+        <div class="card soon">
+          <span class="card-name">iOS<small>Coming soon</small></span>
+        </div>
+      </div>
+      <p class="group-note">Android 8.0 or later.</p>
+    </div>
+
+    <div class="group">
+      <h3>Desktop app</h3>
+      <div class="grid">
+        <DownloadCard
+          channel="mac-arm64"
+          name="macOS"
+          detail="Apple silicon"
+          versions={versions}
+          releases={releases}
+        />
+        <div class="card soon">
+          <span class="card-name">Windows<small>Coming soon</small></span>
+        </div>
+        <div class="card soon">
+          <span class="card-name">Linux<small>Coming soon</small></span>
+        </div>
+      </div>
+      <p class="group-note">
+        Apple silicon Mac. The build is unsigned, so follow the <a href="/docs/install-macos"
+          >install steps</a
+        >.
+      </p>
+    </div>
+
+    <div class="group">
+      <h3>Server</h3>
+      <div class="grid">
+        <DownloadCard
+          channel="server-mac-app"
+          name="macOS"
+          detail="Apple silicon"
+          versions={versions}
+          releases={releases}
+        />
+        <DownloadCard
+          channel="server-linux-x64"
+          name="Linux"
+          detail="x64"
+          versions={versions}
+          releases={releases}
+        />
+        <div class="card soon">
+          <span class="card-name">Windows<small>Coming soon</small></span>
+        </div>
+      </div>
+      <p class="group-note">
+        The macOS build is unsigned, so follow the <a href="/docs/set-up-flux-server">server steps</a>.
+      </p>
+    </div>
+  </section>
+</BaseLayout>

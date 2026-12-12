@@ -17,19 +17,13 @@ android {
   compileSdk = 36
   ndkVersion = "29.0.14206865"
   defaultConfig {
-    applicationId = "app.flux.android"
+    applicationId = "app.flux.local"
     minSdk = 26
     targetSdk = 36
     versionCode = System.getenv("FLUX_NITRO_VERSION_CODE")?.toIntOrNull() ?: 1
     versionName = System.getenv("FLUX_NITRO_VERSION") ?: "1.0"
   }
   signingConfigs {
-    getByName("debug") {
-      storeFile = file("debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
-    }
     if (releaseSigning.values.all { it != null }) {
       create("production") {
         storeFile = file(releaseSigning.getValue("FLUX_ANDROID_KEYSTORE")!!)

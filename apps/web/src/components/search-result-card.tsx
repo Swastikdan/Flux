@@ -15,14 +15,24 @@ function KindLabel({ kind }: { kind: string }) {
   const isSeries = kind === "series";
   return (
     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted">
-      {isEpisode ? <MonitorPlay size={10} aria-hidden /> : isSeries ? <Tv size={10} aria-hidden /> : <Film size={10} aria-hidden />}
+      {isEpisode ? (
+        <MonitorPlay size={10} aria-hidden />
+      ) : isSeries ? (
+        <Tv size={10} aria-hidden />
+      ) : (
+        <Film size={10} aria-hidden />
+      )}
       {isEpisode ? "Episode" : isSeries ? "TV Show" : "Movie"}
     </span>
   );
 }
 
 function MetaDot() {
-  return <span className="text-muted/30" aria-hidden>·</span>;
+  return (
+    <span className="text-muted/30" aria-hidden>
+      ·
+    </span>
+  );
 }
 
 export function SearchResultCard({ item }: { item: ItemCard }) {
@@ -35,7 +45,7 @@ export function SearchResultCard({ item }: { item: ItemCard }) {
       : null;
   // An episode result belongs to its series: open the title page rather than a
   // detail page for a single file.
-  const destinationId = isEpisode ? item.parentPublicId ?? item.publicId : item.publicId;
+  const destinationId = isEpisode ? (item.parentPublicId ?? item.publicId) : item.publicId;
 
   return (
     <Link
@@ -96,12 +106,11 @@ export function SearchResultCard({ item }: { item: ItemCard }) {
         </h3>
 
         {item.overview ? (
-          <p className="line-clamp-2 text-[11.5px] leading-relaxed text-muted">
-            {item.overview}
-          </p>
+          <p className="line-clamp-2 text-[11.5px] leading-relaxed text-muted">{item.overview}</p>
         ) : (
           <p className="line-clamp-1 text-[11.5px] leading-relaxed text-muted/70">
-            {[item.year, item.genres?.slice(0, 2).join(", ")].filter(Boolean).join(" · ") || "No description yet"}
+            {[item.year, item.genres?.slice(0, 2).join(", ")].filter(Boolean).join(" · ") ||
+              "No description yet"}
           </p>
         )}
 

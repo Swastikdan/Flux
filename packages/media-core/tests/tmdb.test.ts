@@ -25,15 +25,19 @@ test("runtime resolves a title and year tie when every contender is known", () =
     { id: 2, year: 2021, exact: true, runtimeAgrees: true },
   ];
   expect(chooseMatch(2021, candidates)).toBe(2);
-  expect(chooseMatch(2021, [{ ...candidates[0]!, runtimeAgrees: null }, candidates[1]!])).toBeNull();
+  expect(
+    chooseMatch(2021, [{ ...candidates[0]!, runtimeAgrees: null }, candidates[1]!]),
+  ).toBeNull();
 });
 
 test("accepts an undated page only when no candidate has a known year", () => {
   expect(chooseMatch(2024, [{ id: 7, year: null, exact: true, runtimeAgrees: null }])).toBe(7);
-  expect(chooseMatch(2024, [
-    { id: 7, year: null, exact: true, runtimeAgrees: null },
-    { id: 8, year: 1994, exact: true, runtimeAgrees: null },
-  ])).toBeNull();
+  expect(
+    chooseMatch(2024, [
+      { id: 7, year: null, exact: true, runtimeAgrees: null },
+      { id: 8, year: 1994, exact: true, runtimeAgrees: null },
+    ]),
+  ).toBeNull();
 });
 
 test("ignores non-exact candidates", () => {

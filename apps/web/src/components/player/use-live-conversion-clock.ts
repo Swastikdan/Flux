@@ -1,7 +1,14 @@
 /// Fake media clock for live remux/transcode streams, which restart FFmpeg at
 /// the seek point instead of being natively seekable, plus the slider drag
 /// handlers that defer the restart until release. Returns those handlers.
-import { useCallback, useEffect, useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
 import type { PlayPath } from "@flux/api-client";
 
 type SeekTarget = { fileId: number; seconds: number };
@@ -39,12 +46,15 @@ export function useLiveConversionClock({
   restartPlaybackRef: RefObject<boolean>;
   scrubbingConversionRef: RefObject<boolean>;
 }) {
-  const commitLiveSeek = useCallback((target: { fileId: number; seconds: number }) => {
-    setRestartAt(target);
-    if (target.seconds.toFixed(3) === streamStart.toFixed(3)) {
-      setMediaRetryKey((key) => key + 1);
-    }
-  }, [streamStart]);
+  const commitLiveSeek = useCallback(
+    (target: { fileId: number; seconds: number }) => {
+      setRestartAt(target);
+      if (target.seconds.toFixed(3) === streamStart.toFixed(3)) {
+        setMediaRetryKey((key) => key + 1);
+      }
+    },
+    [streamStart],
+  );
 
   // Live conversions (remux/transcode) stream from a server-side FFmpeg
   // process that the browser cannot seek. While the viewer drags the slider we
@@ -92,13 +102,30 @@ export function useLiveConversionClock({
     const video = videoRef.current;
     if (!video || !usesLiveConversion) return;
 
-    const durationDescriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "duration");
-    const currentTimeDescriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
-    const seekableDescriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "seekable");
-    if (!durationDescriptor?.get || !currentTimeDescriptor?.get || !currentTimeDescriptor.set || !seekableDescriptor?.get) return;
+    const durationDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLMediaElement.prototype,
+      "duration",
+    );
+    const currentTimeDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLMediaElement.prototype,
+      "currentTime",
+    );
+    const seekableDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLMediaElement.prototype,
+      "seekable",
+    );
+    if (
+      !durationDescriptor?.get ||
+      !currentTimeDescriptor?.get ||
+      !currentTimeDescriptor.set ||
+      !seekableDescriptor?.get
+    )
+      return;
 
     const pendingTarget = () =>
-      pendingRestartRef.current?.fileId === Number(fileId) ? pendingRestartRef.current.seconds : null;
+      pendingRestartRef.current?.fileId === Number(fileId)
+        ? pendingRestartRef.current.seconds
+        : null;
 
     const restart = (target: number, delay: number) => {
       restartPlaybackRef.current = !video.paused;
@@ -121,7 +148,10 @@ export function useLiveConversionClock({
         get: () => pendingTarget() ?? streamStart + currentTimeDescriptor.get!.call(video),
         set: (sourceTime: number) => {
           if (!Number.isFinite(sourceTime)) return;
-          const target = Math.min(Math.max(0, sourceTime), duration == null ? Infinity : Math.max(0, duration - 0.25));
+          const target = Math.min(
+            Math.max(0, sourceTime),
+            duration == null ? Infinity : Math.max(0, duration - 0.25),
+          );
           // While dragging, only the released position matters. Restarting
           // FFmpeg for every pointer move would stutter, so just remember it.
           if (scrubbingConversionRef.current) {
@@ -151,11 +181,13 @@ export function useLiveConversionClock({
           return {
             length: 1,
             start(index: number) {
-              if (index !== 0) throw new DOMException("Time range index out of bounds", "IndexSizeError");
+              if (index !== 0)
+                throw new DOMException("Time range index out of bounds", "IndexSizeError");
               return 0;
             },
             end(index: number) {
-              if (index !== 0) throw new DOMException("Time range index out of bounds", "IndexSizeError");
+              if (index !== 0)
+                throw new DOMException("Time range index out of bounds", "IndexSizeError");
               return duration;
             },
           } as TimeRanges;

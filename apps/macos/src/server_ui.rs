@@ -42,6 +42,7 @@ pub struct ServerState {
     pub home: Option<ServerHome>,
     pub cards: Vec<ServerCard>,
     pub episodes: HashMap<String, Vec<ServerCard>>,
+    pub episodes_loading: std::collections::HashSet<String>,
     pub filter: u8,
     pub artwork: HashMap<String, PathBuf>,
     pub inputs: Option<ServerInputs>,
@@ -63,7 +64,11 @@ impl Default for ServerState {
 
 impl ServerState {
     pub fn new() -> Self {
-        let saved = if cfg!(test) { None } else { ServerSession::load() };
+        let saved = if cfg!(test) {
+            None
+        } else {
+            ServerSession::load()
+        };
         let (client, address, status) = match saved {
             Some(session) => {
                 let address = session.address.clone();
@@ -73,7 +78,11 @@ impl ServerState {
                     "Saved server · checking…".into(),
                 )
             }
-            None => (None, "http://127.0.0.1:8765".into(), "Not connected".into()),
+            None => (
+                None,
+                crate::endpoints::default_server_address(),
+                "Not connected".into(),
+            ),
         };
         Self {
             client,
@@ -89,6 +98,7 @@ impl ServerState {
             home: None,
             cards: Vec::new(),
             episodes: HashMap::new(),
+            episodes_loading: std::collections::HashSet::new(),
             filter: SOURCE_ALL,
             artwork: HashMap::new(),
             inputs: None,
@@ -113,7 +123,11 @@ pub fn card_path(server_id: &str, card: &ServerCard) -> PathBuf {
     if card.is_series() {
         return series_path(server_id, &card.public_id);
     }
-    let kind = if card.is_episode() { "episode" } else { "movie" };
+    let kind = if card.is_episode() {
+        "episode"
+    } else {
+        "movie"
+    };
     let file_id = card.file_id.or(card.play_file_id).unwrap_or_default();
     PathBuf::from(format!(
         "server://{server_id}/{kind}/{}/{}",
@@ -176,7 +190,11 @@ pub fn card_to_item(
         .cloned();
     Item {
         id: card.id,
-        library_id: if is_tv { SERVER_TV_LIBRARY } else { SERVER_MOVIE_LIBRARY },
+        library_id: if is_tv {
+            SERVER_TV_LIBRARY
+        } else {
+            SERVER_MOVIE_LIBRARY
+        },
         path: card_path(server_id, card),
         title: card.display_title(),
         year: card.year,
@@ -246,7 +264,14 @@ pub struct RemotePlayback {
 
 pub fn fetch_catalog(
     client: &ServerClient,
-) -> Result<(ServerHome, Vec<ServerCard>), crate::server_client::ServerError> {
+) -> Result<
+    (
+        ServerHome,
+        Vec<ServerCard>,
+        HashMap<String, Vec<ServerCard>>,
+    ),
+    crate::server_client::ServerError,
+> {
     let home = client.home()?;
     let movies = client.items(Some("movie"), 0, 500)?;
     let series = client.items(Some("series"), 0, 500)?;
@@ -260,26 +285,54 @@ pub fn fetch_catalog(
     cards.extend(movies.items);
     cards.extend(series.items);
     let mut cards = dedupe_cards(cards);
+    let mut episodes_by_series = HashMap::new();
+    for card in &cards {
+        if card.is_series()
+            && !card.public_id.is_empty()
+            && !episodes_by_series.contains_key(&card.public_id)
+        {
+            if let Ok(detail) = client.detail(&card.public_id) {
+                if let Some(episodes) = detail.episodes {
+                    episodes_by_series.insert(card.public_id.clone(), episodes);
+                }
+            }
+        }
+    }
     // Current server APIs expose credits through the existing skips endpoint.
     // Only request them for files this desktop would otherwise offer to resume.
     let mut credits = HashMap::new();
-    for card in &mut cards {
-        let Some(file_id) = card.file_id.or(card.play_file_id) else { continue };
-        let Some(watch) = card.watch.as_mut().or(card.play_watch.as_mut()) else { continue };
-        let Some(mut progress) = progress_of(Some(watch)).filter(Progress::resumable) else { continue };
+    for card in cards
+        .iter_mut()
+        .chain(episodes_by_series.values_mut().flat_map(|v| v.iter_mut()))
+    {
+        let Some(file_id) = card.file_id.or(card.play_file_id) else {
+            continue;
+        };
+        let Some(watch) = card.watch.as_mut().or(card.play_watch.as_mut()) else {
+            continue;
+        };
+        let Some(mut progress) = progress_of(Some(watch)).filter(Progress::resumable) else {
+            continue;
+        };
         progress.credits_start = *credits.entry(file_id).or_insert_with(|| {
             let skips = client.skips(file_id).ok()?;
             skip_segments(&skips).outro.map(|marker| marker.start)
         });
         watch.played |= progress.reached_credits();
     }
-    Ok((home, cards))
+    Ok((home, cards, episodes_by_series))
 }
 
-pub fn segment_window(value: Option<super::server_client::ServerSegment>) -> Option<crate::catalog::SegmentWindow> {
+pub fn segment_window(
+    value: Option<super::server_client::ServerSegment>,
+) -> Option<crate::catalog::SegmentWindow> {
     value.and_then(|segment| {
-        (segment.end > segment.start)
-            .then_some(crate::catalog::SegmentWindow { start: segment.start, end: segment.end, confidence: None, submission_count: None })
+        (segment.end > segment.start).then_some(crate::catalog::SegmentWindow {
+            start: segment.start,
+            end: segment.end,
+            confidence: None,
+            submission_count: None,
+        })
     })
 }
 
@@ -294,7 +347,12 @@ pub fn skip_segments(value: &super::server_client::ServerSkips) -> crate::catalo
 pub fn skip_behavior(value: &super::server_client::ServerSkips) -> crate::catalog::SkipBehaviorMap {
     let to_state = |s: &Option<super::server_client::ServerSkipBehaviorState>| {
         s.as_ref()
-            .map(|b| flux_media_core::markers::SkipBehaviorState::from_counts(b.skip_count, b.watch_count))
+            .map(|b| {
+                flux_media_core::markers::SkipBehaviorState::from_counts(
+                    b.skip_count,
+                    b.watch_count,
+                )
+            })
             .unwrap_or_default()
     };
     match &value.behavior {
@@ -343,7 +401,10 @@ pub fn download_catalog_art(
     let directory = crate::catalog::data_dir().join("server-artwork");
     let mut urls = Vec::new();
     for card in cards {
-        for url in [card.poster.as_ref(), card.backdrop.as_ref()].into_iter().flatten() {
+        for url in [card.poster.as_ref(), card.backdrop.as_ref()]
+            .into_iter()
+            .flatten()
+        {
             if !urls.iter().any(|existing| existing == url) {
                 urls.push(url.clone());
             }
@@ -369,7 +430,10 @@ mod tests {
         assert_eq!(parsed.kind, "episode");
         assert_eq!(parsed.public_id, "abc");
         assert_eq!(parsed.file_id, Some(42));
-        assert_eq!(file_path("server-1", 42), PathBuf::from("server://server-1/file/42"));
+        assert_eq!(
+            file_path("server-1", 42),
+            PathBuf::from("server://server-1/file/42")
+        );
         let file = parse_server_path(&file_path("server-1", 42)).expect("file path");
         assert_eq!(file.kind, "file");
         assert_eq!(file.file_id, Some(42));
@@ -392,10 +456,16 @@ mod tests {
         let item = card_to_item("server-1", &card, &HashMap::new());
         assert_eq!(item.title, "Arrival");
         assert_eq!(item.library_id, SERVER_MOVIE_LIBRARY);
-        assert_eq!(item.source.server().and_then(|server| server.file_id), Some(11));
+        assert_eq!(
+            item.source.server().and_then(|server| server.file_id),
+            Some(11)
+        );
         assert_eq!(item.progress.map(|progress| progress.position), Some(30.0));
         assert!(item.progress.unwrap().resumable());
         card.watch.as_mut().unwrap().played = true;
-        assert!(!card_to_item("server-1", &card, &HashMap::new()).progress.unwrap().resumable());
+        assert!(!card_to_item("server-1", &card, &HashMap::new())
+            .progress
+            .unwrap()
+            .resumable());
     }
 }

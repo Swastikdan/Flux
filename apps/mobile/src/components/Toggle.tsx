@@ -19,11 +19,14 @@ export function Toggle({
   const thumbRef = useRef<ViewRef>(null)
   const animRef = useRef<Animator | null>(null)
   const mounted = useRef(false)
-  const press = useMemo(() => () => {
-    const next = !value
-    triggerHaptic(next ? 'toggleOn' : 'toggleOff')
-    onValueChange(next)
-  }, [onValueChange, value])
+  const press = useMemo(
+    () => () => {
+      const next = !value
+      triggerHaptic(next ? 'toggleOn' : 'toggleOff')
+      onValueChange(next)
+    },
+    [onValueChange, value],
+  )
 
   useLayoutEffect(() => {
     const thumb = thumbRef.current
@@ -42,39 +45,36 @@ export function Toggle({
     animator.startAnimation()
   }, [value])
 
-  useEffect(() => () => {
-    animRef.current?.stopAnimation(true)
-    animRef.current = null
-  }, [])
+  useEffect(
+    () => () => {
+      animRef.current?.stopAnimation(true)
+      animRef.current = null
+    },
+    [],
+  )
 
   return (
     <Pressable
       onPress={press}
       disabled={disabled}
       pressScale={0.95}
-      layout={{
-        width: 50,
-        height: 31,
-        padding: 3,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'flex-start',
-      }}
-      style={{
-        background: value ? colors.brand : colors.hover,
-        cornerRadius: 999,
-        opacity: disabled ? 0.4 : 1,
-      }}
+      layout={{ width: 50, justifyContent: 'center' }}
+      style={{ opacity: disabled ? 0.4 : 1 }}
     >
       <View
-        ref={thumbRef}
-        layout={{ width: 25, height: 25 }}
-        style={{
-          background: value ? colors.onBrand : colors.ink,
-          cornerRadius: 999,
-          opacity: value ? 1 : 0.75,
-        }}
-      />
+        layout={{ width: 50, height: 31, padding: 3, flexDirection: 'row', alignItems: 'center' }}
+        style={{ background: value ? colors.brand : colors.hover, cornerRadius: 999 }}
+      >
+        <View
+          ref={thumbRef}
+          layout={{ width: 25, height: 25 }}
+          style={{
+            background: value ? colors.onBrand : colors.ink,
+            cornerRadius: 999,
+            opacity: value ? 1 : 0.75,
+          }}
+        />
+      </View>
     </Pressable>
   )
 }

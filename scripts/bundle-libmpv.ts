@@ -10,7 +10,15 @@
 ///   FLUX_LIBMPV_SOURCE=/path/to/libmpv.2.dylib
 ///   /opt/homebrew/opt/mpv/lib/libmpv.2.dylib (or /usr/local)
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 const SYSTEM_PREFIXES = ["/System/Library/", "/usr/lib/", "/Library/Apple/"];
@@ -43,7 +51,11 @@ function rpaths(file: string): string[] {
   return result;
 }
 
-function resolveDependency(dep: string, owner: string, cache: Map<string, string | null>): string | null {
+function resolveDependency(
+  dep: string,
+  owner: string,
+  cache: Map<string, string | null>,
+): string | null {
   if (cache.has(dep)) return cache.get(dep) ?? null;
   const directory = dirname(owner);
   const candidates: string[] = [];
@@ -52,12 +64,14 @@ function resolveDependency(dep: string, owner: string, cache: Map<string, string
   } else if (dep.startsWith("@rpath/")) {
     const tail = dep.slice("@rpath/".length);
     for (const rpath of rpaths(owner)) {
-      const base = rpath
-        .replace("@loader_path", directory)
-        .replace("@executable_path", directory);
+      const base = rpath.replace("@loader_path", directory).replace("@executable_path", directory);
       candidates.push(join(base, tail));
     }
-    candidates.push(join(directory, tail), join("/opt/homebrew/lib", tail), join("/usr/local/lib", tail));
+    candidates.push(
+      join(directory, tail),
+      join("/opt/homebrew/lib", tail),
+      join("/usr/local/lib", tail),
+    );
   } else if (dep.startsWith("/")) {
     candidates.push(dep);
   }
@@ -77,7 +91,10 @@ export function resolveLibmpvSource(): string | null {
   return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null;
 }
 
-export async function bundleLibmpv(rootDir: string, outdir = join(rootDir, "dist", "bin", "mpv-libs")): Promise<boolean> {
+export async function bundleLibmpv(
+  rootDir: string,
+  outdir = join(rootDir, "dist", "bin", "mpv-libs"),
+): Promise<boolean> {
   if (process.platform !== "darwin") {
     console.log("• Skipping libmpv bundling (macOS only)");
     return true;
@@ -140,7 +157,9 @@ export async function bundleLibmpv(rootDir: string, outdir = join(rootDir, "dist
       const resolved = resolveDependency(dep, original, cache);
       const depName = resolved ? copied.get(resolved) : undefined;
       if (depName) {
-        execFileSync("install_name_tool", ["-change", dep, `@loader_path/${depName}`, file], { stdio: "ignore" });
+        execFileSync("install_name_tool", ["-change", dep, `@loader_path/${depName}`, file], {
+          stdio: "ignore",
+        });
       }
     }
   }
@@ -158,7 +177,10 @@ export async function bundleLibmpv(rootDir: string, outdir = join(rootDir, "dist
 
   try {
     const version = execFileSync("mpv", ["--version"], { encoding: "utf8" }).split("\n")[0] ?? "";
-    writeFileSync(join(outdir, "libmpv.2.dylib.version"), `${version.replace(/^mpv\s+/, "libmpv ")}\n`);
+    writeFileSync(
+      join(outdir, "libmpv.2.dylib.version"),
+      `${version.replace(/^mpv\s+/, "libmpv ")}\n`,
+    );
   } catch {
     /* version is informational */
   }

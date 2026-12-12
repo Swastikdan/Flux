@@ -9,34 +9,87 @@ use crate::{config, logger, parse, search};
 
 fn library_language(item_id: i64) -> Option<String> {
     let conn = db::conn();
-    db::one(&conn, "SELECT l.language FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?", [item_id]).and_then(|r| r.str("language"))
+    db::one(
+        &conn,
+        "SELECT l.language FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?",
+        [item_id],
+    )
+    .and_then(|r| r.str("language"))
 }
 
-fn write_artwork(conn: &rusqlite::Connection, item_id: i64, kind: &str, path: Option<&str>, img: &ImageConfig) {
-    let Some(path) = path.filter(|p| !p.is_empty()) else { return };
+fn write_artwork(
+    conn: &rusqlite::Connection,
+    item_id: i64,
+    kind: &str,
+    path: Option<&str>,
+    img: &ImageConfig,
+) {
+    let Some(path) = path.filter(|p| !p.is_empty()) else {
+        return;
+    };
     let size = match kind {
         "backdrop" => &img.backdrop_size,
         "thumb" => &img.still_size,
         "logo" => &img.logo_size,
         _ => &img.poster_size,
     };
-    db::exec(conn, "INSERT INTO artwork (item_id, kind, source, url) VALUES (?,?,'tmdb',?)", (item_id, kind, format!("{}{}{}", img.base_url, size, path)));
+    db::exec(
+        conn,
+        "INSERT INTO artwork (item_id, kind, source, url) VALUES (?,?,'tmdb',?)",
+        (item_id, kind, format!("{}{}{}", img.base_url, size, path)),
+    );
 }
 
-fn write_episode_artwork(conn: &rusqlite::Connection, ep_id: i64, still: Option<&str>, img: &ImageConfig) {
-    let Some(still) = still.filter(|s| !s.is_empty()) else { return };
-    db::exec(conn, "DELETE FROM artwork WHERE item_id = ? AND kind IN ('thumb', 'poster', 'backdrop')", [ep_id]);
+fn write_episode_artwork(
+    conn: &rusqlite::Connection,
+    ep_id: i64,
+    still: Option<&str>,
+    img: &ImageConfig,
+) {
+    let Some(still) = still.filter(|s| !s.is_empty()) else {
+        return;
+    };
+    db::exec(
+        conn,
+        "DELETE FROM artwork WHERE item_id = ? AND kind IN ('thumb', 'poster', 'backdrop')",
+        [ep_id],
+    );
     let thumb = format!("{}{}{}", img.base_url, img.still_size, still);
     let original = format!("{}original{}", img.base_url, still);
-    for (kind, url) in [("thumb", &thumb), ("poster", &original), ("backdrop", &original)] {
-        db::exec(conn, "INSERT INTO artwork (item_id, kind, source, url) VALUES (?,?,'tmdb',?)", (ep_id, kind, url));
+    for (kind, url) in [
+        ("thumb", &thumb),
+        ("poster", &original),
+        ("backdrop", &original),
+    ] {
+        db::exec(
+            conn,
+            "INSERT INTO artwork (item_id, kind, source, url) VALUES (?,?,'tmdb',?)",
+            (ep_id, kind, url),
+        );
     }
 }
 
-fn upsert_person(conn: &rusqlite::Connection, item_id: i64, tmdb_id: i64, name: &str, profile: Option<&str>, character: Option<&str>, department: &str, ord: i64) {
-    db::exec(conn, "INSERT INTO people (tmdb_id, name, profile_path) VALUES (?,?,?) ON CONFLICT(tmdb_id) DO UPDATE SET name=excluded.name, profile_path=excluded.profile_path", (tmdb_id, name, profile));
+fn upsert_person(
+    conn: &rusqlite::Connection,
+    item_id: i64,
+    tmdb_id: i64,
+    name: &str,
+    profile: Option<&str>,
+    character: Option<&str>,
+    department: &str,
+    ord: i64,
+) {
+    db::exec(
+        conn,
+        "INSERT INTO people (tmdb_id, name, profile_path) VALUES (?,?,?) ON CONFLICT(tmdb_id) DO UPDATE SET name=excluded.name, profile_path=excluded.profile_path",
+        (tmdb_id, name, profile),
+    );
     if let Some(person) = db::one(conn, "SELECT id FROM people WHERE tmdb_id = ?", [tmdb_id]) {
-        db::exec(conn, "INSERT OR IGNORE INTO item_people (item_id, person_id, character_name, department, ord) VALUES (?,?,?,?,?)", (item_id, person.id(), character, department, ord));
+        db::exec(
+            conn,
+            "INSERT OR IGNORE INTO item_people (item_id, person_id, character_name, department, ord) VALUES (?,?,?,?,?)",
+            (item_id, person.id(), character, department, ord),
+        );
     }
 }
 
@@ -48,13 +101,30 @@ fn episode_name(season: i64, number: i64, title: Option<&str>) -> String {
     }
 }
 
-fn store_episode(conn: &rusqlite::Connection, ep_id: i64, season: i64, ep: &Value, series_title: &str, img: &ImageConfig) {
-    let name = episode_name(season, ep["episode_number"].as_i64().unwrap_or(0), ep["name"].as_str());
+fn store_episode(
+    conn: &rusqlite::Connection,
+    ep_id: i64,
+    season: i64,
+    ep: &Value,
+    series_title: &str,
+    img: &ImageConfig,
+) {
+    let name = episode_name(
+        season,
+        ep["episode_number"].as_i64().unwrap_or(0),
+        ep["name"].as_str(),
+    );
     let now = logger::now_iso();
     db::exec(
         conn,
         "UPDATE items SET name = ?, sort_title = ?, tmdb_id = ?, tmdb_type = 'tv', match_status = 'matched', matched_by = 'series', score = 1, refreshed_at = ? WHERE id = ?",
-        rusqlite::params![name, parse::normalize_title(&format!("{series_title} {name}")), ep["id"].as_i64(), now, ep_id],
+        rusqlite::params![
+            name,
+            parse::normalize_title(&format!("{series_title} {name}")),
+            ep["id"].as_i64(),
+            now,
+            ep_id
+        ],
     );
     let still = ep["still_path"].as_str();
     db::exec(
@@ -78,7 +148,12 @@ pub async fn item(item_id: i64, kind: &str, tmdb_id: i64) -> anyhow::Result<()> 
     let certification = tmdb::certification(&full, kind, &config::get().metadata_region);
     let title = tmdb::title_of(&full);
     let now = logger::now_iso();
-    let genres: Vec<&str> = full["genres"].as_array().into_iter().flatten().filter_map(|g| g["name"].as_str()).collect();
+    let genres: Vec<&str> = full["genres"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|g| g["name"].as_str())
+        .collect();
     let collection = &full["belongs_to_collection"];
     {
         let mut conn = db::conn();
@@ -108,31 +183,92 @@ pub async fn item(item_id: i64, kind: &str, tmdb_id: i64) -> anyhow::Result<()> 
                 now
             ],
         );
-        db::exec(&tx, "UPDATE items SET year=COALESCE(year, ?) WHERE id=?", (tmdb::year_of(&full), item_id));
+        db::exec(
+            &tx,
+            "UPDATE items SET year=COALESCE(year, ?) WHERE id=?",
+            (tmdb::year_of(&full), item_id),
+        );
         db::exec(&tx, "DELETE FROM artwork WHERE item_id=?", [item_id]);
         write_artwork(&tx, item_id, "poster", full["poster_path"].as_str(), &img);
-        write_artwork(&tx, item_id, "backdrop", full["backdrop_path"].as_str(), &img);
+        write_artwork(
+            &tx,
+            item_id,
+            "backdrop",
+            full["backdrop_path"].as_str(),
+            &img,
+        );
         write_artwork(&tx, item_id, "logo", logo.as_deref(), &img);
         db::exec(&tx, "DELETE FROM videos WHERE item_id=?", [item_id]);
-        for v in full["videos"]["results"].as_array().into_iter().flatten().filter(|v| v["site"] == "YouTube").take(16) {
+        for v in full["videos"]["results"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|v| v["site"] == "YouTube")
+            .take(16)
+        {
             db::exec(
                 &tx,
                 "INSERT INTO videos (item_id, provider, key, name, type, official, published_at) VALUES (?,'youtube',?,?,?,?,?)",
-                rusqlite::params![item_id, v["key"].as_str(), v["name"].as_str(), v["type"].as_str(), v["official"].as_bool().unwrap_or(false) as i64, v["published_at"].as_str()],
+                rusqlite::params![
+                    item_id,
+                    v["key"].as_str(),
+                    v["name"].as_str(),
+                    v["type"].as_str(),
+                    v["official"].as_bool().unwrap_or(false) as i64,
+                    v["published_at"].as_str()
+                ],
             );
         }
         db::exec(&tx, "DELETE FROM item_people WHERE item_id=?", [item_id]);
-        for m in full["credits"]["cast"].as_array().into_iter().flatten().take(12) {
+        for m in full["credits"]["cast"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(12)
+        {
             if let (Some(id), Some(name)) = (m["id"].as_i64(), m["name"].as_str()) {
-                upsert_person(&tx, item_id, id, name, m["profile_path"].as_str(), m["character"].as_str(), "cast", m["order"].as_i64().unwrap_or(0));
+                upsert_person(
+                    &tx,
+                    item_id,
+                    id,
+                    name,
+                    m["profile_path"].as_str(),
+                    m["character"].as_str(),
+                    "cast",
+                    m["order"].as_i64().unwrap_or(0),
+                );
             }
         }
-        for m in full["credits"]["crew"].as_array().into_iter().flatten().filter(|c| matches!(c["job"].as_str(), Some("Director" | "Creator" | "Screenplay"))).take(3) {
+        for m in full["credits"]["crew"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|c| {
+                matches!(
+                    c["job"].as_str(),
+                    Some("Director" | "Creator" | "Screenplay")
+                )
+            })
+            .take(3)
+        {
             if let (Some(id), Some(name)) = (m["id"].as_i64(), m["name"].as_str()) {
-                upsert_person(&tx, item_id, id, name, None, Some(m["job"].as_str().unwrap_or("crew")), "crew", 0);
+                upsert_person(
+                    &tx,
+                    item_id,
+                    id,
+                    name,
+                    None,
+                    Some(m["job"].as_str().unwrap_or("crew")),
+                    "crew",
+                    0,
+                );
             }
         }
-        db::exec(&tx, "UPDATE items SET name=COALESCE(NULLIF(?, ''), name), refreshed_at=? WHERE id=?", (&title, &now, item_id));
+        db::exec(
+            &tx,
+            "UPDATE items SET name=COALESCE(NULLIF(?, ''), name), refreshed_at=? WHERE id=?",
+            (&title, &now, item_id),
+        );
         tx.commit()?;
     }
     if kind == "tv" {
@@ -142,7 +278,12 @@ pub async fn item(item_id: i64, kind: &str, tmdb_id: i64) -> anyhow::Result<()> 
         let conn = db::conn();
         search::index_item(&conn, item_id);
     }
-    logger::write("debug", "tmdb", "metadata hydrated", Some(json!({ "itemId": item_id, "tmdbId": tmdb_id, "type": kind })));
+    logger::write(
+        "debug",
+        "tmdb",
+        "metadata hydrated",
+        Some(json!({ "itemId": item_id, "tmdbId": tmdb_id, "type": kind })),
+    );
     tokio::spawn(crate::artwork::prefetch_item(item_id));
     if config::get().skip_segments_enabled {
         if kind == "tv" {
@@ -155,15 +296,35 @@ pub async fn item(item_id: i64, kind: &str, tmdb_id: i64) -> anyhow::Result<()> 
 }
 
 /// Episode names, synopses and stills for every season present on disk.
-pub async fn episodes(series_id: i64, tmdb_id: i64, series_title: &str, full: Option<&Value>, lang: Option<&str>) {
-    let Ok(img) = tmdb::image_config().await else { return };
+pub async fn episodes(
+    series_id: i64,
+    tmdb_id: i64,
+    series_title: &str,
+    full: Option<&Value>,
+    lang: Option<&str>,
+) {
+    let Ok(img) = tmdb::image_config().await else {
+        return;
+    };
     let seasons: Vec<i64> = {
         let conn = db::conn();
         if let Some(full) = full {
             for s in full["seasons"].as_array().into_iter().flatten() {
-                let (Some(poster), Some(n)) = (s["poster_path"].as_str(), s["season_number"].as_i64()) else { continue };
-                if let Some(row) = db::one(&conn, "SELECT id FROM items WHERE parent_id = ? AND kind = 'season' AND season_number = ?", (series_id, n)) {
-                    db::exec(&conn, "DELETE FROM artwork WHERE item_id = ? AND kind = 'poster'", [row.id()]);
+                let (Some(poster), Some(n)) =
+                    (s["poster_path"].as_str(), s["season_number"].as_i64())
+                else {
+                    continue;
+                };
+                if let Some(row) = db::one(
+                    &conn,
+                    "SELECT id FROM items WHERE parent_id = ? AND kind = 'season' AND season_number = ?",
+                    (series_id, n),
+                ) {
+                    db::exec(
+                        &conn,
+                        "DELETE FROM artwork WHERE item_id = ? AND kind = 'poster'",
+                        [row.id()],
+                    );
                     write_artwork(&conn, row.id(), "poster", Some(poster), &img);
                 }
             }
@@ -177,35 +338,74 @@ pub async fn episodes(series_id: i64, tmdb_id: i64, series_title: &str, full: Op
         let eps = match tmdb::season(tmdb_id, season, lang).await {
             Ok(e) => e,
             Err(e) => {
-                logger::write("warn", "tmdb", "season hydration skipped", Some(json!({ "season": season, "message": e.to_string() })));
+                logger::write(
+                    "warn",
+                    "tmdb",
+                    "season hydration skipped",
+                    Some(json!({ "season": season, "message": e.to_string() })),
+                );
                 continue;
             }
         };
         let conn = db::conn();
         for ep in &eps {
-            let Some(row) = db::one(&conn, "SELECT id FROM items WHERE parent_id = ? AND kind = 'episode' AND season_number = ? AND episode_number = ?", (series_id, season, ep["episode_number"].as_i64().unwrap_or(-1))) else {
+            let Some(row) = db::one(
+                &conn,
+                "SELECT id FROM items WHERE parent_id = ? AND kind = 'episode' AND season_number = ? AND episode_number = ?",
+                (
+                    series_id,
+                    season,
+                    ep["episode_number"].as_i64().unwrap_or(-1),
+                ),
+            ) else {
                 continue;
             };
             store_episode(&conn, row.id(), season, ep, series_title, &img);
         }
     }
     let conn = db::conn();
-    db::exec(&conn, "UPDATE items SET match_status = 'matched', matched_by = 'series', tmdb_type = 'tv', score = 1 WHERE parent_id = ? AND kind = 'episode' AND match_status != 'matched'", [series_id]);
+    db::exec(
+        &conn,
+        "UPDATE items SET match_status = 'matched', matched_by = 'series', tmdb_type = 'tv', score = 1 WHERE parent_id = ? AND kind = 'episode' AND match_status != 'matched'",
+        [series_id],
+    );
 }
 
 /// Hydrate one episode from its season (used when the scanner adds it).
 pub async fn episode_item(ep_id: i64, series_id: i64, season: i64, number: i64) -> bool {
     let series = {
         let conn = db::conn();
-        db::one(&conn, "SELECT tmdb_id, name FROM items WHERE id = ?", [series_id])
+        db::one(
+            &conn,
+            "SELECT tmdb_id, name FROM items WHERE id = ?",
+            [series_id],
+        )
     };
-    let Some(tmdb_id) = series.as_ref().and_then(|s| s.i64("tmdb_id")) else { return false };
+    let Some(tmdb_id) = series.as_ref().and_then(|s| s.i64("tmdb_id")) else {
+        return false;
+    };
     let lang = library_language(series_id);
-    let Ok(eps) = tmdb::season(tmdb_id, season, lang.as_deref()).await else { return false };
-    let Some(ep) = eps.iter().find(|e| e["episode_number"].as_i64() == Some(number)) else { return false };
-    let Ok(img) = tmdb::image_config().await else { return false };
+    let Ok(eps) = tmdb::season(tmdb_id, season, lang.as_deref()).await else {
+        return false;
+    };
+    let Some(ep) = eps
+        .iter()
+        .find(|e| e["episode_number"].as_i64() == Some(number))
+    else {
+        return false;
+    };
+    let Ok(img) = tmdb::image_config().await else {
+        return false;
+    };
     let conn = db::conn();
-    store_episode(&conn, ep_id, season, ep, &series.and_then(|s| s.str("name")).unwrap_or_default(), &img);
+    store_episode(
+        &conn,
+        ep_id,
+        season,
+        ep,
+        &series.and_then(|s| s.str("name")).unwrap_or_default(),
+        &img,
+    );
     true
 }
 
@@ -227,7 +427,14 @@ pub async fn missing_episodes(target: Option<i64>) -> usize {
     let mut n = 0;
     for s in list {
         let lang = library_language(s.id());
-        episodes(s.id(), s.i64("tmdb_id").unwrap_or(0), &s.str("name").unwrap_or_default(), None, lang.as_deref()).await;
+        episodes(
+            s.id(),
+            s.i64("tmdb_id").unwrap_or(0),
+            &s.str("name").unwrap_or_default(),
+            None,
+            lang.as_deref(),
+        )
+        .await;
         n += 1;
     }
     n
@@ -237,10 +444,19 @@ pub async fn missing_episodes(target: Option<i64>) -> usize {
 pub async fn refresh_library(library_id: i64) {
     let rows = {
         let conn = db::conn();
-        db::all(&conn, "SELECT id, tmdb_id, tmdb_type FROM items WHERE library_id = ? AND kind IN ('movie','series') AND tmdb_id IS NOT NULL AND tmdb_type IN ('movie','tv') ORDER BY id", [library_id])
+        db::all(
+            &conn,
+            "SELECT id, tmdb_id, tmdb_type FROM items WHERE library_id = ? AND kind IN ('movie','series') AND tmdb_id IS NOT NULL AND tmdb_type IN ('movie','tv') ORDER BY id",
+            [library_id],
+        )
     };
     for r in rows {
-        let _ = item(r.id(), &r.str("tmdb_type").unwrap_or_default(), r.i64("tmdb_id").unwrap_or(0)).await;
+        let _ = item(
+            r.id(),
+            &r.str("tmdb_type").unwrap_or_default(),
+            r.i64("tmdb_id").unwrap_or(0),
+        )
+        .await;
     }
 }
 
@@ -268,9 +484,17 @@ pub async fn backfill() {
             ),
         )
     };
-    let Ok(img) = tmdb::image_config().await else { return };
+    let Ok(img) = tmdb::image_config().await else {
+        return;
+    };
     for r in logos {
-        match tmdb::logo(&r.str("tmdb_type").unwrap_or_default(), r.i64("tmdb_id").unwrap_or(0), r.str("language").as_deref()).await {
+        match tmdb::logo(
+            &r.str("tmdb_type").unwrap_or_default(),
+            r.i64("tmdb_id").unwrap_or(0),
+            r.str("language").as_deref(),
+        )
+        .await
+        {
             Ok(Some(path)) => write_artwork(&db::conn(), r.id(), "logo", Some(&path), &img),
             Ok(None) => {}
             Err(_) => break,
@@ -279,7 +503,15 @@ pub async fn backfill() {
     let region = config::get().metadata_region;
     for r in certs {
         let kind = r.str("tmdb_type").unwrap_or_default();
-        let Ok(full) = tmdb::detail(&kind, r.i64("tmdb_id").unwrap_or(0), r.str("language").as_deref()).await else { break };
+        let Ok(full) = tmdb::detail(
+            &kind,
+            r.i64("tmdb_id").unwrap_or(0),
+            r.str("language").as_deref(),
+        )
+        .await
+        else {
+            break;
+        };
         if let Some(c) = tmdb::certification(&full, &kind, &region) {
             db::exec(
                 &db::conn(),

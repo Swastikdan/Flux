@@ -14,7 +14,13 @@
 ///
 /// A sync is a plain client pull: it calls the same read endpoints the UI uses
 /// and performs no server-side work. It never runs while the player is open.
-import type { HomePayload, ItemCard, PersonDetail, SearchResponse, TitleDetail } from "@flux/api-client";
+import type {
+  HomePayload,
+  ItemCard,
+  PersonDetail,
+  SearchResponse,
+  TitleDetail,
+} from "@flux/api-client";
 import { api } from "@/client";
 import { cacheAssetUrls } from "@/lib/asset-prefetch";
 
@@ -80,7 +86,8 @@ export async function readCached<T>(key: string): Promise<T | null> {
   return await new Promise<T | null>((resolve) => {
     try {
       const request = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
-      request.onsuccess = () => resolve(((request.result as CacheRecord<T> | undefined)?.value) ?? null);
+      request.onsuccess = () =>
+        resolve((request.result as CacheRecord<T> | undefined)?.value ?? null);
       request.onerror = () => resolve(null);
     } catch {
       resolve(null);
@@ -344,7 +351,8 @@ export function filterCachedItems(
   if (query.favorite) result = result.filter((item) => item.favorite);
   if (query.hidden) result = result.filter((item) => item.hidden);
   else result = result.filter((item) => !item.hidden);
-  if (query.minUserRating) result = result.filter((item) => (item.userRating ?? 0) >= query.minUserRating!);
+  if (query.minUserRating)
+    result = result.filter((item) => (item.userRating ?? 0) >= query.minUserRating!);
   const text = query.q?.trim().toLowerCase();
   if (text) result = result.filter((item) => item.name.toLowerCase().includes(text));
 
@@ -358,18 +366,16 @@ export function filterCachedItems(
 }
 
 /** Offline search over the cached catalog. */
-export function searchCachedItems(
-  items: ItemCard[],
-  text: string,
-): SearchResponse {
+export function searchCachedItems(items: ItemCard[], text: string): SearchResponse {
   const needle = text.trim().toLowerCase();
   if (!needle) {
     return { titles: [], episodes: [], people: [], total: 0, query: text };
   }
-  const matches = items.filter((item) =>
-    item.name.toLowerCase().includes(needle) ||
-    (item.parentTitle ?? "").toLowerCase().includes(needle) ||
-    item.genres.some((genre) => genre.toLowerCase().includes(needle)),
+  const matches = items.filter(
+    (item) =>
+      item.name.toLowerCase().includes(needle) ||
+      (item.parentTitle ?? "").toLowerCase().includes(needle) ||
+      item.genres.some((genre) => genre.toLowerCase().includes(needle)),
   );
   const titles = matches.filter((item) => item.kind !== "episode");
   const episodes = matches.filter((item) => item.kind === "episode");

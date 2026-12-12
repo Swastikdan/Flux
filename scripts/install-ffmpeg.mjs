@@ -3,7 +3,16 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { mkdtempSync, mkdirSync, copyFileSync, chmodSync, renameSync, rmSync, openSync, closeSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  copyFileSync,
+  chmodSync,
+  renameSync,
+  rmSync,
+  openSync,
+  closeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 
@@ -28,8 +37,27 @@ try {
   try {
     console.log(`Downloading ${url}`);
     const archive = join(temporary, "ffmpeg.zip");
-    execFileSync("curl", ["--fail", "--location", "--retry", "3", "--retry-all-errors", "--connect-timeout", "20", "--max-time", "600", "--output", archive, url], { stdio: "inherit" });
-    const entries = execFileSync("unzip", ["-Z1", archive], { encoding: "utf8" }).trim().split("\n");
+    execFileSync(
+      "curl",
+      [
+        "--fail",
+        "--location",
+        "--retry",
+        "3",
+        "--retry-all-errors",
+        "--connect-timeout",
+        "20",
+        "--max-time",
+        "600",
+        "--output",
+        archive,
+        url,
+      ],
+      { stdio: "inherit" },
+    );
+    const entries = execFileSync("unzip", ["-Z1", archive], { encoding: "utf8" })
+      .trim()
+      .split("\n");
     const entry = entries.find((name) => name === "ffmpeg" || name.endsWith("/ffmpeg"));
     if (!entry) throw new Error("FFmpeg release archive contains no ffmpeg executable.");
     // Extract only the executable, without trusting archive paths.

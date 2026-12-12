@@ -1,8 +1,0 @@
-{
-  "extends": "../../packages/tsconfig/bun.json",
-  "compilerOptions": {
-    "lib": ["ESNext", "WebWorker"],
-    "paths": { "@/*": ["./src/*"] }
-  },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"]
-}

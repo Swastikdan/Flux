@@ -12,7 +12,12 @@ import { api } from "@/client";
 import { FolderBrowser } from "@/components/library-form/folder-browser";
 import { LibrarySummary } from "@/components/library-form/library-summary";
 import { MediaTypeStep } from "@/components/library-form/media-type-step";
-import { DEFAULT_NAMES, TYPE_LABEL, isMediaType, type MediaType } from "@/components/library-form/options";
+import {
+  DEFAULT_NAMES,
+  TYPE_LABEL,
+  isMediaType,
+  type MediaType,
+} from "@/components/library-form/options";
 import { StepRail } from "@/components/library-form/step-rail";
 
 export function LibraryFolderForm({
@@ -60,7 +65,6 @@ export function LibraryFolderForm({
       setErrorMsg(err instanceof Error ? err.message : String(err));
     },
   });
-
 
   const chooseType = (next: MediaType) => {
     setErrorMsg(null);
@@ -112,8 +116,8 @@ export function LibraryFolderForm({
                 {type ? `Choose folders for ${TYPE_LABEL[type]}` : "Choose media folders"}
               </h2>
               <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-muted">
-                Flux scans the folders you add. Subfolders are included, so
-                point it at the top of a collection, not at one title.
+                Flux scans the folders you add. Subfolders are included, so point it at the top of a
+                collection, not at one title.
               </p>
             </div>
           </header>

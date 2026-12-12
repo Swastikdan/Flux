@@ -5,7 +5,15 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Home, LibraryBig as Library, Search, Layers as FolderHeart, Clock3, Settings, type IconProps } from "@keyline-icons/react";
+import {
+  Home,
+  LibraryBig as Library,
+  Search,
+  Layers as FolderHeart,
+  Clock3,
+  Settings,
+  type IconProps,
+} from "@keyline-icons/react";
 import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
 import { BackButton } from "@/components/back-button";
@@ -24,7 +32,10 @@ function resolvePageTitle(
   if (pathname.startsWith("/library/")) {
     const rawKind = pathname.replace("/library/", "");
     const matchingLib = libraries?.find(
-      (l) => String(l.id) === rawKind || l.type === rawKind || l.name.toLowerCase() === rawKind.toLowerCase(),
+      (l) =>
+        String(l.id) === rawKind ||
+        l.type === rawKind ||
+        l.name.toLowerCase() === rawKind.toLowerCase(),
     );
     if (matchingLib) return matchingLib.name;
     return rawKind.charAt(0).toUpperCase() + rawKind.slice(1);
@@ -76,7 +87,10 @@ export function TopNav() {
     enabled: isHome,
     select: (home) =>
       home.featured != null ||
-      home.rows.some((row) => (row.key === "recent-movies" || row.key === "recent-shows") && row.items.length > 0),
+      home.rows.some(
+        (row) =>
+          (row.key === "recent-movies" || row.key === "recent-shows") && row.items.length > 0,
+      ),
   });
   const overHero = isHome && hasHero && !scrolled;
 
@@ -136,9 +150,7 @@ export function TopNav() {
       className={cx(
         "sticky top-0 z-40 select-none px-3 sm:px-5 lg:px-6",
         "transition-[background-color,border-color] duration-300 ease-out",
-        overHero
-          ? "bg-transparent"
-          : "bg-background/92 backdrop-blur-xl",
+        overHero ? "bg-transparent" : "bg-background/92 backdrop-blur-xl",
       )}
     >
       <div
@@ -206,7 +218,13 @@ export function TopNav() {
           <Link
             to="/search"
             aria-keyshortcuts="Meta+K"
-            {...navPillProps("Search", Search, pathname.startsWith("/search"), overHero, "Search (⌘K)")}
+            {...navPillProps(
+              "Search",
+              Search,
+              pathname.startsWith("/search"),
+              overHero,
+              "Search (⌘K)",
+            )}
           />
           <Link
             to="/settings"

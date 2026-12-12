@@ -8,9 +8,7 @@ function ConnectRoute() {
   const router = useRouter();
   return (
     <ConnectScreen
-      initialValue={
-        getServerOverride() || getApiBase()
-      }
+      initialValue={getServerOverride() || getApiBase()}
       onCancel={() => {
         // Match the app header: return to the previous screen when there is
         // one, otherwise fall back to Home (direct links, fresh tabs).

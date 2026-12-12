@@ -19,7 +19,8 @@
     );
   }
 
-  @supports (color: oklch(from red l c h)) and (background-image: linear-gradient(in oklab, red, red)) {
+  @supports (color: oklch(from red l c h)) and
+    (background-image: linear-gradient(in oklab, red, red)) {
     .media-skin:is([data-preset="video"], [data-preset="live-video"]) {
       --media-controls-gradient: linear-gradient(
         to top in oklab,
@@ -65,7 +66,8 @@
     --media-caption-controls-y: calc(var(--media-spacing) * -20);
   }
 
-  @supports (color: oklch(from red l c h)) and (background-image: linear-gradient(in oklab, red, red)) {
+  @supports (color: oklch(from red l c h)) and
+    (background-image: linear-gradient(in oklab, red, red)) {
     .media-skin:is([data-preset="video"], [data-preset="live-video"])[data-theme="neutral"] {
       --media-controls-gradient: linear-gradient(
         to top in oklab,
@@ -85,5 +87,4 @@
       );
     }
   }
-
 }

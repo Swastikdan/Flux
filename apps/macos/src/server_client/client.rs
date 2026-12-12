@@ -6,8 +6,11 @@ use std::io::Read;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{agent, call_response, read_error, ServerError};
-use super::{ServerDetail, ServerHome, ServerItems, ServerPlay, ServerSession, ServerSkipBehaviorState, ServerSkips};
+use super::{agent, call_response, read_error, ServerError, ROUTES};
+use super::{
+    ServerDetail, ServerHome, ServerItems, ServerPlay, ServerSession, ServerSkipBehaviorState,
+    ServerSkips,
+};
 
 const MAX_ARTWORK_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -23,11 +26,22 @@ impl ServerClient {
         if let Some(certificate) = session.trusted_certificate() {
             crate::server_trust::trust(certificate);
         }
-        Self { session, agent: agent() }
+        Self {
+            session,
+            agent: agent(),
+        }
     }
 
     fn url(&self, path: &str) -> String {
-        format!("{}{}", self.session.address, if path.starts_with('/') { path.to_string() } else { format!("/{path}") })
+        format!(
+            "{}{}",
+            self.session.address,
+            if path.starts_with('/') {
+                path.to_string()
+            } else {
+                format!("/{path}")
+            }
+        )
     }
 
     fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ServerError> {
@@ -39,11 +53,16 @@ impl ServerClient {
     }
 
     pub fn home(&self) -> Result<ServerHome, ServerError> {
-        self.get("/api/home")
+        self.get(ROUTES.home)
     }
 
-    pub fn items(&self, kind: Option<&str>, offset: usize, limit: usize) -> Result<ServerItems, ServerError> {
-        let mut path = format!("/api/items?offset={offset}&limit={limit}");
+    pub fn items(
+        &self,
+        kind: Option<&str>,
+        offset: usize,
+        limit: usize,
+    ) -> Result<ServerItems, ServerError> {
+        let mut path = format!("{}?offset={offset}&limit={limit}", ROUTES.items);
         if let Some(kind) = kind {
             path.push_str(&format!("&kind={kind}"));
         }
@@ -51,18 +70,23 @@ impl ServerClient {
     }
 
     pub fn detail(&self, id: &str) -> Result<ServerDetail, ServerError> {
-        self.get(&format!("/api/items/{id}"))
+        self.get(&format!("{}/{id}", ROUTES.items))
     }
 
     pub fn play(&self, file_id: i64) -> Result<ServerPlay, ServerError> {
-        self.get(&format!("/api/play/{file_id}?native=1"))
+        self.get(&format!("{}/{file_id}?native=1", ROUTES.play))
     }
 
     pub fn skips(&self, file_id: i64) -> Result<ServerSkips, ServerError> {
         self.get(&format!("/api/skip-segments/{file_id}"))
     }
 
-    pub fn report_skip_behavior(&self, file_id: i64, kind: &str, action: &str) -> Result<ServerSkipBehaviorState, ServerError> {
+    pub fn report_skip_behavior(
+        &self,
+        file_id: i64,
+        kind: &str,
+        action: &str,
+    ) -> Result<ServerSkipBehaviorState, ServerError> {
         let request = self
             .agent
             .post(&self.url(&format!("/api/skip-segments/{file_id}/behavior")))
@@ -74,10 +98,16 @@ impl ServerClient {
         call_response(request)
     }
 
-    pub fn progress(&self, item_id: i64, position: f64, duration: Option<f64>, played: bool) -> Result<(), ServerError> {
+    pub fn progress(
+        &self,
+        item_id: i64,
+        position: f64,
+        duration: Option<f64>,
+        played: bool,
+    ) -> Result<(), ServerError> {
         let request = self
             .agent
-            .post(&self.url("/api/progress"))
+            .post(&self.url(ROUTES.progress))
             .set("Authorization", &format!("Bearer {}", self.session.token))
             .send_json(serde_json::json!({
                 "itemId": item_id,
@@ -85,6 +115,16 @@ impl ServerClient {
                 "duration": duration,
                 "played": played
             }));
+        let _: Value = call_response(request)?;
+        Ok(())
+    }
+
+    pub fn set_watched(&self, item_id: i64, played: bool) -> Result<(), ServerError> {
+        let request = self
+            .agent
+            .post(&self.url(&format!("/api/watch/{item_id}/played")))
+            .set("Authorization", &format!("Bearer {}", self.session.token))
+            .send_json(serde_json::json!({ "played": played }));
         let _: Value = call_response(request)?;
         Ok(())
     }
@@ -98,18 +138,18 @@ impl ServerClient {
             format!("{}/{}", self.session.address, path)
         };
         let request = self.agent.get(&url);
-        let same_server = url.strip_prefix(self.session.address.trim_end_matches('/'))
+        let same_server = url
+            .strip_prefix(self.session.address.trim_end_matches('/'))
             .is_some_and(|path| path.starts_with('/'));
         let request = if same_server {
             request.set("Authorization", &format!("Bearer {}", self.session.token))
         } else {
             request
         };
-        let response = request.call()
-            .map_err(|error| match error {
-                ureq::Error::Status(_, response) => read_error(response),
-                ureq::Error::Transport(error) => ServerError::transport(error),
-            })?;
+        let response = request.call().map_err(|error| match error {
+            ureq::Error::Status(_, response) => read_error(response),
+            ureq::Error::Transport(error) => ServerError::transport(error),
+        })?;
         let mut bytes = Vec::new();
         response
             .into_reader()
@@ -127,6 +167,9 @@ impl ServerClient {
     }
 
     pub fn stream_headers(&self) -> Vec<(String, String)> {
-        vec![("Authorization".into(), format!("Bearer {}", self.session.token))]
+        vec![(
+            "Authorization".into(),
+            format!("Bearer {}", self.session.token),
+        )]
     }
 }

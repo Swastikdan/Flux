@@ -95,7 +95,8 @@ export function useSubtitleCueSync({
     const trackElements = video.querySelectorAll<HTMLTrackElement>("track");
     for (const element of trackElements) applyFreshTrackCues(element);
 
-    const onTrackLoad = (event: Event) => applyFreshTrackCues(event.currentTarget as HTMLTrackElement);
+    const onTrackLoad = (event: Event) =>
+      applyFreshTrackCues(event.currentTarget as HTMLTrackElement);
     trackElements.forEach((element) => element.addEventListener("load", onTrackLoad));
     return () => {
       trackElements.forEach((element) => element.removeEventListener("load", onTrackLoad));

@@ -5,7 +5,9 @@ use std::env;
 use std::path::PathBuf;
 
 fn home() -> PathBuf {
-    env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn is_test() -> bool {
@@ -89,7 +91,9 @@ pub fn trickplay_dir() -> PathBuf {
 /// executable, the macOS bundle's Resources, then the repo's `dist/web`
 /// (from the working directory or this crate's checkout).
 pub fn web_dir() -> Option<PathBuf> {
-    let exe_dir = env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from));
+    let exe_dir = env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from));
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(res) = env::var_os("FLUX_RESOURCES_DIR") {
         candidates.push(PathBuf::from(res).join("web"));
@@ -106,5 +110,7 @@ pub fn web_dir() -> Option<PathBuf> {
     }
     // `bun run dev:server` and `cargo run` start from apps/server, not the repo root.
     candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../dist/web"));
-    candidates.into_iter().find(|c| c.join("index.html").is_file())
+    candidates
+        .into_iter()
+        .find(|c| c.join("index.html").is_file())
 }

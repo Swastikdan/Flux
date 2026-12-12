@@ -1,15 +1,15 @@
-'use client';
+"use client";
 
-import { Menu } from '@videojs/react';
+import { Menu } from "@videojs/react";
 import { ListVideo } from "@keyline-icons/react";
 
-import { MenuChevron } from '@/components/videojs/ui/menu-chevron';
+import { MenuChevron } from "@/components/videojs/ui/menu-chevron";
 import {
   menuBackItemClass,
   menuContentClass,
   menuGlyphClass,
   menuTriggerClass,
-} from '@/components/videojs/ui/menu-styles';
+} from "@/components/videojs/ui/menu-styles";
 
 export interface Chapter {
   start: number;
@@ -23,8 +23,8 @@ function timeLabel(seconds: number): string {
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
   return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-    : `${minutes}:${String(secs).padStart(2, '0')}`;
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+    : `${minutes}:${String(secs).padStart(2, "0")}`;
 }
 
 export function ChaptersMenu({
@@ -41,9 +41,7 @@ export function ChaptersMenu({
         <ListVideo size={16} className={menuGlyphClass} />
         <span>Chapters</span>
         <span className="ms-auto inline-flex min-w-0 items-center gap-1 ps-2">
-          <span className="max-w-24 truncate font-mono text-xs opacity-65">
-            {chapters.length}
-          </span>
+          <span className="max-w-24 truncate font-mono text-xs opacity-65">{chapters.length}</span>
           <MenuChevron />
         </span>
       </Menu.Trigger>

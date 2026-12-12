@@ -41,7 +41,8 @@ export function ProgressReporter({
     if (!itemId) return;
 
     const mediaEl = (): HTMLMediaElement | null =>
-      bridgeRef.current.videoRef.current ?? (document.querySelector("video") as HTMLMediaElement | null);
+      bridgeRef.current.videoRef.current ??
+      (document.querySelector("video") as HTMLMediaElement | null);
 
     // The freshest position seen from an element that was genuinely connected
     // and playing (or just paused by the viewer). Navigation out of the player

@@ -17,7 +17,10 @@ fn springs_settle_on_target_and_keep_velocity_when_retargeted() {
     Spring::TRAIL.step(&mut x, &mut v, 0., 1. / 60.);
     let moving = v;
     Spring::TRAIL.step(&mut x, &mut v, 200., 1. / 60.);
-    assert!(moving < 0. && x < 100., "a retarget continues from the current motion");
+    assert!(
+        moving < 0. && x < 100.,
+        "a retarget continues from the current motion"
+    );
 }
 
 const EASINGS: [Easing; 6] = [

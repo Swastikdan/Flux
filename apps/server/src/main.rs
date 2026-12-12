@@ -10,6 +10,7 @@ mod crash;
 mod db;
 mod discovery;
 mod encoder;
+mod endpoints;
 mod episodes;
 mod http;
 mod hydrate;
@@ -31,9 +32,9 @@ mod sessions;
 mod skip_segments;
 mod subtitles;
 mod tls;
+mod tmdb;
 mod trash;
 mod trickplay;
-mod tmdb;
 
 use serde_json::json;
 
@@ -54,13 +55,21 @@ fn print_cli(args: &[String]) -> bool {
             "\nUsage: flux-server [options]\n\nOptions:\n  -v, --version   Print the Flux Server version and exit\n      --no-ui     Serve the API only; disable browser UI and static assets\n  -h, --help      Print this help and exit\n\nEnvironment:\n  FLUX_NO_UI             1 disables browser UI (same as --no-ui)\n  PORT                   Listen port (default 8765)\n  FLUX_DATA_DIR          Data and database directory\n  FLUX_LOG_LEVEL         debug | info | warn | error\n  FLUX_LOCAL_ONLY        Disable the LAN HTTPS listener\n  FLUX_LAN_PORT          LAN HTTPS port (default httpsPort setting, else PORT + 1)\n  FLUX_TLS_CERT and FLUX_TLS_KEY  Certificate and key paths (set both; override the certificate settings)\n  FLUX_ALLOWED_ORIGINS   Exact HTTPS client origins allowed to call the API"
         );
         #[cfg(feature = "dev-admin")]
-        println!("\nDevelopment only: --dev-admin (or FLUX_DEV_ADMIN=1) prints a local sign-in link when FLUX_DEV=1 and the LAN listener is off.");
+        println!(
+            "\nDevelopment only: --dev-admin (or FLUX_DEV_ADMIN=1) prints a local sign-in link when FLUX_DEV=1 and the LAN listener is off."
+        );
     }
     true
 }
 
 fn truthy_env(key: &str) -> bool {
-    matches!(std::env::var(key).unwrap_or_default().to_lowercase().as_str(), "1" | "true" | "yes")
+    matches!(
+        std::env::var(key)
+            .unwrap_or_default()
+            .to_lowercase()
+            .as_str(),
+        "1" | "true" | "yes"
+    )
 }
 
 #[tokio::main]
@@ -77,7 +86,8 @@ async fn main() -> anyhow::Result<()> {
     logger::set_level(&std::env::var("FLUX_LOG_LEVEL").unwrap_or_else(|_| cfg.log_level.clone()));
 
     let lan = listeners::lan_enabled(&cfg);
-    let dev_admin_requested = args.iter().any(|arg| arg == "--dev-admin") || truthy_env("FLUX_DEV_ADMIN");
+    let dev_admin_requested =
+        args.iter().any(|arg| arg == "--dev-admin") || truthy_env("FLUX_DEV_ADMIN");
     #[cfg(feature = "dev-admin")]
     if dev_admin_requested && paths::is_dev() && !lan {
         accounts::ensure_dev_admin()?;
@@ -85,14 +95,24 @@ async fn main() -> anyhow::Result<()> {
     }
     if auth::dev_login_token().is_none() {
         if dev_admin_requested {
-            eprintln!("▸ Dev admin skipped: requires a development build and local-only development mode.");
+            eprintln!(
+                "▸ Dev admin skipped: requires a development build and local-only development mode."
+            );
         }
         accounts::revoke_legacy_dev_access()?;
     }
     {
         let conn = db::conn();
-        db::exec(&conn, "UPDATE items SET match_status = 'matched', matched_by = 'series', tmdb_type = 'tv', score = 1 WHERE kind = 'episode' AND match_status != 'matched' AND parent_id IN (SELECT id FROM items WHERE kind = 'series' AND match_status = 'matched')", []);
-        db::exec(&conn, "UPDATE media_files SET analysis_status = 'pending', analysis_error = NULL WHERE analysis_status IN ('analysis_failed','pending') AND video_codec IS NULL", []);
+        db::exec(
+            &conn,
+            "UPDATE items SET match_status = 'matched', matched_by = 'series', tmdb_type = 'tv', score = 1 WHERE kind = 'episode' AND match_status != 'matched' AND parent_id IN (SELECT id FROM items WHERE kind = 'series' AND match_status = 'matched')",
+            [],
+        );
+        db::exec(
+            &conn,
+            "UPDATE media_files SET analysis_status = 'pending', analysis_error = NULL WHERE analysis_status IN ('analysis_failed','pending') AND video_codec IS NULL",
+            [],
+        );
     }
 
     let ui = !args.iter().any(|a| a == "--no-ui") && !truthy_env("FLUX_NO_UI");
@@ -126,13 +146,22 @@ async fn main() -> anyhow::Result<()> {
     if let Some(token) = auth::dev_login_token() {
         // The Vite UI proxies /api, so the session cookie lands on the page you use.
         let web_port = std::env::var("FLUX_WEB_PORT").unwrap_or_else(|_| "5173".into());
-        println!("▸ Dev login (Vite UI) → http://localhost:{web_port}/api/auth/dev-login?token={token}");
-        println!("▸ Dev login (server UI) → http://localhost:{port}/api/auth/dev-login?token={token}");
+        println!(
+            "▸ Dev login (Vite UI) → http://localhost:{web_port}/api/auth/dev-login?token={token}"
+        );
+        println!(
+            "▸ Dev login (server UI) → http://localhost:{port}/api/auth/dev-login?token={token}"
+        );
     } else {
         println!("▸ Server setup → http://localhost:{port}/setup");
     }
     println!("▸ Client sign in → http://localhost:{port}/connect");
-    logger::write("info", "server", &format!("Flux v{APP_VERSION} listening"), Some(json!({ "url": format!("http://localhost:{port}"), "runtime": "rust" })));
+    logger::write(
+        "info",
+        "server",
+        &format!("Flux v{APP_VERSION} listening"),
+        Some(json!({ "url": format!("http://localhost:{port}"), "runtime": "rust" })),
+    );
     println!("▸ Flux v{APP_VERSION} → http://localhost:{port}");
 
     let result = listeners
@@ -167,7 +196,9 @@ async fn shutdown_signal() {
     let terminate = async {
         #[cfg(unix)]
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("signal handler").recv().await;
+            .expect("signal handler")
+            .recv()
+            .await;
         #[cfg(not(unix))]
         std::future::pending::<()>().await;
     };

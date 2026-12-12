@@ -1,6 +1,16 @@
+import {
+  connectionClient,
+  normalizeServerAddress,
+  routes,
+} from '@flux/api-client/contracts/connection'
 import { Platform } from 'nitro-ui-core'
 import { nativeLibrary } from '@/local-library'
-import { clearServerSession, getServerSession, saveServerSession, setServerSession } from '@/server/session'
+import {
+  clearServerSession,
+  getServerSession,
+  saveServerSession,
+  setServerSession,
+} from '@/server/session'
 
 const REQUEST_TIMEOUT_MS = 12_000
 
@@ -45,27 +55,13 @@ export class ServerUnauthorizedError extends Error {
 }
 
 export class ServerRequestError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
     super(message)
     this.name = 'ServerRequestError'
   }
-}
-
-export function normalizeServerAddress(raw: string) {
-  const value = String(raw ?? '').trim()
-  if (!value) throw new Error('Enter the server address.')
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !/^https?:\/\//i.test(value))
-    throw new Error('The server address must start with http:// or https://.')
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`
-  const match = withScheme.match(/^(https?):\/\/([^/?#\s]+)(\/[^?#]*)?/i)
-  if (!match) throw new Error('That server address is not valid.')
-  const protocol = match[1]!.toLowerCase()
-  const authority = match[2]!
-  if (!authority || authority.includes('@')) throw new Error('Do not put credentials in the server address.')
-  const host = authority.replace(/:\d+$/, '')
-  if (!host) throw new Error('The server address is missing a host.')
-  const basePath = (match[3] ?? '').replace(/\/+$/, '')
-  return `${protocol}://${authority}${basePath}`
 }
 
 function timeoutSignal(ms: number, parent?: AbortSignal | null) {
@@ -94,13 +90,25 @@ async function readError(response: HttpResponse) {
 }
 
 async function requestServer(url: string, init: HttpInit): Promise<HttpResponse> {
-  if (Platform.OS !== 'android') return fetch(url, init as Parameters<typeof fetch>[1]) as Promise<HttpResponse>
+  if (Platform.OS !== 'android')
+    return fetch(url, init as Parameters<typeof fetch>[1]) as Promise<HttpResponse>
   if (init.signal?.aborted) throw new Error('Request cancelled.')
-  const result = JSON.parse(await nativeLibrary().requestServer(url, JSON.stringify({
-    method: init.method, headers: init.headers, body: init.body,
-  }))) as { status: number; body: string }
+  const result = JSON.parse(
+    await nativeLibrary().requestServer(
+      url,
+      JSON.stringify({
+        method: init.method,
+        headers: init.headers,
+        body: init.body,
+      }),
+    ),
+  ) as { status: number; body: string }
   if (init.signal?.aborted) throw new Error('Request cancelled.')
-  return { ok: result.status >= 200 && result.status < 300, status: result.status, json: async () => JSON.parse(result.body) }
+  return {
+    ok: result.status >= 200 && result.status < 300,
+    status: result.status,
+    json: async () => JSON.parse(result.body),
+  }
 }
 
 export async function probeServer(address: string): Promise<ServerStatus> {
@@ -109,12 +117,13 @@ export async function probeServer(address: string): Promise<ServerStatus> {
   try {
     let response: HttpResponse
     try {
-      response = await requestServer(`${normalized}/api/server/status`, {
-        headers: { Accept: 'application/json' },
-        signal,
-      }) as HttpResponse
+      response = await connectionClient((path, init) =>
+        requestServer(normalized + path, { ...init, signal }),
+      ).status()
     } catch {
-      throw new Error('Could not reach the server. Check the address, the Wi-Fi network, and the server certificate.')
+      throw new Error(
+        'Could not reach the server. Check the address, the Wi-Fi network, and the server certificate.',
+      )
     }
     if (!response.ok) throw new ServerRequestError(await readError(response), response.status)
     const body = (await response.json()) as Partial<ServerStatus>
@@ -134,11 +143,15 @@ export async function probeServer(address: string): Promise<ServerStatus> {
   }
 }
 
-export async function authenticateServer(address: string, auth: ServerAuth): Promise<ServerSession> {
+export async function authenticateServer(
+  address: string,
+  auth: ServerAuth,
+): Promise<ServerSession> {
   const normalized = normalizeServerAddress(address)
   const status = await probeServer(normalized)
-  if (!status.ownerCreated) throw new Error('Finish creating the owner account on the server first.')
-  const path = auth.kind === 'pairing' ? '/api/auth/pair' : '/api/auth/login'
+  if (!status.ownerCreated)
+    throw new Error('Finish creating the owner account on the server first.')
+  const path = auth.kind === 'pairing' ? routes.pair : routes.login
   const deviceName = 'Flux for Nitro'
   const body =
     auth.kind === 'pairing'
@@ -146,12 +159,9 @@ export async function authenticateServer(address: string, auth: ServerAuth): Pro
       : { username: auth.username.trim(), password: auth.password, name: deviceName }
   const { signal, clear } = timeoutSignal(15_000)
   try {
-    const response = await requestServer(`${normalized}${path}`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal,
-    })
+    const response = await connectionClient((route, init) =>
+      requestServer(normalized + route, { ...init, signal }),
+    ).account(path, body)
     if (!response.ok) throw new ServerRequestError(await readError(response), response.status)
     const value = (await response.json()) as {
       token?: unknown
@@ -198,11 +208,14 @@ export async function serverResponse(
       ...(init.headers ?? {}),
       Authorization: `Bearer ${session.token}`,
     }
-    const response = await requestServer(`${session.address}${path.startsWith('/') ? path : `/${path}`}`, {
-      ...init,
-      headers,
-      signal,
-    })
+    const response = await requestServer(
+      `${session.address}${path.startsWith('/') ? path : `/${path}`}`,
+      {
+        ...init,
+        headers,
+        signal,
+      },
+    )
     if (response.status === 401) throw new ServerUnauthorizedError()
     return response
   } finally {

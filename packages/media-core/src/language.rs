@@ -23,14 +23,24 @@ pub fn language_name(value: &str) -> Option<String> {
     if raw.is_empty() {
         return None;
     }
-    let base = raw.to_lowercase().split(['-', '_']).next().unwrap_or_default().to_string();
+    let base = raw
+        .to_lowercase()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or_default()
+        .to_string();
     if let Some(name) = LANGUAGE_CODES.get(&base) {
         return Some(name.clone());
     }
     if matches!(base.as_str(), "und" | "mul" | "zxx") {
         return None;
     }
-    if base.len() >= 2 && base.len() <= 3 && base.chars().all(|character| character.is_ascii_alphabetic()) {
+    if base.len() >= 2
+        && base.len() <= 3
+        && base
+            .chars()
+            .all(|character| character.is_ascii_alphabetic())
+    {
         return None;
     }
     let mut characters = raw.chars();
@@ -40,7 +50,12 @@ pub fn language_name(value: &str) -> Option<String> {
 /// `eng`, `en-US`, or `English` → a normalized BCP-47-ish tag.
 pub fn language_tag(value: &str) -> Option<String> {
     let tag = value.trim().to_lowercase().replace('_', "-");
-    if tag.is_empty() || matches!(tag.split('-').next().unwrap_or_default(), "und" | "mul" | "zxx" | "unknown") {
+    if tag.is_empty()
+        || matches!(
+            tag.split('-').next().unwrap_or_default(),
+            "und" | "mul" | "zxx" | "unknown"
+        )
+    {
         return None;
     }
     Some(tag)
@@ -66,7 +81,10 @@ static SIDECAR_TECHNICAL: LazyLock<Regex> =
 
 /// Sidecars commonly end in .en-US.srt, .eng.forced.srt, or .hi.sdh.vtt.
 pub fn sidecar_language(filename: &str) -> Option<String> {
-    let stem = filename.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(filename);
+    let stem = filename
+        .rsplit_once('.')
+        .map(|(stem, _)| stem)
+        .unwrap_or(filename);
     let stem = SIDECAR_TECHNICAL.replace(stem, "");
     let suffix = stem.rsplit('.').next()?;
     if suffix == stem {
@@ -85,9 +103,18 @@ mod tests {
 
     #[test]
     fn reads_sidecar_language_suffixes() {
-        assert_eq!(sidecar_language("Movie.en-US.srt").as_deref(), Some("en-us"));
-        assert_eq!(sidecar_language("Movie.pt-BR.sdh.vtt").as_deref(), Some("pt-br"));
-        assert_eq!(sidecar_language("Movie.eng.forced.srt").as_deref(), Some("eng"));
+        assert_eq!(
+            sidecar_language("Movie.en-US.srt").as_deref(),
+            Some("en-us")
+        );
+        assert_eq!(
+            sidecar_language("Movie.pt-BR.sdh.vtt").as_deref(),
+            Some("pt-br")
+        );
+        assert_eq!(
+            sidecar_language("Movie.eng.forced.srt").as_deref(),
+            Some("eng")
+        );
         assert_eq!(sidecar_language("Movie.hi.sdh.vtt").as_deref(), Some("hi"));
         assert_eq!(sidecar_language("Movie.srt"), None);
         assert_eq!(sidecar_language("Movie.english.srt"), None);

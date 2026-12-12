@@ -69,14 +69,13 @@ function SettingsRoute() {
   });
   const runtime = getClientRuntime();
   const role = me.data?.user.role ?? getSignedInUser()?.role;
-  const admin =
-    role === "admin" && (status.data ?? runtime.canManageServer);
+  const admin = role === "admin" && (status.data ?? runtime.canManageServer);
 
   const settings = useQuery({ ...queries.settings(), enabled: admin });
   const [creatingUser, setCreatingUser] = useState(false);
   // Hide pages whose settings do not apply to this server.
-  const serverTabs = SERVER_TABS.filter((entry) =>
-    entry.key !== "network" || !settings.data?.settings.localOnly,
+  const serverTabs = SERVER_TABS.filter(
+    (entry) => entry.key !== "network" || !settings.data?.settings.localOnly,
   );
 
   const adminTab = ADMIN_TABS.some((entry) => entry.key === tab);
@@ -126,7 +125,9 @@ function SettingsRoute() {
           <nav className="sticky top-[5.75rem] space-y-7" aria-label="Settings sections">
             {groups.map((group) => (
               <div key={group.title}>
-                <p className="mb-2 px-3 text-[13px] font-bold tracking-[-0.01em] text-foreground">{group.title}</p>
+                <p className="mb-2 px-3 text-[13px] font-bold tracking-[-0.01em] text-foreground">
+                  {group.title}
+                </p>
                 <ul className="ml-3 border-l border-border/70">
                   {group.items.map((entry) => (
                     <li key={entry.key}>
@@ -154,15 +155,27 @@ function SettingsRoute() {
           {effectiveTab === "appearance" && <AppearancePanel />}
           {effectiveTab === "libraries" && <LibrariesPanel />}
           {effectiveTab === "matches" && <MatchesPanel />}
-          {effectiveTab === "users" && <UserManagement creating={creatingUser} onCreatingChange={setCreatingUser} />}
-          {SERVER_KEYS.has(effectiveTab) && <ServerPreferencesPanel section={effectiveTab as ServerSection} />}
+          {effectiveTab === "users" && (
+            <UserManagement creating={creatingUser} onCreatingChange={setCreatingUser} />
+          )}
+          {SERVER_KEYS.has(effectiveTab) && (
+            <ServerPreferencesPanel section={effectiveTab as ServerSection} />
+          )}
         </section>
       </div>
     </Page>
   );
 }
 
-function NavLink({ entry, active, compact = false }: { entry: NavItem; active: boolean; compact?: boolean }) {
+function NavLink({
+  entry,
+  active,
+  compact = false,
+}: {
+  entry: NavItem;
+  active: boolean;
+  compact?: boolean;
+}) {
   return (
     <Link
       to="/settings"
@@ -171,7 +184,12 @@ function NavLink({ entry, active, compact = false }: { entry: NavItem; active: b
       className={cx(
         "flex items-center text-[14px] transition-colors duration-150",
         compact
-          ? cx("h-8 shrink-0 rounded-full px-3.5", active ? "bg-foreground font-semibold text-background" : "font-medium text-muted hover:text-foreground")
+          ? cx(
+              "h-8 shrink-0 rounded-full px-3.5",
+              active
+                ? "bg-foreground font-semibold text-background"
+                : "font-medium text-muted hover:text-foreground",
+            )
           : cx(
               "-ml-px h-8 border-l-2 pl-4 pr-2",
               active
@@ -191,9 +209,12 @@ export const Route = createFileRoute("/settings")({
     const raw = String(search.tab ?? "overview");
     // Legacy tabs keep old bookmarks working.
     const mapped =
-      raw === "review" ? "matches"
-        : raw === "settings" || raw === "server" ? "general"
-          : raw === "logs" || raw === "transcoder" ? "maintenance"
+      raw === "review"
+        ? "matches"
+        : raw === "settings" || raw === "server"
+          ? "general"
+          : raw === "logs" || raw === "transcoder"
+            ? "maintenance"
             : raw;
     return { tab: (TAB_KEYS.has(mapped) ? mapped : "overview") as SettingsTab };
   },

@@ -104,6 +104,12 @@ jobs:
             gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$body"
           fi
 
+  downloads:
+    needs: plan
+    uses: ./.github/workflows/deploy-itch-worker.yml
+    permissions:
+      contents: read
+
   checks:
     name: Tests and type checks
     needs: plan
@@ -122,7 +128,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
       - name: Restore release Bun packages
-        uses: actions/cache/restore@v5
+        uses: actions/cache@v5
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
@@ -139,11 +145,6 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
         run: bun run check
-      - name: Check the Android phone app
-        if: needs.plan.outputs.mobile == 'true'
-        run: |
-          (cd apps/mobile && bun install --frozen-lockfile)
-          bun run build:check:mobile
 
   mac-checks:
     name: macOS tests
@@ -181,13 +182,14 @@ jobs:
 
   verification:
     name: Release verification
-    needs: [plan, checks, mac-checks, android, backend-linux, macos]
+    needs: [plan, downloads, checks, mac-checks, android, backend-linux, macos]
     if: always() && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     steps:
       - name: Require successful PR checks
         env:
           PLAN: ${{ needs.plan.result }}
+          WORKER: ${{ needs.downloads.result }}
           ANY_BUILD: ${{ needs.plan.outputs.any }}
           CHECKS: ${{ needs.checks.result }}
           NEED_MAC: ${{ needs.plan.outputs.macos }}
@@ -199,6 +201,7 @@ jobs:
           MAC_PACKAGES: ${{ needs.macos.result }}
         run: |
           test "$PLAN" = success
+          test "$WORKER" = success
           if [ "$ANY_BUILD" = true ]; then test "$CHECKS" = success; fi
           if [ "$NEED_MAC" = true ]; then test "$MAC" = success; fi
           if [ "$NEED_ANDROID" = true ]; then test "$ANDROID" = success; fi
@@ -303,6 +306,11 @@ jobs:
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
       - uses: gradle/actions/setup-gradle@v5
+      - uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-mobile-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock', 'apps/mobile/bun.lock') }}
+          restore-keys: bun-mobile-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
       - name: Install workspace tooling
         run: bun install --frozen-lockfile
         env:
@@ -310,7 +318,14 @@ jobs:
       - name: Install Nitro dependencies
         working-directory: apps/mobile
         run: bun install --frozen-lockfile
-      - name: Build APK
+      - run: bun run test:mobile
+      - name: Build test APK
+        if: needs.plan.outputs.publish != 'true'
+        env:
+          FLUX_ANDROID_TEST_SIGNING: "1"
+        run: bun run build:mobile
+      - name: Build signed release APK
+        if: needs.plan.outputs.publish == 'true'
         env:
           FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
           FLUX_NITRO_VERSION: ${{ needs.version.outputs.version }}
@@ -335,7 +350,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" |
             grep -Fx "Signer #1 certificate SHA-256 digest: $FLUX_ANDROID_CERT_SHA256"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" |
-            grep "^package: name='app.flux.android' "
+            grep "^package: name='app.flux.local' "
           mkdir -p .build/android
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
             ".build/android/Flux-Android-${FLUX_RELEASE_VERSION}.apk"
@@ -413,10 +428,11 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [plan, version, android, tv, backend-linux, macos]
+    needs: [plan, downloads, version, android, tv, backend-linux, macos]
     if: |
       always() && !cancelled() &&
       needs.plan.outputs.publish == 'true' &&
+      needs.downloads.result == 'success' &&
       needs.version.result == 'success' &&
       (needs.plan.outputs.mobile != 'true' || needs.android.result == 'success') &&
       (needs.plan.outputs.tv != 'true' || needs.tv.result == 'success') &&

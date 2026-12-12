@@ -57,7 +57,11 @@ pub(super) enum Source {
 
 /// `FLUX_TLS_CERT`/`FLUX_TLS_KEY` win over the saved certificate paths.
 pub(super) fn source() -> Result<Source> {
-    let env = |key| std::env::var_os(key).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let env = |key| {
+        std::env::var_os(key)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
     match (env("FLUX_TLS_CERT"), env("FLUX_TLS_KEY")) {
         (Some(cert), Some(key)) => return Ok(Source::Supplied(cert, key)),
         (None, None) => {}
@@ -82,7 +86,8 @@ pub(super) fn stamp(cert: &Path, key: &Path) -> Option<(SystemTime, SystemTime)>
 
 /// Read a supplied pair and check that rustls accepts it.
 pub async fn read_supplied(cert: &Path, key: &Path) -> Result<(String, Vec<u8>)> {
-    let pem = fs::read_to_string(cert).with_context(|| format!("Could not read {}", cert.display()))?;
+    let pem =
+        fs::read_to_string(cert).with_context(|| format!("Could not read {}", cert.display()))?;
     let key = fs::read(key).with_context(|| format!("Could not read {}", key.display()))?;
     parse_x509_pem(pem.as_bytes())
         .map_err(|_| anyhow::anyhow!("{} is not a PEM certificate.", cert.display()))?;
@@ -98,7 +103,9 @@ async fn self_signed(hostname: &str, ips: &[Ipv4Addr]) -> Result<(String, Vec<u8
     let key_path = data.join("lan-key.pem");
     if let (Ok(pem), Ok(key)) = (fs::read_to_string(&cert_path), fs::read(&key_path))
         && reusable(&pem, ips)
-        && RustlsConfig::from_pem(pem.as_bytes().to_vec(), key.clone()).await.is_ok()
+        && RustlsConfig::from_pem(pem.as_bytes().to_vec(), key.clone())
+            .await
+            .is_ok()
     {
         return Ok((pem, key));
     }
@@ -124,7 +131,10 @@ async fn self_signed(hostname: &str, ips: &[Ipv4Addr]) -> Result<(String, Vec<u8
     Ok((pem, key.into_bytes()))
 }
 
-pub(super) async fn current(hostname: &str, ips: &[Ipv4Addr]) -> Result<(String, Vec<u8>, Option<(SystemTime, SystemTime)>)> {
+pub(super) async fn current(
+    hostname: &str,
+    ips: &[Ipv4Addr],
+) -> Result<(String, Vec<u8>, Option<(SystemTime, SystemTime)>)> {
     match source()? {
         Source::Supplied(cert, key) => {
             let (pem, key_bytes) = read_supplied(&cert, &key).await?;

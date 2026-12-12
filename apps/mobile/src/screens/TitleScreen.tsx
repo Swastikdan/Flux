@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Linking, Platform } from 'nitro-ui-core'
+import { Platform } from 'nitro-ui-core'
 import {
   AnimationCurve,
   List,
@@ -13,7 +13,16 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import arrowUpDownIcon from '@/assets/icons/arrow-up-down.svg'
 import bookmarkIcon from '@/assets/icons/bookmark.svg'
 import checkIcon from '@/assets/icons/check.svg'
@@ -25,7 +34,6 @@ import downloadIcon from '@/assets/icons/download.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
-import filmIcon from '@/assets/icons/film.svg'
 import moreIcon from '@/assets/icons/more.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
@@ -39,10 +47,21 @@ import { CenterMenuModal } from '@/components/CenterMenuModal'
 import { CircleButton, Chip, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
 import { FactBar } from '@/components/FactBar'
-import { anchorOf, FloatingMenu, FloatingMenuItem, type MenuAnchor } from '@/components/FloatingMenu'
+import {
+  anchorOf,
+  FloatingMenu,
+  FloatingMenuItem,
+  type MenuAnchor,
+} from '@/components/FloatingMenu'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { Icon } from '@/components/Icon'
-import { GRID_GAP, GRID_PADDING, GridCard, useGridCardWidth, warmTitleArt } from '@/components/MediaCard'
+import {
+  GRID_GAP,
+  GRID_PADDING,
+  GridCard,
+  useGridCardWidth,
+  warmTitleArt,
+} from '@/components/MediaCard'
 import { Notice } from '@/components/Notice'
 import { Poster } from '@/components/Poster'
 import { FluxSpinner, PullToRefresh } from '@/components/PullToRefresh'
@@ -65,33 +84,23 @@ import {
   episodeName,
   episodesFor,
   getTitle,
-  mergeHybridEpisodes,
-  mergeHybridSeasons,
   relatedTitles,
   mediaKey,
   registerOnlineTitle,
   titleHasFile,
   uniqueTitles,
   totalEpisodes,
-  type Episode,
   type SeasonInfo,
   type Title,
 } from '@/data/catalog'
-import type { OnlineDownloadRouteParams, RootStackParamList } from '@/navigation'
-import {
-  downloadAccount,
-  onlineDownloadOptions,
-  queueOnlineDownload,
-  signInDownloadAccount,
-  signOutDownloadAccount,
-} from '@/online-downloads'
-import { downloadPercent, offlineDownloadFor, offlineDownloadsForTitle, parseOfflineKey } from '@/offline-downloads'
+import type { RootStackParamList } from '@/navigation'
+import { downloadPercent, offlineDownloadFor, offlineDownloadsForTitle } from '@/offline-downloads'
 import {
   fetchOnlineCollection,
   fetchOnlineRecommendations,
   getMetadataPreferences,
-  loadOnlineSeason,
   loadOnlineTitle,
+  loadOnlineSeason,
   loadPersonDetails,
   onlineId,
   parseOnlineId,
@@ -100,11 +109,26 @@ import {
 import { queryClient, queryKeys } from '@/query'
 import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
 import { cachedServerDetail, loadServerDetail } from '@/server/catalog'
-import { artworkColor, artworkPalette, backdropUrl, cachedArtworkColor, posterUrl, type ArtworkPalette } from '@/remote-image'
-import { canPlayOnline, useApp, usePlaybackProgress } from '@/state'
+import {
+  artworkColor,
+  artworkPalette,
+  backdropUrl,
+  cachedArtworkColor,
+  posterUrl,
+  type ArtworkPalette,
+} from '@/remote-image'
+import { useApp, usePlaybackProgress } from '@/state'
 import { triggerHaptic } from '@/haptics'
 import { nativeLibrary } from '@/local-library'
-import { alphaColor, artworkFadeToCanvas, gradient, minutesLabel, rgba, useColors, useGlass } from '@/theme'
+import {
+  alphaColor,
+  artworkFadeToCanvas,
+  gradient,
+  minutesLabel,
+  rgba,
+  useColors,
+  useGlass,
+} from '@/theme'
 import {
   noMoodIcon,
   watchMoodOption,
@@ -157,16 +181,40 @@ const TitleSwipeContext = createContext<TabSwipeController<DetailTab> | null>(nu
 
 function TitleSwipeRow({ children }: { children: React.ReactNode }) {
   const controller = useContext(TitleSwipeContext)
-  return controller ? <TabSwipeArea controller={controller}>{children}</TabSwipeArea> : <>{children}</>
+  return controller ? (
+    <TabSwipeArea controller={controller}>{children}</TabSwipeArea>
+  ) : (
+    <>{children}</>
+  )
 }
 
 const titleRenderers: ListRenderers<TitleCellTypes> = {
   header: ({ item }) => item.data.render(),
-  episode: ({ item }) => <TitleSwipeRow><EpisodeListRow data={item.data} /></TitleSwipeRow>,
-  episodesStatus: ({ item }) => <TitleSwipeRow><EpisodesStatusRow data={item.data} /></TitleSwipeRow>,
-  collectionHeader: ({ item }) => <TitleSwipeRow><CollectionHeaderRow data={item.data} /></TitleSwipeRow>,
-  moreRow: ({ item }) => <TitleSwipeRow><MoreRow data={item.data} /></TitleSwipeRow>,
-  moreStatus: ({ item }) => <TitleSwipeRow><MoreStatusRow data={item.data} /></TitleSwipeRow>,
+  episode: ({ item }) => (
+    <TitleSwipeRow>
+      <EpisodeListRow data={item.data} />
+    </TitleSwipeRow>
+  ),
+  episodesStatus: ({ item }) => (
+    <TitleSwipeRow>
+      <EpisodesStatusRow data={item.data} />
+    </TitleSwipeRow>
+  ),
+  collectionHeader: ({ item }) => (
+    <TitleSwipeRow>
+      <CollectionHeaderRow data={item.data} />
+    </TitleSwipeRow>
+  ),
+  moreRow: ({ item }) => (
+    <TitleSwipeRow>
+      <MoreRow data={item.data} />
+    </TitleSwipeRow>
+  ),
+  moreStatus: ({ item }) => (
+    <TitleSwipeRow>
+      <MoreStatusRow data={item.data} />
+    </TitleSwipeRow>
+  ),
   details: ({ item }) => <TitleSwipeRow>{item.data.render()}</TitleSwipeRow>,
 }
 
@@ -239,7 +287,8 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
     onRowLongPress,
   } = data
   const rowDisabled = !onRowPress && !selecting
-  const isActiveDownload = downloadStatus === 'queued' || downloadStatus === 'downloading' || downloadStatus === 'paused'
+  const isActiveDownload =
+    downloadStatus === 'queued' || downloadStatus === 'downloading' || downloadStatus === 'paused'
   const overlayRef = useRef<ViewRef>(null)
   const overlayAnimRef = useRef<Animator | null>(null)
 
@@ -303,10 +352,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
                 width: `${Math.max(6, percent)}%`,
               }}
               style={{
-                background: alphaColor(
-                  colors.brand,
-                  downloadStatus === 'paused' ? 0.06 : 0.13,
-                ),
+                background: alphaColor(colors.brand, downloadStatus === 'paused' ? 0.06 : 0.13),
               }}
             />
             <View
@@ -329,13 +375,22 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
           layout={{ flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center' }}
           pressScale={0.985}
         >
-          <View layout={{ width: 142, aspectRatio: 16 / 9, overflow: 'hidden' }} style={{ cornerRadius: 12, background: colors.elevated }}>
+          <View
+            layout={{ width: 142, aspectRatio: 16 / 9, overflow: 'hidden' }}
+            style={{ cornerRadius: 12, background: colors.elevated }}
+          >
             {episode.stillPath ? (
               <ArtworkImage url={posterUrl(episode.stillPath, 'w300')} recyclingKey={episode.id} />
             ) : null}
             {!selecting && onRowPress ? (
-              <View isUserInteractionEnabled={false} layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-                <View layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }} style={{ background: '#FFFFFF', cornerRadius: 999 }}>
+              <View
+                isUserInteractionEnabled={false}
+                layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <View
+                  layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ background: '#FFFFFF', cornerRadius: 999 }}
+                >
                   <Icon source={playIcon} size={24} color="#000000" />
                 </View>
               </View>
@@ -343,7 +398,16 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
             {selecting ? (
               <View
                 isUserInteractionEnabled={false}
-                layout={{ position: 'absolute', top: 6, right: 6, width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 }}
+                layout={{
+                  position: 'absolute',
+                  top: 6,
+                  right: 6,
+                  width: 24,
+                  height: 24,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: 1.5,
+                }}
                 style={{
                   background: isSelected ? colors.brand : 'rgba(0,0,0,0.55)',
                   borderColor: isSelected ? colors.brand : 'rgba(255,255,255,0.85)',
@@ -353,31 +417,68 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
                 {isSelected ? <Icon source={checkIcon} size={14} color={colors.onBrand} /> : null}
               </View>
             ) : (
-              <View layout={{ position: 'absolute', top: 6, right: 6, paddingHorizontal: 6, paddingVertical: 2 }} style={{ background: colors.surfaceLow, cornerRadius: 5 }}>
+              <View
+                layout={{
+                  position: 'absolute',
+                  top: 6,
+                  right: 6,
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                }}
+                style={{ background: colors.surfaceLow, cornerRadius: 5 }}
+              >
                 <Text weight="medium" fontSize={10} color="#FFFFFF">{`${episode.runtime}:00`}</Text>
               </View>
             )}
             {progressValue > 0 || isWatched ? (
-              <View layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 }} style={{ background: 'rgba(255,255,255,0.18)' }}>
-                <View layout={{ height: 3, width: `${isWatched ? 100 : progressValue * 100}%` }} style={{ background: '#FFFFFF' }} />
+              <View
+                layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 }}
+                style={{ background: 'rgba(255,255,255,0.18)' }}
+              >
+                <View
+                  layout={{ height: 3, width: `${isWatched ? 100 : progressValue * 100}%` }}
+                  style={{ background: '#FFFFFF' }}
+                />
               </View>
             ) : null}
           </View>
           <View layout={{ flex: 1, gap: 6 }}>
-            <Text weight="bold" fontSize={14} lineHeight={18} numberOfLines={1} color={colors.ink}>{episode.name}</Text>
-            <Text weight="regular" fontSize={12} lineHeight={18} numberOfLines={2} color={colors.muted}>{episode.overview || 'No description available.'}</Text>
+            <Text weight="bold" fontSize={14} lineHeight={18} numberOfLines={1} color={colors.ink}>
+              {episode.name}
+            </Text>
+            <Text
+              weight="regular"
+              fontSize={12}
+              lineHeight={18}
+              numberOfLines={2}
+              color={colors.muted}
+            >
+              {episode.overview || 'No description available.'}
+            </Text>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text weight="medium" fontSize={11} color={colors.muted}>{`Episode ${episode.episode}`}</Text>
+              <Text
+                weight="medium"
+                fontSize={11}
+                color={colors.muted}
+              >{`Episode ${episode.episode}`}</Text>
               {!selecting && isActiveDownload ? (
-                <Text weight="bold" fontSize={11} color={downloadStatus === 'paused' ? colors.muted : colors.brand}>
+                <Text
+                  weight="bold"
+                  fontSize={11}
+                  color={downloadStatus === 'paused' ? colors.muted : colors.brand}
+                >
                   {downloadStatus === 'paused'
-                    ? (percent > 0 ? `Paused · ${percent}%` : 'Paused')
+                    ? percent > 0
+                      ? `Paused · ${percent}%`
+                      : 'Paused'
                     : downloadStatus === 'queued'
                       ? 'Queued'
                       : `${percent}%`}
                 </Text>
               ) : !selecting && downloadStatus === 'failed' ? (
-                <Text weight="bold" fontSize={11} color={colors.danger}>Failed</Text>
+                <Text weight="bold" fontSize={11} color={colors.danger}>
+                  Failed
+                </Text>
               ) : null}
             </View>
           </View>
@@ -391,7 +492,11 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
               layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
               style={{ background: colors.elevated, cornerRadius: 999 }}
             >
-              <Icon source={downloadStatus === 'paused' ? playIcon : pauseIcon} size={15} color={colors.ink} />
+              <Icon
+                source={downloadStatus === 'paused' ? playIcon : pauseIcon}
+                size={15}
+                color={colors.ink}
+              />
             </Pressable>
             <Pressable
               onPress={onCancelDownload}
@@ -436,7 +541,9 @@ function EpisodesStatusRow({ data }: { data: TitleCellTypes['episodesStatus'] })
   }
   return (
     <View layout={{ paddingHorizontal: 20 }}>
-      <Text fontSize={13} color={colors.muted} layout={{ paddingVertical: 10 }}>No episodes available.</Text>
+      <Text fontSize={13} color={colors.muted} layout={{ paddingVertical: 10 }}>
+        No episodes available.
+      </Text>
     </View>
   )
 }
@@ -444,10 +551,24 @@ function EpisodesStatusRow({ data }: { data: TitleCellTypes['episodesStatus'] })
 function CollectionHeaderRow({ data }: { data: TitleCellTypes['collectionHeader'] }) {
   const colors = useColors()
   return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: GRID_PADDING, paddingBottom: 12 }}>
-      <Text weight="bold" fontSize={17} color={colors.ink} layout={{ flex: 1 }} numberOfLines={1}>{data.name}</Text>
+    <View
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: GRID_PADDING,
+        paddingBottom: 12,
+      }}
+    >
+      <Text weight="bold" fontSize={17} color={colors.ink} layout={{ flex: 1 }} numberOfLines={1}>
+        {data.name}
+      </Text>
       {data.count > 0 ? (
-        <Text weight="medium" fontSize={12} color={colors.muted}>{`${data.count} ${data.count === 1 ? 'movie' : 'movies'}`}</Text>
+        <Text
+          weight="medium"
+          fontSize={12}
+          color={colors.muted}
+        >{`${data.count} ${data.count === 1 ? 'movie' : 'movies'}`}</Text>
       ) : null}
     </View>
   )
@@ -456,7 +577,14 @@ function CollectionHeaderRow({ data }: { data: TitleCellTypes['collectionHeader'
 function MoreRow({ data }: { data: TitleCellTypes['moreRow'] }) {
   const cardWidth = useGridCardWidth()
   return (
-    <View layout={{ flexDirection: 'row', columnGap: GRID_GAP, paddingHorizontal: GRID_PADDING, paddingBottom: 14 }}>
+    <View
+      layout={{
+        flexDirection: 'row',
+        columnGap: GRID_GAP,
+        paddingHorizontal: GRID_PADDING,
+        paddingBottom: 14,
+      }}
+    >
       {data.items.map((item) => (
         <GridCard
           key={item.id}
@@ -496,7 +624,9 @@ function MoreStatusRow({ data }: { data: TitleCellTypes['moreStatus'] }) {
   }
   return (
     <View layout={{ paddingHorizontal: GRID_PADDING }}>
-      <Text fontSize={13} color={colors.muted}>{data.emptyLabel}</Text>
+      <Text fontSize={13} color={colors.muted}>
+        {data.emptyLabel}
+      </Text>
     </View>
   )
 }
@@ -510,7 +640,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const {
     preferences,
     online,
-
 
     setWatchStatus,
     removeWatchlist,
@@ -531,10 +660,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     cancelDownload,
     localCatalogRevision,
     refreshLibrary,
+    syncServerTitleDetail,
   } = useApp()
-  const { progressFor, isEpisodeWatched: isEpisodeWatchedSaved, setEpisodeWatched, setEpisodesWatched } = usePlaybackProgress()
-  const [title, setTitle] = useState(() =>
-    (serverSession && cachedServerDetail(serverSession, route.params.id)) || getTitle(route.params.id),
+  const {
+    progressFor,
+    isEpisodeWatched: isEpisodeWatchedSaved,
+    setEpisodeWatched,
+    setEpisodesWatched,
+  } = usePlaybackProgress()
+  const [title, setTitle] = useState(
+    () =>
+      (serverSession && cachedServerDetail(serverSession, route.params.id)) ||
+      getTitle(route.params.id),
   )
   const entry = title ? progressFor(title.id) : undefined
   const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'details')
@@ -542,9 +679,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const [expanded, setExpanded] = useState(false)
   const [overviewOverflows, setOverviewOverflows] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [watchMenu, setWatchMenu] = useState<{ anchor: MenuAnchor; align: 'start' | 'end' } | null>(null)
+  const [watchMenu, setWatchMenu] = useState<{ anchor: MenuAnchor; align: 'start' | 'end' } | null>(
+    null,
+  )
   const [episodeSort, setEpisodeSort] = useState<'oldest' | 'newest'>('oldest')
-  const [seasonMenu, setSeasonMenu] = useState<{ kind: 'season' | 'sort' | 'actions'; anchor: MenuAnchor } | null>(null)
+  const [seasonMenu, setSeasonMenu] = useState<{
+    kind: 'season' | 'sort' | 'actions'
+    anchor: MenuAnchor
+  } | null>(null)
   const [episodeContext, setEpisodeContext] = useState<EpisodeSummary | null>(null)
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const seasonTrigger = useRef<ViewRef>(null)
@@ -552,17 +694,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const actionsTrigger = useRef<ViewRef>(null)
   const watchTrigger = useRef<ViewRef>(null)
   const moreTrigger = useRef<ViewRef>(null)
+  const heroArtRef = useRef<ViewRef>(null)
   const [selecting, setSelecting] = useState(false)
   const [selectedEpisodes, setSelectedEpisodes] = useState<string[]>([])
   const [downloadSheetOpen, setDownloadSheetOpen] = useState(false)
   const [manageDownloadsOpen, setManageDownloadsOpen] = useState(false)
-  const [onlineDownloadTarget, setOnlineDownloadTarget] = useState<OnlineDownloadRouteParams | null>(null)
-  const [replacingDownloadKey, setReplacingDownloadKey] = useState<string | null>(null)
   const [downloadMessage, setDownloadMessage] = useState('')
   const [queueingDownload, setQueueingDownload] = useState(false)
   const [selectedPerson, setSelectedPerson] = useState<CastMember | null>(null)
   const [personBioExpanded, setPersonBioExpanded] = useState(false)
-  const wantsRecommendations = Boolean(title?.tmdbId && (title.source === 'online' || preferences.metadataEnabled))
+  const wantsRecommendations = Boolean(
+    title?.tmdbId && (title.source === 'online' || preferences.metadataEnabled),
+  )
   const [serverDetailsLoading, setServerDetailsLoading] = useState(() =>
     Boolean(serverSession && title?.source === 'server' && !title.onlineSeasonsLoaded),
   )
@@ -572,15 +715,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   })
   const onlineIdentity = parseOnlineId(route.params.id)
   const isOnlineId = Boolean(onlineIdentity)
-  const allowStreaming = online && canPlayOnline(preferences) && Boolean(title?.tmdbId)
-  const onlineSeriesId = title?.kind === 'series' && title.tmdbId > 0 ? onlineId('tv', title.tmdbId) : null
   const onlineMetadataId = isOnlineId
     ? route.params.id
-    : title?.tmdbId && (
-        (title.kind === 'series' && allowStreaming) ||
-        (title.kind === 'movie' && title.tmdbCollection === undefined && preferences.metadataEnabled)
-      )
-      ? onlineId(title.kind === 'series' ? 'tv' : 'movie', title.tmdbId)
+    : title?.tmdbId &&
+        title.kind === 'movie' &&
+        title.tmdbCollection === undefined &&
+        preferences.metadataEnabled
+      ? onlineId('movie', title.tmdbId)
       : null
 
   useEffect(() => {
@@ -604,17 +745,30 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       setTitle((prev) => {
         if (!prev) {
           setTab(merged.kind === 'series' ? 'episodes' : 'details')
-          setSeason((selected) => merged.seasons?.some((s) => s.number === selected) ? selected : merged.seasons?.[0]?.number ?? selected)
+          setSeason((selected) =>
+            merged.seasons?.some((s) => s.number === selected)
+              ? selected
+              : (merged.seasons?.[0]?.number ?? selected),
+          )
         }
         return { ...merged }
       })
     } else if (next.tmdbCollection !== undefined) {
-      setTitle((prev) => (prev && prev.tmdbCollection === undefined ? { ...prev, tmdbCollection: next.tmdbCollection } : prev))
+      setTitle((prev) =>
+        prev && prev.tmdbCollection === undefined
+          ? { ...prev, tmdbCollection: next.tmdbCollection }
+          : prev,
+      )
     }
   }, [isOnlineId, titleDetailQuery.data])
 
   const titleLoading = !title && isOnlineId && online && titleDetailQuery.isPending
-  const detailsPending = Boolean(title?.source === 'online' && !title.onlineDetailsLoaded && online && titleDetailQuery.isPending)
+  const detailsPending = Boolean(
+    title?.source === 'online' &&
+      !title.onlineDetailsLoaded &&
+      online &&
+      titleDetailQuery.isPending,
+  )
 
   useEffect(() => {
     const current = getTitle(route.params.id)
@@ -627,57 +781,29 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     void loadServerDetail(serverSession, current)
       .then((next) => {
         if (!live) return
+        syncServerTitleDetail(next)
         setTitle(next)
         const firstSeason = next.seasons?.[0]?.number
         if (!current.onlineSeasonsLoaded && !entry?.season && firstSeason !== undefined) {
-          setSeason((selected) => next.seasons?.some((s) => s.number === selected) ? selected : firstSeason)
+          setSeason((selected) =>
+            next.seasons?.some((s) => s.number === selected) ? selected : firstSeason,
+          )
         }
       })
       .catch(() => {})
-      .finally(() => { if (live) setServerDetailsLoading(false) })
-    return () => { live = false }
+      .finally(() => {
+        if (live) setServerDetailsLoading(false)
+      })
+    return () => {
+      live = false
+    }
   }, [route.params.id, serverSession])
-
-  const onlineSeriesTitle = title?.source === 'online'
-    ? title
-    : onlineSeriesId
-      ? (titleDetailQuery.data ?? getTitle(onlineSeriesId))
-      : undefined
-
-  const seasonTargetId = onlineSeriesId ?? title?.id ?? route.params.id
-  const seasonQuery = useQuery({
-    queryKey: queryKeys.onlineSeason(seasonTargetId, season, language),
-    queryFn: async () => {
-      const episodes = await loadOnlineSeason(
-        onlineSeriesTitle ?? { id: seasonTargetId, runtime: title?.runtime, posterPath: title?.posterPath },
-        season,
-      )
-      if (isOnlineId) {
-        const next = getTitle(seasonTargetId)
-        if (next) setTitle({ ...next })
-      }
-      return episodes
-    },
-    enabled: Boolean(
-      online &&
-      tab === 'episodes' &&
-      (title
-        ? title.kind === 'series' && (title.source === 'online' || (allowStreaming && title.tmdbId > 0))
-        : onlineIdentity?.kind === 'tv') &&
-      !onlineSeriesTitle?.onlineSeasonsLoaded?.includes(season),
-    ),
-    retry: 0,
-    staleTime: 10 * 60_000,
-  })
 
   const relatedQuery = useQuery({
     queryKey: queryKeys.onlineRecommendations(title?.id ?? route.params.id, language),
     queryFn: () => fetchOnlineRecommendations(title!),
     enabled: Boolean(
-      title &&
-      wantsRecommendations &&
-      online &&
-      (tab === 'more' || title.kind === 'movie'),
+      title && wantsRecommendations && online && (tab === 'more' || title.kind === 'movie'),
     ),
     retry: 0,
     staleTime: 10 * 60_000,
@@ -736,20 +862,27 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const hasCollectionTab = Boolean(title?.kind === 'movie' && title.tmdbCollection?.id)
   const detailTabs = useMemo<DetailTab[]>(
-    () => (
+    () =>
       title?.kind === 'series'
         ? ['episodes', 'details', 'more']
         : hasCollectionTab
           ? ['details', 'more', 'collection']
-          : ['details', 'more']
-    ),
+          : ['details', 'more'],
     [title?.kind, hasCollectionTab],
   )
   const detailTabOptions = useMemo<SwipeTabOption<DetailTab>[]>(
-    () => detailTabs.map((key) => ({
-      value: key,
-      label: key === 'episodes' ? 'Episodes' : key === 'details' ? 'Details' : key === 'collection' ? 'Collection' : 'More Like This',
-    })),
+    () =>
+      detailTabs.map((key) => ({
+        value: key,
+        label:
+          key === 'episodes'
+            ? 'Episodes'
+            : key === 'details'
+              ? 'Details'
+              : key === 'collection'
+                ? 'Collection'
+                : 'More Like This',
+      })),
     [detailTabs],
   )
 
@@ -759,14 +892,28 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     }
   }, [title, detailTabs, tab])
 
-  const { controller: tabSwipeController, suppressSwipe, lastDirection } = useTabSwipeController({
+  const {
+    controller: tabSwipeController,
+    suppressSwipe,
+    lastDirection,
+  } = useTabSwipeController({
     tabs: detailTabs,
     value: tab,
     onChange: (nextTab) => {
       triggerHaptic('selection')
       setTab(nextTab)
     },
-    enabled: Boolean(title) && !selecting && !menuOpen && !watchMenu && !seasonMenu && !selectedPerson && !episodeContext && !contextTarget && !downloadSheetOpen && !manageDownloadsOpen && !onlineDownloadTarget,
+    enabled:
+      Boolean(title) &&
+      !selecting &&
+      !menuOpen &&
+      !watchMenu &&
+      !seasonMenu &&
+      !selectedPerson &&
+      !episodeContext &&
+      !contextTarget &&
+      !downloadSheetOpen &&
+      !manageDownloadsOpen,
   })
 
   const handleRefresh = useCallback(async () => {
@@ -787,22 +934,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     }
     if (title?.source === 'server' && serverSession) {
       tasks.push(
-        loadServerDetail(serverSession, title).then((next) => setTitle(next)),
-      )
-    }
-    if (tab === 'episodes' && online && title?.kind === 'series' && (title.source === 'online' || (allowStreaming && title.tmdbId > 0))) {
-      const targetId = onlineSeriesId ?? title.id
-      tasks.push(
-        loadOnlineSeason(
-          onlineSeriesTitle ?? { id: targetId, runtime: title.runtime, posterPath: title.posterPath },
-          season,
-          true,
-        ).then((episodes) => {
-          queryClient.setQueryData(queryKeys.onlineSeason(targetId, season, language), episodes)
-          if (isOnlineId) {
-            const next = getTitle(targetId)
-            if (next) setTitle({ ...next })
-          }
+        loadServerDetail(serverSession, title).then((next) => {
+          syncServerTitleDetail(next)
+          setTitle(next)
         }),
       )
     }
@@ -816,12 +950,28 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     if (collectionId && online) {
       tasks.push(
         fetchOnlineCollection(collectionId, true).then((collectionData) => {
-          queryClient.setQueryData(queryKeys.onlineCollection(collectionId, language), collectionData)
+          queryClient.setQueryData(
+            queryKeys.onlineCollection(collectionId, language),
+            collectionData,
+          )
         }),
       )
     }
     await Promise.allSettled(tasks)
-  }, [collectionId, isOnlineId, language, online, onlineMetadataId, refreshLibrary, route.params.id, season, serverSession, tab, title, wantsRecommendations])
+  }, [
+    collectionId,
+    isOnlineId,
+    language,
+    online,
+    onlineMetadataId,
+    refreshLibrary,
+    route.params.id,
+    season,
+    serverSession,
+    tab,
+    title,
+    wantsRecommendations,
+  ])
 
   const handleOverflowsChange = useCallback((next: boolean) => {
     setOverviewOverflows(next)
@@ -835,17 +985,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     [pageTint, colors.canvas, hasPosterHero],
   )
   const recommendationsLoading = Boolean(
-    tab === 'more' &&
-    online &&
-    wantsRecommendations &&
-    relatedQuery.isPending,
+    tab === 'more' && online && wantsRecommendations && relatedQuery.isPending,
   )
   const recommendationsError = Boolean(
     tab === 'more' &&
-    online &&
-    wantsRecommendations &&
-    !relatedQuery.isPending &&
-    relatedQuery.isError,
+      online &&
+      wantsRecommendations &&
+      !relatedQuery.isPending &&
+      relatedQuery.isError,
   )
   const onlineRelated = relatedQuery.data
   const related = useMemo(() => {
@@ -860,17 +1007,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [title, tab, recommendationsLoading, onlineRelated, libraryTitles, isHidden, isFamilyAllowed])
 
   const collectionLoading = Boolean(
-    tab === 'collection' &&
-    online &&
-    collectionId &&
-    collectionQuery.isPending,
+    tab === 'collection' && online && collectionId && collectionQuery.isPending,
   )
   const collectionError = Boolean(
     tab === 'collection' &&
-    online &&
-    collectionId &&
-    !collectionQuery.isPending &&
-    collectionQuery.isError,
+      online &&
+      collectionId &&
+      !collectionQuery.isPending &&
+      collectionQuery.isError,
   )
   const collectionParts = useMemo(() => {
     if (!title || tab !== 'collection' || !collectionId) return []
@@ -885,40 +1029,49 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     return available
       .filter((item) => item.tmdbCollection?.id === collectionId)
       .sort((a, b) => (a.year || 9999) - (b.year || 9999))
-  }, [title, tab, collectionId, collectionQuery.data, collectionLoading, libraryTitles, isHidden, isFamilyAllowed])
+  }, [
+    title,
+    tab,
+    collectionId,
+    collectionQuery.data,
+    collectionLoading,
+    libraryTitles,
+    isHidden,
+    isFamilyAllowed,
+  ])
 
-  const isEpisodeWatched = useCallback((seasonNumber: number, episodeNumber: number) =>
-    Boolean(title && isEpisodeWatchedSaved(title.id, seasonNumber, episodeNumber)),
-  [title, isEpisodeWatchedSaved])
-
-  const onlineSeriesEpisodes = useMemo(
-    () => (allowStreaming && onlineSeriesId
-      ? (seasonQuery.data ?? onlineSeriesTitle?.onlineEpisodes?.[season] ?? [])
-      : []),
-    [allowStreaming, onlineSeriesId, seasonQuery.data, onlineSeriesTitle?.onlineEpisodes, season],
+  const isEpisodeWatched = useCallback(
+    (seasonNumber: number, episodeNumber: number) =>
+      Boolean(title && isEpisodeWatchedSaved(title.id, seasonNumber, episodeNumber)),
+    [title, isEpisodeWatchedSaved],
   )
 
+  const seasonQuery = useQuery({
+    queryKey: queryKeys.onlineSeason(route.params.id, season, language),
+    queryFn: () => loadOnlineSeason({ id: route.params.id }, season),
+    enabled:
+      online &&
+      preferences.metadataEnabled &&
+      isOnlineId &&
+      title?.kind === 'series' &&
+      tab === 'episodes',
+    staleTime: 10 * 60_000,
+    retry: false,
+  })
   const episodes = useMemo(() => {
     if (!title || title.kind !== 'series') return []
-    const baseEpisodes = episodesFor(title, season)
-    if (title.source !== 'online' && allowStreaming && onlineSeriesEpisodes.length > 0) {
-      return mergeHybridEpisodes(baseEpisodes, onlineSeriesEpisodes)
-    }
-    return baseEpisodes
-  }, [title, season, allowStreaming, onlineSeriesEpisodes])
+    if (isOnlineId && seasonQuery.data) return seasonQuery.data
+    return episodesFor(title, season)
+  }, [title, season, isOnlineId, seasonQuery.data])
 
   const visibleEpisodes = useMemo(
     () => (episodeSort === 'newest' ? [...episodes].reverse() : episodes),
     [episodes, episodeSort],
   )
-  const seasonWatched = episodes.length > 0 && episodes.every((episode) => isEpisodeWatched(episode.season, episode.episode))
-  const seasonOptions = useMemo(() => {
-    if (!title) return []
-    if (title.source !== 'online' && allowStreaming && onlineSeriesTitle?.seasons?.length) {
-      return mergeHybridSeasons(title.seasons, onlineSeriesTitle.seasons)
-    }
-    return title.seasons ?? []
-  }, [title, allowStreaming, onlineSeriesTitle?.seasons])
+  const seasonWatched =
+    episodes.length > 0 &&
+    episodes.every((episode) => isEpisodeWatched(episode.season, episode.episode))
+  const seasonOptions = useMemo(() => title?.seasons ?? [], [title])
   const activeSeason = seasonOptions.find((item) => item.number === season) ?? seasonOptions[0]
   const openSeasonMenu = (kind: 'season' | 'sort' | 'actions', node: ViewRef | null) => {
     const anchor = anchorOf(node)
@@ -941,7 +1094,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     setEpisodesWatched(title.id, episodes, !seasonWatched)
     setSeasonMenu(null)
   }
-  const collection = title ? customCollections.find((item) => item.titleIds.includes(title.id)) : undefined
+  const collection = title
+    ? customCollections.find((item) => item.titleIds.includes(title.id))
+    : undefined
   const watchStatus = title ? watchStatusFor(title.id) : null
   const watchMood = title ? moodFor(title.id) : null
   const titleDownloads = useMemo(
@@ -953,7 +1108,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     [offlineDownloads, title],
   )
   const titleDownloadSignature = useMemo(
-    () => titleDownloads.map((item) => `${item.key}:${item.status}:${downloadPercent(item)}`).join(','),
+    () =>
+      titleDownloads.map((item) => `${item.key}:${item.status}:${downloadPercent(item)}`).join(','),
     [titleDownloads],
   )
   const cast = title?.castArtwork ?? []
@@ -981,71 +1137,84 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     openMoreContext: (_item: Title) => {},
   })
 
-  const headerVersion = title ? [
-    title.id,
-    title.name,
-    title.backdropPath ?? '',
-    title.posterPath,
-    title.logoPath ?? '',
-    title.overview,
-    title.rating,
-    title.year,
-    title.certification,
-    title.runtime,
-    title.genres.join(','),
-    title.tmdbCollection?.id ?? '',
-    title.tmdbCollection?.name ?? '',
-    detailsPending ? '1' : '0',
-    pageTint,
-    expanded ? '1' : '0',
-    overviewOverflows ? '1' : '0',
-    watchStatus ?? '',
-    watchMood ?? '',
-    tab,
-    season,
-    seasonOptions.length,
-    episodes.length,
-    activeSeason?.episodes ?? '',
-    selecting ? '1' : '0',
-    episodeSort,
-    downloadMessage,
-    titleDownloadSignature,
-    insets.top,
-  ].join('|') : ''
+  const headerVersion = title
+    ? [
+        title.id,
+        title.name,
+        title.backdropPath ?? '',
+        title.posterPath,
+        title.logoPath ?? '',
+        title.overview,
+        title.rating,
+        title.year,
+        title.certification,
+        title.runtime,
+        title.genres.join(','),
+        title.tmdbCollection?.id ?? '',
+        title.tmdbCollection?.name ?? '',
+        detailsPending ? '1' : '0',
+        pageTint,
+        expanded ? '1' : '0',
+        overviewOverflows ? '1' : '0',
+        watchStatus ?? '',
+        watchMood ?? '',
+        tab,
+        season,
+        seasonOptions.length,
+        episodes.length,
+        activeSeason?.episodes ?? '',
+        selecting ? '1' : '0',
+        episodeSort,
+        downloadMessage,
+        titleDownloadSignature,
+        insets.top,
+      ].join('|')
+    : ''
 
-  const detailsError = Boolean(title?.source === 'online' && !title.onlineDetailsLoaded && online && !detailsPending && titleDetailQuery.isError)
-  const detailsVersion = title ? [
-    title.id,
-    detailsPending ? '1' : '0',
-    detailsError ? '1' : '0',
-    title.tagline ?? '',
-    title.director,
-    title.releaseDate ?? '',
-    title.year,
-    title.certification,
-    title.genres.join(','),
-    title.runtime,
-    title.rating,
-    title.country,
-    seasonOptions.length,
-    totalEpisodes({ ...title, seasons: seasonOptions }),
-    cast.map((p) => `${p.name}:${p.character}:${p.profile ?? ''}`).join(','),
-    collection?.id ?? '',
-    collection?.name ?? '',
-    collection?.titleIds.length ?? 0,
-  ].join('|') : ''
+  const detailsError = Boolean(
+    title?.source === 'online' &&
+      !title.onlineDetailsLoaded &&
+      online &&
+      !detailsPending &&
+      titleDetailQuery.isError,
+  )
+  const detailsVersion = title
+    ? [
+        title.id,
+        detailsPending ? '1' : '0',
+        detailsError ? '1' : '0',
+        title.tagline ?? '',
+        title.director,
+        title.releaseDate ?? '',
+        title.year,
+        title.certification,
+        title.genres.join(','),
+        title.runtime,
+        title.rating,
+        title.country,
+        seasonOptions.length,
+        totalEpisodes({ ...title, seasons: seasonOptions }),
+        cast.map((p) => `${p.name}:${p.character}:${p.profile ?? ''}`).join(','),
+        collection?.id ?? '',
+        collection?.name ?? '',
+        collection?.titleIds.length ?? 0,
+      ].join('|')
+    : ''
 
-  const localPlaybackTitle = title?.source === 'online' && preferences.mode !== 'online'
-    ? libraryTitles.find((item) => item.source === 'local' && mediaKey(item) === mediaKey(title))
-    : title?.source !== 'online' ? title : undefined
+  const localPlaybackTitle = title
+    ? title.source === 'online'
+      ? libraryTitles.find((item) => item.source === 'local' && mediaKey(item) === mediaKey(title))
+      : title
+    : undefined
   const fileAllowed = Boolean(localPlaybackTitle)
-  const canDownloadServer = Platform.OS === 'android' && Boolean(serverSession) && title?.source === 'server' && !blockedMessage
-  const canDownloadOnlineTitle = Platform.OS === 'android' && allowStreaming && Boolean(title?.tmdbId) && !blockedMessage
-
   const listItems = useMemo<ListItem<TitleCellTypes>[]>(() => {
     if (!title) return []
     const rows: ListItem<TitleCellTypes>[] = [
-      { key: 'header', type: 'header', data: { version: headerVersion, render: () => headerRenderRef.current() } },
+      {
+        key: 'header',
+        type: 'header',
+        data: { version: headerVersion, render: () => headerRenderRef.current() },
+      },
     ]
     if (tab === 'episodes' && title.kind === 'series') {
       const seenEpisodes = new Set<string>()
@@ -1053,10 +1222,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         if (seenEpisodes.has(episode.id)) continue
         seenEpisodes.add(episode.id)
         const current = entry?.season === episode.season && entry?.episode === episode.episode
-        const progressValue = current && entry && entry.duration > 0 ? entry.position / entry.duration : 0
+        const progressValue =
+          current && entry && entry.duration > 0 ? entry.position / entry.duration : 0
         const isWatched = isEpisodeWatched(episode.season, episode.episode)
         const isSelected = selectedEpisodes.includes(episode.id)
-        const epDownload = offlineDownloadFor(offlineDownloads, title, episode.season, episode.episode)
+        const epDownload = offlineDownloadFor(
+          offlineDownloads,
+          title,
+          episode.season,
+          episode.episode,
+        )
         const epHasOffline = epDownload?.status === 'completed' && Boolean(epDownload.uri)
         rows.push({
           key: episode.id,
@@ -1069,20 +1244,33 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             isSelected,
             downloadStatus: epDownload?.status,
             downloadPercent: downloadPercent(epDownload),
-            onPauseDownload: epDownload && (epDownload.status === 'downloading' || epDownload.status === 'queued')
-              ? () => episodeActionsRef.current.pauseDownloadItem(epDownload.key)
-              : undefined,
-            onResumeDownload: epDownload && epDownload.status === 'paused'
-              ? () => episodeActionsRef.current.resumeDownloadItem(epDownload)
-              : undefined,
-            onCancelDownload: epDownload && (epDownload.status === 'downloading' || epDownload.status === 'queued' || epDownload.status === 'paused')
-              ? () => episodeActionsRef.current.cancelDownloadItem(epDownload.key)
-              : undefined,
-            onRowPress: selecting || (!blockedMessage && (epHasOffline || allowStreaming || (fileAllowed && localPlaybackTitle &&
-              titleHasFile(localPlaybackTitle, episode.season, episode.episode)))) ? () => {
-              if (selecting) episodeActionsRef.current.toggleSelected(episode.id)
-              else episodeActionsRef.current.playEpisode(episode.season, episode.episode)
-            } : undefined,
+            onPauseDownload:
+              epDownload && (epDownload.status === 'downloading' || epDownload.status === 'queued')
+                ? () => episodeActionsRef.current.pauseDownloadItem(epDownload.key)
+                : undefined,
+            onResumeDownload:
+              epDownload && epDownload.status === 'paused'
+                ? () => episodeActionsRef.current.resumeDownloadItem(epDownload)
+                : undefined,
+            onCancelDownload:
+              epDownload &&
+              (epDownload.status === 'downloading' ||
+                epDownload.status === 'queued' ||
+                epDownload.status === 'paused')
+                ? () => episodeActionsRef.current.cancelDownloadItem(epDownload.key)
+                : undefined,
+            onRowPress:
+              selecting ||
+              (!blockedMessage &&
+                (epHasOffline ||
+                  (fileAllowed &&
+                    localPlaybackTitle &&
+                    titleHasFile(localPlaybackTitle, episode.season, episode.episode))))
+                ? () => {
+                    if (selecting) episodeActionsRef.current.toggleSelected(episode.id)
+                    else episodeActionsRef.current.playEpisode(episode.season, episode.episode)
+                  }
+                : undefined,
             onRowLongPress: () => {
               if (selecting) episodeActionsRef.current.toggleSelected(episode.id)
               else episodeActionsRef.current.openEpisodeContext(episode)
@@ -1091,13 +1279,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         })
       }
       if (visibleEpisodes.length === 0) {
-        const onlineSeasonPending = Boolean(
-          (title.source === 'online' || (allowStreaming && title.tmdbId > 0)) &&
-          !onlineSeriesTitle?.onlineSeasonsLoaded?.includes(season),
-        )
-        const status = onlineSeasonPending
-          ? (seasonQuery.isError ? 'retry' : online ? 'loading' : 'empty')
-          : title.source === 'server' && serverDetailsLoading && online ? 'loading' : 'empty'
+        const status =
+          (title.source === 'server' && serverDetailsLoading && online) || seasonQuery.isFetching
+            ? 'loading'
+            : seasonQuery.isError && online
+              ? 'retry'
+              : 'empty'
         rows.push({
           key: `episodes-status-${season}`,
           type: 'episodesStatus',
@@ -1133,7 +1320,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           data: {
             loading: collectionLoading,
             error: collectionError,
-            emptyLabel: online ? 'Nothing in this collection yet' : 'Connect to the internet to load collection movies.',
+            emptyLabel: online
+              ? 'Nothing in this collection yet'
+              : 'Connect to the internet to load collection movies.',
             onRetry: () => episodeActionsRef.current.retryCollection(),
           },
         })
@@ -1159,7 +1348,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           data: {
             loading: recommendationsLoading,
             error: recommendationsError,
-            emptyLabel: online ? 'Nothing similar yet' : 'Connect to the internet to load recommendations.',
+            emptyLabel: online
+              ? 'Nothing similar yet'
+              : 'Connect to the internet to load recommendations.',
             onRetry: () => episodeActionsRef.current.retryRelated(),
           },
         })
@@ -1184,9 +1375,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     selectedEpisodes,
     season,
     online,
-    onlineSeriesTitle,
-    seasonQuery.isError,
     serverDetailsLoading,
+    seasonQuery.isFetching,
+    seasonQuery.isError,
     related,
     recommendationsLoading,
     recommendationsError,
@@ -1195,13 +1386,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     collectionQuery.data?.name,
     collectionLoading,
     collectionError,
-    allowStreaming,
     fileAllowed,
     localPlaybackTitle,
     blockedMessage,
     offlineDownloads,
-    canDownloadServer,
-    canDownloadOnlineTitle,
   ])
 
   useEffect(() => {
@@ -1215,13 +1403,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const personMatches = useMemo(() => {
     if (!selectedPerson || !currentTitleId) return []
     const needle = selectedPerson.name.toLowerCase()
-    return libraryTitles.filter((item) =>
-      item.id !== currentTitleId &&
-      !isHidden(item.id) &&
-      isFamilyAllowed(item) &&
-      (item.cast.some((name) => name.toLowerCase() === needle) ||
-        item.castArtwork?.some((member) => member.name.toLowerCase() === needle) ||
-        item.director.toLowerCase().includes(needle)),
+    return libraryTitles.filter(
+      (item) =>
+        item.id !== currentTitleId &&
+        !isHidden(item.id) &&
+        isFamilyAllowed(item) &&
+        (item.cast.some((name) => name.toLowerCase() === needle) ||
+          item.castArtwork?.some((member) => member.name.toLowerCase() === needle) ||
+          item.director.toLowerCase().includes(needle)),
     )
   }, [selectedPerson, libraryTitles, currentTitleId, isHidden, isFamilyAllowed])
 
@@ -1229,24 +1418,54 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     if (!personDetails) return []
     const matchKeys = new Set(personMatches.map((item) => mediaKey(item)))
     const libraryByKey = new Map(
-      libraryTitles.filter((item) => !isHidden(item.id) && isFamilyAllowed(item)).map((item) => [mediaKey(item), item]),
+      libraryTitles
+        .filter((item) => !isHidden(item.id) && isFamilyAllowed(item))
+        .map((item) => [mediaKey(item), item]),
     )
-    return personDetails.credits.filter((credit) => {
-      if (currentTmdbId && credit.title.tmdbId === currentTmdbId && credit.title.kind === title?.kind) return false
-      if (matchKeys.has(mediaKey(credit.title))) return false
-      return true
-    }).map((credit) => {
-      const localMatch = libraryByKey.get(mediaKey(credit.title))
-      return { ...credit, title: localMatch ?? credit.title, inLibrary: Boolean(localMatch) }
-    })
-  }, [personDetails, personMatches, libraryTitles, currentTmdbId, title?.kind, isHidden, isFamilyAllowed])
+    return personDetails.credits
+      .filter((credit) => {
+        if (
+          currentTmdbId &&
+          credit.title.tmdbId === currentTmdbId &&
+          credit.title.kind === title?.kind
+        )
+          return false
+        if (matchKeys.has(mediaKey(credit.title))) return false
+        return true
+      })
+      .map((credit) => {
+        const localMatch = libraryByKey.get(mediaKey(credit.title))
+        return { ...credit, title: localMatch ?? credit.title, inLibrary: Boolean(localMatch) }
+      })
+  }, [
+    personDetails,
+    personMatches,
+    libraryTitles,
+    currentTmdbId,
+    title?.kind,
+    isHidden,
+    isFamilyAllowed,
+  ])
 
   if (!title) {
-    if (titleLoading) return <TitleSkeleton onBack={() => navigation.goBack()} series={false} tint={pageTint} palette={palette} />
+    if (titleLoading)
+      return (
+        <TitleSkeleton
+          onBack={() => navigation.goBack()}
+          series={false}
+          tint={pageTint}
+          palette={palette}
+        />
+      )
     return (
       <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
         <View layout={{ paddingTop: insets.top + 12, paddingHorizontal: 16 }}>
-          <CircleButton icon={chevronLeft} onPress={() => navigation.goBack()} size={48} iconSize={22} />
+          <CircleButton
+            icon={chevronLeft}
+            onPress={() => navigation.goBack()}
+            size={48}
+            iconSize={22}
+          />
         </View>
         <EmptyState
           title={titleDetailQuery.isError ? 'Could not load title' : 'Title unavailable'}
@@ -1262,16 +1481,23 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
 
   const resumeSeason = entry?.season ?? season
-  const resumeEpisode = entry?.episode
-    ?? (resumeSeason === season
+  const resumeEpisode =
+    entry?.episode ??
+    (resumeSeason === season
       ? episodes[0]?.episode
-      : (episodesFor(title, resumeSeason)[0]?.episode ?? onlineSeriesTitle?.onlineEpisodes?.[resumeSeason]?.[0]?.episode))
-    ?? 1
+      : (episodesFor(title, resumeSeason)[0]?.episode ??
+        title.onlineEpisodes?.[resumeSeason]?.[0]?.episode)) ??
+    1
   const finished = entry ? entry.position / entry.duration >= 0.95 : false
   const started = entry ? entry.position > 0 && !finished : false
   const localFileAt = (seasonNumber: number, episodeNumber: number) =>
-    fileAllowed && localPlaybackTitle && titleHasFile(localPlaybackTitle,
-      title.kind === 'series' ? seasonNumber : undefined, title.kind === 'series' ? episodeNumber : undefined)
+    fileAllowed &&
+    localPlaybackTitle &&
+    titleHasFile(
+      localPlaybackTitle,
+      title.kind === 'series' ? seasonNumber : undefined,
+      title.kind === 'series' ? episodeNumber : undefined,
+    )
   const offlineAt = (seasonNumber: number, episodeNumber: number) => {
     const match = offlineDownloadFor(
       offlineDownloads,
@@ -1283,41 +1509,40 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
   const localAt = (seasonNumber: number, episodeNumber: number) =>
     Boolean(localFileAt(seasonNumber, episodeNumber) || offlineAt(seasonNumber, episodeNumber))
-  const fallbackEpisode = !allowStreaming && title.kind === 'series' &&
-    !localAt(resumeSeason, resumeEpisode)
-    ? Object.values(title.onlineEpisodes ?? {}).flat()
-        .find((episode) => localAt(episode.season, episode.episode))
-      ?? (localPlaybackTitle && fileAllowed
-        ? Object.values(localPlaybackTitle.onlineEpisodes ?? {}).flat()
-            .find((episode) => titleHasFile(localPlaybackTitle, episode.season, episode.episode))
-        : undefined)
-    : undefined
+  const fallbackEpisode =
+    title.kind === 'series' && !localAt(resumeSeason, resumeEpisode)
+      ? (Object.values(title.onlineEpisodes ?? {})
+          .flat()
+          .find((episode) => localAt(episode.season, episode.episode)) ??
+        (localPlaybackTitle && fileAllowed
+          ? Object.values(localPlaybackTitle.onlineEpisodes ?? {})
+              .flat()
+              .find((episode) => titleHasFile(localPlaybackTitle, episode.season, episode.episode))
+          : undefined))
+      : undefined
   const playSeason = fallbackEpisode ? fallbackEpisode.season : resumeSeason
   const playEpisodeNumber = fallbackEpisode ? fallbackEpisode.episode : resumeEpisode
-  const hasFile = localAt(playSeason, playEpisodeNumber)
-  const canPlay = hasFile || allowStreaming
+  const canPlay = localAt(playSeason, playEpisodeNumber)
 
   const playEpisode = (seasonNumber: number, episodeNumber: number) => {
     if (blockedMessage) return
     if (localPlaybackTitle && localFileAt(seasonNumber, episodeNumber)) {
-      navigation.push('Player', { id: localPlaybackTitle.id, season: seasonNumber, episode: episodeNumber })
+      navigation.push('Player', {
+        id: localPlaybackTitle.id,
+        season: seasonNumber,
+        episode: episodeNumber,
+      })
     } else if (offlineAt(seasonNumber, episodeNumber)) {
       navigation.push('Player', {
         id: title.id,
         season: title.kind === 'series' ? seasonNumber : undefined,
         episode: title.kind === 'series' ? episodeNumber : undefined,
       })
-    } else if (allowStreaming && nativeLibrary().isOnline()) {
-      navigation.push('RemotePlayer', {
-        id: onlineId(title.kind === 'series' ? 'tv' : 'movie', title.tmdbId),
-        progressId: title.id,
-        season: seasonNumber,
-        episode: episodeNumber,
-      })
     }
   }
 
-  const canDownload = Platform.OS === 'android' && !!serverSession && title.source === 'server' && !blockedMessage
+  const canDownload =
+    Platform.OS === 'android' && !!serverSession && title.source === 'server' && !blockedMessage
   const download = async (
     fileId: number,
     label: string,
@@ -1341,7 +1566,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       setQueueingDownload(false)
     }
   }
-  const downloadServerBatch = async (items: Array<{ fileId: number; label: string; season?: number; episode?: number }>) => {
+  const downloadServerBatch = async (
+    items: Array<{ fileId: number; label: string; season?: number; episode?: number }>,
+  ) => {
     if (!serverSession || queueingDownload || !items.length) return
     setQueueingDownload(true)
     setDownloadMessage('')
@@ -1363,67 +1590,46 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       setQueueingDownload(false)
     }
   }
-  const canDownloadOnline = Platform.OS === 'android' && allowStreaming && title.tmdbId > 0 && !blockedMessage
-  const onlineDownload = (season?: number, episode?: number) => setOnlineDownloadTarget({
-    title: title.name, mediaType: title.kind === 'series' ? 'tv' : 'movie',
-    tmdbId: title.tmdbId, year: title.year, season, episode, certification: title.certification,
-  })
-  const onlineDownloadBatch = (items: Array<{ season: number; episode: number; name: string }>) => {
-    if (!items.length) return
-    setOnlineDownloadTarget({
-      title: title.name,
-      mediaType: 'tv',
-      tmdbId: title.tmdbId,
-      year: title.year,
-      season: items[0]!.season,
-      episode: items[0]!.episode,
-      certification: title.certification,
-      episodes: items,
-    })
-  }
   const downloadSingleEpisode = (ep: EpisodeSummary) => {
     const fileId = episodesFor(title, ep.season).find((item) => item.episode === ep.episode)?.fileId
     if (canDownload && fileId) {
       const label = `${title.name} · S${ep.season} E${ep.episode} · ${ep.name}`
       void download(fileId, label, { season: ep.season, episode: ep.episode })
-    } else if (canDownloadOnline) {
-      onlineDownload(ep.season, ep.episode)
     }
   }
   const movieFileId = title.server?.fileId ?? title.server?.playFileId
-  const canDownloadMovie = title.kind === 'movie' && ((canDownload && Boolean(movieFileId)) || canDownloadOnline)
-  const canDownloadSeries = title.kind === 'series' && (canDownload || canDownloadOnline)
+  const canDownloadMovie = title.kind === 'movie' && canDownload && Boolean(movieFileId)
+  const canDownloadSeries = title.kind === 'series' && canDownload
 
-  const playLabel = !canPlay
-    ? (canPlayOnline(preferences) && Boolean(title.tmdbId) ? 'Play online' : 'Unavailable')
-    : `${!hasFile ? 'Play online' : finished ? 'Watch again' : started ? 'Continue watching' : 'Start watching'}${title.kind === 'series' ? ` S${playSeason}E${playEpisodeNumber}` : ''}`
+  const playLabel = `${finished ? 'Watch again' : started ? 'Continue watching' : 'Start watching'}${title.kind === 'series' ? ` S${playSeason}E${playEpisodeNumber}` : ''}`
 
   const facts = [
     title.kind === 'series' ? 'TV Show' : 'Movie',
     title.year ? String(title.year) : '',
     title.certification,
     title.kind === 'series'
-      ? (title.seasons?.length ? `${title.seasons.length} ${title.seasons.length === 1 ? 'Season' : 'Seasons'}` : '')
-      : (title.runtime ? minutesLabel(title.runtime) : ''),
+      ? title.seasons?.length
+        ? `${title.seasons.length} ${title.seasons.length === 1 ? 'Season' : 'Seasons'}`
+        : ''
+      : title.runtime
+        ? minutesLabel(title.runtime)
+        : '',
   ].filter(Boolean)
   const genres = title.genres.slice(0, 3)
   const artUrl = title.posterPath
     ? posterUrl(title.posterPath)
-    : title.backdropPath ? backdropUrl(title.backdropPath) : undefined
+    : title.backdropPath
+      ? backdropUrl(title.backdropPath)
+      : undefined
   const logo = title.logoPath
-  const trailer = title.trailer
-  const openTrailer = () => {
-    if (!trailer) return
-    setMenuOpen(false)
-    const url = `https://www.youtube.com/watch?v=${trailer}`
-    void Linking.openURL(url).catch(() => {})
-  }
   const markEpisode = (episode: { id: string; season: number; episode: number }) => {
     const epWatched = isEpisodeWatched(episode.season, episode.episode)
     setEpisodeWatched(title.id, episode.season, episode.episode, !epWatched)
   }
   const toggleSelected = (id: string) => {
-    setSelectedEpisodes((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id])
+    setSelectedEpisodes((current) =>
+      current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
+    )
   }
   const startSelection = (id?: string) => {
     setSelecting(true)
@@ -1450,7 +1656,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     },
     resumeDownloadItem: (item: OfflineDownload) => {
       void resumeDownload(item).catch((error) => {
-        setDownloadMessage(error instanceof Error ? error.message : 'Could not resume the download.')
+        setDownloadMessage(
+          error instanceof Error ? error.message : 'Could not resume the download.',
+        )
       })
     },
     cancelDownloadItem: (key: string) => {
@@ -1477,23 +1685,29 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   headerRenderRef.current = () => (
     <View layout={{ paddingBottom: 16 }}>
       <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
-        {artUrl ? (
-          <>
-            {hasPosterHero ? (
-              <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+        <View ref={heroArtRef} layout={fill}>
+          {artUrl ? (
+            <>
+              {hasPosterHero ? (
+                <View
+                  layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}
+                >
+                  <ArtworkImage url={artUrl} resizeMode="cover" />
+                </View>
+              ) : (
                 <ArtworkImage url={artUrl} resizeMode="cover" />
-              </View>
-            ) : (
-              <ArtworkImage url={artUrl} resizeMode="cover" />
-            )}
-            <View layout={fill} style={{ background: heroFade }} />
-          </>
-        ) : null}
+              )}
+              <View layout={fill} style={{ background: heroFade }} />
+            </>
+          ) : null}
+          <View
+            layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
+            style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+          />
+        </View>
         <View
-          layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
-          style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
-        />
-        <View layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}>
+          layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}
+        >
           <TitleLogo
             path={logo}
             name={title.name}
@@ -1510,7 +1724,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         {detailsPending ? (
           <View layout={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <View
-              layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, overflow: 'hidden' }}
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 3,
+                overflow: 'hidden',
+              }}
               style={{ cornerRadius: 999 }}
             >
               <SkeletonBlock width={64} height={30} radius={7} />
@@ -1519,7 +1739,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               <SkeletonBlock width={54} height={30} radius={7} />
             </View>
             <View
-              layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, overflow: 'hidden' }}
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 3,
+                overflow: 'hidden',
+              }}
               style={{ cornerRadius: 999 }}
             >
               <SkeletonBlock width={72} height={30} radius={7} />
@@ -1543,7 +1769,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
         <View layout={{ alignItems: 'center' }}>
           <View ref={watchTrigger}>
-            <WatchlistPill status={watchStatus} mood={watchMood} onPress={() => openWatchMenu(watchTrigger.current)} />
+            <WatchlistPill
+              status={watchStatus}
+              mood={watchMood}
+              onPress={() => openWatchMenu(watchTrigger.current)}
+            />
           </View>
         </View>
 
@@ -1552,18 +1782,23 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             kind={title.kind}
             downloads={titleDownloads}
             movieDownload={movieDownload}
-            canEditQuality={canDownloadOnline}
-            onPause={(key) => { void pauseDownload(key).catch(() => setDownloadMessage('Could not pause the download.')) }}
+            onPause={(key) => {
+              void pauseDownload(key).catch(() =>
+                setDownloadMessage('Could not pause the download.'),
+              )
+            }}
             onResume={(item) => {
               void resumeDownload(item).catch((error) => {
-                setDownloadMessage(error instanceof Error ? error.message : 'Could not resume the download.')
+                setDownloadMessage(
+                  error instanceof Error ? error.message : 'Could not resume the download.',
+                )
               })
             }}
-            onCancel={(key) => { void cancelDownload(key).catch(() => setDownloadMessage('Could not cancel the download.')) }}
-            onEditMovie={movieDownload && canDownloadOnline ? () => {
-              setReplacingDownloadKey(movieDownload.key)
-              onlineDownload()
-            } : undefined}
+            onCancel={(key) => {
+              void cancelDownload(key).catch(() =>
+                setDownloadMessage('Could not cancel the download.'),
+              )
+            }}
             onManage={() => setManageDownloadsOpen(true)}
           />
         ) : null}
@@ -1579,29 +1814,71 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
         <TabSwipeArea controller={tabSwipeController}>
           <View layout={{ gap: 18 }}>
-            <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} variant="surface" surface={colors.elevated} />
+            <SwipeTabBar
+              options={detailTabOptions}
+              value={tab}
+              onChange={setTab}
+              variant="surface"
+              surface={colors.elevated}
+            />
 
             {tab === 'episodes' && title.kind === 'series' ? (
-              <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}
+              >
                 <View ref={seasonTrigger} layout={{ flex: 1, flexShrink: 1 }}>
                   <Pressable
                     onPress={() => openSeasonMenu('season', seasonTrigger.current)}
                     haptic="light"
-                    layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingHorizontal: 16 }}
+                    layout={{
+                      minHeight: 44,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8,
+                      alignSelf: 'flex-start',
+                      paddingHorizontal: 16,
+                    }}
                     style={{ background: colors.tonal, cornerRadius: 999 }}
                   >
-                    <Text weight="bold" fontSize={14.5} color={colors.ink} numberOfLines={1}>{`Season ${season}`}</Text>
-                    <Text weight="medium" fontSize={13.5} color={colors.muted}>{`(${activeSeason?.episodes ?? episodes.length})`}</Text>
+                    <Text
+                      weight="bold"
+                      fontSize={14.5}
+                      color={colors.ink}
+                      numberOfLines={1}
+                    >{`Season ${season}`}</Text>
+                    <Text
+                      weight="medium"
+                      fontSize={13.5}
+                      color={colors.muted}
+                    >{`(${activeSeason?.episodes ?? episodes.length})`}</Text>
                     <Icon source={chevronDownIcon} size={17} color={colors.muted} />
                   </Pressable>
                 </View>
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 3, overflow: 'hidden' }} style={{ cornerRadius: 999 }}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 3,
+                    overflow: 'hidden',
+                  }}
+                  style={{ cornerRadius: 999 }}
+                >
                   <View ref={sortTrigger}>
                     <Pressable
                       onPress={() => openSeasonMenu('sort', sortTrigger.current)}
                       haptic="light"
                       pressScale={0.95}
-                      layout={{ width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                      layout={{
+                        width: 46,
+                        height: 44,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
                       style={{ background: colors.tonal, cornerRadius: 10 }}
                     >
                       <Icon source={arrowUpDownIcon} size={18} color={colors.ink} />
@@ -1612,7 +1889,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       onPress={() => openSeasonMenu('actions', actionsTrigger.current)}
                       haptic="light"
                       pressScale={0.95}
-                      layout={{ width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                      layout={{
+                        width: 46,
+                        height: 44,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
                       style={{ background: colors.tonal, cornerRadius: 10 }}
                     >
                       <Icon source={moreIcon} size={19} color={colors.ink} />
@@ -1640,13 +1922,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     releaseLabel
       ? { label: title.kind === 'series' ? 'First Aired' : 'Released', value: releaseLabel }
       : null,
-    title.certification
-      ? { label: 'Age Rating', value: title.certification }
-      : null,
+    title.certification ? { label: 'Age Rating', value: title.certification } : null,
     title.runtime > 0
       ? {
           label: 'Runtime',
-          value: title.kind === 'series' ? `${title.runtime} min / ep` : minutesLabel(title.runtime),
+          value:
+            title.kind === 'series' ? `${title.runtime} min / ep` : minutesLabel(title.runtime),
         }
       : null,
     title.kind === 'series' && seasonOptions.length
@@ -1655,9 +1936,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           value: `${seasonOptions.length} (${totalEpisodes({ ...title, seasons: seasonOptions })} episodes)`,
         }
       : null,
-    title.genres.length > 0
-      ? { label: 'Genres', value: title.genres.join(', ') }
-      : null,
+    title.genres.length > 0 ? { label: 'Genres', value: title.genres.join(', ') } : null,
     title.rating > 0
       ? {
           label: 'Rating',
@@ -1665,9 +1944,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           rating: title.rating,
         }
       : null,
-    title.country
-      ? { label: 'Country', value: title.country }
-      : null,
+    title.country ? { label: 'Country', value: title.country } : null,
   ].filter((row): row is { label: string; value: string; rating?: number } => Boolean(row))
 
   detailsRenderRef.current = () => {
@@ -1679,7 +1956,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               {[0, 1, 2, 3, 4].map((index) => (
                 <View
                   key={index}
-                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    paddingHorizontal: 16,
+                    paddingVertical: 14,
+                  }}
                   style={{ background: colors.surface, cornerRadius: 6 }}
                 >
                   <SkeletonBlock width={72} height={13} radius={4} />
@@ -1706,7 +1989,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     if (detailsError) {
       return (
         <View layout={{ paddingHorizontal: 20, gap: 10 }}>
-          <PrimaryButton label="Retry loading details" onPress={() => void titleDetailQuery.refetch()} />
+          <PrimaryButton
+            label="Retry loading details"
+            onPress={() => void titleDetailQuery.refetch()}
+          />
         </View>
       )
     }
@@ -1715,7 +2001,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View layout={{ gap: 22, paddingTop: 4 }}>
           {title.tagline ? (
             <View layout={{ paddingHorizontal: 20 }}>
-              <Text weight="medium" fontSize={15} lineHeight={22} color={alphaColor(colors.ink, 0.72)}>
+              <Text
+                weight="medium"
+                fontSize={15}
+                lineHeight={22}
+                color={alphaColor(colors.ink, 0.72)}
+              >
                 {`“${title.tagline}”`}
               </Text>
             </View>
@@ -1723,10 +2014,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
           {detailRows.length > 0 ? (
             <View layout={{ paddingHorizontal: 20 }}>
-              <View
-                layout={{ overflow: 'hidden', gap: 2.5 }}
-                style={{ cornerRadius: 20 }}
-              >
+              <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>
                 {detailRows.map((row) => (
                   <View
                     key={row.label}
@@ -1739,12 +2027,31 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                     }}
                     style={{ background: colors.surface, cornerRadius: 6 }}
                   >
-                    <Text weight="medium" fontSize={13} color={colors.muted} layout={{ width: 86, paddingTop: 2 }}>
+                    <Text
+                      weight="medium"
+                      fontSize={13}
+                      color={colors.muted}
+                      layout={{ width: 86, paddingTop: 2 }}
+                    >
                       {row.label}
                     </Text>
-                    <View layout={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                    <View
+                      layout={{
+                        flex: 1,
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: 10,
+                      }}
+                    >
                       {row.rating != null ? <StarRating rating={row.rating} /> : null}
-                      <Text weight="bold" fontSize={14.5} lineHeight={20} color={colors.ink} layout={{ flexShrink: 1 }}>
+                      <Text
+                        weight="bold"
+                        fontSize={14.5}
+                        lineHeight={20}
+                        color={colors.ink}
+                        layout={{ flexShrink: 1 }}
+                      >
                         {row.value}
                       </Text>
                     </View>
@@ -1768,7 +2075,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 onPress={() => navigation.push('CustomCollection', { id: collection.id })}
                 haptic="light"
                 pressScale={0.98}
-                layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 0.75 }}
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: 14,
+                  borderWidth: 0.75,
+                }}
                 style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 20 }}
               >
                 <View
@@ -1778,8 +2091,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   <Icon source={collectionsIcon} size={19} color={colors.ink} />
                 </View>
                 <View layout={{ flex: 1, gap: 2 }}>
-                  <Text weight="bold" fontSize={14} color={colors.ink}>{collection.name}</Text>
-                  <Text weight="regular" fontSize={12} color={colors.muted}>{`${collection.titleIds.length} titles in this collection`}</Text>
+                  <Text weight="bold" fontSize={14} color={colors.ink}>
+                    {collection.name}
+                  </Text>
+                  <Text
+                    weight="regular"
+                    fontSize={12}
+                    color={colors.muted}
+                  >{`${collection.titleIds.length} titles in this collection`}</Text>
                 </View>
                 <Icon source={chevronRight} size={18} color={colors.muted} />
               </Pressable>
@@ -1790,16 +2109,45 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     )
   }
 
+  const stickyBackdrop = artUrl ? (
+    <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
+      {hasPosterHero ? (
+        <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+          <ArtworkImage url={artUrl} resizeMode="cover" />
+        </View>
+      ) : (
+        <ArtworkImage url={artUrl} resizeMode="cover" />
+      )}
+      <View layout={fill} style={{ background: heroFade }} />
+      <View
+        layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
+        style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+      />
+    </View>
+  ) : undefined
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View layout={{ flex: 1 }}>
         <PullToRefresh
           onRefresh={handleRefresh}
-          enabled={!selecting && !menuOpen && !watchMenu && !seasonMenu && !selectedPerson && !episodeContext && !contextTarget && !downloadSheetOpen && !manageDownloadsOpen && !onlineDownloadTarget}
+          enabled={
+            !selecting &&
+            !menuOpen &&
+            !watchMenu &&
+            !seasonMenu &&
+            !selectedPerson &&
+            !episodeContext &&
+            !contextTarget &&
+            !downloadSheetOpen &&
+            !manageDownloadsOpen
+          }
           indicatorTop={insets.top + 14}
           topTint={pageTint}
           capsuleColor={palette.tonal}
           capsuleBorder={palette.border}
+          stickyBackdrop={stickyBackdrop}
+          heroArtRef={heroArtRef}
         >
           <TitleSwipeContext.Provider value={tabSwipeController}>
             <List
@@ -1816,7 +2164,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       <TopFade color={colors.canvas} />
 
       <View
-        layout={{ position: 'absolute', top: insets.top + 12, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}
+        layout={{
+          position: 'absolute',
+          top: insets.top + 12,
+          left: 16,
+          right: 16,
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+        }}
       >
         <CircleButton
           icon={chevronLeft}
@@ -1928,15 +2283,36 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
       {menuOpen ? (
         <View layout={fill}>
-          <Pressable onPress={() => setMenuOpen(false)} layout={fill} pressScale={1} pressOpacity={1} />
+          <Pressable
+            onPress={() => setMenuOpen(false)}
+            layout={fill}
+            pressScale={1}
+            pressOpacity={1}
+          />
           <View
-            layout={{ position: 'absolute', top: insets.top + 68, right: 16, width: 244, padding: 6, borderWidth: 0.75 }}
-            style={{ background: palette.surface, borderColor: palette.border, cornerRadius: 22, boxShadow: glass.menuShadow }}
+            layout={{
+              position: 'absolute',
+              top: insets.top + 68,
+              right: 16,
+              width: 244,
+              padding: 6,
+              borderWidth: 0.75,
+            }}
+            style={{
+              background: palette.surface,
+              borderColor: palette.border,
+              cornerRadius: 22,
+              boxShadow: glass.menuShadow,
+            }}
           >
             <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 16 }}>
               <MenuRow
                 icon={watchStatus ? watchStatusOption(watchStatus).icon : bookmarkIcon}
-                label={watchStatus ? `Watchlist: ${watchStatusOption(watchStatus).label}` : 'Add to Watchlist'}
+                label={
+                  watchStatus
+                    ? `Watchlist: ${watchStatusOption(watchStatus).label}`
+                    : 'Add to Watchlist'
+                }
                 background={palette.elevated}
                 onPress={() => {
                   setMenuOpen(false)
@@ -1946,17 +2322,21 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               {canDownloadMovie ? (
                 <MenuRow
                   icon={movieDownload?.status === 'completed' ? slidersIcon : downloadIcon}
-                  label={movieDownload
-                    ? movieDownload.status === 'completed'
-                      ? 'Manage download'
-                      : movieDownload.status === 'paused'
-                        ? `Download paused · ${downloadPercent(movieDownload)}%`
-                        : movieDownload.status === 'downloading'
-                          ? `Downloading · ${downloadPercent(movieDownload)}%`
-                          : movieDownload.status === 'queued'
-                            ? 'Download queued'
-                            : 'Retry download'
-                    : queueingDownload ? 'Queueing…' : 'Download'}
+                  label={
+                    movieDownload
+                      ? movieDownload.status === 'completed'
+                        ? 'Manage download'
+                        : movieDownload.status === 'paused'
+                          ? `Download paused · ${downloadPercent(movieDownload)}%`
+                          : movieDownload.status === 'downloading'
+                            ? `Downloading · ${downloadPercent(movieDownload)}%`
+                            : movieDownload.status === 'queued'
+                              ? 'Download queued'
+                              : 'Retry download'
+                      : queueingDownload
+                        ? 'Queueing…'
+                        : 'Download'
+                  }
                   background={palette.elevated}
                   onPress={() => {
                     setMenuOpen(false)
@@ -1964,8 +2344,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       setManageDownloadsOpen(true)
                     } else if (canDownload && movieFileId) {
                       void download(movieFileId, title.name)
-                    } else {
-                      onlineDownload()
                     }
                   }}
                 />
@@ -1992,19 +2370,21 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   }}
                 />
               ) : null}
-              {!collectionsSynced || title.tmdbId ? <MenuRow
-                icon={collectionsIcon}
-                label="Add to collection"
-                background={palette.elevated}
-                onPress={() => {
-                  setMenuOpen(false)
-                  if (customCollections.length) {
-                    navigation.navigate('CustomCollection', { add: title.id })
-                  } else {
-                    navigation.navigate('CustomCollection', { create: true, add: title.id })
-                  }
-                }}
-              /> : null}
+              {!collectionsSynced || title.tmdbId ? (
+                <MenuRow
+                  icon={collectionsIcon}
+                  label="Add to collection"
+                  background={palette.elevated}
+                  onPress={() => {
+                    setMenuOpen(false)
+                    if (customCollections.length) {
+                      navigation.navigate('CustomCollection', { add: title.id })
+                    } else {
+                      navigation.navigate('CustomCollection', { create: true, add: title.id })
+                    }
+                  }}
+                />
+              ) : null}
               <MenuRow
                 icon={isHidden(title.id) ? plusIcon : eyeOffIcon}
                 label={isHidden(title.id) ? 'Restore' : 'Hide this title'}
@@ -2045,7 +2425,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 }}
               />
             ))}
-          <Text weight="bold" fontSize={11} color={colors.muted} layout={{ paddingHorizontal: 10, paddingTop: 8, paddingBottom: 4 }}>
+          <Text
+            weight="bold"
+            fontSize={11}
+            color={colors.muted}
+            layout={{ paddingHorizontal: 10, paddingTop: 8, paddingBottom: 4 }}
+          >
             MOOD
           </Text>
           {watchMoodOptions.map((option) => (
@@ -2097,13 +2482,23 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             gap: 10,
             borderWidth: 0.75,
           }}
-          style={{ background: palette.surface, borderColor: palette.border, cornerRadius: 999, boxShadow: glass.dockShadow }}
+          style={{
+            background: palette.surface,
+            borderColor: palette.border,
+            cornerRadius: 999,
+            boxShadow: glass.dockShadow,
+          }}
         >
           <View layout={{ flex: 1 }}>
             <SecondaryButton label="Clear" onPress={clearSelection} />
           </View>
           <View layout={{ flex: 1 }}>
-            <PrimaryButton label="Mark as finished" onPress={finishSelected} disabled={!selectedEpisodes.length} haptic="success" />
+            <PrimaryButton
+              label="Mark as finished"
+              onPress={finishSelected}
+              disabled={!selectedEpisodes.length}
+              haptic="success"
+            />
           </View>
         </View>
       ) : blockedMessage ? (
@@ -2116,211 +2511,311 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             padding: 8,
             borderWidth: 0.75,
           }}
-          style={{ background: palette.surface, borderColor: palette.border, cornerRadius: 24, boxShadow: glass.dockShadow }}
+          style={{
+            background: palette.surface,
+            borderColor: palette.border,
+            cornerRadius: 24,
+            boxShadow: glass.dockShadow,
+          }}
         >
           <View
-            layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10 }}
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+            }}
             style={{ background: palette.elevated, cornerRadius: 16 }}
           >
             <Icon source={eyeOffIcon} size={20} color={colors.muted} />
-            <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ flex: 1 }}>
+            <Text
+              weight="regular"
+              fontSize={13}
+              lineHeight={19}
+              color={colors.muted}
+              layout={{ flex: 1 }}
+            >
               {blockedMessage}
             </Text>
           </View>
         </View>
-      ) : (
-      <View
-        layout={{
-          position: 'absolute',
-          left: 16,
-          right: 16,
-          bottom: Math.max(insets.bottom, 12),
-          padding: 8,
-          borderWidth: 0.75,
-        }}
-        style={{ background: palette.surface, borderColor: palette.border, cornerRadius: 999, boxShadow: glass.dockShadow }}
-      >
+      ) : canPlay ? (
         <View
-          layout={{ flexDirection: 'row', gap: 4, overflow: 'hidden' }}
-          style={{ cornerRadius: 999 }}
+          layout={{
+            position: 'absolute',
+            left: 16,
+            right: 16,
+            bottom: Math.max(insets.bottom, 12),
+            padding: 8,
+            borderWidth: 0.75,
+          }}
+          style={{
+            background: palette.surface,
+            borderColor: palette.border,
+            cornerRadius: 999,
+            boxShadow: glass.dockShadow,
+          }}
         >
-          <Pressable
-            onPress={() => playEpisode(playSeason, playEpisodeNumber)}
-            disabled={!canPlay}
-            haptic="light"
-            pressScale={0.99}
-            layout={{
-              flex: 1,
-              minHeight: 52,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 9,
-              paddingHorizontal: 24,
-            }}
-            style={{ background: colors.brand, cornerRadius: 10, opacity: canPlay ? 1 : 0.45 }}
+          <View
+            layout={{ flexDirection: 'row', gap: 4, overflow: 'hidden' }}
+            style={{ cornerRadius: 999 }}
           >
-            <Icon source={playIcon} size={19} color={colors.onBrand} />
-            <Text weight="bold" fontSize={15} color={colors.onBrand} numberOfLines={1}>{playLabel}</Text>
-          </Pressable>
-          <Pressable
-            onPress={openTrailer}
-            disabled={!trailer}
-            haptic="light"
-            pressScale={0.985}
-            layout={{ width: 64, height: 52, alignItems: 'center', justifyContent: 'center' }}
-            style={{ background: colors.brand, cornerRadius: 10, opacity: trailer ? 1 : 0.45 }}
-          >
-            <Icon source={filmIcon} size={21} color={colors.onBrand} />
-          </Pressable>
+            <Pressable
+              onPress={() => playEpisode(playSeason, playEpisodeNumber)}
+              haptic="light"
+              pressScale={0.99}
+              layout={{
+                flex: 1,
+                minHeight: 52,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 9,
+                paddingHorizontal: 24,
+              }}
+              style={{ background: colors.brand, cornerRadius: 10 }}
+            >
+              <Icon source={playIcon} size={19} color={colors.onBrand} />
+              <Text weight="bold" fontSize={15} color={colors.onBrand} numberOfLines={1}>
+                {playLabel}
+              </Text>
+            </Pressable>
+          </View>
         </View>
-      </View>
-      )}
+      ) : null}
       <CenterMenuModal
         open={Boolean(episodeContext)}
-        title={episodeContext ? `S${episodeContext.season} E${episodeContext.episode} · ${episodeContext.name}` : undefined}
+        title={
+          episodeContext
+            ? `S${episodeContext.season} E${episodeContext.episode} · ${episodeContext.name}`
+            : undefined
+        }
         onClose={() => setEpisodeContext(null)}
       >
-        {episodeContext ? (() => {
-          const epWatched = isEpisodeWatched(episodeContext.season, episodeContext.episode)
-          const fileId = episodesFor(title, episodeContext.season).find((entry) => entry.episode === episodeContext.episode)?.fileId
-          const epDownload = offlineDownloadFor(offlineDownloads, title, episodeContext.season, episodeContext.episode)
-          const epDownloaded = epDownload?.status === 'completed' && Boolean(epDownload.uri)
-          const epActive = epDownload?.status === 'downloading' || epDownload?.status === 'queued'
-          const epPaused = epDownload?.status === 'paused'
-          const showDownload = !epDownloaded && !epActive && !epPaused && ((canDownload && Boolean(fileId)) || canDownloadOnline)
-          return (
-            <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
-              {epActive ? (
-                <>
+        {episodeContext
+          ? (() => {
+              const epWatched = isEpisodeWatched(episodeContext.season, episodeContext.episode)
+              const fileId = episodesFor(title, episodeContext.season).find(
+                (entry) => entry.episode === episodeContext.episode,
+              )?.fileId
+              const epDownload = offlineDownloadFor(
+                offlineDownloads,
+                title,
+                episodeContext.season,
+                episodeContext.episode,
+              )
+              const epDownloaded = epDownload?.status === 'completed' && Boolean(epDownload.uri)
+              const epActive =
+                epDownload?.status === 'downloading' || epDownload?.status === 'queued'
+              const epPaused = epDownload?.status === 'paused'
+              const showDownload =
+                !epDownloaded && !epActive && !epPaused && canDownload && Boolean(fileId)
+              return (
+                <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
+                  {epActive ? (
+                    <>
+                      <Pressable
+                        onPress={() => {
+                          const key = epDownload.key
+                          setEpisodeContext(null)
+                          void pauseDownload(key).catch(() =>
+                            setDownloadMessage('Could not pause the download.'),
+                          )
+                        }}
+                        haptic="light"
+                        layout={{
+                          minHeight: 48,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                          paddingHorizontal: 14,
+                        }}
+                        style={{ background: colors.elevated, cornerRadius: 6 }}
+                      >
+                        <Icon source={pauseIcon} size={18} color={colors.ink} />
+                        <Text weight="medium" fontSize={14.5} color={colors.ink}>
+                          {epDownload.status === 'downloading'
+                            ? `Pause download (${downloadPercent(epDownload)}%)`
+                            : 'Pause download'}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          const key = epDownload.key
+                          setEpisodeContext(null)
+                          void cancelDownload(key).catch(() =>
+                            setDownloadMessage('Could not cancel the download.'),
+                          )
+                        }}
+                        haptic="medium"
+                        layout={{
+                          minHeight: 48,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                          paddingHorizontal: 14,
+                        }}
+                        style={{ background: colors.elevated, cornerRadius: 6 }}
+                      >
+                        <Icon source={closeIcon} size={18} color={colors.danger} />
+                        <Text weight="medium" fontSize={14.5} color={colors.danger}>
+                          Cancel download
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : epPaused ? (
+                    <>
+                      <Pressable
+                        onPress={() => {
+                          const item = epDownload
+                          setEpisodeContext(null)
+                          void resumeDownload(item).catch((error) => {
+                            setDownloadMessage(
+                              error instanceof Error
+                                ? error.message
+                                : 'Could not resume the download.',
+                            )
+                          })
+                        }}
+                        haptic="light"
+                        layout={{
+                          minHeight: 48,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                          paddingHorizontal: 14,
+                        }}
+                        style={{ background: colors.elevated, cornerRadius: 6 }}
+                      >
+                        <Icon source={playIcon} size={18} color={colors.ink} />
+                        <Text weight="medium" fontSize={14.5} color={colors.ink}>
+                          {downloadPercent(epDownload) > 0
+                            ? `Resume download (${downloadPercent(epDownload)}%)`
+                            : 'Resume download'}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          const key = epDownload.key
+                          setEpisodeContext(null)
+                          void cancelDownload(key).catch(() =>
+                            setDownloadMessage('Could not cancel the download.'),
+                          )
+                        }}
+                        haptic="medium"
+                        layout={{
+                          minHeight: 48,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                          paddingHorizontal: 14,
+                        }}
+                        style={{ background: colors.elevated, cornerRadius: 6 }}
+                      >
+                        <Icon source={closeIcon} size={18} color={colors.danger} />
+                        <Text weight="medium" fontSize={14.5} color={colors.danger}>
+                          Cancel download
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : epDownloaded ? (
+                    <Pressable
+                      onPress={() => {
+                        const key = epDownload.key
+                        setEpisodeContext(null)
+                        void cancelDownload(key).catch(() =>
+                          setDownloadMessage('Could not remove the download.'),
+                        )
+                      }}
+                      haptic="medium"
+                      layout={{
+                        minHeight: 48,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 12,
+                        paddingHorizontal: 14,
+                      }}
+                      style={{ background: colors.elevated, cornerRadius: 6 }}
+                    >
+                      <Icon source={trashIcon} size={18} color={colors.danger} />
+                      <Text weight="medium" fontSize={14.5} color={colors.danger}>
+                        Remove download
+                      </Text>
+                    </Pressable>
+                  ) : showDownload ? (
+                    <Pressable
+                      onPress={() => {
+                        const ep = episodeContext
+                        setEpisodeContext(null)
+                        downloadSingleEpisode(ep)
+                      }}
+                      disabled={queueingDownload}
+                      haptic="light"
+                      layout={{
+                        minHeight: 48,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 12,
+                        paddingHorizontal: 14,
+                      }}
+                      style={{ background: colors.elevated, cornerRadius: 6 }}
+                    >
+                      <Icon source={downloadIcon} size={18} color={colors.ink} />
+                      <Text weight="medium" fontSize={14.5} color={colors.ink}>
+                        {epDownload?.status === 'failed' ? 'Retry download' : 'Download episode'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     onPress={() => {
-                      const key = epDownload.key
+                      markEpisode(episodeContext)
                       setEpisodeContext(null)
-                      void pauseDownload(key).catch(() => setDownloadMessage('Could not pause the download.'))
                     }}
                     haptic="light"
-                    layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
+                    layout={{
+                      minHeight: 48,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 12,
+                      paddingHorizontal: 14,
+                    }}
                     style={{ background: colors.elevated, cornerRadius: 6 }}
                   >
-                    <Icon source={pauseIcon} size={18} color={colors.ink} />
+                    <Icon
+                      source={epWatched ? eyeOffIcon : checkIcon}
+                      size={18}
+                      color={colors.ink}
+                    />
                     <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                      {epDownload.status === 'downloading'
-                        ? `Pause download (${downloadPercent(epDownload)}%)`
-                        : 'Pause download'}
+                      {epWatched ? 'Mark as unseen' : 'Mark as seen'}
                     </Text>
                   </Pressable>
                   <Pressable
                     onPress={() => {
-                      const key = epDownload.key
+                      const id = episodeContext.id
                       setEpisodeContext(null)
-                      void cancelDownload(key).catch(() => setDownloadMessage('Could not cancel the download.'))
+                      startSelection(id)
                     }}
-                    haptic="medium"
-                    layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
+                    haptic="selection"
+                    layout={{
+                      minHeight: 48,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 12,
+                      paddingHorizontal: 14,
+                    }}
                     style={{ background: colors.elevated, cornerRadius: 6 }}
                   >
-                    <Icon source={closeIcon} size={18} color={colors.danger} />
-                    <Text weight="medium" fontSize={14.5} color={colors.danger}>Cancel download</Text>
-                  </Pressable>
-                </>
-              ) : epPaused ? (
-                <>
-                  <Pressable
-                    onPress={() => {
-                      const item = epDownload
-                      setEpisodeContext(null)
-                      void resumeDownload(item).catch((error) => {
-                        setDownloadMessage(error instanceof Error ? error.message : 'Could not resume the download.')
-                      })
-                    }}
-                    haptic="light"
-                    layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
-                    style={{ background: colors.elevated, cornerRadius: 6 }}
-                  >
-                    <Icon source={playIcon} size={18} color={colors.ink} />
+                    <Icon source={plusIcon} size={18} color={colors.ink} />
                     <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                      {downloadPercent(epDownload) > 0
-                        ? `Resume download (${downloadPercent(epDownload)}%)`
-                        : 'Resume download'}
+                      Select
                     </Text>
                   </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      const key = epDownload.key
-                      setEpisodeContext(null)
-                      void cancelDownload(key).catch(() => setDownloadMessage('Could not cancel the download.'))
-                    }}
-                    haptic="medium"
-                    layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
-                    style={{ background: colors.elevated, cornerRadius: 6 }}
-                  >
-                    <Icon source={closeIcon} size={18} color={colors.danger} />
-                    <Text weight="medium" fontSize={14.5} color={colors.danger}>Cancel download</Text>
-                  </Pressable>
-                </>
-              ) : epDownloaded ? (
-                <Pressable
-                  onPress={() => {
-                    const key = epDownload.key
-                    setEpisodeContext(null)
-                    void cancelDownload(key).catch(() => setDownloadMessage('Could not remove the download.'))
-                  }}
-                  haptic="medium"
-                  layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
-                  style={{ background: colors.elevated, cornerRadius: 6 }}
-                >
-                  <Icon source={trashIcon} size={18} color={colors.danger} />
-                  <Text weight="medium" fontSize={14.5} color={colors.danger}>Remove download</Text>
-                </Pressable>
-              ) : showDownload ? (
-                <Pressable
-                  onPress={() => {
-                    const ep = episodeContext
-                    setEpisodeContext(null)
-                    downloadSingleEpisode(ep)
-                  }}
-                  disabled={queueingDownload}
-                  haptic="light"
-                  layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
-                  style={{ background: colors.elevated, cornerRadius: 6 }}
-                >
-                  <Icon source={downloadIcon} size={18} color={colors.ink} />
-                  <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                    {epDownload?.status === 'failed' ? 'Retry download' : 'Download episode'}
-                  </Text>
-                </Pressable>
-              ) : null}
-              <Pressable
-                onPress={() => {
-                  markEpisode(episodeContext)
-                  setEpisodeContext(null)
-                }}
-                haptic="light"
-                layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
-                style={{ background: colors.elevated, cornerRadius: 6 }}
-              >
-                <Icon source={epWatched ? eyeOffIcon : checkIcon} size={18} color={colors.ink} />
-                <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                  {epWatched ? 'Mark as unseen' : 'Mark as seen'}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  const id = episodeContext.id
-                  setEpisodeContext(null)
-                  startSelection(id)
-                }}
-                haptic="selection"
-                layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
-                style={{ background: colors.elevated, cornerRadius: 6 }}
-              >
-                <Icon source={plusIcon} size={18} color={colors.ink} />
-                <Text weight="medium" fontSize={14.5} color={colors.ink}>Select</Text>
-              </Pressable>
-            </View>
-          )
-        })() : null}
+                </View>
+              )
+            })()
+          : null}
       </CenterMenuModal>
       <BottomSheet
         open={downloadSheetOpen && canDownloadSeries}
@@ -2334,15 +2829,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             seasonOptions={seasonOptions}
             initialSeason={season}
             canDownloadServer={canDownload}
-            canDownloadOnline={canDownloadOnline}
-            online={online}
             busy={queueingDownload}
-            onSyncTitle={(next) => setTitle({ ...next })}
             onDownloadServer={(items) => void downloadServerBatch(items)}
-            onDownloadOnline={(items) => {
-              setDownloadSheetOpen(false)
-              onlineDownloadBatch(items)
-            }}
           />
         ) : null}
       </BottomSheet>
@@ -2355,52 +2843,27 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         {manageDownloadsOpen && titleDownloads.length > 0 ? (
           <TitleDownloadsSheet
             downloads={titleDownloads}
-            canDownloadOnline={canDownloadOnline}
             canDownloadMore={canDownloadSeries}
-            onPause={(key) => { void pauseDownload(key).catch(() => setDownloadMessage('Could not pause the download.')) }}
+            onPause={(key) => {
+              void pauseDownload(key).catch(() =>
+                setDownloadMessage('Could not pause the download.'),
+              )
+            }}
             onResume={(item) => {
               void resumeDownload(item).catch((error) => {
-                setDownloadMessage(error instanceof Error ? error.message : 'Could not resume the download.')
+                setDownloadMessage(
+                  error instanceof Error ? error.message : 'Could not resume the download.',
+                )
               })
             }}
-            onCancel={(key) => { void cancelDownload(key).catch(() => setDownloadMessage('Could not remove the download.')) }}
-            onEditQuality={(item) => {
-              const parsed = parseOfflineKey(item.key)
-              if (parsed?.kind !== 'movy') return
-              setManageDownloadsOpen(false)
-              setReplacingDownloadKey(item.key)
-              onlineDownload(parsed.season, parsed.episode)
+            onCancel={(key) => {
+              void cancelDownload(key).catch(() =>
+                setDownloadMessage('Could not remove the download.'),
+              )
             }}
             onDownloadMore={() => {
               setManageDownloadsOpen(false)
               setDownloadSheetOpen(true)
-            }}
-          />
-        ) : null}
-      </BottomSheet>
-      <BottomSheet
-        open={Boolean(onlineDownloadTarget)}
-        title={onlineDownloadTarget?.episodes?.length
-          ? `Download ${onlineDownloadTarget.episodes.length} episodes`
-          : onlineDownloadTarget?.mediaType === 'tv' && onlineDownloadTarget.season != null && onlineDownloadTarget.episode != null
-            ? `Download S${onlineDownloadTarget.season} E${onlineDownloadTarget.episode}`
-            : `Download ${onlineDownloadTarget?.title ?? title.name}`}
-        scrollable
-        onClose={() => {
-          setReplacingDownloadKey(null)
-          setOnlineDownloadTarget(null)
-        }}
-      >
-        {onlineDownloadTarget ? (
-          <InlineOnlineDownloadSheet
-            target={onlineDownloadTarget}
-            onQueued={() => {
-              if (replacingDownloadKey) {
-                void cancelDownload(replacingDownloadKey).catch(() => {})
-                setReplacingDownloadKey(null)
-              }
-              void refreshDownloads()
-              setOnlineDownloadTarget(null)
             }}
           />
         ) : null}
@@ -2422,7 +2885,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             matches={personMatches}
             credits={personCredits}
             online={online}
-            canOpenOnline={preferences.mode !== 'local'}
+            canOpenOnline={false}
             onOpenTitle={(item) => {
               setSelectedPerson(null)
               if (item.source === 'online' && !getTitle(item.id)) registerOnlineTitle(item)
@@ -2475,11 +2938,19 @@ function PersonDetailSheet({
     const option = watchStatusOption(status)
     return (
       <View
-        layout={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4 }}
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 4,
+          paddingHorizontal: 8,
+          paddingVertical: 4,
+        }}
         style={{ background: colors.tonal, cornerRadius: 999 }}
       >
         <Icon source={option.icon} size={11} color={colors.ink} />
-        <Text weight="bold" fontSize={10.5} color={colors.ink} numberOfLines={1}>{option.label}</Text>
+        <Text weight="bold" fontSize={10.5} color={colors.ink} numberOfLines={1}>
+          {option.label}
+        </Text>
       </View>
     )
   }
@@ -2497,24 +2968,36 @@ function PersonDetailSheet({
     details?.knownFor ? details.knownFor : '',
     details?.birthday
       ? `Born ${formatPersonDate(details.birthday)}${details.placeOfBirth ? ` · ${details.placeOfBirth}` : ''}`
-      : details?.placeOfBirth ?? '',
+      : (details?.placeOfBirth ?? ''),
   ].filter(Boolean)
 
   return (
     <View layout={{ paddingHorizontal: 8, gap: 16 }}>
       <View layout={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
         <View
-          layout={{ width: 72, height: 104, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}
+          layout={{
+            width: 72,
+            height: 104,
+            overflow: 'hidden',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
           style={{ background: colors.surface, cornerRadius: 12 }}
         >
           {profile ? (
             <ArtworkImage
               url={posterUrl(profile, 'w185')}
               recyclingKey={`person:${details?.id ?? person.name}:${profile}`}
-              fallback={<Text weight="black" fontSize={22} color={colors.muted}>{initials || '?'}</Text>}
+              fallback={
+                <Text weight="black" fontSize={22} color={colors.muted}>
+                  {initials || '?'}
+                </Text>
+              }
             />
           ) : (
-            <Text weight="black" fontSize={22} color={colors.muted}>{initials || '?'}</Text>
+            <Text weight="black" fontSize={22} color={colors.muted}>
+              {initials || '?'}
+            </Text>
           )}
         </View>
         <View layout={{ flex: 1, gap: 4 }}>
@@ -2530,7 +3013,9 @@ function PersonDetailSheet({
             </Text>
           ))}
           {!metaLines.length && !loading ? (
-            <Text weight="regular" fontSize={13} color={colors.muted}>Cast & crew details</Text>
+            <Text weight="regular" fontSize={13} color={colors.muted}>
+              Cast & crew details
+            </Text>
           ) : null}
         </View>
       </View>
@@ -2543,12 +3028,24 @@ function PersonDetailSheet({
         </View>
       ) : bio ? (
         <View layout={{ gap: 4 }}>
-          <Text weight="regular" fontSize={13} lineHeight={20} numberOfLines={bioExpanded ? 0 : 4} color={alphaColor(colors.ink, 0.84)}>
+          <Text
+            weight="regular"
+            fontSize={13}
+            lineHeight={20}
+            numberOfLines={bioExpanded ? 0 : 4}
+            color={alphaColor(colors.ink, 0.84)}
+          >
             {bio}
           </Text>
           {longBio ? (
-            <Pressable onPress={onToggleBio} haptic="selection" layout={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
-              <Text weight="bold" fontSize={12.5} color={colors.brand}>{bioExpanded ? 'Less' : 'Read more'}</Text>
+            <Pressable
+              onPress={onToggleBio}
+              haptic="selection"
+              layout={{ alignSelf: 'flex-start', paddingVertical: 4 }}
+            >
+              <Text weight="bold" fontSize={12.5} color={colors.brand}>
+                {bioExpanded ? 'Less' : 'Read more'}
+              </Text>
             </Pressable>
           ) : null}
         </View>
@@ -2560,21 +3057,37 @@ function PersonDetailSheet({
 
       {matches.length > 0 ? (
         <View layout={{ gap: 8 }}>
-          <Text weight="bold" fontSize={13} color={colors.muted}>In your library</Text>
+          <Text weight="bold" fontSize={13} color={colors.muted}>
+            In your library
+          </Text>
           <SettingsGroup>
             {matches.slice(0, 8).map((item) => (
               <Pressable
                 key={item.id}
                 onPress={() => onOpenTitle(item)}
                 haptic="light"
-                layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10, minHeight: 68 }}
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  minHeight: 68,
+                }}
                 style={{ background: colors.elevated, cornerRadius: 6 }}
               >
                 <Poster title={item} width={40} aspectRatio={2 / 3} radius={8} />
                 <View layout={{ flex: 1, gap: 2 }}>
-                  <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{item.name}</Text>
+                  <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>
+                    {item.name}
+                  </Text>
                   <Text weight="regular" fontSize={12} color={colors.muted} numberOfLines={1}>
-                    {[item.year ? String(item.year) : '', item.kind === 'series' ? 'TV Show' : 'Movie'].filter(Boolean).join(' · ')}
+                    {[
+                      item.year ? String(item.year) : '',
+                      item.kind === 'series' ? 'TV Show' : 'Movie',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
                 </View>
                 {renderWatchPill(item.id)}
@@ -2597,23 +3110,42 @@ function PersonDetailSheet({
                 credit.title.year ? String(credit.title.year) : '',
                 credit.title.kind === 'series' ? 'TV Show' : 'Movie',
                 credit.role ? credit.role : '',
-              ].filter(Boolean).join(' · ')
+              ]
+                .filter(Boolean)
+                .join(' · ')
               return (
                 <Pressable
                   key={credit.title.id}
                   onPress={interactive ? () => onOpenTitle(credit.title) : undefined}
                   disabled={!interactive}
                   haptic="light"
-                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10, minHeight: 68 }}
-                  style={{ background: colors.elevated, cornerRadius: 6, opacity: interactive ? 1 : 0.72 }}
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    minHeight: 68,
+                  }}
+                  style={{
+                    background: colors.elevated,
+                    cornerRadius: 6,
+                    opacity: interactive ? 1 : 0.72,
+                  }}
                 >
                   <Poster title={credit.title} width={40} aspectRatio={2 / 3} radius={8} />
                   <View layout={{ flex: 1, gap: 2 }}>
-                    <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{credit.title.name}</Text>
-                    <Text weight="regular" fontSize={12} color={colors.muted} numberOfLines={1}>{subtitle}</Text>
+                    <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>
+                      {credit.title.name}
+                    </Text>
+                    <Text weight="regular" fontSize={12} color={colors.muted} numberOfLines={1}>
+                      {subtitle}
+                    </Text>
                   </View>
                   {renderWatchPill(credit.title.id)}
-                  {interactive ? <Icon source={chevronRight} size={18} color={colors.muted} /> : null}
+                  {interactive ? (
+                    <Icon source={chevronRight} size={18} color={colors.muted} />
+                  ) : null}
                 </Pressable>
               )
             })}
@@ -2652,10 +3184,12 @@ function WatchlistPill({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          paddingHorizontal: 22,
+          gap: 8,
+          paddingHorizontal: 20,
         }}
         style={{ background: colors.tonal, cornerRadius: 999 }}
       >
+        <Icon source={bookmarkIcon} size={17} color={colors.ink} />
         <Text weight="bold" fontSize={14.5} color={colors.ink} numberOfLines={1}>
           Add to Watchlist
         </Text>
@@ -2674,10 +3208,12 @@ function WatchlistPill({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          paddingHorizontal: 22,
+          gap: 8,
+          paddingHorizontal: 20,
         }}
         style={{ background: colors.brand, cornerRadius: 999 }}
       >
+        <Icon source={option.icon} size={17} color={colors.onBrand} />
         <Text weight="bold" fontSize={14.5} color={colors.onBrand} numberOfLines={1}>
           {option.label}
         </Text>
@@ -2690,18 +3226,28 @@ function WatchlistPill({
       onPress={onPress}
       haptic="light"
       pressScale={0.97}
-      layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, overflow: 'hidden' }}
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 3,
+        overflow: 'hidden',
+      }}
       style={{ cornerRadius: 999 }}
     >
       <View
         layout={{
           minHeight: 46,
+          flexDirection: 'row',
+          alignItems: 'center',
           justifyContent: 'center',
-          paddingLeft: 20,
+          gap: 8,
+          paddingLeft: 18,
           paddingRight: 14,
         }}
         style={{ background: colors.brand, cornerRadius: 8 }}
       >
+        <Icon source={option.icon} size={17} color={colors.onBrand} />
         <Text weight="bold" fontSize={14.5} color={colors.onBrand} numberOfLines={1}>
           {option.label}
         </Text>
@@ -2709,15 +3255,14 @@ function WatchlistPill({
       <View
         layout={{
           minHeight: 46,
+          alignItems: 'center',
           justifyContent: 'center',
-          paddingLeft: 14,
-          paddingRight: 20,
+          paddingLeft: 12,
+          paddingRight: 16,
         }}
         style={{ background: colors.tonal, cornerRadius: 8 }}
       >
-        <Text weight="bold" fontSize={14.5} color={colors.ink} numberOfLines={1}>
-          {moodOption.label}
-        </Text>
+        <Icon source={moodOption.icon} size={18} color={colors.ink} />
       </View>
     </Pressable>
   )
@@ -2727,25 +3272,23 @@ function TitleDownloadCard({
   kind,
   downloads,
   movieDownload,
-  canEditQuality,
   onPause,
   onResume,
   onCancel,
-  onEditMovie,
   onManage,
 }: {
   kind: 'movie' | 'series'
   downloads: OfflineDownload[]
   movieDownload?: OfflineDownload
-  canEditQuality: boolean
   onPause: (key: string) => void
   onResume: (item: OfflineDownload) => void
   onCancel: (key: string) => void
-  onEditMovie?: () => void
   onManage: () => void
 }) {
   const colors = useColors()
-  const active = downloads.filter((item) => item.status === 'queued' || item.status === 'downloading')
+  const active = downloads.filter(
+    (item) => item.status === 'queued' || item.status === 'downloading',
+  )
   const paused = downloads.filter((item) => item.status === 'paused')
   const completed = downloads.filter((item) => item.status === 'completed' && Boolean(item.uri))
   const failed = downloads.filter((item) => item.status === 'failed')
@@ -2758,9 +3301,13 @@ function TitleDownloadCard({
     const isCompleted = movieDownload.status === 'completed' && Boolean(movieDownload.uri)
     const isFailed = movieDownload.status === 'failed'
     const statusLabel = isDownloading
-      ? (percent > 0 ? `Downloading · ${percent}%` : 'Downloading…')
+      ? percent > 0
+        ? `Downloading · ${percent}%`
+        : 'Downloading…'
       : isPaused
-        ? (percent > 0 ? `Paused · ${percent}%` : 'Paused')
+        ? percent > 0
+          ? `Paused · ${percent}%`
+          : 'Paused'
         : isQueued
           ? 'Download queued'
           : isCompleted
@@ -2775,7 +3322,10 @@ function TitleDownloadCard({
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View
             layout={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}
-            style={{ background: isFailed ? alphaColor(colors.danger, 0.16) : colors.elevated, cornerRadius: 999 }}
+            style={{
+              background: isFailed ? alphaColor(colors.danger, 0.16) : colors.elevated,
+              cornerRadius: 999,
+            }}
           >
             <Icon
               source={isCompleted ? checkIcon : isPaused ? pauseIcon : downloadIcon}
@@ -2784,8 +3334,12 @@ function TitleDownloadCard({
             />
           </View>
           <View layout={{ flex: 1, gap: 2 }}>
-            <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{statusLabel}</Text>
-            <Text weight="regular" fontSize={12} color={colors.muted} numberOfLines={1}>{movieDownload.name}</Text>
+            <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>
+              {statusLabel}
+            </Text>
+            <Text weight="regular" fontSize={12} color={colors.muted} numberOfLines={1}>
+              {movieDownload.name}
+            </Text>
           </View>
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             {isDownloading || isQueued || isPaused ? (
@@ -2799,17 +3353,7 @@ function TitleDownloadCard({
                 <Icon source={isPaused ? playIcon : pauseIcon} size={16} color={colors.ink} />
               </Pressable>
             ) : null}
-            {canEditQuality && onEditMovie ? (
-              <Pressable
-                onPress={onEditMovie}
-                haptic="light"
-                pressScale={0.94}
-                layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
-                style={{ background: colors.tonal, cornerRadius: 999 }}
-              >
-                <Icon source={slidersIcon} size={16} color={colors.ink} />
-              </Pressable>
-            ) : null}
+            {isPaused || isCompleted ? null : null}
             <Pressable
               onPress={() => onCancel(movieDownload.key)}
               haptic="medium"
@@ -2817,12 +3361,19 @@ function TitleDownloadCard({
               layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
               style={{ background: colors.tonal, cornerRadius: 999 }}
             >
-              <Icon source={isCompleted || isFailed ? trashIcon : closeIcon} size={16} color={colors.danger} />
+              <Icon
+                source={isCompleted || isFailed ? trashIcon : closeIcon}
+                size={16}
+                color={colors.danger}
+              />
             </Pressable>
           </View>
         </View>
         {isDownloading || isQueued || isPaused ? (
-          <View layout={{ height: 4, overflow: 'hidden' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+          <View
+            layout={{ height: 4, overflow: 'hidden' }}
+            style={{ background: colors.elevated, cornerRadius: 999 }}
+          >
             <View
               layout={{ height: 4, width: `${Math.max(4, percent)}%` }}
               style={{ background: isPaused ? colors.muted : colors.brand, cornerRadius: 999 }}
@@ -2834,16 +3385,18 @@ function TitleDownloadCard({
   }
 
   const pending = [...active, ...paused]
-  const avgPercent = pending.length > 0
-    ? Math.round(pending.reduce((sum, item) => sum + downloadPercent(item), 0) / pending.length)
-    : 100
-  const headline = active.length > 0
-    ? `Downloading ${active.length} ${active.length === 1 ? 'episode' : 'episodes'} · ${avgPercent}%`
-    : paused.length > 0
-      ? `Paused · ${paused.length} ${paused.length === 1 ? 'episode' : 'episodes'} (${avgPercent}%)`
-      : completed.length > 0
-        ? `${completed.length} ${completed.length === 1 ? 'episode' : 'episodes'} offline`
-        : `${failed.length} ${failed.length === 1 ? 'download' : 'downloads'} failed`
+  const avgPercent =
+    pending.length > 0
+      ? Math.round(pending.reduce((sum, item) => sum + downloadPercent(item), 0) / pending.length)
+      : 100
+  const headline =
+    active.length > 0
+      ? `Downloading ${active.length} ${active.length === 1 ? 'episode' : 'episodes'} · ${avgPercent}%`
+      : paused.length > 0
+        ? `Paused · ${paused.length} ${paused.length === 1 ? 'episode' : 'episodes'} (${avgPercent}%)`
+        : completed.length > 0
+          ? `${completed.length} ${completed.length === 1 ? 'episode' : 'episodes'} offline`
+          : `${failed.length} ${failed.length === 1 ? 'download' : 'downloads'} failed`
 
   return (
     <View
@@ -2862,7 +3415,9 @@ function TitleDownloadCard({
           />
         </View>
         <View layout={{ flex: 1, gap: 2 }}>
-          <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{headline}</Text>
+          <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>
+            {headline}
+          </Text>
           <Text weight="regular" fontSize={12} color={colors.muted} numberOfLines={1}>
             {completed.length > 0 && pending.length > 0
               ? `${completed.length} ready offline`
@@ -2899,18 +3454,31 @@ function TitleDownloadCard({
             onPress={onManage}
             haptic="light"
             pressScale={0.95}
-            layout={{ height: 36, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' }}
+            layout={{
+              height: 36,
+              paddingHorizontal: 14,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
             style={{ background: colors.tonal, cornerRadius: 999 }}
           >
-            <Text weight="bold" fontSize={12.5} color={colors.ink}>Manage</Text>
+            <Text weight="bold" fontSize={12.5} color={colors.ink}>
+              Manage
+            </Text>
           </Pressable>
         </View>
       </View>
       {pending.length > 0 ? (
-        <View layout={{ height: 4, overflow: 'hidden' }} style={{ background: colors.elevated, cornerRadius: 999 }}>
+        <View
+          layout={{ height: 4, overflow: 'hidden' }}
+          style={{ background: colors.elevated, cornerRadius: 999 }}
+        >
           <View
             layout={{ height: 4, width: `${Math.max(4, avgPercent)}%` }}
-            style={{ background: active.length > 0 ? colors.brand : colors.muted, cornerRadius: 999 }}
+            style={{
+              background: active.length > 0 ? colors.brand : colors.muted,
+              cornerRadius: 999,
+            }}
           />
         </View>
       ) : null}
@@ -2920,21 +3488,17 @@ function TitleDownloadCard({
 
 function TitleDownloadsSheet({
   downloads,
-  canDownloadOnline,
   canDownloadMore,
   onPause,
   onResume,
   onCancel,
-  onEditQuality,
   onDownloadMore,
 }: {
   downloads: OfflineDownload[]
-  canDownloadOnline: boolean
   canDownloadMore: boolean
   onPause: (key: string) => void
   onResume: (item: OfflineDownload) => void
   onCancel: (key: string) => void
-  onEditQuality: (item: OfflineDownload) => void
   onDownloadMore: () => void
 }) {
   const colors = useColors()
@@ -2946,15 +3510,19 @@ function TitleDownloadsSheet({
           const isActive = item.status === 'downloading' || item.status === 'queued'
           const isPaused = item.status === 'paused'
           const isCompleted = item.status === 'completed' && Boolean(item.uri)
-          const parsed = parseOfflineKey(item.key)
-          const canEditItem = canDownloadOnline && parsed?.kind === 'movy'
-          const statusText = item.error || (item.status === 'downloading'
-            ? (percent > 0 ? `Downloading · ${percent}%` : 'Downloading…')
-            : isPaused
-              ? (percent > 0 ? `Paused · ${percent}%` : 'Paused')
-              : item.status === 'queued'
-                ? 'Queued'
-                : 'Available offline')
+          const statusText =
+            item.error ||
+            (item.status === 'downloading'
+              ? percent > 0
+                ? `Downloading · ${percent}%`
+                : 'Downloading…'
+              : isPaused
+                ? percent > 0
+                  ? `Paused · ${percent}%`
+                  : 'Paused'
+                : item.status === 'queued'
+                  ? 'Queued'
+                  : 'Available offline')
           return (
             <View
               key={item.key}
@@ -2963,8 +3531,15 @@ function TitleDownloadsSheet({
             >
               <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <View layout={{ flex: 1, gap: 2 }}>
-                  <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>{item.name}</Text>
-                  <Text weight="regular" fontSize={12} color={item.error ? colors.danger : colors.muted} numberOfLines={1}>
+                  <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <Text
+                    weight="regular"
+                    fontSize={12}
+                    color={item.error ? colors.danger : colors.muted}
+                    numberOfLines={1}
+                  >
                     {statusText}
                   </Text>
                 </View>
@@ -2974,39 +3549,48 @@ function TitleDownloadsSheet({
                       onPress={() => (isPaused ? onResume(item) : onPause(item.key))}
                       haptic="light"
                       pressScale={0.94}
-                      layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
+                      layout={{
+                        width: 34,
+                        height: 34,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
                       style={{ background: colors.tonal, cornerRadius: 999 }}
                     >
                       <Icon source={isPaused ? playIcon : pauseIcon} size={15} color={colors.ink} />
-                    </Pressable>
-                  ) : null}
-                  {canEditItem ? (
-                    <Pressable
-                      onPress={() => onEditQuality(item)}
-                      haptic="light"
-                      pressScale={0.94}
-                      layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
-                      style={{ background: colors.tonal, cornerRadius: 999 }}
-                    >
-                      <Icon source={slidersIcon} size={15} color={colors.ink} />
                     </Pressable>
                   ) : null}
                   <Pressable
                     onPress={() => onCancel(item.key)}
                     haptic="medium"
                     pressScale={0.94}
-                    layout={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
+                    layout={{
+                      width: 34,
+                      height: 34,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
                     style={{ background: colors.tonal, cornerRadius: 999 }}
                   >
-                    <Icon source={isCompleted || item.status === 'failed' ? trashIcon : closeIcon} size={15} color={colors.danger} />
+                    <Icon
+                      source={isCompleted || item.status === 'failed' ? trashIcon : closeIcon}
+                      size={15}
+                      color={colors.danger}
+                    />
                   </Pressable>
                 </View>
               </View>
               {isActive || isPaused ? (
-                <View layout={{ height: 4, overflow: 'hidden' }} style={{ background: colors.surface, cornerRadius: 999 }}>
+                <View
+                  layout={{ height: 4, overflow: 'hidden' }}
+                  style={{ background: colors.surface, cornerRadius: 999 }}
+                >
                   <View
                     layout={{ height: 4, width: `${Math.max(4, percent)}%` }}
-                    style={{ background: isPaused ? colors.muted : colors.brand, cornerRadius: 999 }}
+                    style={{
+                      background: isPaused ? colors.muted : colors.brand,
+                      cornerRadius: 999,
+                    }}
                   />
                 </View>
               ) : null}
@@ -3015,7 +3599,11 @@ function TitleDownloadsSheet({
         })}
       </SettingsGroup>
       {canDownloadMore ? (
-        <SecondaryButton label="Download more episodes" icon={downloadIcon} onPress={onDownloadMore} />
+        <SecondaryButton
+          label="Download more episodes"
+          icon={downloadIcon}
+          onPress={onDownloadMore}
+        />
       ) : null}
     </View>
   )
@@ -3031,10 +3619,24 @@ function StarRating({ rating }: { rating: number }) {
     <View layout={{ width: totalWidth, height: STAR_SIZE, overflow: 'hidden' }}>
       <View layout={{ flexDirection: 'row' }}>
         {[0, 1, 2, 3, 4].map((index) => (
-          <Icon key={index} source={starIcon} size={STAR_SIZE} color={alphaColor(colors.ink, 0.22)} />
+          <Icon
+            key={index}
+            source={starIcon}
+            size={STAR_SIZE}
+            color={alphaColor(colors.ink, 0.22)}
+          />
         ))}
       </View>
-      <View layout={{ position: 'absolute', top: 0, left: 0, bottom: 0, width: (score / 5) * totalWidth, overflow: 'hidden' }}>
+      <View
+        layout={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          bottom: 0,
+          width: (score / 5) * totalWidth,
+          overflow: 'hidden',
+        }}
+      >
         <View layout={{ width: totalWidth, flexDirection: 'row' }}>
           {[0, 1, 2, 3, 4].map((index) => (
             <Icon key={index} source={starIcon} size={STAR_SIZE} color={colors.ink} />
@@ -3096,11 +3698,11 @@ function CastCard({ member, onPress }: { member: CastMember; onPress: () => void
             <ArtworkImage
               url={posterUrl(member.profile, 'w185')}
               recyclingKey={`cast:${member.name}:${member.profile}`}
-              fallback={(
+              fallback={
                 <Text weight="black" fontSize={22} color={colors.muted}>
                   {initials || '?'}
                 </Text>
-              )}
+              }
             />
           ) : (
             <Text weight="black" fontSize={22} color={colors.muted}>
@@ -3113,7 +3715,13 @@ function CastCard({ member, onPress }: { member: CastMember; onPress: () => void
             {member.name}
           </Text>
           {member.character ? (
-            <Text weight="regular" fontSize={11} lineHeight={14} numberOfLines={1} color={colors.muted}>
+            <Text
+              weight="regular"
+              fontSize={11}
+              lineHeight={14}
+              numberOfLines={1}
+              color={colors.muted}
+            >
               {member.character}
             </Text>
           ) : null}
@@ -3152,9 +3760,12 @@ function CastRow({
     return [pan]
   }, [])
 
-  useEffect(() => () => {
-    for (const gesture of guardGestures) gesture.dispose()
-  }, [guardGestures])
+  useEffect(
+    () => () => {
+      for (const gesture of guardGestures) gesture.dispose()
+    },
+    [guardGestures],
+  )
 
   const items = useMemo<ListItem<CastCellTypes>[]>(
     () =>
@@ -3177,8 +3788,17 @@ function CastRow({
 
   return (
     <View layout={{ gap: 12 }}>
-      <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 }}>
-        <Text weight="bold" fontSize={18} color={colors.ink}>Cast & Crew</Text>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 20,
+        }}
+      >
+        <Text weight="bold" fontSize={18} color={colors.ink}>
+          Cast & Crew
+        </Text>
         <Text weight="medium" fontSize={12} color={colors.muted}>{`${people.length}`}</Text>
       </View>
       <View gestureRecognizers={guardGestures}>
@@ -3196,7 +3816,20 @@ function CastRow({
   )
 }
 
-const RELEASE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const RELEASE_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+]
 
 function formatReleaseDate(releaseDate?: string, year?: number) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(releaseDate ?? '')
@@ -3289,8 +3922,18 @@ function OverviewBlock({
         ) : null}
       </View>
       {overflows ? (
-        <Pressable onPress={onToggle} layout={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }}>
-          <Text weight="bold" fontSize={13} color={colors.brand}>{expanded ? 'Less Details' : 'More Details'}</Text>
+        <Pressable
+          onPress={onToggle}
+          layout={{
+            alignSelf: 'center',
+            minHeight: 44,
+            justifyContent: 'center',
+            paddingHorizontal: 12,
+          }}
+        >
+          <Text weight="bold" fontSize={13} color={colors.brand}>
+            {expanded ? 'Less Details' : 'More Details'}
+          </Text>
         </Pressable>
       ) : null}
     </View>
@@ -3314,11 +3957,19 @@ function MenuRow({
       onPress={onPress}
       haptic="light"
       pressScale={0.985}
-      layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}
+      layout={{
+        minHeight: 48,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 14,
+      }}
       style={{ background: background ?? colors.elevated, cornerRadius: 6 }}
     >
       <Icon source={icon} size={18} color={colors.ink} />
-      <Text weight="medium" fontSize={14} color={colors.ink} layout={{ flex: 1 }} numberOfLines={1}>{label}</Text>
+      <Text weight="medium" fontSize={14} color={colors.ink} layout={{ flex: 1 }} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   )
 }
@@ -3328,109 +3979,54 @@ function SeriesDownloadSheet({
   seasonOptions,
   initialSeason,
   canDownloadServer,
-  canDownloadOnline,
-  online,
   busy,
-  onSyncTitle,
   onDownloadServer,
-  onDownloadOnline,
 }: {
   title: Title
   seasonOptions: SeasonInfo[]
   initialSeason: number
   canDownloadServer: boolean
-  canDownloadOnline: boolean
-  online: boolean
   busy: boolean
-  onSyncTitle: (next: Title) => void
-  onDownloadServer: (items: Array<{ fileId: number; label: string; season: number; episode: number }>) => void
-  onDownloadOnline: (items: Array<{ season: number; episode: number; name: string }>) => void
+  onDownloadServer: (
+    items: Array<{ fileId: number; label: string; season: number; episode: number }>,
+  ) => void
 }) {
   const colors = useColors()
-  const seasons = seasonOptions.length ? seasonOptions : [{ number: initialSeason, episodes: 0, year: title.year }]
+  const seasons = seasonOptions.length
+    ? seasonOptions
+    : [{ number: initialSeason, episodes: 0, year: title.year }]
   const [dlSeason, setDlSeason] = useState(initialSeason)
   const [pickedIds, setPickedIds] = useState<string[]>([])
-  const [loadingSeason, setLoadingSeason] = useState(false)
-  const [seasonError, setSeasonError] = useState('')
-  const [onlineSeasonCache, setOnlineSeasonCache] = useState<Record<number, Episode[]>>({})
 
   useEffect(() => {
     setDlSeason(initialSeason)
     setPickedIds([])
   }, [initialSeason])
 
-  useEffect(() => {
-    const wantsOnlineEpisodes = (title.source === 'online' || (canDownloadOnline && title.tmdbId > 0)) && online
-    if (!wantsOnlineEpisodes) return
-    const targetId = title.source === 'online' ? title.id : onlineId('tv', title.tmdbId)
-    const targetTitle = getTitle(targetId)
-    if (targetTitle?.onlineSeasonsLoaded?.includes(dlSeason)) {
-      const loaded = targetTitle.onlineEpisodes?.[dlSeason]
-      if (loaded?.length) setOnlineSeasonCache((prev) => ({ ...prev, [dlSeason]: loaded }))
-      return
-    }
-    let live = true
-    setLoadingSeason(true)
-    setSeasonError('')
-    void loadOnlineSeason(targetTitle ?? { id: targetId, runtime: title.runtime, posterPath: title.posterPath }, dlSeason)
-      .then((loaded) => {
-        if (!live) return
-        setOnlineSeasonCache((prev) => ({ ...prev, [dlSeason]: loaded }))
-        if (title.source === 'online') {
-          const next = getTitle(title.id)
-          if (next) onSyncTitle(next)
-        }
-      })
-      .catch(() => {
-        if (live) setSeasonError('Could not load episodes for this season.')
-      })
-      .finally(() => {
-        if (live) setLoadingSeason(false)
-      })
-    return () => { live = false }
-  }, [title, dlSeason, online, canDownloadOnline, onSyncTitle])
-
-  const seasonEpisodes = useMemo(() => {
-    const base = episodesFor(title, dlSeason)
-    const remote = onlineSeasonCache[dlSeason]
-    if (title.source !== 'online' && canDownloadOnline && remote?.length) {
-      return mergeHybridEpisodes(base, remote)
-    }
-    return base
-  }, [title, dlSeason, canDownloadOnline, onlineSeasonCache])
-  const serverTargets = useMemo(
-    () => seasonEpisodes.filter((ep) => typeof ep.fileId === 'number'),
-    [seasonEpisodes],
+  const seasonEpisodes = useMemo(() => episodesFor(title, dlSeason), [title, dlSeason])
+  const targets = useMemo(
+    () => (canDownloadServer ? seasonEpisodes.filter((ep) => typeof ep.fileId === 'number') : []),
+    [canDownloadServer, seasonEpisodes],
   )
-  const useServer = canDownloadServer && serverTargets.length > 0
-  const targets = useServer ? serverTargets : canDownloadOnline ? seasonEpisodes : []
 
   const toggleEpisode = (id: string) => {
     triggerHaptic('selection')
-    setPickedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+    setPickedIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    )
   }
 
   const startDownload = (chosen: typeof targets) => {
     if (!chosen.length || busy) return
-    if (useServer) {
-      onDownloadServer(
-        chosen
-          .filter((ep): ep is typeof ep & { fileId: number } => typeof ep.fileId === 'number')
-          .map((ep) => ({
-            fileId: ep.fileId,
-            label: `${title.name} · S${ep.season} E${ep.episode} · ${ep.name}`,
-            season: ep.season,
-            episode: ep.episode,
-          })),
-      )
-      return
-    }
-    onDownloadOnline(
-      chosen.map((ep) => ({
-        season: ep.season,
-        episode: ep.episode,
-        name: ep.name,
-      })),
+    onDownloadServer(
+      chosen
+        .filter((ep): ep is typeof ep & { fileId: number } => typeof ep.fileId === 'number')
+        .map((ep) => ({
+          fileId: ep.fileId,
+          label: `${title.name} · S${ep.season} E${ep.episode} · ${ep.name}`,
+          season: ep.season,
+          episode: ep.episode,
+        })),
     )
   }
 
@@ -3455,27 +4051,25 @@ function SeriesDownloadSheet({
         </View>
       ) : null}
 
-      {loadingSeason ? (
-        <View layout={{ paddingVertical: 20, alignItems: 'center', gap: 10 }}>
-          <FluxSpinner size={26} />
-          <Text fontSize={13} color={colors.muted}>{`Loading Season ${dlSeason}…`}</Text>
-        </View>
-      ) : seasonError ? (
-        <Notice message={seasonError} tone="danger" />
-      ) : targets.length === 0 ? (
+      {targets.length === 0 ? (
         <Notice message={`No downloadable episodes found for Season ${dlSeason}.`} />
       ) : (
         <>
           <PrimaryButton
-            label={busy
-              ? 'Queueing…'
-              : `Download full Season ${dlSeason} (${targets.length})`}
+            label={busy ? 'Queueing…' : `Download full Season ${dlSeason} (${targets.length})`}
             icon={downloadIcon}
             disabled={busy}
             onPress={() => startDownload(targets)}
           />
 
-          <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 2 }}>
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingTop: 2,
+            }}
+          >
             <SettingsSectionLabel>{`Or choose episodes · Season ${dlSeason}`}</SettingsSectionLabel>
             <Pressable
               onPress={() => {
@@ -3508,173 +4102,16 @@ function SeriesDownloadSheet({
 
           {selectedTargets.length > 0 ? (
             <PrimaryButton
-              label={busy
-                ? 'Queueing…'
-                : `Download ${selectedTargets.length} ${selectedTargets.length === 1 ? 'episode' : 'episodes'}`}
+              label={
+                busy
+                  ? 'Queueing…'
+                  : `Download ${selectedTargets.length} ${selectedTargets.length === 1 ? 'episode' : 'episodes'}`
+              }
               icon={downloadIcon}
               disabled={busy}
               onPress={() => startDownload(selectedTargets)}
             />
           ) : null}
-        </>
-      )}
-    </View>
-  )
-}
-
-function InlineOnlineDownloadSheet({
-  target,
-  onQueued,
-}: {
-  target: OnlineDownloadRouteParams
-  onQueued: () => void
-}) {
-  const colors = useColors()
-  const [account, setAccount] = useState(downloadAccount)
-  const [choice, setChoice] = useState<Awaited<ReturnType<typeof onlineDownloadOptions>>>()
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [queueProgress, setQueueProgress] = useState('')
-  const acting = useRef(false)
-  const [attempt, setAttempt] = useState(0)
-  const batchEpisodes = target.episodes && target.episodes.length > 0 ? target.episodes : null
-
-  useEffect(() => {
-    if (!account) return
-    let live = true
-    setChoice(undefined)
-    setMessage('')
-    const optionsRef = batchEpisodes
-      ? { ...target, season: batchEpisodes[0]!.season, episode: batchEpisodes[0]!.episode }
-      : target
-    void onlineDownloadOptions(account, optionsRef).then((result) => {
-      if (live) setChoice(result)
-    }).catch((error: unknown) => {
-      if (live) setMessage(error instanceof Error ? error.message : 'Could not load download options.')
-    })
-    return () => { live = false }
-  }, [account, target.tmdbId, target.season, target.episode, batchEpisodes?.length, attempt])
-
-  const act = async (operation: () => Promise<void>) => {
-    if (acting.current) return
-    acting.current = true
-    setBusy(true)
-    setMessage('')
-    try {
-      await operation()
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'The download could not be started.')
-    } finally {
-      acting.current = false
-      setBusy(false)
-      setQueueProgress('')
-    }
-  }
-
-  const openAccount = (create: boolean) => act(async () => {
-    const next = await signInDownloadAccount(create)
-    if (next) setAccount(next)
-  })
-
-  const queueQuality = (quality: string) => act(async () => {
-    if (!account || !choice) return
-    if (!batchEpisodes) {
-      await queueOnlineDownload(account, { ...target, imdbId: choice.imdbId }, quality)
-      onQueued()
-      return
-    }
-    let queued = 0
-    for (let i = 0; i < batchEpisodes.length; i += 1) {
-      const ep = batchEpisodes[i]!
-      setQueueProgress(`Queueing ${i + 1} of ${batchEpisodes.length} (S${ep.season} E${ep.episode})…`)
-      const epRef = { ...target, season: ep.season, episode: ep.episode, imdbId: choice.imdbId }
-      const epOptions = i === 0 ? choice : await onlineDownloadOptions(account, epRef)
-      const matched = epOptions.options.find((opt) => opt.quality === quality)?.quality ?? epOptions.options[0]?.quality
-      if (!matched) continue
-      await queueOnlineDownload(account, { ...epRef, imdbId: epOptions.imdbId }, matched)
-      queued += 1
-    }
-    if (!queued) throw new Error('No downloadable files were available for the selected episodes.')
-    onQueued()
-  })
-
-  return (
-    <View layout={{ paddingHorizontal: 8, gap: 14, paddingBottom: 8 }}>
-      {message ? <Notice message={message} tone="danger" /> : null}
-      {account ? (
-        <>
-          <SettingsGroup>
-            <SettingsRow
-              title={account.username}
-              subtitle={choice?.remaining == null
-                ? 'Movy download account'
-                : `${choice.remaining} ${choice.remaining === 1 ? 'download' : 'downloads'} remaining`}
-              icon={cloudIcon}
-              last
-            />
-          </SettingsGroup>
-
-          {queueProgress ? (
-            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }} style={{ background: colors.elevated, cornerRadius: 16 }}>
-              <FluxSpinner size={20} />
-              <Text weight="medium" fontSize={13.5} color={colors.ink} layout={{ flex: 1 }}>{queueProgress}</Text>
-            </View>
-          ) : null}
-
-          {!choice && !message ? (
-            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }} style={{ background: colors.elevated, cornerRadius: 16 }}>
-              <FluxSpinner size={20} />
-              <Text weight="medium" fontSize={13.5} color={colors.muted}>Loading download options…</Text>
-            </View>
-          ) : null}
-
-          {choice?.options.length ? (
-            <>
-              <SettingsSectionLabel>
-                {batchEpisodes ? `Choose quality for ${batchEpisodes.length} episodes` : 'Choose quality'}
-              </SettingsSectionLabel>
-              <SettingsGroup>
-                {choice.options.map((option, index) => (
-                  <SettingsRow
-                    key={option.quality}
-                    title={option.quality}
-                    subtitle={batchEpisodes ? undefined : option.size}
-                    value={batchEpisodes && option.size ? `~${option.size} / ep` : undefined}
-                    icon={downloadIcon}
-                    navigation
-                    onPress={busy || choice.remaining === 0 ? undefined : () => void queueQuality(option.quality)}
-                    last={index === choice.options.length - 1}
-                  />
-                ))}
-              </SettingsGroup>
-            </>
-          ) : null}
-
-          {choice && !choice.options.length ? <Notice message="No download options are available for this title." /> : null}
-          {!choice && message ? <SecondaryButton label="Retry" onPress={() => setAttempt((value) => value + 1)} /> : null}
-          <SecondaryButton
-            label="Switch Movy account"
-            disabled={busy}
-            onPress={() => void act(async () => {
-              signOutDownloadAccount()
-              setAccount(undefined)
-            })}
-          />
-        </>
-      ) : (
-        <>
-          <View layout={{ gap: 6, padding: 16 }} style={{ background: colors.elevated, cornerRadius: 16 }}>
-            <Text weight="bold" fontSize={15.5} color={colors.ink}>Download account</Text>
-            <Text weight="regular" fontSize={13} lineHeight={18} color={colors.muted}>
-              Create an automatic account in one tap, or sign in with an existing Movy account.
-            </Text>
-          </View>
-          <PrimaryButton
-            label={busy ? 'Creating account…' : 'Create Movy account'}
-            disabled={busy}
-            onPress={() => void openAccount(true)}
-          />
-          <SecondaryButton label="Sign in to Movy" disabled={busy} onPress={() => void openAccount(false)} />
         </>
       )}
     </View>

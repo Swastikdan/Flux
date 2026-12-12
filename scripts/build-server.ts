@@ -20,7 +20,11 @@ async function buildServer(): Promise<void> {
   await rm(outDir, { recursive: true, force: true });
   await cp(web, join(outDir, "web"), { recursive: true });
   console.log("· Building the Rust server (cargo build --release)");
-  const cargo = spawnSync("cargo", ["build", "--release", "--locked", "--manifest-path", join(root, "apps/server/Cargo.toml")], { stdio: "inherit" });
+  const cargo = spawnSync(
+    "cargo",
+    ["build", "--release", "--locked", "--manifest-path", join(root, "apps/server/Cargo.toml")],
+    { stdio: "inherit" },
+  );
   if (cargo.status !== 0) throw new Error("cargo build failed");
   // Migrations are embedded in the binary.
   await copyFile(join(root, "apps/server/target/release/flux-server"), join(outDir, "flux-server"));
@@ -54,17 +58,11 @@ async function buildServer(): Promise<void> {
   console.log("✓ Flux Server built: dist/server");
   console.log("  · Run:            ./dist/server/flux-server");
   console.log("  · Version:        ./dist/server/flux-server --version");
-  console.log(
-    "  · Data directory: FLUX_DATA_DIR (defaults to the app support folder)",
-  );
-  console.log(
-    "  · Open the server address in a browser, or use --no-ui for API only.",
-  );
+  console.log("  · Data directory: FLUX_DATA_DIR (defaults to the app support folder)");
+  console.log("  · Open the server address in a browser, or use --no-ui for API only.");
 }
 
 buildServer().catch((error) => {
-  console.error(
-    `Build failed: ${error instanceof Error ? error.message : String(error)}`,
-  );
+  console.error(`Build failed: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
 });

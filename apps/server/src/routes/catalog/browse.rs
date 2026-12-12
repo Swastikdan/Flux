@@ -42,22 +42,32 @@ pub(super) struct ItemsQuery {
 pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
     let user = ctx.user();
     let uid = user.as_ref().map(|u| u.id).unwrap_or(0);
-    let conn = db::conn();
-    let mut wh = vec![access::access_sql(&conn, user.as_ref(), "i.id"), "i.kind IN ('movie','series')".to_string()];
+    let conn = db::read();
+    let mut wh = vec![
+        access::access_sql(&conn, user.as_ref(), "i.id"),
+        "i.kind IN ('movie','series')".to_string(),
+    ];
     let mut params: Vec<rusqlite::types::Value> = Vec::new();
     use rusqlite::types::Value as V;
     if let Some(k) = q.kind.as_ref().filter(|k| *k == "movie" || *k == "series") {
         wh.push("i.kind = ?".into());
         params.push(V::Text(k.clone()));
     }
-    for (cond, val) in [("i.year = ?", q.year), ("i.year >= ?", q.year_from), ("i.year <= ?", q.year_to), ("i.library_id = ?", q.library_id)] {
+    for (cond, val) in [
+        ("i.year = ?", q.year),
+        ("i.year >= ?", q.year_from),
+        ("i.year <= ?", q.year_to),
+        ("i.library_id = ?", q.library_id),
+    ] {
         if let Some(v) = val {
             wh.push(cond.into());
             params.push(V::Integer(v));
         }
     }
     if truthy(&q.unwatched) {
-        wh.push(format!("i.id NOT IN (SELECT item_id FROM watch_state WHERE user_id={uid} AND played = 1)"));
+        wh.push(format!(
+            "i.id NOT IN (SELECT item_id FROM watch_state WHERE user_id={uid} AND played = 1)"
+        ));
     }
     if let Some(text) = q.q.as_ref().filter(|t| !t.is_empty()) {
         wh.push("(i.name LIKE ? OR i.sort_title LIKE ?)".into());
@@ -65,7 +75,9 @@ pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
         params.push(V::Text(format!("%{text}%")));
     }
     if let Some(g) = &q.genre {
-        wh.push("EXISTS (SELECT 1 FROM json_each(COALESCE(m.genres, '[]')) j WHERE j.value = ?)".into());
+        wh.push(
+            "EXISTS (SELECT 1 FROM json_each(COALESCE(m.genres, '[]')) j WHERE j.value = ?)".into(),
+        );
         params.push(V::Text(g.clone()));
     }
     if let Some(r) = q.min_rating {
@@ -76,7 +88,11 @@ pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
         wh.push("m.runtime IS NOT NULL AND m.runtime <= ?".into());
         params.push(V::Real(r));
     }
-    let flag = |f: &str| format!("EXISTS (SELECT 1 FROM user_item_flags f WHERE f.user_id={uid} AND f.item_id=i.id AND f.{f}=1)");
+    let flag = |f: &str| {
+        format!(
+            "EXISTS (SELECT 1 FROM user_item_flags f WHERE f.user_id={uid} AND f.item_id=i.id AND f.{f}=1)"
+        )
+    };
     if truthy(&q.watchlist) {
         wh.push(flag("watchlist"));
     }
@@ -87,9 +103,15 @@ pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
         wh.push(format!("EXISTS (SELECT 1 FROM user_item_flags f WHERE f.user_id={uid} AND f.item_id=i.id AND f.rating >= ?)"));
         params.push(V::Real(r));
     }
-    if truthy(&q.hidden) { wh.push(flag("hidden")) } else { wh.push(format!("NOT {}", flag("hidden"))) }
+    if truthy(&q.hidden) {
+        wh.push(flag("hidden"))
+    } else {
+        wh.push(format!("NOT {}", flag("hidden")))
+    }
     let order = match q.sort.as_deref() {
-        Some("userRating") => format!("COALESCE((SELECT f.rating FROM user_item_flags f WHERE f.user_id={uid} AND f.item_id=i.id), 0) DESC, i.sort_title"),
+        Some("userRating") => format!(
+            "COALESCE((SELECT f.rating FROM user_item_flags f WHERE f.user_id={uid} AND f.item_id=i.id), 0) DESC, i.sort_title"
+        ),
         Some("year") => "i.year DESC, i.sort_title".into(),
         Some("added") => "i.added_at DESC, i.id DESC".into(),
         Some("rating") => "m.rating DESC, i.sort_title".into(),
@@ -103,20 +125,32 @@ pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
         .unwrap_or(0);
     params.push(V::Integer(limit));
     params.push(V::Integer(offset));
-    let rows = db::all(&conn, &format!("SELECT i.* FROM items i LEFT JOIN item_metadata m ON m.item_id = i.id WHERE {where_sql} ORDER BY {order} LIMIT ? OFFSET ?"), rusqlite::params_from_iter(params.iter()));
+    let rows = db::all(
+        &conn,
+        &format!(
+            "SELECT i.* FROM items i LEFT JOIN item_metadata m ON m.item_id = i.id WHERE {where_sql} ORDER BY {order} LIMIT ? OFFSET ?"
+        ),
+        rusqlite::params_from_iter(params.iter()),
+    );
     ok(json!({ "items": attach_art(&conn, rows, user.as_ref()), "total": total }))
 }
 
 pub(super) async fn similar(ctx: Ctx, Path(id): Path<String>) -> Response {
     let user = ctx.user();
-    let conn = db::conn();
-    let Some(target) = find_item(&conn, &id)
-        .filter(|row| access::can_access_item(&conn, user.as_ref(), row.id()))
-    else { return api_error("Not found", 404) };
-    let genres = db::one(&conn, "SELECT genres FROM item_metadata WHERE item_id=?", [target.id()])
-        .and_then(|row| row.str("genres"))
-        .filter(|genres| serde_json::from_str::<Vec<String>>(genres).is_ok())
-        .unwrap_or_else(|| "[]".into());
+    let conn = db::read();
+    let Some(target) =
+        find_item(&conn, &id).filter(|row| access::can_access_item(&conn, user.as_ref(), row.id()))
+    else {
+        return api_error("Not found", 404);
+    };
+    let genres = db::one(
+        &conn,
+        "SELECT genres FROM item_metadata WHERE item_id=?",
+        [target.id()],
+    )
+    .and_then(|row| row.str("genres"))
+    .filter(|genres| serde_json::from_str::<Vec<String>>(genres).is_ok())
+    .unwrap_or_else(|| "[]".into());
     let rows = db::all(&conn,
         "SELECT * FROM (
             SELECT i.*,
@@ -139,13 +173,21 @@ pub(super) async fn similar(ctx: Ctx, Path(id): Path<String>) -> Response {
 
 pub(super) async fn person(ctx: Ctx, Path(id): Path<i64>) -> Response {
     let user = ctx.user();
-    let conn = db::conn();
-    let Some(person) = db::one(&conn, "SELECT id,name,profile_path FROM people WHERE id=?", [id])
-    else { return api_error("Not found", 404) };
-    let rows = db::all(&conn,
+    let conn = db::read();
+    let Some(person) = db::one(
+        &conn,
+        "SELECT id,name,profile_path FROM people WHERE id=?",
+        [id],
+    ) else {
+        return api_error("Not found", 404);
+    };
+    let rows = db::all(
+        &conn,
         "SELECT DISTINCT i.* FROM items i JOIN item_people ip ON ip.item_id=i.id
          WHERE ip.person_id=? AND ip.department='cast' AND i.kind IN ('movie','series')
-         ORDER BY (i.year IS NULL), i.year DESC, i.name", [id]);
+         ORDER BY (i.year IS NULL), i.year DESC, i.name",
+        [id],
+    );
     ok(json!({
         "person": {
             "id": id,
@@ -173,12 +215,16 @@ fn search_people(conn: &Connection, text: &str) -> Vec<Value> {
 
 pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Response {
     let text = q.q.trim().to_string();
-    let empty = |people: Vec<Value>| ok(json!({ "titles": [], "episodes": [], "people": people, "total": 0, "query": text, "items": [] }));
+    let empty = |people: Vec<Value>| {
+        ok(
+            json!({ "titles": [], "episodes": [], "people": people, "total": 0, "query": text, "items": [] }),
+        )
+    };
     if text.is_empty() {
         return empty(vec![]);
     }
     let user = ctx.user();
-    let conn = db::conn();
+    let conn = db::read();
     search::ensure(&conn);
     let limit = q.limit.unwrap_or(60).clamp(1, 120);
     let offset = q.offset.unwrap_or(0).max(0);
@@ -189,20 +235,45 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
     if ids.is_empty() {
         return empty(search_people(&conn, &text));
     }
-    let rows = db::all(&conn, &format!("SELECT * FROM items WHERE id IN ({})", placeholders(ids.len())), rusqlite::params_from_iter(ids.iter()));
+    let rows = db::all(
+        &conn,
+        &format!(
+            "SELECT * FROM items WHERE id IN ({})",
+            placeholders(ids.len())
+        ),
+        rusqlite::params_from_iter(ids.iter()),
+    );
     let cards = attach_art(&conn, rows, user.as_ref());
-    let by_id: HashMap<i64, Value> = cards.into_iter().map(|c| (c["id"].as_i64().unwrap_or(0), c)).collect();
+    let by_id: HashMap<i64, Value> = cards
+        .into_iter()
+        .map(|c| (c["id"].as_i64().unwrap_or(0), c))
+        .collect();
     let hidden: HashSet<i64> = user
         .as_ref()
-        .map(|u| db::all(&conn, "SELECT item_id FROM user_item_flags WHERE user_id = ? AND hidden = 1", [u.id]).iter().filter_map(|r| r.i64("item_id")).collect())
+        .map(|u| {
+            db::all(
+                &conn,
+                "SELECT item_id FROM user_item_flags WHERE user_id = ? AND hidden = 1",
+                [u.id],
+            )
+            .iter()
+            .filter_map(|r| r.i64("item_id"))
+            .collect()
+        })
         .unwrap_or_default();
     let visible: Vec<Value> = ids
         .iter()
         .filter_map(|id| by_id.get(id).cloned())
-        .filter(|c| c["hidden"] != json!(true) && !c["parentId"].as_i64().is_some_and(|p| hidden.contains(&p)))
+        .filter(|c| {
+            c["hidden"] != json!(true)
+                && !c["parentId"].as_i64().is_some_and(|p| hidden.contains(&p))
+        })
         .take(limit as usize)
         .collect();
-    let (episodes, titles): (Vec<Value>, Vec<Value>) = visible.into_iter().partition(|c| c["kind"] == "episode");
+    let (episodes, titles): (Vec<Value>, Vec<Value>) =
+        visible.into_iter().partition(|c| c["kind"] == "episode");
     let all: Vec<Value> = titles.iter().chain(episodes.iter()).cloned().collect();
-    ok(json!({ "titles": titles, "episodes": episodes, "people": search_people(&conn, &text), "total": all.len(), "query": text, "items": all }))
+    ok(
+        json!({ "titles": titles, "episodes": episodes, "people": search_people(&conn, &text), "total": all.len(), "query": text, "items": all }),
+    )
 }

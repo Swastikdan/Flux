@@ -17,8 +17,7 @@ export function MediaTypeStep({
           What are you adding?
         </h2>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
-          Pick a media type first. The next step only asks for the folders
-          that belong to it.
+          Pick a media type first. The next step only asks for the folders that belong to it.
         </p>
       </header>
 
@@ -62,8 +61,7 @@ export function MediaTypeStep({
       </div>
 
       <p className="mt-5 text-xs leading-relaxed text-muted">
-        Music is not supported yet. You can add more libraries at any time
-        from this dashboard.
+        Music is not supported yet. You can add more libraries at any time from this dashboard.
       </p>
     </div>
   );

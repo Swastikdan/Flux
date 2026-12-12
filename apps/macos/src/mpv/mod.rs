@@ -23,7 +23,9 @@ use anyhow::{anyhow, bail, Result};
 use ffi::*;
 pub use player::Player;
 pub use preview::{Preview, PreviewFrame};
-pub use state::{language_key, language_name, same_language, Chapter, PlaybackState, Track, TrackKind};
+pub use state::{
+    language_key, language_name, same_language, Chapter, PlaybackState, Track, TrackKind,
+};
 
 fn mpv_error(code: c_int) -> anyhow::Error {
     let text = unsafe { CStr::from_ptr(flux_error_string(code)) };
@@ -60,13 +62,16 @@ pub fn find_libmpv() -> Result<PathBuf> {
     candidates
         .into_iter()
         .find(|path| path.exists())
-        .ok_or_else(|| anyhow!("libmpv was not found. Install it with `brew install mpv` or set FLUX_LIBMPV."))
+        .ok_or_else(|| {
+            anyhow!("libmpv was not found. Install it with `brew install mpv` or set FLUX_LIBMPV.")
+        })
 }
 
 /// Accepts only an existing regular file and returns its absolute path. URLs
 /// never reach libmpv, which keeps the player strictly local.
 pub fn local_media_path(path: &Path) -> Result<PathBuf> {
-    let absolute = std::fs::canonicalize(path).map_err(|error| anyhow!("{}: {error}", path.display()))?;
+    let absolute =
+        std::fs::canonicalize(path).map_err(|error| anyhow!("{}: {error}", path.display()))?;
     if !absolute.is_file() {
         bail!("{} is not a file", absolute.display());
     }
@@ -92,9 +97,14 @@ pub fn hide_cursor_until_moved() {
 /// Shows Flux's app icon in the Dock when running an unbundled binary.
 pub fn set_app_icon() {
     // A packaged app already has its bundle icon; skip decoding it at launch.
-    if std::env::current_exe().is_ok_and(|exe| exe.to_string_lossy().contains(".app/Contents/MacOS/")) {
+    if std::env::current_exe()
+        .is_ok_and(|exe| exe.to_string_lossy().contains(".app/Contents/MacOS/"))
+    {
         return;
     }
-    static ICON: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../build/icon-mac.png"));
+    static ICON: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build/icon-mac.png"
+    ));
     unsafe { flux_set_app_icon(ICON.as_ptr(), ICON.len()) }
 }

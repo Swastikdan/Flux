@@ -25,10 +25,21 @@ extern "C" {
         error_len: usize,
     ) -> *mut RawPlayer;
     pub(super) fn flux_player_attach(player: *mut RawPlayer, out_view: *mut *mut c_void) -> c_int;
-    pub(super) fn flux_player_load(player: *mut RawPlayer, path: *const c_char, start: f64) -> c_int;
+    pub(super) fn flux_player_load(
+        player: *mut RawPlayer,
+        path: *const c_char,
+        start: f64,
+    ) -> c_int;
     pub(super) fn flux_player_command(player: *mut RawPlayer, args: *const *const c_char) -> c_int;
-    pub(super) fn flux_player_set_property(player: *mut RawPlayer, name: *const c_char, value: *const c_char) -> c_int;
-    pub(super) fn flux_player_get_property(player: *mut RawPlayer, name: *const c_char) -> *mut c_char;
+    pub(super) fn flux_player_set_property(
+        player: *mut RawPlayer,
+        name: *const c_char,
+        value: *const c_char,
+    ) -> c_int;
+    pub(super) fn flux_player_get_property(
+        player: *mut RawPlayer,
+        name: *const c_char,
+    ) -> *mut c_char;
     pub(super) fn flux_player_destroy(player: *mut RawPlayer);
     pub(super) fn flux_pip_enter(player: *mut RawPlayer, near_view: *mut c_void) -> c_int;
     pub(super) fn flux_pip_exit(player: *mut RawPlayer);
@@ -55,6 +66,9 @@ extern "C" {
         stride: c_int,
         pixels: *mut c_void,
     ) -> c_int;
-    pub(super) fn flux_preview_get_property(preview: *mut RawPreview, name: *const c_char) -> *mut c_char;
+    pub(super) fn flux_preview_get_property(
+        preview: *mut RawPreview,
+        name: *const c_char,
+    ) -> *mut c_char;
     pub(super) fn flux_preview_destroy(preview: *mut RawPreview);
 }

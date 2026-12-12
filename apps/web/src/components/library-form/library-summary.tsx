@@ -61,7 +61,9 @@ export function LibrarySummary({
           className="mt-2.5 h-10 w-full rounded-lg border border-border bg-surface px-2.5 text-[12px] text-foreground outline-none focus:border-accent"
         >
           {LANGUAGE_OPTIONS.map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
+            <option key={value} value={value}>
+              {label}
+            </option>
           ))}
           {!LANGUAGE_OPTIONS.some(([value]) => value === language) && (
             <option value={language}>{language}</option>
@@ -74,9 +76,7 @@ export function LibrarySummary({
 
       <div className="rounded-xl border border-border bg-surface-secondary/30 p-4">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-[11.5px] font-semibold text-foreground">
-            Folders in this library
-          </h3>
+          <h3 className="text-[11.5px] font-semibold text-foreground">Folders in this library</h3>
           <span className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] tabular-nums text-muted">
             {picked.length}
           </span>
@@ -98,7 +98,10 @@ export function LibrarySummary({
                 className="flex min-h-10 items-center gap-2 rounded-lg border border-border/60 bg-surface px-2.5 py-1.5"
               >
                 <Folder size={14} className="shrink-0 text-muted" />
-                <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-foreground" title={folder}>
+                <span
+                  className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-foreground"
+                  title={folder}
+                >
                   {folder}
                 </span>
                 <button
@@ -116,7 +119,10 @@ export function LibrarySummary({
       </div>
 
       {errorMsg && (
-        <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger/20 bg-danger/8 p-3 text-[11px] leading-relaxed text-danger-soft-foreground">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-danger/20 bg-danger/8 p-3 text-[11px] leading-relaxed text-danger-soft-foreground"
+        >
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -134,11 +140,7 @@ export function LibrarySummary({
           onPress={() => submit.mutate()}
           className="mt-3 h-10 w-full px-5 text-[12px] font-semibold"
         >
-          {submit.isPending
-            ? editing
-              ? "Saving…"
-              : "Creating and scanning…"
-            : completeLabel}
+          {submit.isPending ? (editing ? "Saving…" : "Creating and scanning…") : completeLabel}
         </Button>
         {!editing && (
           <p className="mt-2 text-center text-[10.5px] leading-relaxed text-muted">

@@ -1,22 +1,12 @@
 {
   "environment": "bare",
-  "cxxNamespace": [
-    "app",
-    "fluxstorage"
-  ],
+  "cxxNamespace": ["app", "fluxstorage"],
   "apple": {
     "moduleName": "FluxStorage"
   },
   "android": {
-    "namespace": [
-      "app",
-      "fluxstorage"
-    ],
+    "namespace": ["app", "fluxstorage"],
     "cxxLibName": "FluxStorage"
   },
-  "ignorePaths": [
-    "**/node_modules",
-    "**/.build",
-    "**/.swiftpm"
-  ]
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
 }

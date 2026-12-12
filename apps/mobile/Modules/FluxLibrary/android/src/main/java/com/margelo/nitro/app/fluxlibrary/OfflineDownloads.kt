@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.IBinder
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -158,8 +157,7 @@ class OfflineDownloads : Service() {
           pausedSources.remove(key)
           record(this, key)?.let {
             change(this, key, it.put("status", "failed")
-              .put("error", if (token.isBlank()) "Could not download this online video." else
-                error.message ?: "Could not download the video."))
+              .put("error", error.message ?: "Could not download the video."))
           }
         }
       }
@@ -192,31 +190,11 @@ class OfflineDownloads : Service() {
     }
 
     private fun openDownload(address: String, token: String, rangeStart: Long = 0L): HttpURLConnection {
-      if (token.isNotBlank()) return FluxLan.open(address).apply {
+      return FluxLan.open(address).apply {
         setRequestProperty("Authorization", "Bearer $token")
         setRequestProperty("Accept-Encoding", "identity")
         if (rangeStart > 0L) setRequestProperty("Range", "bytes=$rangeStart-")
       }
-      var url = URL(address)
-      repeat(6) {
-        require(url.protocol == "https" && url.userInfo == null) { "Invalid online download link." }
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-          instanceFollowRedirects = false
-          connectTimeout = 8000
-          readTimeout = 12000
-          setRequestProperty("Accept-Encoding", "identity")
-          if (rangeStart > 0L) setRequestProperty("Range", "bytes=$rangeStart-")
-        }
-        try {
-          if (connection.responseCode !in 300..399) return connection
-          url = URL(url, connection.getHeaderField("Location") ?: error("Invalid download redirect."))
-        } catch (error: Exception) {
-          connection.disconnect()
-          throw error
-        }
-        connection.disconnect()
-      }
-      error("Too many download redirects.")
     }
 
     private val lock = Any()
@@ -235,7 +213,7 @@ class OfflineDownloads : Service() {
     fun enqueue(context: Context, key: String, address: String, token: String, name: String, filename: String, certification: String) {
       val extension = filename.substringAfterLast('.', "").lowercase()
       require(extension in extensions) { "This video format cannot be downloaded." }
-      require(key.isNotBlank() && name.isNotBlank())
+      require(key.isNotBlank() && name.isNotBlank() && token.isNotBlank())
       synchronized(lock) {
         val saved = record(context, key)
         if (active.containsKey(key) || (saved?.optString("status") == "completed" && File(directory(context), saved.optString("file")).isFile)) return

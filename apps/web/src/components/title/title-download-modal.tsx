@@ -124,9 +124,7 @@ export function SeriesDownloadModal({
                   </Button>
 
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-xs font-medium text-muted">
-                      Or choose episodes
-                    </span>
+                    <span className="text-xs font-medium text-muted">Or choose episodes</span>
                     <button
                       type="button"
                       onClick={() => setSelectedIds(allSelected ? [] : downloadableIds)}

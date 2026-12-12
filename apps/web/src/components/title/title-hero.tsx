@@ -61,9 +61,7 @@ export function TitleHero({
           {unmatched && item.kind !== "episode" && (
             <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-1.5 text-[11px] text-warning-soft-foreground backdrop-blur-md">
               <Sparkles size={13} className="shrink-0" aria-hidden />
-              <span>
-                Not identified yet{matchReason ? `: ${matchReason}` : ""}
-              </span>
+              <span>Not identified yet{matchReason ? `: ${matchReason}` : ""}</span>
               <button
                 type="button"
                 onClick={() => setFixMatchOpen(true)}
@@ -109,17 +107,26 @@ export function TitleHero({
               {item.year && <span>{item.year}</span>}
               {displayRuntime != null && (
                 <>
-                  <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]" />
+                  <span
+                    aria-hidden
+                    className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
+                  />
                   <span>{displayRuntime} min</span>
                 </>
               )}
               {displayCert && (
                 <>
-                  <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]" />
+                  <span
+                    aria-hidden
+                    className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
+                  />
                   <span>{displayCert}</span>
                 </>
               )}
-              <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]" />
+              <span
+                aria-hidden
+                className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
+              />
               <span>{item.kind === "series" ? "TV Show" : "Movie"}</span>
             </div>
 
@@ -132,20 +139,22 @@ export function TitleHero({
                       size={15}
                       strokeWidth={1.4}
                       fill={index < Math.round((rating / 10) * 5) ? "currentColor" : "none"}
-                      className={index < Math.round((rating / 10) * 5) ? "text-warning" : "text-white/35"}
+                      className={
+                        index < Math.round((rating / 10) * 5) ? "text-warning" : "text-white/35"
+                      }
                     />
                   ))}
                 </span>
                 <span className="text-[11px] font-medium text-white/65">
-                  Average rating <strong className="font-semibold text-white">{(rating / 2).toFixed(1)}</strong> / 5
+                  Average rating{" "}
+                  <strong className="font-semibold text-white">{(rating / 2).toFixed(1)}</strong> /
+                  5
                 </span>
               </div>
             )}
 
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="text-[11px] font-medium text-white/55">
-                Your rating
-              </span>
+              <span className="text-[11px] font-medium text-white/55">Your rating</span>
               <span className="flex items-center gap-0.5" role="group" aria-label="Rate this title">
                 {[1, 2, 3, 4, 5].map((star) => {
                   const selected = (flags.rating ?? 0) >= star;

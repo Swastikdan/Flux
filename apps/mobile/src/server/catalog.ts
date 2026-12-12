@@ -1,3 +1,4 @@
+import { nativePlayPath, routes } from '@flux/api-client/contracts/connection'
 import {
   getTitle,
   registerServerTitle,
@@ -64,7 +65,6 @@ type ApiDetail = {
     genres: string[]
   } | null
   cast: Array<{ id: number; name: string; character: string | null; photo: string | null }>
-  trailer: { provider: string; key: string; name: string } | null
   seasons: Array<{ id: number; number: number; name?: string; poster?: string | null }> | null
   episodes: ApiCard[] | null
   file: { duration?: number | null } | null
@@ -113,6 +113,7 @@ function isTopLevel(card: ApiCard) {
 }
 
 function titleFromCard(session: ServerSession, card: ApiCard): Title {
+  const watch = card.watch ?? (card.kind === 'series' ? undefined : card.playWatch)
   return {
     id: itemKey(card.publicId),
     tmdbId: card.tmdbId ?? 0,
@@ -133,11 +134,11 @@ function titleFromCard(session: ServerSession, card: ApiCard): Title {
     addedAt: Date.now(),
     collectionIds: [],
     source: 'server',
-    serverWatch: card.watch
+    serverWatch: watch
       ? {
-          position: card.watch.position,
-          duration: card.watch.duration ?? 0,
-          played: Boolean(card.watch.played),
+          position: watch.position,
+          duration: watch.duration ?? 0,
+          played: Boolean(watch.played),
         }
       : undefined,
     server: {
@@ -162,6 +163,13 @@ function episodeFromCard(session: ServerSession, title: Title, card: ApiCard): E
     stillPath: media(session, card.poster ?? card.backdrop) || title.posterPath,
     fileId: card.fileId ?? null,
     itemId: card.id,
+    serverWatch: card.watch
+      ? {
+          position: card.watch.position,
+          duration: card.watch.duration ?? 0,
+          played: Boolean(card.watch.played),
+        }
+      : undefined,
   }
 }
 
@@ -174,44 +182,54 @@ export function serverTitleId(publicId: string) {
 }
 
 export async function loadServerHome(session: ServerSession): Promise<ServerHome> {
-  const payload = await serverJson<{ featured: ApiCard | null; rows: Array<{ key: string; title: string; items: ApiCard[] }> }>(
-    session,
-    '/api/home',
-  )
+  const payload = await serverJson<{
+    featured: ApiCard | null
+    rows: Array<{ key: string; title: string; items: ApiCard[] }>
+  }>(session, routes.home)
   return {
-    featured: payload.featured && isTopLevel(payload.featured)
-      ? register(titleFromCard(session, payload.featured))
-      : null,
-    rows: payload.rows.map((row) => ({
-      key: row.key,
-      title: row.title,
-      items: row.items
-        .filter(isTopLevel)
-        .map((card) => register(titleFromCard(session, card))),
-    })).filter((row) => row.items.length > 0),
+    featured:
+      payload.featured && isTopLevel(payload.featured)
+        ? register(titleFromCard(session, payload.featured))
+        : null,
+    rows: payload.rows
+      .map((row) => ({
+        key: row.key,
+        title: row.title,
+        items: row.items.filter(isTopLevel).map((card) => register(titleFromCard(session, card))),
+      }))
+      .filter((row) => row.items.length > 0),
   }
 }
 
 export async function loadServerTitles(session: ServerSession): Promise<Title[]> {
   const payload = await serverJson<{ items: ApiCard[]; total: number }>(
     session,
-    '/api/items?limit=200&sort=added',
+    `${routes.items}?limit=200&sort=added`,
   )
   return payload.items.filter(isTopLevel).map((card) => register(titleFromCard(session, card)))
 }
 
 export type ServerTmdbCollection = { id: string; name: string; count: number; poster?: string }
 
-export async function loadServerTmdbCollections(session: ServerSession): Promise<ServerTmdbCollection[]> {
-  const { collections } = await serverJson<{ collections: { id: number; name: string; count: number; poster: string | null }[] }>(
-    session, '/api/collections',
-  )
-  return collections.filter((entry) => entry.id < 0 && entry.count > 0).map((entry) => ({
-    ...entry, id: `server-tmdb-${-entry.id}`, poster: media(session, entry.poster) || undefined,
-  }))
+export async function loadServerTmdbCollections(
+  session: ServerSession,
+): Promise<ServerTmdbCollection[]> {
+  const { collections } = await serverJson<{
+    collections: { id: number; name: string; count: number; poster: string | null }[]
+  }>(session, '/api/collections')
+  return collections
+    .filter((entry) => entry.id < 0 && entry.count > 0)
+    .map((entry) => ({
+      ...entry,
+      id: `server-tmdb-${-entry.id}`,
+      poster: media(session, entry.poster) || undefined,
+    }))
 }
 
-export async function loadServerTmdbTitles(session: ServerSession, collectionId: string): Promise<Title[]> {
+export async function loadServerTmdbTitles(
+  session: ServerSession,
+  collectionId: string,
+): Promise<Title[]> {
   const id = /^server-tmdb-(\d+)$/.exec(collectionId)?.[1]
   if (!id) return []
   const { items } = await serverJson<{ items: ApiCard[] }>(session, `/api/collections/-${id}`)
@@ -236,15 +254,17 @@ export function loadServerDetail(session: ServerSession, title: Title): Promise<
   const pending = requests.get(title.id)
   if (pending) return pending
 
-  const request = fetchServerDetail(session, title).then((detail) => {
-    cache.delete(title.id)
-    cache.set(title.id, { at: Date.now(), title: detail })
-    if (cache.size > 64) {
-      const oldest = cache.keys().next().value
-      if (oldest !== undefined) cache.delete(oldest)
-    }
-    return detail
-  }).finally(() => requests.delete(title.id))
+  const request = fetchServerDetail(session, title)
+    .then((detail) => {
+      cache.delete(title.id)
+      cache.set(title.id, { at: Date.now(), title: detail })
+      if (cache.size > 64) {
+        const oldest = cache.keys().next().value
+        if (oldest !== undefined) cache.delete(oldest)
+      }
+      return detail
+    })
+    .finally(() => requests.delete(title.id))
   requests.set(title.id, request)
   return request
 }
@@ -252,7 +272,7 @@ export function loadServerDetail(session: ServerSession, title: Title): Promise<
 async function fetchServerDetail(session: ServerSession, title: Title): Promise<Title> {
   const raw = await serverJson<ApiDetail>(
     session,
-    `/api/items/${encodeURIComponent(title.server?.publicId ?? title.id.replace(/^server-/, ''))}`,
+    `${routes.items}/${encodeURIComponent(title.server?.publicId ?? title.id.replace(/^server-/, ''))}`,
   )
   const base = titleFromCard(session, raw.item)
   const episodes = (raw.episodes ?? []).map((card) => episodeFromCard(session, base, card))
@@ -262,20 +282,20 @@ async function fetchServerDetail(session: ServerSession, title: Title): Promise<
     list.push(episode)
     bySeason.set(episode.season, list)
   }
-  const seasons: SeasonInfo[] = (raw.seasons?.length
-    ? raw.seasons.map((season) => ({
-        number: season.number,
-        episodes: bySeason.get(season.number)?.length ?? 0,
-        year: base.year,
-      }))
-    : Array.from(bySeason.keys()).map((number) => ({
-        number,
-        episodes: bySeason.get(number)?.length ?? 0,
-        year: base.year,
-      }))
+  const seasons: SeasonInfo[] = (
+    raw.seasons?.length
+      ? raw.seasons.map((season) => ({
+          number: season.number,
+          episodes: bySeason.get(season.number)?.length ?? 0,
+          year: base.year,
+        }))
+      : Array.from(bySeason.keys()).map((number) => ({
+          number,
+          episodes: bySeason.get(number)?.length ?? 0,
+          year: base.year,
+        }))
   ).sort((a, b) => a.number - b.number)
   const metadata = raw.metadata
-  const trailer = raw.trailer
   const detailed: Title = {
     ...base,
     rating: metadata?.rating ?? base.rating,
@@ -287,15 +307,20 @@ async function fetchServerDetail(session: ServerSession, title: Title): Promise<
     posterPath: media(session, raw.item.poster) || base.posterPath,
     backdropPath: media(session, raw.item.backdrop) || base.backdropPath,
     logoPath: media(session, raw.logo ?? raw.item.logo) || base.logoPath,
-    trailer: trailer?.key,
     cast: raw.cast.map((person) => person.name),
-    castArtwork: raw.cast.map((person) => ({ name: person.name, character: person.character ?? '', profile: media(session, person.photo) || null })),
+    castArtwork: raw.cast.map((person) => ({
+      name: person.name,
+      character: person.character ?? '',
+      profile: media(session, person.photo) || null,
+    })),
     seasons: seasons.length ? seasons : undefined,
     onlineEpisodes: bySeason.size
-      ? Object.fromEntries(Array.from(bySeason.entries()).map(([number, list]) => [
-          number,
-          [...list].sort((a, b) => a.episode - b.episode),
-        ]))
+      ? Object.fromEntries(
+          Array.from(bySeason.entries()).map(([number, list]) => [
+            number,
+            [...list].sort((a, b) => a.episode - b.episode),
+          ]),
+        )
       : undefined,
     onlineSeasonsLoaded: Array.from(bySeason.keys()),
   }
@@ -312,7 +337,9 @@ export async function searchServer(
     session,
     `/api/search?q=${encodeURIComponent(trimmed)}`,
   )
-  const titles = payload.titles.filter(isTopLevel).map((card) => register(titleFromCard(session, card)))
+  const titles = payload.titles
+    .filter(isTopLevel)
+    .map((card) => register(titleFromCard(session, card)))
   const episodes: Array<{ title: Title; episode: Episode }> = []
   for (const card of payload.episodes) {
     const parentId = card.parentPublicId ? itemKey(card.parentPublicId) : ''
@@ -368,17 +395,22 @@ export async function loadServerPlayback(
   if (title.kind === 'series') {
     const targetSeason = season ?? 1
     const targetEpisode = episode ?? 1
-    const entry = title.onlineEpisodes?.[targetSeason]?.find((value) => value.episode === targetEpisode)
+    const entry = title.onlineEpisodes?.[targetSeason]?.find(
+      (value) => value.episode === targetEpisode,
+    )
     if (!entry?.fileId) throw new Error('This episode has no playable file on Flux Server.')
     fileId = entry.fileId
     if (entry.itemId) itemId = entry.itemId
   }
   if (!fileId) throw new Error('No playable file is linked to this title yet.')
-  const raw = await serverJson<ApiPlayback>(session, `/api/play/${fileId}?native=1`)
+  const raw = await serverJson<ApiPlayback>(session, nativePlayPath(fileId))
   if (!raw.native?.streamUrl) throw new Error(raw.reason || 'The server did not return a stream.')
   return {
     url: serverMediaUrl(session, raw.native.streamUrl),
-    preparedUrl: raw.optimization?.status === 'done' ? serverMediaUrl(session, `/api/stream/${raw.fileId}`) : undefined,
+    preparedUrl:
+      raw.optimization?.status === 'done'
+        ? serverMediaUrl(session, `/api/stream/${raw.fileId}`)
+        : undefined,
     conversionUrl: serverMediaUrl(session, `/api/stream/${raw.fileId}/transcode`),
     qualities: raw.qualities?.filter(({ id }) => id !== 'original') ?? [],
     headers: serverAuthHeaders(session),
@@ -398,15 +430,19 @@ export async function reportServerProgress(
   duration: number,
   played: boolean,
 ) {
-  await serverJson<{ ok: boolean }>(session, '/api/progress', {
+  await serverJson<{ ok: boolean }>(session, routes.progress, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ itemId, position, duration, played }),
   })
 }
 
-export async function setServerWatchlist(session: ServerSession, itemId: number, watchlisted: boolean) {
-  await serverJson<{ ok: boolean }>(session, `/api/items/${itemId}/flags`, {
+export async function setServerWatchlist(
+  session: ServerSession,
+  itemId: number,
+  watchlisted: boolean,
+) {
+  await serverJson<{ ok: boolean }>(session, `${routes.items}/${itemId}/flags`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ watchlist: watchlisted }),
@@ -414,7 +450,10 @@ export async function setServerWatchlist(session: ServerSession, itemId: number,
 }
 
 export async function loadServerWatchlist(session: ServerSession): Promise<Title[]> {
-  const payload = await serverJson<{ items: ApiCard[] }>(session, '/api/items?watchlist=true&limit=60')
+  const payload = await serverJson<{ items: ApiCard[] }>(
+    session,
+    `${routes.items}?watchlist=true&limit=60`,
+  )
   return payload.items.filter(isTopLevel).map((card) => register(titleFromCard(session, card)))
 }
 
@@ -423,5 +462,11 @@ export async function setServerWatched(session: ServerSession, itemId: number, p
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ played }),
+  })
+}
+
+export async function clearServerWatch(session: ServerSession, itemId: number) {
+  await serverJson<{ ok: boolean }>(session, `/api/watch/${itemId}`, {
+    method: 'DELETE',
   })
 }

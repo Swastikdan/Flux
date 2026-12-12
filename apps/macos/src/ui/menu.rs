@@ -5,7 +5,9 @@
 //! Call sites own the open state and attach click handlers to the returned
 //! rows.
 
-use gpui_kit::{div, prelude::*, px, rgba, App, ClickEvent, Div, Hsla, SharedString, Stateful, Window};
+use gpui_kit::{
+    div, prelude::*, px, rgba, App, ClickEvent, Div, Hsla, SharedString, Stateful, Window,
+};
 
 use crate::theme;
 use crate::ui::icon::{icon, Icon};
@@ -78,8 +80,6 @@ impl MenuTone {
             MenuTone::Media => snow(0.18),
         }
     }
-
-
 }
 
 fn snow(a: f32) -> Hsla {
@@ -112,7 +112,8 @@ pub fn select_trigger(
         .child(crate::ui::interact::fill_layer(
             "select-trigger-fill",
             theme::RADIUS_LG,
-            crate::ui::interact::Fill::from_rest(theme::surface_secondary()).with_hover(theme::default()),
+            crate::ui::interact::Fill::from_rest(theme::surface_secondary())
+                .with_hover(theme::default()),
         ))
         .h(px(40.))
         .px(px(14.))
@@ -123,11 +124,19 @@ pub fn select_trigger(
         .rounded(px(theme::RADIUS_LG))
         .cursor_pointer()
         .border_1()
-        .border_color(if open { theme::foreground() } else { theme::border() })
+        .border_color(if open {
+            theme::foreground()
+        } else {
+            theme::border()
+        })
         .text_size(px(14.))
         .text_color(theme::foreground())
         .child(div().min_w_0().truncate().child(label.into()))
-        .child(div().flex_none().child(icon(Icon::ChevronDown, 16., theme::foreground())))
+        .child(
+            div()
+                .flex_none()
+                .child(icon(Icon::ChevronDown, 16., theme::foreground())),
+        )
 }
 
 /// A menu positioned below its trigger or at a context-click point.
@@ -136,7 +145,12 @@ pub fn popup(
     width: f32,
     position: Option<gpui_kit::Point<gpui_kit::Pixels>>,
 ) -> impl IntoElement {
-    gpui_kit::deferred(Popup { items: Some(items), width: px(width), position }).with_priority(2)
+    gpui_kit::deferred(Popup {
+        items: Some(items),
+        width: px(width),
+        position,
+    })
+    .with_priority(2)
 }
 
 struct Popup {
@@ -149,8 +163,12 @@ impl gpui_kit::Element for Popup {
     type RequestLayoutState = ();
     type PrepaintState = gpui_kit::AnyElement;
 
-    fn id(&self) -> Option<gpui_kit::ElementId> { None }
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> { None }
+    fn id(&self) -> Option<gpui_kit::ElementId> {
+        None
+    }
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
 
     fn request_layout(
         &mut self,
@@ -186,17 +204,28 @@ impl gpui_kit::Element for Popup {
         };
         let items = self.items.take().expect("popup prepaint");
         let ideal = px(items.len() as f32 * ROW_HEIGHT
-            + items.len().saturating_sub(1) as f32 * ITEM_GAP + 2. * (PANEL_PADDING + 1.)).min(px(340.));
+            + items.len().saturating_sub(1) as f32 * ITEM_GAP
+            + 2. * (PANEL_PADDING + 1.))
+        .min(px(340.));
         let below = viewport.height - bottom - edge;
         let above = top - edge;
         let flip = below < ideal && above > below;
         let max_height = ideal.min(if flip { above } else { below }).max(px(0.));
         let width = self.width.min(viewport.width - edge * 2.);
         let x = x.min(viewport.width - width - edge).max(edge);
-        let mut menu = panel(MenuTone::App).id("popup").occlude()
-            .w(width).max_h(max_height).overflow_y_scroll().children(items).into_any_element();
+        let mut menu = panel(MenuTone::App)
+            .id("popup")
+            .occlude()
+            .w(width)
+            .max_h(max_height)
+            .overflow_y_scroll()
+            .children(items)
+            .into_any_element();
         let size = menu.layout_as_root(
-            gpui_kit::size(gpui_kit::AvailableSpace::Definite(width), gpui_kit::AvailableSpace::MinContent),
+            gpui_kit::size(
+                gpui_kit::AvailableSpace::Definite(width),
+                gpui_kit::AvailableSpace::MinContent,
+            ),
             window,
             cx,
         );
@@ -358,7 +387,11 @@ impl IntoElement for MenuRow {
             tone.text()
         };
 
-        let rest = if self.selected { tone.selected() } else { crate::ui::interact::clear() };
+        let rest = if self.selected {
+            tone.selected()
+        } else {
+            crate::ui::interact::clear()
+        };
         let mut row = div()
             .id(gpui_kit::ElementId::Name(self.id.clone()))
             .relative()
@@ -392,7 +425,6 @@ impl IntoElement for MenuRow {
                         .truncate()
                         .child(self.label.clone()),
                 );
-
             }
             RowKind::Radio => {
                 row = row.child(

@@ -57,7 +57,10 @@ function CollectionDetailSkeleton() {
           <div className="skeleton h-2.5 w-36 rounded" />
         </div>
       </div>
-      <PosterGridSkeleton columns="grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7" count={8} />
+      <PosterGridSkeleton
+        columns="grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7"
+        count={8}
+      />
     </div>
   );
 }
@@ -250,9 +253,7 @@ function CollectionsRoute() {
                 </ul>
               </div>
             )}
-            <div className="p-3">
-              {newCollectionButton("w-full justify-center")}
-            </div>
+            <div className="p-3">{newCollectionButton("w-full justify-center")}</div>
           </aside>
 
           <section className="min-w-0">
@@ -298,7 +299,10 @@ function CollectionsRoute() {
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">
                     {items.map((item) => (
                       <div key={item.id} className="group relative">
-                        <Poster item={item} sizes="(min-width: 1280px) 220px, (min-width: 768px) 200px, 180px" />
+                        <Poster
+                          item={item}
+                          sizes="(min-width: 1280px) 220px, (min-width: 768px) 200px, 180px"
+                        />
                         <Button
                           type="button"
                           onPress={() => {

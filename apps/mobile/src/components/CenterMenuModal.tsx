@@ -1,9 +1,4 @@
-import {
-  AnimationCurve,
-  View,
-  type Animator,
-  type ViewRef,
-} from 'nitro-ui-renderer'
+import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import { Icon } from '@/components/Icon'
@@ -102,15 +97,20 @@ export function CenterMenuModal({
     }, 130)
   }, [open, visible])
 
-  useEffect(() => () => {
-    tokenRef.current += 1
-    stopAnimations()
-  }, [])
+  useEffect(
+    () => () => {
+      tokenRef.current += 1
+      stopAnimations()
+    },
+    [],
+  )
 
   if (!visible) return null
 
   return (
-    <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}>
+    <View
+      layout={{ ...fill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}
+    >
       <View ref={scrim} layout={fill} style={{ background: 'rgba(0,0,0,0.58)', opacity: 0 }}>
         <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
       </View>
@@ -132,7 +132,16 @@ export function CenterMenuModal({
         }}
       >
         {title ? (
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 6 }}>
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: 8,
+              paddingTop: 4,
+              paddingBottom: 6,
+            }}
+          >
             {onBack ? (
               <Pressable
                 onPress={onBack}
@@ -143,7 +152,13 @@ export function CenterMenuModal({
                 <Icon source={chevronLeft} size={18} color={colors.muted} />
               </Pressable>
             ) : null}
-            <Text weight="bold" fontSize={14} color={colors.muted} numberOfLines={1} layout={{ flex: 1, paddingHorizontal: onBack ? 0 : 6 }}>
+            <Text
+              weight="bold"
+              fontSize={14}
+              color={colors.muted}
+              numberOfLines={1}
+              layout={{ flex: 1, paddingHorizontal: onBack ? 0 : 6 }}
+            >
               {title}
             </Text>
           </View>

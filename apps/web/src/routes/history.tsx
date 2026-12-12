@@ -81,7 +81,10 @@ function HistoryRoute() {
 
       {history.isLoading && !history.data ? (
         // Poster, caption and the "watched …" line, on the loaded grid.
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7" aria-hidden>
+        <div
+          className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7"
+          aria-hidden
+        >
           {Array.from({ length: 12 }, (_, index) => (
             <div key={index}>
               <PosterSkeleton />
@@ -103,7 +106,10 @@ function HistoryRoute() {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">
           {items.map((item) => (
             <div key={item.id} className="group relative">
-              <Poster item={item} sizes="(min-width: 1280px) 220px, (min-width: 768px) 200px, 180px" />
+              <Poster
+                item={item}
+                sizes="(min-width: 1280px) 220px, (min-width: 768px) 200px, 180px"
+              />
               <div className="flex items-center justify-between gap-2 pr-1 pt-0.5">
                 <p className="text-[10px] text-muted">{watchedLabel(item.watchedAt)}</p>
                 <Button

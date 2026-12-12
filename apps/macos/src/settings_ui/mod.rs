@@ -32,10 +32,10 @@ use crate::app::PlayerView;
 use crate::catalog::TitleKey;
 use crate::library_ui::Screen;
 use crate::shell_ui::PAGE_X;
-use crate::ui::motion::MotionSpec;
-use crate::ui::interact::InteractExt as _;
 use crate::theme;
 use crate::ui::icon::Icon;
+use crate::ui::interact::InteractExt as _;
+use crate::ui::motion::MotionSpec;
 use crate::ui::surface::STACK;
 
 /// A Settings sidebar entry; the page shows one at a time.
@@ -135,15 +135,22 @@ impl Remap {
 const SELECT_W: f32 = 200.;
 
 impl PlayerView {
-    pub(crate) fn render_settings_page(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_settings_page(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let compact = self.page_width() < 850.;
-        let section = if self.screen == Screen::Libraries { SettingsSection::Libraries } else { self.settings_section };
+        let section = if self.screen == Screen::Libraries {
+            SettingsSection::Libraries
+        } else {
+            self.settings_section
+        };
 
         let content: AnyElement = match section {
             SettingsSection::Playback => {
                 let subs_on = self.catalog.setting("subtitles_on").as_deref() != Some("no");
                 let autoplay = self.catalog.setting("autoplay").as_deref() == Some("on");
-                let online = self.catalog.setting("online_player").as_deref() == Some("on");
                 div()
                     .flex()
                     .flex_col()
@@ -152,24 +159,39 @@ impl PlayerView {
                         Icon::Captions,
                         "Subtitles",
                         vec![
-                            Self::setting_row("Turn on subtitles", self.toggle("set-subs-on", subs_on, cx, move |this| this.catalog.set_setting("subtitles_on", if subs_on { "no" } else { "yes" }))),
-                            Self::setting_row("Preferred subtitle language", self.setting_select("subtitle_lang")),
+                            Self::setting_row(
+                                "Turn on subtitles",
+                                self.toggle("set-subs-on", subs_on, cx, move |this| {
+                                    this.catalog.set_setting(
+                                        "subtitles_on",
+                                        if subs_on { "no" } else { "yes" },
+                                    )
+                                }),
+                            ),
+                            Self::setting_row(
+                                "Preferred subtitle language",
+                                self.setting_select("subtitle_lang"),
+                            ),
                         ],
                     ))
-                    .child(self.settings_card(Icon::AudioLines, "Audio language", vec![Self::setting_row("Preferred audio language", self.setting_select("audio_lang"))]))
+                    .child(self.settings_card(
+                        Icon::AudioLines,
+                        "Audio language",
+                        vec![Self::setting_row(
+                            "Preferred audio language",
+                            self.setting_select("audio_lang"),
+                        )],
+                    ))
                     .child(self.settings_card(
                         Icon::SkipForward,
                         "Episodes",
-                        vec![
-                            Self::setting_row("Autoplay next episode", self.toggle("set-autoplay", autoplay, cx, move |this| this.catalog.set_setting("autoplay", if autoplay { "off" } else { "on" }))),
-                        ],
-                    ))
-                    .child(self.settings_card(
-                        Icon::Play,
-                        "Online",
-                        vec![
-                            Self::setting_row("Watch online with Vidy", self.toggle("set-online", online, cx, move |this| this.catalog.set_setting("online_player", if online { "off" } else { "on" }))),
-                        ],
+                        vec![Self::setting_row(
+                            "Autoplay next episode",
+                            self.toggle("set-autoplay", autoplay, cx, move |this| {
+                                this.catalog
+                                    .set_setting("autoplay", if autoplay { "off" } else { "on" })
+                            }),
+                        )],
                     ))
                     .into_any_element()
             }
@@ -189,10 +211,12 @@ impl PlayerView {
             SettingsSection::FixMatches => "Fix matches",
             SettingsSection::Maintenance => "Maintenance & diagnostics",
             SettingsSection::Server => "Flux Server",
-            SettingsSection::Sync => "Sync",
+            SettingsSection::Sync => "Pebbly sync",
         };
         div()
-            .when(section == SettingsSection::FixMatches, |el| el.h(self.viewport.height).min_h(px(440.)))
+            .when(section == SettingsSection::FixMatches, |el| {
+                el.h(self.viewport.height).min_h(px(440.))
+            })
             .px(px(PAGE_X))
             .pt(px(86.))
             .pb(px(38.))
@@ -210,23 +234,45 @@ impl PlayerView {
                     .gap(px(16.))
                     .child(crate::library_ui::section_title(heading))
                     .child(content)
-                    .with_animation(SharedString::from(format!("settings-{section:?}")), MotionSpec::page().animation(), |el, t| el.relative().opacity(t).top(px(crate::ui::motion::PAGE_RISE * (1. - t)))),
+                    .with_animation(
+                        SharedString::from(format!("settings-{section:?}")),
+                        MotionSpec::page().animation(),
+                        |el, t| {
+                            el.relative()
+                                .opacity(t)
+                                .top(px(crate::ui::motion::PAGE_RISE * (1. - t)))
+                        },
+                    ),
             )
             .into_any_element()
     }
 
-    fn render_settings_nav(&self, section: SettingsSection, compact: bool, cx: &mut Context<Self>) -> AnyElement {
-        let item = |id: &'static str, label: &'static str, target: SettingsSection, cx: &mut Context<Self>| {
+    fn render_settings_nav(
+        &self,
+        section: SettingsSection,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let item = |id: &'static str,
+                    label: &'static str,
+                    target: SettingsSection,
+                    cx: &mut Context<Self>| {
             let active = section == target;
             let fill = if active {
-                crate::ui::interact::Fill::from_rest(theme::default_soft()).with_hover(theme::default_soft())
+                crate::ui::interact::Fill::from_rest(theme::default_soft())
+                    .with_hover(theme::default_soft())
             } else {
-                crate::ui::interact::Fill::from_rest(crate::ui::interact::clear()).with_hover(theme::default_soft())
+                crate::ui::interact::Fill::from_rest(crate::ui::interact::clear())
+                    .with_hover(theme::default_soft())
             };
             div()
                 .id(id)
                 .relative()
-                .child(crate::ui::interact::fill_layer(SharedString::from(format!("{id}-fill")), theme::RADIUS, fill))
+                .child(crate::ui::interact::fill_layer(
+                    SharedString::from(format!("{id}-fill")),
+                    theme::RADIUS,
+                    fill,
+                ))
                 .h(px(32.))
                 .px(px(12.))
                 .flex()
@@ -234,12 +280,19 @@ impl PlayerView {
                 .rounded(px(theme::RADIUS))
                 .cursor_pointer()
                 .text_size(px(13.))
-                .when(active, |el| el.text_color(theme::foreground()).font_weight(gpui_kit::FontWeight::SEMIBOLD))
-                .when(!active, |el| el.text_color(theme::muted()).font_weight(gpui_kit::FontWeight::MEDIUM))
+                .when(active, |el| {
+                    el.text_color(theme::foreground())
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                })
+                .when(!active, |el| {
+                    el.text_color(theme::muted())
+                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                })
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !active {
-                        this.shell_scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
+                        this.shell_scroll
+                            .set_offset(gpui_kit::point(px(0.), px(0.)));
                         this.open_select = None;
                     }
                     this.settings_section = target;
@@ -248,13 +301,28 @@ impl PlayerView {
                     cx.notify();
                 }))
                 .interactive(SharedString::from(format!("{id}-feel")), move |el, p| {
-                    if active { el } else { el.text_color(crate::ui::interact::mix(theme::muted(), theme::foreground(), p.hover)) }
+                    if active {
+                        el
+                    } else {
+                        el.text_color(crate::ui::interact::mix(
+                            theme::muted(),
+                            theme::foreground(),
+                            p.hover,
+                        ))
+                    }
                 })
         };
         // Group headings outrank the 13px items they head: larger, bolder
         // and in full ink, so the sidebar reads as headings with choices.
         let group = |text: &'static str| {
-            div().text_size(px(15.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(theme::foreground()).px(px(12.)).pt(px(20.)).pb(px(6.)).child(text)
+            div()
+                .text_size(px(15.))
+                .font_weight(gpui_kit::FontWeight::BOLD)
+                .text_color(theme::foreground())
+                .px(px(12.))
+                .pt(px(20.))
+                .pb(px(6.))
+                .child(text)
         };
         div()
             .flex_none()
@@ -263,16 +331,58 @@ impl PlayerView {
             .when(!compact, |el| el.w(px(184.)).flex_col())
             .when(compact, |el| el.flex_wrap())
             .when(!compact, |el| el.child(group("Settings").pt(px(0.))))
-            .child(item("settings-overview", "Overview", SettingsSection::Overview, cx))
-            .child(item("settings-playback", "Playback", SettingsSection::Playback, cx))
-            .child(item("settings-sync", "Sync", SettingsSection::Sync, cx))
+            .child(item(
+                "settings-overview",
+                "Overview",
+                SettingsSection::Overview,
+                cx,
+            ))
+            .child(item(
+                "settings-playback",
+                "Playback",
+                SettingsSection::Playback,
+                cx,
+            ))
+            .child(item(
+                "settings-sync",
+                "Pebbly sync",
+                SettingsSection::Sync,
+                cx,
+            ))
             .when(!compact, |el| el.child(group("Library")))
-            .child(item("settings-libraries", "Libraries", SettingsSection::Libraries, cx))
-            .child(item("settings-matches", "Fix matches", SettingsSection::FixMatches, cx))
-            .child(item("settings-metadata", "Metadata & markers", SettingsSection::Metadata, cx))
+            .child(item(
+                "settings-libraries",
+                "Libraries",
+                SettingsSection::Libraries,
+                cx,
+            ))
+            .child(item(
+                "settings-matches",
+                "Fix matches",
+                SettingsSection::FixMatches,
+                cx,
+            ))
+            .child(item(
+                "settings-metadata",
+                "Metadata & markers",
+                SettingsSection::Metadata,
+                cx,
+            ))
             .when(!compact, |el| el.child(group("Server")))
-            .when(self.server_enabled(), |el| el.child(item("settings-server", "Flux Server", SettingsSection::Server, cx)))
-            .child(item("settings-maintenance", "Maintenance", SettingsSection::Maintenance, cx))
+            .when(self.server_enabled(), |el| {
+                el.child(item(
+                    "settings-server",
+                    "Flux Server",
+                    SettingsSection::Server,
+                    cx,
+                ))
+            })
+            .child(item(
+                "settings-maintenance",
+                "Maintenance",
+                SettingsSection::Maintenance,
+                cx,
+            ))
             .into_any_element()
     }
 }

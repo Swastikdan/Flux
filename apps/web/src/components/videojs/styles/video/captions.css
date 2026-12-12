@@ -23,7 +23,10 @@
     :scope[data-theme="compat"] video::-webkit-media-text-track-container {
       scale: none;
       translate: none;
-      transform: translateY(calc(var(--media-caption-track-y, 0px) - var(--flux-caption-offset, 0px))) scale(0.98);
+      transform: translateY(
+          calc(var(--media-caption-track-y, 0px) - var(--flux-caption-offset, 0px))
+        )
+        scale(0.98);
       transition-property: transform;
     }
 

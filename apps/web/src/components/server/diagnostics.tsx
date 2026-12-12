@@ -23,7 +23,10 @@ export function DiagnosticsLogs() {
       >
         <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
           <span className="text-[13px] font-medium text-foreground">Show live log</span>
-          <ChevronDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
+          <ChevronDown
+            size={16}
+            className="shrink-0 text-muted transition-transform group-open:rotate-180"
+          />
         </summary>
         <div className="border-t border-border/50 p-5">{open && <Logs />}</div>
       </details>
@@ -56,7 +59,15 @@ function parseLogLine(raw: string): LogEntry {
       context: value.context,
     };
   } catch {
-    return { raw, ts: null, datetime: null, level: "info", component: "raw", message: raw, context: undefined };
+    return {
+      raw,
+      ts: null,
+      datetime: null,
+      level: "info",
+      component: "raw",
+      message: raw,
+      context: undefined,
+    };
   }
 }
 
@@ -80,7 +91,13 @@ function logTime(entry: LogEntry): string {
   if (Number.isNaN(d.getTime())) return ts;
   return (
     d.toLocaleDateString([], { year: "numeric", month: "2-digit", day: "2-digit" }) +
-    " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+    " " +
+    d.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    })
   );
 }
 
@@ -107,9 +124,12 @@ function Logs() {
     return counts;
   }, [allEntries]);
   const entries = useMemo(
-    () => allEntries.filter((entry) =>
-      (level === "all" || entry.level === level)
-      && (component === "all" || entry.component === component)),
+    () =>
+      allEntries.filter(
+        (entry) =>
+          (level === "all" || entry.level === level) &&
+          (component === "all" || entry.component === component),
+      ),
     [allEntries, level, component],
   );
 
@@ -189,7 +209,11 @@ function Logs() {
               className="h-9 px-3 text-xs font-medium"
               aria-label="Copy filtered logs"
             >
-              {copied ? <CheckCircle2 size={13} className="text-success-soft-foreground" /> : <Copy size={13} />}
+              {copied ? (
+                <CheckCircle2 size={13} className="text-success-soft-foreground" />
+              ) : (
+                <Copy size={13} />
+              )}
               <span className="hidden min-[400px]:inline">{copied ? "Copied" : "Copy"}</span>
             </Button>
 
@@ -203,12 +227,15 @@ function Logs() {
               <Download size={13} />
               <span className="hidden min-[400px]:inline">Export</span>
             </Button>
-
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by level">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter by level"
+          >
             {LOG_LEVELS.map((l) => (
               <Button
                 key={l}
@@ -220,31 +247,30 @@ function Logs() {
                   level === l
                     ? "bg-foreground text-background"
                     : "bg-surface-secondary text-muted hover:text-foreground hover:bg-surface-tertiary",
-        )}
+                )}
               >
                 <span>{l}</span>
-                <span className={cx(
-                  "tabular-nums text-[10px] px-1 py-0.2 rounded-full font-bold",
-                  level === l ? "bg-black/10 text-background" : "text-muted/70",
-                )}>
-                  {l === "all" ? allEntries.length : levelCounts[l] ?? 0}
+                <span
+                  className={cx(
+                    "tabular-nums text-[10px] px-1 py-0.2 rounded-full font-bold",
+                    level === l ? "bg-black/10 text-background" : "text-muted/70",
+                  )}
+                >
+                  {l === "all" ? allEntries.length : (levelCounts[l] ?? 0)}
                 </span>
               </Button>
             ))}
           </div>
 
-          <Switch
-            size="sm"
-            isSelected={follow}
-            onChange={setFollow}
-            className="w-full"
-          >
+          <Switch size="sm" isSelected={follow} onChange={setFollow} className="w-full">
             <Switch.Content className="flex items-center gap-2.5">
               <span className="inline-flex items-center gap-2">
-                <span className={cx(
-                  "h-2 w-2 rounded-full transition-colors",
-                  follow ? "bg-success animate-pulse" : "bg-default",
-                )} />
+                <span
+                  className={cx(
+                    "h-2 w-2 rounded-full transition-colors",
+                    follow ? "bg-success animate-pulse" : "bg-default",
+                  )}
+                />
                 Follow newest
               </span>
               <Switch.Control>
@@ -256,8 +282,12 @@ function Logs() {
       </div>
 
       <div className="flex items-center justify-between text-xs text-muted px-1">
-        <span>Showing {entries.length} of {allEntries.length} lines (buffer {MAX_LOGS})</span>
-        {isError && <span className="text-danger-soft-foreground font-medium">Failed to read live logs</span>}
+        <span>
+          Showing {entries.length} of {allEntries.length} lines (buffer {MAX_LOGS})
+        </span>
+        {isError && (
+          <span className="text-danger-soft-foreground font-medium">Failed to read live logs</span>
+        )}
       </div>
 
       <div className="rounded-2xl bg-surface-secondary font-mono overflow-hidden">
@@ -278,11 +308,15 @@ function Logs() {
             <PageLoader label="Loading logs" className="min-h-[360px]" />
           ) : entries.length === 0 ? (
             <div className="p-8 text-center text-xs text-muted">
-              {allEntries.length === 0 ? "No server log messages recorded yet." : "No log messages match the active filters."}
+              {allEntries.length === 0
+                ? "No server log messages recorded yet."
+                : "No log messages match the active filters."}
             </div>
           ) : (
             <div className={cx("transition-opacity duration-150", isFetching && "opacity-70")}>
-              {entries.map((entry, i) => <LogRow key={`${entry.ts ?? "raw"}-${i}`} entry={entry} />)}
+              {entries.map((entry, i) => (
+                <LogRow key={`${entry.ts ?? "raw"}-${i}`} entry={entry} />
+              ))}
             </div>
           )}
         </div>
@@ -298,16 +332,19 @@ function LogRow({ entry }: { entry: LogEntry }) {
   return (
     <div className="hover:bg-surface-tertiary/40 text-xs transition-colors">
       <div className="hidden sm:grid grid-cols-[76px_58px_110px_1fr] items-baseline gap-3 px-3.5 py-2 font-mono">
-        <span className="text-[11px] tabular-nums text-muted shrink-0">
-          {logTime(entry)}
-        </span>
-        <span className={cx(
-          "rounded-full px-1.5 py-0.2 text-center text-[10px] font-bold tracking-[0.01em] shrink-0",
-          LEVEL_STYLE[entry.level] ?? "bg-surface-secondary text-muted",
-        )}>
+        <span className="text-[11px] tabular-nums text-muted shrink-0">{logTime(entry)}</span>
+        <span
+          className={cx(
+            "rounded-full px-1.5 py-0.2 text-center text-[10px] font-bold tracking-[0.01em] shrink-0",
+            LEVEL_STYLE[entry.level] ?? "bg-surface-secondary text-muted",
+          )}
+        >
           {entry.level}
         </span>
-        <span className="truncate text-[11px] font-semibold text-muted shrink-0" title={entry.component}>
+        <span
+          className="truncate text-[11px] font-semibold text-muted shrink-0"
+          title={entry.component}
+        >
           {entry.component}
         </span>
         <div className="min-w-0 break-words text-foreground leading-relaxed">
@@ -327,23 +364,19 @@ function LogRow({ entry }: { entry: LogEntry }) {
       <div className="sm:hidden p-2.5 space-y-1 font-mono">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <span className={cx(
-              "rounded-full px-1.5 py-0.2 text-[9px] font-bold tracking-[0.01em]",
-              LEVEL_STYLE[entry.level] ?? "bg-surface-secondary text-muted",
-            )}>
+            <span
+              className={cx(
+                "rounded-full px-1.5 py-0.2 text-[9px] font-bold tracking-[0.01em]",
+                LEVEL_STYLE[entry.level] ?? "bg-surface-secondary text-muted",
+              )}
+            >
               {entry.level}
             </span>
-            <span className="text-[11px] font-semibold text-muted">
-              {entry.component}
-            </span>
+            <span className="text-[11px] font-semibold text-muted">{entry.component}</span>
           </div>
-          <span className="text-[10px] tabular-nums text-muted">
-            {logTime(entry)}
-          </span>
+          <span className="text-[10px] tabular-nums text-muted">{logTime(entry)}</span>
         </div>
-        <p className="text-xs text-foreground break-words leading-relaxed">
-          {entry.message}
-        </p>
+        <p className="text-xs text-foreground break-words leading-relaxed">{entry.message}</p>
         {hasContext && (
           <Button
             type="button"
@@ -372,7 +405,11 @@ export function Crashes() {
       <SettingsCard>
         {data.slice(0, 8).map((c) => (
           <SettingsRow key={c.id} label={c.ts.replace("T", " ").replace("Z", "")}>
-            <a href={`/api/crashes/${c.id}`} download className={buttonVariants({ size: "sm", variant: "ghost" })}>
+            <a
+              href={`/api/crashes/${c.id}`}
+              download
+              className={buttonVariants({ size: "sm", variant: "ghost" })}
+            >
               <Download size={14} /> Download
             </a>
           </SettingsRow>

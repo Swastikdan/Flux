@@ -94,7 +94,9 @@ export function ProfilePhotoEditor({ user }: { user?: AccountUser }) {
         <div className="flex min-w-0 items-center gap-4">
           <UserAvatar user={user} size={56} className="rounded-2xl" />
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-bold tracking-[-0.015em] text-foreground">{user?.username ?? "…"}</p>
+            <p className="truncate text-[15px] font-bold tracking-[-0.015em] text-foreground">
+              {user?.username ?? "…"}
+            </p>
             <p className="text-[12px] text-muted">Profile photo</p>
           </div>
         </div>
@@ -106,7 +108,12 @@ export function ProfilePhotoEditor({ user }: { user?: AccountUser }) {
             className="hidden"
             onChange={(event) => void choose(event.target.files?.[0])}
           />
-          <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => inputRef.current?.click()}>
+          <Button
+            size="sm"
+            variant="secondary"
+            isDisabled={busy}
+            onPress={() => inputRef.current?.click()}
+          >
             <Camera size={14} />
             {busy ? "Saving…" : user?.avatar ? "Change photo" : "Upload photo"}
           </Button>
@@ -119,7 +126,10 @@ export function ProfilePhotoEditor({ user }: { user?: AccountUser }) {
         </div>
       </div>
       {error && (
-        <p role="alert" className="mt-3 flex items-start gap-2 text-[12px] leading-relaxed text-danger-soft-foreground">
+        <p
+          role="alert"
+          className="mt-3 flex items-start gap-2 text-[12px] leading-relaxed text-danger-soft-foreground"
+        >
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
           {error}
         </p>

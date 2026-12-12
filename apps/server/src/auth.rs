@@ -45,7 +45,10 @@ struct DevLogin {
 
 #[cfg(feature = "dev-admin")]
 pub fn enable_dev_login() {
-    DEV_LOGIN.get_or_init(|| DevLogin { link: new_token(), session_secret: new_token() });
+    DEV_LOGIN.get_or_init(|| DevLogin {
+        link: new_token(),
+        session_secret: new_token(),
+    });
 }
 
 pub fn dev_login_token() -> Option<&'static str> {
@@ -59,7 +62,9 @@ pub fn dev_login_token() -> Option<&'static str> {
 // hash also includes an unpersisted process secret, so it expires on restart.
 fn dev_session_hash(_token: &str) -> Option<String> {
     #[cfg(feature = "dev-admin")]
-    return DEV_LOGIN.get().map(|dev| hash(&format!("{}.{_token}", dev.session_secret)));
+    return DEV_LOGIN
+        .get()
+        .map(|dev| hash(&format!("{}.{_token}", dev.session_secret)));
     #[cfg(not(feature = "dev-admin"))]
     None
 }
@@ -112,7 +117,11 @@ pub fn verify(token: &str, remote_ip: Option<&str>) -> Option<Device> {
             (remote_ip, device.id),
         );
     } else if let Some(ip) = remote_ip.filter(|ip| Some(*ip) != device.last_ip.as_deref()) {
-        db::exec(&conn, "UPDATE auth_devices SET last_ip = ? WHERE id = ?", (ip, device.id));
+        db::exec(
+            &conn,
+            "UPDATE auth_devices SET last_ip = ? WHERE id = ?",
+            (ip, device.id),
+        );
     }
     Some(device)
 }
@@ -132,7 +141,12 @@ pub fn create_dev_device(last_ip: Option<&str>, user_id: i64) -> anyhow::Result<
     issue_device("Dev login", last_ip, user_id, true)
 }
 
-fn issue_device(name: &str, last_ip: Option<&str>, user_id: i64, dev: bool) -> anyhow::Result<Issued> {
+fn issue_device(
+    name: &str,
+    last_ip: Option<&str>,
+    user_id: i64,
+    dev: bool,
+) -> anyhow::Result<Issued> {
     match accounts::get(user_id) {
         Some(u) if !u.disabled => {}
         _ => anyhow::bail!("An active user is required."),
@@ -144,7 +158,11 @@ fn issue_device(name: &str, last_ip: Option<&str>, user_id: i64, dev: bool) -> a
         hash(&token)
     };
     let label: String = name.trim().chars().take(80).collect();
-    let label = if label.is_empty() { "Device".to_string() } else { label };
+    let label = if label.is_empty() {
+        "Device".to_string()
+    } else {
+        label
+    };
     let conn = db::conn();
     conn.execute(
         "INSERT INTO auth_devices (device_id, name, token_hash, last_ip, user_id, expires_at) VALUES (NULL, ?, ?, ?, ?, datetime('now', '+30 days'))",
@@ -152,13 +170,25 @@ fn issue_device(name: &str, last_ip: Option<&str>, user_id: i64, dev: bool) -> a
     )?;
     let row = db::one(&conn, "SELECT id, user_id, device_id, name, created_at, last_seen, last_ip FROM auth_devices WHERE token_hash = ?", [token_hash])
         .ok_or_else(|| anyhow::anyhow!("device vanished"))?;
-    Ok(Issued { token, device: device(&row) })
+    Ok(Issued {
+        token,
+        device: device(&row),
+    })
 }
 
 pub fn revoke(conn: &rusqlite::Connection, id: i64) -> bool {
-    let found = db::one(conn, "SELECT id FROM auth_devices WHERE id = ? AND revoked = 0", [id]).is_some();
+    let found = db::one(
+        conn,
+        "SELECT id FROM auth_devices WHERE id = ? AND revoked = 0",
+        [id],
+    )
+    .is_some();
     if found {
-        db::exec(conn, "UPDATE auth_devices SET revoked = 1 WHERE id = ?", [id]);
+        db::exec(
+            conn,
+            "UPDATE auth_devices SET revoked = 1 WHERE id = ?",
+            [id],
+        );
     }
     found
 }
@@ -181,24 +211,40 @@ pub fn create_pairing_code(user_id: i64) -> anyhow::Result<serde_json::Value> {
     let conn = db::conn();
     let code = loop {
         let candidate = format!("{:06}", rand::thread_rng().gen_range(0..1_000_000));
-        if db::one(&conn, "SELECT id FROM auth_pairing WHERE code_hash = ? LIMIT 1", [hash(&candidate)]).is_none() {
+        if db::one(
+            &conn,
+            "SELECT id FROM auth_pairing WHERE code_hash = ? LIMIT 1",
+            [hash(&candidate)],
+        )
+        .is_none()
+        {
             break candidate;
         }
     };
     conn.execute("UPDATE auth_pairing SET used=1 WHERE user_id=?", [user_id])?;
-    conn.execute("DELETE FROM auth_pairing WHERE expires_at < datetime('now', '-1 day')", [])?;
+    conn.execute(
+        "DELETE FROM auth_pairing WHERE expires_at < datetime('now', '-1 day')",
+        [],
+    )?;
     conn.execute(
         "INSERT INTO auth_pairing (code_hash, label, user_id, expires_at) VALUES (?, 'New device', ?, datetime('now', '+10 minutes'))",
         (hash(&code), user_id),
     )?;
-    let expires = db::one(&conn, "SELECT expires_at FROM auth_pairing WHERE code_hash = ? ORDER BY id DESC LIMIT 1", [hash(&code)])
-        .and_then(|r| r.str("expires_at"))
-        .unwrap_or_default();
+    let expires = db::one(
+        &conn,
+        "SELECT expires_at FROM auth_pairing WHERE code_hash = ? ORDER BY id DESC LIMIT 1",
+        [hash(&code)],
+    )
+    .and_then(|r| r.str("expires_at"))
+    .unwrap_or_default();
     Ok(serde_json::json!({ "code": code, "expiresAt": expires }))
 }
 
 pub fn redeem_pairing_code(code: &str, name: &str, last_ip: Option<&str>) -> Option<Issued> {
-    let raw: String = code.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
+    let raw: String = code
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect();
     if raw.len() != 6 || !raw.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
@@ -285,7 +331,11 @@ pub fn request_device(headers: &HeaderMap) -> Option<Device> {
 /// `SameSite=None; Secure` only for a cross-site HTTPS client.
 pub fn session_cookie(ctx: &Ctx, token: &str) -> String {
     let cross_site = ctx.header("origin").is_some_and(|o| o != ctx.origin());
-    let same_site = if cross_site && ctx.https { "None" } else { "Lax" };
+    let same_site = if cross_site && ctx.https {
+        "None"
+    } else {
+        "Lax"
+    };
     let mut parts = vec![
         format!("flux_session={token}"),
         "Path=/".into(),

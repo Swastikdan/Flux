@@ -5,9 +5,19 @@ import { Text } from '@/components/Text'
 import { nativeLibrary } from '@/local-library'
 import { timeLabel } from '@/theme'
 
-type Status = { state: 'idle' | 'choosing' | 'connecting' | 'playing' | 'failed'; error: string; seconds: number; paused: boolean }
+type Status = {
+  state: 'idle' | 'choosing' | 'connecting' | 'playing' | 'failed'
+  error: string
+  seconds: number
+  paused: boolean
+}
 
-export function CastControls({ uri, title, position, onPlaying }: {
+export function CastControls({
+  uri,
+  title,
+  position,
+  onPlaying,
+}: {
   uri: string
   title: string
   position: () => number
@@ -35,22 +45,30 @@ export function CastControls({ uri, title, position, onPlaying }: {
           onPlayingRef.current()
           wasPlaying = true
         }
-        if (next.state === 'failed' || next.state === 'idle' ||
-          (next.state !== 'playing' && Date.now() - started > 60_000)) {
+        if (
+          next.state === 'failed' ||
+          next.state === 'idle' ||
+          (next.state !== 'playing' && Date.now() - started > 60_000)
+        ) {
           setError(next.error || (next.state === 'idle' ? '' : 'No Cast device connected.'))
           setChecking(false)
           return
         }
         timer = setTimeout(refresh, 500)
       } catch {
-        if (active) { setError('Could not read the Cast session.'); setChecking(false) }
+        if (active) {
+          setError('Could not read the Cast session.')
+          setChecking(false)
+        }
       }
     }
     void refresh()
     return () => {
       active = false
       clearTimeout(timer)
-      void nativeLibrary().castCommand('stop', 0).catch(() => {})
+      void nativeLibrary()
+        .castCommand('stop', 0)
+        .catch(() => {})
     }
   }, [checking])
 
@@ -58,7 +76,10 @@ export function CastControls({ uri, title, position, onPlaying }: {
     alive.current = true
     return () => {
       alive.current = false
-      if (starting.current) void nativeLibrary().castCommand('stop', 0).catch(() => {})
+      if (starting.current)
+        void nativeLibrary()
+          .castCommand('stop', 0)
+          .catch(() => {})
     }
   }, [])
 
@@ -71,30 +92,48 @@ export function CastControls({ uri, title, position, onPlaying }: {
       await nativeLibrary().startCast(uri, title, position())
       if (alive.current) setChecking(true)
     } catch (cause) {
-      if (alive.current) setError(cause instanceof Error ? cause.message : 'Could not open Google Cast.')
+      if (alive.current)
+        setError(cause instanceof Error ? cause.message : 'Could not open Google Cast.')
     } finally {
       starting.current = false
     }
   }
   const command = (name: string, seconds = 0) => {
-    void nativeLibrary().castCommand(name, seconds).catch(() => setError('Could not send the Cast command.'))
+    void nativeLibrary()
+      .castCommand(name, seconds)
+      .catch(() => setError('Could not send the Cast command.'))
   }
   return (
     <View layout={{ gap: 8 }}>
       {error ? <Text color="#FFFFFF">{error}</Text> : null}
       {checking ? (
         <>
-          <Text color="#FFFFFF">{status?.state === 'playing' ? `On TV · ${timeLabel(status.seconds)}` : 'Connecting to Google Cast…'}</Text>
+          <Text color="#FFFFFF">
+            {status?.state === 'playing'
+              ? `On TV · ${timeLabel(status.seconds)}`
+              : 'Connecting to Google Cast…'}
+          </Text>
           {status?.state === 'playing' ? (
             <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <SecondaryButton label={status.paused ? 'Play' : 'Pause'} onPress={() => command(status.paused ? 'play' : 'pause')} />
-              <SecondaryButton label="Back 10s" onPress={() => command('seek', status.seconds - 10)} />
-              <SecondaryButton label="Forward 10s" onPress={() => command('seek', status.seconds + 10)} />
+              <SecondaryButton
+                label={status.paused ? 'Play' : 'Pause'}
+                onPress={() => command(status.paused ? 'play' : 'pause')}
+              />
+              <SecondaryButton
+                label="Back 10s"
+                onPress={() => command('seek', status.seconds - 10)}
+              />
+              <SecondaryButton
+                label="Forward 10s"
+                onPress={() => command('seek', status.seconds + 10)}
+              />
             </View>
           ) : null}
           <SecondaryButton label="Stop casting" onPress={() => setChecking(false)} />
         </>
-      ) : <SecondaryButton label="Cast to TV" onPress={() => void start()} />}
+      ) : (
+        <SecondaryButton label="Cast to TV" onPress={() => void start()} />
+      )}
     </View>
   )
 }

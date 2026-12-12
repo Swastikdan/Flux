@@ -38,9 +38,15 @@ function variantName(): VariantName {
 }
 
 function capture(command: string, args: string[], cwd?: string): string {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 16 * 1024 * 1024 });
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+    maxBuffer: 16 * 1024 * 1024,
+  });
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`${command} failed (${result.signal ?? result.status}).`);
+  if (result.status !== 0)
+    throw new Error(`${command} failed (${result.signal ?? result.status}).`);
   return result.stdout;
 }
 
@@ -80,7 +86,10 @@ function detachStalePlayerVolumes(appName: string) {
     for (const name of readdirSync("/Volumes")) {
       if (!pattern.test(name)) continue;
       try {
-        execFileSync("hdiutil", ["detach", `/Volumes/${name}`, "-force"], { stdio: "ignore", timeout: 15_000 });
+        execFileSync("hdiutil", ["detach", `/Volumes/${name}`, "-force"], {
+          stdio: "ignore",
+          timeout: 15_000,
+        });
       } catch {
         /* already gone */
       }
@@ -91,7 +100,14 @@ function detachStalePlayerVolumes(appName: string) {
 }
 
 function attachWritable(dmg: string): string {
-  const info = capture("hdiutil", ["attach", "-readwrite", "-noverify", "-noautoopen", "-plist", dmg]);
+  const info = capture("hdiutil", [
+    "attach",
+    "-readwrite",
+    "-noverify",
+    "-noautoopen",
+    "-plist",
+    dmg,
+  ]);
   const match = info.match(/<key>mount-point<\/key>\s*<string>([^<]+)<\/string>/);
   if (!match) throw new Error("hdiutil attach did not report a mount point.");
   return match[1].replaceAll("&amp;", "&");
@@ -104,7 +120,19 @@ function styledDmg(imageRoot: string, staging: string, dmg: string, appName: str
   copyFileSync(dmgBackground(staging), join(background, "background.tiff"));
   detachStalePlayerVolumes(appName);
   const rw = join(staging, `${tag}-rw.dmg`);
-  run("hdiutil", ["create", "-srcfolder", imageRoot, "-volname", appName, "-fs", "HFS+", "-format", "UDRW", "-ov", rw]);
+  run("hdiutil", [
+    "create",
+    "-srcfolder",
+    imageRoot,
+    "-volname",
+    appName,
+    "-fs",
+    "HFS+",
+    "-format",
+    "UDRW",
+    "-ov",
+    rw,
+  ]);
   const mount = attachWritable(rw);
   try {
     const script = `
@@ -133,7 +161,10 @@ end timeout
     run("osascript", ["-e", script]);
     // Finder normalizes the volume root while writing .DS_Store; restore the
     // custom icon afterwards so it survives the detach/convert.
-    copyFileSync(join(imageRoot, `${appName}.app`, "Contents", "Resources", "AppIcon.icns"), join(mount, ".VolumeIcon.icns"));
+    copyFileSync(
+      join(imageRoot, `${appName}.app`, "Contents", "Resources", "AppIcon.icns"),
+      join(mount, ".VolumeIcon.icns"),
+    );
     run("SetFile", ["-a", "C", mount]);
   } finally {
     try {
@@ -155,14 +186,22 @@ function verifyRuntime(executable: string, frameworks: string): string {
   for (const file of [executable, ...Array.from(libraryNames, (name) => join(frameworks, name))]) {
     const build = capture("vtool", ["-arch", "arm64", "-show-build", file]);
     const version = build.match(/^\s*(?:minos|version)\s+(\d+(?:\.\d+)+)/m)?.[1];
-    if (!version) throw new Error(`Cannot determine the arm64 macOS deployment target of ${basename(file)}.`);
+    if (!version)
+      throw new Error(`Cannot determine the arm64 macOS deployment target of ${basename(file)}.`);
     if (version.localeCompare(minimum, "en", { numeric: true }) > 0) minimum = version;
 
     const links = capture("otool", ["-arch", "arm64", "-L", file]);
     for (const [, dependency] of links.matchAll(/^\s+(.+) \(compatibility version/gm)) {
       if (/^\/(System\/Library|usr\/lib|Library\/Apple)\//.test(dependency)) continue;
-      if (file !== executable && dependency.startsWith("@loader_path/") && libraryNames.has(dependency.slice("@loader_path/".length))) continue;
-      throw new Error(`${basename(file)} depends on ${dependency}, which is outside the app bundle.`);
+      if (
+        file !== executable &&
+        dependency.startsWith("@loader_path/") &&
+        libraryNames.has(dependency.slice("@loader_path/".length))
+      )
+        continue;
+      throw new Error(
+        `${basename(file)} depends on ${dependency}, which is outside the app bundle.`,
+      );
     }
   }
   return minimum;
@@ -176,7 +215,11 @@ async function main() {
   const manifest = join(player, "Cargo.toml");
   const { packages }: { packages: { name: string; version: string }[] } = JSON.parse(
     // Run cargo from the player folder so its rust-toolchain.toml applies.
-    capture("cargo", ["metadata", "--locked", "--no-deps", "--format-version", "1", "--manifest-path", manifest], player),
+    capture(
+      "cargo",
+      ["metadata", "--locked", "--no-deps", "--format-version", "1", "--manifest-path", manifest],
+      player,
+    ),
   );
   const cargoVersion = packages.find(({ name }) => name === executableName)?.version;
   if (!cargoVersion || !/^\d+\.\d+\.\d+$/.test(cargoVersion))
@@ -207,10 +250,30 @@ async function main() {
           dmgPrefix: "Flux",
         };
 
-  const artifacts = capture("cargo", ["build", "--locked", "--release", "--bin", executableName, "--message-format=json-render-diagnostics", "--manifest-path", manifest], player);
-  const binary = artifacts.trim().split("\n").map((line) => JSON.parse(line)).find(
-    (message) => message.reason === "compiler-artifact" && message.target.name === executableName && message.executable,
-  )?.executable;
+  const artifacts = capture(
+    "cargo",
+    [
+      "build",
+      "--locked",
+      "--release",
+      "--bin",
+      executableName,
+      "--message-format=json-render-diagnostics",
+      "--manifest-path",
+      manifest,
+    ],
+    player,
+  );
+  const binary = artifacts
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .find(
+      (message) =>
+        message.reason === "compiler-artifact" &&
+        message.target.name === executableName &&
+        message.executable,
+    )?.executable;
   if (!binary) throw new Error("Cargo did not report a release executable.");
 
   mkdirSync(output, { recursive: true });
@@ -225,14 +288,17 @@ async function main() {
     mkdirSync(resources, { recursive: true });
     mkdirSync(join(contents, "MacOS"));
     copyFileSync(binary, executable);
-    if (!await bundleLibmpv(root, frameworks)) throw new Error("Install mpv with Homebrew or set FLUX_LIBMPV_SOURCE.");
+    if (!(await bundleLibmpv(root, frameworks)))
+      throw new Error("Install mpv with Homebrew or set FLUX_LIBMPV_SOURCE.");
     // Frameworks is reserved for signed code. The Electron-only version marker is plain text.
     rmSync(join(frameworks, "libmpv.2.dylib.version"), { force: true });
     const minimum = verifyRuntime(executable, frameworks);
     bundleIcon(staging, resources, config.icon);
 
     const plist = join(contents, "Info.plist");
-    writeFileSync(plist, `<?xml version="1.0" encoding="UTF-8"?>
+    writeFileSync(
+      plist,
+      `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -272,7 +338,8 @@ async function main() {
   </dict>
 </dict>
 </plist>
-`);
+`,
+    );
     run("plutil", ["-lint", plist]);
     run("codesign", ["--force", "--sign", "-", app]);
     run("codesign", ["--verify", "--deep", "--strict", app]);

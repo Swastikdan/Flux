@@ -71,7 +71,15 @@ pub fn apply_kit_theme(cx: &mut gpui_kit::App) {
     use gpui_kit::component::theme::{Theme, ThemeMode};
     let light = is_light();
     if Theme::global(cx).mode.is_dark() == light {
-        Theme::change(if light { ThemeMode::Light } else { ThemeMode::Dark }, None, cx);
+        Theme::change(
+            if light {
+                ThemeMode::Light
+            } else {
+                ThemeMode::Dark
+            },
+            None,
+            cx,
+        );
     }
     Theme::update(cx, |t| {
         let soft = default_soft();
@@ -95,7 +103,10 @@ pub fn apply_kit_theme(cx: &mut gpui_kit::App) {
         t.list_hover = soft;
         t.list_active = default();
         t.list_active_border = gpui_kit::hsla(0., 0., 0., 0.);
-        t.selection = gpui_kit::Hsla { a: 0.35, ..accent() };
+        t.selection = gpui_kit::Hsla {
+            a: 0.35,
+            ..accent()
+        };
         t.primary = accent();
         t.primary_hover = accent_hover();
         t.primary_active = accent_hover();

@@ -1,3 +1,5 @@
+import { fetchOnlineTrending, searchOnline } from '@/online'
+import { queryKeys } from '@/query'
 import { useQuery } from '@tanstack/react-query'
 import {
   Keyboard,
@@ -21,23 +23,23 @@ import { SecondaryButton } from '@/components/Buttons'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
-import { CardText, CARD_META_LINE_HEIGHT, CARD_META_SIZE, GRID_GAP, GridCard, useGridCardWidth, warmTitleArt } from '@/components/MediaCard'
+import {
+  CardText,
+  CARD_META_LINE_HEIGHT,
+  CARD_META_SIZE,
+  GRID_GAP,
+  GridCard,
+  useGridCardWidth,
+  warmTitleArt,
+} from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { TabHeader } from '@/components/Screen'
-import { LibraryGridSkeleton, SearchRowsSkeleton } from '@/components/Skeleton'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
-import {
-  episodeName,
-  getTitle,
-  type Episode,
-  type Title,
-} from '@/data/catalog'
+import { episodeName, getTitle, type Episode, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
-import { cachedOnlineHome, fetchOnlineTrending, getMetadataPreferences, searchOnline } from '@/online'
-import { queryClient, queryKeys } from '@/query'
 import { searchServer } from '@/server/catalog'
 import { useApp, usePlaybackProgress } from '@/state'
 import { useTabSwitcher } from '@/tab-context'
@@ -48,7 +50,13 @@ type Stack = StackNavigationProp<RootStackParamList>
 function SectionTitle({ children }: { children: string }) {
   const colors = useColors()
   return (
-    <Text weight="bold" fontSize={16} lineHeight={22} color={colors.ink} layout={{ paddingHorizontal: 20 }}>
+    <Text
+      weight="bold"
+      fontSize={16}
+      lineHeight={22}
+      color={colors.ink}
+      layout={{ paddingHorizontal: 20 }}
+    >
       {children}
     </Text>
   )
@@ -70,7 +78,13 @@ function SearchResultRow({
   const colors = useColors()
   const facts = episode
     ? `${title.name} • S${episode.season} E${episode.episode}`
-    : [title.certification, title.year ? String(title.year) : '', title.runtime ? `${title.runtime}min` : ''].filter(Boolean).join(' • ')
+    : [
+        title.certification,
+        title.year ? String(title.year) : '',
+        title.runtime ? `${title.runtime}min` : '',
+      ]
+        .filter(Boolean)
+        .join(' • ')
   return (
     <View layout={{ paddingHorizontal: 20, paddingBottom: 8 }}>
       <Pressable
@@ -94,7 +108,13 @@ function SearchResultRow({
         <View layout={{ flex: 1, gap: 3, paddingTop: 1 }}>
           <CardText title={episode ? episode.name : title.name} subtitle={facts || undefined} />
           {!!(episode?.overview ?? title.overview) && (
-            <Text weight="regular" fontSize={CARD_META_SIZE} lineHeight={CARD_META_LINE_HEIGHT} numberOfLines={3} color={colors.muted}>
+            <Text
+              weight="regular"
+              fontSize={CARD_META_SIZE}
+              lineHeight={CARD_META_LINE_HEIGHT}
+              numberOfLines={3}
+              color={colors.muted}
+            >
               {episode?.overview ?? title.overview}
             </Text>
           )}
@@ -106,7 +126,13 @@ function SearchResultRow({
 
 type SearchCellTypes = {
   section: { title: string; topPadding: number }
-  result: { title: Title; episode?: Episode; watched: boolean; onPress: () => void; onLongPress?: () => void }
+  result: {
+    title: Title
+    episode?: Episode
+    watched: boolean
+    onPress: () => void
+    onLongPress?: () => void
+  }
 }
 
 const searchRenderers: ListRenderers<SearchCellTypes> = {
@@ -130,8 +156,7 @@ function createSearchSource() {
   return createListDataSource<SearchCellTypes>({
     isContentEqualByType: {
       section: (before, after) =>
-        before.data.title === after.data.title &&
-        before.data.topPadding === after.data.topPadding,
+        before.data.title === after.data.title && before.data.topPadding === after.data.topPadding,
       result: (before, after) => {
         const a = before.data
         const b = after.data
@@ -166,16 +191,24 @@ export function SearchScreen() {
   const { activeTab, showTab } = useTabSwitcher()
   const cardWidth = useGridCardWidth()
   const active = activeTab === 'search'
-  const { preferences, online, rememberSearch, isHidden, libraryTitles, serverSession, onlineCatalogRevision, isFamilyAllowed, refreshLibrary, refreshServer } = useApp()
+  const {
+    preferences,
+    online,
+    rememberSearch,
+    isHidden,
+    libraryTitles,
+    serverSession,
+    isFamilyAllowed,
+    refreshLibrary,
+    refreshServer,
+  } = useApp()
   const { progress, progressFor } = usePlaybackProgress()
-  const { language } = getMetadataPreferences()
-  const onlineEnabled = preferences.mode !== 'local' &&
-    (preferences.mode === 'online' || preferences.source === 'all' || preferences.source === 'online')
-  const localEnabled = preferences.mode !== 'online' && preferences.source !== 'online'
-  const serverEnabled = localEnabled && preferences.source !== 'device'
+  const serverEnabled = preferences.source !== 'device'
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
-  const [serverEpisodes, setServerEpisodes] = useState<Array<{ title: Title; episode: Episode }>>([])
+  const [serverEpisodes, setServerEpisodes] = useState<Array<{ title: Title; episode: Episode }>>(
+    [],
+  )
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const inputRef = useRef<TextInputRef>(null)
 
@@ -188,25 +221,6 @@ export function SearchScreen() {
     const timer = setTimeout(() => setDebouncedQuery(trimmed), 280)
     return () => clearTimeout(timer)
   }, [query])
-
-  const trendingQuery = useQuery({
-    queryKey: queryKeys.onlineTrending(language),
-    queryFn: () => fetchOnlineTrending(),
-    enabled: active && onlineEnabled && online,
-    initialData: () => (onlineEnabled ? cachedOnlineHome()?.rows.find((row) => row.key === 'trending-day')?.items : undefined),
-    staleTime: 5 * 60_000,
-  })
-  const onlineTrending = onlineEnabled ? (trendingQuery.data ?? []) : []
-  const trendingLoading = active && onlineEnabled && online && !onlineTrending.length && trendingQuery.isPending
-
-  const searchQuery = useQuery({
-    queryKey: queryKeys.onlineSearch(debouncedQuery, 'all', language),
-    queryFn: ({ signal }) => searchOnline(debouncedQuery, undefined, signal),
-    enabled: active && onlineEnabled && online && debouncedQuery.length > 0,
-    staleTime: 5 * 60_000,
-  })
-  const onlineResults = debouncedQuery ? (searchQuery.data ?? []) : []
-  const onlineLoading = Boolean(query.trim()) && onlineEnabled && online && (debouncedQuery !== query.trim() || searchQuery.isPending)
 
   useEffect(() => {
     if (!active) return
@@ -226,48 +240,73 @@ export function SearchScreen() {
     }
   }, [active, debouncedQuery, serverSession, serverEnabled])
 
-  const localResults = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return needle ? libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title) &&
-      [title.name, title.director, ...title.genres, ...title.cast].some((value) => value.toLowerCase().includes(needle))) : []
-  }, [query, libraryTitles, isHidden, isFamilyAllowed])
+  const discover = active && online && preferences.metadataEnabled
+  const term = query.trim()
+  const catalog = useQuery({
+    queryKey: term
+      ? queryKeys.onlineSearch(debouncedQuery, 'all', preferences.metadataLanguage)
+      : queryKeys.onlineTrending(preferences.metadataLanguage),
+    queryFn: ({ signal }) =>
+      term ? searchOnline(debouncedQuery, undefined, signal) : fetchOnlineTrending(),
+    enabled: discover && term === debouncedQuery,
+    retry: false,
+  })
+  const suggestions = useMemo(() => {
+    if (!discover || term !== debouncedQuery) return []
+    const seen = new Set(libraryTitles.filter((t) => t.tmdbId).map((t) => t.kind + ':' + t.tmdbId))
+    return (catalog.data ?? []).filter((title) => {
+      const key = title.kind + ':' + title.tmdbId
+      if (seen.has(key) || isHidden(title.id) || !isFamilyAllowed(title)) return false
+      seen.add(key)
+      return true
+    })
+  }, [discover, term, debouncedQuery, libraryTitles, catalog.data, isHidden, isFamilyAllowed])
   const results = useMemo(() => {
-    const seen = new Set(localResults.map((title) => `${title.kind}:${title.tmdbId}`))
-    return [
-      ...localResults,
-      ...(onlineEnabled ? onlineResults : []).filter((title) => {
-        const key = `${title.kind}:${title.tmdbId}`
-        if (seen.has(key) || isHidden(title.id) || !isFamilyAllowed(title)) return false
-        seen.add(key)
-        return true
-      }),
-    ]
-  }, [localResults, onlineResults, isHidden, isFamilyAllowed, onlineEnabled])
-  const episodeResults = useMemo(() => serverEnabled ? serverEpisodes
-    .filter(({ title }) => !isHidden(title.id) && isFamilyAllowed(title)) : [],
-  [serverEnabled, serverEpisodes, isHidden, isFamilyAllowed])
-  const visible = useMemo(() => libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title)),
-    [libraryTitles, isHidden, isFamilyAllowed])
-  const trending = useMemo(
-    () => (onlineTrending.length
-      ? onlineTrending
-      : [...visible].sort((a, b) => b.rating - a.rating).slice(0, 12)
-    ).map((title) => ({ title })),
-    [visible, onlineTrending],
+    const needle = query.trim().toLowerCase()
+    return needle
+      ? libraryTitles.filter(
+          (title) =>
+            !isHidden(title.id) &&
+            isFamilyAllowed(title) &&
+            [title.name, title.director, ...title.genres, ...title.cast].some((value) =>
+              value.toLowerCase().includes(needle),
+            ),
+        )
+      : []
+  }, [query, libraryTitles, isHidden, isFamilyAllowed])
+  const episodeResults = useMemo(
+    () =>
+      serverEnabled
+        ? serverEpisodes.filter(({ title }) => !isHidden(title.id) && isFamilyAllowed(title))
+        : [],
+    [serverEnabled, serverEpisodes, isHidden, isFamilyAllowed],
+  )
+  const visible = useMemo(
+    () => libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title)),
+    [libraryTitles, isHidden, isFamilyAllowed],
   )
   const continueItems = useMemo<RailItem[]>(() => {
     const items: RailItem[] = []
     for (const [id, entry] of Object.entries(progress)) {
       const title = getTitle(id)
-      if (!title || isHidden(id) || !isFamilyAllowed(title) || (title.source === 'online' ? !onlineEnabled : !libraryTitles.some((item) => item.id === id))) continue
+      if (
+        !title ||
+        isHidden(id) ||
+        !isFamilyAllowed(title) ||
+        !libraryTitles.some((item) => item.id === id)
+      )
+        continue
       if (!entry || entry.position <= 0 || entry.position / entry.duration >= 0.95) continue
-      const label = title.kind === 'series' && entry.season && entry.episode
-        ? `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`
-        : title.year ? `Movie · ${title.year}` : 'Movie'
+      const label =
+        title.kind === 'series' && entry.season && entry.episode
+          ? `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`
+          : title.year
+            ? `Movie · ${title.year}`
+            : 'Movie'
       items.push({ title, label, progress: entry.position / entry.duration, action: 'play' })
     }
     return items
-  }, [progress, libraryTitles, onlineCatalogRevision, onlineEnabled, isHidden, isFamilyAllowed])
+  }, [progress, libraryTitles, isHidden, isFamilyAllowed])
 
   const open = (title: Title) => {
     void Keyboard.dismiss().catch(() => {})
@@ -277,8 +316,7 @@ export function SearchScreen() {
   }
   const play = (title: Title, season?: number, episode?: number) => {
     void Keyboard.dismiss().catch(() => {})
-    if (title.source === 'online') navigation.navigate('RemotePlayer', { id: title.id, season, episode })
-    else navigation.navigate('Player', { id: title.id, season, episode })
+    navigation.navigate('Player', { id: title.id, season, episode })
   }
   const openRef = useRef(open)
   openRef.current = open
@@ -297,13 +335,19 @@ export function SearchScreen() {
   const searchListItems = useMemo<ListItem<SearchCellTypes>[]>(() => {
     const list: ListItem<SearchCellTypes>[] = []
     if (results.length) {
-      list.push({ key: 'movies-shows', type: 'section', data: { title: 'Movies & Shows', topPadding: 0 } })
+      list.push({
+        key: 'movies-shows',
+        type: 'section',
+        data: { title: 'Movies & Shows', topPadding: 0 },
+      })
       const seen = new Set<string>()
       for (const title of results) {
         if (seen.has(title.id)) continue
         seen.add(title.id)
         const entry = progressFor(title.id)
-        const watched = Boolean(entry && entry.duration > 0 && entry.position / entry.duration >= 0.95)
+        const watched = Boolean(
+          entry && entry.duration > 0 && entry.position / entry.duration >= 0.95,
+        )
         list.push({
           key: `title-${title.id}`,
           type: 'result',
@@ -317,7 +361,11 @@ export function SearchScreen() {
       }
     }
     if (episodeResults.length) {
-      list.push({ key: 'episodes', type: 'section', data: { title: 'Episodes', topPadding: results.length ? 8 : 0 } })
+      list.push({
+        key: 'episodes',
+        type: 'section',
+        data: { title: 'Episodes', topPadding: results.length ? 8 : 0 },
+      })
       const seenEp = new Set<string>()
       for (const entry of episodeResults) {
         if (seenEp.has(entry.episode.id)) continue
@@ -329,13 +377,27 @@ export function SearchScreen() {
             title: entry.title,
             episode: entry.episode,
             watched: false,
-            onPress: () => playRef.current(entry.title, entry.episode.season, entry.episode.episode),
+            onPress: () =>
+              playRef.current(entry.title, entry.episode.season, entry.episode.episode),
           },
         })
       }
     }
+    if (term && suggestions.length) {
+      list.push({
+        key: 'discover',
+        type: 'section',
+        data: { title: 'Discover', topPadding: list.length ? 8 : 0 },
+      })
+      for (const title of suggestions)
+        list.push({
+          key: title.id,
+          type: 'result',
+          data: { title, watched: false, onPress: () => openRef.current(title) },
+        })
+    }
     return list
-  }, [results, episodeResults, progressFor])
+  }, [results, episodeResults, progressFor, term, suggestions])
 
   useEffect(() => {
     searchSource.replaceData(searchListItems)
@@ -351,20 +413,14 @@ export function SearchScreen() {
   }
 
   const searching = query.trim().length > 0
+  const finding = discover && (term !== debouncedQuery || catalog.isFetching)
   const goHome = () => showTab('home')
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = []
-    if (onlineEnabled && online) {
-      tasks.push(
-        fetchOnlineTrending(true).then((fresh) => {
-          queryClient.setQueryData(queryKeys.onlineTrending(language), fresh)
-        }),
-      )
-    }
-    if (localEnabled && preferences.source !== 'server') tasks.push(refreshLibrary())
+    if (preferences.source !== 'server') tasks.push(refreshLibrary())
     if (serverEnabled) tasks.push(refreshServer())
     await Promise.allSettled(tasks)
-  }, [language, localEnabled, online, onlineEnabled, preferences.source, refreshLibrary, refreshServer, serverEnabled])
+  }, [preferences.source, refreshLibrary, refreshServer, serverEnabled])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -384,7 +440,7 @@ export function SearchScreen() {
           <Icon source={searchIcon} size={18} color={colors.muted} />
           <TextInput
             ref={inputRef}
-            placeholder={onlineEnabled && localEnabled ? 'Your library or the online catalog' : onlineEnabled ? 'Search the online catalog' : 'Movies, shows and episodes'}
+            placeholder="Movies, shows and episodes"
             onTextChanged={(change) => updateQuery(change.text)}
             layout={{ minHeight: 52, flex: 1 }}
           />
@@ -405,11 +461,7 @@ export function SearchScreen() {
       </View>
 
       {searching ? (
-        onlineLoading && !results.length && !episodeResults.length ? (
-          <View layout={{ flex: 1, paddingTop: 4 }}>
-            <SearchRowsSkeleton rows={3} />
-          </View>
-        ) : searchListItems.length ? (
+        searchListItems.length ? (
           <List
             layout={{ flex: 1 }}
             estimatedItemSize={114}
@@ -422,10 +474,22 @@ export function SearchScreen() {
           <View layout={{ height: 320 }}>
             <EmptyState
               icon={searchIcon}
-              title="No results"
-              message={preferences.familyLevel !== 'off'
-                ? `Nothing matched “${query.trim()}”. Some titles may be hidden by Kids & family mode.`
-                : `Nothing matched “${query.trim()}”. Try a different title or episode.`}
+              title={
+                finding
+                  ? 'Searching…'
+                  : catalog.isError && discover
+                    ? 'Discovery unavailable'
+                    : 'No results'
+              }
+              message={
+                finding
+                  ? ''
+                  : catalog.isError && discover
+                    ? 'Try again or search your library.'
+                    : preferences.familyLevel !== 'off'
+                      ? `Nothing matched “${query.trim()}”. Some titles may be hidden by Kids & family mode.`
+                      : `Nothing matched “${query.trim()}”. Try a different title or episode.`
+              }
             />
           </View>
         )
@@ -436,27 +500,39 @@ export function SearchScreen() {
             contentInsetAdjustmentBehavior="never"
             showsVerticalScrollIndicator={false}
           >
-          <ScrollViewContent
-            layout={{
-              paddingTop: 8,
-              paddingBottom: insets.bottom + keyboardInset + 96,
-              gap: 22,
-            }}
-          >
-            {localEnabled ? (
-              <>
-                {continueItems.length ? (
-                  <CatalogRow
-                    title="Continue Watching"
-                    items={continueItems}
-                    variant="continue"
-                    continueWatching
-                    onOpen={open}
-                    onPlay={play}
-                    onLongPress={(item) => setContextTarget({ title: item.title, continueWatching: true, onPlay: () => play(item.title, item.season, item.episode) })}
-                  />
-                ) : null}
+            <ScrollViewContent
+              layout={{
+                paddingTop: 8,
+                paddingBottom: insets.bottom + keyboardInset + 96,
+                gap: 22,
+              }}
+            >
+              {continueItems.length ? (
+                <CatalogRow
+                  title="Continue Watching"
+                  items={continueItems}
+                  variant="continue"
+                  continueWatching
+                  onOpen={open}
+                  onPlay={play}
+                  onLongPress={(item) =>
+                    setContextTarget({
+                      title: item.title,
+                      continueWatching: true,
+                      onPlay: () => play(item.title, item.season, item.episode),
+                    })
+                  }
+                />
+              ) : null}
 
+              {suggestions.length ? (
+                <CatalogRow
+                  title="Trending today"
+                  items={suggestions.map((title) => ({ title }))}
+                  onOpen={open}
+                />
+              ) : null}
+              {visible.length ? (
                 <View layout={{ gap: 12 }}>
                   <SectionTitle>Your library</SectionTitle>
                   <View
@@ -473,8 +549,11 @@ export function SearchScreen() {
                         key={title.id}
                         title={title}
                         width={cardWidth}
-                        progress={progressFor(title.id) ? progressFor(title.id)!.position / progressFor(title.id)!.duration : undefined}
-                        online={title.source === 'online'}
+                        progress={
+                          progressFor(title.id)
+                            ? progressFor(title.id)!.position / progressFor(title.id)!.duration
+                            : undefined
+                        }
                         onPress={() => open(title)}
                         onLongPress={() => setContextTarget({ title, onPlay: () => play(title) })}
                       />
@@ -482,47 +561,25 @@ export function SearchScreen() {
                   </View>
                   {visible.length > 21 ? (
                     <View layout={{ paddingHorizontal: 20 }}>
-                      <SecondaryButton label="Browse all in Libraries" onPress={() => showTab('libraries')} />
+                      <SecondaryButton
+                        label="Browse all in Libraries"
+                        onPress={() => showTab('libraries')}
+                      />
                     </View>
                   ) : null}
                 </View>
-              </>
-            ) : null}
-
-            {onlineEnabled ? (
-              <View layout={{ gap: 12 }}>
-                <SectionTitle>Trending today</SectionTitle>
-                {trendingLoading && !onlineTrending.length ? (
-                  <LibraryGridSkeleton count={6} />
-                ) : trending.length ? (
-                  <View
-                    layout={{
-                      paddingHorizontal: 20,
-                      flexDirection: 'row',
-                      flexWrap: 'wrap',
-                      columnGap: GRID_GAP,
-                      rowGap: 14,
-                    }}
-                  >
-                    {trending.map((entry) => (
-                      <GridCard
-                        key={entry.title.id}
-                        title={entry.title}
-                        width={cardWidth}
-                        online={entry.title.source === 'online'}
-                        onPress={() => open(entry.title)}
-                        onLongPress={() => setContextTarget({ title: entry.title, onPlay: () => play(entry.title) })}
-                      />
-                    ))}
-                  </View>
-                ) : (
-                  <Text weight="regular" fontSize={14} color={colors.muted} layout={{ paddingHorizontal: 20 }}>
-                    Nothing is trending right now. Try again in a moment.
-                  </Text>
-                )}
-              </View>
-            ) : null}
-          </ScrollViewContent>
+              ) : !suggestions.length ? (
+                <EmptyState
+                  icon={searchIcon}
+                  title={catalog.isFetching ? 'Finding titles…' : 'No titles available'}
+                  message={
+                    discover
+                      ? 'Search for a movie or show.'
+                      : 'Add a folder or connect a server to browse your library.'
+                  }
+                />
+              ) : null}
+            </ScrollViewContent>
           </ScrollView>
         </PullToRefresh>
       )}

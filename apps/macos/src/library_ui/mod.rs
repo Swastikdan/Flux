@@ -74,19 +74,35 @@ mod tests {
             ("maintenance", SettingsSection::Maintenance),
             ("sync", SettingsSection::Sync),
         ] {
-            assert_eq!(Screen::from_launch(&format!("settings:{name}")), (Screen::Settings, section));
+            assert_eq!(
+                Screen::from_launch(&format!("settings:{name}")),
+                (Screen::Settings, section)
+            );
             if section != SettingsSection::Overview {
                 assert_eq!(Screen::from_launch(name), (Screen::Settings, section));
             }
         }
-        assert_eq!(Screen::from_launch("settings"), (Screen::Settings, SettingsSection::Overview));
-        assert_eq!(Screen::from_launch("settings:unknown"), (Screen::Settings, SettingsSection::Overview));
-        assert_eq!(Screen::from_launch("library"), (Screen::Library, SettingsSection::Overview));
+        assert_eq!(
+            Screen::from_launch("settings"),
+            (Screen::Settings, SettingsSection::Overview)
+        );
+        assert_eq!(
+            Screen::from_launch("settings:unknown"),
+            (Screen::Settings, SettingsSection::Overview)
+        );
+        assert_eq!(
+            Screen::from_launch("library"),
+            (Screen::Library, SettingsSection::Overview)
+        );
     }
 }
 
 pub(crate) fn section_title(text: &str) -> impl IntoElement {
-    div().text_size(px(16.)).font_weight(gpui_kit::FontWeight::BOLD).text_color(theme::foreground()).child(text.to_string())
+    div()
+        .text_size(px(16.))
+        .font_weight(gpui_kit::FontWeight::BOLD)
+        .text_color(theme::foreground())
+        .child(text.to_string())
 }
 
 pub(crate) fn progress_bar(fraction: f64) -> impl IntoElement {
@@ -94,8 +110,17 @@ pub(crate) fn progress_bar(fraction: f64) -> impl IntoElement {
         .h(px(3.))
         .w_full()
         .rounded_full()
-        .bg(gpui_kit::Hsla { a: 0.25, ..theme::foreground() })
-        .child(div().h_full().rounded_full().w(gpui_kit::relative(fraction as f32)).bg(theme::accent()))
+        .bg(gpui_kit::Hsla {
+            a: 0.25,
+            ..theme::foreground()
+        })
+        .child(
+            div()
+                .h_full()
+                .rounded_full()
+                .w(gpui_kit::relative(fraction as f32))
+                .bg(theme::accent()),
+        )
 }
 
 impl PlayerView {
@@ -124,8 +149,17 @@ impl PlayerView {
             .flex_col()
             .gap(px(14.))
             .child(self.grid_toolbar("Movies", true, cx))
-            .when(empty && !self.has_visible_titles(), |el| el.child(self.no_titles_state(cx)))
-            .when(empty && self.has_visible_titles(), |el| el.child(crate::shell_ui::empty_state(Icon::Search, "Nothing matches", "No movies here. Try a different filter.", None)))
+            .when(empty && !self.has_visible_titles(), |el| {
+                el.child(self.no_titles_state(cx))
+            })
+            .when(empty && self.has_visible_titles(), |el| {
+                el.child(crate::shell_ui::empty_state(
+                    Icon::Search,
+                    "Nothing matches",
+                    "No movies here. Try a different filter.",
+                    None,
+                ))
+            })
             .child(self.title_grid("movie", titles, cx))
             .into_any_element()
     }
@@ -143,36 +177,66 @@ impl PlayerView {
             .flex_col()
             .gap(px(14.))
             .child(self.grid_toolbar("TV Shows", false, cx))
-            .when(empty && !self.has_visible_titles(), |el| el.child(self.no_titles_state(cx)))
-            .when(empty && self.has_visible_titles(), |el| el.child(crate::shell_ui::empty_state(Icon::Search, "Nothing matches", "No shows here. Try a different filter.", None)))
+            .when(empty && !self.has_visible_titles(), |el| {
+                el.child(self.no_titles_state(cx))
+            })
+            .when(empty && self.has_visible_titles(), |el| {
+                el.child(crate::shell_ui::empty_state(
+                    Icon::Search,
+                    "Nothing matches",
+                    "No shows here. Try a different filter.",
+                    None,
+                ))
+            })
             .child(self.title_grid("show", titles, cx))
             .into_any_element()
     }
 
-    pub fn render_add_library(&self, cx: &mut Context<Self>) -> Option<crate::ui::controls::DialogParts> {
+    pub fn render_add_library(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::ui::controls::DialogParts> {
         self.add_library_open.then(|| {
-            let choices = div().flex().flex_col().gap(px(6.))
+            let choices = div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
                 .when_some(self.library_error.clone(), |el, error| {
-                    el.child(div().text_size(px(13.)).text_color(theme::danger()).child(error))
+                    el.child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(theme::danger())
+                            .child(error),
+                    )
                 })
                 .children(
-                [(LibraryKind::Movies, Icon::Film), (LibraryKind::Shows, Icon::Tv)]
+                    [
+                        (LibraryKind::Movies, Icon::Film),
+                        (LibraryKind::Shows, Icon::Tv),
+                    ]
                     .into_iter()
                     .map(|(kind, icon)| {
                         crate::ui::menu::MenuRow::navigation(
-                            kind.label(), icon, kind.label(), "Choose folders",
-                        ).on_click(cx.listener(move |this, _, window, cx| {
-                            this.add_library(kind, window, cx);
-                        }))
+                            kind.label(),
+                            icon,
+                            kind.label(),
+                            "Choose folders",
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.add_library(kind, window, cx);
+                            },
+                        ))
                     }),
-            );
+                );
             crate::ui::controls::dialog(
                 "Add a Library",
                 choices,
-                self.button("cancel-library", "Cancel", false).on_click(cx.listener(|this, _, _, cx| {
-                    this.add_library_open = false;
-                    cx.notify();
-                })),
+                self.button("cancel-library", "Cancel", false)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.add_library_open = false;
+                        cx.notify();
+                    })),
             )
         })
     }
@@ -182,14 +246,28 @@ impl PlayerView {
     }
 
     pub fn render_personal_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let targets = [Screen::Watchlist, Screen::Favorites, Screen::Collections, Screen::Hidden];
-        let selected = targets.iter().position(|target| *target == self.screen).unwrap_or(0);
+        let targets = [
+            Screen::Watchlist,
+            Screen::Favorites,
+            Screen::Collections,
+            Screen::Hidden,
+        ];
+        let selected = targets
+            .iter()
+            .position(|target| *target == self.screen)
+            .unwrap_or(0);
         let view = cx.entity().downgrade();
         let tabs = crate::ui::controls::segmented(
             "lists",
             [
-                ("Watchlist", Some(self.personal.marked(Mark::Watchlist).len())),
-                ("Favorites", Some(self.personal.marked(Mark::Favorite).len())),
+                (
+                    "Watchlist",
+                    Some(self.personal.marked(Mark::Watchlist).len()),
+                ),
+                (
+                    "Favorites",
+                    Some(self.personal.marked(Mark::Favorite).len()),
+                ),
                 ("Collections", Some(self.personal.collections.len())),
                 ("Hidden", Some(self.personal.marked(Mark::Hidden).len())),
             ],
@@ -200,21 +278,42 @@ impl PlayerView {
                         this.screen = targets[index].clone();
                         cx.notify();
                     }
-                }).ok();
+                })
+                .ok();
             },
         );
         div().flex().child(tabs)
     }
 
     /// Screens that keep the simple list layout inside the new shell.
-    pub fn render_list_screen(&self, screen: Screen, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    pub fn render_list_screen(
+        &self,
+        screen: Screen,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         match screen {
             Screen::Movies => self.render_movies(cx),
             Screen::Shows => self.render_shows(cx),
             Screen::Search => self.render_search(window, cx),
-            Screen::Watchlist => self.render_mark_list(Mark::Watchlist, "Watchlist", "Add titles from their page to watch later.", cx),
-            Screen::Favorites => self.render_mark_list(Mark::Favorite, "Favorites", "Titles you favorite appear here.", cx),
-            Screen::Hidden => self.render_mark_list(Mark::Hidden, "Hidden", "Hidden titles stay out of Home and the grids. Open one to unhide it.", cx),
+            Screen::Watchlist => self.render_mark_list(
+                Mark::Watchlist,
+                "Watchlist",
+                "Add titles from their page to watch later.",
+                cx,
+            ),
+            Screen::Favorites => self.render_mark_list(
+                Mark::Favorite,
+                "Favorites",
+                "Titles you favorite appear here.",
+                cx,
+            ),
+            Screen::Hidden => self.render_mark_list(
+                Mark::Hidden,
+                "Hidden",
+                "Hidden titles stay out of Home and the grids. Open one to unhide it.",
+                cx,
+            ),
             Screen::Collections => self.render_collections(window, cx),
             Screen::History => self.render_history(cx),
             _ => div().into_any_element(),

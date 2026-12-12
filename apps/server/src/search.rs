@@ -16,13 +16,25 @@ const ROW_SQL: &str = "SELECT i.id, i.name, i.sort_title, COALESCE(p.name, ''), 
 
 pub fn rebuild(conn: &Connection) {
     db::exec(conn, "DELETE FROM item_search", []);
-    db::exec(conn, &format!("INSERT INTO item_search(item_id, name, sort_title, parent_title, overview, genres, people) {ROW_SQL}"), []);
+    db::exec(
+        conn,
+        &format!(
+            "INSERT INTO item_search(item_id, name, sort_title, parent_title, overview, genres, people) {ROW_SQL}"
+        ),
+        [],
+    );
     VERIFIED.store(true, Ordering::Relaxed);
 }
 
 pub fn index_item(conn: &Connection, item_id: i64) {
     db::exec(conn, "DELETE FROM item_search WHERE item_id = ?", [item_id]);
-    db::exec(conn, &format!("INSERT INTO item_search(item_id, name, sort_title, parent_title, overview, genres, people) {ROW_SQL} AND i.id = ?"), [item_id]);
+    db::exec(
+        conn,
+        &format!(
+            "INSERT INTO item_search(item_id, name, sort_title, parent_title, overview, genres, people) {ROW_SQL} AND i.id = ?"
+        ),
+        [item_id],
+    );
 }
 
 pub fn invalidate() {
@@ -48,17 +60,28 @@ fn terms(query: &str) -> Vec<String> {
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect();
-    folded.split_whitespace().take(8).map(String::from).collect()
+    folded
+        .split_whitespace()
+        .take(8)
+        .map(String::from)
+        .collect()
 }
 
 /// Each token is a prefix and all must match.
 pub fn fts_query(query: &str) -> Option<String> {
     let t = terms(query);
-    (!t.is_empty()).then(|| t.iter().map(|w| format!("\"{}\"*", w.replace('"', "\"\""))).collect::<Vec<_>>().join(" AND "))
+    (!t.is_empty()).then(|| {
+        t.iter()
+            .map(|w| format!("\"{}\"*", w.replace('"', "\"\"")))
+            .collect::<Vec<_>>()
+            .join(" AND ")
+    })
 }
 
 pub fn search_ids(conn: &Connection, query: &str, limit: i64, offset: i64) -> Vec<i64> {
-    let Some(fts) = fts_query(query) else { return vec![] };
+    let Some(fts) = fts_query(query) else {
+        return vec![];
+    };
     db::all(conn, "SELECT item_id FROM item_search WHERE item_search MATCH ? ORDER BY bm25(item_search) LIMIT ? OFFSET ?", (fts, limit, offset))
         .iter()
         .filter_map(|r| r.i64("item_id"))

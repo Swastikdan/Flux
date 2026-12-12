@@ -18,7 +18,7 @@ import { titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList } from '@/navigation'
 import { titleHasOfflineDownload } from '@/offline-downloads'
-import { canPlayOnline, useApp, usePlaybackProgress } from '@/state'
+import { useApp, usePlaybackProgress } from '@/state'
 import { useColors } from '@/theme'
 import {
   noMoodIcon,
@@ -68,7 +68,13 @@ function ActionRow({
       }}
     >
       <Icon source={icon} size={18} color={tint} />
-      <Text weight={active ? 'bold' : 'medium'} fontSize={14.5} color={tint} layout={{ flex: 1 }} numberOfLines={1}>
+      <Text
+        weight={active ? 'bold' : 'medium'}
+        fontSize={14.5}
+        color={tint}
+        layout={{ flex: 1 }}
+        numberOfLines={1}
+      >
         {label}
       </Text>
       {active ? <Icon source={checkIcon} size={16} color={colors.brand} /> : null}
@@ -89,7 +95,6 @@ export function TitleContextMenu({
     preferences,
     online,
 
-
     watchStatusFor,
     moodFor,
     setMood,
@@ -100,9 +105,13 @@ export function TitleContextMenu({
     collectionsSynced,
     deleteLibraryFile,
     offlineDownloads,
+    syncServerTitleWatched,
+    clearServerTitleWatch,
   } = useApp()
   const { progressFor, setProgress } = usePlaybackProgress()
-  const [confirmMode, setConfirmMode] = useState<'hide' | 'delete' | 'watchlist' | 'mood' | null>(null)
+  const [confirmMode, setConfirmMode] = useState<'hide' | 'delete' | 'watchlist' | 'mood' | null>(
+    null,
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -123,18 +132,20 @@ export function TitleContextMenu({
   const mood = title ? moodFor(title.id) : null
   const moodOption = mood ? watchMoodOption(mood) : null
   const hasOffline = title ? titleHasOfflineDownload(offlineDownloads, title) : false
-  const canPlay = title
-    ? hasOffline || (title.source === 'online'
-      ? online && canPlayOnline(preferences)
-      : titleHasFile(title))
-    : false
-  const canDeleteFile = Boolean(title && title.source === 'local' && title.filePath && title.localFolder?.rootUri)
+  const canPlay = title ? hasOffline || (title.source !== 'online' && titleHasFile(title)) : false
+  const canDeleteFile = Boolean(
+    title && title.source === 'local' && title.filePath && title.localFolder?.rootUri,
+  )
 
   const toggleWatched = () => {
     if (!title) return
     triggerHaptic('light')
+    const nextWatched = !isFinished
     if (isFinished) {
-      setProgress(title.id, { position: 0, duration: entry?.duration ?? Math.max(title.runtime, 1) * 60 })
+      setProgress(title.id, {
+        position: 0,
+        duration: entry?.duration ?? Math.max(title.runtime, 1) * 60,
+      })
     } else {
       const duration = Math.max(entry?.duration ?? 0, Math.max(title.runtime, 1) * 60)
       setProgress(title.id, {
@@ -144,6 +155,7 @@ export function TitleContextMenu({
         episode: entry?.episode,
       })
     }
+    syncServerTitleWatched(title.id, nextWatched)
     closeAll()
   }
 
@@ -167,8 +179,15 @@ export function TitleContextMenu({
     >
       {!title ? null : confirmMode === 'hide' ? (
         <View layout={{ paddingHorizontal: 4, gap: 6 }}>
-          <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ paddingHorizontal: 10, paddingBottom: 4 }}>
-            It will be hidden from Home, Search, and Libraries. You can restore it in Settings → Hidden titles.
+          <Text
+            weight="regular"
+            fontSize={13}
+            lineHeight={19}
+            color={colors.muted}
+            layout={{ paddingHorizontal: 10, paddingBottom: 4 }}
+          >
+            It will be hidden from Home, Search, and Libraries. You can restore it in Settings →
+            Hidden titles.
           </Text>
           <ActionRow
             label="Hide this title"
@@ -184,7 +203,13 @@ export function TitleContextMenu({
         </View>
       ) : confirmMode === 'delete' ? (
         <View layout={{ paddingHorizontal: 4, gap: 6 }}>
-          <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted} layout={{ paddingHorizontal: 10, paddingBottom: 4 }}>
+          <Text
+            weight="regular"
+            fontSize={13}
+            lineHeight={19}
+            color={colors.muted}
+            layout={{ paddingHorizontal: 10, paddingBottom: 4 }}
+          >
             This permanently deletes this title’s video file from your device.
           </Text>
           {error ? <Notice message={error} tone="danger" /> : null}
@@ -269,7 +294,7 @@ export function TitleContextMenu({
         <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
           {canPlay && onPlay ? (
             <ActionRow
-              label={isStarted ? 'Continue watching' : !hasOffline && title.source === 'online' ? 'Play online' : 'Play'}
+              label={isStarted ? 'Continue watching' : 'Play'}
               icon={playIcon}
               onPress={() => {
                 closeAll()
@@ -292,6 +317,7 @@ export function TitleContextMenu({
               onPress={() => {
                 triggerHaptic('light')
                 setProgress(title.id, { position: 0, duration: entry?.duration ?? 0 })
+                clearServerTitleWatch(title.id)
                 closeAll()
               }}
             />

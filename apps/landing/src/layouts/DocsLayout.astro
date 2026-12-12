@@ -1,0 +1,51 @@
+---
+import type { CollectionEntry } from "astro:content";
+import BaseLayout from "./BaseLayout.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  lede: string;
+  sections: CollectionEntry<"docs">[];
+  currentSlug: string;
+}
+
+const { title, description, lede, sections, currentSlug } = Astro.props;
+const groups = new Map<string, CollectionEntry<"docs">[]>();
+for (const section of sections) {
+  const group = groups.get(section.data.group) ?? [];
+  group.push(section);
+  groups.set(section.data.group, group);
+}
+---
+
+<BaseLayout title={`${title} · Flux`} description={description}>
+  <div class="guide">
+    <nav class="guide-toc" aria-label="User guide">
+      {
+        [...groups].map(([group, entries]) => (
+          <>
+            <span class="toc-label">{group}</span>
+            {entries.map((section) => (
+              <a
+                href={`/docs/${section.id}`}
+                aria-current={section.id === currentSlug ? "page" : undefined}
+              >
+                {section.data.title}
+              </a>
+            ))}
+          </>
+        ))
+      }
+    </nav>
+    <article class="article">
+      <h1>{title}</h1>
+      <p class="lede">{lede}</p>
+      <slot />
+    </article>
+  </div>
+</BaseLayout>
+
+<script>
+  import "../scripts/copy-code";
+</script>

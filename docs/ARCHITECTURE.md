@@ -13,8 +13,8 @@ How Flux's processes, data, auth, and playback fit together. For the HTTP contra
 | TV player | The [player screen](../apps/tv/app/src/main/java/app/flux/tv/ui/screens/Player.kt) owns the Media3 session and remote focus. [Controls](../apps/tv/app/src/main/java/app/flux/tv/ui/screens/PlayerControls.kt) render the transport and timeline. [Tracks](../apps/tv/app/src/main/java/app/flux/tv/ui/screens/PlayerTracks.kt) build and render audio and subtitle choices. |
 | Server HTTP | [Route composition](../apps/server/src/routes/mod.rs) applies shared guards. The auth, admin, catalog, media, and sync modules register their endpoints. The [TLS listener](../apps/server/src/tls.rs) delegates certificate loading to its [certificate module](../apps/server/src/tls/certificate.rs). |
 | Server background work | The [scanner](../apps/server/src/scan/mod.rs) schedules catalog scans. The [optimizer](../apps/server/src/optimize/mod.rs) prepares media for playback, and [trickplay](../apps/server/src/trickplay/mod.rs) generates scrub-preview sprites. |
-| Local library | [LocalLibrary](../packages/local-library/src/library.ts) owns mutations, scanning, and persistence. [Catalog views](../packages/local-library/src/catalog-view.ts) project cards and title details from a shared snapshot. |
-| Hosted Flux Sync | The [worker router](../services/sync/src/index.ts) dispatches to handlers for record sync, device linking, account management, and the Clerk proxy. |
+| Server connections | Web and mobile share [request construction](../packages/api-client/src/contracts/connection.ts). The native Mac client embeds the [same routes](../packages/api-client/src/contracts/routes.json) and uses Keychain. |
+| Release downloads | The [landing app](../apps/landing/src/pages/index.astro) is an Astro site for the homepage and user guide. The [download handler](../packages/itch-downloads/worker.mjs) redirects release requests to completed itch.io builds, exposed through [Astro endpoints](../apps/landing/src/pages/%5Bchannel%5D/%5Btag%5D.ts). The retired host redirects to the canonical `flux.swastik.workers.dev` site. |
 
 ## System overview
 

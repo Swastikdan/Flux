@@ -16,10 +16,7 @@ export type SkipSegments =
 const SKIP_SEGMENT_KINDS = ["intro", "recap", "outro"] as const;
 
 /** The segment covering `time`, preferring intro, then recap, then credits. */
-export function segmentAt(
-  markers: SkipSegments,
-  time: number,
-): SkipSegmentKind | null {
+export function segmentAt(markers: SkipSegments, time: number): SkipSegmentKind | null {
   if (!markers) return null;
   for (const kind of SKIP_SEGMENT_KINDS) {
     const marker = markers[kind];
@@ -36,6 +33,8 @@ export function watchLabel(kind: SkipSegmentKind): string {
   return kind === "outro" ? "Watch ending" : `Watch ${kind}`;
 }
 
-export function isLearnedSkipKind(kind: SkipSegmentKind | null | undefined): kind is "intro" | "recap" {
+export function isLearnedSkipKind(
+  kind: SkipSegmentKind | null | undefined,
+): kind is "intro" | "recap" {
   return kind === "intro" || kind === "recap";
 }

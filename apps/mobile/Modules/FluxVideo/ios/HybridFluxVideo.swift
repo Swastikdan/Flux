@@ -17,6 +17,19 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   private var endObserver: NSObjectProtocol?
   private var failureObserver: NSObjectProtocol?
   private var statusObserver: NSKeyValueObservation?
+  private var playbackObserver: NSKeyValueObservation?
+  private var previousIdleSetting: Bool?
+
+  private func keepAwake(_ active: Bool) {
+    if active && previousIdleSetting == nil {
+      previousIdleSetting = UIApplication.shared.isIdleTimerDisabled
+      UIApplication.shared.isIdleTimerDisabled = true
+    } else if !active, let previousIdleSetting {
+      UIApplication.shared.isIdleTimerDisabled = previousIdleSetting
+      self.previousIdleSetting = nil
+    }
+  }
+
   private var lastRate = 1.0
   private var progressListeners: [UUID: any Callback<(Double, Double), Void>] = [:]
   private var endedListeners: [UUID: any Callback<(), Void>] = [:]
@@ -24,6 +37,12 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   override init() throws {
     try super.init()
     view.playerLayer.player = player
+    playbackObserver = player.observe(\.timeControlStatus) { [weak self] _, _ in
+      DispatchQueue.main.async {
+        guard let self, self.playbackObserver != nil else { return }
+        self.keepAwake(self.player.timeControlStatus != .paused)
+      }
+    }
     timeObserver = player.addPeriodicTimeObserver(
       forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
       queue: .main
@@ -102,6 +121,11 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
 
   func pause() throws {
     player.pause()
+  }
+
+  func previewSeek(seconds: Double) throws {
+    guard seconds.isFinite else { return }
+    player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
   }
 
   func seekTo(seconds: Double) throws {
@@ -191,6 +215,8 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   }
 
   func releasePlayback() {
+    playbackObserver = nil
+    keepAwake(false)
     if let timeObserver {
       player.removeTimeObserver(timeObserver)
       self.timeObserver = nil

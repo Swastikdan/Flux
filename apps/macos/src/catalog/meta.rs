@@ -176,9 +176,11 @@ impl SkipSegments {
 
     /// The window the playhead is inside right now, if any.
     pub fn active(self, position: f64) -> Option<(SegmentKind, SegmentWindow)> {
-        SegmentKind::ALL
-            .into_iter()
-            .find_map(|kind| self.kind(kind).filter(|w| position >= w.start && position < w.end).map(|w| (kind, w)))
+        SegmentKind::ALL.into_iter().find_map(|kind| {
+            self.kind(kind)
+                .filter(|w| position >= w.start && position < w.end)
+                .map(|w| (kind, w))
+        })
     }
 }
 

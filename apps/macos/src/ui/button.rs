@@ -14,7 +14,9 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use gpui_kit::{div, prelude::*, px, AnyElement, Div, ElementId, FontWeight, Hsla, SharedString, Stateful};
+use gpui_kit::{
+    div, prelude::*, px, AnyElement, Div, ElementId, FontWeight, Hsla, SharedString, Stateful,
+};
 
 pub use gpui_kit::component::button::Button as KitButton;
 
@@ -94,11 +96,31 @@ impl Size {
 fn paint(variant: Variant) -> (Hsla, Hsla, Hsla, Option<Hsla>) {
     let clear = gpui_kit::hsla(0., 0., 0., 0.);
     match variant {
-        Variant::Primary => (theme::accent(), theme::accent_hover(), theme::accent_foreground(), None),
-        Variant::Secondary => (theme::default(), theme::segment(), theme::foreground(), None),
-        Variant::Outline => (clear, theme::default_soft(), theme::foreground(), Some(theme::border())),
+        Variant::Primary => (
+            theme::accent(),
+            theme::accent_hover(),
+            theme::accent_foreground(),
+            None,
+        ),
+        Variant::Secondary => (
+            theme::default(),
+            theme::segment(),
+            theme::foreground(),
+            None,
+        ),
+        Variant::Outline => (
+            clear,
+            theme::default_soft(),
+            theme::foreground(),
+            Some(theme::border()),
+        ),
         Variant::Ghost => (clear, theme::default(), theme::foreground(), None),
-        Variant::Danger => (theme::danger(), theme::danger_hover(), gpui_kit::white(), None),
+        Variant::Danger => (
+            theme::danger(),
+            theme::danger_hover(),
+            gpui_kit::white(),
+            None,
+        ),
         Variant::Glass => (
             gpui_kit::hsla(0., 0., 1., 0.14),
             gpui_kit::hsla(0., 0., 1., 0.22),
@@ -123,12 +145,32 @@ pub struct Button {
 
 impl Button {
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), label: Some(label.into()), icon: None, variant: Variant::default(), size: Size::default(), danger_hover: false, danger_text: false, selected: false, progress: None }
+        Self {
+            id: id.into(),
+            label: Some(label.into()),
+            icon: None,
+            variant: Variant::default(),
+            size: Size::default(),
+            danger_hover: false,
+            danger_text: false,
+            selected: false,
+            progress: None,
+        }
     }
 
     /// A square (or round, for `Glass`) button with only an icon.
     pub fn icon_only(id: impl Into<SharedString>, name: Icon) -> Self {
-        Self { id: id.into(), label: None, icon: Some(name), variant: Variant::Ghost, size: Size::default(), danger_hover: false, danger_text: false, selected: false, progress: None }
+        Self {
+            id: id.into(),
+            label: None,
+            icon: Some(name),
+            variant: Variant::Ghost,
+            size: Size::default(),
+            danger_hover: false,
+            danger_text: false,
+            selected: false,
+            progress: None,
+        }
     }
 
     pub fn icon(mut self, name: Icon) -> Self {
@@ -192,7 +234,10 @@ impl Button {
         let (rest, hover, fg, border) = paint(self.variant);
         let media = self.variant == Variant::Glass;
         let (rest, fg) = match (self.selected, media) {
-            (true, true) => (gpui_kit::hsla(0., 0., 1., 0.96), gpui_kit::hsla(0., 0., 0.02, 1.)),
+            (true, true) => (
+                gpui_kit::hsla(0., 0., 1., 0.96),
+                gpui_kit::hsla(0., 0., 0.02, 1.),
+            ),
             (true, false) => (theme::foreground(), theme::background()),
             _ => (rest, fg),
         };
@@ -203,13 +248,28 @@ impl Button {
         } else {
             Fill::from_rest(rest).with_hover(hover)
         };
-        let fill = if self.danger_hover { fill.with_hover(Hsla { a: 0.15, ..theme::danger() }) } else { fill };
-        let fg = if self.danger_text { theme::danger() } else { fg };
+        let fill = if self.danger_hover {
+            fill.with_hover(Hsla {
+                a: 0.15,
+                ..theme::danger()
+            })
+        } else {
+            fill
+        };
+        let fg = if self.danger_text {
+            theme::danger()
+        } else {
+            fg
+        };
         (fill, fg, border)
     }
 
     fn radius(&self) -> f32 {
-        if self.label.is_some() || self.variant == Variant::Glass { 999. } else { theme::RADIUS }
+        if self.label.is_some() || self.variant == Variant::Glass {
+            999.
+        } else {
+            theme::RADIUS
+        }
     }
 
     /// The GPUI Kit button for this preset: Kit focus ring, keyboard
@@ -218,7 +278,10 @@ impl Button {
     /// Chain `.on_click(...)`, `.disabled(..)`, `.loading(..)` as on a Kit
     /// button.
     pub fn build(self) -> FluxButton {
-        use gpui_kit::component::{button::{ButtonRounded, ButtonVariants as _}, Sizable as _};
+        use gpui_kit::component::{
+            button::{ButtonRounded, ButtonVariants as _},
+            Sizable as _,
+        };
         let (fill, fg, border) = self.colors();
         let radius = self.radius();
         let icon_only = self.label.is_none();
@@ -230,7 +293,14 @@ impl Button {
             Size::Md => button,
             Size::Lg => button.large(),
         };
-        let icon_color = if icon_only && !self.selected && matches!(self.variant, Variant::Ghost | Variant::Outline) { theme::muted() } else { fg };
+        let icon_color = if icon_only
+            && !self.selected
+            && matches!(self.variant, Variant::Ghost | Variant::Outline)
+        {
+            theme::muted()
+        } else {
+            fg
+        };
         let press = Rc::new(Cell::new(0.));
         if icon_only {
             if let Some(name) = self.icon {
@@ -256,15 +326,25 @@ impl Button {
             let kit_gap = if self.size == Size::Sm { 4. } else { 8. };
             let gap = kit_gap + self.size.gap() - 4.;
             let (text, glyph, name) = (self.size.text(), self.size.icon(), self.icon);
-            button = button.px(px(self.size.pad())).accessibility_label(label.clone()).child(pressed(press.clone(), move |s| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(gap * s))
-                    .when_some(name, |row, name| row.child(icon(name, glyph * s, fg)))
-                    .child(div().whitespace_nowrap().text_size(px(text * s)).font_weight(FontWeight::SEMIBOLD).text_color(fg).child(label.clone()))
-                    .into_any_element()
-            }));
+            button = button
+                .px(px(self.size.pad()))
+                .accessibility_label(label.clone())
+                .child(pressed(press.clone(), move |s| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(gap * s))
+                        .when_some(name, |row, name| row.child(icon(name, glyph * s, fg)))
+                        .child(
+                            div()
+                                .whitespace_nowrap()
+                                .text_size(px(text * s))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(fg)
+                                .child(label.clone()),
+                        )
+                        .into_any_element()
+                }));
         }
         // Height comes from Flux's size tokens, not the Kit's, so buttons and
         // the status pills beside them (`surface::status`) line up.
@@ -274,7 +354,15 @@ impl Button {
             .when(icon_only, |b| b.w(px(h)))
             .rounded(ButtonRounded::Size(px(radius)))
             .when(self.danger_hover, |b| b.accessibility_label("Remove"));
-        FluxButton { id: self.id, kit: button, fill, border, radius, inactive: false, press }
+        FluxButton {
+            id: self.id,
+            kit: button,
+            fill,
+            border,
+            radius,
+            inactive: false,
+            press,
+        }
     }
 
     /// The hand-drawn button, for `Glass` (over artwork), which the Kit has
@@ -285,9 +373,23 @@ impl Button {
         let radius = self.radius();
         let h = self.size.height();
         let icon_size = self.size.icon();
-        let icon_color = if self.danger_hover || self.label.is_some() || self.selected || self.variant == Variant::Glass { fg } else { theme::muted() };
+        let icon_color = if self.danger_hover
+            || self.label.is_some()
+            || self.selected
+            || self.variant == Variant::Glass
+        {
+            fg
+        } else {
+            theme::muted()
+        };
         let press = Rc::new(Cell::new(0.));
-        let (gap, text, name, label, progress) = (self.size.gap(), self.size.text(), self.icon, self.label.clone(), self.progress);
+        let (gap, text, name, label, progress) = (
+            self.size.gap(),
+            self.size.text(),
+            self.icon,
+            self.label.clone(),
+            self.progress,
+        );
         let base = div()
             .id(ElementId::Name(self.id.clone()))
             .relative()
@@ -299,7 +401,13 @@ impl Button {
             .cursor_pointer()
             .text_color(fg)
             .rounded(px(radius))
-            .child(press_layer(SharedString::from(format!("{}-fill", self.id)), radius, fill, border, press.clone()))
+            .child(press_layer(
+                SharedString::from(format!("{}-fill", self.id)),
+                radius,
+                fill,
+                border,
+                press.clone(),
+            ))
             // The visible border lives in the press layer; this one only keeps the layout.
             .when(border.is_some(), |el| el.border_1().border_color(clear()))
             .child(pressed(press, move |s| {
@@ -307,7 +415,9 @@ impl Button {
                     .flex()
                     .items_center()
                     .gap(px(gap * s))
-                    .when_some(name, |row, name| row.child(icon(name, icon_size * s, icon_color)))
+                    .when_some(name, |row, name| {
+                        row.child(icon(name, icon_size * s, icon_color))
+                    })
                     .when_some(progress, |row, fraction| {
                         row.child(
                             div()
@@ -315,12 +425,27 @@ impl Button {
                                 .h(px(6. * s))
                                 .rounded_full()
                                 .overflow_hidden()
-                                .bg(Hsla { a: fg.a * 0.25, ..fg })
-                                .child(div().h_full().w(px(40. * fraction * s)).rounded_full().bg(fg)),
+                                .bg(Hsla {
+                                    a: fg.a * 0.25,
+                                    ..fg
+                                })
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(px(40. * fraction * s))
+                                        .rounded_full()
+                                        .bg(fg),
+                                ),
                         )
                     })
                     .when_some(label.clone(), |row, label| {
-                        row.child(div().whitespace_nowrap().text_size(px(text * s)).font_weight(FontWeight::SEMIBOLD).child(label))
+                        row.child(
+                            div()
+                                .whitespace_nowrap()
+                                .text_size(px(text * s))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(label),
+                        )
                     })
                     .into_any_element()
             }));
@@ -344,7 +469,10 @@ pub struct FluxButton {
 }
 
 impl FluxButton {
-    pub fn on_click(mut self, handler: impl Fn(&gpui_kit::ClickEvent, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static) -> Self {
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&gpui_kit::ClickEvent, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static,
+    ) -> Self {
         self.kit = self.kit.on_click(handler);
         self
     }
@@ -371,8 +499,14 @@ impl FluxButton {
 impl IntoElement for FluxButton {
     type Element = Div;
     fn into_element(self) -> Div {
-        let layer = press_layer(SharedString::from(format!("{}-fill", self.id)), self.radius, self.fill, self.border, self.press)
-            .disabled(self.inactive);
+        let layer = press_layer(
+            SharedString::from(format!("{}-fill", self.id)),
+            self.radius,
+            self.fill,
+            self.border,
+            self.press,
+        )
+        .disabled(self.inactive);
         div()
             .relative()
             .flex_none()
@@ -380,7 +514,11 @@ impl IntoElement for FluxButton {
             .child(layer)
             // The Kit gives non-link buttons the arrow cursor; every Flux
             // button shows the pointer, and a disabled one says so.
-            .child(if self.inactive { self.kit.cursor_not_allowed() } else { self.kit.cursor_pointer() })
+            .child(if self.inactive {
+                self.kit.cursor_not_allowed()
+            } else {
+                self.kit.cursor_pointer()
+            })
     }
 }
 
@@ -390,7 +528,10 @@ impl IntoElement for FluxButton {
 /// layout fixed, so neighbours never shift while it is pressed; the scaled
 /// copy is centered over it.
 fn pressed(press: Rc<Cell<f32>>, build: impl Fn(f32) -> AnyElement + 'static) -> Pressed {
-    Pressed { press, build: Box::new(build) }
+    Pressed {
+        press,
+        build: Box::new(build),
+    }
 }
 
 struct Pressed {
@@ -423,7 +564,15 @@ impl gpui_kit::Element for Pressed {
         let mut content = div()
             .relative()
             .child(div().opacity(0.).child((self.build)(1.)))
-            .child(div().absolute().inset_0().flex().items_center().justify_center().child((self.build)(scale)))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child((self.build)(scale)),
+            )
             .into_any_element();
         (content.request_layout(window, cx), content)
     }

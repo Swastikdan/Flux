@@ -2,6 +2,7 @@ import {
   AnimationCurve,
   GestureRecognizerState,
   PanGestureRecognizer,
+  TapGestureRecognizer,
   View,
   ViewControllerContext,
   type Animator,
@@ -38,23 +39,21 @@ export type ScrubState = {
   trackWidth: number
 }
 
-export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
-  positionRef: MutableRefObject<number>
-  duration: number
-  initialPosition: number
-  bottom: number
-  onSeek: (seconds: number) => void
-  onScrubState?: (state: ScrubState | null) => void
-  onTouch?: () => void
-}>(function PlayerTimeline({
-  positionRef,
-  duration,
-  initialPosition,
-  bottom,
-  onSeek,
-  onScrubState,
-  onTouch,
-}, ref) {
+export const PlayerTimeline = forwardRef<
+  PlayerTimelineHandle,
+  {
+    positionRef: MutableRefObject<number>
+    duration: number
+    initialPosition: number
+    bottom: number
+    onSeek: (seconds: number) => void
+    onScrubState?: (state: ScrubState | null) => void
+    onTouch?: () => void
+  }
+>(function PlayerTimeline(
+  { positionRef, duration, initialPosition, bottom, onSeek, onScrubState, onTouch },
+  ref,
+) {
   const controller = useContext(ViewControllerContext)
   const trackRef = useRef<ViewRef>(null)
   const fillRef = useRef<ViewRef>(null)
@@ -108,7 +107,7 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
 
   const applyVisuals = useCallback((fraction: number, total: number) => {
     const clamped = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0
-    const width = widthRef.current ||= trackRef.current?.getFrame().width ?? 0
+    const width = (widthRef.current ||= trackRef.current?.getFrame().width ?? 0)
     if (width > 0) {
       if (fillRef.current) {
         fillRef.current.opacity = 1
@@ -129,14 +128,19 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
     }
   }, [])
 
-  useImperativeHandle(ref, () => ({
-    syncPosition(position: number, nextDuration?: number) {
-      const total = nextDuration !== undefined && nextDuration > 0 ? nextDuration : durationRef.current
-      if (scrubbingRef.current) return
-      const fraction = total > 0 ? position / total : 0
-      applyVisuals(fraction, total)
-    },
-  }), [applyVisuals])
+  useImperativeHandle(
+    ref,
+    () => ({
+      syncPosition(position: number, nextDuration?: number) {
+        const total =
+          nextDuration !== undefined && nextDuration > 0 ? nextDuration : durationRef.current
+        if (scrubbingRef.current) return
+        const fraction = total > 0 ? position / total : 0
+        applyVisuals(fraction, total)
+      },
+    }),
+    [applyVisuals],
+  )
 
   useLayoutEffect(() => {
     const sync = () => {
@@ -167,6 +171,23 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
       if (frame !== undefined) cancelAnimationFrame(frame)
     }
   }, [controller, applyVisuals, positionRef])
+
+  // Nitro tap events lack an x coordinate. Keep the hit regions adjacent,
+  // without allocating button animations or overlapping minimum widths.
+  const taps = useMemo(
+    () =>
+      Array.from({ length: TAP_SEGMENTS }, (_, index) => {
+        const tap = new TapGestureRecognizer()
+        tap.onTap = () => {
+          if (scrubbingRef.current || Date.now() - lastPanAtRef.current < 250) return
+          onTouchRef.current?.()
+          const total = durationRef.current
+          if (total > 0) onSeekRef.current(((index + 0.5) / TAP_SEGMENTS) * total)
+        }
+        return tap
+      }),
+    [],
+  )
 
   const pan = useMemo(() => {
     const recognizer = new PanGestureRecognizer()
@@ -200,7 +221,7 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
         return
       }
       if (state === GestureRecognizerState.Changed) {
-        const width = widthRef.current ||= trackRef.current?.getFrame().width ?? 0
+        const width = (widthRef.current ||= trackRef.current?.getFrame().width ?? 0)
         if (width <= 0) return
         const { x } = gesture.translation(view)
         const next = Math.max(0, Math.min(1, startFractionRef.current + x / width))
@@ -210,7 +231,8 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
         if (!cancelEligibleRef.current && Math.abs(time - startTime) > CANCEL_SEEK_SECONDS) {
           cancelEligibleRef.current = true
         }
-        const cancelling = cancelEligibleRef.current && Math.abs(time - startTime) <= CANCEL_SEEK_SECONDS
+        const cancelling =
+          cancelEligibleRef.current && Math.abs(time - startTime) <= CANCEL_SEEK_SECONDS
         if (cancelling !== prevCancellingRef.current) {
           prevCancellingRef.current = cancelling
           triggerHaptic('selection')
@@ -230,10 +252,12 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
         setEmphasis(false)
         const targetTime = dragFractionRef.current * total
         const startTime = startFractionRef.current * total
-        const cancelled = cancelEligibleRef.current && Math.abs(targetTime - startTime) <= CANCEL_SEEK_SECONDS
+        const cancelled =
+          cancelEligibleRef.current && Math.abs(targetTime - startTime) <= CANCEL_SEEK_SECONDS
         cancelEligibleRef.current = false
         onScrubStateRef.current?.(null)
         if (cancelled) {
+          onSeekRef.current(startTime)
           applyVisuals(total > 0 ? positionRef.current / total : 0, total)
           onTouchRef.current?.()
         } else if (total > 0) {
@@ -242,31 +266,53 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
         return
       }
       if (state === GestureRecognizerState.Cancelled || state === GestureRecognizerState.Failed) {
+        if (!scrubbingRef.current) return
         scrubbingRef.current = false
         cancelEligibleRef.current = false
         lastPanAtRef.current = Date.now()
         setEmphasis(false)
         onScrubStateRef.current?.(null)
+        onSeekRef.current(startFractionRef.current * total)
         applyVisuals(total > 0 ? positionRef.current / total : 0, total)
       }
     }
     return [recognizer]
   }, [applyVisuals, positionRef, setEmphasis])
 
-  useEffect(() => () => {
-    trackAnimRef.current?.stopAnimation(true)
-    thumbAnimRef.current?.stopAnimation(true)
-    for (const recognizer of pan) recognizer.dispose()
-  }, [pan])
+  useEffect(
+    () => () => {
+      trackAnimRef.current?.stopAnimation(true)
+      thumbAnimRef.current?.stopAnimation(true)
+      for (const recognizer of pan) recognizer.dispose()
+    },
+    [pan],
+  )
+
+  useEffect(
+    () => () => {
+      for (const tap of taps) tap.dispose()
+    },
+    [taps],
+  )
 
   const totalSec = Math.max(0, Math.floor(duration))
 
   return (
-    <View layout={{ position: 'absolute', left: 24, right: 24, bottom, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <View
+      layout={{
+        position: 'absolute',
+        left: 24,
+        right: 24,
+        bottom,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+      }}
+    >
       <Text weight="medium" fontSize={12} color="rgba(255,255,255,0.85)" layout={{ width: 52 }}>
         {timeLabel(labels.pos)}
       </Text>
-      <View layout={{ flex: 1, height: 40, justifyContent: 'center' }} gestureRecognizers={pan}>
+      <View layout={{ flex: 1, height: 48, justifyContent: 'center' }} gestureRecognizers={pan}>
         <View
           ref={trackRef}
           layout={{ height: 4, width: '100%', overflow: 'hidden' }}
@@ -280,29 +326,21 @@ export const PlayerTimeline = forwardRef<PlayerTimelineHandle, {
         </View>
         <View
           ref={thumbRef}
-          layout={{ position: 'absolute', top: 11, left: 0, width: 18, height: 18, marginLeft: -9 }}
+          layout={{ position: 'absolute', top: 15, left: 0, width: 18, height: 18, marginLeft: -9 }}
           style={{ background: '#FFFFFF', cornerRadius: 999, opacity: 0 }}
         />
-        {Array.from({ length: TAP_SEGMENTS }, (_, index) => (
-          <Pressable
+        {taps.map((tap, index) => (
+          <View
             key={index}
-            onPress={() => {
-              if (scrubbingRef.current || Date.now() - lastPanAtRef.current < 250) return
-              onTouchRef.current?.()
-              const total = durationRef.current
-              if (total > 0) onSeekRef.current(((index + 0.5) / TAP_SEGMENTS) * total)
-            }}
+            gestureRecognizers={[tap]}
             layout={{
               position: 'absolute',
               left: `${(index / TAP_SEGMENTS) * 100}%`,
               width: `${100 / TAP_SEGMENTS}%`,
-              height: 40,
+              height: 48,
               top: 0,
             }}
-            pressScale={1}
-          >
-            <View />
-          </Pressable>
+          />
         ))}
       </View>
       <Pressable

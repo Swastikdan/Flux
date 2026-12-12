@@ -26,7 +26,13 @@ function preparationHeadline(mode: string | null | undefined, status: string): s
 }
 
 /** Loading, preparation-progress, and error states for `/watch/$fileId`. */
-export function PlaybackStatusCard({ play, leavePlayer }: { play: UseQueryResult<Playability>; leavePlayer: () => void }) {
+export function PlaybackStatusCard({
+  play,
+  leavePlayer,
+}: {
+  play: UseQueryResult<Playability>;
+  leavePlayer: () => void;
+}) {
   const preparation = play.data?.optimization ?? null;
   const preparationActive = preparation?.status === "running" || preparation?.status === "queued";
   const preparationPercent = Math.round(Math.min(1, Math.max(0, preparation?.progress ?? 0)) * 100);
@@ -39,7 +45,9 @@ export function PlaybackStatusCard({ play, leavePlayer }: { play: UseQueryResult
         <>
           <p className="font-display text-lg font-bold">Could not start playback</p>
           <p className="mt-2 text-sm text-ink-muted">
-            {play.error instanceof Error ? play.error.message : "The server did not return a playable stream."}
+            {play.error instanceof Error
+              ? play.error.message
+              : "The server did not return a playable stream."}
           </p>
           <div className="mt-6 flex items-center justify-center gap-3">
             <button

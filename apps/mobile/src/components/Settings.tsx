@@ -11,7 +11,12 @@ import { Text } from '@/components/Text'
 export function SettingsSectionLabel({ children }: { children: string }) {
   const colors = useColors()
   return (
-    <Text weight="medium" fontSize={13} color={colors.muted} layout={{ marginTop: 14, marginLeft: 2 }}>
+    <Text
+      weight="medium"
+      fontSize={13}
+      color={colors.muted}
+      layout={{ marginTop: 14, marginLeft: 2 }}
+    >
       {children}
     </Text>
   )
@@ -24,10 +29,7 @@ export function SettingsSectionLabel({ children }: { children: string }) {
  */
 export function SettingsGroup({ children }: { children: ReactNode }) {
   return (
-    <View
-      layout={{ overflow: 'hidden', gap: 2.5 }}
-      style={{ cornerRadius: 20 }}
-    >
+    <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>
       {children}
     </View>
   )
@@ -77,7 +79,7 @@ export function SettingsRow({
         paddingVertical: 14,
       }}
       style={{
-        background: selected ? alphaColor(colors.ink, 0.10) : (surface ?? colors.surface),
+        background: selected ? alphaColor(colors.ink, 0.1) : (surface ?? colors.surface),
         cornerRadius: 6,
       }}
     >
@@ -87,23 +89,37 @@ export function SettingsRow({
         </View>
       ) : null}
       <View layout={{ flex: 1, gap: 4 }}>
-        <Text weight={selected ? 'bold' : 'medium'} fontSize={15} color={danger ? colors.danger : colors.ink}>
+        <Text
+          weight={selected ? 'bold' : 'medium'}
+          fontSize={15}
+          color={danger ? colors.danger : colors.ink}
+        >
           {title}
         </Text>
         {subtitle ? (
-          <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>{subtitle}</Text>
+          <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
+            {subtitle}
+          </Text>
         ) : null}
       </View>
       {value ? (
-        <Text weight="medium" fontSize={12} color={colors.muted} numberOfLines={1} layout={{ maxWidth: '38%' }}>
+        <Text
+          weight="medium"
+          fontSize={12}
+          color={colors.muted}
+          numberOfLines={1}
+          layout={{ maxWidth: '38%' }}
+        >
           {value}
         </Text>
       ) : null}
-      {children ?? right ?? (selected ? (
-        <Icon source={checkIcon} size={18} color={colors.brand} />
-      ) : navigation ? (
-        <Icon source={chevronRight} size={20} color={colors.muted} />
-      ) : null)}
+      {children ??
+        right ??
+        (selected ? (
+          <Icon source={checkIcon} size={18} color={colors.brand} />
+        ) : navigation ? (
+          <Icon source={chevronRight} size={20} color={colors.muted} />
+        ) : null)}
     </Pressable>
   )
 }

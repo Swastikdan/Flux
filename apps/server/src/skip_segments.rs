@@ -2,10 +2,9 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
-use std::time::Duration;
 
-use futures_util::{StreamExt, stream};
 use flux_media_core::markers::{SkipBehaviorAction, SkipBehaviorState, apply_skip_behavior};
+use futures_util::{StreamExt, stream};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -13,17 +12,16 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 
 use crate::db::{self, RowExt};
-use crate::{config, logger, tmdb};
+use crate::{config, endpoints, logger, tmdb};
 
 const KINDS: [&str; 3] = ["intro", "recap", "outro"];
 const DAY_MS: i64 = 86_400_000;
 const CONCURRENCY: usize = 3;
-static CLIENT: Lazy<reqwest::Client> = Lazy::new(reqwest::Client::new);
 static LIMIT: Semaphore = Semaphore::const_new(CONCURRENCY);
 static SWEEP: AsyncMutex<()> = AsyncMutex::const_new(());
 static IN_FLIGHT: Lazy<Mutex<HashMap<i64, Weak<AsyncMutex<()>>>>> = Lazy::new(Default::default);
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Window {
     start: f64,
@@ -36,8 +34,34 @@ pub struct Window {
 
 pub type Segments = [Option<Window>; 3];
 
+fn from_parsed(parsed: flux_media_core::markers::ParsedSegment) -> Window {
+    Window {
+        start: parsed.start,
+        end: parsed.end,
+        confidence: parsed.confidence,
+        submission_count: parsed.submission_count.map(|c| c as f64),
+    }
+}
+
+fn fill_missing(
+    target: &mut Segments,
+    sources: &mut [Option<&'static str>; 3],
+    incoming: Segments,
+    source: &'static str,
+) {
+    for (idx, window) in incoming.into_iter().enumerate() {
+        if target[idx].is_none()
+            && let Some(window) = window
+        {
+            target[idx] = Some(window);
+            sources[idx] = Some(source);
+        }
+    }
+}
+
 fn clamp(mut window: Window, duration: Option<f64>, kind: &str) -> Option<Window> {
-    (window.start, window.end) = flux_media_core::markers::clamp(window.start, window.end, duration, kind)?;
+    (window.start, window.end) =
+        flux_media_core::markers::clamp(window.start, window.end, duration, kind)?;
     Some(window)
 }
 
@@ -61,7 +85,7 @@ fn now_ms() -> i64 {
 
 pub fn read_stored(item: i64, duration: Option<f64>) -> Segments {
     let rows = db::all(
-        &db::conn(),
+        &db::read(),
         "SELECT * FROM skip_segments WHERE item_id=?",
         [item],
     );
@@ -82,11 +106,30 @@ pub fn read_stored(item: i64, duration: Option<f64>) -> Segments {
 
 fn fresh(item: i64) -> bool {
     db::one(
-        &db::conn(),
+        &db::read(),
         "SELECT 1 FROM skip_segment_lookups WHERE item_id=? AND expires_at>?",
         (item, now_ms()),
     )
     .is_some()
+}
+
+fn legacy_single_source(item: i64) -> bool {
+    db::one(
+        &db::read(),
+        "SELECT 1 FROM skip_segment_lookups WHERE item_id=? AND source='introdb'",
+        [item],
+    )
+    .is_some()
+}
+
+fn item_duration(conn: &rusqlite::Connection, item: i64) -> Option<f64> {
+    db::one(
+        conn,
+        "SELECT duration FROM media_files WHERE item_id=? AND unavailable=0 AND duration IS NOT NULL ORDER BY id LIMIT 1",
+        [item],
+    )
+    .and_then(|r| r.f64("duration"))
+    .filter(|d| d.is_finite() && *d > 0.0)
 }
 
 #[derive(PartialEq)]
@@ -127,11 +170,11 @@ async fn request(imdb_id: &str, episode: Option<(i64, i64)>) -> anyhow::Result<S
     } else {
         query.push(("is_movie", "true".into()));
     }
-    let response = CLIENT
-        .get("https://api.introdb.app/segments")
+    let response = endpoints::client()
+        .get(endpoints::introdb_url())
         .query(&query)
         .header(reqwest::header::ACCEPT, "application/json")
-        .timeout(Duration::from_millis(2500))
+        .timeout(endpoints::INTRODB_TIMEOUT)
         .send()
         .await?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
@@ -141,11 +184,77 @@ async fn request(imdb_id: &str, episode: Option<(i64, i64)>) -> anyhow::Result<S
     Ok(KINDS.map(|kind| normalize(&data[kind], kind)))
 }
 
+async fn request_theintrodb(
+    tmdb_id: i64,
+    imdb_id: Option<&str>,
+    episode: Option<(i64, i64)>,
+    duration: Option<f64>,
+) -> anyhow::Result<Segments> {
+    let mut query: Vec<(&str, String)> = if tmdb_id > 0 {
+        vec![("tmdb_id", tmdb_id.to_string())]
+    } else if let Some(imdb) = imdb_id.filter(|s| !s.is_empty()) {
+        vec![("imdb_id", imdb.to_owned())]
+    } else {
+        return Ok([None; 3]);
+    };
+    if let Some((season, episode)) = episode {
+        query.push(("season", season.to_string()));
+        query.push(("episode", episode.to_string()));
+        query.push(("type", "tv".into()));
+    } else {
+        query.push(("type", "movie".into()));
+    }
+    let response = endpoints::client()
+        .get(endpoints::theintrodb_url())
+        .query(&query)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .timeout(endpoints::INTRODB_TIMEOUT)
+        .send()
+        .await?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok([None; 3]);
+    }
+    let data: Value = response.error_for_status()?.json().await?;
+    Ok(KINDS.map(|kind| {
+        flux_media_core::markers::theintrodb_segment(&data, kind, duration).map(from_parsed)
+    }))
+}
+
+async fn request_skipdb(
+    imdb_id: &str,
+    episode: Option<(i64, i64)>,
+    duration: f64,
+) -> anyhow::Result<Segments> {
+    let mut query = vec![
+        ("imdb_id", imdb_id.to_owned()),
+        ("duration", format!("{duration:.3}")),
+        ("adjust", "conservative".into()),
+    ];
+    if let Some((season, episode)) = episode {
+        query.push(("season", season.to_string()));
+        query.push(("episode", episode.to_string()));
+    }
+    let response = endpoints::client()
+        .get(endpoints::skipdb_url())
+        .query(&query)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .timeout(endpoints::INTRODB_TIMEOUT)
+        .send()
+        .await?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok([None; 3]);
+    }
+    let data: Value = response.error_for_status()?.json().await?;
+    Ok(KINDS.map(|kind| {
+        flux_media_core::markers::skipdb_segment(&data, kind, duration).map(from_parsed)
+    }))
+}
+
 fn persist(
     item: i64,
     identity: &Target,
     imdb_id: Option<&str>,
-    segments: Option<Segments>,
+    segments: Option<(Segments, [Option<&'static str>; 3])>,
 ) -> anyhow::Result<()> {
     let mut conn = db::conn();
     // A rescan or manual match may have changed the item during the lookup.
@@ -153,24 +262,26 @@ fn persist(
         return Ok(());
     }
     let tx = conn.transaction()?;
-    let (status, ttl) = match segments {
+    let (status, ttl) = match &segments {
         None => ("error", 30 * 60_000),
-        Some(windows) if windows.iter().any(Option::is_some) => ("found", 30 * DAY_MS),
+        Some((windows, _)) if windows.iter().any(Option::is_some) => ("found", 30 * DAY_MS),
         Some(_) => ("none", 7 * DAY_MS),
     };
-    if let Some(windows) = segments {
+    if let Some((windows, sources)) = segments {
         tx.execute("DELETE FROM skip_segments WHERE item_id=?", [item])?;
-        for (kind, window) in KINDS.into_iter().zip(windows) {
+        for ((kind, window), source) in KINDS.into_iter().zip(windows).zip(sources) {
             if let Some(window) = window {
-                tx.execute("INSERT INTO skip_segments (item_id, kind, start_seconds, end_seconds, confidence, submission_count, updated_at)
-                    VALUES (?,?,?,?,?,?,?)",
-                    (item, kind, window.start, window.end, window.confidence, window.submission_count, logger::now_iso()))?;
+                tx.execute(
+                    "INSERT INTO skip_segments (item_id, kind, start_seconds, end_seconds, confidence, submission_count, source, updated_at)
+                     VALUES (?,?,?,?,?,?,?,?)",
+                    (item, kind, window.start, window.end, window.confidence, window.submission_count, source.unwrap_or("introdb"), logger::now_iso()),
+                )?;
             }
         }
     }
     let now = now_ms();
-    tx.execute("INSERT INTO skip_segment_lookups (item_id, imdb_id, status, fetched_at, expires_at)
-        VALUES (?,?,?,?,?) ON CONFLICT(item_id) DO UPDATE SET source='introdb',
+    tx.execute("INSERT INTO skip_segment_lookups (item_id, source, imdb_id, status, fetched_at, expires_at)
+        VALUES (?,'multi',?,?,?,?) ON CONFLICT(item_id) DO UPDATE SET source='multi',
         imdb_id=excluded.imdb_id, status=excluded.status, fetched_at=excluded.fetched_at, expires_at=excluded.expires_at",
         (item, imdb_id, status, now, now + ttl))?;
     tx.commit()?;
@@ -181,14 +292,19 @@ pub async fn get(item: i64, duration: Option<f64>) -> Segments {
     if !config::get().skip_segments_enabled {
         return [None; 3];
     }
-    if !fresh(item) {
-        refresh_for_item(item).await;
+    let backfill = read_stored(item, duration)[0].is_none() && legacy_single_source(item);
+    if !fresh(item) || backfill {
+        refresh_for_item_with_duration(item, duration, backfill).await;
     }
     read_stored(item, duration)
 }
 
 pub async fn refresh_for_item(item: i64) {
-    if !config::get().skip_segments_enabled || fresh(item) {
+    refresh_for_item_with_duration(item, None, false).await;
+}
+
+async fn refresh_for_item_with_duration(item: i64, duration_hint: Option<f64>, force: bool) {
+    if !config::get().skip_segments_enabled || (!force && fresh(item)) {
         return;
     }
     let flight = {
@@ -203,12 +319,19 @@ pub async fn refresh_for_item(item: i64) {
         }
     };
     let _flight = flight.lock().await;
-    if fresh(item) {
+    if !force && fresh(item) {
         return;
     }
-    let Some(identity) = target(&db::conn(), item) else {
+    let (identity, stored_duration) = {
+        let conn = db::read();
+        (target(&conn, item), item_duration(&conn, item))
+    };
+    let Some(identity) = identity else {
         return;
     };
+    let duration = duration_hint
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .or(stored_duration);
     let Ok(_permit) = LIMIT.acquire().await else {
         return;
     };
@@ -217,15 +340,65 @@ pub async fn refresh_for_item(item: i64) {
     } else {
         "movie"
     };
-    let (imdb_id, segments) = match tmdb::external_imdb_id(kind, identity.tmdb_id).await {
-        Ok(Some(imdb_id)) => {
-            let segments = request(&imdb_id, identity.episode).await;
-            (Some(imdb_id), segments)
+    let imdb_id = match tmdb::external_imdb_id(kind, identity.tmdb_id).await {
+        Ok(id) => id,
+        Err(error) => {
+            logger::write(
+                "debug",
+                "player",
+                "imdb id lookup unavailable for skip markers",
+                Some(json!({ "itemId": item, "message": error.to_string() })),
+            );
+            None
         }
-        Ok(None) => (None, Ok([None; 3])),
-        Err(error) => (None, Err(error)),
     };
-    if let Err(error) = &segments {
+
+    let mut merged: Segments = [None; 3];
+    let mut sources: [Option<&'static str>; 3] = [None; 3];
+    let mut any_ok = false;
+    let mut last_error: Option<anyhow::Error> = None;
+
+    if let Some(imdb) = imdb_id.as_deref() {
+        match request(imdb, identity.episode).await {
+            Ok(seg) => {
+                any_ok = true;
+                fill_missing(&mut merged, &mut sources, seg, "introdb");
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+
+    if merged.iter().any(Option::is_none) {
+        match request_theintrodb(
+            identity.tmdb_id,
+            imdb_id.as_deref(),
+            identity.episode,
+            duration,
+        )
+        .await
+        {
+            Ok(seg) => {
+                any_ok = true;
+                fill_missing(&mut merged, &mut sources, seg, "theintrodb");
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+
+    if merged.iter().any(Option::is_none)
+        && let Some(imdb) = imdb_id.as_deref()
+        && let Some(dur) = duration
+    {
+        match request_skipdb(imdb, identity.episode, dur).await {
+            Ok(seg) => {
+                any_ok = true;
+                fill_missing(&mut merged, &mut sources, seg, "skipdb");
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+
+    if !any_ok && let Some(error) = last_error {
         logger::write(
             "debug",
             "player",
@@ -233,7 +406,8 @@ pub async fn refresh_for_item(item: i64) {
             Some(json!({ "itemId": item, "message": error.to_string() })),
         );
     }
-    if let Err(error) = persist(item, &identity, imdb_id.as_deref(), segments.ok()) {
+    let outcome = any_ok.then_some((merged, sources));
+    if let Err(error) = persist(item, &identity, imdb_id.as_deref(), outcome) {
         logger::write(
             "warn",
             "player",
@@ -334,7 +508,10 @@ pub fn record_behavior(
     kind: &str,
     action: SkipBehaviorAction,
 ) -> anyhow::Result<SkipBehaviorState> {
-    anyhow::ensure!(matches!(kind, "intro" | "recap"), "unsupported segment kind");
+    anyhow::ensure!(
+        matches!(kind, "intro" | "recap"),
+        "unsupported segment kind"
+    );
     let current = db::one(
         conn,
         "SELECT skip_count, watch_count FROM user_skip_behavior WHERE user_id = ? AND series_key = ? AND kind = ?",
@@ -392,12 +569,15 @@ mod tests {
                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
                PRIMARY KEY (user_id, series_key, kind)
              );",
-        ).unwrap();
+        )
+        .unwrap();
         for _ in 0..2 {
-            let s = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip).unwrap();
+            let s = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip)
+                .unwrap();
             assert!(!s.auto_skip);
         }
-        let armed = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip).unwrap();
+        let armed =
+            record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Skip).unwrap();
         assert!(armed.auto_skip);
         assert_eq!(armed.skip_count, 3);
 
@@ -405,9 +585,49 @@ mod tests {
         assert_eq!(b["intro"]["autoSkip"], json!(true));
         assert_eq!(b["recap"]["autoSkip"], json!(false));
 
-        let watched = record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Watch).unwrap();
+        let watched =
+            record_behavior(&conn, 1, "tmdb:tv:1399", "intro", SkipBehaviorAction::Watch).unwrap();
         assert!(!watched.auto_skip);
         assert_eq!(watched.skip_count, 1);
         assert_eq!(watched.watch_count, 1);
+    }
+
+    #[test]
+    fn merges_missing_segments_from_fallback_providers() {
+        let mut merged: Segments = [None; 3];
+        let mut sources: [Option<&'static str>; 3] = [None; 3];
+        let introdb = [
+            None,
+            None,
+            Some(Window {
+                start: 3431.0,
+                end: 3500.0,
+                confidence: Some(1.0),
+                submission_count: Some(1.0),
+            }),
+        ];
+        fill_missing(&mut merged, &mut sources, introdb, "introdb");
+        let theintrodb = [
+            Some(Window {
+                start: 228.664,
+                end: 246.511,
+                confidence: None,
+                submission_count: None,
+            }),
+            None,
+            Some(Window {
+                start: 3433.0,
+                end: 3500.0,
+                confidence: None,
+                submission_count: None,
+            }),
+        ];
+        fill_missing(&mut merged, &mut sources, theintrodb, "theintrodb");
+        assert_eq!(
+            merged[0].map(|w| (w.start, w.end)),
+            Some((228.664, 246.511))
+        );
+        assert_eq!(merged[2].map(|w| w.start), Some(3431.0));
+        assert_eq!(sources, [Some("theintrodb"), None, Some("introdb")]);
     }
 }

@@ -7,7 +7,13 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Title } from '@/data/catalog'
-import { GRID_COLUMNS, GRID_GAP, GRID_PADDING, GridCard, useGridCardWidth } from '@/components/MediaCard'
+import {
+  GRID_COLUMNS,
+  GRID_GAP,
+  GRID_PADDING,
+  GridCard,
+  useGridCardWidth,
+} from '@/components/MediaCard'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
@@ -178,7 +184,9 @@ export function PosterGridList({
     return result
   }, [items])
 
-  const [visibleCount, setVisibleCount] = useState(() => Math.min(pageSize, deduped.length || pageSize))
+  const [visibleCount, setVisibleCount] = useState(() =>
+    Math.min(pageSize, deduped.length || pageSize),
+  )
   const lastLoadedCountRef = useRef(0)
 
   useEffect(() => {
@@ -220,7 +228,9 @@ export function PosterGridList({
           cells,
           cardWidth,
           onPress: (title) => onPressRef.current(title),
-          onLongPress: onLongPressRef.current ? (title) => onLongPressRef.current?.(title) : undefined,
+          onLongPress: onLongPressRef.current
+            ? (title) => onLongPressRef.current?.(title)
+            : undefined,
           onAppear: hasMore && rowIndex >= triggerIndex ? loadMore : undefined,
         },
       })

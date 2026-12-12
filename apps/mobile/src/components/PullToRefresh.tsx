@@ -13,6 +13,7 @@ import { gradient, rgba, useColors, useGlass } from '@/theme'
 const TRIGGER_PULL = 68
 const MAX_PULL = 112
 const MIN_REFRESH_MS = 480
+const MAX_REFRESH_MS = 10_000
 
 const SPOKES = Array.from({ length: 12 }, (_, index) => ({
   angle: index * 30,
@@ -56,11 +57,7 @@ export function FluxSpinner({
   const spokeLeft = (size - spokeWidth) / 2
 
   return (
-    <View
-      ref={rotorRef}
-      isUserInteractionEnabled={false}
-      layout={{ width: size, height: size }}
-    >
+    <View ref={rotorRef} isUserInteractionEnabled={false} layout={{ width: size, height: size }}>
       {SPOKES.map((spoke) => (
         <View
           key={spoke.angle}
@@ -79,7 +76,7 @@ export function FluxSpinner({
 
 /**
  * Scroll-down-to-reload wrapper with rubber-band resistance and a custom
- * frosted Flux dual-orb reloading capsule. Works over both ScrollView and List.
+ * frosted Flux reloading capsule. Works over both ScrollView and List.
  */
 export function PullToRefresh({
   onRefresh,
@@ -89,6 +86,8 @@ export function PullToRefresh({
   topTint,
   capsuleColor,
   capsuleBorder,
+  stickyBackdrop,
+  heroArtRef,
   children,
 }: {
   onRefresh: () => void | Promise<unknown>
@@ -98,6 +97,8 @@ export function PullToRefresh({
   topTint?: string
   capsuleColor?: string
   capsuleBorder?: string
+  stickyBackdrop?: ReactNode
+  heroArtRef?: React.RefObject<ViewRef | null>
   children: ReactNode
 }) {
   const colors = useColors()
@@ -112,26 +113,67 @@ export function PullToRefresh({
   onRefreshRef.current = onRefresh
   const indicatorTopRef = useRef(indicatorTop)
   indicatorTopRef.current = indicatorTop
+  const hasStickyBackdropRef = useRef(Boolean(stickyBackdrop))
+  hasStickyBackdropRef.current = Boolean(stickyBackdrop)
+  const heroArtRefHolder = useRef(heroArtRef)
+  heroArtRefHolder.current = heroArtRef
 
   const contentRef = useRef<ViewRef>(null)
+  const backdropRef = useRef<ViewRef>(null)
   const pillRef = useRef<ViewRef>(null)
   const rotorRef = useRef<ViewRef>(null)
   const contentAnimRef = useRef<Animator | null>(null)
   const pillAnimRef = useRef<Animator | null>(null)
   const crossedThresholdRef = useRef(false)
   const draggingRef = useRef(false)
+  const refreshingLockRef = useRef(false)
   const minTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const maxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stickyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const liveRef = useRef(true)
+
+  const setStickyActive = (active: boolean) => {
+    if (stickyResetTimerRef.current) {
+      clearTimeout(stickyResetTimerRef.current)
+      stickyResetTimerRef.current = null
+    }
+    const backdrop = backdropRef.current
+    if (backdrop) backdrop.opacity = active ? 1 : 0
+    const heroArt = heroArtRefHolder.current?.current
+    if (heroArt) heroArt.opacity = active ? 0 : 1
+  }
+  const setStickyActiveRef = useRef(setStickyActive)
+  setStickyActiveRef.current = setStickyActive
+
+  const scheduleStickyRelease = (delayMs = 300) => {
+    if (stickyResetTimerRef.current) clearTimeout(stickyResetTimerRef.current)
+    stickyResetTimerRef.current = setTimeout(() => {
+      stickyResetTimerRef.current = null
+      if (liveRef.current && !draggingRef.current) {
+        setStickyActiveRef.current(false)
+      }
+    }, delayMs)
+  }
+  const scheduleStickyReleaseRef = useRef(scheduleStickyRelease)
+  scheduleStickyReleaseRef.current = scheduleStickyRelease
 
   useEffect(() => {
     liveRef.current = true
     return () => {
       liveRef.current = false
       if (minTimerRef.current) clearTimeout(minTimerRef.current)
+      if (maxTimerRef.current) clearTimeout(maxTimerRef.current)
+      if (stickyResetTimerRef.current) clearTimeout(stickyResetTimerRef.current)
       contentAnimRef.current?.stopAnimation(true)
       pillAnimRef.current?.stopAnimation(true)
     }
   }, [])
+
+  useEffect(() => {
+    if (!stickyBackdrop) {
+      setStickyActiveRef.current(false)
+    }
+  }, [stickyBackdrop])
 
   useLayoutEffect(() => {
     if (draggingRef.current) return
@@ -180,23 +222,46 @@ export function PullToRefresh({
   }, [activeRefreshing, indicatorTop])
 
   const triggerRefresh = () => {
+    if (refreshingLockRef.current) return
+    refreshingLockRef.current = true
     setPending(true)
     const startedAt = Date.now()
     let settled = false
+    const clearTimers = () => {
+      if (minTimerRef.current) {
+        clearTimeout(minTimerRef.current)
+        minTimerRef.current = null
+      }
+      if (maxTimerRef.current) {
+        clearTimeout(maxTimerRef.current)
+        maxTimerRef.current = null
+      }
+    }
+    const finish = () => {
+      refreshingLockRef.current = false
+      if (liveRef.current) setPending(false)
+    }
     const done = () => {
       if (settled || !liveRef.current) return
       settled = true
+      if (maxTimerRef.current) {
+        clearTimeout(maxTimerRef.current)
+        maxTimerRef.current = null
+      }
       const elapsed = Date.now() - startedAt
       const remaining = Math.max(0, MIN_REFRESH_MS - elapsed)
       if (remaining === 0) {
-        setPending(false)
+        finish()
       } else {
         if (minTimerRef.current) clearTimeout(minTimerRef.current)
         minTimerRef.current = setTimeout(() => {
-          if (liveRef.current) setPending(false)
+          minTimerRef.current = null
+          finish()
         }, remaining)
       }
     }
+    clearTimers()
+    maxTimerRef.current = setTimeout(done, MAX_REFRESH_MS)
     try {
       const result = onRefreshRef.current()
       Promise.resolve(result).then(done, done)
@@ -224,7 +289,10 @@ export function PullToRefresh({
         contentAnimRef.current = anim
         anim.startAnimation()
       }
-      if (pill && !activeRefreshingRef.current) {
+      if (hasStickyBackdropRef.current) {
+        scheduleStickyReleaseRef.current(300)
+      }
+      if (pill && !activeRefreshingRef.current && !refreshingLockRef.current) {
         pillAnimRef.current?.stopAnimation(true)
         const anim = pill.animate(0.16, AnimationCurve.EaseOut, () => {
           pill.setTranslation(0, top - 16, 0)
@@ -237,7 +305,8 @@ export function PullToRefresh({
     }
 
     pan.gestureRecognizerShouldBegin = (recognizer, view) => {
-      if (!enabledRef.current || activeRefreshingRef.current) return false
+      if (!enabledRef.current || activeRefreshingRef.current || refreshingLockRef.current)
+        return false
       const translation = recognizer.translation(view)
       const velocity = recognizer.velocity(view)
       const hasTranslation = translation.x !== 0 || translation.y !== 0
@@ -256,6 +325,7 @@ export function PullToRefresh({
         contentAnimRef.current = null
         pillAnimRef.current?.stopAnimation(true)
         pillAnimRef.current = null
+        if (hasStickyBackdropRef.current) setStickyActiveRef.current(true)
         return
       }
       if (state === GestureRecognizerState.Changed) {
@@ -271,6 +341,9 @@ export function PullToRefresh({
           crossedThresholdRef.current = false
         }
 
+        if (hasStickyBackdropRef.current) {
+          setStickyActiveRef.current(pull > 0)
+        }
         contentRef.current?.setTranslation(0, pull, 0)
         const pill = pillRef.current
         if (pill) {
@@ -288,8 +361,14 @@ export function PullToRefresh({
         const pull = Math.max(0, Math.min(MAX_PULL, y * 0.52))
         draggingRef.current = false
         crossedThresholdRef.current = false
-        if (pull >= TRIGGER_PULL && enabledRef.current && !activeRefreshingRef.current) {
+        if (
+          pull >= TRIGGER_PULL &&
+          enabledRef.current &&
+          !activeRefreshingRef.current &&
+          !refreshingLockRef.current
+        ) {
           triggerHaptic('light')
+          if (hasStickyBackdropRef.current) scheduleStickyReleaseRef.current(300)
           triggerRefreshRef.current()
         } else {
           resetFromCancel()
@@ -302,28 +381,74 @@ export function PullToRefresh({
     return [pan]
   }, [])
 
-  useEffect(() => () => {
-    for (const gesture of gestures) gesture.dispose()
-  }, [gestures])
+  useEffect(() => {
+    if (enabled || !draggingRef.current) return
+    draggingRef.current = false
+    crossedThresholdRef.current = false
+    const content = contentRef.current
+    const pill = pillRef.current
+    const top = indicatorTopRef.current
+    if (content) {
+      contentAnimRef.current?.stopAnimation(true)
+      const anim = content.animateSpring(0.28, 0.84, () => {
+        content.setTranslation(0, 0, 0)
+      })
+      contentAnimRef.current = anim
+      anim.startAnimation()
+    }
+    if (hasStickyBackdropRef.current) scheduleStickyReleaseRef.current(300)
+    if (pill && !activeRefreshingRef.current && !refreshingLockRef.current) {
+      pillAnimRef.current?.stopAnimation(true)
+      const anim = pill.animate(0.16, AnimationCurve.EaseOut, () => {
+        pill.setTranslation(0, top - 16, 0)
+        pill.setScale(0.84, 0.84, 1)
+        pill.opacity = 0
+      })
+      pillAnimRef.current = anim
+      anim.startAnimation()
+    }
+  }, [enabled])
+
+  useEffect(
+    () => () => {
+      for (const gesture of gestures) gesture.dispose()
+    },
+    [gestures],
+  )
 
   return (
-    <View layout={{ flex: 1, overflow: 'hidden' }} gestureRecognizers={enabled ? gestures : undefined}>
+    <View
+      layout={{ flex: 1, overflow: 'hidden' }}
+      gestureRecognizers={enabled ? gestures : undefined}
+    >
       {topTint ? (
         <View
           isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: indicatorTop + MAX_PULL + 32 }}
+          layout={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: indicatorTop + MAX_PULL + 32,
+          }}
           style={{
             background: gradient(
-              [
-                rgba(topTint, 1),
-                rgba(topTint, 0.65),
-                rgba(topTint, 0),
-              ],
+              [rgba(topTint, 1), rgba(topTint, 0.65), rgba(topTint, 0)],
               { x: 0, y: 0 },
               { x: 0, y: 1 },
             ),
           }}
         />
+      ) : null}
+      {stickyBackdrop ? (
+        <View
+          ref={backdropRef}
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', top: 0, left: 0, right: 0 }}
+          style={{ opacity: 0 }}
+        >
+          {stickyBackdrop}
+        </View>
       ) : null}
       <View ref={contentRef} layout={{ flex: 1 }}>
         {children}
@@ -352,7 +477,7 @@ export function PullToRefresh({
             borderColor: capsuleBorder ?? colors.line,
             cornerRadius: 999,
             boxShadow: glass.pillShadow,
-            opacity: activeRefreshing ? 1 : 0,
+            opacity: 0,
           }}
         >
           <FluxSpinner active={activeRefreshing} size={22} rotorRef={rotorRef} />

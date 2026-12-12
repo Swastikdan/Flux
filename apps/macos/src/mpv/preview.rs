@@ -34,12 +34,25 @@ impl Preview {
         let lib = cstring(&libmpv.to_string_lossy());
         let media = cstring(&path.to_string_lossy());
         let mut error = [0 as c_char; 512];
-        let raw = unsafe { flux_preview_create(lib.as_ptr(), media.as_ptr(), error.as_mut_ptr(), error.len()) };
+        let raw = unsafe {
+            flux_preview_create(
+                lib.as_ptr(),
+                media.as_ptr(),
+                error.as_mut_ptr(),
+                error.len(),
+            )
+        };
         if raw.is_null() {
-            let message = unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy().into_owned();
+            let message = unsafe { CStr::from_ptr(error.as_ptr()) }
+                .to_string_lossy()
+                .into_owned();
             bail!(message);
         }
-        let mut preview = Self { raw, width: max_side, height: max_side * 9 / 16 };
+        let mut preview = Self {
+            raw,
+            width: max_side,
+            height: max_side * 9 / 16,
+        };
         // The first frame loads the file; afterwards the video size is known.
         preview.frame(0.0)?;
         let dimension = |name: &str| {
@@ -48,7 +61,10 @@ impl Preview {
             if raw.is_null() {
                 return None;
             }
-            let value = unsafe { CStr::from_ptr(raw) }.to_string_lossy().parse::<f64>().ok();
+            let value = unsafe { CStr::from_ptr(raw) }
+                .to_string_lossy()
+                .parse::<f64>()
+                .ok();
             unsafe { flux_free(raw) };
             value
         };
@@ -78,7 +94,12 @@ impl Preview {
         for alpha in pixels.iter_mut().skip(3).step_by(4) {
             *alpha = 255;
         }
-        Ok(PreviewFrame { seconds, width: self.width, height: self.height, bgra: pixels })
+        Ok(PreviewFrame {
+            seconds,
+            width: self.width,
+            height: self.height,
+            bgra: pixels,
+        })
     }
 }
 

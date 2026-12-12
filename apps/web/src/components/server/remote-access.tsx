@@ -4,7 +4,12 @@ import { Button, Input } from "@heroui/react";
 import { RotateCw } from "@keyline-icons/react";
 import { api, type ServerSettings } from "@/client";
 import { queries } from "@/queries";
-import { SettingsCard, SettingsNote, SettingsRow, SettingsSection } from "@/components/settings/section";
+import {
+  SettingsCard,
+  SettingsNote,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/settings/section";
 
 const splitList = (value: string) => value.split(/[\s,]+/).filter(Boolean);
 
@@ -21,7 +26,11 @@ export function RemoteAccessSection({ settings }: { settings: ServerSettings }) 
   const queryClient = useQueryClient();
   const status = useQuery({
     ...queries.serverStatus(),
-    select: (data) => ({ port: data.port, tls: data.tls, tlsFromEnvironment: data.tlsFromEnvironment }),
+    select: (data) => ({
+      port: data.port,
+      tls: data.tls,
+      tlsFromEnvironment: data.tlsFromEnvironment,
+    }),
   });
   const saved = fields(settings);
   const [draft, setDraft] = useState(saved);
@@ -31,8 +40,10 @@ export function RemoteAccessSection({ settings }: { settings: ServerSettings }) 
   const certChanged = draft.cert.trim() !== saved.cert || draft.key.trim() !== saved.key;
   const patch: Record<string, unknown> = {};
   if (draft.publicUrl.trim() !== saved.publicUrl) patch.publicUrl = draft.publicUrl.trim();
-  if (splitList(draft.proxies).join(", ") !== saved.proxies) patch.trustedProxies = splitList(draft.proxies);
-  if (draft.httpsPort.trim() !== saved.httpsPort) patch.httpsPort = draft.httpsPort.trim() ? Number(draft.httpsPort) : 0;
+  if (splitList(draft.proxies).join(", ") !== saved.proxies)
+    patch.trustedProxies = splitList(draft.proxies);
+  if (draft.httpsPort.trim() !== saved.httpsPort)
+    patch.httpsPort = draft.httpsPort.trim() ? Number(draft.httpsPort) : 0;
   if (certChanged) {
     patch.tlsCertPath = draft.cert.trim();
     patch.tlsKeyPath = draft.key.trim();
@@ -68,7 +79,13 @@ export function RemoteAccessSection({ settings }: { settings: ServerSettings }) 
           />
         </SettingsRow>
         <SettingsRow label="Trusted proxies" wide>
-          <Input aria-label="Trusted proxies" placeholder="127.0.0.1, ::1" value={draft.proxies} onChange={edit("proxies")} fullWidth />
+          <Input
+            aria-label="Trusted proxies"
+            placeholder="127.0.0.1, ::1"
+            value={draft.proxies}
+            onChange={edit("proxies")}
+            fullWidth
+          />
         </SettingsRow>
         <SettingsRow label="HTTPS port" description="Restart Flux after changing this.">
           <Input
@@ -82,7 +99,11 @@ export function RemoteAccessSection({ settings }: { settings: ServerSettings }) 
             className="w-28"
           />
         </SettingsRow>
-        <SettingsRow label="Certificate" description={fromEnv ? "Set by FLUX_TLS_CERT." : undefined} wide>
+        <SettingsRow
+          label="Certificate"
+          description={fromEnv ? "Set by FLUX_TLS_CERT." : undefined}
+          wide
+        >
           <Input
             aria-label="Certificate path"
             placeholder="/etc/letsencrypt/live/…/fullchain.pem"
@@ -104,8 +125,14 @@ export function RemoteAccessSection({ settings }: { settings: ServerSettings }) 
         </SettingsRow>
         {tls && (
           <SettingsRow
-            label={tls.source === "self-signed" ? "Self-signed certificate" : (tls.names[0] ?? "Supplied certificate")}
-            description={tls.notAfter ? `Expires ${new Date(tls.notAfter).toLocaleDateString()}` : undefined}
+            label={
+              tls.source === "self-signed"
+                ? "Self-signed certificate"
+                : (tls.names[0] ?? "Supplied certificate")
+            }
+            description={
+              tls.notAfter ? `Expires ${new Date(tls.notAfter).toLocaleDateString()}` : undefined
+            }
           />
         )}
         <div className="flex justify-end gap-2 px-5 py-4">
@@ -127,9 +154,13 @@ export function RemoteAccessSection({ settings }: { settings: ServerSettings }) 
       {check.isError && <SettingsNote tone="danger">{check.error.message}</SettingsNote>}
       {result &&
         (result.reachable && result.trusted ? (
-          <SettingsNote tone="success">Reachable at {result.url} in {result.latencyMs} ms.</SettingsNote>
+          <SettingsNote tone="success">
+            Reachable at {result.url} in {result.latencyMs} ms.
+          </SettingsNote>
         ) : (
-          <SettingsNote tone={result.reachable ? "warning" : "danger"}>{result.message}</SettingsNote>
+          <SettingsNote tone={result.reachable ? "warning" : "danger"}>
+            {result.message}
+          </SettingsNote>
         ))}
     </SettingsSection>
   );

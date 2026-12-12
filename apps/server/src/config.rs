@@ -11,21 +11,49 @@ use serde_json::{Value, json};
 
 use crate::{APP_VERSION, paths};
 
-fn d_version() -> String { APP_VERSION.into() }
-fn d_port() -> u16 { 8765 }
-fn d_bind() -> String { "127.0.0.1".into() }
-fn d_log() -> String { "info".into() }
-fn d_lang() -> String { "en-US".into() }
-fn d_audio() -> String { "en".into() }
-fn d_region() -> String { "US".into() }
-fn d_true() -> bool { true }
+fn d_version() -> String {
+    APP_VERSION.into()
+}
+fn d_port() -> u16 {
+    8765
+}
+fn d_bind() -> String {
+    "127.0.0.1".into()
+}
+fn d_log() -> String {
+    "info".into()
+}
+fn d_lang() -> String {
+    "en-US".into()
+}
+fn d_audio() -> String {
+    "en".into()
+}
+fn d_region() -> String {
+    "US".into()
+}
+fn d_true() -> bool {
+    true
+}
 const DEFAULT_PLAYBACK_CACHE_GB: u32 = 10;
-fn d_playback_cache() -> u32 { DEFAULT_PLAYBACK_CACHE_GB }
-fn d_probe() -> u32 { 4 }
-fn d_prefetch() -> u32 { 3 }
-fn d_prefetch_mb() -> u32 { 100 }
-fn d_profile() -> String { "balanced".into() }
-fn d_proxies() -> Vec<String> { vec!["127.0.0.1".into(), "::1".into()] }
+fn d_playback_cache() -> u32 {
+    DEFAULT_PLAYBACK_CACHE_GB
+}
+fn d_probe() -> u32 {
+    4
+}
+fn d_prefetch() -> u32 {
+    3
+}
+fn d_prefetch_mb() -> u32 {
+    100
+}
+fn d_profile() -> String {
+    "balanced".into()
+}
+fn d_proxies() -> Vec<String> {
+    vec!["127.0.0.1".into(), "::1".into()]
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,7 +123,11 @@ static CONFIG: RwLock<Option<Config>> = RwLock::new(None);
 static PROXIES: RwLock<Vec<Cidr>> = RwLock::new(Vec::new());
 
 fn store(cfg: &Config) {
-    *PROXIES.write() = cfg.trusted_proxies.iter().filter_map(|p| Cidr::parse(p)).collect();
+    *PROXIES.write() = cfg
+        .trusted_proxies
+        .iter()
+        .filter_map(|p| Cidr::parse(p))
+        .collect();
     *CONFIG.write() = Some(cfg.clone());
 }
 
@@ -152,15 +184,21 @@ fn file() -> PathBuf {
 }
 
 pub fn env_token() -> Option<String> {
-    ["FLUX_TMDB_TOKEN", "VITE_PUBLIC_TMDB_ACCESS_TOKEN", "TMDB_TOKEN"]
-        .iter()
-        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+    [
+        "FLUX_TMDB_TOKEN",
+        "VITE_PUBLIC_TMDB_ACCESS_TOKEN",
+        "TMDB_TOKEN",
+    ]
+    .iter()
+    .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
 }
 
 /// TMDB read token baked in by release builds, used when neither settings nor
 /// the environment supply one.
 pub fn bundled_token() -> Option<&'static str> {
-    option_env!("FLUX_TMDB_TOKEN").map(str::trim).filter(|t| !t.is_empty())
+    option_env!("FLUX_TMDB_TOKEN")
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
 }
 
 /// The token metadata lookups use: settings, then environment, then bundled.
@@ -233,17 +271,21 @@ pub fn redacted(cfg: &Config) -> Value {
         obj.insert("autoOptimize".into(), json!(false));
         obj.insert("optimizeStorage".into(), json!("data"));
         obj.insert("replaceOriginal".into(), json!(false));
-        obj.insert("localOnly".into(), json!(std::env::var("FLUX_LOCAL_ONLY").as_deref() == Ok("1")));
+        obj.insert(
+            "localOnly".into(),
+            json!(std::env::var("FLUX_LOCAL_ONLY").as_deref() == Ok("1")),
+        );
         obj.insert("directPlayOnly".into(), json!(false));
         obj.insert("hasTmdbToken".into(), json!(tmdb_token(cfg).is_some()));
         let env = env_token();
-        let source = if !cfg.tmdb_token.is_empty() && env.as_deref() != Some(cfg.tmdb_token.as_str()) {
-            "settings"
-        } else if env.is_some() {
-            "env"
-        } else {
-            "built-in"
-        };
+        let source =
+            if !cfg.tmdb_token.is_empty() && env.as_deref() != Some(cfg.tmdb_token.as_str()) {
+                "settings"
+            } else if env.is_some() {
+                "env"
+            } else {
+                "built-in"
+            };
         obj.insert("tokenSource".into(), json!(source));
     }
     view
@@ -255,5 +297,9 @@ pub fn try_redacted() -> Option<Value> {
 
 /// The configured public origin, read without cloning the whole config.
 pub fn public_url() -> Option<String> {
-    CONFIG.read().as_ref().map(|c| c.public_url.clone()).filter(|u| !u.is_empty())
+    CONFIG
+        .read()
+        .as_ref()
+        .map(|c| c.public_url.clone())
+        .filter(|u| !u.is_empty())
 }

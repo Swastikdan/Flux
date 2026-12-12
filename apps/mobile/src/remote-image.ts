@@ -68,7 +68,11 @@ function evictOverflow(protectedUrl?: string) {
 queryClient.getQueryCache().subscribe((event) => {
   const [scope, key] = event.query.queryKey
   if (scope !== 'artwork' || typeof key !== 'string') return
-  if (event.type === 'observerRemoved' || (event.type === 'updated' && event.action.type === 'success')) evictOverflow()
+  if (
+    event.type === 'observerRemoved' ||
+    (event.type === 'updated' && event.action.type === 'success')
+  )
+    evictOverflow()
   if (event.type === 'removed') {
     const entry = artwork.get(key)
     if (!entry) return
@@ -91,7 +95,10 @@ async function fetchArtworkBytes(url: string): Promise<ArrayBuffer> {
       if (!response.ok) throw new Error(`Image request failed (${response.status})`)
       return await response.arrayBuffer()
     }
-    return await nativeLibrary().requestServerArtwork(url, headers?.Authorization.slice('Bearer '.length) ?? '')
+    return await nativeLibrary().requestServerArtwork(
+      url,
+      headers?.Authorization.slice('Bearer '.length) ?? '',
+    )
   } finally {
     const next = waitingForArtwork.shift()
     if (next) next()
@@ -285,7 +292,13 @@ export async function artworkColor(pathOrUrl: string): Promise<string | null> {
       count += 1
     }
     if (!count) return null
-    const hex = `#${[r, g, b].map((value) => Math.round(value / count).toString(16).padStart(2, '0')).join('')}`
+    const hex = `#${[r, g, b]
+      .map((value) =>
+        Math.round(value / count)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')}`
     ambientCache.set(sourceUrl, hex)
     if (ambientCache.size > MAX_AMBIENT) {
       const oldest = ambientCache.keys().next().value

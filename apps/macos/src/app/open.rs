@@ -8,8 +8,8 @@ use gpui_kit::{prelude::*, Context, Window};
 
 use crate::media::{self};
 use crate::mpv::{self, PlaybackState};
-use crate::ui::icon::Icon;
 use crate::preview::PreviewService;
+use crate::ui::icon::Icon;
 
 use super::{format_time, PlayerView};
 
@@ -86,11 +86,14 @@ impl PlayerView {
         self.state.error = None;
         self.poke();
         cx.notify();
-        let work = cx.background_spawn(async move { client.play(file_id).map(|play| (client, play)) });
+        let work =
+            cx.background_spawn(async move { client.play(file_id).map(|play| (client, play)) });
         cx.spawn_in(window, async move |view, cx| {
             let result = work.await;
             view.update_in(cx, |this, window, cx| match result {
-                Ok((client, play)) => this.start_remote_playback(client, play, path, start, window, cx),
+                Ok((client, play)) => {
+                    this.start_remote_playback(client, play, path, start, window, cx)
+                }
                 Err(error) => {
                     this.state.buffering = false;
                     this.state.error = Some(error.message);
@@ -118,10 +121,23 @@ impl PlayerView {
             .trusted_certificate()
             .and_then(|certificate| crate::server_trust::ca_file(&certificate).ok());
         let pref = |key: &str| self.catalog.setting(key).filter(|value| !value.is_empty());
-        let _ = self.player.set("alang", &pref("audio_lang").unwrap_or_else(|| "auto".into()));
-        let _ = self.player.set("slang", &pref("subtitle_lang").unwrap_or_else(|| "auto".into()));
+        let _ = self.player.set(
+            "alang",
+            &pref("audio_lang").unwrap_or_else(|| "auto".into()),
+        );
+        let _ = self.player.set(
+            "slang",
+            &pref("subtitle_lang").unwrap_or_else(|| "auto".into()),
+        );
         self.apply_subtitle_style();
-        let _ = self.player.set("sid", if pref("subtitles_on").as_deref() == Some("no") { "no" } else { "auto" });
+        let _ = self.player.set(
+            "sid",
+            if pref("subtitles_on").as_deref() == Some("no") {
+                "no"
+            } else {
+                "auto"
+            },
+        );
         let resume = start
             .or_else(|| {
                 play.watch
@@ -130,11 +146,18 @@ impl PlayerView {
                     .map(|watch| (watch.position - 3.0).max(0.0))
             })
             .unwrap_or(0.0);
-        match self.player.load_url(&url, &headers, ca_file.as_deref(), resume) {
+        match self
+            .player
+            .load_url(&url, &headers, ca_file.as_deref(), resume)
+        {
             Ok(()) => {
                 let title = play.title.clone().unwrap_or_else(|| "Flux".into());
                 window.set_window_title(&title);
-                let year = self.server_items.iter().find(|item| item.path == path).and_then(|item| item.year);
+                let year = self
+                    .server_items
+                    .iter()
+                    .find(|item| item.path == path)
+                    .and_then(|item| item.year);
                 let kind = match (play.season_number, play.episode_number) {
                     (Some(season), Some(episode)) => media::Kind::Episode {
                         season,
@@ -150,7 +173,10 @@ impl PlayerView {
                     .next
                     .as_ref()
                     .map(|next| crate::server_ui::file_path(&server_id, next.file_id))
-                    .or_else(|| play.next_file_id.map(|id| crate::server_ui::file_path(&server_id, id)));
+                    .or_else(|| {
+                        play.next_file_id
+                            .map(|id| crate::server_ui::file_path(&server_id, id))
+                    });
                 self.remote_playback = Some(crate::server_ui::RemotePlayback {
                     client: client.clone(),
                     item_id: play.item_id.unwrap_or_default(),
@@ -167,7 +193,8 @@ impl PlayerView {
                 self.last_saved_progress = None;
                 self.state = self.player.snapshot();
                 self.marker_editor = None;
-                self.chapter_markers = self.catalog.setting("chapter_markers").as_deref() != Some("off");
+                self.chapter_markers =
+                    self.catalog.setting("chapter_markers").as_deref() != Some("off");
                 self.segments = Default::default();
                 self.manual_segments = Default::default();
                 self.skip_series_key = None;
@@ -182,8 +209,15 @@ impl PlayerView {
                 let segment_path = path.clone();
                 std::thread::spawn(move || {
                     if let Ok(skips) = client.skips(file_id) {
-                        *slot.lock() = Some((segment_path.clone(), crate::server_ui::skip_segments(&skips)));
-                        *behavior_slot.lock() = Some((segment_path, skips.series_key.clone(), crate::server_ui::skip_behavior(&skips)));
+                        *slot.lock() = Some((
+                            segment_path.clone(),
+                            crate::server_ui::skip_segments(&skips),
+                        ));
+                        *behavior_slot.lock() = Some((
+                            segment_path,
+                            skips.series_key.clone(),
+                            crate::server_ui::skip_behavior(&skips),
+                        ));
                     }
                 });
                 self.media = Some(path);
@@ -201,7 +235,13 @@ impl PlayerView {
     }
 
     /// Opens at `start` seconds, or at the saved resume point when `None`.
-    pub fn open_at(&mut self, path: &Path, start: Option<f64>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_at(
+        &mut self,
+        path: &Path,
+        start: Option<f64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(remote) = crate::server_ui::parse_server_path(path) {
             self.open_remote(remote, start, window, cx);
             return;
@@ -209,7 +249,14 @@ impl PlayerView {
         self.open_local(path, start, false, window, cx);
     }
 
-    fn open_local(&mut self, path: &Path, start: Option<f64>, standalone: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_local(
+        &mut self,
+        path: &Path,
+        start: Option<f64>,
+        standalone: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.media.is_none() {
             self.fullscreen_before_play = window.is_fullscreen();
         }
@@ -237,28 +284,50 @@ impl PlayerView {
             }
         };
         // Resume where this file was left, unless it was finished.
-        let start = start.unwrap_or_else(|| self
-            .catalog
-            .progress(&resolved)
-            .filter(|p| p.resumable())
-            .map(|p| (p.position - 3.0).max(0.0))
-            .unwrap_or(0.0));
+        let start = start.unwrap_or_else(|| {
+            self.catalog
+                .progress(&resolved)
+                .filter(|p| p.resumable())
+                .map(|p| (p.position - 3.0).max(0.0))
+                .unwrap_or(0.0)
+        });
         // Playback preferences from Settings.
         let pref = |key: &str| self.catalog.setting(key).filter(|v| !v.is_empty());
-        let _ = self.player.set("alang", &pref("audio_lang").unwrap_or_else(|| "auto".into()));
-        let _ = self.player.set("slang", &pref("subtitle_lang").unwrap_or_else(|| "auto".into()));
+        let _ = self.player.set(
+            "alang",
+            &pref("audio_lang").unwrap_or_else(|| "auto".into()),
+        );
+        let _ = self.player.set(
+            "slang",
+            &pref("subtitle_lang").unwrap_or_else(|| "auto".into()),
+        );
         self.apply_subtitle_style();
-        let _ = self.player.set("sid", if pref("subtitles_on").as_deref() == Some("no") { "no" } else { "auto" });
+        let _ = self.player.set(
+            "sid",
+            if pref("subtitles_on").as_deref() == Some("no") {
+                "no"
+            } else {
+                "auto"
+            },
+        );
         match self.player.load(&resolved, start) {
             Ok(()) => {
-                let episode = self.items.iter().find(|item| {
-                    !standalone && !item.missing && (item.path == path || item.path == resolved)
-                }).and_then(|item| Some((item, item.season?, item.episode?)));
+                let episode = self
+                    .items
+                    .iter()
+                    .find(|item| {
+                        !standalone && !item.missing && (item.path == path || item.path == resolved)
+                    })
+                    .and_then(|item| Some((item, item.season?, item.episode?)));
                 let identity = episode.map_or_else(
                     || media::identify(&resolved),
                     |(item, season, episode)| media::Identity {
                         title: item.title.clone(),
-                        kind: media::Kind::Episode { season, episode, episode_title: item.episode_title.clone() },
+                        kind: media::Kind::Episode {
+                            season,
+                            episode,
+                            episode_title: item.episode_title.clone(),
+                        },
                     },
                 );
                 self.next_episode = if standalone {
@@ -284,7 +353,8 @@ impl PlayerView {
                 self.last_saved_progress = None;
                 self.state = self.player.snapshot();
                 self.marker_editor = None;
-                self.chapter_markers = self.catalog.setting("chapter_markers").as_deref() != Some("off");
+                self.chapter_markers =
+                    self.catalog.setting("chapter_markers").as_deref() != Some("off");
                 *self.remote_skip_behavior.lock() = None;
                 self.auto_skip = None;
                 self.dismissed_skips = [false; 3];
@@ -297,14 +367,19 @@ impl PlayerView {
                 } else {
                     self.load_segments(&path);
                     self.load_local_skip_behavior(&path);
-                    if self.state.loaded && self.state.duration.is_finite() && self.state.duration > 0. {
+                    if self.state.loaded
+                        && self.state.duration.is_finite()
+                        && self.state.duration > 0.
+                    {
                         self.refresh_playback_segments(&path, self.state.duration);
                     }
                 }
                 if start > 0.0 {
                     self.flash(Icon::Play, format!("Resuming from {}", format_time(start)));
                 }
-                self.previews = (!standalone).then(|| PreviewService::new(self.libmpv.clone().expect("initialized playback"), &path));
+                self.previews = (!standalone).then(|| {
+                    PreviewService::new(self.libmpv.clone().expect("initialized playback"), &path)
+                });
                 self.media = Some(path);
                 self.retire_preview();
                 self.menu = None;

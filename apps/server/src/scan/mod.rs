@@ -13,7 +13,6 @@ mod run;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -62,7 +61,10 @@ fn publish(p: &Progress) {
 /// Every library id, for full rescans.
 pub fn all_library_ids() -> Vec<i64> {
     let conn = db::conn();
-    db::all(&conn, "SELECT id FROM libraries", []).iter().map(|r| r.id()).collect()
+    db::all(&conn, "SELECT id FROM libraries", [])
+        .iter()
+        .map(|r| r.id())
+        .collect()
 }
 
 /// Start scanning; queues the libraries when a scan is already running.
@@ -75,7 +77,11 @@ pub fn start(library_ids: Vec<i64>) -> Option<i64> {
     let started_at = logger::now_iso();
     let scan_id = {
         let conn = db::conn();
-        db::exec(&conn, "INSERT INTO scans (library_ids, status, started_at) VALUES (?, 'running', ?)", (json!(library_ids).to_string(), &started_at));
+        db::exec(
+            &conn,
+            "INSERT INTO scans (library_ids, status, started_at) VALUES (?, 'running', ?)",
+            (json!(library_ids).to_string(), &started_at),
+        );
         conn.last_insert_rowid()
     };
     tokio::spawn(async move {
@@ -99,16 +105,16 @@ pub fn try_idle() -> Option<parking_lot::MutexGuard<'static, ()>> {
     (!is_running()).then_some(guard)
 }
 
-/// Re-scan every library every 15 minutes, starting two minutes after boot.
+/// Re-scan every library on the configured cadence (default: 2 min delay, 15 min interval).
 pub fn start_periodic() {
     tokio::spawn(async {
-        tokio::time::sleep(Duration::from_secs(120)).await;
+        tokio::time::sleep(crate::endpoints::scan_initial_delay()).await;
         loop {
             if !all_library_ids().is_empty() && !RUNNING.load(Ordering::SeqCst) {
                 logger::write("info", "scanner", "starting scheduled library scan", None);
                 start(all_library_ids());
             }
-            tokio::time::sleep(Duration::from_secs(15 * 60)).await;
+            tokio::time::sleep(crate::endpoints::scan_interval()).await;
         }
     });
 }

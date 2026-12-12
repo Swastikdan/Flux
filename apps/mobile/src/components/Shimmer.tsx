@@ -1,7 +1,15 @@
 import { FluxStorage } from 'app-fluxstorage'
 import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useNavigation } from 'nitro-ui-navigation'
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PropsWithChildren,
+} from 'react'
 import { gradient, rgba, useColors } from '@/theme'
 
 // Ported from tw-shimmer: 15deg diagonal sweep, 17-stop sine ease-in-out
@@ -12,12 +20,10 @@ const SIN_ANGLE = Math.sin(SHIMMER_ANGLE_RAD)
 const TAN_ANGLE = Math.tan(SHIMMER_ANGLE_RAD)
 
 const SINE_LOCATIONS = [
-  0, 0.06, 0.13, 0.19, 0.25, 0.31, 0.37, 0.44, 0.5,
-  0.56, 0.62, 0.69, 0.75, 0.81, 0.87, 0.94, 1,
+  0, 0.06, 0.13, 0.19, 0.25, 0.31, 0.37, 0.44, 0.5, 0.56, 0.62, 0.69, 0.75, 0.81, 0.87, 0.94, 1,
 ]
 const SINE_WEIGHTS = [
-  0, 0.04, 0.17, 0.33, 0.5, 0.67, 0.83, 0.96, 1,
-  0.96, 0.83, 0.67, 0.5, 0.33, 0.17, 0.04, 0,
+  0, 0.04, 0.17, 0.33, 0.5, 0.67, 0.83, 0.96, 1, 0.96, 0.83, 0.67, 0.5, 0.33, 0.17, 0.04, 0,
 ]
 
 const SWEEP_MS = 900
@@ -42,11 +48,13 @@ export function useShimmerScreenFocus() {
     setFocused(navigation.isFocused())
     const focus = navigation.addListener('focus', () => setFocused(true))
     const blur = navigation.addListener('blur', () => setFocused(false))
-    return () => { focus(); blur() }
+    return () => {
+      focus()
+      blur()
+    }
   }, [navigation])
   return focused
 }
-
 
 type ShimmerEntry = {
   bar: ViewRef | null
@@ -158,14 +166,20 @@ export function ShimmerBlock({
 }) {
   const colors = useColors()
   const fixedWidth = !fill && typeof width === 'number' ? width : 0
-  const fixedHeight = !fill && typeof height === 'number' ? height
-    : fixedWidth && aspectRatio ? fixedWidth / aspectRatio : 0
+  const fixedHeight =
+    !fill && typeof height === 'number'
+      ? height
+      : fixedWidth && aspectRatio
+        ? fixedWidth / aspectRatio
+        : 0
   return (
     <View
       isUserInteractionEnabled={false}
-      layout={fill
-        ? { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden' }
-        : { width: width ?? '100%', height, aspectRatio, overflow: 'hidden' }}
+      layout={
+        fill
+          ? { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden' }
+          : { width: width ?? '100%', height, aspectRatio, overflow: 'hidden' }
+      }
       style={{ background: base ?? colors.hover, cornerRadius: radius }}
     >
       <ShimmerOverlay width={fixedWidth} height={fixedHeight} />
@@ -183,7 +197,12 @@ function ShimmerOverlay({ width, height }: { width: number; height: number }) {
   const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 })
 
   const geometry = useMemo(
-    () => (width && height ? measureBand(width, height) : box.width > 0 ? measureBand(box.width, box.height) : null),
+    () =>
+      width && height
+        ? measureBand(width, height)
+        : box.width > 0
+          ? measureBand(box.width, box.height)
+          : null,
     [width, height, box.width, box.height],
   )
 
@@ -241,7 +260,13 @@ function ShimmerOverlay({ width, height }: { width: number; height: number }) {
     >
       <View
         ref={bar}
-        layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: geometry?.bandWidth ?? 160 }}
+        layout={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: geometry?.bandWidth ?? 160,
+        }}
         style={{ background: shimmerGradient, opacity: active && geometry ? 1 : 0 }}
       />
     </View>

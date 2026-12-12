@@ -7,7 +7,15 @@ import {
   type EdgeInsets,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import lockIcon from '@/assets/icons/lock.svg'
@@ -47,9 +55,7 @@ export function FitToast({ label }: { label: string | null }) {
 
   if (!label) return null
   return (
-    <View
-      layout={{ position: 'absolute', top: 50, left: 0, right: 0, alignItems: 'center' }}
-    >
+    <View layout={{ position: 'absolute', top: 50, left: 0, right: 0, alignItems: 'center' }}>
       <View
         ref={boxRef}
         layout={{
@@ -63,7 +69,9 @@ export function FitToast({ label }: { label: string | null }) {
           cornerRadius: 22,
         }}
       >
-        <Text weight="bold" fontSize={14} color={colors.ink}>{label}</Text>
+        <Text weight="bold" fontSize={14} color={colors.ink}>
+          {label}
+        </Text>
       </View>
     </View>
   )
@@ -81,7 +89,9 @@ export function BoostBadge() {
           cornerRadius: 999,
         }}
       >
-        <Text weight="bold" fontSize={13} color={colors.ink}>2× speed</Text>
+        <Text weight="bold" fontSize={13} color={colors.ink}>
+          2× speed
+        </Text>
       </View>
     </View>
   )
@@ -130,41 +140,6 @@ export function SeekSideOverlay({ seconds }: { seconds: number | null }) {
   )
 }
 
-export function BrightnessHud({
-  level,
-  active,
-}: {
-  level: number
-  active: boolean
-}) {
-  if (!active) return null
-  const clamped = Math.max(0.2, Math.min(1, level))
-  const normalized = (clamped - 0.2) / 0.8
-  return (
-    <View
-      layout={{
-        position: 'absolute',
-        left: 18,
-        top: '50%',
-        marginTop: -96,
-        alignItems: 'center',
-        gap: 8,
-      }}
-    >
-      <View
-        layout={{ width: 5, height: 180, overflow: 'hidden', justifyContent: 'flex-end' }}
-        style={{ background: 'rgba(255,255,255,0.25)', cornerRadius: 999 }}
-      >
-        <View
-          layout={{ width: 5, height: Math.round(180 * normalized) }}
-          style={{ background: '#FFFFFF', cornerRadius: 999 }}
-        />
-      </View>
-      <Text weight="bold" fontSize={11} color="#FFFFFF">{`${Math.round(normalized * 100)}%`}</Text>
-    </View>
-  )
-}
-
 export function LockedOverlay({
   unlockHint,
   onShowHint,
@@ -194,7 +169,9 @@ export function LockedOverlay({
             style={{ background: 'rgba(255, 255, 255, 0.94)', cornerRadius: 999 }}
           >
             <Icon source={lockIcon} size={18} color="#000000" />
-            <Text weight="bold" fontSize={15} color="#000000">Tap to unlock</Text>
+            <Text weight="bold" fontSize={15} color="#000000">
+              Tap to unlock
+            </Text>
           </Pressable>
         </View>
       ) : null}
@@ -223,10 +200,13 @@ export function LockedOverlay({
 
 export type ScrubPreviewHandle = { update: (state: ScrubState | null) => void }
 
-export const ScrubPreview = forwardRef<ScrubPreviewHandle, {
-  viewportWidth: number
-  bottom: number
-}>(function ScrubPreview({ viewportWidth, bottom }, ref) {
+export const ScrubPreview = forwardRef<
+  ScrubPreviewHandle,
+  {
+    viewportWidth: number
+    bottom: number
+  }
+>(function ScrubPreview({ viewportWidth, bottom }, ref) {
   const colors = useColors()
   const view = useRef<ViewRef>(null)
   const latest = useRef<ScrubState | null>(null)
@@ -241,19 +221,25 @@ export const ScrubPreview = forwardRef<ScrubPreviewHandle, {
     view.current.setTranslation(left, 0, 0)
   }, [viewportWidth])
 
-  useImperativeHandle(ref, () => ({
-    update(state) {
-      const previous = latest.current
-      latest.current = state
-      move()
-      if (!state) {
-        if (previous) setLabel(null)
-      } else if (previous?.cancelling !== state.cancelling ||
-        (!state.cancelling && Math.floor(previous.time) !== Math.floor(state.time))) {
-        setLabel({ seconds: Math.floor(state.time), cancelling: state.cancelling })
-      }
-    },
-  }), [move])
+  useImperativeHandle(
+    ref,
+    () => ({
+      update(state) {
+        const previous = latest.current
+        latest.current = state
+        move()
+        if (!state) {
+          if (previous) setLabel(null)
+        } else if (
+          previous?.cancelling !== state.cancelling ||
+          (!state.cancelling && Math.floor(previous.time) !== Math.floor(state.time))
+        ) {
+          setLabel({ seconds: Math.floor(state.time), cancelling: state.cancelling })
+        }
+      },
+    }),
+    [move],
+  )
   useLayoutEffect(move, [label, move])
 
   if (!label) return null
@@ -305,7 +291,11 @@ export function ResumePrompt({
           layout={{ paddingHorizontal: 20, paddingVertical: 16 }}
           style={{ background: colors.brand, cornerRadius: 16 }}
         >
-          <Text weight="bold" fontSize={15} color={colors.onBrand}>{`Continue watching (${timeLabel(resumeAt)})`}</Text>
+          <Text
+            weight="bold"
+            fontSize={15}
+            color={colors.onBrand}
+          >{`Continue watching (${timeLabel(resumeAt)})`}</Text>
         </Pressable>
         <Pressable
           onPress={onRestart}
@@ -313,7 +303,9 @@ export function ResumePrompt({
           layout={{ paddingHorizontal: 20, paddingVertical: 16, borderWidth: 0.75 }}
           style={{ background: colors.tonal, borderColor: colors.line, cornerRadius: 16 }}
         >
-          <Text weight="medium" fontSize={15} color={colors.ink}>Start from beginning</Text>
+          <Text weight="medium" fontSize={15} color={colors.ink}>
+            Start from beginning
+          </Text>
         </Pressable>
       </View>
     </View>
@@ -353,10 +345,19 @@ export function PlaybackEndActions({
       <Pressable
         onPress={onReplay}
         haptic="light"
-        layout={{ minWidth: 136, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 12, borderWidth: 0.75 }}
+        layout={{
+          minWidth: 136,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 22,
+          paddingVertical: 12,
+          borderWidth: 0.75,
+        }}
         style={{ background: colors.tonal, borderColor: colors.line, cornerRadius: 999 }}
       >
-        <Text weight="bold" fontSize={14} color={colors.ink}>Play again</Text>
+        <Text weight="bold" fontSize={14} color={colors.ink}>
+          Play again
+        </Text>
       </Pressable>
       {hasNextEpisode ? (
         <Pressable
@@ -374,21 +375,38 @@ export function PlaybackEndActions({
         >
           {autoNextArmed ? (
             <View
-              layout={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(fillFraction * 100)}%` }}
+              layout={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: `${Math.round(fillFraction * 100)}%`,
+              }}
               style={{ background: 'rgba(0, 0, 0, 0.12)' }}
             />
           ) : null}
-          <Text weight="bold" fontSize={14} color={colors.onBrand}>Next Episode</Text>
+          <Text weight="bold" fontSize={14} color={colors.onBrand}>
+            Next Episode
+          </Text>
         </Pressable>
       ) : null}
       {autoNextArmed && hasNextEpisode ? (
         <Pressable
           onPress={onCancelAutoNext}
           haptic="selection"
-          layout={{ minWidth: 100, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 12, borderWidth: 0.75 }}
+          layout={{
+            minWidth: 100,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 18,
+            paddingVertical: 12,
+            borderWidth: 0.75,
+          }}
           style={{ background: colors.elevated, borderColor: colors.line, cornerRadius: 999 }}
         >
-          <Text weight="bold" fontSize={14} color={colors.ink}>Cancel</Text>
+          <Text weight="bold" fontSize={14} color={colors.ink}>
+            Cancel
+          </Text>
         </Pressable>
       ) : null}
     </View>
@@ -415,11 +433,26 @@ export function SpeedPanel({
     >
       <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
       <View
-        layout={{ width: 264, maxHeight: '92%', padding: 10, borderWidth: 0.75, overflow: 'hidden' }}
+        layout={{
+          width: 264,
+          maxHeight: '92%',
+          padding: 10,
+          borderWidth: 0.75,
+          overflow: 'hidden',
+        }}
         style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 24 }}
       >
-        <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12 }}>
-          <Text weight="bold" fontSize={14} color={colors.ink}>Playback speed</Text>
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingLeft: 12,
+          }}
+        >
+          <Text weight="bold" fontSize={14} color={colors.ink}>
+            Playback speed
+          </Text>
           <Pressable
             onPress={onClose}
             haptic="light"
@@ -438,10 +471,20 @@ export function SpeedPanel({
                   key={value}
                   onPress={() => onSelect(value)}
                   haptic="selection"
-                  layout={{ height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 }}
+                  layout={{
+                    height: 46,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 14,
+                  }}
                   style={{ background: active ? colors.tonal : 'transparent', cornerRadius: 12 }}
                 >
-                  <Text weight={active ? 'bold' : 'medium'} fontSize={15} color={active ? colors.ink : colors.muted}>
+                  <Text
+                    weight={active ? 'bold' : 'medium'}
+                    fontSize={15}
+                    color={active ? colors.ink : colors.muted}
+                  >
                     {`${value}×`}
                   </Text>
                   {active ? <Icon source={checkIcon} size={16} color={colors.ink} /> : null}
@@ -480,11 +523,27 @@ export function AudioPanel({
     >
       <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
       <View
-        layout={{ width: 380, maxWidth: '92%', maxHeight: '92%', padding: 10, borderWidth: 0.75, overflow: 'hidden' }}
+        layout={{
+          width: 380,
+          maxWidth: '92%',
+          maxHeight: '92%',
+          padding: 10,
+          borderWidth: 0.75,
+          overflow: 'hidden',
+        }}
         style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 24 }}
       >
-        <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12 }}>
-          <Text weight="bold" fontSize={14} color={colors.ink}>Audio & Subtitles</Text>
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingLeft: 12,
+          }}
+        >
+          <Text weight="bold" fontSize={14} color={colors.ink}>
+            Audio & Subtitles
+          </Text>
           <Pressable
             onPress={onClose}
             haptic="light"
@@ -496,43 +555,90 @@ export function AudioPanel({
         </View>
         <ScrollView layout={{ flex: 0, maxHeight: 280 }} showsVerticalScrollIndicator={false}>
           <ScrollViewContent layout={{ paddingBottom: 4 }}>
-            <Text weight="bold" fontSize={11} color={colors.muted} layout={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: 4 }}>
+            <Text
+              weight="bold"
+              fontSize={11}
+              color={colors.muted}
+              layout={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: 4 }}
+            >
               AUDIO
             </Text>
-            {audioTracks.length ? audioTracks.map((track, index) => (
-              <Pressable
-                key={`audio-${index}`}
-                onPress={() => onSelectAudio(index)}
-                haptic="selection"
-                layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8 }}
-                style={{ background: track.selected ? colors.tonal : 'transparent', cornerRadius: 12 }}
-              >
-                <Text weight={track.selected ? 'bold' : 'medium'} fontSize={14} color={track.selected ? colors.ink : colors.muted} layout={{ flex: 1 }}>
-                  {track.label}
-                </Text>
-                {track.selected ? <Icon source={checkIcon} size={16} color={colors.ink} /> : null}
-              </Pressable>
-            )) : (
+            {audioTracks.length ? (
+              audioTracks.map((track, index) => (
+                <Pressable
+                  key={`audio-${index}`}
+                  onPress={() => onSelectAudio(index)}
+                  haptic="selection"
+                  layout={{
+                    minHeight: 48,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                  }}
+                  style={{
+                    background: track.selected ? colors.tonal : 'transparent',
+                    cornerRadius: 12,
+                  }}
+                >
+                  <Text
+                    weight={track.selected ? 'bold' : 'medium'}
+                    fontSize={14}
+                    color={track.selected ? colors.ink : colors.muted}
+                    layout={{ flex: 1 }}
+                  >
+                    {track.label}
+                  </Text>
+                  {track.selected ? <Icon source={checkIcon} size={16} color={colors.ink} /> : null}
+                </Pressable>
+              ))
+            ) : (
               <Pressable
                 onPress={onClose}
-                layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8 }}
+                layout={{
+                  minHeight: 48,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                }}
                 style={{ background: colors.tonal, cornerRadius: 12 }}
               >
-                <Text weight="bold" fontSize={14} color={colors.ink}>Default audio track</Text>
+                <Text weight="bold" fontSize={14} color={colors.ink}>
+                  Default audio track
+                </Text>
                 <Icon source={checkIcon} size={16} color={colors.ink} />
               </Pressable>
             )}
 
-            <Text weight="bold" fontSize={11} color={colors.muted} layout={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 }}>
+            <Text
+              weight="bold"
+              fontSize={11}
+              color={colors.muted}
+              layout={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 }}
+            >
               SUBTITLES
             </Text>
             <Pressable
               onPress={() => onSelectSubtitle(-1)}
               haptic="selection"
-              layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8 }}
+              layout={{
+                minHeight: 48,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+              }}
               style={{ background: subtitlesOff ? colors.tonal : 'transparent', cornerRadius: 12 }}
             >
-              <Text weight={subtitlesOff ? 'bold' : 'medium'} fontSize={14} color={subtitlesOff ? colors.ink : colors.muted}>
+              <Text
+                weight={subtitlesOff ? 'bold' : 'medium'}
+                fontSize={14}
+                color={subtitlesOff ? colors.ink : colors.muted}
+              >
                 Off
               </Text>
               {subtitlesOff ? <Icon source={checkIcon} size={16} color={colors.ink} /> : null}
@@ -542,10 +648,25 @@ export function AudioPanel({
                 key={`sub-${index}`}
                 onPress={() => onSelectSubtitle(index)}
                 haptic="selection"
-                layout={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 8 }}
-                style={{ background: track.selected ? colors.tonal : 'transparent', cornerRadius: 12 }}
+                layout={{
+                  minHeight: 48,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                }}
+                style={{
+                  background: track.selected ? colors.tonal : 'transparent',
+                  cornerRadius: 12,
+                }}
               >
-                <Text weight={track.selected ? 'bold' : 'medium'} fontSize={14} color={track.selected ? colors.ink : colors.muted} layout={{ flex: 1 }}>
+                <Text
+                  weight={track.selected ? 'bold' : 'medium'}
+                  fontSize={14}
+                  color={track.selected ? colors.ink : colors.muted}
+                  layout={{ flex: 1 }}
+                >
                   {track.label}
                 </Text>
                 {track.selected ? <Icon source={checkIcon} size={16} color={colors.ink} /> : null}

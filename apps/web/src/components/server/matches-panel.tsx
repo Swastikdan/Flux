@@ -39,10 +39,20 @@ export function MatchesPanel() {
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="inline-flex w-fit items-center gap-1 rounded-full bg-surface p-1" role="group" aria-label="Match filter">
+        <div
+          className="inline-flex w-fit items-center gap-1 rounded-full bg-surface p-1"
+          role="group"
+          aria-label="Match filter"
+        >
           {REVIEW_FILTERS.map((f) => {
             const selected = filter === f.key;
-            const count = counts ? (f.key === "attention" ? counts.attention : f.key === "matched" ? counts.matched : counts.all) : null;
+            const count = counts
+              ? f.key === "attention"
+                ? counts.attention
+                : f.key === "matched"
+                  ? counts.matched
+                  : counts.all
+              : null;
             return (
               <button
                 key={f.key}
@@ -56,7 +66,14 @@ export function MatchesPanel() {
               >
                 {f.label}
                 {count != null && (
-                  <span className={cx("text-[12px] tabular-nums", selected ? "text-background/70" : "text-muted")}>{count}</span>
+                  <span
+                    className={cx(
+                      "text-[12px] tabular-nums",
+                      selected ? "text-background/70" : "text-muted",
+                    )}
+                  >
+                    {count}
+                  </span>
                 )}
               </button>
             );
@@ -78,18 +95,29 @@ export function MatchesPanel() {
       </div>
 
       {counts && filter === "all" && !debounced && counts.all > items.length && (
-        <SettingsNote>Showing the first {items.length} of {counts.all}. Search to narrow the list.</SettingsNote>
+        <SettingsNote>
+          Showing the first {items.length} of {counts.all}. Search to narrow the list.
+        </SettingsNote>
       )}
 
       {isLoading && !data && <PageLoader />}
-      {isError && <SettingsNote tone="danger">Could not load matches. Administrative tools work only on the machine running Flux.</SettingsNote>}
+      {isError && (
+        <SettingsNote tone="danger">
+          Could not load matches. Administrative tools work only on the machine running Flux.
+        </SettingsNote>
+      )}
       {!isLoading && !isError && (
         <SettingsCard className={cx("transition-opacity duration-150", isFetching && "opacity-70")}>
           {items.map((entry) => (
             <div key={entry.id} className="flex items-center gap-4 px-5 py-3">
               <div className="relative h-[60px] w-10 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
                 {entry.poster ? (
-                  <LoadingImage src={entry.poster} alt="" className="h-full w-full object-cover" loading="lazy" />
+                  <LoadingImage
+                    src={entry.poster}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center text-muted">
                     <Film size={16} aria-hidden />
@@ -103,21 +131,32 @@ export function MatchesPanel() {
                   {entry.year && <span className="text-[12px] text-muted">{entry.year}</span>}
                   <MatchBadge status={entry.matchStatus} />
                 </div>
-                <p className="mt-0.5 truncate text-[12px] text-muted" title={entry.fileName ?? entry.reason ?? undefined}>
+                <p
+                  className="mt-0.5 truncate text-[12px] text-muted"
+                  title={entry.fileName ?? entry.reason ?? undefined}
+                >
                   {entry.fileName ?? entry.reason ?? `${entry.matchStatus} match`}
                 </p>
-                {entry.matchStatus === "matched" && (entry.matchedBy || entry.score != null || entry.tmdbId) && (
-                  <p className="mt-0.5 truncate text-[12px] text-muted">
-                    {[
-                      entry.matchedBy ? `Matched by ${entry.matchedBy}` : null,
-                      entry.score != null ? `${Math.round(entry.score * 100)}% confidence` : null,
-                      entry.tmdbId ? `TMDB ${entry.tmdbId}` : null,
-                    ].filter(Boolean).join(", ")}
-                  </p>
-                )}
+                {entry.matchStatus === "matched" &&
+                  (entry.matchedBy || entry.score != null || entry.tmdbId) && (
+                    <p className="mt-0.5 truncate text-[12px] text-muted">
+                      {[
+                        entry.matchedBy ? `Matched by ${entry.matchedBy}` : null,
+                        entry.score != null ? `${Math.round(entry.score * 100)}% confidence` : null,
+                        entry.tmdbId ? `TMDB ${entry.tmdbId}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </p>
+                  )}
               </div>
 
-              <Button size="sm" variant="secondary" onPress={() => setOpen(entry)} className="shrink-0">
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={() => setOpen(entry)}
+                className="shrink-0"
+              >
                 {entry.matchStatus === "matched" ? "Remap" : "Fix match"}
               </Button>
             </div>
@@ -153,17 +192,15 @@ export function MatchesPanel() {
 }
 
 function MatchBadge({ status }: { status: string }) {
-  const style = status === "matched"
-    ? "text-success-soft-foreground"
-    : status === "review"
-      ? "text-warning-soft-foreground"
-      : "text-muted";
-  const label = status === "matched" ? "Matched" : status === "review" ? "Needs review" : "Unmatched";
-  return (
-    <span className={cx("text-[11px] font-medium", style)}>
-      {label}
-    </span>
-  );
+  const style =
+    status === "matched"
+      ? "text-success-soft-foreground"
+      : status === "review"
+        ? "text-warning-soft-foreground"
+        : "text-muted";
+  const label =
+    status === "matched" ? "Matched" : status === "review" ? "Needs review" : "Unmatched";
+  return <span className={cx("text-[11px] font-medium", style)}>{label}</span>;
 }
 
 const MATCH_ROW =
@@ -176,11 +213,9 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
   const queryClient = useQueryClient();
   const type: "movie" | "tv" = entry.kind === "movie" ? "movie" : "tv";
   const searchSource = entry.originalName ?? entry.fileName ?? entry.name;
-  const [query, setQuery] = useState(() =>
-    cleanSearchTitle(searchSource) || entry.name,
-  );
-  const [year, setYear] = useState(() =>
-    extractYear(searchSource) || (entry.year ? String(entry.year) : ""),
+  const [query, setQuery] = useState(() => cleanSearchTitle(searchSource) || entry.name);
+  const [year, setYear] = useState(
+    () => extractYear(searchSource) || (entry.year ? String(entry.year) : ""),
   );
   const search = useMutation({
     mutationFn: (text: string) => api.matchSearch(type, text, year ? Number(year) : undefined),
@@ -229,7 +264,8 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
         {entry.matchStatus === "matched" && (
           <p>
             Currently matched to <span className="text-foreground">{entry.name}</span>
-            {entry.tmdbId ? ` (TMDB ${entry.tmdbId})` : ""}. Choosing another result replaces and locks it.
+            {entry.tmdbId ? ` (TMDB ${entry.tmdbId})` : ""}. Choosing another result replaces and
+            locks it.
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -257,7 +293,10 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
       </div>
 
       <form
-        onSubmit={(e) => { e.preventDefault(); if (query.trim()) search.mutate(query.trim()); }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (query.trim()) search.mutate(query.trim());
+        }}
         className="flex flex-wrap gap-2"
       >
         <Input
@@ -280,9 +319,7 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
         </Button>
       </form>
 
-      {search.isError && (
-        <p className={`text-sm ${ERROR_TEXT}`}>{search.error.message}</p>
-      )}
+      {search.isError && <p className={`text-sm ${ERROR_TEXT}`}>{search.error.message}</p>}
 
       {search.data && (
         <div className="-mx-2 space-y-0.5">
@@ -295,14 +332,23 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
               className={MATCH_ROW}
             >
               <span className="relative h-[60px] w-10 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
-                {r.poster && <LoadingImage src={r.poster} alt="" className="h-full w-full object-cover" loading="lazy" />}
+                {r.poster && (
+                  <LoadingImage
+                    src={r.poster}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
+                )}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-foreground">
                   {r.title}
                   {r.year ? <span className="ml-1.5 font-normal text-muted">{r.year}</span> : null}
                 </span>
-                {r.overview && <span className="mt-0.5 line-clamp-2 text-xs text-muted">{r.overview}</span>}
+                {r.overview && (
+                  <span className="mt-0.5 line-clamp-2 text-xs text-muted">{r.overview}</span>
+                )}
               </span>
               <span className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                 Use
@@ -330,11 +376,17 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold text-foreground">
                     {c.title}
-                    {c.year ? <span className="ml-1.5 font-normal text-muted">{c.year}</span> : null}
+                    {c.year ? (
+                      <span className="ml-1.5 font-normal text-muted">{c.year}</span>
+                    ) : null}
                   </span>
-                  <span className="block truncate text-xs text-muted" title={c.reason}>{c.reason}</span>
+                  <span className="block truncate text-xs text-muted" title={c.reason}>
+                    {c.reason}
+                  </span>
                 </span>
-                <span className="shrink-0 text-xs tabular-nums text-muted">{Math.round(c.score * 100)}%</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted">
+                  {Math.round(c.score * 100)}%
+                </span>
               </button>
             ))}
           </div>

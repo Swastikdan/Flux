@@ -1,6 +1,14 @@
 /// Skip-intro/recap/credits markers and next-episode advancing for the
 /// browser player, with intelligent per-series behavior learning and countdown.
-import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
 import type { useNavigate } from "@tanstack/react-router";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import {
@@ -59,7 +67,9 @@ export function useEpisodeNavigation({
 }) {
   const queryClient = useQueryClient();
   const dismissedSkipsRef = useRef<Set<SkipSegmentKind>>(new Set());
-  const enteredSegmentsRef = useRef<Partial<Record<LearnedSkipKind, { enteredAt: number; enteredPos: number }>>>({});
+  const enteredSegmentsRef = useRef<
+    Partial<Record<LearnedSkipKind, { enteredAt: number; enteredPos: number }>>
+  >({});
   const [behaviorOverrides, setBehaviorOverrides] = useState<SkipBehaviorMap>({});
   const [autoSkipCountdown, setAutoSkipCountdown] = useState<AutoSkipCountdown | null>(null);
 
@@ -71,18 +81,18 @@ export function useEpisodeNavigation({
   }, [fileId]);
 
   const seriesKey =
-    skipSegmentsQuery.data?.seriesKey
-    ?? play.data?.next?.title
-    ?? play.data?.title
-    ?? "";
+    skipSegmentsQuery.data?.seriesKey ?? play.data?.next?.title ?? play.data?.title ?? "";
 
-  const behaviorFor = useCallback((kind: LearnedSkipKind): SkipBehaviorState => {
-    const overridden = behaviorOverrides[kind];
-    if (overridden) return overridden;
-    const remote = skipSegmentsQuery.data?.behavior?.[kind];
-    if (remote) return remote;
-    return getLocalSkipBehavior(seriesKey, kind);
-  }, [behaviorOverrides, seriesKey, skipSegmentsQuery.data?.behavior]);
+  const behaviorFor = useCallback(
+    (kind: LearnedSkipKind): SkipBehaviorState => {
+      const overridden = behaviorOverrides[kind];
+      if (overridden) return overridden;
+      const remote = skipSegmentsQuery.data?.behavior?.[kind];
+      if (remote) return remote;
+      return getLocalSkipBehavior(seriesKey, kind);
+    },
+    [behaviorOverrides, seriesKey, skipSegmentsQuery.data?.behavior],
+  );
 
   // Seed local fallback cache whenever the server returns learned behavior.
   useEffect(() => {
@@ -93,27 +103,35 @@ export function useEpisodeNavigation({
     }
   }, [seriesKey, skipSegmentsQuery.data?.behavior]);
 
-  const recordBehavior = useCallback((kind: LearnedSkipKind, action: SkipBehaviorAction) => {
-    const next = recordLocalSkipBehavior(seriesKey, kind, action);
-    setBehaviorOverrides((prev) => ({ ...prev, [kind]: next }));
-    queryClient.setQueryData(
-      ["skip-segments", fileId],
-      (prev: Awaited<ReturnType<typeof api.skipSegments>> | undefined) =>
-        prev
-          ? { ...prev, behavior: { ...prev.behavior, [kind]: next } }
-          : prev,
-    );
-    const numericFileId = Number(fileId);
-    if (Number.isFinite(numericFileId) && numericFileId > 0) {
-      void api.reportSkipBehavior(numericFileId, kind, action).then((saved) => {
-        if (seriesKey) saveLocalSkipBehavior(seriesKey, kind, saved);
-        setBehaviorOverrides((prev) => ({
-          ...prev,
-          [kind]: { skipCount: saved.skipCount, watchCount: saved.watchCount, autoSkip: saved.autoSkip },
-        }));
-      }).catch(() => {});
-    }
-  }, [fileId, queryClient, seriesKey]);
+  const recordBehavior = useCallback(
+    (kind: LearnedSkipKind, action: SkipBehaviorAction) => {
+      const next = recordLocalSkipBehavior(seriesKey, kind, action);
+      setBehaviorOverrides((prev) => ({ ...prev, [kind]: next }));
+      queryClient.setQueryData(
+        ["skip-segments", fileId],
+        (prev: Awaited<ReturnType<typeof api.skipSegments>> | undefined) =>
+          prev ? { ...prev, behavior: { ...prev.behavior, [kind]: next } } : prev,
+      );
+      const numericFileId = Number(fileId);
+      if (Number.isFinite(numericFileId) && numericFileId > 0) {
+        void api
+          .reportSkipBehavior(numericFileId, kind, action)
+          .then((saved) => {
+            if (seriesKey) saveLocalSkipBehavior(seriesKey, kind, saved);
+            setBehaviorOverrides((prev) => ({
+              ...prev,
+              [kind]: {
+                skipCount: saved.skipCount,
+                watchCount: saved.watchCount,
+                autoSkip: saved.autoSkip,
+              },
+            }));
+          })
+          .catch(() => {});
+      }
+    },
+    [fileId, queryClient, seriesKey],
+  );
 
   const handleEnded = useCallback(() => {
     setPlaybackActive(false);
@@ -122,7 +140,12 @@ export function useEpisodeNavigation({
     const series = play.data?.next?.title;
     if (series && getNextSkipCount(series) < 3) return;
     autoAdvanceRef.current = true;
-    void navigate({ to: "/watch/$fileId", params: { fileId: String(next) }, replace: true, state: (previous) => ({ playerFromTitle: previous.playerFromTitle }) });
+    void navigate({
+      to: "/watch/$fileId",
+      params: { fileId: String(next) },
+      replace: true,
+      state: (previous) => ({ playerFromTitle: previous.playerFromTitle }),
+    });
   }, [navigate, play.data?.nextFileId, play.data?.next?.title]);
 
   const playNextEpisode = useCallback(() => {
@@ -132,29 +155,51 @@ export function useEpisodeNavigation({
     if (series) rememberNextSkip(series);
     // Hide the button while the next episode loads.
     setNextDismissed(true);
-    void navigate({ to: "/watch/$fileId", params: { fileId: String(next) }, replace: true, state: (previous) => ({ playerFromTitle: previous.playerFromTitle }) });
+    void navigate({
+      to: "/watch/$fileId",
+      params: { fileId: String(next) },
+      replace: true,
+      state: (previous) => ({ playerFromTitle: previous.playerFromTitle }),
+    });
   }, [navigate, play.data?.nextFileId, play.data?.next?.title]);
 
-  const skipSegment = useCallback((kind: SkipSegmentKind) => {
-    const marker = skipSegmentsQuery.data?.[kind];
-    if (!marker || !videoRef.current) return;
-    dismissedSkipsRef.current.add(kind);
-    if (isLearnedSkipKind(kind)) {
-      delete enteredSegmentsRef.current[kind];
-      recordBehavior(kind, "skip");
-    }
-    setAutoSkipCountdown(null);
-    setActiveSkipSegment(null);
-    const series = play.data?.next?.title ?? play.data?.title ?? "";
-    // "Skip ending" is also the natural next-episode action when one exists.
-    if (kind === "outro" && play.data?.nextFileId) {
-      if (series) rememberNextSkip(series);
-      autoAdvanceRef.current = true;
-      void navigate({ to: "/watch/$fileId", params: { fileId: String(play.data.nextFileId) }, replace: true, state: (previous) => ({ playerFromTitle: previous.playerFromTitle }) });
-      return;
-    }
-    videoRef.current.currentTime = marker.end;
-  }, [navigate, play.data?.nextFileId, play.data?.next?.title, play.data?.title, recordBehavior, setActiveSkipSegment, skipSegmentsQuery.data, videoRef]);
+  const skipSegment = useCallback(
+    (kind: SkipSegmentKind) => {
+      const marker = skipSegmentsQuery.data?.[kind];
+      if (!marker || !videoRef.current) return;
+      dismissedSkipsRef.current.add(kind);
+      if (isLearnedSkipKind(kind)) {
+        delete enteredSegmentsRef.current[kind];
+        recordBehavior(kind, "skip");
+      }
+      setAutoSkipCountdown(null);
+      setActiveSkipSegment(null);
+      const series = play.data?.next?.title ?? play.data?.title ?? "";
+      // "Skip ending" is also the natural next-episode action when one exists.
+      if (kind === "outro" && play.data?.nextFileId) {
+        if (series) rememberNextSkip(series);
+        autoAdvanceRef.current = true;
+        void navigate({
+          to: "/watch/$fileId",
+          params: { fileId: String(play.data.nextFileId) },
+          replace: true,
+          state: (previous) => ({ playerFromTitle: previous.playerFromTitle }),
+        });
+        return;
+      }
+      videoRef.current.currentTime = marker.end;
+    },
+    [
+      navigate,
+      play.data?.nextFileId,
+      play.data?.next?.title,
+      play.data?.title,
+      recordBehavior,
+      setActiveSkipSegment,
+      skipSegmentsQuery.data,
+      videoRef,
+    ],
+  );
 
   const skipCurrentSegment = useCallback(() => {
     const kind = autoSkipCountdown?.kind ?? activeSkipSegment;
@@ -174,44 +219,49 @@ export function useEpisodeNavigation({
     setActiveSkipSegment(null);
   }, [activeSkipSegment, autoSkipCountdown?.kind, recordBehavior, setActiveSkipSegment]);
 
-  const evaluateSegmentAt = useCallback((time: number, paused: boolean) => {
-    const markers = skipSegmentsQuery.data;
-    const rawKind = segmentAt(markers, time);
-    const skipKind = rawKind && !dismissedSkipsRef.current.has(rawKind) ? rawKind : null;
-    for (const kind of ["intro", "recap"] as const) {
-      if (skipKind === kind) {
-        if (!enteredSegmentsRef.current[kind] && !paused) {
-          enteredSegmentsRef.current[kind] = { enteredAt: performance.now(), enteredPos: time };
-        }
-      } else {
-        const entered = enteredSegmentsRef.current[kind];
-        if (entered) {
-          delete enteredSegmentsRef.current[kind];
-          if (
-            !dismissedSkipsRef.current.has(kind)
-            && !behaviorFor(kind).autoSkip
-            && performance.now() - entered.enteredAt >= 4000
-            && time - entered.enteredPos >= 3
-          ) {
-            recordBehavior(kind, "watch");
+  const evaluateSegmentAt = useCallback(
+    (time: number, paused: boolean) => {
+      const markers = skipSegmentsQuery.data;
+      const rawKind = segmentAt(markers, time);
+      const skipKind = rawKind && !dismissedSkipsRef.current.has(rawKind) ? rawKind : null;
+      for (const kind of ["intro", "recap"] as const) {
+        if (skipKind === kind) {
+          if (!enteredSegmentsRef.current[kind] && !paused) {
+            enteredSegmentsRef.current[kind] = { enteredAt: performance.now(), enteredPos: time };
+          }
+        } else {
+          const entered = enteredSegmentsRef.current[kind];
+          if (entered) {
+            delete enteredSegmentsRef.current[kind];
+            if (
+              !dismissedSkipsRef.current.has(kind) &&
+              !behaviorFor(kind).autoSkip &&
+              performance.now() - entered.enteredAt >= 4000 &&
+              time - entered.enteredPos >= 3
+            ) {
+              recordBehavior(kind, "watch");
+            }
           }
         }
       }
-    }
-    setActiveSkipSegment(skipKind);
-    if (skipKind && isLearnedSkipKind(skipKind) && behaviorFor(skipKind).autoSkip) {
-      const marker = markers?.[skipKind];
-      if (marker) {
-        setAutoSkipCountdown((prev) =>
-          prev && prev.kind === skipKind
-            ? (prev.end === marker.end ? prev : { ...prev, end: marker.end })
-            : { kind: skipKind, end: marker.end, remainingMs: COUNTDOWN_MS },
-        );
-        return;
+      setActiveSkipSegment(skipKind);
+      if (skipKind && isLearnedSkipKind(skipKind) && behaviorFor(skipKind).autoSkip) {
+        const marker = markers?.[skipKind];
+        if (marker) {
+          setAutoSkipCountdown((prev) =>
+            prev && prev.kind === skipKind
+              ? prev.end === marker.end
+                ? prev
+                : { ...prev, end: marker.end }
+              : { kind: skipKind, end: marker.end, remainingMs: COUNTDOWN_MS },
+          );
+          return;
+        }
       }
-    }
-    setAutoSkipCountdown((prev) => (prev ? null : prev));
-  }, [behaviorFor, recordBehavior, setActiveSkipSegment, skipSegmentsQuery.data]);
+      setAutoSkipCountdown((prev) => (prev ? null : prev));
+    },
+    [behaviorFor, recordBehavior, setActiveSkipSegment, skipSegmentsQuery.data],
+  );
 
   const handleTimeUpdate = useCallback(() => {
     hideBuffering();
@@ -222,17 +272,34 @@ export function useEpisodeNavigation({
     const series = play.data?.next?.title ?? play.data?.title ?? "";
     const total = duration ?? (Number.isFinite(video.duration) ? video.duration : null);
     if (
-      total && play.data?.nextFileId && markers?.outro && video.currentTime >= markers.outro.start
-      && series
-      && getNextSkipCount(series) >= 3
-      && !autoAdvanceTriggeredRef.current
+      total &&
+      play.data?.nextFileId &&
+      markers?.outro &&
+      video.currentTime >= markers.outro.start &&
+      series &&
+      getNextSkipCount(series) >= 3 &&
+      !autoAdvanceTriggeredRef.current
     ) {
       autoAdvanceTriggeredRef.current = true;
       autoAdvanceRef.current = true;
-      void navigate({ to: "/watch/$fileId", params: { fileId: String(play.data.nextFileId) }, replace: true, state: (previous) => ({ playerFromTitle: previous.playerFromTitle }) });
+      void navigate({
+        to: "/watch/$fileId",
+        params: { fileId: String(play.data.nextFileId) },
+        replace: true,
+        state: (previous) => ({ playerFromTitle: previous.playerFromTitle }),
+      });
       return;
     }
-  }, [duration, evaluateSegmentAt, hideBuffering, navigate, play.data?.nextFileId, play.data?.next?.title, play.data?.title, skipSegmentsQuery.data]);
+  }, [
+    duration,
+    evaluateSegmentAt,
+    hideBuffering,
+    navigate,
+    play.data?.nextFileId,
+    play.data?.next?.title,
+    play.data?.title,
+    skipSegmentsQuery.data,
+  ]);
 
   // Markers arrive asynchronously; evaluate them immediately instead of waiting
   // for the next timeupdate (which may not come while paused or buffering).

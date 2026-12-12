@@ -1,17 +1,14 @@
-appId: app.flux.android.test
-name: First run reaches Flux Home
+appId: app.flux.local.test
+name: First run opens server setup
 ---
 - launchApp:
     clearState: true
-- assertVisible: Choose how you watch
-- tapOn: Fully online
-- tapOn: Continue
-- assertVisible: Your next watch awaits.
-- tapOn: Start watching
-- assertVisible: Home
+- assertVisible: Set up your collection
+- tapOn: Flux Server
+- assertVisible: Server address
 - pressKey: Home
 - launchApp:
     stopApp: false
-- assertVisible: Home
+- assertVisible: Server address
 - launchApp
-- assertVisible: Home
+- assertVisible: Set up your collection

@@ -48,7 +48,11 @@ fn find_poster(path: &Path) -> Option<PathBuf> {
     let stem = path.file_stem()?.to_string_lossy().into_owned();
     let dir = path.parent()?;
     for ext in IMAGE_EXTENSIONS {
-        for candidate in [dir.join(format!("{stem}-poster.{ext}")), dir.join(format!("{stem}.poster.{ext}")), dir.join(format!("{stem}.{ext}"))] {
+        for candidate in [
+            dir.join(format!("{stem}-poster.{ext}")),
+            dir.join(format!("{stem}.poster.{ext}")),
+            dir.join(format!("{stem}.{ext}")),
+        ] {
             if candidate.is_file() {
                 return Some(candidate);
             }
@@ -78,26 +82,37 @@ impl Catalog {
             if status.running {
                 return;
             }
-            *status = ScanStatus { running: true, generation: status.generation, ..ScanStatus::default() };
+            *status = ScanStatus {
+                running: true,
+                generation: status.generation,
+                ..ScanStatus::default()
+            };
         }
         let catalog = self.clone();
-        let worker = std::thread::Builder::new()
-            .name("flux-scan".into())
-            .spawn(move || {
-                for library in catalog.libraries().into_iter().filter(|l| only.is_none_or(|id| id == l.id) && (!automatic || l.auto_refresh)) {
-                    catalog.status.lock().library = Some(library.name.clone());
-                    for root in &library.roots {
-                        if let Err(error) = catalog.scan_root(&library, root) {
-                            catalog.status.lock().errors.push(format!("{}: {error}", root.path.display()));
+        let worker =
+            std::thread::Builder::new()
+                .name("flux-scan".into())
+                .spawn(move || {
+                    for library in catalog.libraries().into_iter().filter(|l| {
+                        only.is_none_or(|id| id == l.id) && (!automatic || l.auto_refresh)
+                    }) {
+                        catalog.status.lock().library = Some(library.name.clone());
+                        for root in &library.roots {
+                            if let Err(error) = catalog.scan_root(&library, root) {
+                                catalog
+                                    .status
+                                    .lock()
+                                    .errors
+                                    .push(format!("{}: {error}", root.path.display()));
+                            }
                         }
                     }
-                }
-                let mut status = catalog.status.lock();
-                status.running = false;
-                status.current = None;
-                status.finished_at = Some(now());
-                status.generation += 1;
-            });
+                    let mut status = catalog.status.lock();
+                    status.running = false;
+                    status.current = None;
+                    status.finished_at = Some(now());
+                    status.generation += 1;
+                });
         if let Err(error) = worker {
             let mut status = self.status.lock();
             status.running = false;
@@ -114,29 +129,39 @@ impl Catalog {
             let db = self.db.lock();
             let mut stmt = db.prepare(
                 "SELECT i.path, r.path, i.title FROM items i JOIN roots r ON r.id = i.root_id
-                 WHERE i.library_id = ?1 AND i.season IS NOT NULL ORDER BY i.id"
+                 WHERE i.library_id = ?1 AND i.season IS NOT NULL ORDER BY i.id",
             )?;
-            let rows = stmt.query_map([library_id], |row| Ok((
-                row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?
-            )))?;
+            let rows = stmt.query_map([library_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
         let mut titles = HashMap::new();
         for (path, root, stored_title) in rows {
             let (identity, has_folder) = media::identify_tv(Path::new(&path), Path::new(&root));
             if !matches!(identity.kind, Kind::Episode { .. })
-                || (has_folder && flux_media_core::tmdb::match_title(&identity.title)
-                    != flux_media_core::tmdb::match_title(&stored_title))
+                || (has_folder
+                    && flux_media_core::tmdb::match_title(&identity.title)
+                        != flux_media_core::tmdb::match_title(&stored_title))
             {
                 continue;
             }
             let key = identity.title.to_lowercase();
-            let entry = titles.entry(key.clone()).or_insert_with(|| Some(stored_title.clone()));
+            let entry = titles
+                .entry(key.clone())
+                .or_insert_with(|| Some(stored_title.clone()));
             if has_folder {
                 if stored_title.to_lowercase() == key {
                     *entry = Some(stored_title);
                 }
-            } else if entry.as_ref().is_some_and(|title| title.to_lowercase() != stored_title.to_lowercase()) {
+            } else if entry
+                .as_ref()
+                .is_some_and(|title| title.to_lowercase() != stored_title.to_lowercase())
+            {
                 *entry = None;
             }
         }
@@ -161,7 +186,15 @@ impl Catalog {
                 let path = entry.path();
                 if kind.is_dir() {
                     // Nested directory symlinks can lead outside the root or back into it.
-                    if !matches!(name.to_lowercase().as_str(), "extras" | "featurettes" | "behind the scenes" | "sample" | "samples" | "trailers") {
+                    if !matches!(
+                        name.to_lowercase().as_str(),
+                        "extras"
+                            | "featurettes"
+                            | "behind the scenes"
+                            | "sample"
+                            | "samples"
+                            | "trailers"
+                    ) {
                         stack.push(path);
                     }
                 } else if (kind.is_file() || (kind.is_symlink() && path.is_file()))
@@ -176,7 +209,9 @@ impl Catalog {
         let known: std::collections::HashMap<String, (i64, i64)> = {
             let db = self.db.lock();
             let mut stmt = db.prepare("SELECT path, size, mtime FROM items WHERE root_id = ?1")?;
-            let rows = stmt.query_map(params![root.id], |row| Ok((row.get::<_, String>(0)?, (row.get(1)?, row.get(2)?))))?;
+            let rows = stmt.query_map(params![root.id], |row| {
+                Ok((row.get::<_, String>(0)?, (row.get(1)?, row.get(2)?)))
+            })?;
             rows.filter_map(|r| r.ok()).collect()
         };
         let mut seen = HashSet::new();
@@ -189,17 +224,27 @@ impl Catalog {
                 status.scanned += 1;
                 status.current = path.file_name().map(|n| n.to_string_lossy().into_owned());
             }
-            let Ok(meta) = std::fs::metadata(&path) else { continue };
+            let Ok(meta) = std::fs::metadata(&path) else {
+                continue;
+            };
             let size = meta.len() as i64;
-            let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0);
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
             if library.kind == LibraryKind::Movies && known.get(&key) == Some(&(size, mtime)) {
                 // Artwork can be added later without touching the video.
                 let poster = find_poster(&path).map(|p| p.display().to_string());
                 let backdrop = find_backdrop(&path).map(|p| p.display().to_string());
-                self.db.lock().prepare_cached(
-                    "UPDATE items SET missing = 0, poster = ?2, backdrop = ?3
+                self.db
+                    .lock()
+                    .prepare_cached(
+                        "UPDATE items SET missing = 0, poster = ?2, backdrop = ?3
                      WHERE path = ?1 AND (missing != 0 OR poster IS NOT ?2 OR backdrop IS NOT ?3)",
-                )?.execute(params![key, poster, backdrop])?;
+                    )?
+                    .execute(params![key, poster, backdrop])?;
                 continue;
             }
             let (mut identity, has_folder) = if library.kind == LibraryKind::Shows {
@@ -208,13 +253,21 @@ impl Catalog {
                 (media::identify_movie(&path, &root.path), false)
             };
             let (year, season, episode, episode_title) = match identity.kind {
-                Kind::Episode { season, episode, episode_title } => (None, Some(season), Some(episode), episode_title),
+                Kind::Episode {
+                    season,
+                    episode,
+                    episode_title,
+                } => (None, Some(season), Some(episode), episode_title),
                 Kind::Movie { year } => (year, None, None, None),
                 Kind::Unknown => (None, None, None, None),
             };
             // In a TV library an unnumbered file stays playable as an extra
             // of its show; in a movie library numbering is ignored.
-            let (season, episode) = if library.kind == LibraryKind::Movies { (None, None) } else { (season, episode) };
+            let (season, episode) = if library.kind == LibraryKind::Movies {
+                (None, None)
+            } else {
+                (season, episode)
+            };
             let poster = find_poster(&path).map(|p| p.display().to_string());
             let backdrop = find_backdrop(&path).map(|p| p.display().to_string());
             let is_new = !known.contains_key(&key);
@@ -222,7 +275,10 @@ impl Catalog {
                 if existing_show_titles.is_none() {
                     existing_show_titles = Some(self.existing_show_titles(library.id)?);
                 }
-                if let Some(Some(title)) = existing_show_titles.as_ref().and_then(|titles| titles.get(&identity.title.to_lowercase())) {
+                if let Some(Some(title)) = existing_show_titles
+                    .as_ref()
+                    .and_then(|titles| titles.get(&identity.title.to_lowercase()))
+                {
                     identity.title.clone_from(title);
                 }
             }
@@ -248,7 +304,8 @@ impl Catalog {
         }
         // Gone from a reachable root: keep the row (and its progress) but hide it.
         let db = self.db.lock();
-        let mut mark_missing = db.prepare_cached("UPDATE items SET missing = 1 WHERE path = ?1 AND missing = 0")?;
+        let mut mark_missing =
+            db.prepare_cached("UPDATE items SET missing = 1 WHERE path = ?1 AND missing = 0")?;
         for path in known.keys().filter(|p| !seen.contains(*p)) {
             mark_missing.execute(params![path])?;
         }

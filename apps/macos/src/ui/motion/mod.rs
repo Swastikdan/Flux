@@ -16,12 +16,12 @@
 
 mod bezier;
 mod presence;
-mod tween;
 #[cfg(test)]
 mod tests;
+mod tween;
 
-pub(crate) use tween::TweenState;
 pub use tween::TweenExt;
+pub(crate) use tween::TweenState;
 // Kit API not yet used by a screen (see `ui`'s incremental adoption note).
 #[allow(unused_imports)]
 pub use presence::{presence_target, PresenceState};
@@ -154,7 +154,8 @@ impl MotionSpec {
     /// `with_animations` with a leading hold step, or a [`Tween`].
     pub fn animation(self) -> gpui_kit::Animation {
         let easing = self.easing;
-        gpui_kit::Animation::new(self.duration.max(MIN_DURATION)).with_easing(move |t| easing.sample(t))
+        gpui_kit::Animation::new(self.duration.max(MIN_DURATION))
+            .with_easing(move |t| easing.sample(t))
     }
 
     /// The same token, repeating (spinners).
@@ -186,9 +187,15 @@ pub struct Spring {
 
 impl Spring {
     /// Brisk with a slight overshoot: the edge leading a selection move.
-    pub const LEAD: Spring = Spring { stiffness: 520., damping: 34. };
+    pub const LEAD: Spring = Spring {
+        stiffness: 520.,
+        damping: 34.,
+    };
     /// Softer and later: the trailing edge, which catches up and settles.
-    pub const TRAIL: Spring = Spring { stiffness: 300., damping: 29. };
+    pub const TRAIL: Spring = Spring {
+        stiffness: 300.,
+        damping: 29.,
+    };
 
     /// Advance `value`/`velocity` toward `target` by `dt` seconds. Returns
     /// `true` once settled, snapping exactly onto the target.

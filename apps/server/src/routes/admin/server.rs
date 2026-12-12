@@ -1,7 +1,7 @@
 //! Server status, the LAN certificate, settings and the local data reset.
 
-use axum::response::{IntoResponse, Response};
 use axum::Json;
+use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
 use super::{STARTED, STARTED_AT, network::network_patch};
@@ -11,7 +11,9 @@ use crate::{APP_VERSION, accounts, config, logger, optimize, runtime, scan};
 
 /// Public reachability facts for anyone; full runtime state for admins.
 pub(super) async fn status(ctx: Ctx) -> Response {
-    let authenticated = ctx.token().is_some_and(|t| crate::auth::verify(&t, ctx.remote_ip().as_deref()).is_some());
+    let authenticated = ctx
+        .token()
+        .is_some_and(|t| crate::auth::verify(&t, ctx.remote_ip().as_deref()).is_some());
     let setup = accounts::setup_state();
     let base = json!({
         "version": APP_VERSION,
@@ -35,11 +37,18 @@ pub(super) async fn status(ctx: Ctx) -> Response {
             .into_iter()
             .map(Value::Object)
             .collect();
-        (recent, db::one(&conn, "SELECT id FROM libraries LIMIT 1", []).is_some())
+        (
+            recent,
+            db::one(&conn, "SELECT id FROM libraries LIMIT 1", []).is_some(),
+        )
     };
     let lan_live = live.https_port != 0;
-    let saved_https_port = std::env::var("FLUX_LAN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(cfg.https_port);
-    let https_port_changed = lan_live && saved_https_port != 0 && saved_https_port != live.https_port;
+    let saved_https_port = std::env::var("FLUX_LAN_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(cfg.https_port);
+    let https_port_changed =
+        lan_live && saved_https_port != 0 && saved_https_port != live.https_port;
     let mut v = base;
     let extra = json!({
         "runtime": "rust",
@@ -74,7 +83,10 @@ pub(super) async fn certificate() -> Response {
         Some(pem) => (
             [
                 ("content-type", "application/x-pem-file"),
-                ("content-disposition", "attachment; filename=\"flux-server.pem\""),
+                (
+                    "content-disposition",
+                    "attachment; filename=\"flux-server.pem\"",
+                ),
                 ("cache-control", "no-store"),
             ],
             pem,
@@ -90,23 +102,40 @@ pub(super) async fn reset_database(ctx: Ctx) -> Response {
     if let Err(denied) = require_local_owner(&ctx) {
         return denied;
     }
-    let scan_conflict = || api_error("Wait for the current library scan to finish before resetting Flux data.", 409);
+    let scan_conflict = || {
+        api_error(
+            "Wait for the current library scan to finish before resetting Flux data.",
+            409,
+        )
+    };
     if scan::is_running() {
         return scan_conflict();
     }
     let Some(pause) = optimize::try_pause_for_reset() else {
-        return api_error("Wait for media preparation or the current reset to finish before resetting Flux data.", 409);
+        return api_error(
+            "Wait for media preparation or the current reset to finish before resetting Flux data.",
+            409,
+        );
     };
     let trickplay = crate::trickplay::wait_for_idle().await;
     match tokio::task::spawn_blocking(move || {
         let _trickplay = trickplay;
-        let Some(_scan) = scan::try_idle() else { return Ok(None) };
+        let Some(_scan) = scan::try_idle() else {
+            return Ok(None);
+        };
         reset_catalog(&pause).map(Some)
-    }).await {
+    })
+    .await
+    {
         Ok(Ok(Some(counts))) => ok(counts),
         Ok(Ok(None)) => scan_conflict(),
         Ok(Err(error)) => {
-            logger::write("error", "server", "local Flux data reset failed", Some(json!({ "message": error.to_string() })));
+            logger::write(
+                "error",
+                "server",
+                "local Flux data reset failed",
+                Some(json!({ "message": error.to_string() })),
+            );
             api_error("Could not reset Flux data.", 500)
         }
         Err(_) => api_error("Could not reset Flux data.", 500),
@@ -145,17 +174,29 @@ fn reset_catalog(pause: &optimize::ResetPause) -> anyhow::Result<Value> {
     pause.discard_pending();
     *scan::CURRENT.lock() = None;
     let mut cache_error = None;
-    for dir in [paths::artwork_dir(), paths::optimized_dir(), paths::trickplay_dir()] {
+    for dir in [
+        paths::artwork_dir(),
+        paths::optimized_dir(),
+        paths::trickplay_dir(),
+    ] {
         if let Err(error) = std::fs::remove_dir_all(&dir)
             && error.kind() != std::io::ErrorKind::NotFound
         {
-            cache_error = Some(anyhow::anyhow!("Could not clear {}: {error}", dir.display()));
+            cache_error = Some(anyhow::anyhow!(
+                "Could not clear {}: {error}",
+                dir.display()
+            ));
         }
     }
     if let Some(error) = cache_error {
         return Err(error);
     }
-    logger::write("warn", "server", "local Flux data reset", Some(counts.clone()));
+    logger::write(
+        "warn",
+        "server",
+        "local Flux data reset",
+        Some(counts.clone()),
+    );
     Ok(counts)
 }
 
@@ -167,9 +208,16 @@ pub(super) async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response 
     if !ctx.is_admin() {
         return admin_required();
     }
-    let Some(body) = body.as_object() else { return api_error("Invalid request.", 422) };
-    if body.get("bindAddress").and_then(Value::as_str) == Some("0.0.0.0") && accounts::dev_admin_uses_default_password() {
-        return api_error("Change the development admin password before enabling LAN access.", 409);
+    let Some(body) = body.as_object() else {
+        return api_error("Invalid request.", 422);
+    };
+    if body.get("bindAddress").and_then(Value::as_str) == Some("0.0.0.0")
+        && accounts::dev_admin_uses_default_password()
+    {
+        return api_error(
+            "Change the development admin password before enabling LAN access.",
+            409,
+        );
     }
     let mut patch = serde_json::Map::new();
     if let Some(level) = body.get("logLevel").and_then(Value::as_str) {
@@ -179,25 +227,48 @@ pub(super) async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response 
         logger::set_level(level);
     }
     const KEYS: [&str; 14] = [
-        "metadataLanguage", "preferredAudioLanguage", "metadataRegion", "skipSegmentsEnabled", "optimizeMaxCacheGb",
-        "prepareBeforePlaying", "moveOriginalsToTrash", "probeConcurrency", "bindAddress", "note", "prefetchMaxConcurrent", "prefetchMaxCacheMb",
-        "hardwareAcceleration", "transcodeProfile",
+        "metadataLanguage",
+        "preferredAudioLanguage",
+        "metadataRegion",
+        "skipSegmentsEnabled",
+        "optimizeMaxCacheGb",
+        "prepareBeforePlaying",
+        "moveOriginalsToTrash",
+        "probeConcurrency",
+        "bindAddress",
+        "note",
+        "prefetchMaxConcurrent",
+        "prefetchMaxCacheMb",
+        "hardwareAcceleration",
+        "transcodeProfile",
     ];
     for key in KEYS {
-        if let Some(v) = body.get(key).filter(|v| !v.is_null() && v.as_str() != Some("")) {
+        if let Some(v) = body
+            .get(key)
+            .filter(|v| !v.is_null() && v.as_str() != Some(""))
+        {
             let v = match v.as_str().and_then(|s| s.parse::<f64>().ok()) {
-                Some(n) if matches!(key, "optimizeMaxCacheGb" | "probeConcurrency") => json!(n as i64),
+                Some(n) if matches!(key, "optimizeMaxCacheGb" | "probeConcurrency") => {
+                    json!(n as i64)
+                }
                 _ => v.clone(),
             };
             patch.insert(key.into(), v);
         }
     }
-    if body.get("transcodeProfile").is_some_and(|p| !p.as_str().is_some_and(|p| crate::encoder::PROFILES.contains(&p)))
-        || body.get("hardwareAcceleration").is_some_and(|v| !v.is_boolean())
+    if body.get("transcodeProfile").is_some_and(|p| {
+        !p.as_str()
+            .is_some_and(|p| crate::encoder::PROFILES.contains(&p))
+    }) || body
+        .get("hardwareAcceleration")
+        .is_some_and(|v| !v.is_boolean())
     {
         return api_error("Invalid request.", 422);
     }
-    if body.get("bindAddress").and_then(Value::as_str).is_some_and(|b| b != "127.0.0.1" && b != "0.0.0.0")
+    if body
+        .get("bindAddress")
+        .and_then(Value::as_str)
+        .is_some_and(|b| b != "127.0.0.1" && b != "0.0.0.0")
     {
         return api_error("Invalid request.", 422);
     }
@@ -205,7 +276,12 @@ pub(super) async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response 
         return denied;
     }
     let tls_changed = patch.contains_key("tlsCertPath");
-    if let Some(token) = body.get("tmdbToken").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty() && !t.starts_with('{')) {
+    if let Some(token) = body
+        .get("tmdbToken")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|t| !t.is_empty() && !t.starts_with('{'))
+    {
         patch.insert("tmdbToken".into(), json!(token));
     }
     match config::save(&Value::Object(patch)) {
@@ -215,7 +291,10 @@ pub(super) async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response 
                 tokio::spawn(crate::skip_segments::refresh_missing());
             }
             if tls_changed && let Err(err) = crate::tls::apply().await {
-                return api_error(&format!("Saved, but the HTTPS listener kept its old certificate: {err:#}"), 500);
+                return api_error(
+                    &format!("Saved, but the HTTPS listener kept its old certificate: {err:#}"),
+                    500,
+                );
             }
             ok(json!({ "settings": config::redacted(&cfg) }))
         }

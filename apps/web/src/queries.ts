@@ -214,13 +214,11 @@ export const queries = {
       },
     }),
 
-
   optimizer: () =>
     queryOptions({
       queryKey: ["optimizer"],
       queryFn: api.optimizeStatus,
-      refetchInterval: (q) =>
-        q.state.data?.running || q.state.data?.queued ? 2000 : 30_000,
+      refetchInterval: (q) => (q.state.data?.running || q.state.data?.queued ? 2000 : 30_000),
     }),
 
   sessions: () =>
@@ -241,8 +239,7 @@ export const queries = {
     queryOptions({
       queryKey: ["trickplay-status"],
       queryFn: api.trickplayStatus,
-      refetchInterval: (q) =>
-        q.state.data?.running || q.state.data?.queued ? 2000 : 30_000,
+      refetchInterval: (q) => (q.state.data?.running || q.state.data?.queued ? 2000 : 30_000),
     }),
 
   // --- admin ---
@@ -254,8 +251,7 @@ export const queries = {
       refetchInterval: 15_000,
     }),
 
-  settings: () =>
-    queryOptions({ queryKey: ["settings"], queryFn: api.settings }),
+  settings: () => queryOptions({ queryKey: ["settings"], queryFn: api.settings }),
 
   review: (params?: {
     status?: "attention" | "all" | "matched" | "review" | "unmatched";

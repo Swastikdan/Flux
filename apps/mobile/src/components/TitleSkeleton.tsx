@@ -64,20 +64,35 @@ export function TitleSkeleton({
   const glass = useGlass()
   const insets = useSafeAreaInsets()
   const cardWidth = useGridCardWidth()
-  const palette = useMemo(() => providedPalette ?? artworkPalette(null, colors), [colors, providedPalette])
-  const posterFade = useMemo(() => artworkFadeToCanvas(tint, colors.canvas, 0.34, 0.94), [tint, colors.canvas])
+  const palette = useMemo(
+    () => providedPalette ?? artworkPalette(null, colors),
+    [colors, providedPalette],
+  )
+  const posterFade = useMemo(
+    () => artworkFadeToCanvas(tint, colors.canvas, 0.34, 0.94),
+    [tint, colors.canvas],
+  )
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        layout={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="never"
+        showsVerticalScrollIndicator={false}
+      >
         <ScrollViewContent layout={{ paddingBottom: 116 }}>
           <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
             {artUrl ? (
               <>
-                <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+                <View
+                  layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}
+                >
                   <ArtworkImage url={artUrl} resizeMode="cover" />
                 </View>
-                <View layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} style={{ background: posterFade }} />
+                <View
+                  layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+                  style={{ background: posterFade }}
+                />
               </>
             ) : (
               <SkeletonBlock fill radius={0} />
@@ -86,17 +101,41 @@ export function TitleSkeleton({
               layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
               style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
             />
-            <View layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}>
-              <View layout={{ width: '78%', height: 92, maxWidth: 520, justifyContent: 'flex-end', alignItems: 'center' }}>
+            <View
+              layout={{
+                position: 'absolute',
+                bottom: 28,
+                left: 20,
+                right: 20,
+                alignItems: 'center',
+              }}
+            >
+              <View
+                layout={{
+                  width: '78%',
+                  height: 92,
+                  maxWidth: 520,
+                  justifyContent: 'flex-end',
+                  alignItems: 'center',
+                }}
+              >
                 <SkeletonBlock width="66%" height={52} radius={10} />
               </View>
             </View>
           </View>
 
           <View layout={{ paddingHorizontal: 20, gap: 18, paddingTop: 16 }}>
-            <View layout={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <View
+              layout={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            >
               <View
-                layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, overflow: 'hidden' }}
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 3,
+                  overflow: 'hidden',
+                }}
                 style={{ cornerRadius: 999 }}
               >
                 <SkeletonBlock width={64} height={30} radius={7} />
@@ -105,7 +144,13 @@ export function TitleSkeleton({
                 <SkeletonBlock width={54} height={30} radius={7} />
               </View>
               <View
-                layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, overflow: 'hidden' }}
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 3,
+                  overflow: 'hidden',
+                }}
                 style={{ cornerRadius: 999 }}
               >
                 <SkeletonBlock width={72} height={30} radius={7} />
@@ -133,7 +178,14 @@ export function TitleSkeleton({
 
             {series ? (
               <View layout={{ gap: 16 }}>
-                <View layout={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View
+                  layout={{
+                    minHeight: 44,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
                   <SkeletonBlock width={132} height={44} radius={14} />
                   <View layout={{ flexDirection: 'row', gap: 8 }}>
                     <SkeletonBlock width={44} height={44} radius={999} />
@@ -151,8 +203,19 @@ export function TitleSkeleton({
                 {[0, 1, 2, 3, 4].map((index) => (
                   <View
                     key={index}
-                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 1 }}
-                    style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 6 }}
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 12,
+                      paddingHorizontal: 16,
+                      paddingVertical: 14,
+                      borderWidth: 1,
+                    }}
+                    style={{
+                      background: colors.surface,
+                      borderColor: colors.line,
+                      cornerRadius: 6,
+                    }}
                   >
                     <SkeletonBlock width={72} height={13} radius={4} />
                     <SkeletonBlock width="58%" height={15} radius={4} />
@@ -165,7 +228,16 @@ export function TitleSkeleton({
       </ScrollView>
 
       <TopFade color={colors.canvas} />
-      <View layout={{ position: 'absolute', top: insets.top + 12, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
+      <View
+        layout={{
+          position: 'absolute',
+          top: insets.top + 12,
+          left: 16,
+          right: 16,
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+        }}
+      >
         <CircleButton
           icon={chevronLeft}
           onPress={onBack}
@@ -187,9 +259,17 @@ export function TitleSkeleton({
           padding: 8,
           borderWidth: 0.75,
         }}
-        style={{ background: palette.surface, borderColor: palette.border, cornerRadius: 999, boxShadow: glass.dockShadow }}
+        style={{
+          background: palette.surface,
+          borderColor: palette.border,
+          cornerRadius: 999,
+          boxShadow: glass.dockShadow,
+        }}
       >
-        <View layout={{ flexDirection: 'row', gap: 4, overflow: 'hidden' }} style={{ cornerRadius: 999 }}>
+        <View
+          layout={{ flexDirection: 'row', gap: 4, overflow: 'hidden' }}
+          style={{ cornerRadius: 999 }}
+        >
           <View layout={{ flex: 1 }}>
             <SkeletonBlock width="100%" height={52} radius={10} />
           </View>

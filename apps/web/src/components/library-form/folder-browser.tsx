@@ -2,7 +2,15 @@
 /// browser over the server's filesystem, and a manual path entry.
 import { useMemo } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { CircleAlert as AlertCircle, ArrowUp, Check, ChevronRight, Folder, FolderPlus, Plus } from "@keyline-icons/react";
+import {
+  CircleAlert as AlertCircle,
+  ArrowUp,
+  Check,
+  ChevronRight,
+  Folder,
+  FolderPlus,
+  Plus,
+} from "@keyline-icons/react";
 import { Button, Input } from "@heroui/react";
 import type { api } from "@/client";
 import { cx } from "@/lib/cx";
@@ -54,7 +62,6 @@ export function FolderBrowser({
         })}
       </div>
 
-
       <div className="overflow-hidden rounded-xl border border-border bg-surface">
         <div className="space-y-2 p-2.5">
           <div className="flex items-center gap-2">
@@ -88,7 +95,9 @@ export function FolderBrowser({
           </div>
           <div className="flex items-center justify-between gap-3 pl-0.5">
             <p className="min-w-0 truncate text-[10.5px] text-muted">
-              {browse.data ? `${browse.data.entries.length} folder${browse.data.entries.length === 1 ? "" : "s"} here` : "Loading folders…"}
+              {browse.data
+                ? `${browse.data.entries.length} folder${browse.data.entries.length === 1 ? "" : "s"} here`
+                : "Loading folders…"}
             </p>
             <button
               type="button"
@@ -106,7 +115,10 @@ export function FolderBrowser({
           {browse.isLoading && (
             <div className="space-y-1 p-1">
               {[0, 1, 2, 3, 4].map((index) => (
-                <div key={index} className="h-11 animate-pulse rounded-lg bg-surface-secondary/70" />
+                <div
+                  key={index}
+                  className="h-11 animate-pulse rounded-lg bg-surface-secondary/70"
+                />
               ))}
             </div>
           )}
@@ -137,7 +149,10 @@ export function FolderBrowser({
                   onClick={() => openFolder(folder.path)}
                   className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-[-2px]"
                 >
-                  <Folder size={15} className="shrink-0 text-muted transition-colors group-hover:text-foreground" />
+                  <Folder
+                    size={15}
+                    className="shrink-0 text-muted transition-colors group-hover:text-foreground"
+                  />
                   <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground">
                     {folder.name}
                   </span>

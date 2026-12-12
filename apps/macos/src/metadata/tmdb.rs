@@ -9,8 +9,9 @@ use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
 
-use super::{agent, now_ms, token, API_BASE, MIN_GAP_MS};
+use super::{agent, now_ms, token, MIN_GAP_MS};
 use crate::catalog::Catalog;
+use crate::endpoints;
 
 const SEARCH_TTL_MS: i64 = 24 * 3600_000;
 pub(super) const DETAIL_TTL_MS: i64 = 7 * 24 * 3600_000;
@@ -33,14 +34,25 @@ impl Tmdb {
             token: token(catalog),
             db: catalog.db_handle(),
             last_request: AtomicU64::new(0),
-            language: catalog.setting("metadata_language").unwrap_or_else(|| "en-US".into()),
-            region: catalog.setting("metadata_region").unwrap_or_else(|| "US".into()),
+            language: catalog
+                .setting("metadata_language")
+                .unwrap_or_else(|| "en-US".into()),
+            region: catalog
+                .setting("metadata_region")
+                .unwrap_or_else(|| "US".into()),
         }
     }
 
     #[cfg(test)]
     pub(super) fn with_db(db: Arc<Mutex<Connection>>) -> Self {
-        Self { agent: agent(), token: None, db, last_request: AtomicU64::new(0), language: "en-US".into(), region: "US".into() }
+        Self {
+            agent: agent(),
+            token: None,
+            db,
+            last_request: AtomicU64::new(0),
+            language: "en-US".into(),
+            region: "US".into(),
+        }
     }
 
     pub fn has_token(&self) -> bool {
@@ -50,7 +62,7 @@ impl Tmdb {
     /// GET an api.themoviedb.org path with cache + throttle + retries. An
     /// offline failure falls back to a stale cached body when one exists.
     pub fn request(&self, path: &str, ttl_ms: i64) -> Result<Value> {
-        let url = format!("{API_BASE}{path}");
+        let url = format!("{}{path}", endpoints::tmdb_api_base());
         let key = cache_key(&url);
         if let Some(hit) = self.cache_get(key, path, true) {
             return Ok(hit);
@@ -69,12 +81,19 @@ impl Tmdb {
         let token = self.token.as_deref().ok_or_else(|| anyhow!("no-token"))?;
         let mut body = None;
         for attempt in 0..=2u32 {
-            let gap = (self.last_request.load(Ordering::Relaxed) + MIN_GAP_MS).saturating_sub(now_ms() as u64);
+            let gap = (self.last_request.load(Ordering::Relaxed) + MIN_GAP_MS)
+                .saturating_sub(now_ms() as u64);
             if gap > 0 {
                 std::thread::sleep(Duration::from_millis(gap));
             }
             self.last_request.store(now_ms() as u64, Ordering::Relaxed);
-            match self.agent.get(url).set("Authorization", &format!("Bearer {token}")).set("accept", "application/json").call() {
+            match self
+                .agent
+                .get(url)
+                .set("Authorization", &format!("Bearer {token}"))
+                .set("accept", "application/json")
+                .call()
+            {
                 Ok(response) if response.status() == 200 => {
                     body = Some(response.into_string()?);
                     break;
@@ -83,8 +102,15 @@ impl Tmdb {
                     if attempt == 2 {
                         return Err(anyhow!("TMDB responded {code}"));
                     }
-                    let retry_after = response.header("retry-after").and_then(|v| v.parse::<u64>().ok()).unwrap_or(60);
-                    let backoff = if code == 429 { retry_after.saturating_mul(1000) } else { 500 * 2u64.pow(attempt) };
+                    let retry_after = response
+                        .header("retry-after")
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .unwrap_or(60);
+                    let backoff = if code == 429 {
+                        retry_after.saturating_mul(1000)
+                    } else {
+                        500 * 2u64.pow(attempt)
+                    };
                     std::thread::sleep(Duration::from_millis(backoff.min(15_000)));
                 }
                 Ok(response) => return Err(anyhow!("TMDB responded {}", response.status())),
@@ -125,19 +151,43 @@ impl Tmdb {
     pub fn search(&self, kind: &str, query: &str, year: Option<u32>) -> Result<Vec<Value>> {
         let mut attempts = Vec::new();
         let mut push = |query: &str, year: Option<u32>| {
-            let year_param = year.map(|year| if kind == "tv" { format!("&first_air_date_year={year}") } else { format!("&year={year}") }).unwrap_or_default();
-            let region = if kind == "movie" { format!("&region={}", url_encode(&self.region)) } else { String::new() };
-            attempts.push(format!("/search/{kind}?query={}&include_adult=false{region}{year_param}", url_encode(query)));
+            let year_param = year
+                .map(|year| {
+                    if kind == "tv" {
+                        format!("&first_air_date_year={year}")
+                    } else {
+                        format!("&year={year}")
+                    }
+                })
+                .unwrap_or_default();
+            let region = if kind == "movie" {
+                format!("&region={}", url_encode(&self.region))
+            } else {
+                String::new()
+            };
+            attempts.push(format!(
+                "/search/{kind}?query={}&include_adult=false{region}{year_param}",
+                url_encode(query)
+            ));
         };
         push(query, year);
         push(query, None);
-        let simplified = query.split([':', '-', '–']).next().unwrap_or(query).trim().to_string();
+        let simplified = query
+            .split([':', '-', '–'])
+            .next()
+            .unwrap_or(query)
+            .trim()
+            .to_string();
         if !simplified.is_empty() && !simplified.eq_ignore_ascii_case(query) {
             push(&simplified, year);
         }
         for path in attempts {
             let value = self.request(&path, SEARCH_TTL_MS)?;
-            let results = value.get("results").and_then(|r| r.as_array()).cloned().unwrap_or_default();
+            let results = value
+                .get("results")
+                .and_then(|r| r.as_array())
+                .cloned()
+                .unwrap_or_default();
             if !results.is_empty() {
                 return Ok(results);
             }
@@ -149,32 +199,68 @@ impl Tmdb {
     pub fn detail(&self, kind: &str, id: i64) -> Result<Value> {
         // A show's `credits` lists only its latest season's regulars;
         // `aggregate_credits` covers every season.
-        let credits = if kind == "tv" { "credits,aggregate_credits" } else { "credits" };
+        let credits = if kind == "tv" {
+            "credits,aggregate_credits"
+        } else {
+            "credits"
+        };
         self.request(&format!("/{kind}/{id}?append_to_response=videos,{credits},release_dates,content_ratings&language={}", url_encode(&self.language)), DETAIL_TTL_MS)
     }
 
     pub fn season(&self, id: i64, season: u32) -> Result<Value> {
-        self.request(&format!("/tv/{id}/season/{season}?language=en-US"), DETAIL_TTL_MS)
+        self.request(
+            &format!("/tv/{id}/season/{season}?language=en-US"),
+            DETAIL_TTL_MS,
+        )
     }
 
     pub fn external_imdb_id(&self, kind: &str, id: i64) -> Result<Option<String>> {
         let value = self.request(&format!("/{kind}/{id}/external_ids"), DETAIL_TTL_MS)?;
-        Ok(value.get("imdb_id").and_then(|v| v.as_str()).map(str::to_string).filter(|id| id.starts_with("tt")))
+        Ok(value
+            .get("imdb_id")
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+            .filter(|id| id.starts_with("tt")))
     }
 
     /// Best transparent title logo: language-neutral first, then English, then
     /// the highest-voted logo of any language.
     pub fn logo_path(&self, kind: &str, id: i64) -> Option<String> {
         let language = self.language.split('-').next().unwrap_or("en");
-        let value = self.request(&format!("/{kind}/{id}/images?include_image_language={},en,null", url_encode(language)), DETAIL_TTL_MS).ok()?;
+        let value = self
+            .request(
+                &format!(
+                    "/{kind}/{id}/images?include_image_language={},en,null",
+                    url_encode(language)
+                ),
+                DETAIL_TTL_MS,
+            )
+            .ok()?;
         let logos = value.get("logos")?.as_array()?.clone();
         let score = |logo: &Value| -> i64 {
             let lang = logo.get("iso_639_1").and_then(|v| v.as_str()).unwrap_or("");
-            let votes = (logo.get("vote_average").and_then(|v| v.as_f64()).unwrap_or(0.) * 1000.) as i64
-                + logo.get("vote_count").and_then(|v| v.as_f64()).unwrap_or(0.) as i64;
-            i64::from(lang == language) * 100_000_000 + i64::from(lang.is_empty()) * 10_000_000 + i64::from(lang == "en") * 1_000_000 + votes
+            let votes = (logo
+                .get("vote_average")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.)
+                * 1000.) as i64
+                + logo
+                    .get("vote_count")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.) as i64;
+            i64::from(lang == language) * 100_000_000
+                + i64::from(lang.is_empty()) * 10_000_000
+                + i64::from(lang == "en") * 1_000_000
+                + votes
         };
-        logos.iter().max_by_key(|logo| score(logo)).and_then(|logo| logo.get("file_path").and_then(|v| v.as_str()).map(str::to_string))
+        logos
+            .iter()
+            .max_by_key(|logo| score(logo))
+            .and_then(|logo| {
+                logo.get("file_path")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+            })
     }
 }
 
@@ -192,7 +278,9 @@ pub(super) fn url_encode(text: &str) -> String {
     let mut out = String::new();
     for byte in text.bytes() {
         match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(byte as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
             other => out.push_str(&format!("%{other:02X}")),
         }
     }

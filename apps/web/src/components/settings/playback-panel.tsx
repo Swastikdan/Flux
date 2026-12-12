@@ -5,9 +5,23 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListBox, Select } from "@heroui/react";
 import { api } from "@/client";
 import { queries } from "@/queries";
-import { isPlaybackDiagnosticsEnabled, setPlaybackDiagnosticsEnabled } from "@/lib/playback-diagnostics-consent";
-import { getPlaybackPreferences, savePlaybackPreferences, type PlaybackPreferences } from "@/lib/playback-preferences";
-import { SettingsCard, SettingsNote, SettingsPage, SettingsRow, SettingsSection, SettingsSwitch } from "@/components/settings/section";
+import {
+  isPlaybackDiagnosticsEnabled,
+  setPlaybackDiagnosticsEnabled,
+} from "@/lib/playback-diagnostics-consent";
+import {
+  getPlaybackPreferences,
+  savePlaybackPreferences,
+  type PlaybackPreferences,
+} from "@/lib/playback-preferences";
+import {
+  SettingsCard,
+  SettingsNote,
+  SettingsPage,
+  SettingsRow,
+  SettingsSection,
+  SettingsSwitch,
+} from "@/components/settings/section";
 
 const LANGUAGE_OPTIONS = [
   { value: "en", label: "English" },
@@ -62,7 +76,11 @@ export function PlaybackPanel({ admin }: { admin: boolean }) {
             />
           </SettingsRow>
           {admin && (
-            <SettingsRow label="Audio language" description="Applies to everyone on this server." wide>
+            <SettingsRow
+              label="Audio language"
+              description="Applies to everyone on this server."
+              wide
+            >
               <LanguageSelect
                 label="Audio language"
                 value={settings.data?.settings.preferredAudioLanguage ?? "en"}
@@ -77,7 +95,10 @@ export function PlaybackPanel({ admin }: { admin: boolean }) {
 
       <SettingsSection title="Online">
         <SettingsCard>
-          <SettingsRow label="Online player" description="Adds Watch online to titles, streamed from Vidy.">
+          <SettingsRow
+            label="Online player"
+            description="Adds Watch online to titles, streamed from Vidy."
+          >
             <SettingsSwitch
               label="Online player"
               isSelected={prefs.online}

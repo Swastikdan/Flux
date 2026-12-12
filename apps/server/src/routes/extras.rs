@@ -13,8 +13,7 @@ const MAX_EVENTS: usize = 200;
 static EVENTS: Lazy<Mutex<Vec<Value>>> = Lazy::new(Default::default);
 
 pub fn routes() -> Router {
-    Router::new()
-        .route("/api/diagnostics/playback", get(recent).post(record))
+    Router::new().route("/api/diagnostics/playback", get(recent).post(record))
 }
 
 async fn record(Json(body): Json<Value>) -> Response {

@@ -33,7 +33,10 @@ impl Profile {
         match self {
             Self::Efficiency => (balanced / 2).max(1),
             Self::Balanced => balanced.max(1),
-            Self::Performance => std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 16),
+            Self::Performance => std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(4)
+                .clamp(1, 16),
         }
     }
 
@@ -83,17 +86,31 @@ impl Encoder {
     /// What the server settings and this machine allow right now.
     pub fn current() -> Self {
         let cfg = config::get();
-        let hardware = if cfg.hardware_acceleration && !FAILED.load(Ordering::Relaxed) { *DETECTED.get_or_init(detect) } else { None };
-        Self { hardware, profile: Profile::parse(&cfg.transcode_profile) }
+        let hardware = if cfg.hardware_acceleration && !FAILED.load(Ordering::Relaxed) {
+            *DETECTED.get_or_init(detect)
+        } else {
+            None
+        };
+        Self {
+            hardware,
+            profile: Profile::parse(&cfg.transcode_profile),
+        }
     }
 
     pub fn software(self) -> Self {
-        Self { hardware: None, ..self }
+        Self {
+            hardware: None,
+            ..self
+        }
     }
 
     /// Input options: decode on the GPU too when encoding on it.
     pub fn input_args(self) -> Vec<String> {
-        if self.hardware.is_some() { vec!["-hwaccel".into(), "auto".into()] } else { Vec::new() }
+        if self.hardware.is_some() {
+            vec!["-hwaccel".into(), "auto".into()]
+        } else {
+            Vec::new()
+        }
     }
 
     /// Hardware video options for a bitrate-capped live stream.
@@ -102,7 +119,9 @@ impl Encoder {
         let mut a: Vec<String> = vec!["-c:v".into(), name.into()];
         match name {
             "h264_videotoolbox" => a.extend(["-allow_sw", "0"].map(String::from)),
-            "h264_nvenc" => a.extend(["-preset", self.profile.nvenc_preset(), "-rc", "vbr"].map(String::from)),
+            "h264_nvenc" => {
+                a.extend(["-preset", self.profile.nvenc_preset(), "-rc", "vbr"].map(String::from))
+            }
             _ => a.extend(["-preset", self.profile.qsv_preset()].map(String::from)),
         }
         a.extend(["-b:v", rate, "-maxrate", max, "-bufsize", buffer].map(String::from));
@@ -114,9 +133,35 @@ impl Encoder {
         let name = self.hardware?;
         let mut a: Vec<String> = vec!["-c:v".into(), name.into()];
         match name {
-            "h264_videotoolbox" => a.extend(["-q:v", "85", "-allow_sw", "0", "-pix_fmt", "yuv420p"].map(String::from)),
-            "h264_nvenc" => a.extend(["-preset", self.profile.nvenc_preset(), "-rc", "vbr", "-cq", "19", "-b:v", "0", "-pix_fmt", "yuv420p"].map(String::from)),
-            _ => a.extend(["-preset", self.profile.qsv_preset(), "-global_quality", "20", "-pix_fmt", "nv12"].map(String::from)),
+            "h264_videotoolbox" => {
+                a.extend(["-q:v", "85", "-allow_sw", "0", "-pix_fmt", "yuv420p"].map(String::from))
+            }
+            "h264_nvenc" => a.extend(
+                [
+                    "-preset",
+                    self.profile.nvenc_preset(),
+                    "-rc",
+                    "vbr",
+                    "-cq",
+                    "19",
+                    "-b:v",
+                    "0",
+                    "-pix_fmt",
+                    "yuv420p",
+                ]
+                .map(String::from),
+            ),
+            _ => a.extend(
+                [
+                    "-preset",
+                    self.profile.qsv_preset(),
+                    "-global_quality",
+                    "20",
+                    "-pix_fmt",
+                    "nv12",
+                ]
+                .map(String::from),
+            ),
         }
         Some(a)
     }
@@ -130,10 +175,20 @@ fn detect() -> Option<&'static str> {
     if cfg!(target_os = "macos") {
         return Some("h264_videotoolbox");
     }
-    let output = std::process::Command::new(media::ffmpeg()?).args(["-hide_banner", "-encoders"]).output().ok()?;
+    let output = std::process::Command::new(media::ffmpeg()?)
+        .args(["-hide_banner", "-encoders"])
+        .output()
+        .ok()?;
     let list = String::from_utf8_lossy(&output.stdout);
-    let found = ["h264_nvenc", "h264_qsv"].into_iter().find(|name| list.contains(name));
-    logger::write("info", "playback", "hardware video encoder", Some(json!({ "encoder": found })));
+    let found = ["h264_nvenc", "h264_qsv"]
+        .into_iter()
+        .find(|name| list.contains(name));
+    logger::write(
+        "info",
+        "playback",
+        "hardware video encoder",
+        Some(json!({ "encoder": found })),
+    );
     found
 }
 
@@ -141,8 +196,17 @@ fn detect() -> Option<&'static str> {
 /// is retried next time; other encoders usually mean "no such GPU" and are
 /// skipped until the server restarts.
 pub fn hardware_failed(encoder: Encoder) {
-    if encoder.hardware.is_some_and(|name| name != "h264_videotoolbox") && !FAILED.swap(true, Ordering::Relaxed) {
-        logger::write("warn", "playback", "hardware encoder unavailable; using software", Some(json!({ "encoder": encoder.hardware })));
+    if encoder
+        .hardware
+        .is_some_and(|name| name != "h264_videotoolbox")
+        && !FAILED.swap(true, Ordering::Relaxed)
+    {
+        logger::write(
+            "warn",
+            "playback",
+            "hardware encoder unavailable; using software",
+            Some(json!({ "encoder": encoder.hardware })),
+        );
     }
 }
 
@@ -164,14 +228,35 @@ mod tests {
 
     #[test]
     fn hardware_args_follow_encoder() {
-        let software = Encoder { hardware: None, profile: Profile::Balanced };
+        let software = Encoder {
+            hardware: None,
+            profile: Profile::Balanced,
+        };
         assert!(software.hardware_bitrate_args("1", "2", "3").is_none());
         assert!(software.input_args().is_empty());
-        let nvenc = Encoder { hardware: Some("h264_nvenc"), profile: Profile::Performance };
-        let args = nvenc.hardware_bitrate_args("1", "2", "3").unwrap().join(" ");
-        assert!(args.starts_with("-c:v h264_nvenc -preset p6") && args.contains("-b:v 1 -maxrate 2 -bufsize 3"));
+        let nvenc = Encoder {
+            hardware: Some("h264_nvenc"),
+            profile: Profile::Performance,
+        };
+        let args = nvenc
+            .hardware_bitrate_args("1", "2", "3")
+            .unwrap()
+            .join(" ");
+        assert!(
+            args.starts_with("-c:v h264_nvenc -preset p6")
+                && args.contains("-b:v 1 -maxrate 2 -bufsize 3")
+        );
         assert_eq!(nvenc.input_args(), ["-hwaccel", "auto"]);
-        let toolbox = Encoder { hardware: Some("h264_videotoolbox"), profile: Profile::Efficiency };
-        assert!(toolbox.hardware_quality_args().unwrap().join(" ").contains("-q:v 85"));
+        let toolbox = Encoder {
+            hardware: Some("h264_videotoolbox"),
+            profile: Profile::Efficiency,
+        };
+        assert!(
+            toolbox
+                .hardware_quality_args()
+                .unwrap()
+                .join(" ")
+                .contains("-q:v 85")
+        );
     }
 }

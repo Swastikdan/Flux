@@ -29,8 +29,17 @@ export function usePreferredSubtitle({
         if (selected < 0 && language === preferred) selected = i;
       }
       if (selected < 0) {
-        const defaultElement = [...video.querySelectorAll<HTMLTrackElement>("track[kind='subtitles'], track[kind='captions']")]
-          .find((element) => tracks.some((track) => track.isDefault && (track.title === element.label || track.language === element.srclang)));
+        const defaultElement = [
+          ...video.querySelectorAll<HTMLTrackElement>(
+            "track[kind='subtitles'], track[kind='captions']",
+          ),
+        ].find((element) =>
+          tracks.some(
+            (track) =>
+              track.isDefault &&
+              (track.title === element.label || track.language === element.srclang),
+          ),
+        );
         if (defaultElement) selected = Array.from(textTracks).indexOf(defaultElement.track);
       }
       if (selected < 0) return;

@@ -59,20 +59,28 @@ export function AppearancePanel() {
 /** A miniature of the app shell in each theme: top bar, poster row, accent. */
 function ThemeSwatch({ mode }: { mode: ThemePreference }) {
   const pane = (dark: boolean) => (
-    <span className={cx("flex flex-1 flex-col gap-1.5 p-2.5", dark ? "bg-[#060607]" : "bg-[#f5f5f5]")}>
+    <span
+      className={cx("flex flex-1 flex-col gap-1.5 p-2.5", dark ? "bg-[#060607]" : "bg-[#f5f5f5]")}
+    >
       <span className={cx("h-1.5 w-1/3 rounded-full", dark ? "bg-[#2a2a2d]" : "bg-[#dcdcde]")} />
       <span className="mt-auto flex gap-1.5">
         {[0, 1, 2, 3].map((index) => (
           <span
             key={index}
-            className={cx("h-9 w-6 rounded-[3px]", index === 0 ? "bg-accent" : dark ? "bg-[#1c1c1f]" : "bg-[#e1e1e3]")}
+            className={cx(
+              "h-9 w-6 rounded-[3px]",
+              index === 0 ? "bg-accent" : dark ? "bg-[#1c1c1f]" : "bg-[#e1e1e3]",
+            )}
           />
         ))}
       </span>
     </span>
   );
   return (
-    <span aria-hidden className="flex h-24 w-full overflow-hidden rounded-xl border border-border/70">
+    <span
+      aria-hidden
+      className="flex h-24 w-full overflow-hidden rounded-xl border border-border/70"
+    >
       {mode === "system" ? (
         <>
           {pane(false)}

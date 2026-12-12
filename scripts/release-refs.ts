@@ -14,18 +14,36 @@ export async function github(args: string[]) {
 }
 
 export async function listTagRefs(prefix: string, run = github) {
-  const output = await run(["api", "--paginate", "--jq", ".[].ref",
-    `repos/${releaseRepository()}/git/matching-refs/tags/${prefix}?per_page=100`]);
-  return output.split("\n").filter(Boolean).map((ref) => ref.replace(/^refs\/tags\//, ""));
+  const output = await run([
+    "api",
+    "--paginate",
+    "--jq",
+    ".[].ref",
+    `repos/${releaseRepository()}/git/matching-refs/tags/${prefix}?per_page=100`,
+  ]);
+  return output
+    .split("\n")
+    .filter(Boolean)
+    .map((ref) => ref.replace(/^refs\/tags\//, ""));
 }
 
 export async function reserveTag(tag: string, sha: string, run = github) {
   const endpoint = `repos/${releaseRepository()}/git`;
   try {
-    await run(["api", "-X", "POST", `${endpoint}/refs`, "-f", `ref=refs/tags/${tag}`, "-f", `sha=${sha}`]);
+    await run([
+      "api",
+      "-X",
+      "POST",
+      `${endpoint}/refs`,
+      "-f",
+      `ref=refs/tags/${tag}`,
+      "-f",
+      `sha=${sha}`,
+    ]);
     return true;
   } catch (error) {
-    if (!(error instanceof Error) || !error.message.includes("Reference already exists")) throw error;
+    if (!(error instanceof Error) || !error.message.includes("Reference already exists"))
+      throw error;
     return false;
   }
 }
@@ -34,7 +52,9 @@ export async function releaseCommit() {
   if (process.env.RELEASE_SHA) return process.env.RELEASE_SHA;
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA;
   // Local packaging can include unpushed changes. The reservation is only a counter.
-  const sha = (await github(["api", `repos/${releaseRepository()}/git/ref/heads/main`, "--jq", ".object.sha"])).trim();
+  const sha = (
+    await github(["api", `repos/${releaseRepository()}/git/ref/heads/main`, "--jq", ".object.sha"])
+  ).trim();
   if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error("Cannot resolve the remote main commit");
   return sha;
 }
@@ -61,24 +81,35 @@ export function releaseVersion(source: string, tags: string[], bump?: string) {
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(source)) {
     throw new Error("The release version must be a stable major.minor.patch version");
   }
-  const latest = tags.flatMap((tag) => {
-    const version = tag.match(/^v(\d+\.\d+\.\d+)(?:-build\.\d+)?$/)?.[1];
-    return version ? [version] : [];
-  }).sort(compareVersions).at(-1);
+  const latest = tags
+    .flatMap((tag) => {
+      const version = tag.match(/^v(\d+\.\d+\.\d+)(?:-build\.\d+)?$/)?.[1];
+      return version ? [version] : [];
+    })
+    .sort(compareVersions)
+    .at(-1);
   if (!latest || compareVersions(source, latest) > 0) return source;
   if (!bump) return latest;
   const [major, minor, patch] = latest.split(".").map(Number) as [number, number, number];
   switch (bump) {
-    case "patch": return `${major}.${minor}.${patch + 1}`;
-    case "minor": return `${major}.${minor + 1}.0`;
-    case "major": return `${major + 1}.0.0`;
-    default: throw new Error(`Unsupported release version increment: ${bump}`);
+    case "patch":
+      return `${major}.${minor}.${patch + 1}`;
+    case "minor":
+      return `${major}.${minor + 1}.0`;
+    case "major":
+      return `${major + 1}.0.0`;
+    default:
+      throw new Error(`Unsupported release version increment: ${bump}`);
   }
 }
 
 if (import.meta.main) {
   const source = (await Bun.file(new URL("../package.json", import.meta.url)).json()).version;
-  const version = releaseVersion(source, await listTagRefs("v"), process.env.FLUX_VERSION_BUMP || "patch");
+  const version = releaseVersion(
+    source,
+    await listTagRefs("v"),
+    process.env.FLUX_VERSION_BUMP || "patch",
+  );
   const buildNumber = await reserveBuildNumber(await releaseCommit());
   console.log(JSON.stringify({ version, buildNumber }));
 }

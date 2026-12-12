@@ -34,11 +34,13 @@ export function readJson<T>(key: string, fallback: T, maxLength = Infinity): T {
     const raw = FluxStorage.read(key)
     if (!raw || raw.length > maxLength) return fallback
     const value: unknown = JSON.parse(raw)
-    if (Array.isArray(fallback)) return Array.isArray(value) ? value as T : fallback
+    if (Array.isArray(fallback)) return Array.isArray(value) ? (value as T) : fallback
     if (fallback !== null && typeof fallback === 'object') {
-      return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as T : fallback
+      return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? (value as T)
+        : fallback
     }
-    return fallback === null || typeof value === typeof fallback ? value as T : fallback
+    return fallback === null || typeof value === typeof fallback ? (value as T) : fallback
   } catch {
     return fallback
   }

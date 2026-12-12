@@ -15,14 +15,25 @@ impl PlayerView {
     fn title_paths(&self, key: &TitleKey) -> Vec<PathBuf> {
         match key {
             TitleKey::Movie(path) => vec![path.clone()],
-            TitleKey::Show(show) => self.items.iter().filter(|item| item.season.is_some() && item.show_key() == *show).map(|item| item.path.clone()).collect(),
+            TitleKey::Show(show) => self
+                .items
+                .iter()
+                .filter(|item| item.season.is_some() && item.show_key() == *show)
+                .map(|item| item.path.clone())
+                .collect(),
         }
     }
 
-    pub(crate) fn render_delete_dialog(&self, cx: &mut Context<Self>) -> Option<crate::ui::controls::DialogParts> {
+    pub(crate) fn render_delete_dialog(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::ui::controls::DialogParts> {
         let key = self.delete_target.clone()?;
         let paths = self.title_paths(&key);
-        let title = self.title_view(&key).map(|view| view.title).unwrap_or_else(|| "this title".into());
+        let title = self
+            .title_view(&key)
+            .map(|view| view.title)
+            .unwrap_or_else(|| "this title".into());
         let what = match (&key, paths.len()) {
             (TitleKey::Movie(_), _) => "its video file".to_string(),
             (TitleKey::Show(_), 1) => "its 1 episode file".to_string(),
@@ -31,7 +42,15 @@ impl PlayerView {
         let preview: Vec<AnyElement> = paths
             .iter()
             .take(4)
-            .map(|path| div().truncate().font_family("Menlo").text_size(px(11.)).text_color(theme::muted()).child(path.display().to_string()).into_any_element())
+            .map(|path| {
+                div()
+                    .truncate()
+                    .font_family("Menlo")
+                    .text_size(px(11.))
+                    .text_color(theme::muted())
+                    .child(path.display().to_string())
+                    .into_any_element()
+            })
             .collect();
         let more = paths.len().saturating_sub(4);
         let body = div()
@@ -54,19 +73,30 @@ impl PlayerView {
         let footer = div()
             .flex()
             .gap(px(8.))
-            .child(self.button("delete-cancel", "Cancel", false).on_click(cx.listener(|this, _, window, cx| {
-                this.delete_target = None;
-                window.focus(&this.focus_handle(), cx);
-                cx.notify();
-            })))
-            .child(crate::ui::button::Button::new("delete-confirm", "Move to Trash").icon(Icon::Trash).danger().build().on_click(cx.listener(move |this, _, window, cx| {
-                this.delete_title(window, cx);
-            })));
+            .child(
+                self.button("delete-cancel", "Cancel", false)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.delete_target = None;
+                        window.focus(&this.focus_handle(), cx);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                crate::ui::button::Button::new("delete-confirm", "Move to Trash")
+                    .icon(Icon::Trash)
+                    .danger()
+                    .build()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.delete_title(window, cx);
+                    })),
+            );
         Some(crate::ui::controls::dialog("Delete title", body, footer))
     }
 
     fn delete_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(key) = self.delete_target.take() else { return };
+        let Some(key) = self.delete_target.take() else {
+            return;
+        };
         let paths = self.title_paths(&key);
         let mut removed = Vec::new();
         let mut failed = 0;
@@ -79,11 +109,21 @@ impl PlayerView {
         }
         // A show folder left empty by the deletion goes to the Trash too.
         if let TitleKey::Show(_) = key {
-            let mut folders: Vec<PathBuf> = removed.iter().filter_map(|p| p.parent().map(PathBuf::from)).collect();
+            let mut folders: Vec<PathBuf> = removed
+                .iter()
+                .filter_map(|p| p.parent().map(PathBuf::from))
+                .collect();
             folders.sort();
             folders.dedup();
             for folder in folders {
-                let empty = std::fs::read_dir(&folder).map(|mut entries| entries.all(|e| e.map(|e| e.file_name().to_string_lossy().starts_with('.')).unwrap_or(false))).unwrap_or(false);
+                let empty = std::fs::read_dir(&folder)
+                    .map(|mut entries| {
+                        entries.all(|e| {
+                            e.map(|e| e.file_name().to_string_lossy().starts_with('.'))
+                                .unwrap_or(false)
+                        })
+                    })
+                    .unwrap_or(false);
                 if empty {
                     crate::assets::move_to_trash(&folder);
                 }

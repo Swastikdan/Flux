@@ -6,14 +6,21 @@ use regex::Regex;
 
 use super::MediaKind;
 
-static STANDARD_EPISODE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?i)(?:^|[ ._-])s(\d{1,2})[ ._-]*e(\d{1,3})(?:\s*[-–E]+\s*E?(\d{1,3}))?").unwrap());
-static X_EPISODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:^|[ ._-])(\d{1,2})x(\d{1,3})(?:v\d+)?(?:\b|$)").unwrap());
-static ANIME_EPISODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:^|[ ._-])(?:e|ep|episode)[ ._-]?(\d{1,3})(?:v\d+)?(?:\b|[ ._(\[])").unwrap());
-static DASH_EPISODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?:\s-\s|_)(\d{1,3})(?:v\d+)?(?:\b|[ ._(\[])").unwrap());
+static STANDARD_EPISODE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)(?:^|[ ._-])s(\d{1,2})[ ._-]*e(\d{1,3})(?:\s*[-–E]+\s*E?(\d{1,3}))?").unwrap()
+});
+static X_EPISODE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)(?:^|[ ._-])(\d{1,2})x(\d{1,3})(?:v\d+)?(?:\b|$)").unwrap());
+static ANIME_EPISODE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)(?:^|[ ._-])(?:e|ep|episode)[ ._-]?(\d{1,3})(?:v\d+)?(?:\b|[ ._(\[])").unwrap()
+});
+static DASH_EPISODE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?:\s-\s|_)(\d{1,3})(?:v\d+)?(?:\b|[ ._(\[])").unwrap());
 static BRACKET_EPISODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"[\[(](\d{1,3})[\])]").unwrap());
-static NAMED_EPISODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:^|[ ._-])(?:episode|ep)[ ._-]*(\d{1,3})(?:v\d+)?\b").unwrap());
-static LEADING_EPISODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(\d{1,3})(?:\s*-\s*.*)?$").unwrap());
+static NAMED_EPISODE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)(?:^|[ ._-])(?:episode|ep)[ ._-]*(\d{1,3})(?:v\d+)?\b").unwrap());
+static LEADING_EPISODE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^(\d{1,3})(?:\s*-\s*.*)?$").unwrap());
 static BARE_EPISODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\d{1,3}$").unwrap());
 
 /// Which pattern matched; titles are taken differently for some kinds.
@@ -39,17 +46,36 @@ pub(super) struct EpisodeMatch {
     pub(super) kind: EpisodeKind,
 }
 
-fn episode_match(season: i64, episode: i64, episode_end: Option<i64>, captures: &regex::Captures<'_>, kind: EpisodeKind) -> EpisodeMatch {
+fn episode_match(
+    season: i64,
+    episode: i64,
+    episode_end: Option<i64>,
+    captures: &regex::Captures<'_>,
+    kind: EpisodeKind,
+) -> EpisodeMatch {
     let whole = captures.get(0).unwrap();
-    EpisodeMatch { season, episode, episode_end, index: whole.start(), end_index: whole.end(), kind }
+    EpisodeMatch {
+        season,
+        episode,
+        episode_end,
+        index: whole.start(),
+        end_index: whole.end(),
+        kind,
+    }
 }
 
-pub(super) fn match_episode(clean: &str, kind: MediaKind, has_season_folder: bool) -> Option<EpisodeMatch> {
+pub(super) fn match_episode(
+    clean: &str,
+    kind: MediaKind,
+    has_season_folder: bool,
+) -> Option<EpisodeMatch> {
     if let Some(captures) = STANDARD_EPISODE.captures(clean) {
         return Some(episode_match(
             captures.get(1)?.as_str().parse().ok()?,
             captures.get(2)?.as_str().parse().ok()?,
-            captures.get(3).and_then(|value| value.as_str().parse().ok()),
+            captures
+                .get(3)
+                .and_then(|value| value.as_str().parse().ok()),
             &captures,
             EpisodeKind::Standard,
         ));
@@ -65,18 +91,42 @@ pub(super) fn match_episode(clean: &str, kind: MediaKind, has_season_folder: boo
     }
     if matches!(kind, MediaKind::Tv | MediaKind::Anime | MediaKind::Auto) {
         if let Some(captures) = ANIME_EPISODE.captures(clean) {
-            return Some(episode_match(1, captures.get(1)?.as_str().parse().ok()?, None, &captures, EpisodeKind::Anime));
+            return Some(episode_match(
+                1,
+                captures.get(1)?.as_str().parse().ok()?,
+                None,
+                &captures,
+                EpisodeKind::Anime,
+            ));
         }
         if let Some(captures) = DASH_EPISODE.captures(clean) {
-            return Some(episode_match(1, captures.get(1)?.as_str().parse().ok()?, None, &captures, EpisodeKind::Dash));
+            return Some(episode_match(
+                1,
+                captures.get(1)?.as_str().parse().ok()?,
+                None,
+                &captures,
+                EpisodeKind::Dash,
+            ));
         }
         if let Some(captures) = BRACKET_EPISODE.captures(clean) {
-            return Some(episode_match(1, captures.get(1)?.as_str().parse().ok()?, None, &captures, EpisodeKind::Bracket));
+            return Some(episode_match(
+                1,
+                captures.get(1)?.as_str().parse().ok()?,
+                None,
+                &captures,
+                EpisodeKind::Bracket,
+            ));
         }
     }
     if has_season_folder {
         if let Some(captures) = NAMED_EPISODE.captures(clean) {
-            return Some(episode_match(0, captures.get(1)?.as_str().parse().ok()?, None, &captures, EpisodeKind::NamedSeason));
+            return Some(episode_match(
+                0,
+                captures.get(1)?.as_str().parse().ok()?,
+                None,
+                &captures,
+                EpisodeKind::NamedSeason,
+            ));
         }
         if let Some(captures) = LEADING_EPISODE.captures(clean) {
             let number = captures.get(1)?;
@@ -90,7 +140,9 @@ pub(super) fn match_episode(clean: &str, kind: MediaKind, has_season_folder: boo
             });
         }
     }
-    if matches!(kind, MediaKind::Tv | MediaKind::Anime | MediaKind::Auto) && BARE_EPISODE.is_match(clean) {
+    if matches!(kind, MediaKind::Tv | MediaKind::Anime | MediaKind::Auto)
+        && BARE_EPISODE.is_match(clean)
+    {
         return Some(EpisodeMatch {
             season: 1,
             episode: clean.parse().ok()?,

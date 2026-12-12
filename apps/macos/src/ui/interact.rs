@@ -24,8 +24,8 @@ use std::{cell::Cell, panic::Location, rc::Rc, time::Instant};
 
 use gpui_kit::{
     AnyElement, App, Bounds, DispatchPhase, Element, ElementId, GlobalElementId, Hitbox,
-    HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Rgba, Window,
+    HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Rgba, Window,
 };
 
 use super::motion::{MotionSpec, TweenState};
@@ -88,7 +88,10 @@ pub struct Phase {
 }
 
 impl Phase {
-    pub const REST: Phase = Phase { hover: 0., press: 0. };
+    pub const REST: Phase = Phase {
+        hover: 0.,
+        press: 0.,
+    };
 
     /// Rest → hover → pressed.
     pub fn mix(self, rest: Hsla, hover: Hsla, press: Hsla) -> Hsla {
@@ -118,7 +121,13 @@ pub fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
         b = Rgba { a: 0., ..a };
     }
     let l = |x: f32, y: f32| x + (y - x) * t;
-    Rgba { r: l(a.r, b.r), g: l(a.g, b.g), b: l(a.b, b.b), a: l(a.a, b.a) }.into()
+    Rgba {
+        r: l(a.r, b.r),
+        g: l(a.g, b.g),
+        b: l(a.b, b.b),
+        a: l(a.a, b.a),
+    }
+    .into()
 }
 
 /// `wash` composited over `base` (source-over).
@@ -129,7 +138,13 @@ fn over(base: Hsla, wash: Hsla) -> Hsla {
         return base;
     }
     let c = |x: f32, y: f32| (y * w.a + x * b.a * (1. - w.a)) / a;
-    Rgba { r: c(b.r, w.r), g: c(b.g, w.g), b: c(b.b, w.b), a }.into()
+    Rgba {
+        r: c(b.r, w.r),
+        g: c(b.g, w.g),
+        b: c(b.b, w.b),
+        a,
+    }
+    .into()
 }
 
 fn wash(alpha: f32) -> Hsla {
@@ -155,19 +170,38 @@ impl Fill {
 
     /// Hover and press derived from `rest` by the app-wide wash rule.
     pub fn from_rest(rest: Hsla) -> Self {
-        let (h, p) = if theme::is_light() { (HOVER_WASH_LIGHT, PRESS_WASH_LIGHT) } else { (HOVER_WASH_DARK, PRESS_WASH_DARK) };
-        Self { rest, hover: over(rest, wash(h)), press: over(rest, wash(p)) }
+        let (h, p) = if theme::is_light() {
+            (HOVER_WASH_LIGHT, PRESS_WASH_LIGHT)
+        } else {
+            (HOVER_WASH_DARK, PRESS_WASH_DARK)
+        };
+        Self {
+            rest,
+            hover: over(rest, wash(h)),
+            press: over(rest, wash(p)),
+        }
     }
 
     /// Over artwork the theme doesn't apply: always a light wash.
     pub fn on_media(rest: Hsla) -> Self {
         let w = |a: f32| gpui_kit::hsla(0., 0., 1., a);
-        Self { rest, hover: over(rest, w(0.14)), press: over(rest, w(0.24)) }
+        Self {
+            rest,
+            hover: over(rest, w(0.14)),
+            press: over(rest, w(0.24)),
+        }
     }
 
     pub fn with_hover(mut self, hover: Hsla) -> Self {
         self.hover = hover;
-        self.press = over(hover, wash(if theme::is_light() { PRESS_WASH_LIGHT - HOVER_WASH_LIGHT } else { PRESS_WASH_DARK - HOVER_WASH_DARK }));
+        self.press = over(
+            hover,
+            wash(if theme::is_light() {
+                PRESS_WASH_LIGHT - HOVER_WASH_LIGHT
+            } else {
+                PRESS_WASH_DARK - HOVER_WASH_DARK
+            }),
+        );
         self
     }
 
@@ -193,9 +227,18 @@ pub fn fill_layer(id: impl Into<ElementId>, radius: f32, fill: Fill) -> Interact
 
 /// [`fill_layer`] with another [`Feel`] (menus and dense lists use
 /// [`Feel::quick`]).
-pub fn fill_layer_with(id: impl Into<ElementId>, radius: f32, fill: Fill, feel: Feel) -> Interactive<gpui_kit::Div> {
+pub fn fill_layer_with(
+    id: impl Into<ElementId>,
+    radius: f32,
+    fill: Fill,
+    feel: Feel,
+) -> Interactive<gpui_kit::Div> {
     use gpui_kit::{div, prelude::*, px};
-    div().absolute().inset_0().rounded(px(radius)).interactive_with(id, feel, move |el, p| el.bg(fill.at(p)))
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(px(radius))
+        .interactive_with(id, feel, move |el, p| el.bg(fill.at(p)))
 }
 
 /// How far a pressed button's body contracts: 96% of its size.
@@ -207,7 +250,13 @@ pub const PRESS_SCALE: f32 = 0.96;
 /// The layer itself stays full size so its hitbox never shrinks out from
 /// under the pointer; only the painted body inside it moves. Insets are
 /// fractions of the button, so the contraction is a true proportional scale.
-pub fn press_layer(id: impl Into<ElementId>, radius: f32, fill: Fill, border: Option<Hsla>, press: Rc<Cell<f32>>) -> Interactive<gpui_kit::Div> {
+pub fn press_layer(
+    id: impl Into<ElementId>,
+    radius: f32,
+    fill: Fill,
+    border: Option<Hsla>,
+    press: Rc<Cell<f32>>,
+) -> Interactive<gpui_kit::Div> {
     use gpui_kit::{div, prelude::*, px, relative};
     div().absolute().inset_0().interactive(id, move |el, p| {
         press.set(p.press);
@@ -263,13 +312,29 @@ impl<E> Interactive<E> {
 pub trait InteractExt: IntoElement + Sized + 'static {
     /// Animate this element with the app's standard [`Feel`].
     #[track_caller]
-    fn interactive(self, id: impl Into<ElementId>, animator: impl Fn(Self, Phase) -> Self + 'static) -> Interactive<Self> {
+    fn interactive(
+        self,
+        id: impl Into<ElementId>,
+        animator: impl Fn(Self, Phase) -> Self + 'static,
+    ) -> Interactive<Self> {
         self.interactive_with(id, Feel::standard(), animator)
     }
 
     #[track_caller]
-    fn interactive_with(self, id: impl Into<ElementId>, feel: Feel, animator: impl Fn(Self, Phase) -> Self + 'static) -> Interactive<Self> {
-        Interactive { id: id.into(), feel, disabled: false, element: Some(self), animator: Box::new(animator), source: Location::caller() }
+    fn interactive_with(
+        self,
+        id: impl Into<ElementId>,
+        feel: Feel,
+        animator: impl Fn(Self, Phase) -> Self + 'static,
+    ) -> Interactive<Self> {
+        Interactive {
+            id: id.into(),
+            feel,
+            disabled: false,
+            element: Some(self),
+            animator: Box::new(animator),
+            source: Location::caller(),
+        }
     }
 }
 
@@ -317,17 +382,28 @@ impl<E: IntoElement + 'static> Element for Interactive<E> {
             let pressed = hovered && state.pressed.get();
             let hover_target = if hovered { 1. } else { 0. };
             let press_target = if pressed { 1. } else { 0. };
-            let hover_spec = if hovered { feel.hover_in } else { feel.hover_out };
+            let hover_spec = if hovered {
+                feel.hover_in
+            } else {
+                feel.hover_out
+            };
             let press_spec = if pressed { feel.press_in } else { feel.release };
             let hover_done = state.hover.advance(hover_target, hover_spec, now);
             let press_done = state.press.advance(press_target, press_spec, now);
-            let phase = Phase { hover: state.hover.value().clamp(0., 1.), press: state.press.value().clamp(0., 1.) };
+            let phase = Phase {
+                hover: state.hover.value().clamp(0., 1.),
+                press: state.press.value().clamp(0., 1.),
+            };
             let mut child = animator(element, phase).into_any_element();
             let layout_id = child.request_layout(window, cx);
             if !(hover_done && press_done) {
                 window.request_animation_frame();
             }
-            let layout = Layout { child, hovered: state.hovered.clone(), pressed: state.pressed.clone() };
+            let layout = Layout {
+                child,
+                hovered: state.hovered.clone(),
+                pressed: state.pressed.clone(),
+            };
             ((layout_id, layout), state)
         })
     }
@@ -376,7 +452,10 @@ impl<E: IntoElement + 'static> Element for Interactive<E> {
         });
         let (down, hit) = (pressed.clone(), hitbox.clone());
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-            if phase == DispatchPhase::Capture && event.button == MouseButton::Left && hit.is_hovered(window) {
+            if phase == DispatchPhase::Capture
+                && event.button == MouseButton::Left
+                && hit.is_hovered(window)
+            {
                 down.set(true);
                 cx.notify(view);
             }

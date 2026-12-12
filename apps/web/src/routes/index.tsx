@@ -13,10 +13,7 @@ import { HomeHeroSkeleton, RowSkeleton } from "@/components/skeletons";
 import { State } from "@/components/state";
 import type { ItemCard } from "@/client";
 
-const ROW_META: Record<
-  string,
-  { viewAll?: "movies" | "tv"; list?: "watchlist" | "favorites" }
-> = {
+const ROW_META: Record<string, { viewAll?: "movies" | "tv"; list?: "watchlist" | "favorites" }> = {
   "recent-movies": { viewAll: "movies" },
   "recent-shows": { viewAll: "tv" },
   watchlist: { list: "watchlist" },
@@ -85,7 +82,11 @@ function HomeRoute() {
     }
   }, [status.data, navigate]);
 
-  if (status.isLoading || (status.data && !status.data.setupComplete && status.data.adminAvailable) || isLoading) {
+  if (
+    status.isLoading ||
+    (status.data && !status.data.setupComplete && status.data.adminAvailable) ||
+    isLoading
+  ) {
     return <HomeSkeleton />;
   }
   if (isError) {
@@ -97,9 +98,7 @@ function HomeRoute() {
           body="The server didn't answer. Is Flux running?"
           action={
             <Link to="/connect">
-              <Button>
-                Choose a server
-              </Button>
+              <Button>Choose a server</Button>
             </Link>
           }
         />

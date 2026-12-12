@@ -30,9 +30,7 @@ export function getThemePreference(): ThemePreference {
 
 export function systemTheme(): ResolvedTheme {
   if (typeof window === "undefined" || !window.matchMedia) return "dark";
-  return window.matchMedia("(prefers-color-scheme: light)").matches
-    ? "light"
-    : "dark";
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
 
 export function resolveTheme(preference: ThemePreference): ResolvedTheme {
@@ -46,9 +44,7 @@ export function applyTheme(preference: ThemePreference): ResolvedTheme {
   const root = document.documentElement;
   root.dataset.theme = resolved;
   root.style.colorScheme = resolved;
-  document
-    .querySelector('meta[name="color-scheme"]')
-    ?.setAttribute("content", "light dark");
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", "light dark");
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute("content", THEME_COLOR[resolved]);

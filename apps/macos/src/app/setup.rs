@@ -10,9 +10,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::{px, Bounds, Context, FocusHandle};
 
 use crate::catalog::{Catalog, Personal};
-use crate::personal_ui::{Sort, WatchFilter};
 use crate::library_ui::Screen;
 use crate::mpv::{PlaybackState, Player};
+use crate::personal_ui::{Sort, WatchFilter};
 use crate::preview::PreviewService;
 
 use super::PlayerView;
@@ -72,7 +72,10 @@ impl PlayerView {
             libraries: Vec::new(),
             items: Vec::new(),
             personal: Personal::default(),
-            search_query: launch_screen.strip_prefix("search:").unwrap_or_default().to_string(),
+            search_query: launch_screen
+                .strip_prefix("search:")
+                .unwrap_or_default()
+                .to_string(),
             search_focus: cx.focus_handle(),
             collection_draft: String::new(),
             collection_focus: cx.focus_handle(),
@@ -93,18 +96,8 @@ impl PlayerView {
             catalog_load_error: None,
             metas: Default::default(),
             identifying: Default::default(),
-            sync: crate::sync::SyncService::new(catalog.clone()),
-            sync_url: crate::sync::config(&catalog).map(|c| c.url).unwrap_or_default(),
-            sync_default: crate::sync::default_url(),
-            sync_custom: {
-                let default = crate::sync::default_url();
-                match crate::sync::config(&catalog) {
-                    Some(config) => default.as_deref() != Some(config.url.as_str()),
-                    None => default.is_none(),
-                }
-            },
-            sync_url_input: None,
-            sync_seen: 0,
+            pebbly: crate::pebbly::PebblyService::new(catalog.clone()),
+            pebbly_seen: 0,
             episode_metas: Default::default(),
             token_draft: String::new(),
             token_seen: String::new(),
@@ -188,11 +181,16 @@ impl PlayerView {
                     }
                 } else if this.catalog.tmdb_token().is_some() && this.scan_progress.0 != 0 {
                     let catalog = this.catalog.clone();
-                    cx.background_spawn(async move { crate::metadata::enrich_missing(&catalog); }).detach();
+                    cx.background_spawn(async move {
+                        crate::metadata::enrich_missing(&catalog);
+                    })
+                    .detach();
                 }
                 cx.notify();
-            }).ok();
-        }).detach();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub fn focus_handle(&self) -> &FocusHandle {

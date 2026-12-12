@@ -3,21 +3,63 @@
 //! typed rows the Bun server used.
 
 use std::fs;
+use std::ops::Deref;
 use std::path::PathBuf;
 
 use include_dir::{Dir, include_dir};
 use once_cell::sync::OnceCell;
 use parking_lot::{Mutex, MutexGuard};
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, Params, Statement};
+use rusqlite::{Connection, OpenFlags, Params, Statement};
 use serde_json::{Map, Value};
 
 use crate::paths;
 
+const MAX_READ_CONNS: usize = 6;
+
 static MIGRATIONS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/migrations");
 static DB: OnceCell<Mutex<Connection>> = OnceCell::new();
+static READ_POOL: OnceCell<Mutex<Vec<Connection>>> = OnceCell::new();
 
 pub type Row = Map<String, Value>;
+
+/// RAII handle to a pooled read-only WAL connection; returns to `READ_POOL` on drop.
+pub struct ReadConn(Option<Connection>);
+
+impl Deref for ReadConn {
+    type Target = Connection;
+
+    fn deref(&self) -> &Self::Target {
+        self.0.as_ref().expect("read connection present")
+    }
+}
+
+impl Drop for ReadConn {
+    fn drop(&mut self) {
+        if let (Some(conn), Some(pool)) = (self.0.take(), READ_POOL.get()) {
+            let mut guard = pool.lock();
+            if guard.len() < MAX_READ_CONNS {
+                guard.push(conn);
+            }
+        }
+    }
+}
+
+fn open_read_conn() -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(
+        file(),
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.execute_batch(
+        "PRAGMA query_only = ON;
+         PRAGMA cache_size = -8192;
+         PRAGMA mmap_size = 268435456;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA busy_timeout = 5000;",
+    )?;
+    conn.set_prepared_statement_cache_capacity(256);
+    Ok(conn)
+}
 
 pub fn file() -> PathBuf {
     paths::data_dir().join("library.sqlite")
@@ -40,19 +82,29 @@ pub fn open() -> anyhow::Result<()> {
          PRAGMA temp_store = MEMORY;
          PRAGMA busy_timeout = 5000;",
     )?;
-    // 16 MiB of private page cache: reads beyond it come from the shared,
-    // reclaimable mmap/OS cache, so a large library no longer pins 64 MiB of
-    // heap.
     conn.set_prepared_statement_cache_capacity(512);
-    // Long-lived connection: let SQLite refresh planner stats when useful.
     let _ = conn.execute_batch("PRAGMA optimize = 0x10002;");
-    DB.set(Mutex::new(conn)).map_err(|_| anyhow::anyhow!("database already open"))?;
+    DB.set(Mutex::new(conn))
+        .map_err(|_| anyhow::anyhow!("database already open"))?;
+    let _ = READ_POOL.set(Mutex::new(Vec::with_capacity(MAX_READ_CONNS)));
     Ok(())
 }
 
-/// Lock the shared connection.
+/// Lock the shared write connection.
 pub fn conn() -> MutexGuard<'static, Connection> {
     DB.get().expect("database not open").lock()
+}
+
+/// Checkout a concurrent WAL read-only connection without contending on the writer mutex.
+pub fn read() -> ReadConn {
+    if let Some(pool) = READ_POOL.get() {
+        if let Some(conn) = pool.lock().pop() {
+            return ReadConn(Some(conn));
+        }
+    }
+    ReadConn(Some(
+        open_read_conn().expect("open read-only sqlite connection"),
+    ))
 }
 
 /// Apply pending migrations in filename order, each in its own transaction,
@@ -88,19 +140,29 @@ pub fn migrate() -> anyhow::Result<()> {
         // already runs in WAL, so drop those lines from the migration body.
         let body: String = sql
             .lines()
-            .filter(|l| !l.trim_start().to_ascii_uppercase().starts_with("PRAGMA JOURNAL_MODE"))
+            .filter(|l| {
+                !l.trim_start()
+                    .to_ascii_uppercase()
+                    .starts_with("PRAGMA JOURNAL_MODE")
+            })
             .collect::<Vec<_>>()
             .join("\n");
         let tx = conn.transaction()?;
-        tx.execute_batch(&body).map_err(|e| anyhow::anyhow!("migration {name}: {e}"))?;
-        tx.execute("INSERT OR IGNORE INTO schema_migrations (file) VALUES (?)", [&name])?;
+        tx.execute_batch(&body)
+            .map_err(|e| anyhow::anyhow!("migration {name}: {e}"))?;
+        tx.execute(
+            "INSERT OR IGNORE INTO schema_migrations (file) VALUES (?)",
+            [&name],
+        )?;
         tx.commit()?;
     }
     Ok(())
 }
 
 fn backup(conn: &Connection, label: &str) {
-    if std::env::var("NODE_ENV").as_deref() == Ok("test") || std::env::var("FLUX_SKIP_DB_BACKUP").as_deref() == Ok("1") {
+    if std::env::var("NODE_ENV").as_deref() == Ok("test")
+        || std::env::var("FLUX_SKIP_DB_BACKUP").as_deref() == Ok("1")
+    {
         return;
     }
     let dir = paths::data_dir().join("backups");
@@ -108,7 +170,10 @@ fn backup(conn: &Connection, label: &str) {
         return;
     }
     let stamp = crate::logger::now_iso().replace([':', '.'], "-");
-    let target = dir.join(format!("library-before-{stamp}-{}.sqlite", label.trim_end_matches(".sql")));
+    let target = dir.join(format!(
+        "library-before-{stamp}-{}.sqlite",
+        label.trim_end_matches(".sql")
+    ));
     if let Err(e) = conn.execute("VACUUM INTO ?", [target.to_string_lossy()]) {
         eprintln!("[Flux] Could not snapshot the database before migrations: {e}");
         return;
@@ -117,7 +182,11 @@ fn backup(conn: &Connection, label: &str) {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("library-before-"))
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("library-before-")
+        })
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     snaps.sort_by_key(|entry| std::cmp::Reverse(entry.0));
@@ -130,7 +199,9 @@ fn value(v: ValueRef<'_>) -> Value {
     match v {
         ValueRef::Null => Value::Null,
         ValueRef::Integer(i) => Value::from(i),
-        ValueRef::Real(f) => serde_json::Number::from_f64(f).map(Value::Number).unwrap_or(Value::Null),
+        ValueRef::Real(f) => serde_json::Number::from_f64(f)
+            .map(Value::Number)
+            .unwrap_or(Value::Null),
         ValueRef::Text(t) => Value::String(String::from_utf8_lossy(t).into_owned()),
         ValueRef::Blob(b) => Value::String(String::from_utf8_lossy(b).into_owned()),
     }
@@ -152,10 +223,17 @@ fn map_rows<P: Params>(stmt: &mut Statement<'_>, params: P) -> rusqlite::Result<
 
 /// All rows as JSON maps.
 pub fn all<P: Params>(conn: &Connection, sql: &str, params: P) -> Vec<Row> {
-    match conn.prepare_cached(sql).and_then(|mut s| map_rows(&mut s, params)) {
+    match conn
+        .prepare_cached(sql)
+        .and_then(|mut s| map_rows(&mut s, params))
+    {
         Ok(rows) => rows,
         Err(e) => {
-            crate::log_error!("db", format!("query failed: {e}"), serde_json::json!({ "sql": sql }));
+            crate::log_error!(
+                "db",
+                format!("query failed: {e}"),
+                serde_json::json!({ "sql": sql })
+            );
             Vec::new()
         }
     }
@@ -171,7 +249,11 @@ pub fn exec<P: Params>(conn: &Connection, sql: &str, params: P) -> bool {
     match conn.prepare_cached(sql).and_then(|mut s| s.execute(params)) {
         Ok(_) => true,
         Err(e) => {
-            crate::log_error!("db", format!("write failed: {e}"), serde_json::json!({ "sql": sql }));
+            crate::log_error!(
+                "db",
+                format!("write failed: {e}"),
+                serde_json::json!({ "sql": sql })
+            );
             false
         }
     }

@@ -4,10 +4,10 @@
 use std::convert::Infallible;
 use std::path::{Path as FsPath, PathBuf};
 
+use axum::Json;
 use axum::extract::{Path, Query};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -16,7 +16,9 @@ use crate::http::{Ctx, admin_required, api_error, ok};
 use crate::{access, logger, parse, scan};
 
 fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/"))
 }
 
 /// A user-entered path: `~` expands to home, relative paths fall back to home.
@@ -28,7 +30,11 @@ pub(super) fn expand(raw: &str) -> PathBuf {
         return home().join(rest);
     }
     let p = PathBuf::from(raw);
-    if p.is_absolute() { normalize(&p) } else { home() }
+    if p.is_absolute() {
+        normalize(&p)
+    } else {
+        home()
+    }
 }
 
 fn normalize(p: &FsPath) -> PathBuf {
@@ -70,7 +76,9 @@ pub(super) async fn local_folders(ctx: Ctx, Query(q): Query<FolderQuery>) -> Res
         })
         .collect();
     entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-    let parent = (target.as_os_str().len() > 1).then(|| target.parent().map(PathBuf::from)).flatten();
+    let parent = (target.as_os_str().len() > 1)
+        .then(|| target.parent().map(PathBuf::from))
+        .flatten();
     ok(json!({ "path": target, "parent": parent, "entries": entries }))
 }
 
@@ -123,11 +131,21 @@ fn validate_roots(raw: &[String], others: &mut Vec<String>) -> Result<Vec<String
     for p in raw {
         let current = expand(p);
         if !current.is_dir() && std::fs::read_dir(&current).is_err() {
-            return Err(api_error(&format!("Path does not exist or is not a directory: {p}"), 400));
+            return Err(api_error(
+                &format!("Path does not exist or is not a directory: {p}"),
+                400,
+            ));
         }
         let current = current.to_string_lossy().into_owned();
-        if let Some(overlap) = others.iter().find(|e| **e == current || current.starts_with(&format!("{e}/")) || e.starts_with(&format!("{current}/"))) {
-            return Err(api_error(&format!("This path overlaps an existing library root ({overlap})"), 400));
+        if let Some(overlap) = others.iter().find(|e| {
+            **e == current
+                || current.starts_with(&format!("{e}/"))
+                || e.starts_with(&format!("{current}/"))
+        }) {
+            return Err(api_error(
+                &format!("This path overlaps an existing library root ({overlap})"),
+                400,
+            ));
         }
         others.push(current.clone());
         resolved.push(current);
@@ -136,7 +154,10 @@ fn validate_roots(raw: &[String], others: &mut Vec<String>) -> Result<Vec<String
 }
 
 fn bad_library(body: &LibraryBody) -> bool {
-    body.name.trim().is_empty() || !["movies", "tv"].contains(&body.kind.as_str()) || body.paths.is_empty() || body.paths.iter().any(String::is_empty)
+    body.name.trim().is_empty()
+        || !["movies", "tv"].contains(&body.kind.as_str())
+        || body.paths.is_empty()
+        || body.paths.iter().any(String::is_empty)
 }
 
 pub(super) async fn create_library(ctx: Ctx, Json(body): Json<LibraryBody>) -> Response {
@@ -148,24 +169,48 @@ pub(super) async fn create_library(ctx: Ctx, Json(body): Json<LibraryBody>) -> R
     }
     let id = {
         let conn = db::conn();
-        let mut existing: Vec<String> = db::all(&conn, "SELECT path FROM library_paths", []).iter().filter_map(|r| r.str("path")).collect();
+        let mut existing: Vec<String> = db::all(&conn, "SELECT path FROM library_paths", [])
+            .iter()
+            .filter_map(|r| r.str("path"))
+            .collect();
         let roots = match validate_roots(&body.paths, &mut existing) {
             Ok(r) => r,
             Err(e) => return e,
         };
-        db::exec(&conn, "INSERT INTO libraries (name, type, language) VALUES (?,?,?)", (body.name.trim(), &body.kind, body.language.as_deref().unwrap_or("en-US")));
+        db::exec(
+            &conn,
+            "INSERT INTO libraries (name, type, language) VALUES (?,?,?)",
+            (
+                body.name.trim(),
+                &body.kind,
+                body.language.as_deref().unwrap_or("en-US"),
+            ),
+        );
         let id = conn.last_insert_rowid();
         for root in &roots {
-            db::exec(&conn, "INSERT INTO library_paths (library_id, path) VALUES (?,?)", (id, root));
+            db::exec(
+                &conn,
+                "INSERT INTO library_paths (library_id, path) VALUES (?,?)",
+                (id, root),
+            );
         }
-        logger::write("info", "scanner", "library added", Some(json!({ "name": body.name, "paths": roots })));
+        logger::write(
+            "info",
+            "scanner",
+            "library added",
+            Some(json!({ "name": body.name, "paths": roots })),
+        );
         id
     };
     scan::start(vec![id]);
     ok(json!({ "id": id }))
 }
 
-pub(super) async fn update_library(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<LibraryBody>) -> Response {
+pub(super) async fn update_library(
+    ctx: Ctx,
+    Path(id): Path<i64>,
+    Json(body): Json<LibraryBody>,
+) -> Response {
     if !ctx.is_admin() {
         return admin_required();
     }
@@ -174,22 +219,54 @@ pub(super) async fn update_library(ctx: Ctx, Path(id): Path<i64>, Json(body): Js
     }
     {
         let conn = db::conn();
-        let Some(lib) = db::one(&conn, "SELECT id, language FROM libraries WHERE id = ?", [id]) else { return api_error("Library not found.", 404) };
-        let language = body.language.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(String::from).or_else(|| lib.str("language")).unwrap_or_else(|| "en-US".into());
-        let mut others: Vec<String> = db::all(&conn, "SELECT path FROM library_paths WHERE library_id != ?", [id]).iter().filter_map(|r| r.str("path")).collect();
+        let Some(lib) = db::one(
+            &conn,
+            "SELECT id, language FROM libraries WHERE id = ?",
+            [id],
+        ) else {
+            return api_error("Library not found.", 404);
+        };
+        let language = body
+            .language
+            .as_deref()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .or_else(|| lib.str("language"))
+            .unwrap_or_else(|| "en-US".into());
+        let mut others: Vec<String> = db::all(
+            &conn,
+            "SELECT path FROM library_paths WHERE library_id != ?",
+            [id],
+        )
+        .iter()
+        .filter_map(|r| r.str("path"))
+        .collect();
         let mut unique = body.paths.clone();
         unique.dedup();
         let roots = match validate_roots(&unique, &mut others) {
             Ok(r) => r,
             Err(e) => return e,
         };
-        db::exec(&conn, "UPDATE libraries SET name = ?, type = ?, language = ? WHERE id = ?", (body.name.trim(), &body.kind, &language, id));
+        db::exec(
+            &conn,
+            "UPDATE libraries SET name = ?, type = ?, language = ? WHERE id = ?",
+            (body.name.trim(), &body.kind, &language, id),
+        );
         if lib.str("language").as_deref() != Some(language.as_str()) {
             tokio::spawn(crate::hydrate::refresh_library(id));
         }
-        db::exec(&conn, "DELETE FROM library_paths WHERE library_id = ?", [id]);
+        db::exec(
+            &conn,
+            "DELETE FROM library_paths WHERE library_id = ?",
+            [id],
+        );
         for root in &roots {
-            db::exec(&conn, "INSERT INTO library_paths (library_id, path) VALUES (?, ?)", (id, root));
+            db::exec(
+                &conn,
+                "INSERT INTO library_paths (library_id, path) VALUES (?, ?)",
+                (id, root),
+            );
         }
     }
     scan::start(vec![id]);
@@ -202,7 +279,12 @@ pub(super) async fn delete_library(ctx: Ctx, Path(id): Path<i64>) -> Response {
     }
     db::exec(&db::conn(), "DELETE FROM libraries WHERE id = ?", [id]);
     crate::search::invalidate();
-    logger::write("info", "scanner", "library removed", Some(json!({ "id": id })));
+    logger::write(
+        "info",
+        "scanner",
+        "library removed",
+        Some(json!({ "id": id })),
+    );
     ok(json!({ "ok": true }))
 }
 
@@ -227,7 +309,15 @@ pub(super) async fn scan_events(Path(id): Path<i64>) -> Response {
             async move { out }
         });
     let first = futures_util::stream::iter(current);
-    let stream = if live { first.chain(updates).boxed() } else { first.boxed() };
-    let events = stream.map(|p| Ok::<_, Infallible>(Event::default().data(serde_json::to_string(&p).unwrap_or_default())));
-    Sse::new(events).keep_alive(KeepAlive::default()).into_response()
+    let stream = if live {
+        first.chain(updates).boxed()
+    } else {
+        first.boxed()
+    };
+    let events = stream.map(|p| {
+        Ok::<_, Infallible>(Event::default().data(serde_json::to_string(&p).unwrap_or_default()))
+    });
+    Sse::new(events)
+        .keep_alive(KeepAlive::default())
+        .into_response()
 }

@@ -15,13 +15,23 @@ export const AUTO_SKIP_THRESHOLD = 3;
 export const MAX_SKIP_SCORE = 4;
 export const AUTO_SKIP_COUNTDOWN_SECONDS = 4;
 
-export function isLearnedSkipKind(kind: SkipMarkerKind | null | undefined): kind is LearnedSkipKind {
+export function isLearnedSkipKind(
+  kind: SkipMarkerKind | null | undefined,
+): kind is LearnedSkipKind {
   return kind === "intro" || kind === "recap";
 }
 
-export function normalizeSkipBehavior(state?: Partial<SkipBehaviorState> | null): SkipBehaviorState {
-  const rawSkip = typeof state?.skipCount === "number" && Number.isFinite(state.skipCount) ? Math.floor(state.skipCount) : 0;
-  const rawWatch = typeof state?.watchCount === "number" && Number.isFinite(state.watchCount) ? Math.floor(state.watchCount) : 0;
+export function normalizeSkipBehavior(
+  state?: Partial<SkipBehaviorState> | null,
+): SkipBehaviorState {
+  const rawSkip =
+    typeof state?.skipCount === "number" && Number.isFinite(state.skipCount)
+      ? Math.floor(state.skipCount)
+      : 0;
+  const rawWatch =
+    typeof state?.watchCount === "number" && Number.isFinite(state.watchCount)
+      ? Math.floor(state.watchCount)
+      : 0;
   const skipCount = Math.max(0, Math.min(MAX_SKIP_SCORE, rawSkip));
   const watchCount = Math.max(0, rawWatch);
   return {
@@ -62,16 +72,36 @@ export function validatedSkipMarkers(data: unknown, duration: number | null = nu
   for (const kind of ["intro", "recap", "outro"] as const) {
     const value = segments[kind];
     if (typeof value !== "object" || value === null) continue;
-    const marker: Partial<Record<"start" | "start_sec" | "start_ms" | "end" | "end_sec" | "end_ms", unknown>> = value;
-    const start = typeof marker.start === "number" ? marker.start : typeof marker.start_sec === "number" ? marker.start_sec : typeof marker.start_ms === "number" ? marker.start_ms / 1000 : NaN;
-    let end = typeof marker.end === "number" ? marker.end : typeof marker.end_sec === "number" ? marker.end_sec : typeof marker.end_ms === "number" ? marker.end_ms / 1000 : NaN;
+    const marker: Partial<
+      Record<"start" | "start_sec" | "start_ms" | "end" | "end_sec" | "end_ms", unknown>
+    > = value;
+    const start =
+      typeof marker.start === "number"
+        ? marker.start
+        : typeof marker.start_sec === "number"
+          ? marker.start_sec
+          : typeof marker.start_ms === "number"
+            ? marker.start_ms / 1000
+            : NaN;
+    let end =
+      typeof marker.end === "number"
+        ? marker.end
+        : typeof marker.end_sec === "number"
+          ? marker.end_sec
+          : typeof marker.end_ms === "number"
+            ? marker.end_ms / 1000
+            : NaN;
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) continue;
     if (duration && (start >= duration || end > duration + 15)) continue;
     if (duration) end = Math.min(end, duration);
     const length = end - start;
     if (length < 5 || length > (kind === "outro" ? 1800 : 600)) continue;
-    if (kind === "intro" && start > 1200 || kind === "recap" && start > 900
-      || kind === "outro" && start < (duration ? Math.min(duration / 2, 600) : 600)) continue;
+    if (
+      (kind === "intro" && start > 1200) ||
+      (kind === "recap" && start > 900) ||
+      (kind === "outro" && start < (duration ? Math.min(duration / 2, 600) : 600))
+    )
+      continue;
     result[kind] = { start, end };
   }
   return result;

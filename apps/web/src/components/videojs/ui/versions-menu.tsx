@@ -1,18 +1,18 @@
-'use client';
+"use client";
 
-import { Menu } from '@videojs/react';
+import { Menu } from "@videojs/react";
 import { Layers } from "@keyline-icons/react";
 
-import { MenuChevron } from '@/components/videojs/ui/menu-chevron';
+import { MenuChevron } from "@/components/videojs/ui/menu-chevron";
 import {
   menuBackItemClass,
   menuContentClass,
   menuGlyphClass,
   menuTriggerClass,
-} from '@/components/videojs/ui/menu-styles';
-import type { Playability } from '@flux/api-client';
+} from "@/components/videojs/ui/menu-styles";
+import type { Playability } from "@flux/api-client";
 
-type Version = NonNullable<Playability['versions']>[number];
+type Version = NonNullable<Playability["versions"]>[number];
 
 export function VersionsMenu({
   versions,

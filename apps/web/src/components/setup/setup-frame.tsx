@@ -14,7 +14,9 @@ export function SetupFrame({ step, children }: { step: number; children: React.R
       />
       <Link to="/" className="relative inline-flex items-center gap-2.5 rounded-lg px-1 py-1">
         <img src="/icon.svg" alt="" className="h-8 w-8" />
-        <span className="font-sans text-lg font-extrabold tracking-[-0.03em] text-foreground">Flux</span>
+        <span className="font-sans text-lg font-extrabold tracking-[-0.03em] text-foreground">
+          Flux
+        </span>
       </Link>
       <div className="relative mt-10 w-full max-w-2xl">
         <StepProgress step={step} />
@@ -29,10 +31,15 @@ function StepProgress({ step }: { step: number }) {
     <nav aria-label="Setup progress">
       <p className="text-[11.5px] font-medium text-muted">
         Step {step + 1} of {STEPS.length}
-        <span aria-hidden className="mx-1.5">·</span>
+        <span aria-hidden className="mx-1.5">
+          ·
+        </span>
         <span className="text-foreground">{STEPS[step]}</span>
       </p>
-      <ol className="mt-2.5 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }}>
+      <ol
+        className="mt-2.5 grid gap-1.5"
+        style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }}
+      >
         {STEPS.map((label, index) => (
           <li
             key={label}
@@ -67,7 +74,9 @@ export function StepPanel({
       <div className="px-6 pb-6 pt-7 sm:px-10 sm:pb-8 sm:pt-10">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="font-sans text-2xl font-extrabold tracking-[-0.035em] text-foreground sm:text-[1.75rem]">{title}</h1>
+            <h1 className="font-sans text-2xl font-extrabold tracking-[-0.035em] text-foreground sm:text-[1.75rem]">
+              {title}
+            </h1>
             <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted">{description}</p>
           </div>
           {action && <div className="shrink-0">{action}</div>}

@@ -15,21 +15,12 @@ export type OfflineTargetMeta = {
   fileId?: number
 }
 
-type ParsedDownloadKey =
-  | {
-      kind: 'movy'
-      mediaType: 'movie' | 'tv'
-      tmdbId: number
-      season?: number
-      episode?: number
-      quality: string
-    }
-  | {
-      kind: 'server'
-      serverId: string
-      userId: number
-      fileId: number
-    }
+type ParsedDownloadKey = {
+  kind: 'server'
+  serverId: string
+  userId: number
+  fileId: number
+}
 
 let cachedMeta: Record<string, OfflineTargetMeta> | undefined
 
@@ -74,15 +65,6 @@ export function parseOfflineKey(key: string): ParsedDownloadKey | null {
   try {
     const parsed: unknown = JSON.parse(key)
     if (!Array.isArray(parsed)) return null
-    if (parsed[0] === 'movy') {
-      const mediaType = parsed[1] === 'tv' ? 'tv' : parsed[1] === 'movie' ? 'movie' : null
-      const tmdbId = typeof parsed[2] === 'number' ? parsed[2] : Number(parsed[2])
-      if (!mediaType || !Number.isFinite(tmdbId) || tmdbId <= 0) return null
-      const season = typeof parsed[3] === 'number' ? parsed[3] : undefined
-      const episode = typeof parsed[4] === 'number' ? parsed[4] : undefined
-      const quality = typeof parsed[5] === 'string' ? parsed[5] : ''
-      return { kind: 'movy', mediaType, tmdbId, season, episode, quality }
-    }
     if (
       parsed.length === 3 &&
       typeof parsed[0] === 'string' &&
@@ -112,23 +94,16 @@ function matchesTitleTarget(
   episode?: number,
 ): boolean {
   const parsed = parseOfflineKey(item.key)
-  if (parsed?.kind === 'movy') {
-    const expectedMediaType = title.kind === 'series' ? 'tv' : 'movie'
-    if (title.tmdbId <= 0 || parsed.tmdbId !== title.tmdbId || parsed.mediaType !== expectedMediaType) {
-      return false
-    }
-    if (title.kind === 'series') {
-      return season != null && episode != null && parsed.season === season && parsed.episode === episode
-    }
-    return true
-  }
-
   const meta = readMetaMap()[item.key]
   if (meta) {
-    const sameTitle = meta.titleId === title.id || (title.tmdbId > 0 && meta.tmdbId === title.tmdbId && meta.kind === title.kind)
+    const sameTitle =
+      meta.titleId === title.id ||
+      (title.tmdbId > 0 && meta.tmdbId === title.tmdbId && meta.kind === title.kind)
     if (sameTitle) {
       if (title.kind === 'series') {
-        return season != null && episode != null && meta.season === season && meta.episode === episode
+        return (
+          season != null && episode != null && meta.season === season && meta.episode === episode
+        )
       }
       return true
     }
@@ -187,15 +162,18 @@ export function titleHasOfflineDownload(
   return downloads.some((item) => {
     if (item.status !== 'completed' || !item.uri) return false
     const parsed = parseOfflineKey(item.key)
-    if (parsed?.kind === 'movy') {
-      return parsed.mediaType === 'tv' && title.tmdbId > 0 && parsed.tmdbId === title.tmdbId
-    }
     const meta = readMetaMap()[item.key]
-    if (meta && (meta.titleId === title.id || (title.tmdbId > 0 && meta.tmdbId === title.tmdbId && meta.kind === 'series'))) {
+    if (
+      meta &&
+      (meta.titleId === title.id ||
+        (title.tmdbId > 0 && meta.tmdbId === title.tmdbId && meta.kind === 'series'))
+    ) {
       return true
     }
     if (parsed?.kind === 'server') {
-      return Object.values(title.onlineEpisodes ?? {}).flat().some((entry) => entry.fileId === parsed.fileId)
+      return Object.values(title.onlineEpisodes ?? {})
+        .flat()
+        .some((entry) => entry.fileId === parsed.fileId)
     }
     return false
   })
@@ -206,13 +184,10 @@ export function downloadedTitleIds(downloads: OfflineDownload[]): string[] {
   const metaMap = readMetaMap()
   for (const item of downloads) {
     if (item.status === 'failed') continue
-    const parsed = parseOfflineKey(item.key)
-    if (parsed?.kind === 'movy') {
-      ids.add(onlineId(parsed.mediaType, parsed.tmdbId))
-    }
     const meta = metaMap[item.key]
     if (meta?.titleId) ids.add(meta.titleId)
-    else if (meta && meta.tmdbId > 0) ids.add(onlineId(meta.kind === 'series' ? 'tv' : 'movie', meta.tmdbId))
+    else if (meta && meta.tmdbId > 0)
+      ids.add(onlineId(meta.kind === 'series' ? 'tv' : 'movie', meta.tmdbId))
   }
   return [...ids]
 }
@@ -224,17 +199,18 @@ export function offlineDownloadsForTitle(
   if (!title || !downloads.length) return []
   return downloads.filter((item) => {
     const parsed = parseOfflineKey(item.key)
-    if (parsed?.kind === 'movy') {
-      const expectedMediaType = title.kind === 'series' ? 'tv' : 'movie'
-      return title.tmdbId > 0 && parsed.tmdbId === title.tmdbId && parsed.mediaType === expectedMediaType
-    }
     const meta = readMetaMap()[item.key]
     if (meta) {
-      return meta.titleId === title.id || (title.tmdbId > 0 && meta.tmdbId === title.tmdbId && meta.kind === title.kind)
+      return (
+        meta.titleId === title.id ||
+        (title.tmdbId > 0 && meta.tmdbId === title.tmdbId && meta.kind === title.kind)
+      )
     }
     if (parsed?.kind === 'server') {
       if (title.kind === 'series') {
-        return Object.values(title.onlineEpisodes ?? {}).flat().some((entry) => entry.fileId === parsed.fileId)
+        return Object.values(title.onlineEpisodes ?? {})
+          .flat()
+          .some((entry) => entry.fileId === parsed.fileId)
       }
       const movieFileId = title.server?.fileId ?? title.server?.playFileId
       return movieFileId != null && movieFileId === parsed.fileId

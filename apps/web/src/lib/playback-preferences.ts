@@ -9,16 +9,28 @@ export type PlaybackPreferences = {
   online: boolean;
 };
 
-const DEFAULTS: PlaybackPreferences = { autoSubtitles: true, subtitleLanguage: "en", quality: "original", online: false };
+const DEFAULTS: PlaybackPreferences = {
+  autoSubtitles: true,
+  subtitleLanguage: "en",
+  quality: "original",
+  online: false,
+};
 
 export function getPlaybackPreferences(): PlaybackPreferences {
   if (typeof localStorage === "undefined") return DEFAULTS;
   try {
     const value = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<PlaybackPreferences>;
     return {
-      autoSubtitles: typeof value.autoSubtitles === "boolean" ? value.autoSubtitles : DEFAULTS.autoSubtitles,
-      subtitleLanguage: typeof value.subtitleLanguage === "string" ? value.subtitleLanguage : DEFAULTS.subtitleLanguage,
-      quality: typeof value.quality === "string" && /^(original|\d{3,4})$/.test(value.quality) ? value.quality : DEFAULTS.quality,
+      autoSubtitles:
+        typeof value.autoSubtitles === "boolean" ? value.autoSubtitles : DEFAULTS.autoSubtitles,
+      subtitleLanguage:
+        typeof value.subtitleLanguage === "string"
+          ? value.subtitleLanguage
+          : DEFAULTS.subtitleLanguage,
+      quality:
+        typeof value.quality === "string" && /^(original|\d{3,4})$/.test(value.quality)
+          ? value.quality
+          : DEFAULTS.quality,
       online: typeof value.online === "boolean" ? value.online : DEFAULTS.online,
     };
   } catch {
