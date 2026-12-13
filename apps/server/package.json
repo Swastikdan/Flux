@@ -5,8 +5,12 @@
   "scripts": {
     "dev": "FLUX_DEV=1 cargo run --profile dev-release --features dev-admin",
     "start": "cargo run --release",
+    "build": "cd ../.. && bun scripts/build-server.ts",
+    "assemble:server": "cd ../.. && bun scripts/build-server.ts",
     "test": "cargo test --release",
-    "typecheck": "cargo check --release --all-targets",
-    "assemble:server": "cd ../.. && bun scripts/build-server.ts"
+    "typecheck": "cargo check --release --all-targets"
+  },
+  "devDependencies": {
+    "@flux/media-core": "workspace:*"
   }
 }

@@ -8,7 +8,6 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
@@ -17,7 +16,6 @@ import { useColors } from '@/theme'
 export type SwipeTabOption<T extends string> = {
   value: T
   label: string
-  icon?: Parameters<typeof Icon>[0]['source']
 }
 
 export type TabSwipeController<T extends string> = {
@@ -296,7 +294,7 @@ export function TabSwipeArea<T extends string>({
   return <View gestureRecognizers={gestures}>{children}</View>
 }
 
-/** Peer tabs with a sliding underline. */
+/** Unified real tab strip with a spring-sliding active pill indicator. */
 export function SwipeTabBar<T extends string>({
   options,
   value,
@@ -309,7 +307,7 @@ export function SwipeTabBar<T extends string>({
   const colors = useColors()
   const controller = useRootContext()
   const trackRef = useRef<ViewRef>(null)
-  const indicatorRef = useRef<ViewRef>(null)
+  const pillRef = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)
   const positionedRef = useRef(false)
   const prevCountRef = useRef(options.length)
@@ -322,7 +320,7 @@ export function SwipeTabBar<T extends string>({
   useLayoutEffect(() => {
     const countChanged = prevCountRef.current !== count
     prevCountRef.current = count
-    const node = indicatorRef.current
+    const node = pillRef.current
     const track = trackRef.current
     if (!node || !track) return
 
@@ -340,10 +338,9 @@ export function SwipeTabBar<T extends string>({
       animatorRef.current?.stopAnimation(true)
       animatorRef.current = null
       if (animateMove && !countChanged && positionedRef.current && slot) {
-        const indicatorFrame = node.getFrameInWindow()
+        const pillFrame = node.getFrameInWindow()
         const slotFrame = slot.getFrameInWindow()
-        const current =
-          indicatorFrame.x + (indicatorFrame.width - slotFrame.width) / 2 - slotFrame.x
+        const current = pillFrame.x + (pillFrame.width - slotFrame.width) / 2 - slotFrame.x
         if (Math.abs(current - target) > 0.5) {
           node.setTranslation(current, 0, 0)
           const animator = node.animateSpring(0.28, 0.88, () => {
@@ -381,21 +378,27 @@ export function SwipeTabBar<T extends string>({
   const baseFontSize = count >= 4 ? 12 : 12.5
 
   return (
-    <View layout={{ height: 48, flexDirection: 'row' }}>
+    <View
+      layout={{
+        height: 48,
+        flexDirection: 'row',
+        padding: 4,
+      }}
+      style={{ background: colors.elevated, cornerRadius: 16 }}
+    >
       <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
         <View
           isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', left: 0, bottom: 0, height: 2, width: slotWidth }}
+          layout={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: slotWidth }}
         >
           <View
-            ref={indicatorRef}
+            ref={pillRef}
             layout={{ width: '100%', height: '100%' }}
-            style={{ background: colors.brand }}
+            style={{ background: colors.brand, cornerRadius: 12 }}
           />
         </View>
         {options.map((option) => {
           const active = option.value === value
-          const color = active ? colors.ink : colors.muted
           const fontSize = count >= 3 && option.label.length > 11 ? 12 : baseFontSize
           return (
             <Pressable
@@ -412,15 +415,13 @@ export function SwipeTabBar<T extends string>({
                 alignItems: 'center',
                 justifyContent: 'center',
                 paddingHorizontal: 2,
-                gap: 3,
               }}
             >
-              {option.icon ? <Icon source={option.icon} size={15} color={color} /> : null}
               <Text
                 weight={active ? 'bold' : 'medium'}
                 fontSize={fontSize}
                 textAlign="center"
-                color={color}
+                color={active ? colors.onBrand : colors.muted}
                 numberOfLines={1}
                 layout={{ width: '100%' }}
               >

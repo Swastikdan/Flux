@@ -245,7 +245,7 @@ private constructor(
   }
 
   override fun setFullscreen(landscape: Boolean) {
-    val activity = AndroidHost.activity
+    if (activity.isFinishing || activity.isDestroyed) return
     activity.requestedOrientation = if (landscape) {
       ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     } else {

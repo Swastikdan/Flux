@@ -1,16 +1,5 @@
-//! The one button. Every clickable pill or icon square in the app should be a
-//! [`Button`]: pick a [`Variant`] for meaning and a [`Size`] for density.
-//!
-//! ```ignore
-//! Button::new("save", "Save").primary().build().on_click(...)
-//! Button::new("rescan", "Rescan").icon(Icon::Refresh).build()
-//! Button::icon_only("remove", Icon::Trash).ghost().danger_hover().build()
-//! ```
-//!
-//! Variants follow shadcn/ui: `Primary` for the one main action in a view,
-//! `Secondary` for everything else, `Outline` on busy surfaces, `Ghost` for
-//! toolbars and row actions, `Danger` for destructive confirmation, `Glass`
-//! for controls over artwork (hero, player).
+//! Use `.build()` for Kit focus and keyboard activation. Use `.build_div()`
+//! for custom overlays, including hero progress and player controls.
 
 use std::{cell::Cell, rc::Rc};
 
@@ -34,10 +23,8 @@ pub enum Variant {
     Outline,
     Ghost,
     Danger,
-    /// Borderless 14% white tint, for use over artwork (hero, player). The
-    /// same secondary-on-art pill as mobile (`bg-foreground/12`) and web
-    /// (`.hero-icon`).
-    Glass,
+    Media,
+    MediaPrimary,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -121,10 +108,16 @@ fn paint(variant: Variant) -> (Hsla, Hsla, Hsla, Option<Hsla>) {
             gpui_kit::white(),
             None,
         ),
-        Variant::Glass => (
-            gpui_kit::hsla(0., 0., 1., 0.14),
-            gpui_kit::hsla(0., 0., 1., 0.22),
-            gpui_kit::hsla(0., 0., 1., 1.),
+        Variant::Media => (
+            theme::media::default(),
+            theme::media::segment(),
+            theme::media::foreground(),
+            None,
+        ),
+        Variant::MediaPrimary => (
+            theme::media::accent(),
+            theme::media::accent_hover(),
+            theme::media::accent_foreground(),
             None,
         ),
     }
@@ -141,6 +134,7 @@ pub struct Button {
     danger_text: bool,
     selected: bool,
     progress: Option<f32>,
+    glyph_size: Option<f32>,
 }
 
 impl Button {
@@ -155,10 +149,10 @@ impl Button {
             danger_text: false,
             selected: false,
             progress: None,
+            glyph_size: None,
         }
     }
 
-    /// A square (or round, for `Glass`) button with only an icon.
     pub fn icon_only(id: impl Into<SharedString>, name: Icon) -> Self {
         Self {
             id: id.into(),
@@ -170,11 +164,16 @@ impl Button {
             danger_text: false,
             selected: false,
             progress: None,
+            glyph_size: None,
         }
     }
 
     pub fn icon(mut self, name: Icon) -> Self {
         self.icon = Some(name);
+        self
+    }
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.glyph_size = Some(size);
         self
     }
     pub fn variant(mut self, variant: Variant) -> Self {
@@ -193,8 +192,12 @@ impl Button {
     pub fn danger(self) -> Self {
         self.variant(Variant::Danger)
     }
-    pub fn glass(self) -> Self {
-        self.variant(Variant::Glass)
+    pub fn media(self, primary: bool) -> Self {
+        self.variant(if primary {
+            Variant::MediaPrimary
+        } else {
+            Variant::Media
+        })
     }
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
@@ -231,20 +234,15 @@ impl Button {
 
     /// Fills for this button: (fill, text, border). Selected inverts.
     fn colors(&self) -> (Fill, Hsla, Option<Hsla>) {
-        let (rest, hover, fg, border) = paint(self.variant);
-        let media = self.variant == Variant::Glass;
-        let (rest, fg) = match (self.selected, media) {
-            (true, true) => (
-                gpui_kit::hsla(0., 0., 1., 0.96),
-                gpui_kit::hsla(0., 0., 0.02, 1.),
-            ),
-            (true, false) => (theme::foreground(), theme::background()),
-            _ => (rest, fg),
+        let media = matches!(self.variant, Variant::Media | Variant::MediaPrimary);
+        let variant = match (self.selected, media) {
+            (true, true) => Variant::MediaPrimary,
+            (true, false) => Variant::Primary,
+            _ => self.variant,
         };
-        let fill = if media && !self.selected {
-            Fill::on_media(rest)
-        } else if self.selected {
-            Fill::from_rest(rest).with_hover(Hsla { a: 0.85, ..rest })
+        let (rest, hover, fg, border) = paint(variant);
+        let fill = if media {
+            Fill::on_media(rest, hover)
         } else {
             Fill::from_rest(rest).with_hover(hover)
         };
@@ -265,7 +263,7 @@ impl Button {
     }
 
     fn radius(&self) -> f32 {
-        if self.label.is_some() || self.variant == Variant::Glass {
+        if self.label.is_some() || matches!(self.variant, Variant::Media | Variant::MediaPrimary) {
             999.
         } else {
             theme::RADIUS
@@ -306,11 +304,11 @@ impl Button {
             if let Some(name) = self.icon {
                 // The Kit's own icon sizes, drawn here so the glyph can shrink
                 // with the press.
-                let glyph = match self.size {
+                let glyph = self.glyph_size.unwrap_or(match self.size {
                     Size::Sm => 14.,
                     Size::Md => 16.,
                     Size::Lg => 24.,
-                };
+                });
                 button = button.px(px(0.)).child(pressed(press.clone(), move |s| {
                     gpui_kit::component::Icon::empty()
                         .path(name.path())
@@ -325,7 +323,11 @@ impl Button {
             // breathes the same way whatever the Kit default is.
             let kit_gap = if self.size == Size::Sm { 4. } else { 8. };
             let gap = kit_gap + self.size.gap() - 4.;
-            let (text, glyph, name) = (self.size.text(), self.size.icon(), self.icon);
+            let (text, glyph, name) = (
+                self.size.text(),
+                self.glyph_size.unwrap_or(self.size.icon()),
+                self.icon,
+            );
             button = button
                 .px(px(self.size.pad()))
                 .accessibility_label(label.clone())
@@ -365,18 +367,15 @@ impl Button {
         }
     }
 
-    /// The hand-drawn button, for `Glass` (over artwork), which the Kit has
-    /// no variant for. Returns `Stateful<Div>` to chain `.on_click`; its fill
-    /// is an animated layer, so don't set `.bg()` on the result.
     pub fn build_div(self) -> Stateful<Div> {
         let (fill, fg, border) = self.colors();
         let radius = self.radius();
         let h = self.size.height();
-        let icon_size = self.size.icon();
+        let icon_size = self.glyph_size.unwrap_or(self.size.icon());
         let icon_color = if self.danger_hover
             || self.label.is_some()
             || self.selected
-            || self.variant == Variant::Glass
+            || matches!(self.variant, Variant::Media | Variant::MediaPrimary)
         {
             fg
         } else {

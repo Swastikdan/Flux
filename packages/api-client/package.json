@@ -14,6 +14,7 @@
     "./contracts/*": "./src/contracts/*.ts"
   },
   "scripts": {
+    "test": "bun test tests",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

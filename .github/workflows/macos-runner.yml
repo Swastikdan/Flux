@@ -56,6 +56,16 @@ jobs:
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
+      - name: Cache Rust test dependencies and target
+        if: inputs.task == 'test'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/macos/target
+          key: rust-macos-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/macos/Cargo.lock', 'apps/macos/rust-toolchain.toml', 'apps/macos/native/**', 'apps/macos/build.rs') }}
+          restore-keys: rust-macos-test-${{ runner.os }}-${{ runner.arch }}-
       - name: Test the macOS player
         if: inputs.task == 'test'
         run: bash scripts/ci/macos-release.sh test
@@ -63,11 +73,36 @@ jobs:
         if: inputs.task == 'package'
         with:
           bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
       - uses: actions/setup-node@v7
         if: inputs.task == 'package'
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
+      - name: Cache Bun packages
+        if: inputs.task == 'package'
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+      - name: Cache Homebrew downloads
+        if: inputs.task == 'package' && inputs.build_macos == true
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: brew-${{ runner.os }}-${{ runner.arch }}-mpv
+      - name: Cache Rust package dependencies and targets
+        if: inputs.task == 'package'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/macos/target
+            apps/server/target
+          key: rust-macos-pkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/macos/Cargo.lock', 'apps/macos/rust-toolchain.toml', 'apps/macos/native/**', 'apps/macos/build.rs', 'apps/server/Cargo.lock') }}
+          restore-keys: rust-macos-pkg-${{ runner.os }}-${{ runner.arch }}-
       - if: inputs.task == 'package'
         run: bun install --frozen-lockfile
         env:
@@ -79,6 +114,8 @@ jobs:
           BUILD_SERVER: ${{ inputs.build_server }}
           FLUX_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
           FLUX_SYNC_URL: ${{ vars.FLUX_SYNC_URL }}
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
         run: bash scripts/ci/macos-release.sh package
       # PR builds use the placeholder build number 1 and only need the result.
       - uses: actions/upload-artifact@v7

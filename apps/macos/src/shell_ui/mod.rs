@@ -25,11 +25,10 @@ mod title;
 mod title_pages;
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use gpui_kit::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, Animation, AnimationExt, AnyElement,
-    Context, Hsla, SharedString, Window,
+    div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Hsla,
+    SharedString, Window,
 };
 
 use crate::app::PlayerView;
@@ -37,8 +36,7 @@ use crate::catalog::TitleKey;
 use crate::theme;
 use crate::ui::motion::{MotionSpec, TweenExt};
 
-/// The page's horizontal inset. Hero copy, rows, panels and titles all
-/// start on this edge so every page shares one left line.
+/// Horizontal inset for shelves, panels and grids.
 pub const PAGE_X: f32 = 24.;
 
 /// A featured title in the Home carousel.
@@ -52,8 +50,6 @@ pub struct Hero {
     pub resume: bool,
     /// Watch progress of the slide's play target, for the resume pill.
     pub progress: Option<crate::media::Progress>,
-    pub genres: Vec<String>,
-    pub logo: Option<PathBuf>,
 }
 
 fn with_alpha(color: Hsla, a: f32) -> Hsla {
@@ -162,22 +158,6 @@ pub(crate) fn title_placeholder(title: &str, size: f32) -> gpui_kit::Div {
                 .line_clamp(4)
                 .child(title.to_string()),
         )
-}
-
-/// `hero-copy-in`: rise 12px and fade in over 700ms, staggered 60ms per child.
-fn rise(child: AnyElement, scope: impl std::fmt::Display, n: usize) -> impl IntoElement {
-    let delay = Duration::from_millis(60 * n as u64).max(Duration::from_millis(1));
-    div().relative().child(child).with_animations(
-        SharedString::from(format!("copy-{scope}-{n}")),
-        vec![
-            Animation::new(delay).with_easing(|_| 0.),
-            MotionSpec::hero().animation(),
-        ],
-        |el, step, t| {
-            let t = if step == 0 { 0. } else { t };
-            el.opacity(t).top(px(12. * (1. - t)))
-        },
-    )
 }
 
 /// Rendered width of a single line of Archivo text.
@@ -312,22 +292,6 @@ fn display_genres(genres: &[String]) -> impl Iterator<Item = String> + '_ {
         .iter()
         .take(3)
         .map(|g| g.split(" & ").next().unwrap_or(g).to_string())
-}
-
-fn genre_chip(name: String) -> impl IntoElement {
-    div()
-        .h(px(28.))
-        .px(px(12.))
-        .flex()
-        .items_center()
-        .rounded_full()
-        .border_1()
-        .border_color(snow(0.16))
-        .bg(ink(0.35))
-        .text_size(px(11.))
-        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-        .text_color(snow(0.88))
-        .child(name)
 }
 
 /// Bottom of a hero into the page. Dark pages take a long fade; a light page

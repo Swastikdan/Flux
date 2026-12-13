@@ -1,0 +1,11 @@
+{
+  "name": "@flux/tv",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "./gradlew :app:installDebug --console=plain && adb shell am start -W -n app.flux.tv/.MainActivity",
+    "build": "./gradlew :app:assembleRelease --console=plain",
+    "typecheck": "./gradlew :app:compileDebugKotlin :app:lintRelease --console=plain",
+    "test": "./gradlew :app:testDebugUnitTest --console=plain"
+  }
+}

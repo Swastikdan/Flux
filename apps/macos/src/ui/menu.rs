@@ -5,9 +5,7 @@
 //! Call sites own the open state and attach click handlers to the returned
 //! rows.
 
-use gpui_kit::{
-    div, prelude::*, px, rgba, App, ClickEvent, Div, Hsla, SharedString, Stateful, Window,
-};
+use gpui_kit::{div, prelude::*, px, App, ClickEvent, Div, Hsla, SharedString, Stateful, Window};
 
 use crate::theme;
 use crate::ui::icon::{icon, Icon};
@@ -35,55 +33,51 @@ impl MenuTone {
     pub fn panel_bg(self) -> Hsla {
         match self {
             MenuTone::App => theme::overlay(),
-            MenuTone::Media => rgba(0x18181bf5).into(),
+            MenuTone::Media => theme::media::overlay(),
         }
     }
 
     pub fn border(self) -> Hsla {
         match self {
             MenuTone::App => theme::border(),
-            MenuTone::Media => snow(0.1),
+            MenuTone::Media => theme::media::border(),
         }
     }
 
     pub fn text(self) -> Hsla {
         match self {
             MenuTone::App => theme::foreground(),
-            MenuTone::Media => snow(0.96),
+            MenuTone::Media => theme::media::foreground(),
         }
     }
 
     pub fn muted(self) -> Hsla {
         match self {
             MenuTone::App => theme::muted(),
-            MenuTone::Media => snow(0.55),
+            MenuTone::Media => theme::media::muted(),
         }
     }
 
     pub fn hover(self) -> Hsla {
         match self {
             MenuTone::App => theme::default(),
-            MenuTone::Media => snow(0.1),
+            MenuTone::Media => theme::media::default(),
         }
     }
 
     pub fn divider(self) -> Hsla {
         match self {
             MenuTone::App => theme::separator(),
-            MenuTone::Media => snow(0.14),
+            MenuTone::Media => theme::media::separator(),
         }
     }
 
     pub fn selected(self) -> Hsla {
         match self {
             MenuTone::App => theme::segment(),
-            MenuTone::Media => snow(0.18),
+            MenuTone::Media => theme::media::segment(),
         }
     }
-}
-
-fn snow(a: f32) -> Hsla {
-    gpui_kit::hsla(0., 0., 1., a)
 }
 
 /// The panel every menu lives in. Add a width/position/max-height as needed.
@@ -511,7 +505,8 @@ mod tests {
     #[test]
     fn media_tone_stays_dark() {
         let media = MenuTone::Media;
-        assert_eq!(media.text().l, 1.);
+        assert_eq!(media.text(), theme::media::foreground());
+        assert_eq!(media.panel_bg().a, 1.);
         assert!(media.panel_bg().l < 0.15);
     }
 }

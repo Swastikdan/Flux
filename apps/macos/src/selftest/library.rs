@@ -56,6 +56,11 @@ pub fn run_library(dir: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
             format!("{libraries} libraries, {items} items, {shows} shows"),
         );
         screenshot(&this, cx, &dir, "lib-1-home", &mut report).await;
+        this.update_in(cx, |_, window, _| window.resize(size(px(640.), px(390.))))
+            .ok();
+        screenshot(&this, cx, &dir, "lib-1-home-compact", &mut report).await;
+        this.update_in(cx, |_, window, _| window.resize(size(px(1280.), px(760.))))
+            .ok();
         for (name, screen) in [
             ("lib-2-library", crate::library_ui::Screen::Library),
             ("lib-3-shows", crate::library_ui::Screen::Shows),
@@ -127,7 +132,7 @@ pub fn run_library(dir: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
         })
         .ok();
         sleep(cx, 250).await;
-        click(&this, cx, 503., 257.).await;
+        click(&this, cx, 503., 214.).await;
         let subtitle_open = this
             .update_in(cx, |v, window, cx| {
                 v.select_focused("subtitle_lang", window, cx)
@@ -164,7 +169,7 @@ pub fn run_library(dir: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
             half == Some(size(px(640.), px(760.))),
             format!("{half:?}"),
         );
-        click(&this, cx, 495., 481.).await;
+        click(&this, cx, 495., 428.).await;
         let audio_open = this
             .update_in(cx, |v, window, cx| {
                 v.select_focused("audio_lang", window, cx)
@@ -185,7 +190,7 @@ pub fn run_library(dir: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
         .ok();
         sleep(cx, 250).await;
         screenshot(&this, cx, &dir, "lib-half-libraries", &mut report).await;
-        click(&this, cx, 540., 264.).await;
+        click(&this, cx, 540., 240.).await;
         let adding = this.update(cx, |v, _| v.add_library_open).unwrap_or(false);
         report.check(
             "Add a Library opens the type picker",
@@ -254,6 +259,11 @@ pub fn run_library(dir: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
             })
             .ok();
             screenshot(&this, cx, &dir, "lib-4-show", &mut report).await;
+            this.update_in(cx, |_, window, _| window.resize(size(px(640.), px(390.))))
+                .ok();
+            screenshot(&this, cx, &dir, "lib-4-show-compact", &mut report).await;
+            this.update_in(cx, |_, window, _| window.resize(size(px(1280.), px(760.))))
+                .ok();
             // Start from no progress so the menu always has two rows (Play,
             // then the watched toggle) whatever earlier runs left behind.
             this.update(cx, |v, cx| {
@@ -283,8 +293,7 @@ pub fn run_library(dir: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
             );
             screenshot(&this, cx, &dir, "lib-episode-context", &mut report).await;
             if let Some(episode) = episode_menu {
-                // Two rows opening upward from the pointer: the second is at y≈643.
-                click(&this, cx, 160., 643.).await;
+                click(&this, cx, 160., 605.).await;
                 let watched = this
                     .update(cx, |v, _| {
                         v.catalog.progress(&episode).is_some_and(|p| p.watched())
@@ -299,8 +308,7 @@ pub fn run_library(dir: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
                 let reopened = this
                     .update(cx, |v, _| v.episode_menu.is_some())
                     .unwrap_or(false);
-                // The watched menu has two rows and sits lower: "Remove from watched".
-                click(&this, cx, 160., 643.).await;
+                click(&this, cx, 160., 605.).await;
                 let progress = this
                     .update(cx, |v, _| v.catalog.progress(&episode))
                     .ok()

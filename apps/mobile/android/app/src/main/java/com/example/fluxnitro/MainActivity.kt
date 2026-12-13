@@ -2,6 +2,7 @@ package com.example.fluxnitro
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
@@ -27,6 +28,8 @@ class MainActivity : NitroActivity(), PictureInPictureHost {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // A dismissed player task may leave a landscape request behind.
+    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     // Local builds keep the same versionCode, so a JS bundle cached by a prior
     // install can outlive the native libraries it expects and stall the splash.
     // Copying the 1.2 MB release bundle again is cheaper than a broken launch.

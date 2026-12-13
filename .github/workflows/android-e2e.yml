@@ -56,6 +56,17 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
+      - name: Cache Nitro CMake/NDK builds
+        uses: actions/cache@v5
+        with:
+          path: |
+            apps/mobile/.nitro/android/cxx
+            apps/mobile/.nitro/android/runtime-build
+          key: android-e2e-cxx-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**', 'apps/mobile/Modules/**', 'apps/mobile/android/**/*.gradle*') }}
+          restore-keys: |
+            android-e2e-cxx-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**') }}-
+            android-e2e-cxx-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Install Maestro
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash

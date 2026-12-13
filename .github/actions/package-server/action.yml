@@ -14,12 +14,21 @@ runs:
       with:
         bun-version: ${{ env.BUN_VERSION }}
         no-cache: true
-    - name: Restore Bun packages
-      uses: actions/cache/restore@v5
+    - name: Cache Bun packages
+      uses: actions/cache@v5
       with:
         path: ~/.bun/install/cache
         key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
         restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+    - name: Cache Rust dependencies and target
+      uses: actions/cache@v5
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          apps/server/target
+        key: rust-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/Cargo.lock') }}
+        restore-keys: rust-server-${{ runner.os }}-${{ runner.arch }}-
     - shell: bash
       run: bun install --frozen-lockfile
       env:

@@ -47,6 +47,7 @@ mock.module('@/server/transport', () => ({
 const {
   clearServerWatch,
   loadServerDetail,
+  loadServerHome,
   loadServerTitles,
   reportServerProgress,
   setServerWatched,
@@ -202,6 +203,43 @@ test('server catalog preserves movie playWatch and episode watch progress', asyn
   expect(seasonOne[0]?.itemId).toBe(21)
   expect(seasonOne[0]?.serverWatch).toEqual({ position: 2800, duration: 3300, played: true })
   expect(seasonOne[1]?.serverWatch).toEqual({ position: 412, duration: 2820, played: false })
+})
+
+test('server Home keeps the newest in-progress episode under its series ID', async () => {
+  const episode = {
+    id: 37,
+    publicId: 'episode-37',
+    parentPublicId: 'series-30',
+    kind: 'episode',
+    seasonNumber: 3,
+    episodeNumber: 7,
+    watch: { position: 180, duration: 2400, played: false },
+  }
+  jsonResponder = () => ({
+    featured: null,
+    rows: [
+      {
+        key: 'continue',
+        title: 'Continue watching',
+        items: [
+          episode,
+          { ...episode, id: 36, publicId: 'episode-36', episodeNumber: 6 },
+          {
+            ...episode,
+            id: 41,
+            parentPublicId: 'series-40',
+            watch: { ...episode.watch, played: true },
+          },
+        ],
+      },
+    ],
+  })
+
+  const home = await loadServerHome(session)
+  expect(home.episodeProgress).toEqual({
+    'server-series-30': { itemId: 37, season: 3, episode: 7, position: 180, duration: 2400 },
+  })
+  expect(home.rows).toEqual([])
 })
 
 test('server watch mutations send expected progress, played, and clear payloads', async () => {

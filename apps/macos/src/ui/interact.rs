@@ -182,13 +182,15 @@ impl Fill {
         }
     }
 
-    /// Over artwork the theme doesn't apply: always a light wash.
-    pub fn on_media(rest: Hsla) -> Self {
-        let w = |a: f32| gpui_kit::hsla(0., 0., 1., a);
+    /// Media controls keep their contrast in either window theme.
+    pub fn on_media(rest: Hsla, hover: Hsla) -> Self {
         Self {
             rest,
-            hover: over(rest, w(0.14)),
-            press: over(rest, w(0.24)),
+            hover,
+            press: over(
+                hover,
+                gpui_kit::hsla(0., 0., if rest.l > 0.5 { 0. } else { 1. }, 0.09),
+            ),
         }
     }
 

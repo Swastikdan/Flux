@@ -24,6 +24,10 @@ export type ServerHomeRow = {
 export type ServerHome = {
   featured: Title | null
   rows: ServerHomeRow[]
+  episodeProgress: Record<
+    string,
+    { itemId: number; season: number; episode: number; position: number; duration: number }
+  >
 }
 
 type ApiCard = {
@@ -188,7 +192,30 @@ export async function loadServerHome(session: ServerSession): Promise<ServerHome
     featured: ApiCard | null
     rows: Array<{ key: string; title: string; items: ApiCard[] }>
   }>(session, routes.home)
+  const episodeProgress: ServerHome['episodeProgress'] = {}
+  const continueItems = payload.rows.find((row) => row.key === 'continue')?.items ?? []
+  for (const card of continueItems) {
+    if (
+      card.kind !== 'episode' ||
+      !card.parentPublicId ||
+      card.seasonNumber == null ||
+      card.episodeNumber == null ||
+      !card.watch?.duration ||
+      card.watch.position <= 0 ||
+      card.watch.played
+    )
+      continue
+    const id = serverTitleId(card.parentPublicId)
+    episodeProgress[id] ??= {
+      itemId: card.id,
+      season: card.seasonNumber,
+      episode: card.episodeNumber,
+      position: card.watch.position,
+      duration: card.watch.duration,
+    }
+  }
   return {
+    episodeProgress,
     featured:
       payload.featured && isTopLevel(payload.featured)
         ? register(titleFromCard(session, payload.featured))

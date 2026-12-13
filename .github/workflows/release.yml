@@ -131,6 +131,7 @@ jobs:
     if: needs.plan.outputs.worker == '' && (github.event.action == 'closed' || needs.plan.outputs.tv_only != 'true')
     needs: plan
     uses: ./.github/workflows/deploy-itch-worker.yml
+    secrets: inherit
     permissions:
       contents: read
 
@@ -152,12 +153,21 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-      - name: Restore release Bun packages
-        uses: actions/cache/restore@v5
+      - name: Cache release Bun packages
+        uses: actions/cache@v5
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+      - name: Cache Rust server dependencies and target
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/server/target
+          key: rust-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/Cargo.lock') }}
+          restore-keys: rust-server-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
         env:
           SKIP_FFMPEG: "true"
@@ -345,11 +355,22 @@ jobs:
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
       - uses: gradle/actions/setup-gradle@v5
-      - uses: actions/cache/restore@v5
+      - name: Cache Bun packages
+        uses: actions/cache@v5
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock', 'apps/mobile/bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+      - name: Cache Nitro CMake/NDK builds
+        uses: actions/cache@v5
+        with:
+          path: |
+            apps/mobile/.nitro/android/cxx
+            apps/mobile/.nitro/android/runtime-build
+          key: android-cxx-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**', 'apps/mobile/Modules/**', 'apps/mobile/android/**/*.gradle*') }}
+          restore-keys: |
+            android-cxx-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**') }}-
+            android-cxx-${{ runner.os }}-${{ runner.arch }}-
       - name: Install workspace tooling
         run: bun install --frozen-lockfile
         env:
@@ -418,6 +439,8 @@ jobs:
           FLUX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
           FLUX_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
           VITE_FLUX_ITCH_DOWNLOAD_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
 
   macos:
     name: Mac (Rust app, backend, server app)${{ needs.plan.outputs.publish == 'true' && format(' {0}-build.{1}', needs.version.outputs.version, needs.version.outputs.build_number) || '' }}

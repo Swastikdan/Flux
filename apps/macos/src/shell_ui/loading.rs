@@ -9,11 +9,7 @@ use crate::theme;
 use super::{hero_fade, HERO_ACTION, PAGE_X};
 
 impl PlayerView {
-    /// First paint while the catalog loads. Home mirrors `render_hero` (genre
-    /// pills, logo, meta line and the Play / Details / bookmark actions on the
-    /// hero gutter) and the shelves below it; other screens get the poster
-    /// grid. Every box uses the real card sizes and gaps, so content lands in
-    /// place instead of pushing the page around.
+    /// Match the hero and shelf geometry while the catalog loads.
     pub(super) fn render_loading_page(&self) -> AnyElement {
         use gpui_kit::component::skeleton::Skeleton;
         let line = |w: f32, line_h: f32, bar_h: f32| {
@@ -98,7 +94,7 @@ impl PlayerView {
         }
 
         let hero_h = self.hero_height();
-        let compact = f32::from(self.viewport.height) < 530.;
+        let compact = hero_h < 400.;
         let hero = div()
             .relative()
             .w_full()
@@ -115,28 +111,21 @@ impl PlayerView {
             .child(
                 div()
                     .absolute()
-                    .left(px(PAGE_X))
-                    .right(px(PAGE_X))
-                    .bottom(px(if compact { 66. } else { 88. }))
-                    .max_w(px(704.))
+                    .left(px(self.hero_inset()))
+                    .bottom(px(self.hero_bottom()))
                     .flex()
                     .flex_col()
-                    .gap(px(16.))
-                    .child(div().flex().gap(px(8.)).children(
-                        [64., 84., 72.].map(|w| Skeleton::new().h(px(28.)).w(px(w)).rounded_full()),
-                    ))
+                    .gap(px(if compact { 8. } else { 12. }))
                     .child(
-                        div().py(px(4.)).child(
-                            Skeleton::new()
-                                .h(px(if compact { 68. } else { 112. }))
-                                .w(px(if compact { 240. } else { 360. }))
-                                .rounded(px(10.)),
-                        ),
+                        Skeleton::new()
+                            .h(px(if compact { 60. } else { 96. }))
+                            .w(px(if compact { 240. } else { 340. }))
+                            .rounded(px(10.)),
                     )
-                    .child(line(240., 21., 13.))
+                    .child(line(300., 18., 13.))
                     .child(
                         div()
-                            .pt(px(10.))
+                            .pt(px(if compact { 8. } else { 12. }))
                             .flex()
                             .gap(px(10.))
                             .child(

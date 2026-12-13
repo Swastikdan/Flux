@@ -1,100 +1,121 @@
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { HapticStyle } from '@/haptics'
-import { useColors } from '@/theme'
+import type { ReactNode } from 'react'
+import { alphaColor, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
-export function PrimaryButton({
-  label,
-  onPress,
-  icon,
-  disabled = false,
-  full = true,
-  haptic = 'light',
-}: {
+type ButtonProps = {
   label: string
   onPress: () => void
   icon?: ImageLoader
   disabled?: boolean
   full?: boolean
   haptic?: HapticStyle
-}) {
+  variant?: 'primary' | 'tonal' | 'outline' | 'ghost'
+  size?: 'regular' | 'compact'
+  joined?: boolean
+  background?: string
+  progress?: number
+  pressScale?: number
+}
+
+export function ButtonGroup({ children }: { children: ReactNode }) {
+  return (
+    <View
+      layout={{ flexDirection: 'row', gap: 4, overflow: 'hidden' }}
+      style={{ cornerRadius: 999 }}
+    >
+      {children}
+    </View>
+  )
+}
+
+export function Button({
+  label,
+  onPress,
+  icon,
+  disabled = false,
+  full = false,
+  haptic = 'light',
+  variant = 'primary',
+  size = 'regular',
+  joined = false,
+  background,
+  progress,
+  pressScale = joined ? 0.99 : 0.97,
+}: ButtonProps) {
   const colors = useColors()
+  const compact = size === 'compact'
+  const outlined = variant === 'outline'
+  const ink = variant === 'primary' ? colors.onBrand : colors.onTonal
+  const fill = variant === 'primary' ? colors.brand : variant === 'ghost' ? undefined : colors.tonal
   return (
     <Pressable
       onPress={onPress}
       haptic={haptic}
       disabled={disabled}
+      pressScale={pressScale}
       layout={{
-        minHeight: 52,
+        minHeight: compact ? 48 : 52,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 9,
-        paddingHorizontal: 24,
-        alignSelf: full ? 'stretch' : 'flex-start',
+        paddingHorizontal: compact ? 16 : joined ? 18 : 24,
+        flex: joined && full ? 1 : undefined,
+        alignSelf: !joined && full ? 'stretch' : undefined,
+        borderWidth: outlined ? 0.75 : undefined,
       }}
-      style={{ background: colors.brand, cornerRadius: 999, opacity: disabled ? 0.45 : 1 }}
+      style={{
+        background: background ?? fill,
+        borderColor: outlined ? colors.line : undefined,
+        cornerRadius: joined ? 10 : 999,
+        opacity: disabled ? 0.45 : 1,
+      }}
     >
-      {icon ? <Icon source={icon} size={19} color={colors.onBrand} /> : null}
-      <Text weight="bold" fontSize={15} color={colors.onBrand}>
+      {icon ? <Icon source={icon} size={compact ? 18 : 19} color={ink} /> : null}
+      {progress !== undefined ? (
+        <View
+          layout={{ width: 40, height: 6, overflow: 'hidden' }}
+          style={{ background: alphaColor(ink, 0.25), cornerRadius: 999 }}
+        >
+          <View
+            layout={{ height: 6, width: `${Math.max(0, Math.min(1, progress)) * 100}%` }}
+            style={{ background: ink, cornerRadius: 999 }}
+          />
+        </View>
+      ) : null}
+      <Text
+        weight="bold"
+        fontSize={compact ? 14 : 15}
+        color={ink}
+        numberOfLines={joined ? 1 : undefined}
+      >
         {label}
       </Text>
     </Pressable>
   )
 }
 
+export function PrimaryButton(props: Omit<ButtonProps, 'variant'>) {
+  return <Button full {...props} />
+}
+
 export function SecondaryButton({
-  label,
-  onPress,
-  icon,
-  disabled = false,
   outlined = true,
-  haptic = 'light',
-}: {
-  label: string
-  onPress: () => void
-  icon?: ImageLoader
-  disabled?: boolean
-  outlined?: boolean
-  haptic?: HapticStyle
-}) {
-  const colors = useColors()
-  return (
-    <Pressable
-      onPress={onPress}
-      haptic={haptic}
-      disabled={disabled}
-      layout={{
-        minHeight: 50,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 9,
-        paddingHorizontal: 22,
-        borderWidth: outlined ? 0.75 : undefined,
-      }}
-      style={{
-        background: colors.tonal,
-        borderColor: outlined ? colors.line : undefined,
-        cornerRadius: 999,
-        opacity: disabled ? 0.45 : 1,
-      }}
-    >
-      {icon ? <Icon source={icon} size={19} color={colors.onTonal} /> : null}
-      <Text weight="bold" fontSize={14.5} color={colors.onTonal}>
-        {label}
-      </Text>
-    </Pressable>
-  )
+  ...props
+}: Omit<ButtonProps, 'variant'> & { outlined?: boolean }) {
+  return <Button variant={outlined ? 'outline' : 'tonal'} size="compact" {...props} />
 }
 
 export function CircleButton({
   icon,
   onPress,
   size = 48,
+  joined = false,
   iconSize = 20,
   background,
   color,
@@ -104,6 +125,7 @@ export function CircleButton({
 }: {
   icon: ImageLoader
   onPress: () => void
+  joined?: boolean
   size?: number
   iconSize?: number
   background?: string
@@ -118,7 +140,7 @@ export function CircleButton({
       onPress={onPress}
       haptic={haptic}
       disabled={disabled}
-      pressScale={0.92}
+      pressScale={joined ? 0.985 : 0.92}
       layout={{
         width: size,
         height: size,
@@ -128,7 +150,7 @@ export function CircleButton({
       }}
       style={{
         background: background ?? colors.surface,
-        cornerRadius: 999,
+        cornerRadius: joined ? 10 : 999,
         borderColor: border,
         opacity: disabled ? 0.45 : 1,
       }}

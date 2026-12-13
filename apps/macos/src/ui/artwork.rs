@@ -13,6 +13,8 @@ use gpui_kit::{div, prelude::*, px, Div, Hsla, SharedString};
 
 use crate::assets;
 use crate::theme;
+use crate::ui::icon::{icon, Icon};
+use crate::ui::motion::{MotionSpec, TweenExt};
 
 /// What sits behind a card, used to restore the rounded corners after the
 /// image is clipped. Pick the surface the card actually sits on.
@@ -91,6 +93,31 @@ pub fn corner_mask(radius: f32, backdrop: Hsla) -> Div {
         .rounded(px(radius * 2.))
         .border(px(radius))
         .border_color(backdrop)
+}
+
+/// Use the same hover target as the artwork lift so both reverse together.
+pub fn play_hint(key: &SharedString, hovered: bool) -> impl IntoElement {
+    overlay(theme::RADIUS_LG)
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(ink(0.35))
+        .child(
+            div()
+                .size(px(44.))
+                .rounded_full()
+                .bg(theme::media::accent())
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(Icon::Play, 20., theme::media::accent_foreground())),
+        )
+        .with_tween(
+            SharedString::from(format!("play-hint-{key}")),
+            if hovered { 1. } else { 0. },
+            MotionSpec::fast(),
+            |el, t| el.opacity(t),
+        )
 }
 
 /// Theme-aware hover wash. The current visual keeps the name `hover_ring` for

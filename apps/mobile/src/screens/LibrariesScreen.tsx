@@ -15,10 +15,8 @@ import chevronRight from '@/assets/icons/chevron-right.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
-import libraryIcon from '@/assets/icons/library.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
-import tvIcon from '@/assets/icons/tv.svg'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { PrimaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
@@ -47,10 +45,10 @@ type SortMode = 'recent' | 'name' | 'year' | 'rating'
 type Stack = StackNavigationProp<RootStackParamList>
 
 const tabOptions: SwipeTabOption<LibraryTab>[] = [
-  { value: 'all', label: 'All', icon: libraryIcon },
-  { value: 'movies', label: 'Movies', icon: filmIcon },
-  { value: 'shows', label: 'TV Shows', icon: tvIcon },
-  { value: 'collections', label: 'Collections', icon: collectionsIcon },
+  { value: 'all', label: 'All' },
+  { value: 'movies', label: 'Movies' },
+  { value: 'shows', label: 'TV Shows' },
+  { value: 'collections', label: 'Collections' },
 ]
 
 const sortOptions: { value: SortMode; label: string; short: string }[] = [

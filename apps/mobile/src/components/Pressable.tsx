@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -7,6 +7,7 @@ import {
   type Animator,
   type ViewProps,
 } from 'nitro-ui-renderer'
+import { MotionAllowed } from '@/components/Shimmer'
 import { triggerHaptic, type HapticStyle } from '@/haptics'
 
 const MIN_TOUCH_TARGET = 48
@@ -45,6 +46,7 @@ export function Pressable({
   layout,
   ...props
 }: PressableProps) {
+  const motionAllowed = useContext(MotionAllowed)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const animatorRef = useRef<Animator | null>(null)
   const longFired = useRef(false)
@@ -56,7 +58,7 @@ export function Pressable({
     onLongPress,
     haptic,
     longHaptic,
-    pressScale,
+    pressScale: motionAllowed ? pressScale : 1,
     pressOpacity,
     restOpacity,
   })
@@ -66,7 +68,7 @@ export function Pressable({
     onLongPress,
     haptic,
     longHaptic,
-    pressScale,
+    pressScale: motionAllowed ? pressScale : 1,
     pressOpacity,
     restOpacity,
   }

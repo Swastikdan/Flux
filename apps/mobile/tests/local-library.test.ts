@@ -1,3 +1,4 @@
+import { mergeHybridEpisodes, mergeHybridSeasons, titleHasFile } from '@/data/catalog'
 import { playbackSource } from '@/media-source'
 import { beforeEach, expect, mock, test } from 'bun:test'
 import type { LibraryRoot } from '@/local-library'
@@ -70,4 +71,33 @@ test('discovery entries and missing episodes never play another file', () => {
   expect(playbackSource(movie)).toBe(first.uri)
   expect(playbackSource({ ...movie, source: 'online' })).toBeUndefined()
   expect(playbackSource({ ...movie, kind: 'series' }, 2, 5)).toBeUndefined()
+})
+
+test('a partial third season keeps its file while missing episodes remain metadata only', () => {
+  const local = { number: 3, episodes: 1, year: 2024 }
+  const catalog = [1, 2, 3, 4, 5].map((number) => ({ number, episodes: 2, year: 2021 + number }))
+  expect(mergeHybridSeasons([local], catalog)).toEqual(catalog)
+  const episode = {
+    id: 's3e1',
+    titleId: 'series',
+    season: 3,
+    episode: 1,
+    name: 'First',
+    overview: '',
+    runtime: 42,
+    stillPath: '',
+  }
+  const episodes = mergeHybridEpisodes(
+    [{ ...episode, id: 'file', filePath: first.uri }],
+    [episode, { ...episode, id: 's3e2', episode: 2 }],
+  )
+  const title = {
+    ...Array.from(iterateScannedTitles([root], {}))[0]!,
+    kind: 'series' as const,
+    onlineEpisodes: { 3: episodes },
+  }
+  expect(episodes.map((item) => item.id)).toEqual(['file', 's3e2'])
+  expect(playbackSource(title, 3, 1)).toBe(first.uri)
+  expect(titleHasFile(title, 3, 2)).toBe(false)
+  expect(titleHasFile(title, 1, 1)).toBe(false)
 })

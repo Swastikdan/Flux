@@ -16,7 +16,7 @@ import infoIcon from '@/assets/icons/info.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
 import starIcon from '@/assets/icons/star.svg'
-import { episodesFor, titleHasFile, type Title } from '@/data/catalog'
+import { episodesFor, mergeHybridSeasons, titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
 import { offlineUriFor } from '@/offline-downloads'
 import { getMetadataPreferences, loadOnlineTitle } from '@/online'
@@ -37,6 +37,7 @@ import { artworkFadeToCanvas, alphaColor, gradient, minutesLabel, rgba, useColor
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { FactBar } from '@/components/FactBar'
 import { Icon } from '@/components/Icon'
+import { Button, ButtonGroup, CircleButton } from '@/components/Buttons'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
@@ -69,7 +70,7 @@ export function HeroCarousel({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { preferences, online, offlineDownloads } = useApp()
+  const { preferences, online, offlineDownloads, matches } = useApp()
   const { language, region } = getMetadataPreferences()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -357,13 +358,19 @@ export function HeroCarousel({
 
   if (!current) return null
 
+  const match =
+    current.source === 'local' && preferences.metadataEnabled ? matches[current.id] : undefined
+  const seasonCount =
+    match?.seasons && match.tmdbId === current.tmdbId
+      ? mergeHybridSeasons(current.seasons, match.seasons).length
+      : current.seasons?.length
   const facts = [
     current.kind === 'series' ? 'TV Show' : 'Movie',
     current.year ? String(current.year) : '',
     current.certification,
     current.kind === 'series'
-      ? current.seasons?.length
-        ? `${current.seasons.length} ${current.seasons.length === 1 ? 'Season' : 'Seasons'}`
+      ? seasonCount
+        ? `${seasonCount} ${seasonCount === 1 ? 'Season' : 'Seasons'}`
         : ''
       : current.runtime
         ? minutesLabel(current.runtime)
@@ -488,72 +495,32 @@ export function HeroCarousel({
         }}
       >
         {canPlay ? (
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 3,
-              overflow: 'hidden',
-            }}
-            style={{ cornerRadius: 999 }}
-          >
-            <Pressable
+          <ButtonGroup>
+            <Button
+              joined
+              icon={playIcon}
+              label={actionLabel}
+              progress={resuming ? ratio : undefined}
               onPress={() => onPlay(current)}
-              haptic="light"
-              pressScale={0.99}
-              layout={{
-                minHeight: 52,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10,
-                paddingLeft: 22,
-                paddingRight: 18,
-              }}
-              style={{ background: colors.brand, cornerRadius: 10 }}
-            >
-              <Icon source={playIcon} size={20} color={colors.onBrand} />
-              {resuming ? (
-                <View
-                  layout={{ width: 40, height: 6, overflow: 'hidden' }}
-                  style={{ background: alphaColor(colors.onBrand, 0.25), cornerRadius: 999 }}
-                >
-                  <View
-                    layout={{ height: 6, width: `${ratio * 100}%` }}
-                    style={{ background: colors.onBrand, cornerRadius: 999 }}
-                  />
-                </View>
-              ) : null}
-              <Text weight="bold" fontSize={14} color={colors.onBrand}>
-                {actionLabel}
-              </Text>
-            </Pressable>
-            <Pressable
+            />
+            <CircleButton
+              joined
+              size={52}
+              iconSize={22}
+              icon={infoIcon}
+              background={palette.tonal}
               onPress={() => onOpen(current)}
-              haptic="light"
-              pressScale={0.985}
-              layout={{ width: 54, height: 52, alignItems: 'center', justifyContent: 'center' }}
-              style={{ background: palette.tonal, cornerRadius: 10 }}
-            >
-              <Icon source={infoIcon} size={22} color={colors.ink} />
-            </Pressable>
-          </View>
+            />
+          </ButtonGroup>
         ) : (
-          <Pressable
+          <CircleButton
+            size={52}
+            iconSize={24}
+            icon={infoIcon}
+            background={palette.tonal}
+            border={palette.border}
             onPress={() => onOpen(current)}
-            haptic="light"
-            layout={{
-              width: 52,
-              height: 52,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderWidth: 1,
-            }}
-            style={{ background: palette.tonal, borderColor: palette.border, cornerRadius: 999 }}
-          >
-            <Icon source={infoIcon} size={24} color={colors.ink} />
-          </Pressable>
+          />
         )}
 
         <View layout={{ width: '100%', minHeight: 40, justifyContent: 'center' }}>

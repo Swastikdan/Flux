@@ -23,9 +23,28 @@
         "astro": "^7.5.1",
       },
     },
+    "apps/macos": {
+      "name": "@flux/macos",
+      "version": "0.1.1",
+      "devDependencies": {
+        "@flux/api-client": "workspace:*",
+        "@flux/media-core": "workspace:*",
+      },
+    },
     "apps/server": {
       "name": "@flux/server",
       "version": "1.0.0",
+      "devDependencies": {
+        "@flux/media-core": "workspace:*",
+      },
+    },
+    "apps/server-macos": {
+      "name": "@flux/server-macos",
+      "version": "1.0.0",
+    },
+    "apps/tv": {
+      "name": "@flux/tv",
+      "version": "0.1.0",
     },
     "apps/web": {
       "name": "@flux/web",
@@ -323,13 +342,19 @@
 
     "@flux/landing": ["@flux/landing@workspace:apps/landing"],
 
+    "@flux/macos": ["@flux/macos@workspace:apps/macos"],
+
     "@flux/media-core": ["@flux/media-core@workspace:packages/media-core"],
 
     "@flux/media-text": ["@flux/media-text@workspace:packages/media-text"],
 
     "@flux/server": ["@flux/server@workspace:apps/server"],
 
+    "@flux/server-macos": ["@flux/server-macos@workspace:apps/server-macos"],
+
     "@flux/tsconfig": ["@flux/tsconfig@workspace:packages/tsconfig"],
+
+    "@flux/tv": ["@flux/tv@workspace:apps/tv"],
 
     "@flux/web": ["@flux/web@workspace:apps/web"],
 
