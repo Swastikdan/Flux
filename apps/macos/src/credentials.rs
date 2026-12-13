@@ -41,6 +41,9 @@ impl Credentials {
 
     #[cfg_attr(test, allow(dead_code))]
     pub fn load(&self, database: &Path) -> Result<()> {
+        if skip_tmdb_keychain_on_boot() {
+            return Ok(());
+        }
         let _work = self.work.lock();
         let db = Connection::open(database)?;
         let token = match get_generic_password(SERVICE, &self.account) {
@@ -85,7 +88,9 @@ impl Credentials {
 
     pub fn save(&self, token: &str, database: &Path) -> Result<()> {
         let _work = self.work.lock();
-        self.write(token)?;
+        if !crate::server_client::keychain_off() {
+            self.write(token)?;
+        }
         *self.token.lock() = Some(token.to_owned());
         let db = Connection::open(database)?;
         remove_legacy_token(&db)
@@ -93,17 +98,26 @@ impl Credentials {
 
     /// This profile's Pebbly Sync device token, if it is linked.
     pub fn pebbly_token(&self) -> Option<String> {
+        if crate::server_client::keychain_off() {
+            return None;
+        }
         get_generic_password(PEBBLY_SERVICE, &self.account)
             .ok()
             .and_then(|bytes| String::from_utf8(bytes).ok())
     }
 
     pub fn set_pebbly_token(&self, token: &str) -> Result<()> {
+        if crate::server_client::keychain_off() {
+            return Ok(());
+        }
         set_generic_password(PEBBLY_SERVICE, &self.account, token.as_bytes())
             .context("Couldn’t save the Pebbly link in Keychain.")
     }
 
     pub fn delete_pebbly_token(&self) {
+        if crate::server_client::keychain_off() {
+            return;
+        }
         let _ = delete_generic_password(PEBBLY_SERVICE, &self.account);
     }
 
@@ -111,6 +125,29 @@ impl Credentials {
         set_generic_password(SERVICE, &self.account, token.as_bytes())
             .context("Couldn’t save the TMDB token in Keychain.")
     }
+}
+
+/// Skip reading `com.flux.beta.tmdb` on boot for self-tests and for unbundled
+/// dev builds that already have a TMDB token via env or build-time `.env`, so
+/// ad-hoc Cargo rebuilds do not trigger a macOS Keychain password prompt.
+#[cfg_attr(test, allow(dead_code))]
+fn skip_tmdb_keychain_on_boot() -> bool {
+    if crate::server_client::keychain_off() {
+        return true;
+    }
+    if std::env::var("FLUX_KEYCHAIN").is_ok_and(|value| value == "1") {
+        return false;
+    }
+    let in_bundle = std::env::current_exe()
+        .ok()
+        .is_some_and(|exe| exe.to_string_lossy().contains(".app/Contents/MacOS/"));
+    if in_bundle {
+        return false;
+    }
+    let has_env_token = std::env::var("FLUX_TMDB_TOKEN")
+        .ok()
+        .is_some_and(|token| !token.trim().is_empty());
+    has_env_token || crate::metadata::bundled_token().is_some()
 }
 
 fn remove_legacy_token(db: &Connection) -> Result<()> {

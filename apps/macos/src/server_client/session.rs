@@ -53,7 +53,7 @@ pub fn skip_keychain() {
     KEYCHAIN_OFF.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn keychain_off() -> bool {
+pub(crate) fn keychain_off() -> bool {
     KEYCHAIN_OFF.load(std::sync::atomic::Ordering::Relaxed)
 }
 
