@@ -1,7 +1,7 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
-import { artworkFadeToCanvas, gradient, rgba, useColors, useGlass } from '@/theme'
+import { artworkFadeToCanvas, gradient, rgba, useColors, shadows } from '@/theme'
 import { artworkPalette, type ArtworkPalette } from '@/remote-image'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CircleButton } from '@/components/Buttons'
@@ -61,7 +61,6 @@ export function TitleSkeleton({
   palette?: ArtworkPalette
 }) {
   const colors = useColors()
-  const glass = useGlass()
   const insets = useSafeAreaInsets()
   const cardWidth = useGridCardWidth()
   const palette = useMemo(
@@ -263,7 +262,7 @@ export function TitleSkeleton({
           background: palette.surface,
           borderColor: palette.border,
           cornerRadius: 999,
-          boxShadow: glass.dockShadow,
+          boxShadow: shadows.dockShadow,
         }}
       >
         <View

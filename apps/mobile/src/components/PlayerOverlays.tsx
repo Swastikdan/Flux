@@ -19,6 +19,7 @@ import {
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import lockIcon from '@/assets/icons/lock.svg'
+import { Button } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -151,28 +152,13 @@ export function LockedOverlay({
   onUnlock: () => void
   insets: EdgeInsets
 }) {
+  const colors = useColors()
   return (
     <View layout={fill}>
       <Pressable onPress={onShowHint} layout={fill} pressScale={1} pressOpacity={1} />
       {unlockHint ? (
         <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-          <Pressable
-            onPress={onUnlock}
-            haptic="light"
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 8,
-              paddingHorizontal: 20,
-              paddingVertical: 12,
-            }}
-            style={{ background: 'rgba(255, 255, 255, 0.94)', cornerRadius: 999 }}
-          >
-            <Icon source={lockIcon} size={18} color="#000000" />
-            <Text weight="bold" fontSize={15} color="#000000">
-              Tap to unlock
-            </Text>
-          </Pressable>
+          <Button label="Tap to unlock" icon={lockIcon} onPress={onUnlock} size="compact" />
         </View>
       ) : null}
       <View
@@ -184,15 +170,13 @@ export function LockedOverlay({
           height: 32,
           alignItems: 'center',
           justifyContent: 'center',
-          borderWidth: 1,
         }}
         style={{
-          background: 'rgba(255, 255, 255, 0.1)',
-          borderColor: 'rgba(255, 255, 255, 0.18)',
+          background: colors.tonal,
           cornerRadius: 16,
         }}
       >
-        <Icon source={lockIcon} size={14} color="rgba(255, 255, 255, 0.75)" />
+        <Icon source={lockIcon} size={14} color={colors.ink} />
       </View>
     </View>
   )

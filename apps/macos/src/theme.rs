@@ -1,13 +1,8 @@
-//! Flux's HeroUI v3 dark theme, as sRGB tokens for GPUI.
-//!
-//! Values are HeroUI 3.2.7 `themes/default/variables.css` (`.dark` block),
-//! converted from OKLCH. Names follow the CSS variables so screens read the
-//! same as the web app (`--surface` → `theme::SURFACE`). Only the dark theme
-//! exists for now; other Flux themes can become further token sets.
+//! Flux tonal palette. Artwork and video always use the dark values.
 
 #![allow(dead_code)]
 
-use gpui_kit::{rgb, rgba, Hsla};
+use gpui_kit::{rgb, Hsla};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -27,39 +22,46 @@ pub fn is_light() -> bool {
 
 macro_rules! token {
     ($($name:ident = $dark:expr, $light:expr;)*) => {
-        $(pub fn $name() -> Hsla { rgb(if is_light() { $light } else { $dark }).into() })*
+        pub mod media {
+            use gpui_kit::{rgb, Hsla};
+            $(pub fn $name() -> Hsla { rgb($dark).into() })*
+        }
+        $(pub fn $name() -> Hsla {
+            if is_light() { rgb($light).into() } else { media::$name() }
+        })*
     };
 }
 
-// HeroUI 3 `.dark` / `.light` variables, converted from OKLCH.
 token! {
     background = 0x060607, 0xf5f5f6;
     foreground = 0xfcfcfc, 0x18181b;
-    surface = 0x18181b, 0xffffff;
-    surface_secondary = 0x232325, 0xefeff1;
-    surface_tertiary = 0x262728, 0xe7e7ea;
-    overlay = 0x18181b, 0xffffff;
-    muted = 0x9f9fa9, 0x71717a;
-    default = 0x27272a, 0xe6e6e9;
+    surface = 0x141418, 0xffffff;
+    surface_secondary = 0x1f1f26, 0xefeff1;
+    surface_tertiary = 0x2a2a34, 0xe7e7ea;
+    overlay = 0x1f1f26, 0xffffff;
+    muted = 0xa6a6b2, 0x71717a;
+    default = 0x32323d, 0xe6e6e9;
     // Monochrome accent: primary actions follow the text colour.
     accent = 0xfcfcfc, 0x18181b;
-    accent_foreground = 0x060607, 0xfcfcfc;
+    accent_foreground = 0x18181b, 0xfcfcfc;
     success = 0x17c964, 0x12a150;
     warning = 0xf7b750, 0xd9921f;
     danger = 0xdb3b3e, 0xd92d30;
     accent_hover = 0xe4e4e7, 0x3f3f46;
     danger_hover = 0xc23336, 0xbf2629;
-    segment = 0x46464c, 0xd4d4d8;
-    border = 0x28282c, 0xe2e2e5;
-    separator = 0x212124, 0xebebed;
+    segment = 0x3c3c49, 0xd4d4d8;
+    border = 0x40404d, 0xe2e2e5;
+    separator = 0x2a2a34, 0xebebed;
 }
 
 /// `--default` at 50%: soft buttons and hovered rows.
 pub fn default_soft() -> Hsla {
-    rgba(if is_light() { 0xe6e6e980 } else { 0x27272a80 }).into()
+    Hsla {
+        a: 0.5,
+        ..default()
+    }
 }
 
-/// HeroUI `--radius` (0.5rem) and its multiples.
 pub const RADIUS: f32 = 8.0;
 pub const RADIUS_LG: f32 = 12.0;
 pub const RADIUS_XL: f32 = 16.0;

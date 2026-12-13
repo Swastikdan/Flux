@@ -5,6 +5,7 @@ use gpui_kit::TestSupportExt as _;
 use gpui_kit::{div, img, prelude::*, px, AnimationExt, AnyElement, Context, SharedString, Window};
 
 use crate::app::PlayerView;
+use crate::catalog::TitleKey;
 use crate::library_ui::Screen;
 use crate::theme;
 use crate::ui::icon::{icon, Icon};
@@ -35,11 +36,27 @@ impl PlayerView {
             (a, b) => a == b,
         };
         let label_w = text_width(window, label, 13., gpui_kit::FontWeight::SEMIBOLD).ceil() + 1.;
-        let fill = crate::ui::interact::Fill::new(
-            if active { nav_ink(0.12) } else { nav_ink(0.) },
-            nav_ink(if active { 0.16 } else { 0.08 }),
-            nav_ink(if active { 0.22 } else { 0.14 }),
-        );
+        let fill = if super::nav_over() {
+            crate::ui::interact::Fill::on_media(
+                if active {
+                    theme::media::default()
+                } else {
+                    nav_ink(0.)
+                },
+                theme::media::segment(),
+            )
+        } else {
+            crate::ui::interact::Fill::from_rest(if active {
+                theme::default()
+            } else {
+                nav_ink(0.)
+            })
+            .with_hover(if active {
+                theme::segment()
+            } else {
+                theme::surface_secondary()
+            })
+        };
         div()
             .id(id)
             .relative()
@@ -90,13 +107,19 @@ impl PlayerView {
                 .items
                 .iter()
                 .find(|i| &i.path == path)
-                .map(|i| i.title.clone())
+                .map(|i| {
+                    self.display_title(&TitleKey::Movie(path.clone()), &i.title)
+                        .to_owned()
+                })
                 .unwrap_or_default(),
             Screen::Show(key) => self
                 .shows()
                 .into_iter()
                 .find(|s| &s.key == key)
-                .map(|s| s.title)
+                .map(|s| {
+                    self.display_title(&TitleKey::Show(key.clone()), &s.title)
+                        .to_owned()
+                })
                 .unwrap_or_default(),
             Screen::Search => "Search".into(),
             Screen::Genre(g) => g.clone(),

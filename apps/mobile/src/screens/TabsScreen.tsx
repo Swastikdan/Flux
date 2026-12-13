@@ -33,7 +33,7 @@ import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import { SheetDockContext } from '@/sheet-dock'
 import { TabSwitcherContext, type AppTab } from '@/tab-context'
-import { useColors, useGlass } from '@/theme'
+import { useColors, shadows } from '@/theme'
 import { HomeScreen } from '@/screens/HomeScreen'
 import { LibrariesScreen } from '@/screens/LibrariesScreen'
 import { SearchScreen } from '@/screens/SearchScreen'
@@ -50,13 +50,13 @@ const tabs: { key: Tab; label: string; icon: typeof homeIcon; activeIcon: typeof
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const tabBarHeight = 68
-const pillHeight = 58
-const tabBarPadding = 5
+const tabBarPadding = 5.5
+const pillHeight = tabBarHeight - 2 * tabBarPadding
 const TAB_PILL_DURATION = 0.23
-const TAB_GAP = 2
-const ACTIVE_TAB_WEIGHT = 1.9
-const PILL_WIDTH = 136
-const MAX_DOCK_WIDTH = 352
+const ACTIVE_TAB_WEIGHT = 2
+const MAX_DOCK_WIDTH = 340
+const PILL_WIDTH = 132
+const dockColors = { surface: '#272727', pill: '#F4F4F4', ink: '#141414', muted: '#BCBCBC' }
 
 const BottomTabDock = memo(function BottomTabDock({
   activeTab,
@@ -69,14 +69,12 @@ const BottomTabDock = memo(function BottomTabDock({
   bottomInset: number
   onSelect: (tab: Tab) => void
 }) {
-  const colors = useColors()
-  const glass = useGlass()
   const dockRef = useRef<ViewRef>(null)
   const dockAnimatorRef = useRef<Animator | null>(null)
   const motionAllowed = useContext(MotionAllowed)
   const controller = useRootContext()
   const [screenWidth, setScreenWidth] = useState(() => controller.view.getFrame().width || 390)
-  const dockWidth = Math.min(MAX_DOCK_WIDTH, Math.max(300, screenWidth - 28))
+  const dockWidth = Math.min(MAX_DOCK_WIDTH, screenWidth - 28)
   const trackRef = useRef<ViewRef>(null)
   const pillRef = useRef<ViewRef>(null)
   const labelRef = useRef<ViewRef>(null)
@@ -114,15 +112,14 @@ const BottomTabDock = memo(function BottomTabDock({
     let frame: number | undefined
 
     const place = (animate: boolean, attempt = 0) => {
-      const width = track.getFrame().width
-      const space = width - TAB_GAP * (tabs.length - 1)
+      const space = track.getFrame().width
       if (space <= 0) {
         if (attempt < 8) frame = requestAnimationFrame(() => place(animate, attempt + 1))
         return
       }
       const unit = space / (tabs.length - 1 + ACTIVE_TAB_WEIGHT)
       const pillWidth = unit * ACTIVE_TAB_WEIGHT
-      const center = activeIndex * (unit + TAB_GAP) + pillWidth / 2
+      const center = activeIndex * unit + pillWidth / 2
       const translation = center - PILL_WIDTH / 2
 
       const previousTab = lastPositionedTab.current
@@ -187,14 +184,14 @@ const BottomTabDock = memo(function BottomTabDock({
         justifyContent: 'center',
       }}
       style={{
-        background: colors.surface,
+        background: dockColors.surface,
         cornerRadius: 999,
-        boxShadow: glass.dockShadow,
+        boxShadow: shadows.dockShadow,
       }}
     >
       <View
         ref={trackRef}
-        layout={{ height: tabBarHeight, flexDirection: 'row', alignItems: 'center', gap: TAB_GAP }}
+        layout={{ height: tabBarHeight, flexDirection: 'row', alignItems: 'center' }}
       >
         <View
           ref={pillRef}
@@ -206,7 +203,7 @@ const BottomTabDock = memo(function BottomTabDock({
             width: PILL_WIDTH,
             height: pillHeight,
           }}
-          style={{ background: colors.brand, cornerRadius: 999, opacity: 0 }}
+          style={{ background: dockColors.pill, cornerRadius: 999, opacity: 0 }}
         />
         {tabs.map((entry) => {
           const active = activeTab === entry.key
@@ -224,21 +221,21 @@ const BottomTabDock = memo(function BottomTabDock({
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6,
+                gap: dockWidth < 320 ? 7 : 11,
               }}
             >
               <Icon
                 source={active ? entry.activeIcon : entry.icon}
-                size={24}
-                color={active ? colors.onBrand : colors.muted}
+                size={28}
+                color={active ? dockColors.ink : dockColors.muted}
               />
               {active ? (
                 <View ref={labelRef} isUserInteractionEnabled={false}>
                   <Text
-                    weight="bold"
-                    fontSize={15.5}
-                    lineHeight={20}
-                    color={colors.onBrand}
+                    weight="medium"
+                    fontSize={dockWidth < 320 ? 18 : 20}
+                    lineHeight={24}
+                    color={dockColors.ink}
                     numberOfLines={1}
                   >
                     {entry.label}

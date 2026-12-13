@@ -4,7 +4,7 @@ import chevronLeft from '@/assets/icons/chevron-left.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
-import { useColors, useGlass } from '@/theme'
+import { useColors, shadows } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -27,7 +27,6 @@ export function CenterMenuModal({
   children: ReactNode
 }) {
   const colors = useColors()
-  const glass = useGlass()
   const [visible, setVisible] = useState(open)
   const scrim = useRef<ViewRef>(null)
   const card = useRef<ViewRef>(null)
@@ -127,7 +126,7 @@ export function CenterMenuModal({
           background: colors.surface,
           borderColor: colors.line,
           cornerRadius: 28,
-          boxShadow: glass.menuShadow,
+          boxShadow: shadows.menuShadow,
           opacity: 0,
         }}
       >

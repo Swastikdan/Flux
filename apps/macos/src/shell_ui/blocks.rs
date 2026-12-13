@@ -5,8 +5,7 @@ use gpui_kit::{div, prelude::*, px, AnyElement, Context, SharedString};
 
 use crate::app::PlayerView;
 use crate::library_ui::Screen;
-use crate::theme;
-use crate::ui::icon::{icon, Icon};
+use crate::ui::{button::Button, icon::Icon};
 
 use super::{h2, Hero, HERO_ACTION};
 
@@ -19,13 +18,7 @@ impl PlayerView {
         label: impl Into<SharedString>,
         primary: bool,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
-        let button = crate::ui::button::Button::new(id, label)
-            .large()
-            .variant(if primary {
-                crate::ui::button::Variant::Primary
-            } else {
-                crate::ui::button::Variant::Glass
-            });
+        let button = Button::new(id, label).large().media(primary);
         match icon_name {
             Some(name) => button.icon(name),
             None => button,
@@ -53,9 +46,9 @@ impl PlayerView {
         let left = ((progress.duration - progress.position).max(0.0) / 60.0)
             .ceil()
             .max(1.0) as u32;
-        crate::ui::button::Button::new("hero-play", format!("{left} min left"))
+        Button::new("hero-play", format!("{left} min left"))
             .large()
-            .primary()
+            .media(true)
             .icon(Icon::Play)
             .progress(progress.fraction() as f32)
             .build_div()
@@ -69,8 +62,8 @@ impl PlayerView {
         icon_name: Icon,
         active: bool,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
-        crate::ui::button::Button::icon_only(id, icon_name)
-            .glass()
+        Button::icon_only(id, icon_name)
+            .media(false)
             .large()
             .selected(active)
             .build_div()
@@ -84,33 +77,13 @@ impl PlayerView {
         screen: Screen,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        div()
-            .id(id)
-            .relative()
-            .child(crate::ui::interact::fill_layer(
-                SharedString::from(format!("{id}-fill")),
-                999.,
-                crate::ui::interact::Fill::from_rest(crate::ui::interact::clear())
-                    .with_hover(theme::default()),
-            ))
-            .h(px(30.))
-            .px(px(13.))
-            .flex()
-            .items_center()
-            .gap(px(5.))
-            .rounded_full()
-            .cursor_pointer()
-            .border_1()
-            .border_color(theme::border())
-            .text_size(px(11.))
-            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-            .text_color(theme::foreground())
+        Button::new(id, "See all")
+            .small()
+            .build()
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.screen = screen.clone();
                 cx.notify();
             }))
-            .child("See all")
-            .child(icon(Icon::ArrowRight, 14., theme::foreground()))
             .into_any_element()
     }
 

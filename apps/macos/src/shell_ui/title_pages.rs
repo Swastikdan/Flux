@@ -185,32 +185,10 @@ impl PlayerView {
                                 cx,
                             ),
                         )
-                        .child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .rounded(px(theme::RADIUS_LG))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .bg(gpui_kit::hsla(0., 0., 0., 0.35))
-                                .opacity(0.)
-                                .group_hover(group.clone(), |s| s.opacity(1.))
-                                .child(
-                                    div()
-                                        .size(px(48.))
-                                        .rounded_full()
-                                        .bg(gpui_kit::hsla(0., 0., 1., 0.92))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(icon(
-                                            Icon::Play,
-                                            22.,
-                                            gpui_kit::hsla(0., 0., 0., 1.),
-                                        )),
-                                ),
-                        )
+                        .child(crate::ui::artwork::play_hint(
+                            &group,
+                            self.hovered_card.as_ref() == Some(&group),
+                        ))
                         .when_some(progress, |el, p| {
                             let left = ((p.duration - p.position) / 60.).ceil().max(1.) as u32;
                             el.child(
@@ -235,11 +213,7 @@ impl PlayerView {
                                             .bg(gpui_kit::hsla(0., 0., 1., 1.)),
                                     ),
                             )
-                        })
-                        .child(crate::ui::artwork::hover_veil(
-                            group.clone(),
-                            theme::RADIUS_LG,
-                        )),
+                        }),
                 )
                 .child(
                     div()
@@ -323,8 +297,8 @@ impl PlayerView {
 
         let season_header = div()
             .flex()
-            .flex_col()
-            .gap(px(20.))
+            .items_center()
+            .gap(px(14.))
             .child(if seasons.len() > 1 {
                 season_picker.into_any_element()
             } else {
@@ -332,7 +306,7 @@ impl PlayerView {
             })
             .child(
                 div()
-                    .text_size(px(16.))
+                    .text_size(px(14.))
                     .text_color(theme::muted())
                     .child(format!(
                         "{episode_count} episode{}",
@@ -358,7 +332,7 @@ impl PlayerView {
             .pb(px(48.))
             .flex()
             .flex_col()
-            .gap(px(29.))
+            .gap(px(20.))
             .child(hero)
             .child(body)
             .when(!others.is_empty(), |el| {
@@ -431,7 +405,7 @@ impl PlayerView {
             .pb(px(48.))
             .flex()
             .flex_col()
-            .gap(px(29.))
+            .gap(px(20.))
             .child(hero)
             .child(self.title_info(&key, details))
             .when(!others.is_empty(), |el| {

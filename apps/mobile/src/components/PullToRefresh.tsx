@@ -8,7 +8,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { triggerHaptic } from '@/haptics'
-import { gradient, rgba, useColors, useGlass } from '@/theme'
+import { gradient, rgba, useColors, shadows } from '@/theme'
 
 const TRIGGER_PULL = 68
 const MAX_PULL = 112
@@ -102,7 +102,6 @@ export function PullToRefresh({
   children: ReactNode
 }) {
   const colors = useColors()
-  const glass = useGlass()
   const [pending, setPending] = useState(false)
   const activeRefreshing = refreshing || pending
   const activeRefreshingRef = useRef(activeRefreshing)
@@ -476,7 +475,7 @@ export function PullToRefresh({
             background: capsuleColor ?? colors.tonal,
             borderColor: capsuleBorder ?? colors.line,
             cornerRadius: 999,
-            boxShadow: glass.pillShadow,
+            boxShadow: shadows.pillShadow,
             opacity: 0,
           }}
         >

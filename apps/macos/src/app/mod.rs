@@ -32,7 +32,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{
-    rgba, App, Bounds, Context, FocusHandle, Hsla, Pixels, RenderImage, SharedString, Window,
+    App, Bounds, Context, FocusHandle, Hsla, Pixels, RenderImage, SharedString, Window,
 };
 
 use crate::catalog::{Catalog, Item, Library, Personal, TitleKey};
@@ -265,9 +265,8 @@ fn white(alpha: f32) -> Hsla {
     }
 }
 
-/// The player's menu surface: HeroUI dark `--surface`, over video.
 fn panel_bg() -> Hsla {
-    rgba(0x18181bf5).into()
+    crate::theme::media::overlay()
 }
 
 /// Subtitle sizes: mpv `sub-scale` and the "Aa" preview size.

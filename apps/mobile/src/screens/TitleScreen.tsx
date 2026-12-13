@@ -45,7 +45,14 @@ import starIcon from '@/assets/icons/star.svg'
 import trashIcon from '@/assets/icons/trash.svg'
 import { BottomSheet } from '@/components/BottomSheet'
 import { CenterMenuModal } from '@/components/CenterMenuModal'
-import { CircleButton, Chip, PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import {
+  Button,
+  ButtonGroup,
+  CircleButton,
+  Chip,
+  PrimaryButton,
+  SecondaryButton,
+} from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
 import { FactBar } from '@/components/FactBar'
 import {
@@ -82,8 +89,9 @@ import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleCon
 import { TopFade } from '@/components/TopFade'
 import { EpisodeRowSkeleton, TitleSkeleton } from '@/components/TitleSkeleton'
 import {
-  episodeName,
   episodesFor,
+  mergeHybridEpisodes,
+  mergeHybridSeasons,
   getTitle,
   relatedTitles,
   mediaKey,
@@ -128,7 +136,7 @@ import {
   minutesLabel,
   rgba,
   useColors,
-  useGlass,
+  shadows,
 } from '@/theme'
 import {
   noMoodIcon,
@@ -287,7 +295,6 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
     onRowPress,
     onRowLongPress,
   } = data
-  const rowDisabled = !onRowPress && !selecting
   const isActiveDownload =
     downloadStatus === 'queued' || downloadStatus === 'downloading' || downloadStatus === 'paused'
   const overlayRef = useRef<ViewRef>(null)
@@ -369,9 +376,8 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
           </>
         ) : null}
         <Pressable
-          onPress={onRowPress}
+          onPress={onRowPress ?? onRowLongPress}
           onLongPress={onRowLongPress}
-          disabled={rowDisabled}
           longHaptic="longPress"
           layout={{ flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center' }}
           pressScale={0.985}
@@ -635,13 +641,12 @@ function MoreStatusRow({ data }: { data: TitleCellTypes['moreStatus'] }) {
 export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
-  const glass = useGlass()
   const insets = useSafeAreaInsets()
   const { language, region } = getMetadataPreferences()
   const {
     preferences,
     online,
-
+    matches,
     setWatchStatus,
     removeWatchlist,
     watchStatusFor,
@@ -1044,13 +1049,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     [title, isEpisodeWatchedSaved],
   )
 
+  const seasonId = isOnlineId || title?.source === 'local' ? onlineMetadataId : null
   const seasonQuery = useQuery({
-    queryKey: queryKeys.onlineSeason(route.params.id, season, language),
-    queryFn: () => loadOnlineSeason({ id: route.params.id }, season),
+    queryKey: queryKeys.onlineSeason(seasonId ?? route.params.id, season, language),
+    queryFn: () => loadOnlineSeason({ id: seasonId! }, season),
     enabled:
       online &&
       preferences.metadataEnabled &&
-      isOnlineId &&
+      Boolean(seasonId) &&
       title?.kind === 'series' &&
       tab === 'episodes',
     staleTime: 10 * 60_000,
@@ -1058,9 +1064,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   })
   const episodes = useMemo(() => {
     if (!title || title.kind !== 'series') return []
-    if (isOnlineId && seasonQuery.data) return seasonQuery.data
-    return episodesFor(title, season)
-  }, [title, season, isOnlineId, seasonQuery.data])
+    const local = episodesFor(title, season)
+    if (!seasonId || !seasonQuery.data?.length) return local
+    return isOnlineId ? seasonQuery.data : mergeHybridEpisodes(local, seasonQuery.data)
+  }, [title, season, seasonId, isOnlineId, seasonQuery.data])
 
   const visibleEpisodes = useMemo(
     () => (episodeSort === 'newest' ? [...episodes].reverse() : episodes),
@@ -1069,7 +1076,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const seasonWatched =
     episodes.length > 0 &&
     episodes.every((episode) => isEpisodeWatched(episode.season, episode.episode))
-  const seasonOptions = useMemo(() => title?.seasons ?? [], [title])
+  const seasonOptions = useMemo(() => {
+    if (title?.source !== 'local' || !seasonId) return title?.seasons ?? []
+    const saved = matches[title.id]
+    const catalog =
+      titleDetailQuery.data?.seasons ??
+      (saved?.tmdbId === title.tmdbId ? saved?.seasons : undefined)
+    return mergeHybridSeasons(title.seasons, catalog)
+  }, [title, seasonId, matches, titleDetailQuery.data])
   const activeSeason = seasonOptions.find((item) => item.number === season) ?? seasonOptions[0]
   const openSeasonMenu = (kind: 'season' | 'sort' | 'actions', node: ViewRef | null) => {
     const anchor = anchorOf(node)
@@ -1482,9 +1496,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     )
   }
 
-  const resumeSeason = entry?.season ?? season
+  const resumeSeason = title.source === 'local' ? season : (entry?.season ?? season)
   const resumeEpisode =
-    entry?.episode ??
+    (entry?.season === resumeSeason ? entry.episode : undefined) ??
     (resumeSeason === season
       ? episodes[0]?.episode
       : (episodesFor(title, resumeSeason)[0]?.episode ??
@@ -1513,14 +1527,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     Boolean(localFileAt(seasonNumber, episodeNumber) || offlineAt(seasonNumber, episodeNumber))
   const fallbackEpisode =
     title.kind === 'series' && !localAt(resumeSeason, resumeEpisode)
-      ? (Object.values(title.onlineEpisodes ?? {})
-          .flat()
-          .find((episode) => localAt(episode.season, episode.episode)) ??
-        (localPlaybackTitle && fileAllowed
-          ? Object.values(localPlaybackTitle.onlineEpisodes ?? {})
-              .flat()
-              .find((episode) => titleHasFile(localPlaybackTitle, episode.season, episode.episode))
-          : undefined))
+      ? title.source === 'local'
+        ? episodes.find((episode) => localAt(season, episode.episode))
+        : (Object.values(title.onlineEpisodes ?? {})
+            .flat()
+            .find((episode) => localAt(episode.season, episode.episode)) ??
+          (localPlaybackTitle && fileAllowed
+            ? Object.values(localPlaybackTitle.onlineEpisodes ?? {})
+                .flat()
+                .find((episode) =>
+                  titleHasFile(localPlaybackTitle, episode.season, episode.episode),
+                )
+            : undefined))
       : undefined
   const playSeason = fallbackEpisode ? fallbackEpisode.season : resumeSeason
   const playEpisodeNumber = fallbackEpisode ? fallbackEpisode.episode : resumeEpisode
@@ -1603,15 +1621,17 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const canDownloadMovie = title.kind === 'movie' && canDownload && Boolean(movieFileId)
   const canDownloadSeries = title.kind === 'series' && canDownload
 
-  const playLabel = `${finished ? 'Watch again' : started ? 'Continue watching' : 'Start watching'}${title.kind === 'series' ? ` S${playSeason}E${playEpisodeNumber}` : ''}`
+  const resuming =
+    (entry?.season === playSeason && entry?.episode === playEpisodeNumber) || title.kind === 'movie'
+  const playLabel = `${resuming && finished ? 'Watch again' : resuming && started ? 'Continue watching' : 'Start watching'}${title.kind === 'series' ? ` S${playSeason}E${playEpisodeNumber}` : ''}`
 
   const facts = [
     title.kind === 'series' ? 'TV Show' : 'Movie',
     title.year ? String(title.year) : '',
     title.certification,
     title.kind === 'series'
-      ? title.seasons?.length
-        ? `${title.seasons.length} ${title.seasons.length === 1 ? 'Season' : 'Seasons'}`
+      ? seasonOptions.length
+        ? `${seasonOptions.length} ${seasonOptions.length === 1 ? 'Season' : 'Seasons'}`
         : ''
       : title.runtime
         ? minutesLabel(title.runtime)
@@ -2327,7 +2347,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               background: palette.surface,
               borderColor: palette.border,
               cornerRadius: 22,
-              boxShadow: glass.menuShadow,
+              boxShadow: shadows.menuShadow,
             }}
           >
             <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 16 }}>
@@ -2511,7 +2531,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             background: palette.surface,
             borderColor: palette.border,
             cornerRadius: 999,
-            boxShadow: glass.dockShadow,
+            boxShadow: shadows.dockShadow,
           }}
         >
           <View layout={{ flex: 1 }}>
@@ -2540,7 +2560,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             background: palette.surface,
             borderColor: palette.border,
             cornerRadius: 24,
-            boxShadow: glass.dockShadow,
+            boxShadow: shadows.dockShadow,
           }}
         >
           <View
@@ -2579,62 +2599,35 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             background: palette.surface,
             borderColor: palette.border,
             cornerRadius: 999,
-            boxShadow: glass.dockShadow,
+            boxShadow: shadows.dockShadow,
           }}
         >
-          <View
-            layout={{ flexDirection: 'row', gap: 4, overflow: 'hidden' }}
-            style={{ cornerRadius: 999 }}
-          >
+          <ButtonGroup>
             {canPlay ? (
-              <Pressable
+              <Button
+                joined
+                full
+                icon={playIcon}
+                label={playLabel}
                 onPress={() => playEpisode(playSeason, playEpisodeNumber)}
-                haptic="light"
-                pressScale={0.99}
-                layout={{
-                  flex: 1,
-                  minHeight: 52,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 9,
-                  paddingHorizontal: 24,
-                }}
-                style={{ background: colors.brand, cornerRadius: 10 }}
-              >
-                <Icon source={playIcon} size={19} color={colors.onBrand} />
-                <Text weight="bold" fontSize={15} color={colors.onBrand} numberOfLines={1}>
-                  {playLabel}
-                </Text>
-              </Pressable>
+              />
             ) : null}
             {trailer ? (
-              <Pressable
+              <Button
+                joined
+                full={!canPlay}
+                icon={filmIcon}
+                label="Trailer"
+                variant={canPlay ? 'tonal' : 'primary'}
+                background={canPlay ? palette.elevated : undefined}
                 onPress={() => {
                   void Linking.openURL(
                     `https://www.youtube.com/watch?v=${encodeURIComponent(trailer)}`,
                   ).catch(() => setDownloadMessage('Could not open the trailer.'))
                 }}
-                haptic="light"
-                pressScale={0.99}
-                layout={{
-                  flex: canPlay ? undefined : 1,
-                  minHeight: 52,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  paddingHorizontal: 16,
-                }}
-                style={{ background: canPlay ? palette.elevated : colors.brand, cornerRadius: 10 }}
-              >
-                <Icon source={filmIcon} size={18} color={canPlay ? colors.ink : colors.onBrand} />
-                <Text weight="bold" fontSize={15} color={canPlay ? colors.ink : colors.onBrand}>
-                  Trailer
-                </Text>
-              </Pressable>
+              />
             ) : null}
-          </View>
+          </ButtonGroup>
         </View>
       ) : null}
       <CenterMenuModal

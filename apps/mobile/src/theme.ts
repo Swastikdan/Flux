@@ -51,25 +51,7 @@ export function useColors(): AppColors {
   return dark
 }
 
-const darkGlass = {
-  /** Frosted surface for grouped cards and details panels. */
-  surface: 'rgba(24, 24, 30, 0.92)',
-  /** Deeper frosted surface for floating overlays. */
-  chrome: 'rgba(18, 18, 24, 0.90)',
-  /** Solid 100% opaque dark surface for dropdowns and action menus. */
-  menu: '#14141A',
-  /** Elevated glass for overlays above video playback. */
-  hud: 'rgba(14, 14, 18, 0.72)',
-  /** Translucent capsule fill for chips, circle controls, and secondary pills. */
-  pill: 'rgba(255, 255, 255, 0.12)',
-  /** Active lens fill for selected tabs, segments, and menu items. */
-  lens: 'rgba(255, 255, 255, 0.18)',
-  /** Specular outer hairline border. */
-  border: 'rgba(255, 255, 255, 0.18)',
-  /** Subtle inner hairline for cards and grouped containers. */
-  borderSoft: 'rgba(255, 255, 255, 0.11)',
-  /** Crisp specular edge for floating capsules and active lenses. */
-  borderStrong: 'rgba(255, 255, 255, 0.26)',
+export const shadows = {
   dockShadow: [
     { offsetX: 0, offsetY: 10, blurRadius: 28, spreadDistance: -4, color: 'rgba(0, 0, 0, 0.56)' },
   ] as const,
@@ -83,12 +65,6 @@ const darkGlass = {
     { offsetX: 0, offsetY: 4, blurRadius: 14, spreadDistance: -2, color: 'rgba(0, 0, 0, 0.36)' },
   ] as const,
 } as const
-
-export const glass = darkGlass
-
-export function useGlass() {
-  return darkGlass
-}
 
 export const brandBlue = '#0485F7'
 

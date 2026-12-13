@@ -15,7 +15,7 @@ import type { Image as NativeImage, ImageLoader } from 'nitro-ui-renderer/hybrid
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
-import { alphaColor, useColors, useGlass } from '@/theme'
+import { alphaColor, useColors, shadows } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -40,7 +40,6 @@ export function BottomSheet({
   children: ReactNode
 }) {
   const colors = useColors()
-  const glass = useGlass()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const controller = useRootContext()
@@ -382,7 +381,7 @@ export function BottomSheet({
           maskedCorners: floating
             ? ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
             : ['topLeft', 'topRight'],
-          boxShadow: floating ? glass.menuShadow : glass.sheetShadow,
+          boxShadow: floating ? shadows.menuShadow : shadows.sheetShadow,
           opacity: 0,
         }}
       >

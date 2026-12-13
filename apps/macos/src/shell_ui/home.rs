@@ -13,7 +13,7 @@ use crate::catalog::{Item, ItemKind, Mark, TitleKey};
 use crate::library_ui::Screen;
 use crate::personal_ui::TitleView;
 use crate::theme;
-use crate::ui::icon::{icon, Icon};
+use crate::ui::icon::Icon;
 
 use super::{badge, cover, cover_r, cover_titled, empty_state, ink, progress_ring, snow, PAGE_X};
 
@@ -221,28 +221,10 @@ impl PlayerView {
                         )),
                         cx,
                     ))
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(px(theme::RADIUS_LG))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(ink(0.35))
-                            .opacity(0.)
-                            .group_hover(group.clone(), |s| s.opacity(1.))
-                            .child(
-                                div()
-                                    .size(px(44.))
-                                    .rounded_full()
-                                    .bg(snow(0.92))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(icon(Icon::Play, 20., ink(1.))),
-                            ),
-                    )
+                    .child(crate::ui::artwork::play_hint(
+                        &group,
+                        self.hovered_card.as_ref() == Some(&group),
+                    ))
                     .when_some(progress, |el, p| {
                         el.child(
                             div()
@@ -270,11 +252,7 @@ impl PlayerView {
                             .opacity(0.)
                             .group_hover(group.clone(), |s| s.opacity(1.))
                             .child(a)
-                    }))
-                    .child(crate::ui::artwork::hover_veil(
-                        group.clone(),
-                        theme::RADIUS_LG,
-                    )),
+                    })),
             )
             .child(
                 div()

@@ -3,19 +3,14 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Hsla, ObjectFit,
-    TestSupportExt as _,
-};
+use gpui_kit::{div, prelude::*, px, AnyElement, Context, Hsla, TestSupportExt as _};
 
 use crate::app::{format_time, PlayerView};
 use crate::catalog::{Mark, TitleKey};
 use crate::theme;
-use crate::ui::icon::{icon, Icon};
+use crate::ui::icon::Icon;
 
-use super::{
-    cover, display_genres, dot_join, genre_chip, hero_fade, ink, menu_item, rise, snow, PAGE_X,
-};
+use super::{cover, display_genres, menu_item, PAGE_X};
 
 impl PlayerView {
     pub(super) fn title_hero(
@@ -42,13 +37,7 @@ impl PlayerView {
             key.clone(),
             key.clone(),
         );
-        let tmdb = self.metas.get(key).cloned();
-        let title = tmdb
-            .as_ref()
-            .map(|meta| meta.name.as_str())
-            .filter(|name| !name.is_empty())
-            .unwrap_or(title);
-        let scope = key.encode();
+        let title = self.display_title(key, title);
         let marker_path = match key {
             TitleKey::Movie(path) => self
                 .items
@@ -57,319 +46,169 @@ impl PlayerView {
                 .then(|| path.clone()),
             TitleKey::Show(_) => None,
         };
-        let mut copy: Vec<AnyElement> = Vec::new();
-        if let Some(m) = &tmdb {
-            if !m.genres.is_empty() {
-                copy.push(
-                    div()
-                        .flex()
-                        .gap(px(8.))
-                        .children(display_genres(&m.genres).map(genre_chip))
-                        .into_any_element(),
-                );
-            }
-        }
-        let compact = f32::from(self.viewport.height) < 530.;
-        copy.push(match tmdb.as_ref().and_then(|m| m.logo.clone()) {
-            Some(logo) => div()
-                .h(px(if compact { 56. } else { 96. }))
-                .max_w(px(340.))
-                .child(
-                    crate::assets::artwork_image(logo, 340., if compact { 56. } else { 96. })
-                        .h_full()
-                        .max_w(px(340.))
-                        .object_fit(ObjectFit::Contain),
+        let actions = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(10.))
+            .when_some(play, |el, (path, resume_at)| {
+                let restart = path.clone();
+                el.child(
+                    self.pill_button(
+                        "title-play",
+                        Some(Icon::Play),
+                        match resume_at {
+                            Some(at) => format!("Resume  {}", format_time(at)),
+                            None => "Play".into(),
+                        },
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.play_item(path.clone(), window, cx)
+                    })),
                 )
-                .into_any_element(),
-            None => div()
-                .max_w(px(560.))
-                .truncate()
-                .text_size(px(if compact { 24. } else { 32. }))
-                .line_height(px(if compact { 28. } else { 38. }))
-                .font_weight(gpui_kit::FontWeight::BOLD)
-                .text_color(snow(1.))
-                .child(title.to_string())
-                .into_any_element(),
-        });
-        copy.push(
-            div()
-                .text_size(px(14.))
-                .text_color(snow(0.85))
-                .child(dot_join(meta))
-                .into_any_element(),
-        );
-        if let Some(overview) = tmdb
-            .as_ref()
-            .and_then(|m| m.overview.clone())
-            .filter(|o| !o.is_empty())
-        {
-            let short = if overview.chars().count() > 280 {
-                format!(
-                    "{}…",
-                    overview.chars().take(280).collect::<String>().trim_end()
-                )
-            } else {
-                overview
-            };
-            copy.push(
+                .when(resume_at.is_some(), |el| {
+                    el.child(
+                        self.pill_button("title-restart", Some(Icon::Restart), "Start over", false)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_at(&restart, Some(0.0), window, cx)
+                            })),
+                    )
+                })
+            })
+            .child(
+                self.circle_button("title-watchlist", Icon::Bookmark, in_watchlist)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.catalog.toggle_mark(&watchlist_key, Mark::Watchlist);
+                        let meta = this.metas.get(&watchlist_key).cloned();
+                        this.pebbly.on_toggle_watchlist(
+                            &watchlist_key,
+                            !in_watchlist,
+                            meta.as_ref(),
+                        );
+                        this.reload_catalog(cx);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                self.circle_button("title-favorite", Icon::Star, favorite)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.catalog.toggle_mark(&favorite_key, Mark::Favorite);
+                        this.reload_catalog(cx);
+                        cx.notify();
+                    })),
+            )
+            .child(
                 div()
-                    .max_w(px(600.))
-                    .line_clamp(if compact { 2 } else { 3 })
-                    .text_ellipsis()
-                    .text_size(px(14.))
-                    .line_height(px(21.))
-                    .text_color(snow(0.78))
-                    .child(short)
-                    .into_any_element(),
-            );
-        }
-        div().flex().flex_col().gap(px(13.)).child(
-            div()
-                .relative()
-                .mx(px(-PAGE_X))
-                .mt(px(-84.))
-                .h(px(self.hero_height()))
-                .overflow_hidden()
-                .child(cover(
-                    tmdb.as_ref().and_then(|m| m.backdrop.clone()).or(image),
-                ))
-                .child(div().absolute().inset_0().bg(linear_gradient(
-                    90.,
-                    linear_color_stop(ink(0.82), 0.),
-                    linear_color_stop(ink(0.0), 0.65),
-                )))
-                .child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .top_0()
-                        .h(px(150.))
-                        .bg(linear_gradient(
-                            180.,
-                            linear_color_stop(ink(0.5), 0.),
-                            linear_color_stop(ink(0.0), 1.),
-                        )),
-                )
-                .child(hero_fade())
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(PAGE_X))
-                        .right(px(PAGE_X))
-                        .bottom(px(if compact { 34. } else { 56. }))
-                        .max_w(px(720.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(13.))
-                        .children(
-                            copy.into_iter()
-                                .enumerate()
-                                .map(|(n, c)| rise(c, &scope, n)),
+                    .relative()
+                    .child(
+                        self.circle_button(
+                            "title-more",
+                            Icon::Ellipsis,
+                            self.open_select == Some("title-more"),
                         )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
-                                .gap(px(10.))
-                                .when_some(play, |el, (path, resume_at)| {
-                                    let restart = path.clone();
-                                    el.child(
-                                        self.pill_button(
-                                            "title-play",
-                                            Some(Icon::Play),
-                                            match resume_at {
-                                                Some(at) => format!("Resume  {}", format_time(at)),
-                                                None => "Play".into(),
-                                            },
-                                            true,
-                                        )
-                                        .on_click(
-                                            cx.listener(move |this, _, window, cx| {
-                                                this.play_item(path.clone(), window, cx)
-                                            }),
-                                        ),
-                                    )
-                                    .when(
-                                        resume_at.is_some(),
-                                        |el| {
-                                            el.child(
-                                                self.pill_button(
-                                                    "title-restart",
-                                                    Some(Icon::Restart),
-                                                    "Start over",
-                                                    false,
-                                                )
-                                                .on_click(cx.listener(
-                                                    move |this, _, window, cx| {
-                                                        this.open_at(
-                                                            &restart,
-                                                            Some(0.0),
-                                                            window,
-                                                            cx,
-                                                        )
-                                                    },
-                                                )),
-                                            )
-                                        },
-                                    )
-                                })
-                                .child(
-                                    self.circle_button(
-                                        "title-watchlist",
-                                        Icon::Bookmark,
-                                        in_watchlist,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            this.catalog
-                                                .toggle_mark(&watchlist_key, Mark::Watchlist);
-                                            let meta = this.metas.get(&watchlist_key).cloned();
-                                            this.pebbly.on_toggle_watchlist(
-                                                &watchlist_key,
-                                                !in_watchlist,
-                                                meta.as_ref(),
-                                            );
-                                            this.reload_catalog(cx);
-                                            cx.notify();
-                                        },
-                                    )),
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            window.focus(&this.focus_handle(), cx);
+                            this.toggle_select("title-more");
+                            cx.notify();
+                        })),
+                    )
+                    .when(self.open_select == Some("title-more"), |el| {
+                        let mut rows = vec![
+                            menu_item(
+                                "title-watched",
+                                Some(Icon::CircleCheck),
+                                if watched {
+                                    "Remove from watched"
+                                } else {
+                                    "Mark as watched"
+                                },
+                                false,
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_select = None;
+                                on_watched(this, cx);
+                                this.reload_catalog(cx);
+                                cx.notify();
+                            }))
+                            .into_any_element(),
+                            menu_item(
+                                "title-hide",
+                                Some(Icon::EyeOff),
+                                if hidden {
+                                    "Unhide"
+                                } else {
+                                    "Hide from library"
+                                },
+                                false,
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_select = None;
+                                this.catalog.toggle_mark(&hide_key, Mark::Hidden);
+                                this.reload_catalog(cx);
+                                cx.notify();
+                            }))
+                            .into_any_element(),
+                            menu_item("title-rate", Some(Icon::Star), "Rate title", false)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_select = None;
+                                    this.rating_target = Some(rating_key.clone());
+                                    cx.notify();
+                                }))
+                                .into_any_element(),
+                            menu_item(
+                                "title-collection",
+                                Some(Icon::FolderHeart),
+                                "Add to collection",
+                                false,
+                            )
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_select = None;
+                                this.collection_picker = true;
+                                this.collection_target = Some(collection_key.clone());
+                                window.focus(&this.collection_focus.clone(), cx);
+                                cx.notify();
+                            }))
+                            .into_any_element(),
+                            menu_item("title-delete", Some(Icon::Trash), "Delete…", false)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_select = None;
+                                    this.delete_target = Some(delete_key.clone());
+                                    cx.notify();
+                                }))
+                                .into_any_element(),
+                        ];
+                        if let Some(path) = marker_path {
+                            rows.insert(
+                                rows.len() - 1,
+                                menu_item(
+                                    "movie-edit-markers",
+                                    Some(Icon::SkipForward),
+                                    "Edit skip markers…",
+                                    false,
                                 )
-                                .child(
-                                    self.circle_button("title-favorite", Icon::Star, favorite)
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.catalog.toggle_mark(&favorite_key, Mark::Favorite);
-                                            this.reload_catalog(cx);
-                                            cx.notify();
-                                        })),
-                                )
-                                .child(
-                                    div()
-                                        .relative()
-                                        .child(
-                                            self.circle_button(
-                                                "title-more",
-                                                Icon::Ellipsis,
-                                                self.open_select == Some("title-more"),
-                                            )
-                                            .on_click(
-                                                cx.listener(|this, _, window, cx| {
-                                                    window.focus(&this.focus_handle(), cx);
-                                                    this.toggle_select("title-more");
-                                                    cx.notify();
-                                                }),
-                                            ),
-                                        )
-                                        .when(self.open_select == Some("title-more"), |el| {
-                                            let mut rows = vec![
-                                                menu_item(
-                                                    "title-watched",
-                                                    Some(Icon::CircleCheck),
-                                                    if watched {
-                                                        "Remove from watched"
-                                                    } else {
-                                                        "Mark as watched"
-                                                    },
-                                                    false,
-                                                )
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.open_select = None;
-                                                    on_watched(this, cx);
-                                                    this.reload_catalog(cx);
-                                                    cx.notify();
-                                                }))
-                                                .into_any_element(),
-                                                menu_item(
-                                                    "title-hide",
-                                                    Some(Icon::EyeOff),
-                                                    if hidden {
-                                                        "Unhide"
-                                                    } else {
-                                                        "Hide from library"
-                                                    },
-                                                    false,
-                                                )
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.open_select = None;
-                                                    this.catalog
-                                                        .toggle_mark(&hide_key, Mark::Hidden);
-                                                    this.reload_catalog(cx);
-                                                    cx.notify();
-                                                }))
-                                                .into_any_element(),
-                                                menu_item(
-                                                    "title-rate",
-                                                    Some(Icon::Star),
-                                                    "Rate title",
-                                                    false,
-                                                )
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.open_select = None;
-                                                    this.rating_target = Some(rating_key.clone());
-                                                    cx.notify();
-                                                }))
-                                                .into_any_element(),
-                                                menu_item(
-                                                    "title-collection",
-                                                    Some(Icon::FolderHeart),
-                                                    "Add to collection",
-                                                    false,
-                                                )
-                                                .on_click(cx.listener(
-                                                    move |this, _, window, cx| {
-                                                        this.open_select = None;
-                                                        this.collection_picker = true;
-                                                        this.collection_target =
-                                                            Some(collection_key.clone());
-                                                        window.focus(
-                                                            &this.collection_focus.clone(),
-                                                            cx,
-                                                        );
-                                                        cx.notify();
-                                                    },
-                                                ))
-                                                .into_any_element(),
-                                                menu_item(
-                                                    "title-delete",
-                                                    Some(Icon::Trash),
-                                                    "Delete…",
-                                                    false,
-                                                )
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.open_select = None;
-                                                    this.delete_target = Some(delete_key.clone());
-                                                    cx.notify();
-                                                }))
-                                                .into_any_element(),
-                                            ];
-                                            if let Some(path) = marker_path {
-                                                rows.insert(
-                                                    rows.len() - 1,
-                                                    menu_item(
-                                                        "movie-edit-markers",
-                                                        Some(Icon::SkipForward),
-                                                        "Edit skip markers…",
-                                                        false,
-                                                    )
-                                                    .on_click(cx.listener(
-                                                        move |this, _, window, cx| {
-                                                            this.open_marker_editor(
-                                                                path.clone(),
-                                                                window,
-                                                                cx,
-                                                            )
-                                                        },
-                                                    ))
-                                                    .into_any_element(),
-                                                );
-                                            }
-                                            el.child(crate::ui::menu::popup(rows, 222., None))
-                                        }),
-                                ),
-                        ),
-                ),
-        )
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.open_marker_editor(path.clone(), window, cx)
+                                }))
+                                .into_any_element(),
+                            );
+                        }
+                        el.child(crate::ui::menu::popup(rows, 222., None))
+                    }),
+            );
+        div()
+            .relative()
+            .mx(px(-PAGE_X))
+            .mt(px(-84.))
+            .h(px(self.hero_height()))
+            .overflow_hidden()
+            .child(cover(
+                self.metas
+                    .get(key)
+                    .and_then(|m| m.backdrop.clone())
+                    .or(image),
+            ))
+            .child(self.hero_content(key, title, meta, actions, None))
     }
 
     fn panel(
@@ -378,31 +217,14 @@ impl PlayerView {
         icon_name: Option<Icon>,
         body: impl IntoElement,
     ) -> impl IntoElement {
-        div()
+        crate::ui::surface::card()
             .flex_1()
-            .rounded(px(19.))
-            .bg(theme::surface())
-            .border_1()
-            .border_color(theme::border())
-            .overflow_hidden()
-            .child(
-                div()
-                    .px(px(22.))
-                    .py(px(18.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .when_some(icon_name, |el, name| {
-                        el.child(icon(name, 18., theme::muted()))
-                    })
-                    .child(
-                        div()
-                            .text_size(px(18.))
-                            .font_weight(gpui_kit::FontWeight::BOLD)
-                            .text_color(theme::foreground())
-                            .child(title.to_string()),
-                    ),
-            )
+            .child(crate::ui::surface::card_header(
+                icon_name,
+                title.to_owned(),
+                None,
+                None,
+            ))
             .child(div().p(px(11.)).child(body))
     }
 

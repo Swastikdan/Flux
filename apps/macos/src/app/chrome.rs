@@ -5,7 +5,11 @@ use gpui_kit::{
     div, linear_color_stop, linear_gradient, prelude::*, px, rgba, Context, MouseButton, Window,
 };
 
-use crate::ui::icon::{icon, Icon};
+use crate::theme;
+use crate::ui::{
+    button::Button,
+    icon::{icon, Icon},
+};
 
 use super::{
     black, format_time, near_episode_end, trim_number, white, Menu, PlayerView, AUTOPLAY_COUNTDOWN,
@@ -71,26 +75,18 @@ impl PlayerView {
         cx: &mut Context<Self>,
         on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
-        div()
-            .id(id)
+        Button::icon_only(id, icon_name)
+            .media(false)
+            .selected(active)
+            .icon_size(size_px)
+            .build_div()
             .size(px(size_px + 18.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .cursor_pointer()
-            .when(active, |el| el.bg(white(0.16)))
-            .hover(|style| style.bg(white(0.12)))
-            .active(|style| style.bg(white(0.2)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.poke();
                 on_click(this, window, cx);
                 cx.notify();
             }))
-            .relative()
-            .child(icon(icon_name, size_px, white(0.95)))
-            // The web player labels its seek buttons with the step.
             .when(matches!(icon_name, Icon::Back | Icon::Forward), |el| {
                 el.child(
                     div()
@@ -285,27 +281,7 @@ impl PlayerView {
                 .ceil() as u32
         });
         let button = |id: &'static str, label: &'static str, primary: bool| {
-            div()
-                .id(id)
-                .h(px(32.))
-                .px(px(16.))
-                .flex()
-                .items_center()
-                .rounded_full()
-                .cursor_pointer()
-                .text_size(px(13.))
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .when(primary, |el| {
-                    el.bg(white(0.97))
-                        .text_color(black(0.95))
-                        .hover(|s| s.bg(white(0.85)))
-                })
-                .when(!primary, |el| {
-                    el.bg(rgba(0x27272ae6))
-                        .text_color(white(0.97))
-                        .hover(|s| s.bg(rgba(0x3f3f46f0)))
-                })
-                .child(label)
+            Button::new(id, label).media(primary).build_div()
         };
         Some(
             div()
@@ -316,10 +292,8 @@ impl PlayerView {
                 .p(px(10.))
                 .flex()
                 .gap(px(12.))
-                .rounded(px(14.))
-                .bg(rgba(0x18181bf0))
-                .border_1()
-                .border_color(white(0.08))
+                .rounded(px(theme::RADIUS_XL))
+                .bg(theme::media::overlay())
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
                     div()
@@ -459,29 +433,23 @@ impl PlayerView {
                                 |this, _, _| this.seek_by(-10.0),
                             ))
                             .child(
-                                div()
-                                    .id("play")
-                                    .size(px(64.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded_full()
-                                    .cursor_pointer()
-                                    .bg(rgba(0x27272ad9))
-                                    .hover(|style| style.bg(rgba(0x3f3f46e6)))
-                                    .active(|style| style.bg(rgba(0x52525bf0)))
-                                    .occlude()
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                Button::icon_only(
+                                    "play",
+                                    if playing { Icon::Pause } else { Icon::Play },
+                                )
+                                .media(true)
+                                .icon_size(30.)
+                                .build_div()
+                                .size(px(64.))
+                                .occlude()
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
                                         cx.stop_propagation();
                                         this.poke();
                                         this.toggle_pause();
                                         cx.notify();
-                                    }))
-                                    .child(icon(
-                                        if playing { Icon::Pause } else { Icon::Play },
-                                        30.,
-                                        white(1.0),
-                                    )),
+                                    },
+                                )),
                             )
                             .child(self.icon_button(
                                 "forward",
@@ -506,28 +474,13 @@ impl PlayerView {
             return None;
         }
         let action = |id: &'static str, label: String, primary: bool| {
-            div()
-                .id(id)
+            Button::new(id, label)
+                .media(primary)
+                .large()
+                .build_div()
                 .h(px(40.))
                 .px(px(20.))
-                .flex()
-                .items_center()
-                .rounded_full()
-                .cursor_pointer()
-                .text_size(px(16.))
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .when(primary, |el| {
-                    el.bg(white(0.97))
-                        .text_color(black(0.95))
-                        .hover(|s| s.bg(white(0.85)))
-                })
-                .when(!primary, |el| {
-                    el.bg(rgba(0x27272ae6))
-                        .text_color(white(0.97))
-                        .hover(|s| s.bg(rgba(0x3f3f46f0)))
-                })
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(label)
         };
         Some(
             div()
@@ -570,40 +523,25 @@ impl PlayerView {
                         ),
                     )
                     .child(
-                        div()
-                            .id("skip-intro")
-                            .h(px(40.))
-                            .px(px(20.))
-                            .relative()
-                            .overflow_hidden()
-                            .flex()
-                            .items_center()
-                            .rounded_full()
-                            .cursor_pointer()
-                            .bg(white(0.97))
-                            .text_color(black(0.95))
-                            .hover(|s| s.bg(white(0.85)))
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.run_skip(Some(kind), kind.skip_label(), end, window, cx);
-                            }))
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .bottom_0()
-                                    .left_0()
-                                    .w(gpui_kit::relative(progress))
-                                    .bg(rgba(0x00000024)),
-                            )
-                            .child(
-                                div()
-                                    .relative()
-                                    .text_size(px(16.))
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .child(format!("{} · {remaining}s", kind.skip_label())),
-                            ),
+                        action(
+                            "skip-intro",
+                            format!("{} · {remaining}s", kind.skip_label()),
+                            true,
+                        )
+                        .overflow_hidden()
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.run_skip(Some(kind), kind.skip_label(), end, window, cx);
+                        }))
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left_0()
+                                .w(gpui_kit::relative(progress))
+                                .bg(rgba(0x00000024)),
+                        ),
                     )
                 })
                 .when(auto_skip.is_none(), |el| {
