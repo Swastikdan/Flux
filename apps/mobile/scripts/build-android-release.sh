@@ -36,8 +36,65 @@ if [[ "${FLUX_ANDROID_TEST_SIGNING:-}" != 1 ]]; then
   fi
 fi
 
+gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+init_dir="$gradle_home/init.d"
+init_script=""
+cleanup() {
+  if [[ -n "$init_script" ]]; then
+    rm -f "$init_script"
+  fi
+}
+trap cleanup EXIT
+
+mkdir -p "$init_dir"
+init_base="$(mktemp "$init_dir/flux-maven-mirror.XXXXXX")"
+init_script="${init_base}.gradle"
+mv "$init_base" "$init_script"
+cat > "$init_script" <<'GRADLE'
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+def insertMirror = { repos ->
+  if (repos == null) return
+  int idx = repos.findIndexOf {
+    it instanceof MavenArtifactRepository && it.url?.toString()?.contains("repo.maven.apache.org")
+  }
+  if (idx < 0) return
+  if (repos.any {
+    it instanceof MavenArtifactRepository && it.url?.toString()?.startsWith(mirrorUrl)
+  }) return
+  def mirror = repos.maven { url = mirrorUrl }
+  repos.remove(mirror)
+  repos.add(idx, mirror)
+}
+
+gradle.settingsEvaluated { settings ->
+  insertMirror(settings.pluginManagement.repositories)
+  insertMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+gradle.allprojects { project ->
+  insertMirror(project.buildscript.repositories)
+  insertMirror(project.repositories)
+}
+GRADLE
+
 bun run typecheck
-bun run nitro-ui android --build-only --release --abi "${FLUX_ANDROID_ABI:-arm64-v8a}"
+
+build_android() {
+  local attempt
+  for attempt in 1 2 3; do
+    if bun run nitro-ui android --build-only --release --abi "${FLUX_ANDROID_ABI:-arm64-v8a}"; then
+      return 0
+    fi
+    if [[ "$attempt" -eq 3 ]]; then
+      return 1
+    fi
+    echo "::warning::Android build failed on attempt ${attempt}; retrying in 15s." >&2
+    sleep 15
+  done
+}
+build_android
 
 APK="android/app/build/outputs/apk/release/app-release.apk"
 echo
