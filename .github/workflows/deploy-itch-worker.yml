@@ -56,6 +56,9 @@ jobs:
           key: ${{ steps.bun-cache.outputs.cache-primary-key }}
       - run: bun test packages/itch-downloads
       - run: bun run build:worker
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       - name: Deploy verified Worker
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:

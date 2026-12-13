@@ -1,5 +1,8 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
+  "ui": "tui",
+  "globalDependencies": ["tsconfig.json", "biome.json", "bun.lock"],
+  "globalEnv": ["NODE_ENV"],
   "tasks": {
     "transit": {
       "dependsOn": ["^transit"]
@@ -9,27 +12,56 @@
       "persistent": true,
       "passThroughEnv": ["*"]
     },
+    "start": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    },
     "typecheck": {
       "dependsOn": ["transit"]
-    },
-    "typecheck:tests": {
-      "dependsOn": ["transit"]
-    },
-    "//#typecheck:scripts": {
-      "cache": false
     },
     "@flux/web#typecheck": {
       "dependsOn": ["transit", "build"]
     },
+    "@flux/landing#typecheck": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", ".astro/types.d.ts"],
+      "outputs": [".astro/types.d.ts"]
+    },
     "@flux/server#typecheck": {
       "dependsOn": ["transit"],
-      "cache": false
-    },
-    "lint": {},
-    "lint:strict": {},
-    "test": {
       "cache": false,
       "passThroughEnv": ["*"]
+    },
+    "@flux/macos#typecheck": {
+      "dependsOn": ["transit"],
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "@flux/tv#typecheck": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "test": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "tests/**", "fixtures/**", "spec/**"]
+    },
+    "@flux/server#test": {
+      "dependsOn": ["transit"],
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "@flux/macos#test": {
+      "dependsOn": ["transit"],
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "@flux/tv#test": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "build": {
+      "dependsOn": ["^build"]
     },
     "@flux/web#build": {
       "dependsOn": ["transit"],
@@ -37,18 +69,72 @@
       "inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/scripts/precompress-web.ts"],
       "outputs": ["$TURBO_ROOT$/dist/web/**", "src/routeTree.gen.ts"]
     },
+    "@flux/landing#build": {
+      "dependsOn": ["transit"],
+      "env": ["FLUX_ITCH_DOWNLOAD_ORIGIN", "ITCH_API_KEY", "VITE_*"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*", ".dev.vars"],
+      "outputs": ["dist/**", "!dist/**/.dev.vars", ".astro/**"]
+    },
+    "@flux/server#build": {
+      "dependsOn": ["transit", "@flux/web#build"],
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
     "assemble:server": {
       "dependsOn": ["@flux/web#build"],
       "cache": false,
       "passThroughEnv": ["*"]
     },
-    "bundle": {
+    "@flux/server-macos#build": {
+      "dependsOn": ["@flux/server#build"],
       "cache": false,
       "passThroughEnv": ["*"]
     },
-    "apk": {
+    "@flux/macos#build": {
+      "dependsOn": ["transit"],
       "cache": false,
       "passThroughEnv": ["*"]
+    },
+    "@flux/macos#build:beta": {
+      "dependsOn": ["transit"],
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "@flux/tv#build": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "//#typecheck:scripts": {
+      "inputs": ["scripts/**/*.ts", "tsconfig.json", "packages/tsconfig/**"]
+    },
+    "//#arch:check": {
+      "inputs": [
+        "apps/*/package.json",
+        "apps/*/src/**",
+        "apps/*/tests/**",
+        "packages/*/package.json",
+        "packages/*/src/**",
+        "scripts/**/*.ts",
+        "tsconfig.json"
+      ]
+    },
+    "//#format:check": {
+      "inputs": [
+        "apps/*/src/**",
+        "apps/*/tests/**",
+        "apps/*/*.json",
+        "packages/*/src/**",
+        "packages/*/tests/**",
+        "packages/*/*.json",
+        "scripts/**",
+        "*.json",
+        "biome.json",
+        "!**/routeTree.gen.ts",
+        "!**/nitrogen/generated/**"
+      ]
+    },
+    "//#test:scripts": {
+      "inputs": ["scripts/**/*.ts", ".github/**", "package.json", "bun.lock"]
     }
   }
 }

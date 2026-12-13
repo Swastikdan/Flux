@@ -146,12 +146,10 @@ async fn main() -> anyhow::Result<()> {
     if let Some(token) = auth::dev_login_token() {
         // The Vite UI proxies /api, so the session cookie lands on the page you use.
         let web_port = std::env::var("FLUX_WEB_PORT").unwrap_or_else(|_| "5173".into());
-        println!(
-            "▸ Dev login (Vite UI) → http://localhost:{web_port}/api/auth/dev-login?token={token}"
-        );
-        println!(
-            "▸ Dev login (server UI) → http://localhost:{port}/api/auth/dev-login?token={token}"
-        );
+        println!("▸ Dev login (Vite UI):");
+        println!("  http://localhost:{web_port}/api/auth/dev-login?token={token}");
+        println!("▸ Dev login (server UI):");
+        println!("  http://localhost:{port}/api/auth/dev-login?token={token}");
     } else {
         println!("▸ Server setup → http://localhost:{port}/setup");
     }

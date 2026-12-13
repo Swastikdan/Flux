@@ -156,49 +156,35 @@ needs its standalone dependencies installed with
 `(cd apps/mobile && bun install --frozen-lockfile)`.
 
 ```sh
-# Run
-bun run dev                          # Rust server (data in /tmp/flux-dev) + Vite web UI
-bun run dev:server                   # Build the web UI, then serve it from the Rust server (:8765)
-bun run dev:web                      # Vite web UI only
-bun run dev:landing                  # Astro downloads site and user guide
-bun run dev:mac                      # Native Mac app (GPUI + libmpv)
-bun run dev:mobile                   # NitroUI dev server
-bun run android:mobile               # NitroUI Android CLI (pass --device <serial>)
+# Interactive monorepo hub, folder map, and environment doctor
+bun run flux                         # Interactive menu for dev, build, check, test, doctor, map
+bun run flux map                     # List all apps/* and packages/* folders and commands
+bun run doctor                       # Check Bun, Rust, FFmpeg, Xcode/mpv, Java, and Android SDK
 
-# Rust: compile check and tests for the server, Mac app and media-core
-bun run check:rust                   # or check:server / check:mac
-bun run test:rust                    # or test:server / test:mac
+# Interactive prompts (TTY) or direct targets
+bun run dev                          # Ask which dev server to start (server, macos, mobile, tv, landing, all)
+bun run dev -- server --admin        # Rust server (/tmp/flux-dev, dev-admin) + Vite web UI
+bun run build                        # Ask which build to run (or pass: server, web, server:mac, macos, mobile, tv, landing, all)
+bun run check                        # Ask which check to run in TTY; runs full PR check in CI
+bun run test                         # Ask which test suite to run in TTY; runs Turbo tests in CI
 ```
 
 The landing site reads `apps/landing/.dev.vars` for `ITCH_API_KEY`. Without it, local download cards link to GitHub releases instead of the release files.
 
 ```sh
-# Full PR check (boundaries, typechecks, lint, unit tests, playback smoke)
-bun run check
-
-# Focused suites
-bun run test:server                  # Rust server tests (cargo test --release)
-bun run test:mac                     # Mac app tests
-bun run test:mobile                  # Mobile tests
-bun run format                       # Biome and rustfmt
-bun run format:check                 # Verify formatting without writing
-bun run test:native                  # Mobile and shared package tests
-bun run test:native:coverage         # Native tests with coverage floor check
+# Direct Turborepo and CI shortcuts
+bun run check -- quick               # Boundaries, format check, TS/scripts typechecks, package & script tests
 bun run smoke:playback               # End-to-end scan + byte-range playback smoke test
-
-# Single-workspace typecheck
+bun run format                       # Biome and rustfmt
 bun run turbo run typecheck --filter=@flux/<name>
 
-# Build standalone server & macOS menu bar app
-bun run build:server
-bun run build:server:mac
-
-# Package the Mac apps and the Android APK
+# Direct release & verification aliases (used by CI)
+bun run build:server                 # Build Web UI + Rust server + FFmpeg into dist/server
+bun run build:server:mac             # Build server bundle + Flux Server.app DMG (via Turborepo)
 bun run build:mac                    # Flux.app (stable)
 bun run build:mac:beta               # Flux Beta.app
-bun run build:mac-apps               # Flux.app + server + Flux Server.app
 bun run build:mobile                 # Nitro Android APK
-bun run build:worker                 # Build the Astro downloads site and Worker bundle
+bun run build:worker                 # Astro downloads site and Worker bundle
 ```
 
 See [docs/TESTING.md](docs/TESTING.md) for test commands and mobile build checks (`bun run build:check:mobile`).

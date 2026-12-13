@@ -44,9 +44,16 @@ struct DevLogin {
 }
 
 #[cfg(feature = "dev-admin")]
+fn short_dev_token() -> String {
+    let mut bytes = [0u8; 12];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+#[cfg(feature = "dev-admin")]
 pub fn enable_dev_login() {
     DEV_LOGIN.get_or_init(|| DevLogin {
-        link: new_token(),
+        link: short_dev_token(),
         session_secret: new_token(),
     });
 }
