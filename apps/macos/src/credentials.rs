@@ -97,6 +97,7 @@ impl Credentials {
     }
 
     /// This profile's Pebbly Sync device token, if it is linked.
+    #[cfg(not(test))]
     pub fn pebbly_token(&self) -> Option<String> {
         if crate::server_client::keychain_off() {
             return None;

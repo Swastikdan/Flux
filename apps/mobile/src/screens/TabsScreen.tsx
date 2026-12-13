@@ -49,13 +49,13 @@ const tabs: { key: Tab; label: string; icon: typeof homeIcon; activeIcon: typeof
 ]
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const tabBarHeight = 68
-const tabBarPadding = 5.5
+const tabBarHeight = 56
+const tabBarPadding = 5
 const pillHeight = tabBarHeight - 2 * tabBarPadding
 const TAB_PILL_DURATION = 0.23
 const ACTIVE_TAB_WEIGHT = 2
-const MAX_DOCK_WIDTH = 340
-const PILL_WIDTH = 132
+const MAX_DOCK_WIDTH = 316
+const PILL_WIDTH = 122
 const dockColors = { surface: '#272727', pill: '#F4F4F4', ink: '#141414', muted: '#BCBCBC' }
 
 const BottomTabDock = memo(function BottomTabDock({
@@ -221,20 +221,20 @@ const BottomTabDock = memo(function BottomTabDock({
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: dockWidth < 320 ? 7 : 11,
+                gap: 6,
               }}
             >
               <Icon
                 source={active ? entry.activeIcon : entry.icon}
-                size={28}
+                size={18}
                 color={active ? dockColors.ink : dockColors.muted}
               />
               {active ? (
                 <View ref={labelRef} isUserInteractionEnabled={false}>
                   <Text
                     weight="medium"
-                    fontSize={dockWidth < 320 ? 18 : 20}
-                    lineHeight={24}
+                    fontSize={12}
+                    lineHeight={16}
                     color={dockColors.ink}
                     numberOfLines={1}
                   >

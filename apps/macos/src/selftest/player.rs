@@ -428,6 +428,25 @@ pub fn run(report_path: PathBuf, window: &mut Window, cx: &mut Context<PlayerVie
         );
         key(&this, cx, "backspace").await;
 
+        // Exercise the actual speed button and menu hit targets.
+        let (middle, _) = play_button_point(cx);
+        let width = middle * 2.0;
+        click(&this, cx, width - 94.0, 64.0).await;
+        let speed_open = this
+            .update(cx, |view, _| view.menu == Some(crate::app::Menu::Speed))
+            .unwrap_or(false);
+        click(&this, cx, width - 160.0, 165.0).await;
+        let speed_closed = this
+            .update(cx, |view, _| view.menu.is_none())
+            .unwrap_or(false);
+        let speed = state(&this, cx).speed;
+        report.check(
+            "speed button opens the menu and applies 1.5×",
+            speed_open && speed_closed && (speed - 1.5).abs() < 0.01,
+            format!("menu opened {speed_open}, closed {speed_closed}, speed {speed}"),
+        );
+        key(&this, cx, "backspace").await;
+
         // 6. Controls over video through resize and fullscreen.
         if let Some(sub) = subs.first() {
             let id = sub.id;

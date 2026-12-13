@@ -220,27 +220,17 @@ impl PlayerView {
                         |_, window, _| window.toggle_fullscreen(),
                     ))
                     .child(
-                        div()
-                            .id("speed")
-                            .h(px(40.))
-                            .min_w(px(40.))
-                            .px(px(8.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .cursor_pointer()
-                            .text_size(px(18.))
-                            .font_weight(gpui_kit::FontWeight::MEDIUM)
-                            .text_color(white(0.95))
-                            .when(menu == Some(Menu::Speed), |el| el.bg(white(0.16)))
-                            .hover(|style| style.bg(white(0.12)))
+                        Button::new("speed", format!("{}×", trim_number(self.state.speed)))
+                            .media(false)
+                            .selected(menu == Some(Menu::Speed))
+                            .build_div()
+                            .size(px(40.))
+                            .px(px(0.))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.toggle_menu(Menu::Speed);
                                 cx.notify();
-                            }))
-                            .child(format!("{}x", trim_number(self.state.speed))),
+                            })),
                     )
                     .child(self.icon_button(
                         "more",

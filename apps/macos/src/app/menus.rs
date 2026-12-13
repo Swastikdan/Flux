@@ -239,7 +239,7 @@ impl PlayerView {
                         "set-speed",
                         Icon::Speed,
                         "Speed",
-                        format!("{}x", trim_number(self.state.speed)),
+                        format!("{}×", trim_number(self.state.speed)),
                         cx,
                         Menu::Speed,
                     ));
@@ -557,9 +557,10 @@ impl PlayerView {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.set_speed(speed);
+                                this.menu = None;
                                 cx.notify();
                             }))
-                            .child(format!("{}x", trim_number(speed)))
+                            .child(format!("{}×", trim_number(speed)))
                     }),
                 ));
             }

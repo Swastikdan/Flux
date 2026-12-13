@@ -375,31 +375,33 @@ export function SwipeTabBar<T extends string>({
   )
 
   const slotWidth = `${100 / count}%` as `${number}%`
-  const baseFontSize = count >= 4 ? 12 : 12.5
+  const fontSize = count >= 3 ? 12 : 12.5
 
   return (
     <View
       layout={{
+        width: '100%',
+        maxWidth: 400,
+        alignSelf: 'center',
         height: 48,
         flexDirection: 'row',
-        padding: 4,
+        paddingHorizontal: 4,
       }}
-      style={{ background: colors.elevated, cornerRadius: 16 }}
+      style={{ background: colors.elevated, cornerRadius: 24 }}
     >
       <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
         <View
           isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: slotWidth }}
+          layout={{ position: 'absolute', left: 0, top: 4, bottom: 4, width: slotWidth }}
         >
           <View
             ref={pillRef}
             layout={{ width: '100%', height: '100%' }}
-            style={{ background: colors.brand, cornerRadius: 12 }}
+            style={{ background: colors.brand, cornerRadius: 20 }}
           />
         </View>
         {options.map((option) => {
           const active = option.value === value
-          const fontSize = count >= 3 && option.label.length > 11 ? 12 : baseFontSize
           return (
             <Pressable
               key={option.value}
@@ -420,6 +422,7 @@ export function SwipeTabBar<T extends string>({
               <Text
                 weight={active ? 'bold' : 'medium'}
                 fontSize={fontSize}
+                lineHeight={16}
                 textAlign="center"
                 color={active ? colors.onBrand : colors.muted}
                 numberOfLines={1}
