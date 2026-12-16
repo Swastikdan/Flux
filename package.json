@@ -48,7 +48,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "node-av": "^6.2.0",
-    "turbo": "2.11.12",
+    "turbo": "^2.11.14",
     "typescript": "^7.0.2"
   },
   "trustedDependencies": [
