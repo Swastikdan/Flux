@@ -2,7 +2,8 @@
 //! the "Up next" card and the skip / next-episode actions.
 
 use gpui_kit::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, rgba, Context, MouseButton, Window,
+    div, linear_color_stop, linear_gradient, prelude::*, px, rgba, Context, MouseButton,
+    TestSupportExt as _, Window,
 };
 
 use crate::theme;
@@ -186,18 +187,21 @@ impl PlayerView {
                     .items_center()
                     .gap(px(6.))
                     .flex_none()
-                    .child(self.icon_button(
-                        "subtitles",
-                        if self.state.subtitle_id.is_some() {
-                            Icon::SubtitlesOn
-                        } else {
-                            Icon::Subtitles
-                        },
-                        22.,
-                        self.state.subtitle_id.is_some(),
-                        cx,
-                        |this, _, _| this.toggle_subtitles(),
-                    ))
+                    .child(
+                        self.icon_button(
+                            "subtitles",
+                            if self.state.subtitle_id.is_some() {
+                                Icon::SubtitlesOn
+                            } else {
+                                Icon::Subtitles
+                            },
+                            22.,
+                            self.state.subtitle_id.is_some(),
+                            cx,
+                            |this, _, _| this.toggle_subtitles(),
+                        )
+                        .test_support(),
+                    )
                     .child(self.render_volume(cx))
                     .child(self.icon_button(
                         "pip",
@@ -232,14 +236,17 @@ impl PlayerView {
                                 cx.notify();
                             })),
                     )
-                    .child(self.icon_button(
-                        "more",
-                        Icon::More,
-                        22.,
-                        menu == Some(Menu::More),
-                        cx,
-                        |this, _, _| this.toggle_menu(Menu::More),
-                    )),
+                    .child(
+                        self.icon_button(
+                            "more",
+                            Icon::More,
+                            22.,
+                            menu == Some(Menu::More),
+                            cx,
+                            |this, _, _| this.toggle_menu(Menu::More),
+                        )
+                        .test_support(),
+                    ),
             )
     }
 
@@ -431,6 +438,7 @@ impl PlayerView {
                                 .icon_size(30.)
                                 .build_div()
                                 .size(px(64.))
+                                .test_support()
                                 .occlude()
                                 .on_click(cx.listener(
                                     |this, _, _, cx| {
@@ -459,7 +467,9 @@ impl PlayerView {
         let visible = self.controls_wanted();
         let skip = self.active_segment();
         let auto_skip = self.auto_skip.as_ref();
-        let next = self.next_episode.is_some() && visible;
+        let queued = self.standalone_file && !self.file_queue.is_empty();
+        let next = (queued || self.next_episode.is_some()) && visible;
+        let next_label = if queued { "Next Video" } else { "Next Episode" };
         if skip.is_none() && auto_skip.is_none() && !next {
             return None;
         }
@@ -469,6 +479,7 @@ impl PlayerView {
                 .large()
                 .build_div()
                 .h(px(40.))
+                .test_support()
                 .px(px(20.))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         };
@@ -489,7 +500,7 @@ impl PlayerView {
                 .gap(px(12.))
                 .when(next, |el| {
                     el.child(
-                        action("next", "Next Episode".into(), false).on_click(cx.listener(
+                        action("next", next_label.into(), false).on_click(cx.listener(
                             |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.autoplay_fired = true;

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::{
     canvas, div, img, prelude::*, px, Context, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ScrollEvent,
+    MouseUpEvent, ScrollEvent, TestSupportExt as _,
 };
 
 use crate::theme;
@@ -47,6 +47,7 @@ impl PlayerView {
 
         div()
             .id("seek-bar")
+            .test_support()
             .relative()
             .h(px(26.))
             .w_full()

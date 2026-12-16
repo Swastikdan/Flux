@@ -115,68 +115,38 @@ impl Render for PlayerView {
                     )
                 })
                 .children(self.render_osd())
-                .when(self.standalone_file, |el| {
-                    el.child(
-                        div()
-                            .absolute()
-                            .top(px(if window.is_fullscreen() { 16. } else { 36. }))
-                            .left(px(16.))
-                            .child(
-                                self.icon_button(
-                                    "close",
-                                    Icon::Close,
-                                    24.,
-                                    false,
-                                    cx,
-                                    Self::close_media,
-                                )
-                                .w(px(90.))
-                                .gap(px(6.))
-                                .bg(black(0.65))
-                                .text_sm()
-                                .text_color(white(0.95))
-                                .child("Close"),
+                .child(
+                    // Above the video: GPUI 0.3 only calls mouse listeners on
+                    // hovered elements, and the native video view blocks hover
+                    // for everything painted before it (the player root).
+                    div()
+                        .id("player-chrome-layer")
+                        .absolute()
+                        .inset_0()
+                        .on_mouse_move(cx.listener(Self::on_mouse_move))
+                        .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                        .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                        .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
+                            let delta = f32::from(event.delta.pixel_delta(px(16.)).y);
+                            if delta.abs() > 0.5 {
+                                this.poke();
+                                this.change_volume(if delta > 0.0 { 2.0 } else { -2.0 });
+                                cx.notify();
+                            }
+                        }))
+                        .child(self.render_header(window, cx))
+                        .child(self.render_footer(cx))
+                        .with_tween(
+                            "player-chrome",
+                            chrome_target,
+                            MotionSpec::new(
+                                Duration::from_millis(if chrome_target > 0.5 { 180 } else { 220 }),
+                                Duration::ZERO,
+                                Easing::Standard,
                             ),
-                    )
-                })
-                .when(!self.standalone_file, |el| {
-                    el.child(
-                        // Above the video: GPUI 0.3 only calls mouse listeners on
-                        // hovered elements, and the native video view blocks hover
-                        // for everything painted before it (the player root).
-                        div()
-                            .id("player-chrome-layer")
-                            .absolute()
-                            .inset_0()
-                            .on_mouse_move(cx.listener(Self::on_mouse_move))
-                            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
-                            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-                            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
-                                let delta = f32::from(event.delta.pixel_delta(px(16.)).y);
-                                if delta.abs() > 0.5 {
-                                    this.poke();
-                                    this.change_volume(if delta > 0.0 { 2.0 } else { -2.0 });
-                                    cx.notify();
-                                }
-                            }))
-                            .child(self.render_header(window, cx))
-                            .child(self.render_footer(cx))
-                            .with_tween(
-                                "player-chrome",
-                                chrome_target,
-                                MotionSpec::new(
-                                    Duration::from_millis(if chrome_target > 0.5 {
-                                        180
-                                    } else {
-                                        220
-                                    }),
-                                    Duration::ZERO,
-                                    Easing::Standard,
-                                ),
-                                |el, t| el.opacity(t),
-                            ),
-                    )
-                })
+                            |el, t| el.opacity(t),
+                        ),
+                )
                 .children(self.render_up_next(cx))
                 .children(self.render_actions(cx))
                 .when_some(self.menu.filter(|_| self.controls_wanted()), |el, menu| {

@@ -19,8 +19,27 @@ impl PlayerView {
         self.open_at(path, None, window, cx);
     }
 
-    pub fn open_file(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_local(path, Some(0.0), true, window, cx);
+    /// Finder, Open and drops replace the temporary queue in selection order.
+    pub fn open_files(
+        &mut self,
+        mut paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if paths.len() > 1 {
+            paths.retain(|path| media::is_video(path));
+        }
+        if paths.is_empty() {
+            return;
+        }
+        self.file_queue = paths.into();
+        self.play_queued_file(window, cx);
+    }
+
+    pub(super) fn play_queued_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.file_queue.pop_front() {
+            self.open_local(&path, Some(0.0), true, window, cx);
+        }
     }
 
     /// Starts an authenticated Flux Server stream without a local file.
@@ -169,6 +188,7 @@ impl PlayerView {
                 self.identity = Some(media::Identity { title, kind });
                 let server_id = client.session.server_id.clone();
                 self.standalone_file = false;
+                self.file_queue.clear();
                 self.next_episode = play
                     .next
                     .as_ref()
@@ -340,6 +360,9 @@ impl PlayerView {
                 let path = resolved;
                 window.set_window_title(&identity.title);
                 self.standalone_file = standalone;
+                if !standalone {
+                    self.file_queue.clear();
+                }
                 self.remote_playback = None;
                 self.identity = Some(identity);
                 self.autoplay_at = None;

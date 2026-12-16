@@ -1,6 +1,6 @@
 //! Flux Beta: local playback for Apple Silicon macOS on GPUI + libmpv.
 //!
-//! Usage: `flux-player [FILE] [--self-test REPORT.json]`
+//! Usage: `flux-player [FILE ...] [--self-test REPORT.json]`
 
 mod app;
 mod assets;
@@ -46,7 +46,7 @@ use app::PlayerView;
 actions!(flux, [Quit, Open]);
 
 struct Args {
-    file: Option<PathBuf>,
+    files: Vec<PathBuf>,
     self_test: Option<PathBuf>,
     library_test: Option<PathBuf>,
     add_libraries: Vec<(catalog::LibraryKind, PathBuf)>,
@@ -54,7 +54,7 @@ struct Args {
 
 fn parse_args() -> Args {
     let mut args = Args {
-        file: None,
+        files: Vec::new(),
         self_test: None,
         library_test: None,
         add_libraries: Vec::new(),
@@ -76,10 +76,10 @@ fn parse_args() -> Args {
                 }
             }
             "-h" | "--help" => {
-                println!("Usage: flux-player [FILE] [--self-test REPORT.json]");
+                println!("Usage: flux-player [FILE ...] [--self-test REPORT.json]");
                 std::process::exit(0);
             }
-            _ if !arg.starts_with('-') => args.file = Some(PathBuf::from(arg)),
+            _ if !arg.starts_with('-') => args.files.push(PathBuf::from(arg)),
             other => eprintln!("Ignoring unknown option {other}"),
         }
     }
@@ -117,21 +117,24 @@ fn local_file_url(url: &str) -> Option<PathBuf> {
 fn main() {
     let args = parse_args();
     let app_name = variant::current().name();
-    type OpenFile = Box<dyn Fn(PathBuf)>;
-    let pending = Rc::new(Cell::new(None));
-    let open_file: Rc<RefCell<Option<OpenFile>>> = Default::default();
+    type OpenFiles = Box<dyn Fn(Vec<PathBuf>)>;
+    let pending = Rc::new(Cell::new(None::<Vec<PathBuf>>));
+    let open_files: Rc<RefCell<Option<OpenFiles>>> = Default::default();
     let app = gpui_kit::application().with_assets(assets::Assets);
     app.on_open_urls({
         let pending = pending.clone();
-        let open_file = open_file.clone();
+        let open_files = open_files.clone();
         move |urls| {
-            let Some(path) = urls.iter().find_map(|url| local_file_url(url)) else {
+            let paths: Vec<_> = urls.iter().filter_map(|url| local_file_url(url)).collect();
+            if paths.is_empty() {
                 return;
             };
-            if let Some(open) = open_file.borrow().as_ref() {
-                open(path);
+            if let Some(open) = open_files.borrow().as_ref() {
+                open(paths);
             } else {
-                pending.set(Some(path));
+                let mut files = pending.take().unwrap_or_default();
+                files.extend(paths);
+                pending.set(Some(files));
             }
         }
     });
@@ -190,7 +193,7 @@ fn main() {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
 
         let bounds = Bounds::centered(None, size(px(1280.), px(760.)), cx);
-        let file = pending.take().or_else(|| args.file.clone());
+        let files = pending.take().unwrap_or(args.files);
         let self_test = args.self_test.clone();
         let library_test = args.library_test.clone();
         if self_test.is_some() || library_test.is_some() {
@@ -240,12 +243,12 @@ fn main() {
                         cx.notify();
                     })
                     .detach();
-                    if let Some(file) = &file {
-                        if self_test.is_some() {
+                    if self_test.is_some() {
+                        if let Some(file) = files.first() {
                             view.open(file, window, cx);
-                        } else {
-                            view.open_file(file, window, cx);
                         }
+                    } else {
+                        view.open_files(files, window, cx);
                     }
                     app::start_ticking(window, cx);
                     if let Some(dir) = &library_test {
@@ -260,10 +263,10 @@ fn main() {
         )
         .expect("open window");
 
-        *open_file.borrow_mut() = Some(Box::new({
+        *open_files.borrow_mut() = Some(Box::new({
             let app = cx.to_async();
             let view = view.downgrade();
-            move |path| {
+            move |paths| {
                 let view = view.clone();
                 app.spawn(async move |cx| {
                     window
@@ -271,7 +274,7 @@ fn main() {
                             view.update(cx, |view, cx| {
                                 window.activate_window();
                                 window.focus(view.focus_handle(), cx);
-                                view.open_file(&path, window, cx);
+                                view.open_files(paths, window, cx);
                             })
                             .ok();
                         })
@@ -280,9 +283,9 @@ fn main() {
                 .detach();
             }
         }));
-        if let Some(path) = pending.take() {
-            if let Some(open) = open_file.borrow().as_ref() {
-                open(path);
+        if let Some(paths) = pending.take() {
+            if let Some(open) = open_files.borrow().as_ref() {
+                open(paths);
             }
         }
 

@@ -159,6 +159,7 @@ pub struct PlayerView {
     pub identity: Option<Identity>,
     pub next_episode: Option<PathBuf>,
     pub(crate) standalone_file: bool,
+    pub(crate) file_queue: std::collections::VecDeque<PathBuf>,
     pub catalog: Catalog,
     pub server: crate::server_ui::ServerState,
     pub local_items: Vec<Item>,

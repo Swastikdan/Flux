@@ -752,6 +752,7 @@ impl PlayerView {
         self.save_progress();
         let _ = self.player.command(&["stop"]);
         self.media = None;
+        self.file_queue.clear();
         if std::mem::take(&mut self.standalone_file) {
             self.screen = Screen::Home;
         }
@@ -782,7 +783,9 @@ impl PlayerView {
     }
 
     pub fn play_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(next) = self.next_episode.clone() {
+        if self.standalone_file {
+            self.play_queued_file(window, cx);
+        } else if let Some(next) = self.next_episode.clone() {
             self.open(&next, window, cx);
         }
     }
@@ -805,15 +808,13 @@ impl PlayerView {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
-            multiple: false,
+            multiple: true,
             prompt: Some("Open".into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = paths.await {
-                if let Some(path) = paths.into_iter().next() {
-                    this.update_in(cx, |view, window, cx| view.open_file(&path, window, cx))
-                        .ok();
-                }
+                this.update_in(cx, |view, window, cx| view.open_files(paths, window, cx))
+                    .ok();
             }
         })
         .detach();

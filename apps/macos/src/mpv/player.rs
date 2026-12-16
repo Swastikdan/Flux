@@ -173,9 +173,6 @@ impl Player {
             }
         }
         let _ = self.command(&["set", "cache", "yes"]);
-        let _ = self.command(&["set", "demuxer-max-bytes", "67108864"]);
-        let _ = self.command(&["set", "demuxer-max-back-bytes", "33554432"]);
-        let _ = self.command(&["set", "demuxer-readahead-secs", "20"]);
         let url = cstring(url);
         check(unsafe { flux_player_load(native.raw, url.as_ptr(), start) })
     }
