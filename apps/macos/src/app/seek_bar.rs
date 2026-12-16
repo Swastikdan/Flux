@@ -151,6 +151,7 @@ impl PlayerView {
             .find(|chapter| chapter.time <= seconds)
             .map(|chapter| chapter.title.clone());
         let image = self.preview_image.as_ref().map(|(_, image)| image.clone());
+        let radius = 10.;
 
         Some(
             div()
@@ -166,13 +167,15 @@ impl PlayerView {
                     div()
                         .w(px(PREVIEW_WIDTH))
                         .h(px(height))
-                        .rounded(px(10.))
+                        .rounded(px(radius))
                         .overflow_hidden()
                         .bg(black(0.85))
                         .border_1()
                         .border_color(white(0.16))
                         .shadow_lg()
-                        .when_some(image, |el, image| el.child(img(image).size_full()))
+                        .when_some(image, |el, image| {
+                            el.child(img(image).size_full().rounded(px(radius - 1.)))
+                        })
                         .when(self.preview_image.is_none(), |el| {
                             el.flex().items_center().justify_center().child(
                                 div().text_xs().text_color(white(0.5)).child(

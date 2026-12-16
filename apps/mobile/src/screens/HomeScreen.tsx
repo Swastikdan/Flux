@@ -42,7 +42,7 @@ import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { Icon } from '@/components/Icon'
 import { HomeSkeleton } from '@/components/Skeleton'
 import { HeroCarousel, HERO_HEIGHT } from '@/components/HeroCarousel'
-import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { PrimaryButton } from '@/components/Buttons'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
 import { TopFade } from '@/components/TopFade'
@@ -449,14 +449,7 @@ export function HomeScreen() {
                 onLongPress={(item) => openContext(item)}
                 onSeeAll={() => navigation.navigate('Watchlist')}
               />
-            ) : (
-              <View layout={{ paddingHorizontal: 20, paddingVertical: 8 }}>
-                <SecondaryButton
-                  label="Watchlist"
-                  onPress={() => navigation.navigate('Watchlist')}
-                />
-              </View>
-            )}
+            ) : null}
             {!awaitingCatalog && continueItems.length ? (
               <CatalogRow
                 title="Continue Watching"

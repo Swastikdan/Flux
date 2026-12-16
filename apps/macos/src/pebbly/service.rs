@@ -99,7 +99,9 @@ impl PebblyService {
     }
 
     pub fn is_connected(&self) -> bool {
-        config(&self.catalog).is_some() && self.catalog.credentials().pebbly_token().is_some()
+        // The sync session already holds the token read at startup or linking.
+        // Status checks must not request Keychain access again.
+        self.shared.engine.lock().is_some()
     }
 
     fn update(&self, change: impl FnOnce(&mut Status)) {
