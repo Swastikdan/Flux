@@ -63,6 +63,7 @@ impl PlayerView {
             identity: None,
             next_episode: None,
             standalone_file: false,
+            file_queue: Default::default(),
             catalog: catalog.clone(),
             server: crate::server_ui::ServerState::new(),
             local_items: Vec::new(),

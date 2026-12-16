@@ -486,3 +486,28 @@ fn playback_redraw_key_ignores_subsecond_churn_and_throttles_idle_controls(
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn standalone_player_shows_transport_tracks_and_queued_video(cx: &mut TestAppContext) {
+    let _guard = crate::catalog::test_support::lock();
+    let dir = tempfile::tempdir().unwrap();
+    let (handle, view) = open_settings(cx, dir.path(), SettingsSection::Overview);
+    cx.update_window(handle, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.media = Some("/tmp/first.mkv".into());
+            view.standalone_file = true;
+            view.file_queue.push_back("/tmp/second.mp4".into());
+            view.state.loaded = true;
+            view.state.duration = 60.0;
+            view.pin_controls = true;
+            cx.notify();
+        });
+        window.render_frame(cx);
+        for id in ["seek-bar", "play", "subtitles", "next"] {
+            assert!(window.find(id).bounds().size.width > px(0.), "{id}");
+        }
+        window.click("more", cx);
+        assert_eq!(view.read(cx).menu, Some(crate::app::Menu::More));
+    })
+    .unwrap();
+}

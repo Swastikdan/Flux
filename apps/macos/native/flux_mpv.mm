@@ -210,6 +210,10 @@ struct FluxPlayer {
 @end
 
 @interface FluxVideoView : NSView
+@property(nonatomic) NSSize sourceSize;
+@property(nonatomic) BOOL hdrSource;
+@property(nonatomic) int targetPeak;
+- (void)updateOutput;
 @property(nonatomic, assign) FluxPlayer *owner;
 - (instancetype)initWithFrame:(NSRect)frame owner:(FluxPlayer *)owner;
 @end
@@ -243,22 +247,78 @@ struct FluxPlayer {
   return NO;
 }
 
-// Picture in Picture moves this view between windows; keep the layer scale
-// matched to the current screen and trigger a redraw.
+// Avoid allocating a full Retina drawable to upscale a smaller movie.
+// Keep at least one pixel per point for libmpv's subtitle rasterizer.
+- (void)updateScale {
+  if (!self.window) return;
+  CGFloat scale = self.window.backingScaleFactor;
+  NSSize bounds = self.bounds.size;
+  if (bounds.width > 0 && bounds.height > 0 && _sourceSize.width > 0 && _sourceSize.height > 0) {
+    CGFloat native = MAX(_sourceSize.width / bounds.width, _sourceSize.height / bounds.height);
+    scale = MIN(scale, MAX(1.0, native));
+  }
+  if (self.layer.contentsScale != scale) {
+    self.layer.contentsScale = scale;
+    [self.layer setNeedsDisplay];
+  }
+}
+
+- (void)setFrameSize:(NSSize)size {
+  [super setFrameSize:size];
+  [self updateScale];
+}
+
+- (void)updateOutput {
+  [self updateScale];
+  FluxGLLayer *layer = (FluxGLLayer *)self.layer;
+  if (!_owner || !self.window) return;
+  BOOL edr = _hdrSource &&
+      self.window.screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1.0;
+  if (layer.wantsExtendedDynamicRangeContent != edr) {
+    // Keep the encoded signal and the Core Animation color tag paired.
+    CGColorSpaceRef space = edr ? CGColorSpaceCreateWithName(kCGColorSpaceITUR_2100_PQ) : nullptr;
+    edr = space != nullptr;
+    gApi.mpv_set_property_string(_owner->mpv, "target-prim", edr ? "bt.2020" : "auto");
+    gApi.mpv_set_property_string(_owner->mpv, "target-trc", edr ? "pq" : "auto");
+    layer.colorspace = space;
+    layer.wantsExtendedDynamicRangeContent = edr;
+    if (space) CGColorSpaceRelease(space);
+  }
+  // mpv uses 203 nits as diffuse white. Without an explicit peak it
+  // assumes a 10,000-nit PQ display, clipping highlights on laptop panels.
+  // Quantize headroom to avoid rebuilding shaders for tiny brightness changes.
+  CGFloat headroom = self.window.screen.maximumExtendedDynamicRangeColorComponentValue;
+  int peak = edr ? (int)llround(203.0 * floor(MAX(1.0, headroom) * 4) / 4) : 0;
+  if (peak != _targetPeak) {
+    _targetPeak = peak;
+    gApi.mpv_set_property_string(_owner->mpv, "target-peak", peak ? std::to_string(peak).c_str() : "auto");
+    [layer setNeedsDisplay];
+  }
+}
+
+- (void)screenChanged:(NSNotification *)notification {
+  [self updateOutput];
+}
+
+// PiP can move the same view to a different display, even at the same scale.
 - (void)viewDidMoveToWindow {
   [super viewDidMoveToWindow];
+  NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+  [center removeObserver:self name:NSWindowDidChangeScreenNotification object:nil];
+  [center removeObserver:self name:NSApplicationDidChangeScreenParametersNotification object:nil];
   if (self.window) {
-    self.layer.contentsScale = self.window.backingScaleFactor;
+    [center addObserver:self selector:@selector(screenChanged:)
+                   name:NSApplicationDidChangeScreenParametersNotification object:nil];
+    [center addObserver:self selector:@selector(screenChanged:)
+                   name:NSWindowDidChangeScreenNotification object:self.window];
+    [self updateOutput];
     [self.layer setNeedsDisplay];
   }
 }
 
 - (void)viewDidChangeBackingProperties {
   [super viewDidChangeBackingProperties];
-  if (self.window) {
-    self.layer.contentsScale = self.window.backingScaleFactor;
-    [self.layer setNeedsDisplay];
-  }
+  [self updateOutput];
 }
 
 @end
@@ -763,7 +823,14 @@ void FluxPlayer::handleEvent(mpv_event *event) {
       emit(kPayloadEvent, "video-reconfig", "", 0);
       auto signal = frameSignal;
       NSSize size = videoSize();
+      char *gamma = gApi.mpv_get_property_string(mpv, "video-params/gamma");
+      bool hdr = gamma && (strcmp(gamma, "pq") == 0 || strcmp(gamma, "hlg") == 0);
+      if (gamma) gApi.mpv_free(gamma);
       dispatch_async(dispatch_get_main_queue(), ^{
+        FluxVideoView *video = (FluxVideoView *)signal->view;
+        video.sourceSize = size;
+        video.hdrSource = hdr;
+        [video updateOutput];
         if (signal->pip && size.width > 0) signal->pip.contentAspectRatio = size;
       });
       break;
@@ -890,18 +957,18 @@ FluxPlayer *flux_player_create(const char *libmpvPath, flux_event_fn callback, v
 
   mpv_handle *mpv = player->mpv;
   applyOfflineOptions(mpv);
-  // A bounded read-ahead cache keeps long-GOP seeks and slower USB or
-  // network-mounted volumes from stalling. It is deliberately small: enough
-  // to cover a seek and the next few seconds, far below a typical external
-  // player's cache.
-  gApi.mpv_set_property_string(mpv, "cache", "yes");
+  // Local playback only needs a short demux queue. With the network
+  // cache enabled mpv uses the larger time target, bounded for high bitrates.
+  gApi.mpv_set_property_string(mpv, "demuxer-readahead-secs", "3");
+  gApi.mpv_set_property_string(mpv, "cache-secs", "20");
   gApi.mpv_set_property_string(mpv, "demuxer-max-bytes", "67108864");
-  gApi.mpv_set_property_string(mpv, "demuxer-max-back-bytes", "33554432");
-  gApi.mpv_set_property_string(mpv, "demuxer-readahead-secs", "20");
+  gApi.mpv_set_property_string(mpv, "demuxer-max-back-bytes", "8388608");
   gApi.mpv_set_property_string(mpv, "cache-pause", "yes");
   gApi.mpv_set_property_string(mpv, "vo", "libmpv");
   gApi.mpv_set_property_string(mpv, "ao", "coreaudio");
   gApi.mpv_set_property_string(mpv, "hwdec", "auto-safe");
+  // Match the drawable depth even when the source is 10-bit HDR.
+  gApi.mpv_set_property_string(mpv, "dither-depth", "8");
   // Avoid waiting for the frame's target time on AppKit's main thread.
   gApi.mpv_set_property_string(mpv, "video-timing-offset", "0");
   gApi.mpv_set_property_string(mpv, "keep-open", "yes");
@@ -963,6 +1030,8 @@ FluxPlayer *flux_player_create(const char *libmpvPath, flux_event_fn callback, v
 int flux_player_attach(FluxPlayer *player, void **outView) {
   if (!player || !outView) return -1;
   if (![NSThread isMainThread]) return -2;
+  // CAOpenGLLayer can present packed RGB10_A2 with red and blue reversed
+  // on Apple Silicon. Keep RGBA8 for both SDR and PQ-tagged EDR output.
   CGLPixelFormatAttribute attributes[] = {
       kCGLPFAAccelerated,
       kCGLPFADoubleBuffer,

@@ -74,8 +74,10 @@ gradle.settingsEvaluated { settings ->
 }
 
 gradle.allprojects { project ->
-  insertMirror(project.buildscript.repositories)
-  insertMirror(project.repositories)
+  // Included builds declare their repositories after this callback runs.
+  // Observe additions so Nitro's Gradle plugin also uses the mirror.
+  project.buildscript.repositories.all { insertMirror(project.buildscript.repositories) }
+  project.repositories.all { insertMirror(project.repositories) }
 }
 GRADLE
 

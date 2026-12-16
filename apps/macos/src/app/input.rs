@@ -273,6 +273,7 @@ impl PlayerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let mut files = Vec::new();
         for path in paths.paths() {
             let is_subtitle = path
                 .extension()
@@ -280,12 +281,16 @@ impl PlayerView {
                 .is_some_and(|ext| {
                     SUBTITLE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
                 });
-            if is_subtitle && self.media.is_some() {
-                self.add_subtitle(path, cx);
-            } else if !is_subtitle {
-                self.open_file(path, window, cx);
-                break;
+            if !is_subtitle {
+                files.push(path.clone());
             }
+        }
+        if files.is_empty() && self.media.is_some() {
+            for path in paths.paths() {
+                self.add_subtitle(path, cx);
+            }
+        } else {
+            self.open_files(files, window, cx);
         }
     }
 }

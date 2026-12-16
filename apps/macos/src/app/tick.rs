@@ -143,6 +143,10 @@ impl PlayerView {
                 self.skip_behavior = behavior;
                 overlay_changed = true;
             }
+            if just_ended && self.standalone_file && !self.file_queue.is_empty() {
+                self.play_queued_file(window, cx);
+                return;
+            }
             if !self.standalone_file && self.state.loaded {
                 let active = self.active_segment();
                 for kind in [
