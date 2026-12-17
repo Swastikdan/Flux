@@ -7,6 +7,7 @@ use gpui_kit::{div, prelude::*, px, AnyElement, Context, Hsla, TestSupportExt as
 
 use crate::app::{format_time, PlayerView};
 use crate::catalog::{Mark, TitleKey};
+use crate::pebbly::client::PebblyStatus;
 use crate::theme;
 use crate::ui::icon::Icon;
 
@@ -17,7 +18,7 @@ impl PlayerView {
         &self,
         key: &TitleKey,
         title: &str,
-        meta: Vec<String>,
+        mut meta: Vec<String>,
         image: Option<PathBuf>,
         play: Option<(PathBuf, Option<f64>)>,
         watched: bool,
@@ -29,6 +30,15 @@ impl PlayerView {
             self.personal.has(key, Mark::Favorite),
             self.personal.has(key, Mark::Hidden),
         );
+        if let Some(status) = self.pebbly.status_for(key, self.metas.get(key)) {
+            let label = match status {
+                PebblyStatus::WatchLater => "Watch later",
+                PebblyStatus::Watching => "Watching",
+                PebblyStatus::Done => "Done",
+                PebblyStatus::Dropped => "Dropped",
+            };
+            meta.push(label.into());
+        }
         let delete_key = key.clone();
         let (watchlist_key, favorite_key, hide_key, collection_key, rating_key) = (
             key.clone(),

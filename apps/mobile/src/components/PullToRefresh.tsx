@@ -8,7 +8,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { triggerHaptic } from '@/haptics'
-import { gradient, rgba, useColors, shadows } from '@/theme'
+import { useColors, shadows } from '@/theme'
 
 const TRIGGER_PULL = 68
 const MAX_PULL = 112
@@ -83,7 +83,6 @@ export function PullToRefresh({
   refreshing = false,
   enabled = true,
   indicatorTop = 10,
-  topTint,
   capsuleColor,
   capsuleBorder,
   stickyBackdrop,
@@ -94,7 +93,6 @@ export function PullToRefresh({
   refreshing?: boolean
   enabled?: boolean
   indicatorTop?: number
-  topTint?: string
   capsuleColor?: string
   capsuleBorder?: string
   stickyBackdrop?: ReactNode
@@ -420,25 +418,6 @@ export function PullToRefresh({
       layout={{ flex: 1, overflow: 'hidden' }}
       gestureRecognizers={enabled ? gestures : undefined}
     >
-      {topTint ? (
-        <View
-          isUserInteractionEnabled={false}
-          layout={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: indicatorTop + MAX_PULL + 32,
-          }}
-          style={{
-            background: gradient(
-              [rgba(topTint, 1), rgba(topTint, 0.65), rgba(topTint, 0)],
-              { x: 0, y: 0 },
-              { x: 0, y: 1 },
-            ),
-          }}
-        />
-      ) : null}
       {stickyBackdrop ? (
         <View
           ref={backdropRef}

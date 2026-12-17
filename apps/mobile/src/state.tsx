@@ -65,6 +65,7 @@ import {
   loadPebblyWatchlist,
   loadPebblyCollections,
   parsePebblyLink,
+  pebblyPlaybackStatus,
   pollPebblyLink,
   PebblyResponseError,
   startPebblyLink,
@@ -1227,15 +1228,14 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [])
 
   const pushPebblyWatchState = useCallback((id: string, started: boolean, done: boolean) => {
-    if (!pebblyRef.current.token || (!started && !done)) return
+    if (!pebblyRef.current.token) return
     const identity = pebblyIdentity(id)
     if (!identity) return
     const current = pebblyWatchlistRef.current
     const key = pebblyKey(identity)
     const existing = [...current.pending, ...current.items].find((item) => pebblyKey(item) === key)
-    if (!existing?.inWatchlist) return
-    const target: WatchStatus = done ? 'done' : 'watching'
-    if (existing.progressStatus === target) return
+    const target = pebblyPlaybackStatus(existing, started, done)
+    if (!target) return
     const title = getTitle(id)
     const next = pebblyPushItem(title, identity, true, target)
     storePebblyWatchlist({
@@ -1292,7 +1292,7 @@ export function AppProvider({ children }: PropsWithChildren) {
                   watchedEpisodesRef.current[id]?.includes(episodeWatchKey(ep.season, ep.episode)),
               )
             : false
-      pushPebblyWatchState(id, next.position > 0 || played, done)
+      pushPebblyWatchState(id, next.position >= 30 || played, done)
     },
     [dispatchServerWatch, pushPebblyWatchState, resolveServerTitle],
   )

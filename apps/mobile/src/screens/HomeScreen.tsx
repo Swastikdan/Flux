@@ -70,6 +70,7 @@ export function HomeScreen() {
   const {
     preferences,
     online,
+    syncPebbly,
     isHidden,
     isFamilyAllowed,
     watchlist,
@@ -348,6 +349,7 @@ export function HomeScreen() {
 
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = []
+    if (online) tasks.push(syncPebbly())
     if (serverSelected) tasks.push(refreshServer())
     if (localEnabled) tasks.push(refreshLibrary())
     if (online && preferences.metadataEnabled) tasks.push(trending.refetch())
@@ -358,6 +360,7 @@ export function HomeScreen() {
     refreshServer,
     serverSelected,
     online,
+    syncPebbly,
     preferences.metadataEnabled,
     trending.refetch,
   ])
@@ -366,7 +369,6 @@ export function HomeScreen() {
     () => heroPalette ?? artworkPalette(null, colors),
     [colors, heroPalette],
   )
-  const backdropTint = activePalette.backdrop
   const heroBackdrop =
     !awaitingCatalog && heroItems.length && heroArt ? (
       <View layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}>
@@ -385,7 +387,7 @@ export function HomeScreen() {
           style={{
             background: artworkFadeToCanvas(
               heroArt.palette.backdrop,
-              colors.canvas,
+              colors.backdrop,
               heroArt.isPoster ? 0.36 : 0.32,
               heroArt.isPoster ? 0.78 : 0.76,
             ),
@@ -394,7 +396,7 @@ export function HomeScreen() {
         <View
           isUserInteractionEnabled={false}
           layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 184 }}
-          style={{ background: gradient([rgba(colors.canvas, 0), rgba(colors.canvas, 1)]) }}
+          style={{ background: gradient([rgba(colors.backdrop, 0), rgba(colors.backdrop, 1)]) }}
         />
         <View
           isUserInteractionEnabled={false}
@@ -405,12 +407,11 @@ export function HomeScreen() {
     ) : undefined
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
       <PullToRefresh
         onRefresh={handleRefresh}
         enabled={!contextTarget}
         indicatorTop={insets.top + 14}
-        topTint={backdropTint}
         capsuleColor={activePalette.tonal}
         capsuleBorder={activePalette.border}
         stickyBackdrop={heroBackdrop}
@@ -551,7 +552,7 @@ export function HomeScreen() {
           </ScrollViewContent>
         </ScrollView>
       </PullToRefresh>
-      <TopFade color={colors.canvas} />
+      <TopFade color={colors.backdrop} />
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
