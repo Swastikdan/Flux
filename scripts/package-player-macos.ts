@@ -158,7 +158,8 @@ with timeout of 120 seconds
   end tell
 end timeout
 `;
-    run("osascript", ["-e", script]);
+    // CircleCI's macOS runner times out on Finder window automation.
+    if (process.env.CIRCLECI !== "true") run("osascript", ["-e", script]);
     // Finder normalizes the volume root while writing .DS_Store; restore the
     // custom icon afterwards so it survives the detach/convert.
     copyFileSync(
