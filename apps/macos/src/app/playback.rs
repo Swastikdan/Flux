@@ -537,7 +537,9 @@ impl PlayerView {
                         .record_progress(&path, position, state.duration);
                     self.sync_local_progress_to_server(&path, position, state.duration, played);
                 }
-                self.notify_pebbly_watch(&path, played, position >= 30.0 || played);
+                if position >= 30.0 || played {
+                    self.notify_pebbly_watch(std::slice::from_ref(&path), played);
+                }
                 self.last_saved_progress = Some((position, played));
             }
         }
@@ -604,8 +606,8 @@ impl PlayerView {
             }
         }
         self.refresh_display_items();
-        if let Some(first) = paths.first() {
-            self.notify_pebbly_watch(first, watched, false);
+        if watched {
+            self.notify_pebbly_watch(paths, true);
         }
     }
 
@@ -619,11 +621,11 @@ impl PlayerView {
         }
     }
 
-    fn notify_pebbly_watch(&self, path: &Path, played: bool, started: bool) {
+    fn notify_pebbly_watch(&self, paths: &[PathBuf], played: bool) {
         if !self.pebbly.is_connected() {
             return;
         }
-        let Some(key) = self.title_key_for_path(path) else {
+        let Some(key) = paths.first().and_then(|path| self.title_key_for_path(path)) else {
             return;
         };
         let meta = self.metas.get(&key);
@@ -633,10 +635,13 @@ impl PlayerView {
                 .shows()
                 .into_iter()
                 .find(|s| &s.key == show_key)
-                .is_some_and(|s| s.unwatched() == 0),
+                .is_some_and(|s| {
+                    played
+                        && s.episodes()
+                            .all(|ep| ep.watched() || paths.contains(&ep.path))
+                }),
         };
-        self.pebbly
-            .on_watch_state(&key, done, started || played, meta);
+        self.pebbly.on_watch_state(&key, done, meta);
     }
 
     fn matching_server_item_id(&self, local_path: &Path) -> Option<i64> {

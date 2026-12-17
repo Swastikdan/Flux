@@ -4,6 +4,16 @@ import type { WatchStatus } from '@/watchlist'
 export const PEBBLY_URL = 'https://pebbly.swastik.workers.dev'
 
 export type PebblyStatus = 'watch-later' | 'watching' | 'done' | 'dropped'
+export function pebblyPlaybackStatus(
+  current: { inWatchlist: boolean; progressStatus?: PebblyStatus | null } | undefined,
+  started: boolean,
+  done: boolean,
+): PebblyStatus | null {
+  if ((!started && !done) || current?.inWatchlist === false) return null
+  const target = done ? 'done' : 'watching'
+  return current?.progressStatus === target ? null : target
+}
+
 export type PebblyMediaType = 'movie' | 'tv'
 
 export type PebblyItem = {

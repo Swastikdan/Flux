@@ -646,6 +646,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const {
     preferences,
     online,
+    syncPebbly,
     matches,
     setWatchStatus,
     removeWatchlist,
@@ -921,6 +922,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = []
+    if (online) tasks.push(syncPebbly())
     if (onlineMetadataId && online) {
       tasks.push(
         loadOnlineTitle(onlineMetadataId, true).then((fresh) => {
@@ -966,6 +968,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     isOnlineId,
     language,
     online,
+    syncPebbly,
     onlineMetadataId,
     refreshLibrary,
     route.params.id,
@@ -984,8 +987,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const pageTint = palette.backdrop
   const hasPosterHero = Boolean(title?.posterPath)
   const heroFade = useMemo(
-    () => artworkFadeToCanvas(pageTint, colors.canvas, hasPosterHero ? 0.34 : 0.3, 0.94),
-    [pageTint, colors.canvas, hasPosterHero],
+    () => artworkFadeToCanvas(pageTint, colors.backdrop, hasPosterHero ? 0.34 : 0.3, 0.94),
+    [pageTint, colors.backdrop, hasPosterHero],
   )
   const recommendationsLoading = Boolean(
     tab === 'more' && online && wantsRecommendations && relatedQuery.isPending,
@@ -1474,7 +1477,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         />
       )
     return (
-      <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+      <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
         <View layout={{ paddingTop: insets.top + 12, paddingHorizontal: 16 }}>
           <CircleButton
             icon={chevronLeft}
@@ -2172,7 +2175,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   ) : undefined
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
       <View layout={{ flex: 1 }}>
         <PullToRefresh
           onRefresh={handleRefresh}
@@ -2188,7 +2191,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             !manageDownloadsOpen
           }
           indicatorTop={insets.top + 14}
-          topTint={pageTint}
           capsuleColor={palette.tonal}
           capsuleBorder={palette.border}
           stickyBackdrop={stickyBackdrop}
@@ -2206,7 +2208,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           </TitleSwipeContext.Provider>
         </PullToRefresh>
       </View>
-      <TopFade color={colors.canvas} />
+      <TopFade color={colors.backdrop} />
 
       <View
         layout={{

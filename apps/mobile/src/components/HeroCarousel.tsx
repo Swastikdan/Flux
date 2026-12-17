@@ -129,12 +129,17 @@ export function HeroCarousel({
   const heroTint = palette.backdrop
   const artFade = useMemo(
     () =>
-      artworkFadeToCanvas(heroTint, colors.canvas, isPoster ? 0.36 : 0.32, isPoster ? 0.78 : 0.76),
-    [heroTint, colors.canvas, isPoster],
+      artworkFadeToCanvas(
+        heroTint,
+        colors.backdrop,
+        isPoster ? 0.36 : 0.32,
+        isPoster ? 0.78 : 0.76,
+      ),
+    [heroTint, colors.backdrop, isPoster],
   )
   const bottomFade = useMemo(
-    () => [rgba(colors.canvas, 0), rgba(colors.canvas, 1)],
-    [colors.canvas],
+    () => [rgba(colors.backdrop, 0), rgba(colors.backdrop, 1)],
+    [colors.backdrop],
   )
   const topFeather = useMemo(() => [rgba('#000000', 0.4), rgba('#000000', 0)], [])
 

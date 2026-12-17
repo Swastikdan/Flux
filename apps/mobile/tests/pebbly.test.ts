@@ -2,7 +2,9 @@ import { afterEach, expect, mock, test } from 'bun:test'
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'android' } }))
 
-const { PEBBLY_URL, pollPebblyLink, startPebblyLink } = await import('@/pebbly')
+const { PEBBLY_URL, pebblyPlaybackStatus, pollPebblyLink, startPebblyLink } = await import(
+  '@/pebbly'
+)
 const originalFetch = globalThis.fetch
 
 afterEach(() => {
@@ -55,4 +57,14 @@ test('pollPebblyLink treats expired status and 404/410 responses as expired_toke
     status: 'approved',
     token: 'flux_secret_token',
   })
+})
+
+test('playback enrolls new titles and respects removals and unchanged status', () => {
+  expect(pebblyPlaybackStatus(undefined, false, false)).toBeNull()
+  expect(pebblyPlaybackStatus(undefined, true, false)).toBe('watching')
+  expect(pebblyPlaybackStatus(undefined, false, true)).toBe('done')
+  const watching = { inWatchlist: true, progressStatus: 'watching' } as const
+  expect(pebblyPlaybackStatus(watching, true, false)).toBeNull()
+  expect(pebblyPlaybackStatus(watching, true, true)).toBe('done')
+  expect(pebblyPlaybackStatus({ ...watching, inWatchlist: false }, true, true)).toBeNull()
 })

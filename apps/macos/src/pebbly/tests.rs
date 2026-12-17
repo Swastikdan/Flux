@@ -85,3 +85,38 @@ fn apply_to_catalog_syncs_watchlist_and_collections_from_pebbly() {
     assert!(!personal.has(&key, Mark::Watchlist));
     assert!(personal.collections.is_empty());
 }
+
+#[test]
+fn playback_enrolls_new_titles_and_respects_pending_changes() {
+    let title = PebblyTitle {
+        tmdb_id: 603,
+        media_type: PebblyMediaType::Movie,
+        title: Some("The Matrix".into()),
+        image: None,
+        rating: None,
+        release_date: None,
+        overview: None,
+    };
+    let mut state = StoredState::default();
+    assert_eq!(
+        state.playback_status(&title, false),
+        Some(PebblyStatus::Watching)
+    );
+    assert_eq!(
+        state.playback_status(&title, true),
+        Some(PebblyStatus::Done)
+    );
+    state.pending.push(super::PebblyPushItem {
+        title: title.clone(),
+        in_watchlist: true,
+        progress_status: Some(PebblyStatus::Watching),
+        reaction: None,
+    });
+    assert_eq!(state.playback_status(&title, false), None);
+    assert_eq!(
+        state.playback_status(&title, true),
+        Some(PebblyStatus::Done)
+    );
+    state.pending[0].in_watchlist = false;
+    assert_eq!(state.playback_status(&title, true), None);
+}

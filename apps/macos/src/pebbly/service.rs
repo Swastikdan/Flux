@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use rusqlite::params;
 
-use crate::catalog::{now as now_sec, Catalog, Mark, TitleKey, TitleMeta};
+use crate::catalog::{now as now_sec, Catalog, TitleKey, TitleMeta};
 
 use super::client::{
     Client, LinkChallenge, PebblyCollectionChange, PebblyMediaType, PebblyPushItem, PebblyStatus,
@@ -58,6 +58,41 @@ struct Shared {
 pub struct PebblyService {
     catalog: Catalog,
     shared: Arc<Shared>,
+}
+
+impl StoredState {
+    pub(super) fn playback_status(&self, title: &PebblyTitle, done: bool) -> Option<PebblyStatus> {
+        let target = if done {
+            PebblyStatus::Done
+        } else {
+            PebblyStatus::Watching
+        };
+        let current = self.watch_entry(title.media_type, title.tmdb_id);
+        if current.is_some_and(|(listed, status)| !listed || status == target) {
+            return None;
+        }
+        Some(target)
+    }
+
+    // A removal (including one still queued) is distinct from a new title.
+    fn watch_entry(
+        &self,
+        media_type: PebblyMediaType,
+        tmdb_id: i64,
+    ) -> Option<(bool, PebblyStatus)> {
+        self.pending
+            .iter()
+            .rev()
+            .find(|p| p.title.tmdb_id == tmdb_id && p.title.media_type == media_type)
+            .map(|p| (p.in_watchlist, p.progress_status))
+            .or_else(|| {
+                self.items
+                    .iter()
+                    .find(|i| i.tmdb_id == tmdb_id && i.media_type == media_type)
+                    .map(|i| (i.in_watchlist, i.progress_status))
+            })
+            .map(|(listed, status)| (listed, status.unwrap_or(PebblyStatus::WatchLater)))
+    }
 }
 
 impl PebblyService {
@@ -267,23 +302,9 @@ impl PebblyService {
         }
         let (media_type, tmdb_id) = self.tmdb_of(key, meta)?;
         let state: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
-        if let Some(pending) = state
-            .pending
-            .iter()
-            .rev()
-            .find(|p| p.title.tmdb_id == tmdb_id && p.title.media_type == media_type)
-        {
-            return if pending.in_watchlist {
-                pending.progress_status.or(Some(PebblyStatus::WatchLater))
-            } else {
-                None
-            };
-        }
         state
-            .items
-            .iter()
-            .find(|i| i.tmdb_id == tmdb_id && i.media_type == media_type && i.in_watchlist)
-            .map(|i| i.progress_status.unwrap_or(PebblyStatus::WatchLater))
+            .watch_entry(media_type, tmdb_id)
+            .and_then(|(listed, status)| listed.then_some(status))
     }
 
     pub fn on_toggle_watchlist(
@@ -314,36 +335,18 @@ impl PebblyService {
         });
     }
 
-    /// Updates Pebbly watch status (`watching` or `done`) when playback progresses
-    /// or episodes/movies are marked watched, keeping titles already in Pebbly
-    /// automatically in sync.
-    pub fn on_watch_state(
-        &self,
-        key: &TitleKey,
-        done: bool,
-        started: bool,
-        meta: Option<&TitleMeta>,
-    ) {
-        if !self.is_connected() || (!done && !started) {
+    /// Playback can be the first interaction with a matched Pebbly title.
+    pub fn on_watch_state(&self, key: &TitleKey, done: bool, meta: Option<&TitleMeta>) {
+        if !self.is_connected() {
             return;
         }
         let Some(title) = self.pebbly_title(key, meta) else {
             return;
         };
-        let current_status = self.status_for(key, meta);
-        let in_watchlist =
-            self.catalog.personal().has(key, Mark::Watchlist) || current_status.is_some();
-        if !in_watchlist {
+        let state: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
+        let Some(target) = state.playback_status(&title, done) else {
             return;
-        }
-        let target = if done {
-            PebblyStatus::Done
-        } else {
-            PebblyStatus::Watching
         };
-        if current_status == Some(target) {
-            return;
-        }
         self.queue_watchlist(PebblyPushItem {
             title,
             in_watchlist: true,

@@ -68,12 +68,12 @@ export function TitleSkeleton({
     [colors, providedPalette],
   )
   const posterFade = useMemo(
-    () => artworkFadeToCanvas(tint, colors.canvas, 0.34, 0.94),
-    [tint, colors.canvas],
+    () => artworkFadeToCanvas(tint, colors.backdrop, 0.34, 0.94),
+    [tint, colors.backdrop],
   )
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+    <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
       <ScrollView
         layout={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
@@ -226,7 +226,7 @@ export function TitleSkeleton({
         </ScrollViewContent>
       </ScrollView>
 
-      <TopFade color={colors.canvas} />
+      <TopFade color={colors.backdrop} />
       <View
         layout={{
           position: 'absolute',
