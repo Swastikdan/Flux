@@ -7,6 +7,7 @@ export const platforms = new Map([
 ]);
 
 export const DEFAULT_ITCH_OWNER = "swastik-git-dev";
+export const DEFAULT_ITCH_OWNER_ID = "20221480";
 
 const ownerPattern = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
 const slugPattern = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
@@ -43,30 +44,48 @@ function configuredOwner(env) {
     .trim()
     .toLowerCase();
   if (!ownerPattern.test(owner)) return null;
-  const ownerIdRaw = env.ITCH_OWNER_ID === undefined ? "" : String(env.ITCH_OWNER_ID).trim();
-  if (ownerIdRaw && !/^\d+$/.test(ownerIdRaw)) return null;
-  return { owner, ownerId: ownerIdRaw || null };
+  const ownerIdRaw = String(env.ITCH_OWNER_ID ?? DEFAULT_ITCH_OWNER_ID).trim();
+  if (!/^\d+$/.test(ownerIdRaw)) return null;
+  return { owner, ownerId: ownerIdRaw };
+}
+
+function hasOwnerHostname(rawUrl, owner) {
+  if (typeof rawUrl !== "string") return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "https:" && parsed.hostname.toLowerCase() === `${owner}.itch.io`;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeHandle(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replaceAll("-", "_");
 }
 
 function extractOwnedSlug(game, owner, ownerId) {
   if (!Number.isSafeInteger(game?.id) || typeof game?.url !== "string") return null;
-  const gameUserId = game.user_id ?? game.userId;
+  const gameUserId = game.user?.id ?? game.user_id ?? game.userId;
   if (gameUserId !== undefined && Number.isSafeInteger(ownerId) && gameUserId !== ownerId) {
     return null;
   }
   const gameUsername = game.user?.username;
-  if (typeof gameUsername === "string" && gameUsername.toLowerCase() !== owner) {
+  if (
+    typeof gameUsername === "string" &&
+    normalizeHandle(gameUsername) !== normalizeHandle(owner)
+  ) {
     return null;
   }
-  let parsed;
-  try {
-    parsed = new URL(game.url);
-  } catch {
+  if (game.user?.url !== undefined && !hasOwnerHostname(game.user.url, owner)) {
     return null;
   }
-  if (parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== `${owner}.itch.io`) {
+  if (!hasOwnerHostname(game.url, owner)) {
     return null;
   }
+  const parsed = new URL(game.url);
   const parts = parsed.pathname.split("/").filter(Boolean);
   if (parts.length !== 1) return null;
   const slug = parts[0].toLowerCase();
@@ -88,7 +107,7 @@ async function loadOwnedGames(env, signal) {
   const ownerConfig = configuredOwner(env);
   if (!ownerConfig || !env.ITCH_API_KEY) return null;
 
-  const cacheKey = `${ownerConfig.owner}|${ownerConfig.ownerId ?? ""}|${env.ITCH_API_KEY}`;
+  const cacheKey = `${ownerConfig.owner}|${ownerConfig.ownerId}|${env.ITCH_API_KEY}`;
   const cached = ownerCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value;
@@ -96,13 +115,15 @@ async function loadOwnedGames(env, signal) {
 
   const profile = await fetchItchJson("/profile", env, signal);
   const user = profile?.user;
-  const username = typeof user?.username === "string" ? user.username.toLowerCase() : "";
   const userId = user?.id;
-  if (!Number.isSafeInteger(userId) || username !== ownerConfig.owner) {
+  if (
+    !Number.isSafeInteger(userId) ||
+    String(userId) !== ownerConfig.ownerId ||
+    (user?.url !== undefined && !hasOwnerHostname(user.url, ownerConfig.owner)) ||
+    (typeof user?.username === "string" &&
+      normalizeHandle(user.username) !== normalizeHandle(ownerConfig.owner))
+  ) {
     throw new OwnerError("API key does not belong to the configured itch.io account.");
-  }
-  if (ownerConfig.ownerId && String(userId) !== ownerConfig.ownerId) {
-    throw new OwnerError("API key user ID does not match the configured itch.io account.");
   }
 
   const payload = await fetchItchJson("/profile/games", env, signal);

@@ -8,7 +8,8 @@ afterEach(() => {
 });
 
 const OWNER = "swastik-git-dev";
-const OWNER_ID = 101;
+const OWNER_HANDLE = "swastik_git_dev";
+const OWNER_ID = 20221480;
 const env = {
   ITCH_GAME_ID: "42",
   ITCH_API_KEY: "test-key",
@@ -23,21 +24,36 @@ const gameRequest = (path, method = "GET") =>
   handleGameRequest(new Request("https://example.org/" + path, { method }), env);
 
 const ownedGames = [
-  { id: 42, title: "Flux", url: `https://${OWNER}.itch.io/flux`, user_id: OWNER_ID },
+  {
+    id: 42,
+    title: "Flux",
+    url: `https://${OWNER}.itch.io/flux`,
+    user: { id: OWNER_ID, username: OWNER_HANDLE, url: `https://${OWNER}.itch.io` },
+  },
   {
     id: 5671623,
     title: "Lightspeed",
     url: `https://${OWNER}.itch.io/lightspeed`,
-    user_id: OWNER_ID,
+    user: { id: OWNER_ID, username: OWNER_HANDLE, url: `https://${OWNER}.itch.io` },
   },
   // Collaborator game belonging to another account must be ignored.
-  { id: 999, title: "Other", url: "https://other-dev.itch.io/other", user_id: 202 },
-  // Same hostname claim but mismatched user_id must be ignored.
-  { id: 888, title: "Spoof", url: `https://${OWNER}.itch.io/spoof`, user_id: 303 },
+  {
+    id: 999,
+    title: "Other",
+    url: "https://other-dev.itch.io/other",
+    user: { id: 202, username: "other_dev", url: "https://other-dev.itch.io" },
+  },
+  // Same hostname claim but mismatched user.id must be ignored.
+  {
+    id: 888,
+    title: "Spoof",
+    url: `https://${OWNER}.itch.io/spoof`,
+    user: { id: 303, username: OWNER_HANDLE, url: `https://${OWNER}.itch.io` },
+  },
 ];
 
 function mockItch({
-  profile = { user: { id: OWNER_ID, username: OWNER } },
+  profile = { user: { id: OWNER_ID, username: OWNER_HANDLE, url: `https://${OWNER}.itch.io` } },
   games = ownedGames,
   uploadsByGame = {},
 } = {}) {
