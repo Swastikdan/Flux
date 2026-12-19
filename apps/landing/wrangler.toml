@@ -12,6 +12,7 @@ html_handling = "drop-trailing-slash"
 [vars]
 ITCH_GAME_ID = "5409721"
 ITCH_OWNER = "swastik-git-dev"
+ITCH_OWNER_ID = "20221480"
 
 [observability]
 enabled = true
