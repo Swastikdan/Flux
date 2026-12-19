@@ -70,6 +70,6 @@ jobs:
           : "${ITCH_API_KEY:?}"
           cd apps/landing
           printf '%s' "$ITCH_API_KEY" | bunx wrangler@4.173.1 secret put ITCH_API_KEY
-          bunx wrangler@4.173.1 deploy
+          bunx wrangler@4.173.1 deploy --config dist/server/wrangler.json
           cd ../../packages/itch-downloads
           bunx wrangler@4.173.1 deploy --config wrangler.redirect.toml
