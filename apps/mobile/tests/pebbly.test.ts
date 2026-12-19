@@ -2,9 +2,8 @@ import { afterEach, expect, mock, test } from 'bun:test'
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'android' } }))
 
-const { PEBBLY_URL, pebblyPlaybackStatus, pollPebblyLink, startPebblyLink } = await import(
-  '@/pebbly'
-)
+const { PEBBLY_URL, queuePebblyEdit, pebblyPlaybackStatus, pollPebblyLink, startPebblyLink } =
+  await import('@/pebbly')
 const originalFetch = globalThis.fetch
 
 afterEach(() => {
@@ -67,4 +66,20 @@ test('playback enrolls new titles and respects removals and unchanged status', (
   expect(pebblyPlaybackStatus(watching, true, false)).toBeNull()
   expect(pebblyPlaybackStatus(watching, true, true)).toBe('done')
   expect(pebblyPlaybackStatus({ ...watching, inWatchlist: false }, true, true)).toBeNull()
+})
+
+test('queued status and playback edits preserve reaction edits by media identity', () => {
+  const movie = { mediaType: 'movie' as const, tmdbId: 42, inWatchlist: true }
+  const tv = { ...movie, mediaType: 'tv' as const }
+  for (const reaction of ['liked', null]) {
+    const queued = queuePebblyEdit([tv, { ...movie, reaction }], {
+      ...movie,
+      progressStatus: 'done',
+    })
+    expect(queued).toEqual([tv, { ...movie, progressStatus: 'done', reaction }])
+    expect(queuePebblyEdit(queued, { ...movie, inWatchlist: false })).toEqual([
+      tv,
+      { ...movie, inWatchlist: false },
+    ])
+  }
 })

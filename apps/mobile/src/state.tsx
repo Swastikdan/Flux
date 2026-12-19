@@ -2,36 +2,95 @@ import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import {
   createContext,
+  type PropsWithChildren,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type PropsWithChildren,
 } from 'react'
 import {
   getTitle,
   isStoredTitle,
   mediaKey,
   registerOnlineTitle,
+  setServerTitles as setCatalogServerTitles,
   setSavedOnlineTitleIds,
   setScannedTitles,
-  setServerTitles as setCatalogServerTitles,
   type Title,
 } from '@/data/catalog'
+import { type FamilyLevel, familyAllows } from '@/family'
 import {
   iterateScannedTitles,
+  type LibraryFolderKind,
+  type LibraryRoot,
+  type LocalMatch,
   matchScannedRoots,
   mergeScannedMatches,
   nativeLibrary,
   pickLibraryFolder,
   refreshLibraryFolder,
   scannedSeriesId,
-  type LibraryFolderKind,
-  type LibraryRoot,
-  type LocalMatch,
 } from '@/local-library'
+import {
+  downloadedTitleIds,
+  forgetOfflineMeta,
+  parseOfflineKey,
+  pruneOfflineMeta,
+} from '@/offline-downloads'
+import {
+  fetchTmdbCertification,
+  loadOnlineTitle,
+  onlineId,
+  parseOnlineId,
+  setMetadataPreferences,
+} from '@/online'
+import {
+  cancelPebblyLinkRequest,
+  loadPebblyCollections,
+  loadPebblyWatchlist,
+  PEBBLY_LINK_KEY,
+  PEBBLY_URL,
+  type PebblyCollection,
+  type PebblyCollectionChange,
+  type PebblyItem,
+  type PebblyLinkChallenge,
+  type PebblyPushItem,
+  PebblyResponseError,
+  type PebblyTitle,
+  parsePebblyLink,
+  pebblyBaseUrl,
+  pebblyPlaybackStatus,
+  pollPebblyLink,
+  pushPebblyWatchlist,
+  queuePebblyEdit,
+  startPebblyLink,
+} from '@/pebbly'
+import { posterUrl, setPosterSize } from '@/remote-image'
+import {
+  clearServerWatch,
+  loadServerDetail,
+  loadServerHome,
+  loadServerTitles,
+  loadServerTmdbCollections,
+  loadServerWatchlist,
+  reportServerProgress,
+  type ServerHome,
+  type ServerTmdbCollection,
+  setServerWatched,
+  setServerWatchlist,
+} from '@/server/catalog'
+import { type OfflineDownload, queueServerDownload } from '@/server/downloads'
+import { getServerSession } from '@/server/session'
+import {
+  authenticateServer,
+  connectServerSession,
+  disconnectServerSession,
+  type ServerAuth,
+  type ServerSession,
+  ServerUnauthorizedError,
+} from '@/server/transport'
 import {
   isForeground,
   isRecord,
@@ -41,59 +100,7 @@ import {
   writeJson,
   writeText,
 } from '@/storage'
-import {
-  clearServerWatch,
-  loadServerDetail,
-  loadServerHome,
-  loadServerTitles,
-  loadServerTmdbCollections,
-  type ServerTmdbCollection,
-  loadServerWatchlist,
-  reportServerProgress,
-  setServerWatched,
-  setServerWatchlist,
-  type ServerHome,
-} from '@/server/catalog'
-import { onlineId, parseOnlineId, loadOnlineTitle, setMetadataPreferences } from '@/online'
-import { posterUrl, setPosterSize } from '@/remote-image'
-import { familyAllows, type FamilyLevel } from '@/family'
 import { isWatchMood, isWatchStatus, type WatchMood, type WatchStatus } from '@/watchlist'
-import {
-  PEBBLY_LINK_KEY,
-  PEBBLY_URL,
-  cancelPebblyLinkRequest,
-  loadPebblyWatchlist,
-  loadPebblyCollections,
-  parsePebblyLink,
-  pebblyPlaybackStatus,
-  pollPebblyLink,
-  PebblyResponseError,
-  startPebblyLink,
-  type PebblyCollection,
-  type PebblyCollectionChange,
-  type PebblyLinkChallenge,
-  type PebblyTitle,
-  pebblyBaseUrl,
-  pushPebblyWatchlist,
-  type PebblyItem,
-  type PebblyPushItem,
-} from '@/pebbly'
-import {
-  downloadedTitleIds,
-  forgetOfflineMeta,
-  parseOfflineKey,
-  pruneOfflineMeta,
-} from '@/offline-downloads'
-import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
-import { getServerSession } from '@/server/session'
-import {
-  authenticateServer,
-  connectServerSession,
-  disconnectServerSession,
-  ServerUnauthorizedError,
-  type ServerAuth,
-  type ServerSession,
-} from '@/server/transport'
 
 export type LibrarySource = 'all' | 'device' | 'server'
 
@@ -167,6 +174,7 @@ type AppState = {
   watchStatuses: Record<string, WatchStatus>
   moods: Record<string, WatchMood | null>
   pebbly: PebblyConnection
+  watchlistLoading: boolean
   pebblyPhase: PebblyPhase
   pebblyError: string
   pebblyChallenge: PebblyLinkChallenge | null
@@ -221,6 +229,7 @@ type AppState = {
   isHidden: (id: string) => boolean
   rememberSearch: (query: string) => void
   isFamilyAllowed: (title: Title) => boolean
+  familyRatingsLoading: boolean
   createCollection: (name: string, titleIds?: string[]) => string
   renameCollection: (id: string, name: string) => void
   deleteCollection: (id: string) => void
@@ -503,7 +512,6 @@ function pebblyPushItem(
     mediaType: identity.mediaType,
     inWatchlist,
     ...(inWatchlist && status ? { progressStatus: status } : {}),
-    ...(!inWatchlist ? { reaction: null } : {}),
     ...(title?.name ? { title: title.name.slice(0, 500) } : {}),
     ...(title?.posterPath ? { image: posterUrl(title.posterPath).slice(0, 2048) } : {}),
     ...(title?.rating ? { rating: title.rating } : {}),
@@ -732,6 +740,8 @@ export function AppProvider({ children }: PropsWithChildren) {
   const pebblyChallengeRef = useRef(pebblyChallenge)
   pebblyChallengeRef.current = pebblyChallenge
   const [pebblyWatchlist, setPebblyWatchlist] = useState(readPebblyWatchlist)
+  const [watchlistReady, setWatchlistReady] = useState(!pebbly.token || !online)
+  const watchlistLoading = Boolean(pebbly.token && online && !watchlistReady)
   const pebblyWatchlistRef = useRef(pebblyWatchlist)
   const pebblySync = useRef<Promise<void> | null>(null)
   const pebblyPollPromise = useRef<Promise<'approved' | 'pending' | 'terminal'> | null>(null)
@@ -1227,22 +1237,34 @@ export function AppProvider({ children }: PropsWithChildren) {
     )
   }, [])
 
-  const pushPebblyWatchState = useCallback((id: string, started: boolean, done: boolean) => {
-    if (!pebblyRef.current.token) return
-    const identity = pebblyIdentity(id)
-    if (!identity) return
-    const current = pebblyWatchlistRef.current
-    const key = pebblyKey(identity)
-    const existing = [...current.pending, ...current.items].find((item) => pebblyKey(item) === key)
-    const target = pebblyPlaybackStatus(existing, started, done)
-    if (!target) return
-    const title = getTitle(id)
-    const next = pebblyPushItem(title, identity, true, target)
-    storePebblyWatchlist({
-      ...current,
-      pending: [...current.pending.filter((item) => pebblyKey(item) !== key), next],
-    })
+  const storePebblyWatchlist = useCallback((next: PebblyWatchlist) => {
+    if (pebblyWatchlistEqual(pebblyWatchlistRef.current, next)) return
+    pebblyWatchlistRef.current = next
+    writeJson(KEYS.pebblyWatchlist, next)
+    setPebblyWatchlist(next)
   }, [])
+
+  const pushPebblyWatchState = useCallback(
+    (id: string, started: boolean, done: boolean) => {
+      if (!pebblyRef.current.token) return
+      const identity = pebblyIdentity(id)
+      if (!identity) return
+      const current = pebblyWatchlistRef.current
+      const key = pebblyKey(identity)
+      const existing = [...current.pending, ...current.items].find(
+        (item) => pebblyKey(item) === key,
+      )
+      const target = pebblyPlaybackStatus(existing, started, done)
+      if (!target) return
+      const title = getTitle(id)
+      const next = pebblyPushItem(title, identity, true, target)
+      storePebblyWatchlist({
+        ...current,
+        pending: queuePebblyEdit(current.pending, next),
+      })
+    },
+    [storePebblyWatchlist],
+  )
 
   const syncServerProgress = useCallback(
     (id: string, next: Progress, itemIdOverride?: number) => {
@@ -1488,10 +1510,32 @@ export function AppProvider({ children }: PropsWithChildren) {
     )
   }, [])
 
+  const [familyCertOverrides, setFamilyCertOverrides] = useState<Record<string, string>>({})
+  const [familyRatingsLoading, setFamilyRatingsLoading] = useState(false)
+  const familyCertCheckedRef = useRef<Set<string>>(new Set())
+  const familyCertRegionRef = useRef(preferences.familyRegion)
+  if (familyCertRegionRef.current !== preferences.familyRegion) {
+    familyCertRegionRef.current = preferences.familyRegion
+    familyCertCheckedRef.current = new Set()
+  }
+
   const isFamilyAllowed = useCallback(
-    (title: Title) =>
-      familyAllows(title.certification, preferences.familyLevel, preferences.familyBlockUnrated),
-    [preferences.familyLevel, preferences.familyBlockUnrated],
+    (title: Title) => {
+      const override =
+        title.tmdbId > 0
+          ? familyCertOverrides[
+              `${preferences.familyRegion}:${title.kind === 'series' ? 'tv' : 'movie'}:${title.tmdbId}`
+            ]
+          : undefined
+      const certification = override !== undefined ? override : title.certification
+      return familyAllows(certification, preferences.familyLevel, preferences.familyBlockUnrated)
+    },
+    [
+      familyCertOverrides,
+      preferences.familyRegion,
+      preferences.familyLevel,
+      preferences.familyBlockUnrated,
+    ],
   )
 
   const [indexedTitles, setIndexedTitles] = useState<Title[]>()
@@ -1564,13 +1608,6 @@ export function AppProvider({ children }: PropsWithChildren) {
     preferences.familyLevel,
   ])
 
-  const storePebblyWatchlist = useCallback((next: PebblyWatchlist) => {
-    if (pebblyWatchlistEqual(pebblyWatchlistRef.current, next)) return
-    pebblyWatchlistRef.current = next
-    writeJson(KEYS.pebblyWatchlist, next)
-    setPebblyWatchlist(next)
-  }, [])
-
   const syncPebbly = useCallback(async () => {
     const { url, token } = pebblyRef.current
     if (!token) return
@@ -1584,6 +1621,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         const items = await loadPebblyWatchlist(url, token)
         if (!isCurrent()) return
         storePebblyWatchlist({ ...pebblyWatchlistRef.current, items })
+        setWatchlistReady(true)
         while (isCurrent()) {
           const batch = pebblyWatchlistRef.current.pending.slice(0, 100)
           if (batch.length) {
@@ -1631,6 +1669,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         setPebblyPhase('connected')
       } catch (error) {
         if (!isCurrent()) return
+        setWatchlistReady(true)
         setPebblyPhase('error')
         setPebblyError(error instanceof Error ? error.message : 'Could not sync with Pebbly.')
         throw error
@@ -1660,6 +1699,7 @@ export function AppProvider({ children }: PropsWithChildren) {
           if (!(error instanceof PebblyResponseError) || error.status !== 404) throw error
         }
         storePebblyWatchlist({ items, pending: [], collections })
+        setWatchlistReady(true)
         const next = { url: base, token: trimmed, lastSyncAt: Date.now() }
         pebblyGeneration.current += 1
         pebblyRef.current = next
@@ -1750,6 +1790,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         removeValue(KEYS.pebblyChallenge)
         removeValue(PEBBLY_LINK_KEY)
         setPebblyChallenge(null)
+        setWatchlistReady(false)
         setPebbly(next)
         setPebblyPhase('syncing')
         setPebblyError('')
@@ -1858,11 +1899,9 @@ export function AppProvider({ children }: PropsWithChildren) {
     const refresh = () => {
       if (isForeground()) void syncPebbly().catch(() => {})
     }
-    // Defer initial network/JSON sync past the first interactive Home frames.
-    const initial = setTimeout(refresh, 350)
+    refresh()
     const timer = setInterval(refresh, 60_000)
     return () => {
-      clearTimeout(initial)
       clearInterval(timer)
     }
   }, [foreground, pebbly.token, online, syncPebbly])
@@ -1877,16 +1916,17 @@ export function AppProvider({ children }: PropsWithChildren) {
   const pebblyItems = useMemo(() => {
     const byKey = new Map<string, PebblyItem | PebblyPushItem>()
     if (!pebbly.token) return byKey
-    for (const item of pebblyWatchlist.items) {
+    for (const item of watchlistLoading ? [] : pebblyWatchlist.items) {
       rememberPebblyTitle(item)
       byKey.set(pebblyKey(item), item)
     }
     for (const item of pebblyWatchlist.pending) {
       rememberPebblyTitle(item)
-      byKey.set(pebblyKey(item), item)
+      const key = pebblyKey(item)
+      byKey.set(key, { reaction: byKey.get(key)?.reaction, ...item })
     }
     return byKey
-  }, [pebbly.token, pebblyWatchlist])
+  }, [pebbly.token, pebblyWatchlist, watchlistLoading])
 
   const { watchlist, watchStatuses } = useMemo(() => {
     if (!pebbly.token) return { watchlist: deviceWatchlist, watchStatuses: deviceWatchStatuses }
@@ -1921,29 +1961,20 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const moodFor = useCallback(
     (id: string) => {
-      // An explicit local choice, including clearing a Pebbly mood, wins.
-      if (Object.prototype.hasOwnProperty.call(moods, id)) return moods[id] ?? null
       const identity = pebbly.token && pebblyIdentity(id)
-      if (!identity) return null
+      if (!identity) return moods[id] ?? null
       const reaction = pebblyItems.get(pebblyKey(identity))?.reaction
       return isWatchMood(reaction) ? reaction : null
     },
     [moods, pebbly.token, pebblyItems],
   )
 
-  const setMood = useCallback((id: string, mood: WatchMood | null) => {
-    setMoods((current) => ({ ...current, [id]: mood }))
-  }, [])
-
   const updateWatchlist = useCallback(
-    (id: string, status: WatchStatus | null) => {
+    (id: string, status: WatchStatus | null, reaction?: WatchMood | null) => {
       const title = getTitle(id)
       const identity = pebblyRef.current.token && pebblyIdentity(id)
-      if (status == null) {
+      if (!identity && status == null) {
         setMoods((current) => {
-          if (identity) {
-            return current[id] === null ? current : { ...current, [id]: null }
-          }
           if (!Object.prototype.hasOwnProperty.call(current, id)) return current
           const next = { ...current }
           delete next[id]
@@ -1953,9 +1984,10 @@ export function AppProvider({ children }: PropsWithChildren) {
       if (identity) {
         const current = pebblyWatchlistRef.current
         const next = pebblyPushItem(title, identity, status != null, status ?? undefined)
+        if (reaction !== undefined) next.reaction = reaction
         storePebblyWatchlist({
           ...current,
-          pending: [...current.pending.filter((item) => pebblyKey(item) !== pebblyKey(next)), next],
+          pending: queuePebblyEdit(current.pending, next),
         })
         void syncPebbly().catch(() => {})
         return
@@ -1979,6 +2011,18 @@ export function AppProvider({ children }: PropsWithChildren) {
       }
     },
     [isWatchlisted, serverSession, storePebblyWatchlist, syncPebbly],
+  )
+
+  const setMood = useCallback(
+    (id: string, mood: WatchMood | null) => {
+      const status = watchStatusFor(id)
+      if (pebblyRef.current.token && pebblyIdentity(id) && status) {
+        updateWatchlist(id, status, mood)
+        return
+      }
+      setMoods((current) => ({ ...current, [id]: mood }))
+    },
+    [updateWatchlist, watchStatusFor],
   )
 
   const setWatchStatus = useCallback(
@@ -2189,6 +2233,106 @@ export function AppProvider({ children }: PropsWithChildren) {
     return merged
   }, [libraryTitles, watchlist, downloadedIds, customCollections, onlineCatalogRevision])
 
+  // Backfill missing TMDB age ratings whenever Kids & family mode is active.
+  useEffect(() => {
+    if (preferences.familyLevel === 'off' || !online || !preferences.metadataEnabled) {
+      setFamilyRatingsLoading(false)
+      return
+    }
+    const region = preferences.familyRegion
+    const checked = familyCertCheckedRef.current
+    const pending: { title: Title; certKey: string }[] = []
+    const seen = new Set<string>()
+    for (const title of libraryCatalog) {
+      if (title.tmdbId <= 0) continue
+      const mediaKind = title.kind === 'series' ? 'tv' : 'movie'
+      const certKey = `${region}:${mediaKind}:${title.tmdbId}`
+      if (seen.has(certKey)) continue
+      seen.add(certKey)
+      if (title.source === 'local') {
+        const saved = matches[title.id]
+        if (saved && saved.certificationRegion === region) continue
+      } else if (title.certification) {
+        continue
+      }
+      if (checked.has(certKey)) continue
+      pending.push({ title, certKey })
+    }
+    if (!pending.length) {
+      setFamilyRatingsLoading(false)
+      return
+    }
+    let live = true
+    setFamilyRatingsLoading(true)
+    const batch = pending.slice(0, 60)
+    let cursor = 0
+    const localUpdates: Record<string, { certification: string; certificationRegion: string }> = {}
+    const certUpdates: Record<string, string> = {}
+    let onlineChanged = false
+    const worker = async () => {
+      while (live && cursor < batch.length) {
+        const entry = batch[cursor++]!
+        const { title, certKey } = entry
+        const mediaKind = title.kind === 'series' ? 'tv' : 'movie'
+        try {
+          const certification = await fetchTmdbCertification(mediaKind, title.tmdbId, region)
+          checked.add(certKey)
+          certUpdates[certKey] = certification
+          if (title.source === 'local') {
+            localUpdates[title.id] = { certification, certificationRegion: region }
+          } else if (title.source === 'online' && certification) {
+            const latest = getTitle(title.id)
+            if (latest && latest.certification !== certification) {
+              registerOnlineTitle({ ...latest, certification })
+              onlineChanged = true
+            }
+          }
+        } catch {
+          // Leave unchecked so the next online refresh can retry.
+        }
+      }
+    }
+    void Promise.all(Array.from({ length: Math.min(4, batch.length) }, worker)).then(() => {
+      if (!live) return
+      if (Object.keys(certUpdates).length) {
+        setFamilyCertOverrides((current) => ({ ...current, ...certUpdates }))
+      }
+      if (Object.keys(localUpdates).length) {
+        setMatches((current) => {
+          let next = current
+          for (const [id, update] of Object.entries(localUpdates)) {
+            const saved = current[id]
+            if (!saved) continue
+            if (
+              saved.certification === update.certification &&
+              saved.certificationRegion === update.certificationRegion
+            )
+              continue
+            if (next === current) next = { ...current }
+            next[id] = {
+              ...saved,
+              certification: update.certification,
+              certificationRegion: update.certificationRegion,
+            }
+          }
+          return next
+        })
+      }
+      if (onlineChanged) setOnlineCatalogRevision((revision) => revision + 1)
+      setFamilyRatingsLoading(false)
+    })
+    return () => {
+      live = false
+    }
+  }, [
+    preferences.familyLevel,
+    preferences.familyRegion,
+    preferences.metadataEnabled,
+    online,
+    libraryCatalog,
+    matches,
+  ])
+
   const savedTitlesSignatureRef = useRef('')
   const savedOnlineIds = useMemo(
     () =>
@@ -2265,6 +2409,8 @@ export function AppProvider({ children }: PropsWithChildren) {
     setPebblyChallenge(null)
     setWatchlist((current) => [...new Set([...watchlist, ...current])])
     setWatchStatuses((current) => ({ ...current, ...watchStatuses }))
+    const reactions = Object.fromEntries(watchlist.map((id) => [id, moodFor(id)]))
+    setMoods((current) => ({ ...current, ...reactions }))
     setCustomCollections((current) => {
       const merged = new Map(current.map((entry) => [entry.id, entry]))
       for (const { readonly: _, ...entry } of customCollections) merged.set(entry.id, entry)
@@ -2274,7 +2420,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     storePebblyWatchlist(emptyPebblyWatchlist)
     setPebblyPhase('off')
     setPebblyError('')
-  }, [watchlist, watchStatuses, customCollections, storePebblyWatchlist])
+  }, [watchlist, watchStatuses, moodFor, customCollections, storePebblyWatchlist])
 
   const addLibraryFolder = useCallback(
     async (kind: LibraryFolderKind = 'movies', replaceUri?: string) => {
@@ -2396,7 +2542,11 @@ export function AppProvider({ children }: PropsWithChildren) {
     [customCollections, pushCollectionChanges],
   )
 
-  setMetadataPreferences(preferences.metadataLanguage, preferences.metadataRegion)
+  setMetadataPreferences(
+    preferences.metadataLanguage,
+    preferences.metadataRegion,
+    preferences.familyRegion,
+  )
   setPosterSize(preferences.posterSize)
 
   const value = useMemo<AppState>(
@@ -2407,6 +2557,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       watchStatuses,
       moods,
       pebbly,
+      watchlistLoading,
       pebblyPhase,
       pebblyError,
       pebblyChallenge,
@@ -2461,6 +2612,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       isHidden,
       rememberSearch,
       isFamilyAllowed,
+      familyRatingsLoading,
       createCollection,
       renameCollection,
       deleteCollection,
@@ -2483,6 +2635,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       watchStatuses,
       moods,
       pebbly,
+      watchlistLoading,
       pebblyPhase,
       pebblyError,
       pebblyChallenge,
@@ -2537,6 +2690,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       isHidden,
       rememberSearch,
       isFamilyAllowed,
+      familyRatingsLoading,
       createCollection,
       renameCollection,
       deleteCollection,

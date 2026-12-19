@@ -41,11 +41,13 @@ impl PlayerView {
                 self.add_library_open = false;
                 self.collection_picker = false;
                 self.collection_target = None;
+                self.watch_target = None;
                 self.rating_target = None;
                 self.episode_menu = None;
                 cx.notify();
             }
             if !self.add_library_open
+                && self.watch_target.is_none()
                 && self.rating_target.is_none()
                 && (key == "enter" || key == "space")
             {

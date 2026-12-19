@@ -62,6 +62,7 @@ impl PlayerView {
         let keystroke = &event.keystroke;
         let mods = keystroke.modifiers;
         let mut text = match field {
+            Field::Watchlist => self.watch_query.clone(),
             Field::Search => self.search_query.clone(),
             Field::Collection => self.collection_draft.clone(),
             Field::Token => self.token_draft.clone(),
@@ -146,6 +147,7 @@ impl PlayerView {
             }
         }
         match field {
+            Field::Watchlist => self.watch_query = text,
             Field::Search => {
                 self.search_query = text;
                 if self.screen != Screen::Search {

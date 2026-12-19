@@ -239,7 +239,7 @@ impl PlayerView {
 
     pub fn render_library_page(&self, cx: &mut Context<Self>) -> AnyElement {
         let has_server = self.server.client.is_some();
-        if !has_server {
+        if !has_server && !self.pebbly.is_connected() {
             if self.libraries.is_empty() && self.server_items.is_empty() {
                 return self.empty_page(self.render_welcome_public(cx));
             }
@@ -272,7 +272,7 @@ impl PlayerView {
             .map(TitleView::from_show)
             .collect();
         let empty_source = (movies.is_empty() && shows.is_empty()).then(|| {
-            if source != crate::server_ui::SOURCE_LOCAL && !self.server.online {
+            if has_server && source != crate::server_ui::SOURCE_LOCAL && !self.server.online {
                 self.server_offline_state(cx)
             } else if source == crate::server_ui::SOURCE_SERVER {
                 empty_state(
@@ -443,17 +443,26 @@ impl PlayerView {
             })
             .collect();
 
-        let toolbar =
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
-                .gap(px(13.))
-                .child(div().when_some(source_filter, |el, control| el.child(control)))
-                .child(div().flex().items_center().gap(px(11.)).when(
-                    empty_source.is_none(),
-                    |el| {
+        let toolbar = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(px(13.))
+            .child(div().when_some(source_filter, |el, control| el.child(control)))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(11.))
+                    .child(
+                        self.button("cat-watchlist", "Watchlist", false)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.screen = Screen::Watchlist;
+                                cx.notify();
+                            })),
+                    )
+                    .when(empty_source.is_none(), |el| {
                         el.child(
                             div()
                                 .id("lib-unwatched")
@@ -526,8 +535,8 @@ impl PlayerView {
                                     ))
                                 }),
                         )
-                    },
-                ));
+                    }),
+            );
         let page = div()
             .px(px(PAGE_X))
             .pt(px(84.))
@@ -597,15 +606,6 @@ impl PlayerView {
                                 show_count,
                                 theme::accent(),
                                 Screen::Shows,
-                                cx,
-                            ))
-                            .child(self.category_card(
-                                "cat-watchlist",
-                                Icon::Bookmark,
-                                "Watchlist",
-                                self.personal.marked(Mark::Watchlist).len(),
-                                theme::success(),
-                                Screen::Watchlist,
                                 cx,
                             ))
                             .child(self.category_card(

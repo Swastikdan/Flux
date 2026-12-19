@@ -1,12 +1,12 @@
+import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import {
   Keyboard,
   TextInput,
-  View,
+  type TextInputRef,
   useKeyboardInset,
   useSafeAreaInsets,
-  type TextInputRef,
+  View,
 } from 'nitro-ui-renderer'
-import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import closeIcon from '@/assets/icons/close.svg'
@@ -18,7 +18,7 @@ import tvIcon from '@/assets/icons/tv.svg'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
-import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
+import { type PosterGridItem, PosterGridList } from '@/components/PosterGridList'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
@@ -30,12 +30,12 @@ import { useApp, usePlaybackProgress } from '@/state'
 import { useColors } from '@/theme'
 import {
   noMoodIcon,
+  type WatchMood,
+  type WatchStatus,
   watchMoodOption,
   watchMoodOptions,
   watchStatusOption,
   watchStatusOptions,
-  type WatchMood,
-  type WatchStatus,
 } from '@/watchlist'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -115,6 +115,10 @@ export function WatchlistScreen() {
   const inputRef = useRef<TextInputRef>(null)
   const {
     watchlist,
+    watchlistLoading,
+    pebblyError,
+    pebblyPhase,
+    syncPebbly,
     watchStatusFor,
     moodFor,
     hydrateOnlineTitles,
@@ -205,7 +209,7 @@ export function WatchlistScreen() {
 
   const closeSheet = () => setSheet(null)
   const handleRefresh = useCallback(async () => {
-    const tasks: Promise<unknown>[] = []
+    const tasks: Promise<unknown>[] = [syncPebbly()]
     if (preferences.source !== 'server') {
       tasks.push(refreshLibrary())
     }
@@ -215,7 +219,7 @@ export function WatchlistScreen() {
     const onlineIds = items.filter((item) => item.source === 'online').map((item) => item.id)
     if (onlineIds.length) hydrateOnlineTitles(onlineIds)
     await Promise.allSettled(tasks)
-  }, [hydrateOnlineTitles, items, preferences.source, refreshLibrary, refreshServer])
+  }, [hydrateOnlineTitles, items, preferences.source, refreshLibrary, refreshServer, syncPebbly])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -279,7 +283,14 @@ export function WatchlistScreen() {
           />
         </View>
 
-        {items.length === 0 ? (
+        {pebblyPhase === 'error' && pebblyError ? (
+          <Text fontSize={13} color={colors.muted}>
+            {pebblyError}
+          </Text>
+        ) : null}
+        {watchlistLoading ? (
+          <Text color={colors.ink}>Loading watchlist…</Text>
+        ) : items.length === 0 ? (
           <PullToRefresh onRefresh={handleRefresh} enabled={!sheet} indicatorTop={8}>
             <EmptyState
               icon={listVideoIcon}

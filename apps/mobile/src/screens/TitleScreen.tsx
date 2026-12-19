@@ -33,6 +33,7 @@ import collectionsIcon from '@/assets/icons/collections.svg'
 import downloadIcon from '@/assets/icons/download.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
+import lockIcon from '@/assets/icons/lock.svg'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import moreIcon from '@/assets/icons/more.svg'
@@ -1131,12 +1132,19 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const trailer = titleMetadata?.trailer ?? title?.trailer
   const backdrops = titleMetadata?.backdropGallery ?? title?.backdropGallery ?? []
   const cast = title?.castArtwork ?? titleMetadata?.castArtwork ?? []
-  const blockedMessage = title
+  const blockedReason = title
     ? !isFamilyAllowed(title)
-      ? 'Kids & Family mode restricts this title. Change the mode in Settings → Kids & family.'
+      ? 'family'
       : isHidden(title.id)
-        ? 'This title is hidden. Restore it from Settings → Hidden titles.'
+        ? 'hidden'
         : null
+    : null
+  const blockedMessage = blockedReason
+    ? blockedReason === 'family'
+      ? title?.certification
+        ? `Restricted · ${title.certification}`
+        : 'Restricted'
+      : 'Hidden title'
     : null
   const [titleSource] = useState(createTitleDataSource)
   const headerRenderRef = useRef<() => React.ReactNode>(() => null)
@@ -2556,36 +2564,54 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             right: 16,
             bottom: Math.max(insets.bottom, 12),
             padding: 8,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
             borderWidth: 0.75,
           }}
           style={{
             background: palette.surface,
             borderColor: palette.border,
-            cornerRadius: 24,
+            cornerRadius: 999,
             boxShadow: shadows.dockShadow,
           }}
         >
           <View
             layout={{
+              flex: 1,
               flexDirection: 'row',
               alignItems: 'center',
-              gap: 12,
-              paddingHorizontal: 14,
-              paddingVertical: 10,
+              gap: 8,
+              paddingLeft: 12,
+              paddingRight: 4,
             }}
-            style={{ background: palette.elevated, cornerRadius: 16 }}
           >
-            <Icon source={eyeOffIcon} size={20} color={colors.muted} />
-            <Text
-              weight="regular"
-              fontSize={13}
-              lineHeight={19}
+            <Icon
+              source={blockedReason === 'family' ? lockIcon : eyeOffIcon}
+              size={16}
               color={colors.muted}
+            />
+            <Text
+              weight="bold"
+              fontSize={14}
+              lineHeight={18}
+              color={colors.ink}
+              numberOfLines={1}
               layout={{ flex: 1 }}
             >
               {blockedMessage}
             </Text>
           </View>
+          <Button
+            label="Settings"
+            variant="tonal"
+            background={palette.elevated}
+            onPress={() =>
+              navigation.navigate('SettingsPage', {
+                page: blockedReason === 'family' ? 'family' : 'hidden',
+              })
+            }
+          />
         </View>
       ) : canPlay || trailer ? (
         <View

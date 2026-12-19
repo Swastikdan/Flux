@@ -2,9 +2,6 @@
 
 mod cards;
 mod catalog_state;
-mod sidebar;
-mod sidebar_detail;
-mod sidebar_home;
 
 use std::path::PathBuf;
 
@@ -260,10 +257,7 @@ impl PlayerView {
         let tabs = crate::ui::controls::segmented(
             "lists",
             [
-                (
-                    "Watchlist",
-                    Some(self.personal.marked(Mark::Watchlist).len()),
-                ),
+                ("Watchlist", Some(self.watchlist_count())),
                 (
                     "Favorites",
                     Some(self.personal.marked(Mark::Favorite).len()),
@@ -296,6 +290,9 @@ impl PlayerView {
             Screen::Movies => self.render_movies(cx),
             Screen::Shows => self.render_shows(cx),
             Screen::Search => self.render_search(window, cx),
+            Screen::Watchlist if self.pebbly.is_connected() => {
+                self.render_pebbly_watchlist(window, cx)
+            }
             Screen::Watchlist => self.render_mark_list(
                 Mark::Watchlist,
                 "Watchlist",

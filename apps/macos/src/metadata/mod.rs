@@ -4,7 +4,7 @@
 //! Follows the Flux server metadata pipeline.
 //!
 //! - Bearer auth with a read-access token the user pastes into Settings
-//!   (macOS Keychain, or `FLUX_TMDB_TOKEN` for development).
+//!   (local profile, or `FLUX_TMDB_TOKEN` for development).
 //! - SQLite response cache: 24 h for search, 7 d for details. Stale rows keep
 //!   serving offline; only ancient search rows are pruned.
 //! - ~1 request/second throttle and bounded retries on 429/5xx.

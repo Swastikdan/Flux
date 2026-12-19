@@ -1,7 +1,14 @@
 import { FluxLibrary } from 'app-fluxlibrary'
 import { parseMediaName, seasonFolderInfo, type ParsedMediaName } from '@flux/media-core'
 import type { Collection, Episode, SeasonInfo, Title } from '@/data/catalog'
-import { fetchTmdbSeasonEpisodes, findLocalTmdbMatch, loadOnlineTitle, onlineId } from '@/online'
+import {
+  fetchTmdbCertification,
+  fetchTmdbSeasonEpisodes,
+  findLocalTmdbMatch,
+  getMetadataPreferences,
+  loadOnlineTitle,
+  onlineId,
+} from '@/online'
 
 export type LibraryFolderKind = 'movies' | 'tv'
 
@@ -171,6 +178,7 @@ export type LocalMatch = Pick<
   episodeMeta?: Record<number, Record<number, EpisodeMetaOverride>>
   season?: number
   episode?: number
+  certificationRegion?: string
 }
 
 function* buildTvTitle(
@@ -376,6 +384,7 @@ export function matchFrom(
   kind: 'movie' | 'series',
   episodeMeta?: Record<number, Record<number, EpisodeMetaOverride>>,
 ): LocalMatch {
+  const { certificationRegion } = getMetadataPreferences()
   return {
     tmdbId: title.tmdbId,
     kind,
@@ -383,6 +392,7 @@ export function matchFrom(
     year: title.year,
     rating: title.rating,
     certification: title.certification,
+    certificationRegion,
     runtime: title.runtime,
     genres: title.genres,
     overview: title.overview,
@@ -404,12 +414,15 @@ export async function matchScannedRoots(
   roots: LibraryRoot[],
   existing: Record<string, LocalMatch>,
 ) {
+  const { certificationRegion } = getMetadataPreferences()
   const pending: Title[] = []
   const needsMatch = (id: string) => {
     const saved = existing[id]
-    return (
-      !saved || (saved.kind === 'movie' && saved.tmdbId > 0 && saved.tmdbCollection === undefined)
-    )
+    if (!saved) return true
+    if (saved.kind === 'movie' && saved.tmdbId > 0 && saved.tmdbCollection === undefined)
+      return true
+    if (saved.tmdbId > 0 && saved.certificationRegion !== certificationRegion) return true
+    return false
   }
   let deadline = Date.now() + 4
   for (const title of iterateScannedTitles(roots, {}, needsMatch)) {
@@ -435,9 +448,29 @@ export async function matchScannedRoots(
       pending.slice(offset, offset + 4).map(async (title) => {
         const saved = existing[title.id]
         if (saved) {
-          const detail = await loadOnlineTitle(onlineId('movie', saved.tmdbId))
-          if (detail)
-            matched[title.id] = { ...saved, tmdbCollection: detail.tmdbCollection ?? null }
+          const needsCollection = saved.kind === 'movie' && saved.tmdbCollection === undefined
+          if (needsCollection) {
+            const detail = await loadOnlineTitle(onlineId('movie', saved.tmdbId))
+            if (detail) {
+              matched[title.id] = {
+                ...saved,
+                certification: detail.certification,
+                certificationRegion,
+                tmdbCollection: detail.tmdbCollection ?? null,
+              }
+            }
+          } else {
+            const cert = await fetchTmdbCertification(
+              saved.kind === 'series' ? 'tv' : 'movie',
+              saved.tmdbId,
+              certificationRegion,
+            )
+            matched[title.id] = {
+              ...saved,
+              certification: cert || '',
+              certificationRegion,
+            }
+          }
           return
         }
         const root = byRoot.get(title.localFolder?.rootUri ?? '')
@@ -473,15 +506,33 @@ export function mergeScannedMatches(
   let next = current
   for (const [id, match] of Object.entries(identified)) {
     const saved = current[id]
-    if (
-      saved &&
-      (saved.tmdbId !== match.tmdbId ||
-        saved.kind !== 'movie' ||
-        saved.tmdbCollection !== undefined)
-    )
+    if (!saved) {
+      if (next === current) next = { ...current }
+      next[id] = match
       continue
+    }
+    if (saved.tmdbId !== match.tmdbId) continue
+    const collectionChanged =
+      saved.kind === 'movie' &&
+      saved.tmdbCollection === undefined &&
+      match.tmdbCollection !== undefined
+    const regionChanged =
+      match.certificationRegion !== undefined &&
+      saved.certificationRegion !== match.certificationRegion
+    const certBackfilled =
+      match.certificationRegion !== undefined && !saved.certification && Boolean(match.certification)
+    if (!collectionChanged && !regionChanged && !certBackfilled) continue
     if (next === current) next = { ...current }
-    next[id] = saved ? { ...saved, tmdbCollection: match.tmdbCollection ?? null } : match
+    next[id] = {
+      ...saved,
+      ...(collectionChanged ? { tmdbCollection: match.tmdbCollection ?? null } : {}),
+      ...(regionChanged || certBackfilled
+        ? {
+            certification: match.certification,
+            certificationRegion: match.certificationRegion,
+          }
+        : {}),
+    }
   }
   return next
 }

@@ -73,6 +73,7 @@ export function HomeScreen() {
     syncPebbly,
     isHidden,
     isFamilyAllowed,
+    familyRatingsLoading,
     watchlist,
     moodFor,
     localTitles,
@@ -222,8 +223,12 @@ export function HomeScreen() {
   }, [watchlist, visibleTitle, moodFor, onlineCatalogRevision])
 
   const trending = useQuery({
-    queryKey: queryKeys.onlineTrending(preferences.metadataLanguage),
-    queryFn: () => fetchOnlineTrending(),
+    queryKey: queryKeys.onlineTrending(
+      preferences.metadataLanguage,
+      preferences.familyLevel,
+      preferences.familyRegion,
+    ),
+    queryFn: () => fetchOnlineTrending(false, preferences.familyLevel),
     enabled: active && online && preferences.metadataEnabled,
     retry: false,
   })
@@ -441,7 +446,16 @@ export function HomeScreen() {
               <View layout={{ height: insets.top + 24 }} />
             )}
 
-            {watchlistItems.length ? (
+            {!awaitingCatalog && localShelf.length ? (
+              <CatalogRow
+                title="Local Movies & Shows"
+                items={localShelf}
+                onOpen={open}
+                onPlay={play}
+                onLongPress={(item) => openContext(item)}
+              />
+            ) : null}
+            {!awaitingCatalog && watchlistItems.length ? (
               <CatalogRow
                 title="Watchlist"
                 items={watchlistItems}
@@ -480,15 +494,6 @@ export function HomeScreen() {
                 onSeeAll={() => showTab('search')}
               />
             ) : null}
-            {!awaitingCatalog && localShelf.length ? (
-              <CatalogRow
-                title="Local Movies & Shows"
-                items={localShelf}
-                onOpen={open}
-                onPlay={play}
-                onLongPress={(item) => openContext(item)}
-              />
-            ) : null}
             {!awaitingCatalog
               ? serverShelves?.map((row) => (
                   <CatalogRow
@@ -524,12 +529,16 @@ export function HomeScreen() {
                 <Icon source={filmIcon} size={36} color={colors.muted} />
                 <Text weight="bold" fontSize={30} lineHeight={36} color={colors.ink}>
                   {preferences.familyLevel !== 'off'
-                    ? 'No titles for this family setting.'
+                    ? familyRatingsLoading
+                      ? 'Checking age ratings…'
+                      : 'No titles for this family setting.'
                     : 'Your next watch starts here.'}
                 </Text>
                 <Text weight="regular" fontSize={16} lineHeight={24} color={colors.muted}>
                   {preferences.familyLevel !== 'off'
-                    ? 'Everything in this library is above the Kids & family limit or has no age rating.'
+                    ? familyRatingsLoading
+                      ? 'Fetching maturity ratings for your library.'
+                      : 'Titles in this library are above the current limit or unrated.'
                     : 'Find movies and shows to save to your watchlist.'}
                 </Text>
                 <View layout={{ alignSelf: 'flex-start', minWidth: 170 }}>

@@ -13,6 +13,7 @@ import {
 } from '@/data/catalog'
 import { readJson, writeJson, writeText } from '@/storage'
 import { clearPersistedQueries, queryClient, queryKeys } from '@/query'
+import { familyUsMovieCeiling, type FamilyLevel } from '@/family'
 import { FluxLibrary } from 'app-fluxlibrary'
 
 const BASE = 'https://api.themoviedb.org/3'
@@ -25,15 +26,21 @@ function cleanText(value?: string | null) {
 }
 let metadataLanguage = 'en-US'
 let metadataRegion = 'US'
+let certificationRegion = 'US'
 
-/** Applies the Settings → Metadata choices to TMDB requests. */
-export function setMetadataPreferences(language: string, region: string) {
+/** Applies the Settings → Metadata and Kids & family region choices to TMDB requests. */
+export function setMetadataPreferences(
+  language: string,
+  region: string,
+  familyRegion?: string,
+) {
   metadataLanguage = language || 'en-US'
   metadataRegion = region || 'US'
+  certificationRegion = familyRegion || metadataRegion
 }
 
 export function getMetadataPreferences() {
-  return { language: metadataLanguage, region: metadataRegion }
+  return { language: metadataLanguage, region: metadataRegion, certificationRegion }
 }
 
 const TOKEN =
@@ -374,8 +381,59 @@ export function cachedOnlineHome(
   return legacyHome
 }
 
-export async function fetchOnlineTrending(force = false): Promise<Title[]> {
-  const { language } = getMetadataPreferences()
+type TmdbCertEntry = {
+  iso_3166_1: string
+  rating?: string
+  release_dates?: { certification: string }[]
+}
+
+function pickCertification(
+  results: TmdbCertEntry[] | undefined,
+  kind: 'movie' | 'tv',
+  region: string,
+): string {
+  if (!results?.length) return ''
+  const read = (entry: TmdbCertEntry) => {
+    if (kind === 'tv') return entry.rating?.trim() || ''
+    return entry.release_dates?.find((date) => date.certification?.trim())?.certification.trim() || ''
+  }
+  const preferred = region.trim().toUpperCase()
+  for (const country of [preferred, 'US']) {
+    if (!country) continue
+    const match = results.find((entry) => entry.iso_3166_1.toUpperCase() === country && read(entry))
+    if (match) return read(match)
+  }
+  const fallback = results.find((entry) => read(entry))
+  return fallback ? read(fallback) : ''
+}
+
+export async function fetchOnlineTrending(
+  force = false,
+  familyLevel: FamilyLevel = 'off',
+): Promise<Title[]> {
+  const { language, certificationRegion: certRegion } = getMetadataPreferences()
+  const ceiling = familyUsMovieCeiling(familyLevel)
+  if (ceiling) {
+    const body = await get<{ results?: TmdbMedia[] }>(
+      `/discover/movie?language=${encodeURIComponent(language)}&include_adult=false&sort_by=popularity.desc&vote_count.gte=50&certification_country=US&certification.lte=${encodeURIComponent(ceiling)}`,
+      false,
+      undefined,
+      force,
+    )
+    const items = listTitles(body, 'movie').slice(0, 20)
+    // Hydrate exact regional certificates so family filtering uses real ratings.
+    const hydrated = await Promise.all(
+      items.map(async (item) => {
+        if (item.certification) return item
+        const cert = await fetchTmdbCertification('movie', item.tmdbId, certRegion).catch(() => '')
+        if (!cert) return item
+        const next = { ...item, certification: cert }
+        registerOnlineTitle(next)
+        return next
+      }),
+    )
+    return hydrated
+  }
   const body = await get<{ results?: TmdbMedia[] }>(
     `/trending/all/day?language=${language}`,
     false,
@@ -383,6 +441,18 @@ export async function fetchOnlineTrending(force = false): Promise<Title[]> {
     force,
   )
   return listTitles(body, 'movie')
+}
+
+export async function fetchTmdbCertification(
+  kind: 'movie' | 'tv',
+  tmdbId: number,
+  region = certificationRegion,
+): Promise<string> {
+  if (!tmdbId) return ''
+  const path =
+    kind === 'tv' ? `/tv/${tmdbId}/content_ratings` : `/movie/${tmdbId}/release_dates`
+  const body = await get<{ results?: TmdbCertEntry[] }>(path, true)
+  return pickCertification(body.results, kind, region)
 }
 
 export async function fetchOnlineHome(
@@ -462,6 +532,7 @@ export async function searchOnline(
   query: string,
   kind?: 'movie' | 'tv',
   signal?: AbortSignal,
+  familyLevel: FamilyLevel = 'off',
 ): Promise<Title[]> {
   const trimmed = query.trim()
   if (!trimmed) return []
@@ -472,12 +543,29 @@ export async function searchOnline(
         ? `/search/tv?query=${encodeURIComponent(trimmed)}&include_adult=false&language=${metadataLanguage}&page=1`
         : `/search/multi?query=${encodeURIComponent(trimmed)}&include_adult=false&language=${metadataLanguage}&page=1`
   const body = await get<{ results?: TmdbMedia[] }>(path, false, signal)
-  return (body.results ?? [])
+  const items = (body.results ?? [])
     .filter((media) => (kind ? true : media.media_type === 'movie' || media.media_type === 'tv'))
     .filter(isListable)
     .map((media) => mapMedia(media, kind ?? (media.media_type === 'tv' ? 'tv' : 'movie')))
     .filter((title): title is Title => Boolean(title))
     .filter((title) => Boolean(title.posterPath || title.backdropPath))
+  if (familyLevel === 'off' || !items.length) return items
+  const certRegion = certificationRegion
+  const head = await Promise.all(
+    items.slice(0, 12).map(async (item) => {
+      if (item.certification) return item
+      const cert = await fetchTmdbCertification(
+        item.kind === 'series' ? 'tv' : 'movie',
+        item.tmdbId,
+        certRegion,
+      ).catch(() => '')
+      if (!cert) return item
+      const next = { ...item, certification: cert }
+      registerOnlineTitle(next)
+      return next
+    }),
+  )
+  return head
 }
 
 export async function findLocalTmdbMatch(kind: 'movie' | 'tv', parsed: ParsedMediaName) {
@@ -513,7 +601,7 @@ export async function loadOnlineTitle(id: string, force = false): Promise<Title 
   const identity = parseOnlineId(id)
   const existing = getTitle(id)
   if (!identity || (existing && existing.source !== 'online')) return existing ?? null
-  const { language, region } = getMetadataPreferences()
+  const { language, region, certificationRegion: certRegion } = getMetadataPreferences()
   const generation = cacheGeneration
   const detail = await get<TmdbMedia>(
     `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${language}&include_image_language=${language.split('-')[0]},null`,
@@ -546,20 +634,12 @@ export async function loadOnlineTitle(id: string, force = false): Promise<Title 
   const next = detail.next_episode_to_air
   const certifications =
     identity.kind === 'tv' ? detail.content_ratings?.results : detail.release_dates?.results
-  const regional =
-    certifications?.find((entry) => entry.iso_3166_1 === region) ??
-    certifications?.find((entry) => entry.iso_3166_1 === 'US')
-  const certification =
-    identity.kind === 'tv'
-      ? (regional as { rating?: string } | undefined)?.rating
-      : (
-          regional as { release_dates?: { certification: string }[] } | undefined
-        )?.release_dates?.find((entry) => entry.certification)?.certification
+  const certification = pickCertification(certifications, identity.kind, certRegion)
   const latest = getTitle(id)
   const updated: Title = {
     ...latest,
     ...mapped,
-    certification: certification ?? mapped.certification,
+    certification: certification || mapped.certification,
     runtime: detail.runtime ?? detail.episode_run_time?.[0] ?? mapped.runtime,
     tmdbCollection: detail.belongs_to_collection ?? null,
     genres: detail.genres?.map((genre) => genre.name) ?? mapped.genres,

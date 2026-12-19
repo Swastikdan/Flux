@@ -1,35 +1,79 @@
-use std::path::Path;
+use std::fs;
+use std::io::{ErrorKind, Write};
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension};
-use security_framework::passwords::{
-    delete_generic_password, get_generic_password, set_generic_password,
-};
 
-const SERVICE: &str = "com.flux.beta.tmdb";
-/// The Pebbly Sync device token, stored per profile like the TMDB token.
-const PEBBLY_SERVICE: &str = "com.flux.beta.pebbly";
-#[cfg_attr(test, allow(dead_code))]
-const ITEM_NOT_FOUND: i32 = -25300;
+static STORAGE_DISABLED: AtomicBool = AtomicBool::new(false);
+
+/// Keep self-tests signed out without touching the user's saved credentials.
+pub fn disable_storage() {
+    STORAGE_DISABLED.store(true, Ordering::Relaxed);
+}
+
+pub(crate) struct CredentialFile(PathBuf);
+
+impl CredentialFile {
+    pub fn new(profile: &Path, name: &str) -> Self {
+        Self(profile.join("credentials").join(name))
+    }
+
+    pub fn read(&self) -> Result<Option<String>> {
+        if STORAGE_DISABLED.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        match fs::read_to_string(&self.0) {
+            Ok(value) => Ok(Some(value)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error).context("Couldn’t read saved credentials."),
+        }
+    }
+
+    pub fn save(&self, bytes: &[u8]) -> Result<()> {
+        if STORAGE_DISABLED.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let dir = self.0.parent().unwrap();
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+        // NamedTempFile creates an owner-only file. Replace atomically so a
+        // failed write leaves the previous sign-in intact.
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        file.write_all(bytes)?;
+        file.persist(&self.0)?;
+        Ok(())
+    }
+
+    pub fn clear(&self) -> Result<()> {
+        if STORAGE_DISABLED.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        match fs::remove_file(&self.0) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error).context("Couldn’t remove saved credentials."),
+        }
+    }
+}
 
 pub struct Credentials {
-    account: String,
+    tmdb: CredentialFile,
+    pebbly: CredentialFile,
     work: Mutex<()>,
     token: Mutex<Option<String>>,
 }
 
 impl Credentials {
     pub fn new(profile: &Path) -> Self {
-        let profile = profile
-            .canonicalize()
-            .unwrap_or_else(|_| profile.to_owned());
         Self {
-            account: profile
-                .as_os_str()
-                .as_encoded_bytes()
-                .escape_ascii()
-                .to_string(),
+            tmdb: CredentialFile::new(profile, "tmdb"),
+            pebbly: CredentialFile::new(profile, "pebbly"),
             work: Mutex::default(),
             token: Mutex::default(),
         }
@@ -39,21 +83,15 @@ impl Credentials {
         self.token.lock().clone()
     }
 
-    #[cfg_attr(test, allow(dead_code))]
     pub fn load(&self, database: &Path) -> Result<()> {
-        if skip_tmdb_keychain_on_boot() {
+        if STORAGE_DISABLED.load(Ordering::Relaxed) {
             return Ok(());
         }
         let _work = self.work.lock();
         let db = Connection::open(database)?;
-        let token = match get_generic_password(SERVICE, &self.account) {
-            Ok(password) => Some(
-                String::from_utf8(password).context("The TMDB token in Keychain is invalid.")?,
-            ),
-            Err(error) if error.code() == ITEM_NOT_FOUND => None,
-            Err(error) => return Err(error).context("Couldn’t read the TMDB token from Keychain."),
-        };
-        self.migrate(&db, token, |token| self.write(token))
+        self.migrate(&db, self.tmdb.read()?, |token| {
+            self.tmdb.save(token.as_bytes())
+        })
     }
 
     fn migrate(
@@ -88,67 +126,27 @@ impl Credentials {
 
     pub fn save(&self, token: &str, database: &Path) -> Result<()> {
         let _work = self.work.lock();
-        if !crate::server_client::keychain_off() {
-            self.write(token)?;
-        }
+        self.tmdb
+            .save(token.as_bytes())
+            .context("Couldn’t save the TMDB token.")?;
         *self.token.lock() = Some(token.to_owned());
         let db = Connection::open(database)?;
         remove_legacy_token(&db)
     }
 
-    /// This profile's Pebbly Sync device token, if it is linked.
-    #[cfg(not(test))]
     pub fn pebbly_token(&self) -> Option<String> {
-        if crate::server_client::keychain_off() {
-            return None;
-        }
-        get_generic_password(PEBBLY_SERVICE, &self.account)
-            .ok()
-            .and_then(|bytes| String::from_utf8(bytes).ok())
+        self.pebbly.read().ok().flatten()
     }
 
     pub fn set_pebbly_token(&self, token: &str) -> Result<()> {
-        if crate::server_client::keychain_off() {
-            return Ok(());
-        }
-        set_generic_password(PEBBLY_SERVICE, &self.account, token.as_bytes())
-            .context("Couldn’t save the Pebbly link in Keychain.")
+        self.pebbly
+            .save(token.as_bytes())
+            .context("Couldn’t save the Pebbly link.")
     }
 
-    pub fn delete_pebbly_token(&self) {
-        if crate::server_client::keychain_off() {
-            return;
-        }
-        let _ = delete_generic_password(PEBBLY_SERVICE, &self.account);
+    pub fn delete_pebbly_token(&self) -> Result<()> {
+        self.pebbly.clear()
     }
-
-    fn write(&self, token: &str) -> Result<()> {
-        set_generic_password(SERVICE, &self.account, token.as_bytes())
-            .context("Couldn’t save the TMDB token in Keychain.")
-    }
-}
-
-/// Skip reading `com.flux.beta.tmdb` on boot for self-tests and for unbundled
-/// dev builds that already have a TMDB token via env or build-time `.env`, so
-/// ad-hoc Cargo rebuilds do not trigger a macOS Keychain password prompt.
-#[cfg_attr(test, allow(dead_code))]
-fn skip_tmdb_keychain_on_boot() -> bool {
-    if crate::server_client::keychain_off() {
-        return true;
-    }
-    if std::env::var("FLUX_KEYCHAIN").is_ok_and(|value| value == "1") {
-        return false;
-    }
-    let in_bundle = std::env::current_exe()
-        .ok()
-        .is_some_and(|exe| exe.to_string_lossy().contains(".app/Contents/MacOS/"));
-    if in_bundle {
-        return false;
-    }
-    let has_env_token = std::env::var("FLUX_TMDB_TOKEN")
-        .ok()
-        .is_some_and(|token| !token.trim().is_empty());
-    has_env_token || crate::metadata::bundled_token().is_some()
 }
 
 fn remove_legacy_token(db: &Connection) -> Result<()> {
@@ -185,7 +183,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn legacy_token_is_deleted_only_after_a_successful_keychain_write() {
+    fn credentials_are_private_and_scoped_to_the_profile() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.sqlite");
+        Connection::open(&db)
+            .unwrap()
+            .execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            .unwrap();
+        let first = Credentials::new(dir.path());
+        first.save("metadata", &db).unwrap();
+        first.set_pebbly_token("old").unwrap();
+        first.set_pebbly_token("linked").unwrap();
+        let reopened = Credentials::new(dir.path());
+        reopened.load(&db).unwrap();
+        assert_eq!(reopened.token().as_deref(), Some("metadata"));
+        assert_eq!(reopened.pebbly_token().as_deref(), Some("linked"));
+        assert!(Credentials::new(&dir.path().join("other"))
+            .pebbly_token()
+            .is_none());
+        for file in [&reopened.tmdb, &reopened.pebbly] {
+            assert_eq!(
+                fs::metadata(&file.0).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        reopened.delete_pebbly_token().unwrap();
+        assert!(first.pebbly_token().is_none());
+        assert_eq!(first.tmdb.read().unwrap().as_deref(), Some("metadata"));
+    }
+
+    #[test]
+    fn legacy_token_is_deleted_only_after_a_successful_file_write() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("library.sqlite");
         let db = Connection::open(&path).unwrap();
@@ -198,7 +227,7 @@ mod tests {
         let credentials = Credentials::new(dir.path());
 
         assert!(credentials
-            .migrate(&db, None, |_| anyhow::bail!("Keychain unavailable"))
+            .migrate(&db, None, |_| anyhow::bail!("Storage unavailable"))
             .is_err());
         assert_eq!(
             db.query_row("SELECT COUNT(*) FROM settings", [], |row| row

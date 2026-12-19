@@ -70,7 +70,7 @@ fn apply_to_catalog_syncs_watchlist_and_collections_from_pebbly() {
         ..Default::default()
     };
 
-    assert!(pebbly.apply_to_catalog(&mut state));
+    assert!(pebbly.apply_to_catalog(&mut state, &[]));
     let personal = catalog.personal();
     assert!(personal.has(&key, Mark::Watchlist));
     assert_eq!(personal.collections.len(), 1);
@@ -78,9 +78,9 @@ fn apply_to_catalog_syncs_watchlist_and_collections_from_pebbly() {
     assert_eq!(personal.collections[0].titles, vec![key.clone()]);
 
     // Removing from Pebbly watchlist and deleting collection removes local copy.
-    state.items[0].in_watchlist = false;
+    let previous = std::mem::take(&mut state.items);
     state.collections = Some(vec![]);
-    assert!(pebbly.apply_to_catalog(&mut state));
+    assert!(pebbly.apply_to_catalog(&mut state, &previous));
     let personal = catalog.personal();
     assert!(!personal.has(&key, Mark::Watchlist));
     assert!(personal.collections.is_empty());
@@ -119,4 +119,32 @@ fn playback_enrolls_new_titles_and_respects_pending_changes() {
     );
     state.pending[0].in_watchlist = false;
     assert_eq!(state.playback_status(&title, true), None);
+}
+
+#[test]
+fn watchlist_overlays_pending_reactions_and_removals_without_local_files() {
+    let mut state: StoredState = serde_json::from_value(serde_json::json!({
+        "items": [
+            {"tmdbId":42,"mediaType":"movie","inWatchlist":true,"reaction":"loved"},
+            {"tmdbId":42,"mediaType":"tv","inWatchlist":true,"reaction":"mixed"}
+        ],
+        "pending": [
+            {"tmdbId":42,"mediaType":"movie","inWatchlist":true,"reaction":null,"progressStatus":"done"},
+            {"tmdbId":42,"mediaType":"tv","inWatchlist":true,"progressStatus":"watching"}
+        ]
+    })).unwrap();
+    let encoded = serde_json::to_value(&state.pending).unwrap();
+    assert_eq!(encoded[0].get("reaction"), Some(&serde_json::Value::Null));
+    assert!(encoded[1].get("reaction").is_none());
+    let movie = (PebblyMediaType::Movie, 42);
+    let tv = (PebblyMediaType::Tv, 42);
+    let items = state.watchlist();
+    assert_eq!(items[&movie].reaction, None);
+    assert_eq!(items[&movie].progress_status, Some(PebblyStatus::Done));
+    assert_eq!(items[&tv].reaction.as_deref(), Some("mixed"));
+    state.pending[1].reaction = Some(Some("liked".into()));
+    state.pending[0].in_watchlist = false;
+    let items = state.watchlist();
+    assert!(!items.contains_key(&movie));
+    assert_eq!(items[&tv].reaction.as_deref(), Some("liked"));
 }

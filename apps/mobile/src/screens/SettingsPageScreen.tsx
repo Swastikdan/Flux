@@ -486,12 +486,21 @@ function PageBody({ page }: { page: SettingsPage }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<Stack>()
-  const { preferences, setPreference, hidden, hiddenSnapshots, toggleHidden } = useApp()
+  const {
+    preferences,
+    setPreference,
+    hidden,
+    hiddenSnapshots,
+    toggleHidden,
+    libraryTitles,
+    isFamilyAllowed,
+    familyRatingsLoading,
+  } = useApp()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [familySheet, setFamilySheet] = useState<'level' | 'region' | null>(null)
   const [pinRequest, setPinRequest] = useState<{
-    mode: 'set' | 'verify'
+    mode: 'set' | 'verify' | 'change' | 'remove'
     change: {
       familyLevel?: FamilyLevel
       familyBlockUnrated?: boolean
@@ -517,21 +526,27 @@ function PageBody({ page }: { page: SettingsPage }) {
     if (change.familyRegion !== undefined) setPreference('familyRegion', change.familyRegion)
     if (change.familyPin !== undefined) setPreference('familyPin', change.familyPin)
   }
+  const openPinSheet = (
+    mode: 'set' | 'verify' | 'change' | 'remove',
+    change: {
+      familyLevel?: FamilyLevel
+      familyBlockUnrated?: boolean
+      familyRegion?: string
+      familyPin?: string
+    } = {},
+  ) => {
+    setPin('')
+    setPinConfirm('')
+    setPinError('')
+    setPinRequest({ mode, change })
+  }
   const requestFamilyChange = (change: {
     familyLevel?: FamilyLevel
     familyBlockUnrated?: boolean
     familyRegion?: string
   }) => {
     if (preferences.familyPin) {
-      setPin('')
-      setPinConfirm('')
-      setPinError('')
-      setPinRequest({ mode: 'verify', change })
-    } else if (preferences.familyLevel !== 'off' || change.familyLevel !== undefined) {
-      setPin('')
-      setPinConfirm('')
-      setPinError('')
-      setPinRequest({ mode: 'set', change })
+      openPinSheet('verify', change)
     } else {
       applyFamilyChange(change)
     }
@@ -539,6 +554,11 @@ function PageBody({ page }: { page: SettingsPage }) {
   if (page === 'playback') return <PlaybackSettings />
 
   if (page === 'family') {
+    const allowedCount =
+      preferences.familyLevel === 'off'
+        ? libraryTitles.length
+        : libraryTitles.filter(isFamilyAllowed).length
+    const pinActive = Boolean(preferences.familyPin)
     return (
       <View layout={{ flex: 1 }}>
         <ScrollView
@@ -572,8 +592,38 @@ function PageBody({ page }: { page: SettingsPage }) {
               />
             </SettingsGroup>
             <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
-              {familyLevelDescriptions[preferences.familyLevel]}
+              {preferences.familyLevel === 'off'
+                ? familyLevelDescriptions.off
+                : familyRatingsLoading
+                  ? 'Checking age ratings for your library…'
+                  : `${familyLevelDescriptions[preferences.familyLevel]} ${allowedCount} of ${libraryTitles.length} library ${libraryTitles.length === 1 ? 'title' : 'titles'} allowed.`}
             </Text>
+            <SettingsSectionLabel>PIN lock</SettingsSectionLabel>
+            <SettingsGroup>
+              {pinActive ? (
+                <>
+                  <SettingsRow
+                    title="Change PIN"
+                    navigation
+                    onPress={() => openPinSheet('change')}
+                  />
+                  <SettingsRow
+                    title="Remove PIN"
+                    navigation
+                    onPress={() => openPinSheet('remove')}
+                    last
+                  />
+                </>
+              ) : (
+                <SettingsRow
+                  title="Set family PIN"
+                  value="Off"
+                  navigation
+                  onPress={() => openPinSheet('set')}
+                  last
+                />
+              )}
+            </SettingsGroup>
           </ScrollViewContent>
         </ScrollView>
         <BottomSheet
@@ -618,14 +668,26 @@ function PageBody({ page }: { page: SettingsPage }) {
         </BottomSheet>
         <BottomSheet
           open={pinRequest !== null}
-          title={pinRequest?.mode === 'set' ? 'Set a family PIN' : 'Enter family PIN'}
+          title={
+            pinRequest?.mode === 'set'
+              ? 'Set a family PIN'
+              : pinRequest?.mode === 'change'
+                ? 'Verify current PIN'
+                : pinRequest?.mode === 'remove'
+                  ? 'Remove family PIN'
+                  : 'Enter family PIN'
+          }
           onClose={() => setPinRequest(null)}
         >
           <View layout={{ paddingHorizontal: 8, paddingBottom: 12, gap: 12 }}>
             <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
               {pinRequest?.mode === 'set'
-                ? 'Protect your family settings.'
-                : 'Confirm this change.'}
+                ? 'Require a PIN before changing Kids & family settings.'
+                : pinRequest?.mode === 'remove'
+                  ? 'Enter your current PIN to turn off the lock.'
+                  : pinRequest?.mode === 'change'
+                    ? 'Enter your current PIN before setting a new one.'
+                    : 'Confirm this change.'}
             </Text>
             <TextInput
               key={`${pinRequest?.mode ?? 'pin'}-pin`}
@@ -650,13 +712,19 @@ function PageBody({ page }: { page: SettingsPage }) {
                 {pinError}
               </Text>
             ) : null}
-            {pinRequest?.mode === 'verify' ? (
+            {pinRequest?.mode && pinRequest.mode !== 'set' ? (
               <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
                 Forgot your PIN? Clear Flux’s app data to reset it.
               </Text>
             ) : null}
             <PrimaryButton
-              label={pinRequest?.mode === 'set' ? 'Save PIN' : 'Confirm'}
+              label={
+                pinRequest?.mode === 'set'
+                  ? 'Save PIN'
+                  : pinRequest?.mode === 'remove'
+                    ? 'Remove PIN'
+                    : 'Confirm'
+              }
               onPress={() => {
                 if (!pinRequest) return
                 if (!/^\d{4,6}$/.test(pin)) {
@@ -664,15 +732,7 @@ function PageBody({ page }: { page: SettingsPage }) {
                   setPinError('Enter a 4–6 digit PIN.')
                   return
                 }
-                if (pinRequest.mode === 'verify') {
-                  if (!verifyFamilyPin(pin, preferences.familyPin)) {
-                    triggerHaptic('error')
-                    setPinError('That PIN is incorrect.')
-                    return
-                  }
-                  triggerHaptic('success')
-                  applyFamilyChange(pinRequest.change)
-                } else {
+                if (pinRequest.mode === 'set') {
                   if (pin !== pinConfirm) {
                     triggerHaptic('error')
                     setPinError('The PINs do not match.')
@@ -680,6 +740,23 @@ function PageBody({ page }: { page: SettingsPage }) {
                   }
                   triggerHaptic('success')
                   applyFamilyChange({ ...pinRequest.change, familyPin: hashFamilyPin(pin) })
+                  setPinRequest(null)
+                  return
+                }
+                if (!verifyFamilyPin(pin, preferences.familyPin)) {
+                  triggerHaptic('error')
+                  setPinError('That PIN is incorrect.')
+                  return
+                }
+                triggerHaptic('success')
+                if (pinRequest.mode === 'change') {
+                  openPinSheet('set')
+                  return
+                }
+                if (pinRequest.mode === 'remove') {
+                  applyFamilyChange({ familyPin: '' })
+                } else {
+                  applyFamilyChange(pinRequest.change)
                 }
                 setPinRequest(null)
               }}

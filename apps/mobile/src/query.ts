@@ -207,7 +207,8 @@ export function clearPersistedQueries(prefix: readonly unknown[]) {
 
 export const queryKeys = {
   onlineHome: (language: string, region: string) => ['online', 'home', language, region] as const,
-  onlineTrending: (language: string) => ['online', 'trending', language] as const,
+  onlineTrending: (language: string, familyLevel = 'off', familyRegion = 'US') =>
+    ['online', 'trending', language, familyLevel, familyRegion] as const,
   onlineTitle: (id: string, language: string, region: string) =>
     ['online', 'title', id, language, region] as const,
   onlineSeason: (titleId: string, season: number, language: string) =>

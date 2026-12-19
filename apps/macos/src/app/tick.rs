@@ -259,7 +259,7 @@ impl PlayerView {
             self.volume_hover_until = None;
             overlay_changed = true;
         }
-        // Library refresh: pick up finished scans, auto-refresh every 15 min.
+        // Filesystem events drive refresh. Keep a fallback for missed events and offline roots.
         let scan_progress = {
             let status = self.catalog.status.lock();
             (status.generation, status.scanned, status.running)
@@ -267,9 +267,13 @@ impl PlayerView {
         let scan_finished = scan_progress.0 != self.scan_progress.0;
         let scan_changed =
             std::mem::replace(&mut self.scan_progress, scan_progress) != scan_progress;
-        if self.last_auto_scan.elapsed() > Duration::from_secs(15 * 60) {
-            self.last_auto_scan = Instant::now();
-            self.start_auto_scan();
+        if !scan_progress.2 {
+            if self.last_auto_scan.elapsed() > Duration::from_secs(15 * 60) {
+                self.last_auto_scan = Instant::now();
+                self.start_auto_scan();
+            } else if let Some(id) = self.library_watches.next_ready(Instant::now()) {
+                self.catalog.scan(Some(id), true);
+            }
         }
         // A scan can add titles that parked sync records were waiting for.
         if scan_finished {
