@@ -7,8 +7,8 @@
 //!
 //! - `grid`: the virtualized poster grid
 //! - `fields`: single-line text fields and the TMDB token
-//! - `actions`: watchlist/favorite/rating/collection actions and dialogs
-//! - `screens`: movie, search, mark-list and history screens
+//! - `actions`: rating and collection dialogs
+//! - `screens`: search, mark-list and history screens
 //! - `collections`: collections and the new-collection dialog
 
 mod actions;
@@ -16,6 +16,7 @@ mod collections;
 mod fields;
 mod grid;
 mod screens;
+mod watchlist;
 
 use std::path::PathBuf;
 
@@ -43,6 +44,7 @@ pub enum WatchFilter {
 /// Which single-line field a keystroke edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
+    Watchlist,
     Search,
     Collection,
     Token,
@@ -58,6 +60,7 @@ pub struct TitleView {
     pub key: TitleKey,
     pub title: String,
     pub subtitle: String,
+    watch_caption: Option<String>,
     pub poster: Option<PathBuf>,
     pub fraction: f64,
     pub watched: bool,
@@ -70,6 +73,7 @@ impl TitleView {
         Self {
             key: TitleKey::Movie(movie.path.clone()),
             title: movie.title.clone(),
+            watch_caption: None,
             subtitle: movie
                 .year
                 .map(|y| y.to_string())
@@ -88,6 +92,7 @@ impl TitleView {
         Self {
             key: TitleKey::Show(show.key.clone()),
             title: show.title.clone(),
+            watch_caption: None,
             subtitle: if unwatched == 0 {
                 format!("{total} episodes · Watched")
             } else {
@@ -183,6 +188,9 @@ impl PlayerView {
             if let Some(y) = meta.year.or(t.year) {
                 t.subtitle = y.to_string();
             }
+        }
+        if let Some(caption) = t.watch_caption.take() {
+            t.subtitle = caption;
         }
         t
     }

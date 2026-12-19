@@ -1,3 +1,4 @@
+import { certificationAge, familyAllows } from '@/family'
 import { mergeHybridEpisodes, mergeHybridSeasons, titleHasFile } from '@/data/catalog'
 import { playbackSource } from '@/media-source'
 import { beforeEach, expect, mock, test } from 'bun:test'
@@ -100,4 +101,50 @@ test('a partial third season keeps its file while missing episodes remain metada
   expect(playbackSource(title, 3, 1)).toBe(first.uri)
   expect(titleHasFile(title, 3, 2)).toBe(false)
   expect(titleHasFile(title, 1, 1)).toBe(false)
+})
+
+test('family policy handles international certificates, unrated markers, and rating backfill merges', () => {
+  expect(certificationAge('FSK 6')).toBe(6)
+  expect(certificationAge('FSK 16')).toBe(16)
+  expect(certificationAge('U/A 13+')).toBe(13)
+  expect(certificationAge('TP')).toBe(0)
+  expect(certificationAge('NR')).toBeNull()
+  expect(certificationAge('Not Rated')).toBeNull()
+  expect(familyAllows('FSK 6', 'little', true)).toBe(true)
+  expect(familyAllows('TV-Y7-FV', 'little', true)).toBe(true)
+  expect(familyAllows('PG', 'little', true)).toBe(false)
+  expect(familyAllows('PG', 'older', true)).toBe(true)
+  expect(familyAllows('U/A 13+', 'teen', true)).toBe(true)
+  expect(familyAllows('R', 'teen', true)).toBe(false)
+  expect(familyAllows('NR', 'teen', true)).toBe(false)
+  expect(familyAllows('NR', 'teen', false)).toBe(true)
+
+  const existing = {
+    local1: {
+      tmdbId: 42,
+      kind: 'movie' as const,
+      name: 'Sample',
+      year: 2024,
+      rating: 7,
+      certification: '',
+      runtime: 90,
+      genres: [],
+      overview: '',
+      posterPath: '',
+      director: '',
+      cast: [],
+      country: 'US',
+      tmdbCollection: null,
+    },
+  }
+  const merged = mergeScannedMatches(existing, {
+    local1: { ...existing.local1, certification: 'PG', certificationRegion: 'US' },
+  })
+  expect(merged.local1?.certification).toBe('PG')
+  expect(merged.local1?.certificationRegion).toBe('US')
+  const switchedRegion = mergeScannedMatches(merged, {
+    local1: { ...merged.local1!, certification: '12A', certificationRegion: 'GB' },
+  })
+  expect(switchedRegion.local1?.certification).toBe('12A')
+  expect(switchedRegion.local1?.certificationRegion).toBe('GB')
 })

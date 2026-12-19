@@ -81,8 +81,13 @@ pub struct PebblyPushItem {
     pub in_watchlist: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress_status: Option<PebblyStatus>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reaction: Option<String>,
+    // Omission preserves the reaction, explicit null clears it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "reaction_edit"
+    )]
+    pub reaction: Option<Option<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -423,5 +428,25 @@ impl Client {
             status: 0,
             message: "Pebbly returned invalid collections.".into(),
         })
+    }
+}
+
+fn reaction_edit<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
+}
+
+impl PebblyItem {
+    pub fn metadata(&self) -> PebblyTitle {
+        PebblyTitle {
+            tmdb_id: self.tmdb_id,
+            media_type: self.media_type,
+            title: self.title.clone(),
+            image: self.image.clone(),
+            rating: self.rating,
+            release_date: self.release_date.clone(),
+            overview: self.overview.clone(),
+        }
     }
 }

@@ -308,6 +308,7 @@ export function SwipeTabBar<T extends string>({
   const controller = useRootContext()
   const trackRef = useRef<ViewRef>(null)
   const pillRef = useRef<ViewRef>(null)
+  const slotRefs = useRef<(ViewRef | null)[]>([])
   const animatorRef = useRef<Animator | null>(null)
   const positionedRef = useRef(false)
   const prevCountRef = useRef(options.length)
@@ -328,23 +329,37 @@ export function SwipeTabBar<T extends string>({
     let raf: number | null = null
     const place = (animateMove: boolean, attempt = 0) => {
       if (!live) return
-      const trackWidth = track.getFrame().width
-      if (trackWidth <= 0) {
+      const trackFrame = track.getFrame()
+      const slot = slotRefs.current[activeIndex]
+      const slotFrame = slot?.getFrame()
+      if (trackFrame.width <= 0 || !slotFrame || slotFrame.width <= 0) {
         if (attempt < 8) raf = requestAnimationFrame(() => place(animateMove, attempt + 1))
         return
       }
-      const target = (activeIndex * trackWidth) / count
-      const slot = node.parent
+      const target = {
+        x: slotFrame.x,
+        y: 4,
+        width: slotFrame.width,
+        height: Math.max(0, trackFrame.height - 8),
+      }
       animatorRef.current?.stopAnimation(true)
       animatorRef.current = null
-      if (animateMove && !countChanged && positionedRef.current && slot) {
-        const pillFrame = node.getFrameInWindow()
-        const slotFrame = slot.getFrameInWindow()
-        const current = pillFrame.x + (pillFrame.width - slotFrame.width) / 2 - slotFrame.x
-        if (Math.abs(current - target) > 0.5) {
-          node.setTranslation(current, 0, 0)
+      if (animateMove && !countChanged && positionedRef.current) {
+        const pillWindow = node.getFrameInWindow()
+        const trackWindow = track.getFrameInWindow()
+        const current = {
+          x: pillWindow.x - trackWindow.x,
+          y: 4,
+          width: pillWindow.width,
+          height: target.height,
+        }
+        if (
+          current.width > 0 &&
+          (Math.abs(current.x - target.x) > 0.5 || Math.abs(current.width - target.width) > 0.5)
+        ) {
+          node.setFrame(current)
           const animator = node.animateSpring(0.28, 0.88, () => {
-            node.setTranslation(target, 0, 0)
+            node.setFrame(target)
           })
           animatorRef.current = animator
           animator.startAnimation()
@@ -352,7 +367,7 @@ export function SwipeTabBar<T extends string>({
         }
       }
       positionedRef.current = true
-      node.setTranslation(target, 0, 0)
+      node.setFrame(target)
     }
 
     place(true)
@@ -374,7 +389,6 @@ export function SwipeTabBar<T extends string>({
     [],
   )
 
-  const slotWidth = `${100 / count}%` as `${number}%`
   const fontSize = count >= 3 ? 12 : 12.5
 
   return (
@@ -391,46 +405,48 @@ export function SwipeTabBar<T extends string>({
     >
       <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
         <View
+          ref={pillRef}
           isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', left: 0, top: 4, bottom: 4, width: slotWidth }}
-        >
-          <View
-            ref={pillRef}
-            layout={{ width: '100%', height: '100%' }}
-            style={{ background: colors.brand, cornerRadius: 20 }}
-          />
-        </View>
-        {options.map((option) => {
+          layout={{ position: 'absolute', left: 0, top: 4, height: 40, width: 0 }}
+          style={{ background: colors.brand, cornerRadius: 20 }}
+        />
+        {options.map((option, index) => {
           const active = option.value === value
           return (
-            <Pressable
+            <View
               key={option.value}
-              onPress={() => {
-                if (active) return
-                triggerHaptic('selection')
-                onChange(option.value)
+              ref={(node: ViewRef | null) => {
+                slotRefs.current[index] = node
               }}
-              pressScale={0.96}
-              pressOpacity={0.82}
-              layout={{
-                flex: 1,
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: 2,
-              }}
+              layout={{ flexGrow: 1, flexShrink: 1 }}
             >
-              <Text
-                weight={active ? 'bold' : 'medium'}
-                fontSize={fontSize}
-                lineHeight={16}
-                textAlign="center"
-                color={active ? colors.onBrand : colors.muted}
-                numberOfLines={1}
-                layout={{ width: '100%' }}
+              <Pressable
+                onPress={() => {
+                  if (active) return
+                  triggerHaptic('selection')
+                  onChange(option.value)
+                }}
+                pressScale={0.96}
+                pressOpacity={0.82}
+                layout={{
+                  flex: 1,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 6,
+                }}
               >
-                {option.label}
-              </Text>
-            </Pressable>
+                <Text
+                  weight={active ? 'bold' : 'medium'}
+                  fontSize={fontSize}
+                  lineHeight={16}
+                  textAlign="center"
+                  color={active ? colors.onBrand : colors.muted}
+                  numberOfLines={1}
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            </View>
           )
         })}
       </View>

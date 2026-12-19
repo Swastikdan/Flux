@@ -511,3 +511,55 @@ fn standalone_player_shows_transport_tracks_and_queued_video(cx: &mut TestAppCon
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn pebbly_watchlist_edits_a_show_without_a_local_library(cx: &mut TestAppContext) {
+    use crate::pebbly::client::{PebblyMediaType, PebblyStatus};
+
+    let _guard = crate::catalog::test_support::lock();
+    let dir = tempfile::tempdir().unwrap();
+    let (handle, view) = open_settings(cx, dir.path(), SettingsSection::Overview);
+    cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.pebbly.seed_watchlist(
+                serde_json::from_value(serde_json::json!({
+                    "tmdbId": 42, "mediaType": "tv", "title": "Example",
+                    "inWatchlist": true, "progressStatus": "watch-later"
+                }))
+                .unwrap(),
+            );
+            view.screen = Screen::Library;
+            cx.notify();
+        });
+    });
+    for id in [
+        "cat-watchlist",
+        "pebbly-Tv-42",
+        "status-Dropped",
+        "mood-liked",
+        "mood-liked",
+        "watch-remove",
+    ] {
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+            let before = view.read(cx).pebbly.watchlist().unwrap();
+            window.click(id, cx);
+            let after = view.read(cx).pebbly.watchlist().unwrap();
+            let key = (PebblyMediaType::Tv, 42);
+            match id {
+                "status-Dropped" => {
+                    assert_eq!(after[&key].progress_status, Some(PebblyStatus::Dropped))
+                }
+                "mood-liked" => assert_eq!(
+                    after[&key].reaction.as_deref(),
+                    before[&key].reaction.is_none().then_some("liked")
+                ),
+                "watch-remove" => assert!(after.is_empty()),
+                _ => {}
+            }
+        })
+        .unwrap();
+    }
+}

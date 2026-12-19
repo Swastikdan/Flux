@@ -411,3 +411,55 @@ fn chapter_kind_and_seek_guard_handle_opening_credits_and_scrubs() {
         15.0, 15.0, 1.0
     ));
 }
+
+#[test]
+fn library_watch_coalesces_nested_changes_and_respects_auto_refresh() {
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    let movies = dir.path().join("Movies");
+    let nested = movies.join("New");
+    let shows = dir.path().join("Shows");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::create_dir(&shows).unwrap();
+    let catalog = Catalog::open_in(dir.path().join("data")).unwrap();
+    let id = catalog.add_library(LibraryKind::Movies, &movies).unwrap();
+    let tv = catalog.add_library(LibraryKind::Shows, &shows).unwrap();
+    catalog.set_auto_refresh(tv, false);
+    let mut watches = super::LibraryWatches::default();
+    watches.update(&catalog.libraries());
+
+    std::fs::write(shows.join("Example.S01E01.mkv"), b"episode").unwrap();
+    for name in ["First.mkv", "Second.mp4"] {
+        std::fs::write(nested.join(name), b"movie").unwrap();
+    }
+
+    let started = Instant::now();
+    loop {
+        if let Some(changed) = watches.next_ready(Instant::now()) {
+            assert_eq!(changed, id);
+            assert!(started.elapsed() >= Duration::from_secs(2));
+            catalog.scan(Some(changed), true);
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(12),
+            "no FSEvents delivery"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    while catalog.status.lock().running {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(catalog.items().len(), 2);
+    assert_eq!(
+        watches.next_ready(Instant::now() + Duration::from_secs(3)),
+        None
+    );
+    catalog.set_auto_refresh(id, false);
+    watches.update(&catalog.libraries());
+    assert_eq!(
+        watches.next_ready(Instant::now() + Duration::from_secs(6)),
+        None
+    );
+}

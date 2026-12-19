@@ -78,6 +78,15 @@ fn login_response_becomes_a_storable_session() {
     assert_eq!(session.server_id, "server-1");
     assert_eq!(session.user.username, "owner");
     assert_eq!(session.device.id, "device-1");
+    let profile = tempfile::tempdir().unwrap();
+    let file = crate::credentials::CredentialFile::new(profile.path(), "server.json");
+    file.save(&serde_json::to_vec(&session).unwrap()).unwrap();
+    let saved: ServerSession = serde_json::from_str(&file.read().unwrap().unwrap()).unwrap();
+    assert_eq!(saved.token, session.token);
+    assert_eq!(saved.address, session.address);
+    file.clear().unwrap();
+    assert!(file.read().unwrap().is_none());
+
     let mut numeric = serde_json::to_value(&session).unwrap();
     numeric["device"]["id"] = 42.into();
     assert_eq!(

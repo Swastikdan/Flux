@@ -74,6 +74,7 @@ impl PlayerView {
                     Ok(snapshot) => {
                         this.catalog_load_error = None;
                         this.fix_matches = None;
+                        this.library_watches.update(&snapshot.libraries);
                         this.libraries = snapshot.libraries;
                         this.local_items = snapshot.items;
                         this.refresh_display_items();

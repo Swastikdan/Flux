@@ -11,8 +11,8 @@ use rusqlite::params;
 use crate::catalog::{now as now_sec, Catalog, TitleKey, TitleMeta};
 
 use super::client::{
-    Client, LinkChallenge, PebblyCollectionChange, PebblyMediaType, PebblyPushItem, PebblyStatus,
-    PebblyTitle, PollResult, PEBBLY_URL,
+    Client, LinkChallenge, PebblyCollectionChange, PebblyItem, PebblyMediaType, PebblyPushItem,
+    PebblyStatus, PebblyTitle, PollResult, PEBBLY_URL,
 };
 use super::{
     base_url, config, load, now_ms, store, Config, StoredState, CONFIG_SETTING, STATE_SETTING,
@@ -45,9 +45,13 @@ enum Command {
     Stop,
 }
 
+type Watchlist = HashMap<(PebblyMediaType, i64), PebblyItem>;
+
 struct Shared {
+    watchlist: Mutex<Option<Arc<Watchlist>>>,
     status: Mutex<Status>,
     version: AtomicU64,
+    generation: AtomicU64,
     engine: Mutex<Option<mpsc::Sender<Command>>>,
     link_cancel: Mutex<Option<Arc<AtomicBool>>>,
     extra_metas: Mutex<HashMap<TitleKey, PebblyTitle>>,
@@ -61,6 +65,41 @@ pub struct PebblyService {
 }
 
 impl StoredState {
+    pub(super) fn watchlist(&self) -> Watchlist {
+        let mut result: Watchlist = self
+            .items
+            .iter()
+            .filter(|item| item.in_watchlist)
+            .map(|item| ((item.media_type, item.tmdb_id), item.clone()))
+            .collect();
+        for edit in &self.pending {
+            let t = &edit.title;
+            let key = (t.media_type, t.tmdb_id);
+            if !edit.in_watchlist {
+                result.remove(&key);
+                continue;
+            }
+            let item = result.entry(key).or_insert_with(|| PebblyItem {
+                tmdb_id: t.tmdb_id,
+                media_type: t.media_type,
+                title: t.title.clone(),
+                image: t.image.clone(),
+                rating: t.rating,
+                overview: t.overview.clone(),
+                release_date: t.release_date.clone(),
+                updated_at: now_ms(),
+                in_watchlist: true,
+                progress_status: None,
+                reaction: None,
+            });
+            item.progress_status = edit.progress_status;
+            if let Some(reaction) = &edit.reaction {
+                item.reaction = reaction.clone();
+            }
+        }
+        result
+    }
+
     pub(super) fn playback_status(&self, title: &PebblyTitle, done: bool) -> Option<PebblyStatus> {
         let target = if done {
             PebblyStatus::Done
@@ -100,8 +139,10 @@ impl PebblyService {
         let service = Self {
             catalog,
             shared: Arc::new(Shared {
+                watchlist: Mutex::default(),
                 status: Mutex::default(),
                 version: AtomicU64::new(0),
+                generation: AtomicU64::new(0),
                 engine: Mutex::default(),
                 link_cancel: Mutex::default(),
                 extra_metas: Mutex::default(),
@@ -135,7 +176,6 @@ impl PebblyService {
 
     pub fn is_connected(&self) -> bool {
         // The sync session already holds the token read at startup or linking.
-        // Status checks must not request Keychain access again.
         self.shared.engine.lock().is_some()
     }
 
@@ -271,6 +311,7 @@ impl PebblyService {
             linked_at: now_ms(),
             last_sync_at: None,
         };
+        self.stop_engine();
         store(&self.catalog, CONFIG_SETTING, &cfg);
         store(&self.catalog, STATE_SETTING, &StoredState::default());
         self.start_engine(cfg, token);
@@ -280,7 +321,13 @@ impl PebblyService {
     pub fn disconnect(&self) {
         self.stop_engine();
         self.cancel_link();
-        self.catalog.credentials().delete_pebbly_token();
+        if let Err(error) = self.catalog.credentials().delete_pebbly_token() {
+            self.update(|s| {
+                s.phase = Phase::Error;
+                s.error = Some(error.to_string());
+            });
+            return;
+        }
         let db = self.catalog.db_handle();
         let db = db.lock();
         let _ = db.execute(
@@ -296,43 +343,13 @@ impl PebblyService {
         }
     }
 
-    pub fn status_for(&self, key: &TitleKey, meta: Option<&TitleMeta>) -> Option<PebblyStatus> {
-        if !self.is_connected() {
-            return None;
-        }
-        let (media_type, tmdb_id) = self.tmdb_of(key, meta)?;
-        let state: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
-        state
-            .watch_entry(media_type, tmdb_id)
-            .and_then(|(listed, status)| listed.then_some(status))
+    pub fn watchlist(&self) -> Option<Arc<Watchlist>> {
+        self.shared.watchlist.lock().clone()
     }
 
-    pub fn on_toggle_watchlist(
-        &self,
-        key: &TitleKey,
-        in_watchlist: bool,
-        meta: Option<&TitleMeta>,
-    ) {
-        if !self.is_connected() {
-            return;
-        }
-        let Some(title) = self.pebbly_title(key, meta) else {
-            return;
-        };
-        let status = if in_watchlist {
-            Some(
-                self.status_for(key, meta)
-                    .unwrap_or(PebblyStatus::WatchLater),
-            )
-        } else {
-            None
-        };
-        self.queue_watchlist(PebblyPushItem {
-            title,
-            in_watchlist,
-            progress_status: status,
-            reaction: None,
-        });
+    fn publish(&self, state: &StoredState) {
+        *self.shared.watchlist.lock() = Some(Arc::new(state.watchlist()));
+        self.shared.version.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Playback can be the first interaction with a matched Pebbly title.
@@ -440,40 +457,34 @@ impl PebblyService {
         }
     }
 
-    fn queue_watchlist(&self, push: PebblyPushItem) {
+    pub fn queue_watchlist(&self, mut push: PebblyPushItem) {
+        if !self.is_connected() {
+            return;
+        }
         {
             let _guard = self.shared.sync_lock.lock();
             let mut state: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
             state.pending.retain(|p| {
-                !(p.title.tmdb_id == push.title.tmdb_id
-                    && p.title.media_type == push.title.media_type)
+                if p.title.tmdb_id != push.title.tmdb_id
+                    || p.title.media_type != push.title.media_type
+                {
+                    return true;
+                }
+                if push.in_watchlist && push.reaction.is_none() {
+                    push.reaction = p.reaction.clone();
+                }
+                false
             });
             state.pending.push(push);
+            if self.watchlist().is_some() {
+                self.publish(&state);
+            }
             store(&self.catalog, STATE_SETTING, &state);
         }
         self.sync_now();
     }
 
-    fn tmdb_of(&self, key: &TitleKey, meta: Option<&TitleMeta>) -> Option<(PebblyMediaType, i64)> {
-        if let Some(m) = meta.filter(|m| m.tmdb_id > 0) {
-            return Some((PebblyMediaType::from_kind(&m.kind), m.tmdb_id));
-        }
-        if let Some(t) = self.shared.extra_metas.lock().get(key) {
-            return Some((t.media_type, t.tmdb_id));
-        }
-        let encoded = key.encode();
-        let db = self.catalog.db_handle();
-        let db = db.lock();
-        db.query_row(
-            "SELECT tmdb_id, kind FROM title_metadata WHERE title_key = ?1 AND tmdb_id > 0",
-            params![encoded],
-            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
-        )
-        .ok()
-        .map(|(id, kind)| (PebblyMediaType::from_kind(&kind), id))
-    }
-
-    fn pebbly_title(&self, key: &TitleKey, meta: Option<&TitleMeta>) -> Option<PebblyTitle> {
+    pub fn pebbly_title(&self, key: &TitleKey, meta: Option<&TitleMeta>) -> Option<PebblyTitle> {
         if let Some(m) = meta.filter(|m| m.tmdb_id > 0) {
             return Some(pebbly_title_from_meta(m));
         }
@@ -502,13 +513,16 @@ impl PebblyService {
     }
 
     fn stop_engine(&self) {
+        let _guard = self.shared.sync_lock.lock();
+        self.shared.generation.fetch_add(1, Ordering::SeqCst);
+        *self.shared.watchlist.lock() = None;
         if let Some(engine) = self.shared.engine.lock().take() {
             let _ = engine.send(Command::Stop);
         }
     }
 
     fn start_engine(&self, cfg: Config, token: String) {
-        self.stop_engine();
+        let generation = self.shared.generation.load(Ordering::SeqCst);
         let (tx, rx) = mpsc::channel();
         *self.shared.engine.lock() = Some(tx);
         self.update(|s| {
@@ -521,11 +535,11 @@ impl PebblyService {
         let service = self.clone();
         std::thread::spawn(move || {
             let client = Client::new(&cfg.url, Some(token));
-            service.run_engine(&client, rx);
+            service.run_engine(&client, rx, generation);
         });
     }
 
-    fn run_engine(&self, client: &Client, rx: mpsc::Receiver<Command>) {
+    fn run_engine(&self, client: &Client, rx: mpsc::Receiver<Command>, generation: u64) {
         let mut next_sync = Instant::now();
         loop {
             let now = Instant::now();
@@ -534,17 +548,22 @@ impl PebblyService {
                 Ok(Command::Now) => {}
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
+            if generation != self.shared.generation.load(Ordering::SeqCst) {
+                return;
+            }
             self.update(|s| s.phase = Phase::Syncing);
-            match self.sync_round(client) {
-                Ok(changed) => {
+            let result = self.sync_round(client, generation);
+            let _guard = self.shared.sync_lock.lock();
+            if generation != self.shared.generation.load(Ordering::SeqCst) {
+                return;
+            }
+            match result {
+                Ok(_) => {
                     next_sync = Instant::now() + PULL_INTERVAL;
                     let synced_at = now_ms();
                     if let Some(mut cfg) = config(&self.catalog) {
                         cfg.last_sync_at = Some(synced_at);
                         store(&self.catalog, CONFIG_SETTING, &cfg);
-                    }
-                    if changed {
-                        self.catalog.bump_metadata_epoch();
                     }
                     self.update(|s| {
                         s.phase = Phase::Connected;
@@ -553,6 +572,9 @@ impl PebblyService {
                     });
                 }
                 Err(error) => {
+                    if self.watchlist().is_none() && !error.unauthorized() {
+                        self.publish(&load(&self.catalog, STATE_SETTING).unwrap_or_default());
+                    }
                     next_sync = Instant::now()
                         + if error.transient() {
                             Duration::from_secs(15)
@@ -575,35 +597,49 @@ impl PebblyService {
         }
     }
 
-    pub(super) fn sync_round(&self, client: &Client) -> Result<bool, super::client::PebblyError> {
-        let _guard = self.shared.sync_lock.lock();
-        let mut state: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
-
-        // 1. Watchlist: push any pending edits, then pull remote items.
-        let items = if state.pending.is_empty() {
+    fn sync_round(
+        &self,
+        client: &Client,
+        generation: u64,
+    ) -> Result<(), super::client::PebblyError> {
+        // Never hold the UI edit lock over network I/O. Merge the reply with
+        // the latest queue so edits made during a request survive its response.
+        let snapshot: StoredState = {
+            let _guard = self.shared.sync_lock.lock();
+            if generation != self.shared.generation.load(Ordering::SeqCst) {
+                return Ok(());
+            }
+            load(&self.catalog, STATE_SETTING).unwrap_or_default()
+        };
+        let batch: Vec<_> = snapshot.pending.into_iter().take(100).collect();
+        let items = if batch.is_empty() {
             client.load_watchlist()?
         } else {
-            let batch = state.pending.clone();
-            let pushed = client.push_watchlist(&batch)?;
-            state.pending.retain(|item| {
-                !batch.iter().any(|sent| {
-                    sent.title.tmdb_id == item.title.tmdb_id
-                        && sent.title.media_type == item.title.media_type
-                        && sent.in_watchlist == item.in_watchlist
-                        && sent.progress_status == item.progress_status
-                })
-            });
-            if state.pending.is_empty() && !pushed.is_empty() {
-                pushed
-            } else {
-                client.load_watchlist()?
-            }
+            client.push_watchlist(&batch)?
         };
-        state.items = items;
+        let mut state = {
+            let _guard = self.shared.sync_lock.lock();
+            if generation != self.shared.generation.load(Ordering::SeqCst) {
+                return Ok(());
+            }
+            let mut current: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
+            current.pending.retain(|item| !batch.contains(item));
+            current.items = items;
+            store(&self.catalog, STATE_SETTING, &current);
+            self.publish(&current);
+            if !current.pending.is_empty() {
+                self.sync_now();
+            }
+            current
+        };
 
-        // 2. Collections: drain pending collection changes, then fetch latest.
+        let original_queue = state.collection_queue.clone();
         let mut collections = state.collections.clone();
+        let mut collection_error = None;
         loop {
+            if generation != self.shared.generation.load(Ordering::SeqCst) {
+                return Ok(());
+            }
             let next_change = state.collection_queue.first().cloned();
             match client.load_collections(next_change.as_ref()) {
                 Ok(latest) => {
@@ -624,16 +660,33 @@ impl PebblyService {
                 }
                 Err(err) if err.status == 404 => break,
                 Err(err) => {
-                    store(&self.catalog, STATE_SETTING, &state);
-                    return Err(err);
+                    collection_error = Some(err);
+                    break;
                 }
             }
         }
+        let _guard = self.shared.sync_lock.lock();
+        if generation != self.shared.generation.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let mut current: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
+        if current.collection_queue.starts_with(&original_queue) {
+            current
+                .collection_queue
+                .drain(..original_queue.len() - state.collection_queue.len());
+        }
+        let mut state = current;
         state.collections = collections;
 
-        let changed = self.apply_to_catalog(&mut state);
+        let changed = self.apply_to_catalog(&mut state, &snapshot.items);
         store(&self.catalog, STATE_SETTING, &state);
-        Ok(changed)
+        if changed {
+            self.catalog.bump_metadata_epoch();
+        }
+        match collection_error {
+            Some(err) => Err(err),
+            None => Ok(()),
+        }
     }
 
     fn known_tmdb_index(&self) -> HashMap<(PebblyMediaType, i64), Vec<TitleKey>> {
@@ -671,24 +724,43 @@ impl PebblyService {
         index
     }
 
-    pub(super) fn apply_to_catalog(&self, state: &mut StoredState) -> bool {
+    pub(super) fn apply_to_catalog(
+        &self,
+        state: &mut StoredState,
+        previous: &[PebblyItem],
+    ) -> bool {
         let index = self.known_tmdb_index();
         let db = self.catalog.db_handle();
         let db = db.lock();
         let mut changed = false;
 
-        // Apply Pebbly watchlist items (Pebbly is source of truth for matched titles).
+        // Pebbly may delete a row outright on removal. Only reconcile identities
+        // known to Pebbly, leaving the user's device-only marks untouched.
+        let mut membership: HashMap<_, _> = previous
+            .iter()
+            .filter(|item| item.in_watchlist)
+            .map(|item| ((item.media_type, item.tmdb_id), false))
+            .collect();
         for item in &state.items {
-            let Some(keys) = index.get(&(item.media_type, item.tmdb_id)) else {
+            membership.insert((item.media_type, item.tmdb_id), item.in_watchlist);
+        }
+        for edit in &state.pending {
+            membership.insert(
+                (edit.title.media_type, edit.title.tmdb_id),
+                edit.in_watchlist,
+            );
+        }
+        for (id, listed) in membership {
+            let Some(keys) = index.get(&id) else {
                 continue;
             };
             for key in keys {
                 let encoded = key.encode();
-                if item.in_watchlist {
+                if listed {
                     let count = db
                         .execute(
                             "INSERT OR IGNORE INTO marks(title_key, kind, created_at) VALUES (?1, 'watchlist', ?2)",
-                            params![encoded, (item.updated_at / 1000).max(now_sec())],
+                            params![encoded, now_sec()],
                         )
                         .unwrap_or(0);
                     changed |= count > 0;
@@ -804,10 +876,26 @@ fn pebbly_title_from_meta(meta: &TitleMeta) -> PebblyTitle {
     PebblyTitle {
         tmdb_id: meta.tmdb_id,
         media_type: PebblyMediaType::from_kind(&meta.kind),
-        title: (!meta.name.is_empty()).then(|| meta.name.clone()),
+        title: (!meta.name.is_empty()).then(|| meta.name.chars().take(500).collect()),
         image: None,
         rating: meta.rating,
         release_date: meta.year.map(|y| format!("{y}-01-01")),
-        overview: meta.overview.clone(),
+        overview: meta
+            .overview
+            .as_deref()
+            .map(|text| text.chars().take(5000).collect()),
+    }
+}
+
+#[cfg(test)]
+impl PebblyService {
+    pub(crate) fn seed_watchlist(&self, item: PebblyItem) {
+        let state = StoredState {
+            items: vec![item],
+            ..Default::default()
+        };
+        store(&self.catalog, STATE_SETTING, &state);
+        *self.shared.engine.lock() = Some(mpsc::channel().0);
+        self.publish(&state);
     }
 }

@@ -109,15 +109,6 @@ impl Item {
     pub fn show_key(&self) -> String {
         self.title.to_lowercase()
     }
-    pub fn episode_label(&self) -> String {
-        match (self.season, self.episode) {
-            (Some(s), Some(e)) => match &self.episode_title {
-                Some(name) => format!("S{s} E{e} · {name}"),
-                None => format!("S{s} E{e}"),
-            },
-            _ => self.year.map(|y| y.to_string()).unwrap_or_default(),
-        }
-    }
     pub fn watched(&self) -> bool {
         self.progress.is_some_and(|p| p.watched())
     }

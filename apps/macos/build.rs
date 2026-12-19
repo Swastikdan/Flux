@@ -9,6 +9,7 @@ fn main() {
         .file("native/flux_mpv.mm")
         .file("native/flux_mpv_preview.mm")
         .file("native/flux_window.mm")
+        .file("native/flux_watch.mm")
         .file("native/flux_artwork.mm")
         .include(headers)
         .flag("-std=c++17")
@@ -21,6 +22,7 @@ fn main() {
         "QuartzCore",
         "Foundation",
         "CoreGraphics",
+        "CoreServices",
         "ImageIO",
         "WebKit",
         "IOKit",

@@ -26,6 +26,9 @@ mod store;
 #[cfg(test)]
 mod tests;
 mod titles;
+mod watch;
+
+pub(crate) use watch::LibraryWatches;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize};

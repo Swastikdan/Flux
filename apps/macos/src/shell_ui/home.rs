@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use crate::app::{format_time, PlayerView};
-use crate::catalog::{Item, ItemKind, Mark, TitleKey};
+use crate::catalog::{Item, ItemKind, TitleKey};
 use crate::library_ui::Screen;
 use crate::personal_ui::TitleView;
 use crate::theme;
@@ -476,12 +476,7 @@ impl PlayerView {
                 ),
             );
         }
-        let watchlist: Vec<_> = self
-            .personal
-            .marked(Mark::Watchlist)
-            .iter()
-            .filter_map(|k| self.title_view(k))
-            .collect();
+        let watchlist = self.watchlist_titles();
         if !watchlist.is_empty() {
             rows = rows.child(self.section(
                 "Watchlist",

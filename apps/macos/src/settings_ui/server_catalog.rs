@@ -119,8 +119,11 @@ impl PlayerView {
                     Err(error) => {
                         this.server.online = false;
                         this.server.status = "Not reachable".into();
+                        this.server.error = Some(error.message);
                         if error.unauthorized {
-                            ServerSession::clear();
+                            if let Err(error) = ServerSession::clear() {
+                                this.server.error = Some(error.to_string());
+                            }
                             this.server.client = None;
                             this.server.cards.clear();
                             this.server.episodes.clear();
@@ -129,7 +132,6 @@ impl PlayerView {
                             this.refresh_display_items();
                             this.server.status = "Signed out".into();
                         }
-                        this.server.error = Some(error.message);
                     }
                 }
                 cx.notify();
@@ -278,7 +280,11 @@ impl PlayerView {
     }
 
     pub(super) fn server_disconnect(&mut self, cx: &mut Context<Self>) {
-        ServerSession::clear();
+        if let Err(error) = ServerSession::clear() {
+            self.server.error = Some(error.to_string());
+            cx.notify();
+            return;
+        }
         self.server.client = None;
         self.server.home = None;
         self.server.cards.clear();

@@ -68,6 +68,7 @@ impl PlayerView {
         self.episode_menu = None;
         self.collection_picker = false;
         self.collection_target = None;
+        self.watch_target = None;
         self.rating_target = None;
         if self.libmpv.is_none() {
             let libmpv = match mpv::find_libmpv() {
@@ -285,6 +286,7 @@ impl PlayerView {
         self.episode_menu = None;
         self.collection_picker = false;
         self.collection_target = None;
+        self.watch_target = None;
         self.rating_target = None;
         let resolved = match mpv::local_media_path(path).and_then(|path| {
             if self.libmpv.is_none() {

@@ -13,6 +13,8 @@ impl PlayerView {
             Some(KitDialog::Marker)
         } else if self.add_library_open {
             Some(KitDialog::AddLibrary)
+        } else if self.watch_target.is_some() {
+            Some(KitDialog::Watchlist)
         } else if self.rating_target.is_some() {
             Some(KitDialog::Rating)
         } else if self.collection_picker && self.collection_target.is_some() {
@@ -36,6 +38,7 @@ impl PlayerView {
             KitDialog::Remap => self.render_remap_dialog(window, cx),
             KitDialog::Marker => self.render_marker_editor(cx, window),
             KitDialog::AddLibrary => self.render_add_library(cx),
+            KitDialog::Watchlist => self.render_watch_dialog(cx),
             KitDialog::Rating => self.render_rating_dialog(cx),
             KitDialog::Collection => self.render_collection_dialog(window, cx),
             KitDialog::NewCollection => self.render_new_collection_dialog(window, cx),
@@ -49,6 +52,7 @@ impl PlayerView {
             KitDialog::Remap => self.remap = None,
             KitDialog::Marker => self.marker_editor = None,
             KitDialog::AddLibrary => self.add_library_open = false,
+            KitDialog::Watchlist => self.watch_target = None,
             KitDialog::Rating => self.rating_target = None,
             KitDialog::Collection => {
                 self.collection_picker = false;

@@ -47,6 +47,19 @@ export type PebblyPushItem = PebblyTitle & {
   reaction?: string | null
 }
 
+// Playback and manual status changes replace the queued edit for a title.
+// Retain an unsent reaction (including an explicit clear) until acknowledged.
+export function queuePebblyEdit(pending: PebblyPushItem[], edit: PebblyPushItem) {
+  const same = (item: PebblyPushItem) =>
+    item.tmdbId === edit.tmdbId && item.mediaType === edit.mediaType
+  const previous = pending.find(same)
+  const next =
+    edit.inWatchlist && edit.reaction === undefined && previous?.reaction !== undefined
+      ? { ...edit, reaction: previous.reaction }
+      : edit
+  return [...pending.filter((item) => !same(item)), next]
+}
+
 export type PebblyCollection = {
   id: string
   name: string

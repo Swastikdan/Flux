@@ -20,6 +20,17 @@ the app's saved preferences live in `library.sqlite`. Set `FLUX_PLAYER_DATA`
 to use a separate directory for both. Set `FLUX_SCREEN=settings:playback`
 to open a specific Settings section for local checks.
 
+The profile’s `credentials/` directory holds the optional TMDB token, Pebbly
+device token and Flux Server session in unencrypted, owner-only files. Keep
+this directory private and exclude it from shared backups. After upgrading
+from a Keychain build, reconnect the server, relink Pebbly and re-enter any
+custom TMDB token as needed. Flux leaves old Keychain entries untouched.
+
+Libraries with auto-refresh enabled use macOS FSEvents to detect changes in
+their folders and subfolders. Flux waits for two seconds of quiet before
+scanning the affected library. Startup and 15-minute scans cover missed
+events and volumes that do not deliver notifications.
+
 ## Stable app
 
 The stable client is packaged as `Flux.app` with bundle ID
@@ -102,13 +113,13 @@ that touches this folder is merged.
 | `src/preview.rs` | Seek previews off the playback core, latest-request-wins, cached |
 | `src/catalog.rs` | SQLite libraries, roots, items, watch progress; incremental background scan |
 | `src/variant.rs` | Beta and stable Flux client identities, data paths, and update channels |
-| `src/server_client.rs` | External Flux Server API client, pairing/password sign-in, Keychain session |
+| `src/server_client/` | External Flux Server API client, pairing/password sign-in, profile-local session |
 | `src/server_ui.rs` | Server display items, source paths, and artwork cache |
 | `src/media.rs` | Filename identification (`S01E02`, `1x02`, `Movie (2019)`), next episode |
 | `src/app.rs` | Player chrome, shortcuts, menus |
-| `src/library_ui.rs` | Home, Movies, TV, show page, Libraries |
-| `src/personal_ui.rs` | Search, sort/filters, title pages, watchlist, favorites, ratings, hidden, collections, history |
-| `src/shell_ui.rs` | Top navigation, Home hero carousel, Library page, title hero pages |
+| `src/library_ui/` | Library routing, poster grids, list tabs and Add Library dialog |
+| `src/personal_ui/` | Search, sort/filters, watchlist, favorites, ratings, hidden, collections, history |
+| `src/shell_ui/` | Top navigation, Home hero carousel, Library page, title hero pages |
 | `src/settings_ui.rs` | Settings navigation, preference controls, and library maintenance |
 | `src/theme.rs` | Flux HeroUI dark/light tokens |
 | `assets/icons/` | Shared Keyline icon set; regenerate with `bun apps/macos/tools/extract-icons.ts` from the repo root |

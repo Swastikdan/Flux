@@ -1,45 +1,47 @@
-import { tmdbCollections } from '@/local-library'
-import { ArtworkImage } from '@/components/ArtworkImage'
+import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import {
   ScrollView,
   ScrollViewContent,
   TextInput,
-  View,
   useSafeAreaInsets,
+  View,
 } from 'nitro-ui-renderer'
-import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import arrowUpDownIcon from '@/assets/icons/arrow-up-down.svg'
+import bookmarkIcon from '@/assets/icons/bookmark.svg'
 import calendarIcon from '@/assets/icons/calendar.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
+import downloadIcon from '@/assets/icons/download.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
+import { ArtworkImage } from '@/components/ArtworkImage'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { PrimaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
 import { warmTitleArt } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
-import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
+import { type PosterGridItem, PosterGridList } from '@/components/PosterGridList'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup } from '@/components/Settings'
-import { SwipeTabBar, useTabSwipe, type SwipeTabOption } from '@/components/SwipeTabs'
+import { SwipeTabBar, type SwipeTabOption, useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
-import { getTitle, titleHasFile, type Title } from '@/data/catalog'
+import { getTitle, type Title, titleHasFile } from '@/data/catalog'
+import { triggerHaptic } from '@/haptics'
+import { tmdbCollections } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { titleHasOfflineDownload } from '@/offline-downloads'
 import { useApp, usePlaybackProgress } from '@/state'
-import { triggerHaptic } from '@/haptics'
 import { useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
 
-type LibraryTab = 'all' | 'movies' | 'shows' | 'collections'
+type LibraryTab = 'all' | 'movies' | 'shows' | 'offline' | 'collections'
 type SortMode = 'recent' | 'name' | 'year' | 'rating'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -48,6 +50,7 @@ const tabOptions: SwipeTabOption<LibraryTab>[] = [
   { value: 'all', label: 'All' },
   { value: 'movies', label: 'Movies' },
   { value: 'shows', label: 'TV Shows' },
+  { value: 'offline', label: 'Offline' },
   { value: 'collections', label: 'Collections' },
 ]
 
@@ -67,6 +70,10 @@ export function LibrariesScreen() {
     preferences,
     isHidden,
     isFamilyAllowed,
+    familyRatingsLoading,
+    watchlist,
+    watchlistLoading,
+    syncPebbly,
     customCollections,
     createCollection,
     collectionsSynced,
@@ -88,7 +95,8 @@ export function LibrariesScreen() {
   const [genre, setGenre] = useState<string | undefined>()
   const [maxRuntime, setMaxRuntime] = useState<number | undefined>()
   const [offlineFilter, setOfflineFilter] = useState(false)
-  const offlineOnly = offlineFilter
+  const offlineOnly = tab === 'offline' || offlineFilter
+  const activeOfflineFilter = tab !== 'offline' && offlineFilter
   const [sheet, setSheet] = useState<'sort' | 'filter' | 'genre' | 'runtime' | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
@@ -157,7 +165,7 @@ export function LibrariesScreen() {
     [navigation],
   )
   const sortLabel = sortOptions.find((option) => option.value === sort)?.short ?? 'Recent'
-  const filterCount = [genre, maxRuntime, unwatchedOnly, offlineOnly].filter(Boolean).length
+  const filterCount = [genre, maxRuntime, unwatchedOnly, activeOfflineFilter].filter(Boolean).length
   const goHome = () => showTab('home')
   const automatic = useMemo(
     () =>
@@ -217,7 +225,7 @@ export function LibrariesScreen() {
 
   const gridResetKey = `${tab}:${sort}:${genre ?? ''}:${maxRuntime ?? ''}:${unwatchedOnly ? '1' : '0'}:${offlineOnly ? '1' : '0'}`
   const handleRefresh = useCallback(async () => {
-    const tasks: Promise<unknown>[] = []
+    const tasks: Promise<unknown>[] = [syncPebbly()]
     if (preferences.source !== 'server') {
       tasks.push(refreshLibrary())
     }
@@ -228,7 +236,7 @@ export function LibrariesScreen() {
       requestServerCollections()
     }
     await Promise.allSettled(tasks)
-  }, [preferences.source, refreshLibrary, refreshServer, requestServerCollections, tab])
+  }, [preferences.source, refreshLibrary, refreshServer, requestServerCollections, syncPebbly, tab])
   const create = () => {
     const name = collectionName.trim()
     if (!name) return
@@ -312,6 +320,32 @@ export function LibrariesScreen() {
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
         <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
           <SwipeTabBar options={tabOptions} value={tab} onChange={setTab} />
+          {tab === 'all' ? (
+            <Pressable
+              onPress={() => navigation.navigate('Watchlist')}
+              haptic="light"
+              layout={{
+                marginTop: 12,
+                minHeight: 48,
+                paddingHorizontal: 14,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+              }}
+              style={{ background: colors.surface, cornerRadius: 14 }}
+            >
+              <Icon source={bookmarkIcon} size={18} color={colors.ink} />
+              <View layout={{ flex: 1 }}>
+                <Text weight="bold" fontSize={15} color={colors.ink}>
+                  Watchlist
+                </Text>
+              </View>
+              <Text fontSize={14} color={colors.muted}>
+                {watchlistLoading ? '…' : String(watchlist.length)}
+              </Text>
+              <Icon source={chevronRight} size={16} color={colors.muted} />
+            </Pressable>
+          ) : null}
         </View>
 
         <View ref={tabContentRef} layout={{ flex: 1 }}>
@@ -464,21 +498,47 @@ export function LibrariesScreen() {
             >
               <View layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: insets.bottom + 94 }}>
                 <EmptyState
-                  icon={filmIcon}
-                  title={filterCount ? 'No titles match this filter' : 'Your library is empty'}
+                  icon={tab === 'offline' ? downloadIcon : filmIcon}
+                  title={
+                    filterCount
+                      ? 'No titles match this filter'
+                      : preferences.familyLevel !== 'off' && catalog.length
+                        ? familyRatingsLoading
+                          ? 'Checking age ratings…'
+                          : 'Hidden by Kids & family'
+                        : tab === 'offline'
+                          ? 'No offline titles yet'
+                          : 'Your library is empty'
+                  }
                   message={
                     filterCount
                       ? 'Clear the filters to see every title again.'
-                      : 'Add a media folder and Flux will bring your movies and shows together here.'
+                      : preferences.familyLevel !== 'off' && catalog.length
+                        ? familyRatingsLoading
+                          ? 'Fetching maturity ratings for your library.'
+                          : 'Titles in your library are above the current limit or unrated.'
+                        : tab === 'offline'
+                          ? 'Local files and downloaded titles will appear here.'
+                          : 'Add a media folder and Flux will bring your movies and shows together here.'
                   }
                   action={{
-                    label: filterCount ? 'Clear filters' : 'Add media folder',
+                    label: filterCount
+                      ? 'Clear filters'
+                      : preferences.familyLevel !== 'off' && catalog.length
+                        ? 'Kids & family settings'
+                        : tab === 'offline'
+                          ? 'Open downloads'
+                          : 'Add media folder',
                     onPress: () => {
                       if (filterCount) {
                         setGenre(undefined)
                         setMaxRuntime(undefined)
                         setUnwatchedOnly(false)
                         setOfflineFilter(false)
+                      } else if (preferences.familyLevel !== 'off' && catalog.length) {
+                        navigation.navigate('SettingsPage', { page: 'family' })
+                      } else if (tab === 'offline') {
+                        navigation.navigate('Downloads')
                       } else {
                         navigation.navigate('SettingsPage', { page: 'folders' })
                       }
@@ -521,12 +581,14 @@ export function LibrariesScreen() {
           active={unwatchedOnly}
           onPress={() => setUnwatchedOnly((value) => !value)}
         />
-        <SheetRow
-          label="Offline only"
-          role="switch"
-          active={offlineOnly}
-          onPress={() => setOfflineFilter((value) => !value)}
-        />
+        {tab !== 'offline' ? (
+          <SheetRow
+            label="Offline only"
+            role="switch"
+            active={offlineFilter}
+            onPress={() => setOfflineFilter((value) => !value)}
+          />
+        ) : null}
         {filterCount ? (
           <View layout={{ paddingTop: 8 }}>
             <PrimaryButton

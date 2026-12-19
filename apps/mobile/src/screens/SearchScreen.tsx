@@ -244,10 +244,20 @@ export function SearchScreen() {
   const term = query.trim()
   const catalog = useQuery({
     queryKey: term
-      ? queryKeys.onlineSearch(debouncedQuery, 'all', preferences.metadataLanguage)
-      : queryKeys.onlineTrending(preferences.metadataLanguage),
+      ? [
+          ...queryKeys.onlineSearch(debouncedQuery, 'all', preferences.metadataLanguage),
+          preferences.familyLevel,
+          preferences.familyRegion,
+        ]
+      : queryKeys.onlineTrending(
+          preferences.metadataLanguage,
+          preferences.familyLevel,
+          preferences.familyRegion,
+        ),
     queryFn: ({ signal }) =>
-      term ? searchOnline(debouncedQuery, undefined, signal) : fetchOnlineTrending(),
+      term
+        ? searchOnline(debouncedQuery, undefined, signal, preferences.familyLevel)
+        : fetchOnlineTrending(false, preferences.familyLevel),
     enabled: discover && term === debouncedQuery,
     retry: false,
   })

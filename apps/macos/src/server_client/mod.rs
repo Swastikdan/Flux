@@ -1,10 +1,10 @@
 //! Client for an external Flux Server.
 //!
 //! The stable Mac client keeps its own local catalog and treats the server as
-//! an external source. Credentials live in Keychain; catalog rows are fetched
+//! an external source. Credentials live in the local profile; catalog rows are fetched
 //! over the public API and converted into display items by the app shell.
 //!
-//! - [`session`]: the Keychain-backed [`ServerSession`].
+//! - [`session`]: the locally saved [`ServerSession`].
 //! - [`types`]: API response shapes.
 //! - [`client`]: [`ServerClient`] calls for a signed-in session.
 //! - This module: errors, the shared HTTP agent, and sign-in calls.

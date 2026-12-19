@@ -197,7 +197,7 @@ fn main() {
         let self_test = args.self_test.clone();
         let library_test = args.library_test.clone();
         if self_test.is_some() || library_test.is_some() {
-            server_client::skip_keychain();
+            credentials::disable_storage();
         }
         let add_libraries = args.add_libraries.clone();
         // `gpui_kit::open_window` mounts the Kit Root (dialogs, tooltips,

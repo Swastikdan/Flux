@@ -1,13 +1,11 @@
-//! Personal screens: a movie's page, search results, the watchlist,
+//! Personal screens: search results, the watchlist,
 //! favorites and hidden lists, and watch history.
-
-use std::path::PathBuf;
 
 use gpui_kit::{div, prelude::*, px, App, Context, SharedString, Window};
 
-use crate::app::{format_time, PlayerView};
+use crate::app::PlayerView;
 use crate::catalog::{Item, Mark, TitleKey};
-use crate::library_ui::{progress_bar, section_title, Screen};
+use crate::library_ui::{section_title, Screen};
 use crate::theme;
 use crate::ui::icon::{icon, Icon};
 
@@ -24,135 +22,6 @@ fn matches(query: &str, haystacks: &[&str]) -> bool {
 }
 
 impl PlayerView {
-    pub fn render_movie(
-        &self,
-        path: &PathBuf,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> gpui_kit::AnyElement {
-        let Some(movie) = self.items.iter().find(|i| &i.path == path).cloned() else {
-            return div()
-                .text_color(theme::muted())
-                .child("This movie is no longer in your library.")
-                .into_any_element();
-        };
-        let key = TitleKey::Movie(path.clone());
-        let resumable = movie.progress.filter(|p| p.resumable());
-        let watched = movie.watched();
-        let play_path = path.clone();
-        let restart_path = path.clone();
-        let toggle_path = path.clone();
-        div()
-            .flex()
-            .gap(px(26.))
-            .child(self.poster(movie.poster.clone(), &movie.title, 240., 360.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(11.))
-                    .pt(px(10.))
-                    .child(
-                        div()
-                            .text_size(px(29.))
-                            .font_weight(gpui_kit::FontWeight::BOLD)
-                            .text_color(theme::foreground())
-                            .child(movie.title.clone()),
-                    )
-                    .child(
-                        div().text_size(px(12.)).text_color(theme::muted()).child(
-                            [
-                                movie.year.map(|y| y.to_string()),
-                                movie
-                                    .progress
-                                    .filter(|p| p.duration > 0.0)
-                                    .map(|p| format_time(p.duration)),
-                                movie.missing.then(|| "File unavailable".to_string()),
-                            ]
-                            .into_iter()
-                            .flatten()
-                            .collect::<Vec<_>>()
-                            .join(" · "),
-                        ),
-                    )
-                    .when_some(resumable, |el, p| {
-                        el.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(div().w(px(192.)).child(progress_bar(p.fraction())))
-                                .child(div().text_size(px(10.)).text_color(theme::muted()).child(
-                                    format!("{} left", format_time(p.duration - p.position)),
-                                )),
-                        )
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(8.))
-                            .child(
-                                self.button(
-                                    "movie-play",
-                                    resumable.map_or_else(
-                                        || "Play".into(),
-                                        |progress| {
-                                            format!(
-                                                "Resume from {}",
-                                                format_time(progress.position)
-                                            )
-                                        },
-                                    ),
-                                    true,
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _, window, cx| {
-                                        this.play_item(play_path.clone(), window, cx)
-                                    },
-                                )),
-                            )
-                            .when(resumable.is_some(), |el| {
-                                el.child(
-                                    self.button("movie-restart", "Start Over", false).on_click(
-                                        cx.listener(move |this, _, window, cx| {
-                                            this.open_at(&restart_path, Some(0.0), window, cx);
-                                        }),
-                                    ),
-                                )
-                            })
-                            .child(
-                                self.button(
-                                    "movie-watched",
-                                    if watched {
-                                        "Mark Unwatched"
-                                    } else {
-                                        "Mark Watched"
-                                    },
-                                    false,
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _, _, cx| {
-                                        this.set_item_watched(&toggle_path, !watched);
-                                        this.reload_catalog(cx);
-                                        cx.notify();
-                                    },
-                                )),
-                            ),
-                    )
-                    .child(self.title_actions(&key, window, cx))
-                    .child(
-                        div()
-                            .pt(px(6.))
-                            .text_size(px(10.))
-                            .text_color(theme::muted())
-                            .child(path.display().to_string()),
-                    ),
-            )
-            .into_any_element()
-    }
-
     pub fn render_search(&self, window: &Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let query = self.search_query.trim().to_string();
         let field = self.text_field(

@@ -16,6 +16,16 @@ const IMAGE_EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 
 const BACKDROP_NAMES: [&str; 4] = ["fanart", "backdrop", "background", "landscape"];
 
+pub(super) fn is_artwork(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            IMAGE_EXTENSIONS
+                .iter()
+                .any(|candidate| ext.eq_ignore_ascii_case(candidate))
+        })
+}
+
 /// Wide artwork: `Movie-fanart.jpg`, then `fanart.jpg` / `backdrop.jpg` in
 /// the file's folder or the show folder above a season.
 fn find_backdrop(path: &Path) -> Option<PathBuf> {

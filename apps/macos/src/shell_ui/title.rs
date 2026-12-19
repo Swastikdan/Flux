@@ -7,7 +7,6 @@ use gpui_kit::{div, prelude::*, px, AnyElement, Context, Hsla, TestSupportExt as
 
 use crate::app::{format_time, PlayerView};
 use crate::catalog::{Mark, TitleKey};
-use crate::pebbly::client::PebblyStatus;
 use crate::theme;
 use crate::ui::icon::Icon;
 
@@ -26,18 +25,12 @@ impl PlayerView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let (in_watchlist, favorite, hidden) = (
-            self.personal.has(key, Mark::Watchlist),
+            self.is_watchlisted(key),
             self.personal.has(key, Mark::Favorite),
             self.personal.has(key, Mark::Hidden),
         );
-        if let Some(status) = self.pebbly.status_for(key, self.metas.get(key)) {
-            let label = match status {
-                PebblyStatus::WatchLater => "Watch later",
-                PebblyStatus::Watching => "Watching",
-                PebblyStatus::Done => "Done",
-                PebblyStatus::Dropped => "Dropped",
-            };
-            meta.push(label.into());
+        if let Some(label) = self.watch_label(key) {
+            meta.push(label);
         }
         let delete_key = key.clone();
         let (watchlist_key, favorite_key, hide_key, collection_key, rating_key) = (
@@ -89,15 +82,7 @@ impl PlayerView {
             .child(
                 self.circle_button("title-watchlist", Icon::Bookmark, in_watchlist)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.catalog.toggle_mark(&watchlist_key, Mark::Watchlist);
-                        let meta = this.metas.get(&watchlist_key).cloned();
-                        this.pebbly.on_toggle_watchlist(
-                            &watchlist_key,
-                            !in_watchlist,
-                            meta.as_ref(),
-                        );
-                        this.reload_catalog(cx);
-                        cx.notify();
+                        this.edit_watchlist(&watchlist_key, cx);
                     })),
             )
             .child(

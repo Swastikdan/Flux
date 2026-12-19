@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use crate::app::PlayerView;
-use crate::catalog::{Mark, TitleKey};
+use crate::catalog::TitleKey;
 use crate::library_ui::Screen;
 use crate::theme;
 use crate::ui::motion::MotionSpec;
@@ -147,7 +147,7 @@ impl PlayerView {
             .hero_prev
             .filter(|p| *p != index && *p < count)
             .and_then(|p| heroes.get(p).cloned());
-        let in_watchlist = self.personal.has(&hero.key, Mark::Watchlist);
+        let in_watchlist = self.is_watchlisted(&hero.key);
         let (play, details, mark) = (hero.play.clone(), hero.key.clone(), hero.key.clone());
         let go = |this: &mut Self, to: usize| {
             if to != this.hero_index {
@@ -184,9 +184,7 @@ impl PlayerView {
             .child(
                 self.circle_button("hero-bookmark", Icon::Bookmark, in_watchlist)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.catalog.toggle_mark(&mark, Mark::Watchlist);
-                        this.reload_catalog(cx);
-                        cx.notify();
+                        this.edit_watchlist(&mark, cx);
                     })),
             );
         let controls = (count > 1).then(|| {
