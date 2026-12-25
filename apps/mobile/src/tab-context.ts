@@ -1,4 +1,8 @@
+import { Platform } from 'nitro-ui-core'
 import { createContext, useContext } from 'react'
+
+export const tabBarScale = Platform.OS === 'android' ? 1.4 : 1
+export const tabBarHeight = Math.round(56 * tabBarScale)
 
 export type AppTab = 'home' | 'libraries' | 'search' | 'settings'
 

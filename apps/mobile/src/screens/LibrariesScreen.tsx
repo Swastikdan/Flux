@@ -38,7 +38,7 @@ import { tmdbCollections } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { titleHasOfflineDownload } from '@/offline-downloads'
 import { useApp, usePlaybackProgress } from '@/state'
-import { useTabSwitcher } from '@/tab-context'
+import { tabBarHeight, useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
 
 type LibraryTab = 'all' | 'movies' | 'shows' | 'offline' | 'collections'
@@ -65,6 +65,7 @@ export function LibrariesScreen() {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const contentBottomPadding = insets.bottom + tabBarHeight + 38
   const { activeTab, showTab } = useTabSwitcher()
   const {
     preferences,
@@ -360,7 +361,7 @@ export function LibrariesScreen() {
                 contentInsetAdjustmentBehavior="never"
                 showsVerticalScrollIndicator={false}
               >
-                <ScrollViewContent layout={{ paddingBottom: insets.bottom + 94 }}>
+                <ScrollViewContent layout={{ paddingBottom: contentBottomPadding }}>
                   {custom.length ? (
                     <View layout={{ paddingHorizontal: 20, gap: 12 }}>
                       <SettingsGroup>
@@ -484,7 +485,7 @@ export function LibrariesScreen() {
               resetKey={gridResetKey}
               onVisibleItemsChange={handleVisibleItems}
               topPadding={4}
-              bottomPadding={insets.bottom + 94}
+              bottomPadding={contentBottomPadding}
               onRefresh={handleRefresh}
               refreshIndicatorTop={8}
               onPress={open}
@@ -496,7 +497,7 @@ export function LibrariesScreen() {
               enabled={!sheet && !createOpen}
               indicatorTop={8}
             >
-              <View layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: insets.bottom + 94 }}>
+              <View layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: contentBottomPadding }}>
                 <EmptyState
                   icon={tab === 'offline' ? downloadIcon : filmIcon}
                   title={
