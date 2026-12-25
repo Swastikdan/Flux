@@ -10,6 +10,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import {
+  type ReactNode,
   forwardRef,
   useCallback,
   useEffect,
@@ -19,6 +20,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import positionIcon from '@/assets/icons/arrow-up-down.svg'
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import lockIcon from '@/assets/icons/lock.svg'
@@ -548,6 +550,94 @@ function SubtitleEditor({
   )
 }
 
+export function PlayerOptionsPanel({
+  title,
+  onClose,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const colors = useColors()
+  return (
+    <View
+      layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 16 }}
+      style={{ background: 'rgba(0, 0, 0, 0.55)' }}
+    >
+      <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
+      <View
+        layout={{
+          width: 380,
+          maxWidth: '92%',
+          maxHeight: '92%',
+          padding: 10,
+          overflow: 'hidden',
+        }}
+        style={{ background: colors.elevated, cornerRadius: 24 }}
+      >
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingLeft: 12,
+          }}
+        >
+          <Text weight="bold" fontSize={14} color={colors.ink}>
+            {title}
+          </Text>
+          <Pressable
+            onPress={onClose}
+            haptic="light"
+            layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+            style={{ cornerRadius: 999 }}
+          >
+            <Icon source={closeIcon} size={18} color={colors.ink} />
+          </Pressable>
+        </View>
+        <ScrollView layout={{ flex: 0, flexShrink: 1, maxHeight: 280 }} showsVerticalScrollIndicator={false}>
+          <ScrollViewContent layout={{ paddingBottom: 4 }}>
+            {children}
+          </ScrollViewContent>
+        </ScrollView>
+      </View>
+    </View>
+  )
+}
+
+export function PlayerOption({
+  label,
+  selected,
+  onPress,
+}: TrackOption & { onPress: () => void }) {
+  const colors = useColors()
+  return (
+    <Pressable
+      onPress={onPress}
+      haptic="selection"
+      layout={{
+        minHeight: 48,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+      }}
+      style={{ background: selected ? colors.tonal : 'transparent', cornerRadius: 12 }}
+    >
+      <Text
+        weight={selected ? 'bold' : 'medium'}
+        fontSize={14}
+        color={selected ? colors.ink : colors.muted}
+        layout={{ flex: 1 }}
+      >
+        {label}
+      </Text>
+      {selected ? <Icon source={checkIcon} size={16} color={colors.ink} /> : null}
+    </Pressable>
+  )
+}
+
 export function AudioPanel({
   visible,
   audioTracks,
@@ -584,171 +674,57 @@ export function AudioPanel({
   }
   const subtitlesOff = !subtitleTracks.some((track) => track.selected)
   return (
-    <View
-      layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 16 }}
-      style={{ background: 'rgba(0, 0, 0, 0.55)' }}
-    >
-      <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
+    <PlayerOptionsPanel title="Audio & Subtitles" onClose={onClose}>
+      <Text
+        weight="bold"
+        fontSize={11}
+        color={colors.muted}
+        layout={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: 4 }}
+      >
+        AUDIO
+      </Text>
+      {audioTracks.length ? (
+        audioTracks.map((track, index) => (
+          <PlayerOption key={index} {...track} onPress={() => onSelectAudio(index)} />
+        ))
+      ) : (
+        <PlayerOption label="Default audio track" selected onPress={onClose} />
+      )}
       <View
         layout={{
-          width: 380,
-          maxWidth: '92%',
-          maxHeight: '92%',
-          padding: 10,
-          overflow: 'hidden',
+          paddingLeft: 14,
+          minHeight: 40,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
         }}
-        style={{ background: colors.elevated, cornerRadius: 24 }}
       >
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            paddingLeft: 12,
-          }}
-        >
-          <Text weight="bold" fontSize={14} color={colors.ink}>
-            Audio & Subtitles
-          </Text>
+        <Text weight="bold" fontSize={11} color={colors.muted}>
+          SUBTITLES
+        </Text>
+        {subtitlePosition !== undefined && subtitleTracks.length > 0 ? (
           <Pressable
-            onPress={onClose}
+            onPress={() => onEditPosition(true)}
             haptic="light"
-            layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
-            style={{ cornerRadius: 999 }}
+            layout={{
+              height: 48,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: 14,
+            }}
           >
-            <Icon source={closeIcon} size={18} color={colors.ink} />
+            <Icon source={positionIcon} size={15} color={colors.ink} />
+            <Text weight="medium" fontSize={13} color={colors.ink}>
+              Position
+            </Text>
           </Pressable>
-        </View>
-        <ScrollView layout={{ flex: 0, maxHeight: 280 }} showsVerticalScrollIndicator={false}>
-          <ScrollViewContent layout={{ paddingBottom: 4 }}>
-            <Text
-              weight="bold"
-              fontSize={11}
-              color={colors.muted}
-              layout={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: 4 }}
-            >
-              AUDIO
-            </Text>
-            {audioTracks.length ? (
-              audioTracks.map((track, index) => (
-                <Pressable
-                  key={`audio-${index}`}
-                  onPress={() => onSelectAudio(index)}
-                  haptic="selection"
-                  layout={{
-                    minHeight: 48,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    paddingHorizontal: 14,
-                    paddingVertical: 8,
-                  }}
-                  style={{
-                    background: track.selected ? colors.tonal : 'transparent',
-                    cornerRadius: 12,
-                  }}
-                >
-                  <Text
-                    weight={track.selected ? 'bold' : 'medium'}
-                    fontSize={14}
-                    color={track.selected ? colors.ink : colors.muted}
-                    layout={{ flex: 1 }}
-                  >
-                    {track.label}
-                  </Text>
-                  {track.selected ? <Icon source={checkIcon} size={16} color={colors.ink} /> : null}
-                </Pressable>
-              ))
-            ) : (
-              <Pressable
-                onPress={onClose}
-                layout={{
-                  minHeight: 48,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                }}
-                style={{ background: colors.tonal, cornerRadius: 12 }}
-              >
-                <Text weight="bold" fontSize={14} color={colors.ink}>
-                  Default audio track
-                </Text>
-                <Icon source={checkIcon} size={16} color={colors.ink} />
-              </Pressable>
-            )}
-
-            <Text
-              weight="bold"
-              fontSize={11}
-              color={colors.muted}
-              layout={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 }}
-            >
-              SUBTITLES
-            </Text>
-            {subtitlePosition !== undefined && subtitleTracks.length > 0 ? (
-              <Button
-                label="Edit subtitle position"
-                variant="tonal"
-                size="compact"
-                onPress={() => onEditPosition(true)}
-              />
-            ) : null}
-            <Pressable
-              onPress={() => onSelectSubtitle(-1)}
-              haptic="selection"
-              layout={{
-                minHeight: 48,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingHorizontal: 14,
-                paddingVertical: 8,
-              }}
-              style={{ background: subtitlesOff ? colors.tonal : 'transparent', cornerRadius: 12 }}
-            >
-              <Text
-                weight={subtitlesOff ? 'bold' : 'medium'}
-                fontSize={14}
-                color={subtitlesOff ? colors.ink : colors.muted}
-              >
-                Off
-              </Text>
-              {subtitlesOff ? <Icon source={checkIcon} size={16} color={colors.ink} /> : null}
-            </Pressable>
-            {subtitleTracks.map((track, index) => (
-              <Pressable
-                key={`sub-${index}`}
-                onPress={() => onSelectSubtitle(index)}
-                haptic="selection"
-                layout={{
-                  minHeight: 48,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                }}
-                style={{
-                  background: track.selected ? colors.tonal : 'transparent',
-                  cornerRadius: 12,
-                }}
-              >
-                <Text
-                  weight={track.selected ? 'bold' : 'medium'}
-                  fontSize={14}
-                  color={track.selected ? colors.ink : colors.muted}
-                  layout={{ flex: 1 }}
-                >
-                  {track.label}
-                </Text>
-                {track.selected ? <Icon source={checkIcon} size={16} color={colors.ink} /> : null}
-              </Pressable>
-            ))}
-          </ScrollViewContent>
-        </ScrollView>
+        ) : null}
       </View>
-    </View>
+      <PlayerOption label="Off" selected={subtitlesOff} onPress={() => onSelectSubtitle(-1)} />
+      {subtitleTracks.map((track, index) => (
+        <PlayerOption key={index} {...track} onPress={() => onSelectSubtitle(index)} />
+      ))}
+    </PlayerOptionsPanel>
   )
 }
