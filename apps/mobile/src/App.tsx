@@ -23,14 +23,12 @@ import { SettingsPageScreen } from '@/screens/SettingsPageScreen'
 import { StorageScreen } from '@/screens/StorageScreen'
 import { TabsScreen } from '@/screens/TabsScreen'
 import { TitleScreen } from '@/screens/TitleScreen'
-import { WatchlistScreen } from '@/screens/WatchlistScreen'
 import { AppProvider, useApp } from '@/state'
 import { useColors } from '@/theme'
 
 const Stack = createStackNavigator<RootStackParamList>()
 
 const PushedTitleScreen = withPageEnter(TitleScreen)
-const PushedWatchlistScreen = withPageEnter(WatchlistScreen)
 const PushedCollectionsScreen = withPageEnter(CollectionsScreen)
 const PushedCollectionScreen = withPageEnter(CollectionScreen)
 const PushedCustomCollectionScreen = withPageEnter(CustomCollectionScreen)
@@ -89,7 +87,6 @@ function Root() {
         <Stack.Screen name="Tabs" component={TabsScreen} />
         <Stack.Screen name="Title" component={PushedTitleScreen} />
         <Stack.Screen name="Player" component={PlayerScreen} />
-        <Stack.Screen name="Watchlist" component={PushedWatchlistScreen} />
         <Stack.Screen name="Collections" component={PushedCollectionsScreen} />
         <Stack.Screen name="Collection" component={PushedCollectionScreen} />
         <Stack.Screen name="CustomCollection" component={PushedCustomCollectionScreen} />

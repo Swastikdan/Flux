@@ -13,7 +13,7 @@ import { useColors, shadows } from '@/theme'
 const TRIGGER_PULL = 68
 const MAX_PULL = 112
 const MIN_REFRESH_MS = 480
-const MAX_REFRESH_MS = 10_000
+const MAX_REFRESH_MS = 8_000
 
 const SPOKES = Array.from({ length: 12 }, (_, index) => ({
   angle: index * 30,
@@ -37,7 +37,10 @@ export function FluxSpinner({
   const rotorRef = externalRotorRef ?? internalRotorRef
 
   useEffect(() => {
-    if (!active) return
+    if (!active) {
+      rotorRef.current?.setRotation(0)
+      return
+    }
 
     let angle = 0
     rotorRef.current?.setRotation(0)
@@ -126,8 +129,44 @@ export function PullToRefresh({
   const refreshingLockRef = useRef(false)
   const minTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const maxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stickyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mountedRef = useRef(false)
   const liveRef = useRef(true)
+
+  const clearHideTimer = () => {
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = null
+    }
+  }
+
+  const settleHidden = (top: number) => {
+    clearHideTimer()
+    const content = contentRef.current
+    const pill = pillRef.current
+    if (content) content.setTranslation(0, 0, 0)
+    if (pill) {
+      pill.setTranslation(0, top - 16, 0)
+      pill.setScale(0.84, 0.84, 1)
+      pill.opacity = 0
+    }
+    rotorRef.current?.setRotation(0)
+  }
+
+  const scheduleSettleHidden = (top: number, delayMs = 220) => {
+    clearHideTimer()
+    hideTimerRef.current = setTimeout(() => {
+      hideTimerRef.current = null
+      if (liveRef.current && !draggingRef.current && !activeRefreshingRef.current) {
+        settleHidden(top)
+      }
+    }, delayMs)
+  }
+  const scheduleSettleHiddenRef = useRef(scheduleSettleHidden)
+  scheduleSettleHiddenRef.current = scheduleSettleHidden
+  const clearHideTimerRef = useRef(clearHideTimer)
+  clearHideTimerRef.current = clearHideTimer
 
   const setStickyActive = (active: boolean) => {
     if (stickyResetTimerRef.current) {
@@ -160,6 +199,7 @@ export function PullToRefresh({
       liveRef.current = false
       if (minTimerRef.current) clearTimeout(minTimerRef.current)
       if (maxTimerRef.current) clearTimeout(maxTimerRef.current)
+      clearHideTimerRef.current()
       if (stickyResetTimerRef.current) clearTimeout(stickyResetTimerRef.current)
       contentAnimRef.current?.stopAnimation(true)
       pillAnimRef.current?.stopAnimation(true)
@@ -173,11 +213,20 @@ export function PullToRefresh({
   }, [stickyBackdrop])
 
   useLayoutEffect(() => {
-    if (draggingRef.current) return
     const content = contentRef.current
     const pill = pillRef.current
     const top = indicatorTopRef.current
+    if (!mountedRef.current) {
+      mountedRef.current = true
+      if (!activeRefreshing) {
+        settleHidden(top)
+        return
+      }
+    }
     if (activeRefreshing) {
+      clearHideTimer()
+      draggingRef.current = false
+      crossedThresholdRef.current = false
       if (content) {
         contentAnimRef.current?.stopAnimation(true)
         const anim = content.animateSpring(0.28, 0.84, () => {
@@ -197,6 +246,8 @@ export function PullToRefresh({
         anim.startAnimation()
       }
     } else {
+      draggingRef.current = false
+      crossedThresholdRef.current = false
       if (content) {
         contentAnimRef.current?.stopAnimation(true)
         const anim = content.animateSpring(0.28, 0.84, () => {
@@ -215,6 +266,7 @@ export function PullToRefresh({
         pillAnimRef.current = anim
         anim.startAnimation()
       }
+      scheduleSettleHidden(top, 220)
     }
   }, [activeRefreshing, indicatorTop])
 
@@ -298,6 +350,7 @@ export function PullToRefresh({
         })
         pillAnimRef.current = anim
         anim.startAnimation()
+        scheduleSettleHiddenRef.current(top, 200)
       }
     }
 
@@ -316,6 +369,7 @@ export function PullToRefresh({
       const state = recognizer.state
       const top = indicatorTopRef.current
       if (state === GestureRecognizerState.Began) {
+        clearHideTimerRef.current()
         draggingRef.current = true
         crossedThresholdRef.current = false
         contentAnimRef.current?.stopAnimation(true)
@@ -379,7 +433,7 @@ export function PullToRefresh({
   }, [])
 
   useEffect(() => {
-    if (enabled || !draggingRef.current) return
+    if (enabled) return
     draggingRef.current = false
     crossedThresholdRef.current = false
     const content = contentRef.current
@@ -403,6 +457,7 @@ export function PullToRefresh({
       })
       pillAnimRef.current = anim
       anim.startAnimation()
+      scheduleSettleHiddenRef.current(top, 200)
     }
   }, [enabled])
 

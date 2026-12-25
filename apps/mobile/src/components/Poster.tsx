@@ -130,7 +130,7 @@ export function Poster({
             borderWidth: 0.75,
           }}
           style={{
-            background: 'rgba(20, 20, 24, 0.88)',
+            background: 'rgba(20, 20, 20, 0.88)',
             borderColor: colors.line,
             cornerRadius: 6,
           }}

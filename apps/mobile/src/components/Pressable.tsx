@@ -23,6 +23,7 @@ type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   pressScale?: number
   pressOpacity?: number
   allowableMovement?: number
+  enforceMinSize?: boolean
 }
 
 type FrameLike = { x: number; y: number; width: number; height: number }
@@ -139,17 +140,21 @@ export function Pressable({
   return (
     <View
       {...props}
-      layout={{
-        ...layout,
-        minWidth:
-          typeof layout?.minWidth === 'number'
-            ? Math.max(MIN_TOUCH_TARGET, layout.minWidth)
-            : (layout?.minWidth ?? MIN_TOUCH_TARGET),
-        minHeight:
-          typeof layout?.minHeight === 'number'
-            ? Math.max(MIN_TOUCH_TARGET, layout.minHeight)
-            : (layout?.minHeight ?? MIN_TOUCH_TARGET),
-      }}
+      layout={
+        enforceMinSize
+          ? {
+              ...layout,
+              minWidth:
+                typeof layout?.minWidth === 'number'
+                  ? Math.max(MIN_TOUCH_TARGET, layout.minWidth)
+                  : (layout?.minWidth ?? MIN_TOUCH_TARGET),
+              minHeight:
+                typeof layout?.minHeight === 'number'
+                  ? Math.max(MIN_TOUCH_TARGET, layout.minHeight)
+                  : (layout?.minHeight ?? MIN_TOUCH_TARGET),
+            }
+          : layout
+      }
       style={style}
       gestureRecognizers={disabled ? undefined : [recognizer]}
     >
