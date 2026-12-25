@@ -124,6 +124,7 @@ export type Preferences = {
   posterSize: 'w342' | 'w500' | 'w780' | 'original'
   metadataEnabled: boolean
   artworkFetching: boolean
+  autoUpdate: boolean
   serverUrl: string
   connected: boolean
   onboardingCompleted: boolean
@@ -267,6 +268,7 @@ const defaultPreferences: Preferences = {
   posterSize: 'w500',
   metadataEnabled: true,
   artworkFetching: true,
+  autoUpdate: false,
   serverUrl: '',
   connected: false,
   onboardingCompleted: false,

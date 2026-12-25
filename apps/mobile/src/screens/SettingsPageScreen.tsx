@@ -1,4 +1,4 @@
-import { Linking, Platform } from 'nitro-ui-core'
+import { Linking } from 'nitro-ui-core'
 import {
   ScrollView,
   ScrollViewContent,
@@ -7,8 +7,7 @@ import {
   useSafeAreaInsets,
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useRef, useState } from 'react'
-import downloadIcon from '@/assets/icons/download.svg'
+import { useState } from 'react'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
@@ -16,6 +15,7 @@ import hardDriveIcon from '@/assets/icons/hard-drive.svg'
 import libraryIcon from '@/assets/icons/library.svg'
 import moreIcon from '@/assets/icons/more.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
+import { AppUpdateSection } from '@/components/AppUpdateSection'
 import {
   Chip,
   CircleButton,
@@ -48,7 +48,7 @@ import {
   type FamilyLevel,
 } from '@/family'
 import licenses from '@/data/open-source-licenses.json'
-import { nativeLibrary, type LibraryFolderKind } from '@/local-library'
+import { type LibraryFolderKind } from '@/local-library'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { clearOnlineCache, testTmdbConnection } from '@/online'
 import { triggerHaptic } from '@/haptics'
@@ -1399,35 +1399,6 @@ function ScanPage() {
   )
 }
 
-const RELEASES = 'https://github.com/Swastikdan/Flux/releases'
-const RELEASE_API = 'https://api.github.com/repos/Swastikdan/Flux/releases'
-
-type AndroidRelease = {
-  tag_name: string
-  html_url: string
-  prerelease: boolean
-  assets: { name: string; browser_download_url: string; digest?: string }[]
-}
-
-async function findAndroidUpdate(signal: AbortSignal) {
-  for (let page = 1; ; page++) {
-    const response = await fetch(`${RELEASE_API}?per_page=30&page=${page}`, {
-      headers: { Accept: 'application/vnd.github+json' },
-      signal,
-    })
-    if (!response.ok) throw new Error('Could not check releases')
-    const releases = (await response.json()) as AndroidRelease[]
-    for (const release of releases) {
-      if (release.prerelease) continue
-      const build = Number(/-build\.(\d+)$/.exec(release.tag_name)?.[1])
-      if (!Number.isSafeInteger(build) || build < 1) continue
-      const asset = release.assets.find((entry) => /^Flux-Android-.+\.apk$/.test(entry.name))
-      if (asset) return { release, build, asset }
-    }
-    if (releases.length < 30) return undefined
-  }
-}
-
 function DeviceSettingsPage() {
   const navigation = useNavigation<Stack>()
   const insets = useSafeAreaInsets()
@@ -1528,102 +1499,7 @@ function DeviceSettingsPage() {
 }
 
 function AboutSettingsPage() {
-  const navigation = useNavigation<Stack>()
-  const colors = useColors()
   const insets = useSafeAreaInsets()
-  const [update, setUpdate] = useState<{
-    status: string
-    url?: string
-    apk?: { url: string; digest: string }
-  }>()
-  const [checking, setChecking] = useState(false)
-  const [installing, setInstalling] = useState(false)
-  const [downloadPercent, setDownloadPercent] = useState<number | null>(null)
-  const [message, setMessage] = useState('')
-  const installingRef = useRef(false)
-  const downloadLabel = installing
-    ? downloadPercent == null
-      ? 'Installing…'
-      : `Downloading ${downloadPercent}%`
-    : undefined
-
-  const checkUpdate = async () => {
-    if (checking || installingRef.current) return
-    setMessage('')
-    setChecking(true)
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 8000)
-    try {
-      const available = await findAndroidUpdate(controller.signal)
-      if (!available) {
-        setUpdate({ status: 'No Android update found' })
-        return
-      }
-      const { release, build, asset } = available
-      const digest = /^sha256:([a-f0-9]{64})$/.exec(asset.digest ?? '')?.[1]
-      const current = Platform.OS === 'android' ? nativeLibrary().installedBuild() : 0
-      setUpdate({
-        status:
-          build <= current ? 'Flux is up to date' : `Latest Android release ${release.tag_name}`,
-        url: release.html_url,
-        apk:
-          Platform.OS === 'android' && build > current && digest
-            ? { url: asset.browser_download_url, digest }
-            : undefined,
-      })
-    } catch {
-      setUpdate({ status: 'Could not check for updates' })
-    } finally {
-      clearTimeout(timeout)
-      setChecking(false)
-    }
-  }
-
-  const install = async () => {
-    if (!update?.apk || installingRef.current || checking) return
-    installingRef.current = true
-    setInstalling(true)
-    setDownloadPercent(null)
-    setMessage('')
-    const poll =
-      Platform.OS === 'android'
-        ? setInterval(() => {
-            try {
-              const percent = Math.round(nativeLibrary().updateProgress())
-              if (percent >= 0) setDownloadPercent(percent)
-            } catch {}
-          }, 250)
-        : null
-    try {
-      const result = await nativeLibrary().installUpdate(update.apk.url, update.apk.digest)
-      if (result === 'permission') {
-        setMessage(
-          'To continue, allow installs from Flux in Android settings, then tap Install update again.',
-        )
-      } else {
-        // Opening the installer gives us no verdict. Recheck the release before offering another install.
-        setUpdate({ status: 'Android installer opened', url: update.url })
-        setMessage(
-          'If Play Protect blocks this update, keep your current version and wait for a reviewed release.',
-        )
-      }
-    } catch (error) {
-      const detail =
-        error instanceof Error
-          ? (error.message
-              .replace(/^(?:java|javax|android)(?:\.[\w$]+)+:\s*/, '')
-              .split('\n')[0]
-              ?.trim() ?? '')
-          : ''
-      setMessage(detail || 'The update could not be installed.')
-    } finally {
-      if (poll) clearInterval(poll)
-      setDownloadPercent(null)
-      installingRef.current = false
-      setInstalling(false)
-    }
-  }
-
   return (
     <ScrollView
       layout={{ flex: 1 }}
@@ -1638,59 +1514,7 @@ function AboutSettingsPage() {
           gap: 14,
         }}
       >
-        <SettingsSectionLabel>Updates</SettingsSectionLabel>
-        <SettingsGroup>
-          <View
-            layout={{ overflow: 'hidden' }}
-            style={{ background: colors.surface, cornerRadius: 6 }}
-          >
-            <SettingsRow
-              title="App update"
-              icon={downloadIcon}
-              subtitle={downloadLabel ?? update?.status ?? 'Flux'}
-              divider={false}
-            />
-            <View
-              layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}
-            >
-              <View layout={{ flex: 1 }}>
-                <SecondaryButton
-                  label={checking ? 'Checking…' : 'Check'}
-                  disabled={checking || installing}
-                  onPress={() => void checkUpdate()}
-                />
-              </View>
-              {update?.apk ? (
-                <View layout={{ flex: 1 }}>
-                  <SecondaryButton
-                    label={downloadLabel ?? 'Install update'}
-                    disabled={installing || checking}
-                    onPress={() => void install()}
-                  />
-                </View>
-              ) : (
-                <View layout={{ flex: 1 }}>
-                  <SecondaryButton
-                    label={update?.url ? 'Release notes' : 'GitHub releases'}
-                    disabled={checking || installing}
-                    onPress={() => {
-                      void Linking.openURL(update?.url ?? RELEASES).catch(() =>
-                        setMessage('Could not open GitHub.'),
-                      )
-                    }}
-                  />
-                </View>
-              )}
-            </View>
-          </View>
-          <SettingsRow
-            title="Open Source Licenses"
-            navigation
-            onPress={() => navigation.push('SettingsPage', { page: 'licenses' })}
-            last
-          />
-        </SettingsGroup>
-        {message ? <Notice message={message} /> : null}
+        <AppUpdateSection showSectionLabel={false} />
       </ScrollViewContent>
     </ScrollView>
   )
