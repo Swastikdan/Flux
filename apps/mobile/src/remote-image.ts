@@ -1,3 +1,4 @@
+import type { Title } from '@/data/catalog'
 import { Platform } from 'nitro-ui-core'
 import { nativeLibrary } from '@/local-library'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
@@ -44,6 +45,15 @@ export function posterUrl(path: string, size: string = defaultPosterSize) {
 
 export function backdropUrl(path: string) {
   return posterUrl(path, 'w1280')
+}
+
+export function heroArtwork(title?: Title | null) {
+  const backdrop = title?.backdropPath
+  const poster = title?.posterPath
+  if (backdrop && (title?.source === 'online' || !poster)) {
+    return { path: backdrop, url: backdropUrl(backdrop), isPoster: false }
+  }
+  return { path: poster, url: poster ? posterUrl(poster) : undefined, isPoster: true }
 }
 
 function ambientSourceUrl(pathOrUrl: string) {

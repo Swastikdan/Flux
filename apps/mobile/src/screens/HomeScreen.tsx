@@ -19,14 +19,14 @@ import {
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { offlineUriFor } from '@/offline-downloads'
-import { fetchOnlineTrending } from '@/online'
+import { fetchOnlineHome, fetchOnlineTrending } from '@/online'
 import { queryKeys } from '@/query'
 import { watchMoodOption } from '@/watchlist'
 import { warmTitleArt } from '@/components/MediaCard'
 import {
   artworkColor,
   artworkPalette,
-  backdropUrl,
+  heroArtwork,
   cachedArtworkColor,
   isArtworkCached,
   posterUrl,
@@ -140,7 +140,7 @@ export function HomeScreen() {
     (title: Title) => !isHidden(title.id) && isFamilyAllowed(title),
     [isHidden, isFamilyAllowed],
   )
-  const heroItems = useMemo(
+  const libraryHeroes = useMemo(
     () =>
       [
         ...(serverEnabled && serverHome?.featured ? [serverHome.featured] : []),
@@ -222,6 +222,15 @@ export function HomeScreen() {
     return items
   }, [watchlist, visibleTitle, moodFor, onlineCatalogRevision])
 
+  const discover = preferences.metadataEnabled && !libraryTitles.length
+  const fullHome = discover && preferences.familyLevel === 'off'
+  const { metadataLanguage, metadataRegion } = preferences
+  const home = useQuery({
+    queryKey: queryKeys.onlineHome(metadataLanguage, metadataRegion),
+    queryFn: ({ signal }) => fetchOnlineHome(metadataLanguage, metadataRegion, signal),
+    enabled: active && online && fullHome,
+    retry: false,
+  })
   const trending = useQuery({
     queryKey: queryKeys.onlineTrending(
       preferences.metadataLanguage,
@@ -229,18 +238,35 @@ export function HomeScreen() {
       preferences.familyRegion,
     ),
     queryFn: () => fetchOnlineTrending(false, preferences.familyLevel),
-    enabled: active && online && preferences.metadataEnabled,
+    enabled: active && online && preferences.metadataEnabled && !fullHome,
     retry: false,
   })
-  const discoveryItems = useMemo<RailItem[]>(() => {
+  const discoveryRows = useMemo(() => {
     if (!preferences.metadataEnabled) return []
     const library = new Map(libraryTitles.map((title) => [mediaKey(title), title]))
-    return (trending.data ?? [])
-      .map((title) => library.get(mediaKey(title)) ?? title)
-      .filter(visibleTitle)
-      .slice(0, 20)
-      .map((title) => ({ title }))
-  }, [trending.data, libraryTitles, preferences.metadataEnabled, visibleTitle])
+    const rows = fullHome
+      ? (home.data?.rows ?? [])
+      : [{ key: 'trending', title: 'Trending', items: trending.data ?? [] }]
+    return rows
+      .map((row) => ({
+        ...row,
+        items: row.items
+          .map((title) => library.get(mediaKey(title)) ?? title)
+          .filter(visibleTitle)
+          .slice(0, 20)
+          .map((title) => ({ title })),
+      }))
+      .filter((row) => row.items.length)
+  }, [fullHome, home.data, trending.data, libraryTitles, preferences.metadataEnabled, visibleTitle])
+  const heroItems = useMemo(() => {
+    if (!discover || libraryHeroes.length) return libraryHeroes
+    const candidates = discoveryRows.flatMap((row) => row.items.map((item) => item.title))
+    const unique = new Map(candidates.map((title) => [title.id, title]))
+    return [...unique.values()]
+      .filter((title) => title.backdropPath || title.posterPath)
+      .slice(0, 5)
+  }, [discover, libraryHeroes, discoveryRows])
+  const discovery = fullHome ? home : trending
 
   const localShelf = useMemo(
     () =>
@@ -263,12 +289,7 @@ export function HomeScreen() {
   )
 
   const firstHero = heroItems[0]
-  const firstHeroArt = firstHero?.posterPath || firstHero?.backdropPath
-  const firstHeroArtUrl = firstHero?.posterPath
-    ? posterUrl(firstHero.posterPath)
-    : firstHero?.backdropPath
-      ? backdropUrl(firstHero.backdropPath)
-      : undefined
+  const { path: firstHeroArt, url: firstHeroArtUrl } = heroArtwork(firstHero)
   const firstHeroAlreadyWarm = Boolean(
     firstHero &&
       (!firstHeroArtUrl || isArtworkCached(firstHeroArtUrl)) &&
@@ -332,17 +353,19 @@ export function HomeScreen() {
     continueItems.length ||
     nextItems.length ||
     watchlistItems.length ||
-    discoveryItems.length ||
+    discoveryRows.length ||
     localShelf.length ||
     serverShelves?.some((row) => row.items.length)
-  const awaitingCatalog = initialCatalogPending || heroWarming
+  const awaitingCatalog = initialCatalogPending || heroWarming || (!hasContent && discover && discovery.isLoading)
   const remoteFailure =
     serverSelected && !serverHome && serverStatus === 'error'
       ? {
           message: serverError || 'Could not load the server library.',
           retry: () => void refreshServer(),
         }
-      : null
+      : discover && !hasContent && discovery.isError
+        ? { message: 'Could not load TMDB titles.', retry: () => void discovery.refetch() }
+        : null
 
   const openContext = (item: RailItem, continueWatching = false) => {
     setContextTarget({
@@ -357,7 +380,7 @@ export function HomeScreen() {
     if (online) tasks.push(syncPebbly())
     if (serverSelected) tasks.push(refreshServer())
     if (localEnabled) tasks.push(refreshLibrary())
-    if (online && preferences.metadataEnabled) tasks.push(trending.refetch())
+    if (online && preferences.metadataEnabled) tasks.push(discovery.refetch())
     await Promise.allSettled(tasks)
   }, [
     localEnabled,
@@ -367,7 +390,7 @@ export function HomeScreen() {
     online,
     syncPebbly,
     preferences.metadataEnabled,
-    trending.refetch,
+    discovery.refetch,
   ])
 
   const activePalette = useMemo(
@@ -485,15 +508,18 @@ export function HomeScreen() {
                 onLongPress={(item) => openContext(item)}
               />
             ) : null}
-            {!awaitingCatalog && discoveryItems.length ? (
-              <CatalogRow
-                title="Trending"
-                items={discoveryItems}
-                onOpen={open}
-                onLongPress={(item) => openContext(item)}
-                onSeeAll={() => showTab('search')}
-              />
-            ) : null}
+            {!awaitingCatalog
+              ? discoveryRows.map((row) => (
+                  <CatalogRow
+                    key={row.key}
+                    title={row.title}
+                    items={row.items}
+                    onOpen={open}
+                    onLongPress={(item) => openContext(item)}
+                    onSeeAll={fullHome ? undefined : () => showTab('search')}
+                  />
+                ))
+              : null}
             {!awaitingCatalog
               ? serverShelves?.map((row) => (
                   <CatalogRow

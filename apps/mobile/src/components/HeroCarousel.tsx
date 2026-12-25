@@ -24,7 +24,7 @@ import { queryClient, queryKeys } from '@/query'
 import {
   artworkColor,
   artworkPalette,
-  backdropUrl,
+  heroArtwork,
   cachedArtworkColor,
   imageLoader,
   isArtworkCached,
@@ -112,13 +112,7 @@ export function HeroCarousel({
   onOpenRef.current = onOpen
   const onLongPressRef = useRef(onLongPress)
   onLongPressRef.current = onLongPress
-  const isPoster = Boolean(current?.posterPath)
-  const art = current?.posterPath || current?.backdropPath
-  const artUrl = current?.posterPath
-    ? posterUrl(current.posterPath)
-    : current?.backdropPath
-      ? backdropUrl(current.backdropPath)
-      : undefined
+  const { isPoster, path: art, url: artUrl } = heroArtwork(current)
   const artReady = !artUrl || readyArtUrl === artUrl || isArtworkCached(artUrl)
   const switchSlideRef = useRef<(index: number) => void>(() => {})
   const effectiveAmbient = ambient ?? (art ? cachedArtworkColor(art) : null)
@@ -170,11 +164,7 @@ export function HeroCarousel({
 
   const nextIndex = (index + 1) % Math.max(1, items.length)
   const next = items[nextIndex]
-  const nextArtUrl = next?.posterPath
-    ? posterUrl(next.posterPath)
-    : next?.backdropPath
-      ? backdropUrl(next.backdropPath)
-      : undefined
+  const nextArtUrl = heroArtwork(next).url
 
   const switchSlide = (targetIndex: number) => {
     if (!items[targetIndex] || targetIndex === indexRef.current) return
