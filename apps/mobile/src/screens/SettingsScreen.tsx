@@ -1,21 +1,38 @@
 import { Platform } from 'nitro-ui-core'
-import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import {
+  ScrollView,
+  ScrollViewContent,
+  TextInput,
+  View,
+  useSafeAreaInsets,
+  type TextInputRef,
+} from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import closeIcon from '@/assets/icons/close.svg'
 import downloadIcon from '@/assets/icons/download.svg'
+import eyeOffIcon from '@/assets/icons/eye-off.svg'
+import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
-import infoIcon from '@/assets/icons/info.svg'
+import hardDriveIcon from '@/assets/icons/hard-drive.svg'
 import libraryIcon from '@/assets/icons/library.svg'
 import lockIcon from '@/assets/icons/lock.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
+import searchIcon from '@/assets/icons/search.svg'
 import serverIcon from '@/assets/icons/server-stack.svg'
 import speedIcon from '@/assets/icons/speed.svg'
+import { AppUpdateSection } from '@/components/AppUpdateSection'
 import { familyLevelLabels } from '@/family'
+import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { useApp } from '@/state'
 import { tabBarHeight, useTabSwitcher } from '@/tab-context'
 import {
   BottomSheet,
+  EmptyState,
+  Icon,
+  Notice,
+  Pressable,
   SettingsGroup,
   SettingsRow,
   SettingsSectionLabel,
@@ -25,6 +42,16 @@ import {
 } from '@/ui'
 
 type Stack = StackNavigationProp<RootStackParamList>
+
+type SearchEntry = {
+  id: string
+  title: string
+  section: string
+  value?: string
+  keywords: string
+  icon: typeof searchIcon
+  onPress: () => void
+}
 
 const sourceLabels = {
   all: 'All',
@@ -37,8 +64,21 @@ export function SettingsScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
-  const { preferences, setPreference, localTitles, hidden, serverStatus, pebbly } = useApp()
+  const {
+    preferences,
+    setPreference,
+    localTitles,
+    hidden,
+    refreshLibrary,
+    serverStatus,
+    pebbly,
+  } = useApp()
+  const [query, setQuery] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const [message, setMessage] = useState('')
   const [sourceSheet, setSourceSheet] = useState(false)
+  const inputRef = useRef<TextInputRef>(null)
+
   const reviewCount = localTitles.filter(
     (title) => !title.tmdbId && !hidden.includes(title.id),
   ).length
@@ -52,6 +92,182 @@ export function SettingsScreen() {
         : serverStatus === 'error'
           ? 'Not reachable'
           : preferences.serverUrl.replace(/^https?:\/\//, '')
+
+  const scanLibrary = async () => {
+    if (scanning) return
+    setScanning(true)
+    setMessage('')
+    try {
+      await refreshLibrary()
+      triggerHaptic('success')
+    } catch {
+      triggerHaptic('error')
+      setMessage('Could not scan the media folders.')
+    } finally {
+      setScanning(false)
+    }
+  }
+
+  const searchEntries = useMemo<SearchEntry[]>(
+    () => [
+      {
+        id: 'about',
+        title: 'About & App update',
+        section: 'About',
+        keywords: 'update version check install auto release github',
+        icon: downloadIcon,
+        onPress: () => push('about'),
+      },
+      {
+        id: 'licenses',
+        title: 'Open Source Licenses',
+        section: 'About',
+        keywords: 'licenses legal credits',
+        icon: libraryIcon,
+        onPress: () => push('licenses'),
+      },
+      {
+        id: 'folders',
+        title: 'Media folders',
+        section: 'Media on this device',
+        keywords: 'folders directories paths local files',
+        icon: folderIcon,
+        onPress: () => push('folders'),
+      },
+      {
+        id: 'scan',
+        title: scanning ? 'Scanning…' : 'Scan library',
+        section: 'Media on this device',
+        keywords: 'rescan refresh index local files',
+        icon: refreshIcon,
+        onPress: () => void scanLibrary(),
+      },
+      {
+        id: 'report',
+        title: 'Library report',
+        section: 'Media on this device',
+        value: reviewCount ? `${reviewCount} to review` : undefined,
+        keywords: 'unmatched review identify tmdb report',
+        icon: libraryIcon,
+        onPress: () => push('report'),
+      },
+      {
+        id: 'storage',
+        title: 'Storage',
+        section: 'Media on this device',
+        keywords: 'space disk cache delete cleanup',
+        icon: hardDriveIcon,
+        onPress: () => navigation.navigate('Storage'),
+      },
+      {
+        id: 'reconnect',
+        title: 'Reconnect media',
+        section: 'Media on this device',
+        keywords: 'permissions recover missing folders',
+        icon: refreshIcon,
+        onPress: () => navigation.navigate('LibraryRecovery'),
+      },
+      {
+        id: 'metadata',
+        title: 'Metadata',
+        section: 'Tracking & family',
+        keywords: 'tmdb language region posters artwork',
+        icon: filmIcon,
+        onPress: () => push('metadata'),
+      },
+      {
+        id: 'hidden',
+        title: 'Hidden titles',
+        section: 'Tracking & family',
+        value: hidden.length ? String(hidden.length) : undefined,
+        keywords: 'hide unhide blocked titles',
+        icon: eyeOffIcon,
+        onPress: () => push('hidden'),
+      },
+      {
+        id: 'pebbly',
+        title: 'Pebbly sync',
+        section: 'Tracking & family',
+        value: pebbly.token ? 'On' : 'Off',
+        keywords: 'sync account cloud backup watchlist',
+        icon: refreshIcon,
+        onPress: () => push('pebbly'),
+      },
+      {
+        id: 'family',
+        title: 'Kids & family mode',
+        section: 'Tracking & family',
+        value: familyLevelLabels[preferences.familyLevel],
+        keywords: 'parental controls pin maturity rating age',
+        icon: lockIcon,
+        onPress: () => push('family'),
+      },
+      {
+        id: 'server',
+        title: 'Flux Server',
+        section: 'Flux Server & playback',
+        value: serverValue,
+        keywords: 'server connect url lan remote pair',
+        icon: serverIcon,
+        onPress: () => navigation.navigate('ServerConnect'),
+      },
+      ...(showLibrarySource
+        ? [
+            {
+              id: 'source',
+              title: 'Library source',
+              section: 'Flux Server & playback',
+              value: sourceLabels[preferences.source],
+              keywords: 'device server all source',
+              icon: libraryIcon,
+              onPress: () => setSourceSheet(true),
+            },
+          ]
+        : []),
+      ...(Platform.OS === 'android'
+        ? [
+            {
+              id: 'downloads',
+              title: 'Downloads',
+              section: 'Flux Server & playback',
+              keywords: 'offline downloads queue',
+              icon: downloadIcon,
+              onPress: () => navigation.navigate('Downloads'),
+            },
+          ]
+        : []),
+      {
+        id: 'playback',
+        title: 'Playback settings',
+        section: 'Flux Server & playback',
+        keywords: 'subtitles audio speed skip intro autoplay background seek',
+        icon: speedIcon,
+        onPress: () => push('playback'),
+      },
+    ],
+    [
+      hidden.length,
+      navigation,
+      pebbly.token,
+      preferences.familyLevel,
+      preferences.source,
+      reviewCount,
+      scanning,
+      serverValue,
+      showLibrarySource,
+    ],
+  )
+
+  const trimmed = query.trim().toLowerCase()
+  const filteredEntries = useMemo(() => {
+    if (!trimmed) return []
+    return searchEntries.filter(
+      (entry) =>
+        entry.title.toLowerCase().includes(trimmed) ||
+        entry.section.toLowerCase().includes(trimmed) ||
+        entry.keywords.toLowerCase().includes(trimmed),
+    )
+  }, [searchEntries, trimmed])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -69,76 +285,173 @@ export function SettingsScreen() {
             gap: 14,
           }}
         >
-          <SettingsGroup>
-            <SettingsRow
-              title="Playback"
-              icon={speedIcon}
-              navigation
-              onPress={() => push('playback')}
+          {/* Search bar + About at top to push high-value daily settings into easy thumb reach */}
+          <View
+            layout={{
+              minHeight: 50,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+              paddingLeft: 16,
+              paddingRight: 12,
+            }}
+            style={{ background: colors.surface, cornerRadius: 999 }}
+          >
+            <Icon source={searchIcon} size={18} color={colors.muted} />
+            <TextInput
+              ref={inputRef}
+              placeholder="Search settings"
+              onTextChanged={(change) => setQuery(change.text)}
+              layout={{ minHeight: 50, flex: 1 }}
             />
-            {Platform.OS === 'android' ? (
-              <SettingsRow
-                title="Downloads"
-                icon={downloadIcon}
-                navigation
-                onPress={() => navigation.navigate('Downloads')}
-              />
+            {trimmed ? (
+              <Pressable
+                onPress={() => {
+                  inputRef.current?.setText('')
+                  setQuery('')
+                }}
+                haptic="light"
+                enforceMinSize={false}
+                layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
+                style={{ background: colors.hover, cornerRadius: 999 }}
+              >
+                <Icon source={closeIcon} size={15} color={colors.muted} />
+              </Pressable>
             ) : null}
-            <SettingsRow
-              title="Flux Server"
-              icon={serverIcon}
-              value={serverValue}
-              navigation
-              onPress={() => navigation.navigate('ServerConnect')}
-              last={!showLibrarySource}
-            />
-            {showLibrarySource ? (
-              <SettingsRow
-                title="Library source"
-                icon={libraryIcon}
-                value={sourceLabels[preferences.source]}
-                navigation
-                onPress={() => setSourceSheet(true)}
-                last
+          </View>
+
+          {trimmed ? (
+            filteredEntries.length ? (
+              <SettingsGroup>
+                {filteredEntries.map((entry, index) => (
+                  <SettingsRow
+                    key={entry.id}
+                    title={entry.title}
+                    subtitle={entry.section}
+                    value={entry.value}
+                    icon={entry.icon}
+                    navigation
+                    onPress={entry.onPress}
+                    last={index === filteredEntries.length - 1}
+                  />
+                ))}
+              </SettingsGroup>
+            ) : (
+              <EmptyState
+                icon={searchIcon}
+                title="No matching settings"
+                message="Try searching for playback, downloads, folders, or updates."
               />
-            ) : null}
-          </SettingsGroup>
+            )
+          ) : (
+            <>
+              <AppUpdateSection />
 
-          <SettingsSectionLabel>Library & family</SettingsSectionLabel>
-          <SettingsGroup>
-            <SettingsRow
-              title="Library & device"
-              icon={folderIcon}
-              value={reviewCount ? `${reviewCount} to review` : undefined}
-              navigation
-              onPress={() => push('device')}
-            />
-            <SettingsRow
-              title="Pebbly sync"
-              icon={refreshIcon}
-              value={pebbly.token ? 'On' : 'Off'}
-              navigation
-              onPress={() => push('pebbly')}
-            />
-            <SettingsRow
-              title="Kids & family"
-              icon={lockIcon}
-              value={familyLevelLabels[preferences.familyLevel]}
-              navigation
-              onPress={() => push('family')}
-              last
-            />
-          </SettingsGroup>
+              <SettingsSectionLabel>Media on this device</SettingsSectionLabel>
+              <SettingsGroup>
+                <SettingsRow
+                  title="Media folders"
+                  icon={folderIcon}
+                  navigation
+                  onPress={() => push('folders')}
+                />
+                <SettingsRow
+                  title={scanning ? 'Scanning…' : 'Scan library'}
+                  icon={refreshIcon}
+                  onPress={scanning ? undefined : () => void scanLibrary()}
+                />
+                <SettingsRow
+                  title="Library report"
+                  icon={libraryIcon}
+                  value={reviewCount ? `${reviewCount} to review` : undefined}
+                  navigation
+                  onPress={() => push('report')}
+                />
+                <SettingsRow
+                  title="Storage"
+                  icon={hardDriveIcon}
+                  navigation
+                  onPress={() => navigation.navigate('Storage')}
+                />
+                <SettingsRow
+                  title="Reconnect media"
+                  icon={refreshIcon}
+                  navigation
+                  onPress={() => navigation.navigate('LibraryRecovery')}
+                  last
+                />
+              </SettingsGroup>
 
-          <SettingsGroup>
-            <SettingsRow
-              title="About & updates"
-              icon={infoIcon}
-              navigation
-              onPress={() => push('about')}
-              last
-            />
-          </SettingsGroup>
+              <SettingsSectionLabel>Tracking & family</SettingsSectionLabel>
+              <SettingsGroup>
+                <SettingsRow
+                  title="Metadata"
+                  icon={filmIcon}
+                  navigation
+                  onPress={() => push('metadata')}
+                />
+                <SettingsRow
+                  title="Hidden titles"
+                  icon={eyeOffIcon}
+                  value={hidden.length ? String(hidden.length) : undefined}
+                  navigation
+                  onPress={() => push('hidden')}
+                />
+                <SettingsRow
+                  title="Pebbly sync"
+                  icon={refreshIcon}
+                  value={pebbly.token ? 'On' : 'Off'}
+                  navigation
+                  onPress={() => push('pebbly')}
+                />
+                <SettingsRow
+                  title="Kids & family mode"
+                  icon={lockIcon}
+                  value={familyLevelLabels[preferences.familyLevel]}
+                  navigation
+                  onPress={() => push('family')}
+                  last
+                />
+              </SettingsGroup>
+
+              <SettingsSectionLabel>Playback & sources</SettingsSectionLabel>
+              <SettingsGroup>
+                <SettingsRow
+                  title="Flux Server"
+                  icon={serverIcon}
+                  value={serverValue}
+                  navigation
+                  onPress={() => navigation.navigate('ServerConnect')}
+                />
+                {showLibrarySource ? (
+                  <SettingsRow
+                    title="Library source"
+                    icon={libraryIcon}
+                    value={sourceLabels[preferences.source]}
+                    navigation
+                    onPress={() => setSourceSheet(true)}
+                  />
+                ) : null}
+                {Platform.OS === 'android' ? (
+                  <SettingsRow
+                    title="Downloads"
+                    icon={downloadIcon}
+                    navigation
+                    onPress={() => navigation.navigate('Downloads')}
+                  />
+                ) : null}
+                <SettingsRow
+                  title="Playback settings"
+                  icon={speedIcon}
+                  navigation
+                  onPress={() => push('playback')}
+                  last
+                />
+              </SettingsGroup>
+            </>
+          )}
+
+          {message ? <Notice message={message} /> : null}
         </ScrollViewContent>
       </ScrollView>
       <BottomSheet
