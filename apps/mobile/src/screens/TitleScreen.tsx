@@ -123,6 +123,7 @@ import {
   artworkColor,
   artworkPalette,
   backdropUrl,
+  heroArtwork,
   cachedArtworkColor,
   posterUrl,
   type ArtworkPalette,
@@ -718,7 +719,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     Boolean(serverSession && title?.source === 'server' && !title.onlineSeasonsLoaded),
   )
   const [ambient, setAmbient] = useState<string | null>(() => {
-    const initialPath = title?.posterPath || title?.backdropPath
+    const initialPath = heroArtwork(title).path
     return initialPath ? cachedArtworkColor(initialPath) : null
   })
   const onlineIdentity = parseOnlineId(route.params.id)
@@ -832,7 +833,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const personDetails: PersonDetails | null = personQuery.data ?? null
   const personLoading = Boolean(selectedPerson && online && personQuery.isPending)
 
-  const ambientPath = title?.posterPath || title?.backdropPath
+  const ambientPath = heroArtwork(title).path
   useEffect(() => {
     if (!ambientPath) {
       setAmbient(null)
@@ -986,7 +987,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const palette = useMemo(() => artworkPalette(ambient, colors), [ambient, colors])
   const pageTint = palette.backdrop
-  const hasPosterHero = Boolean(title?.posterPath)
+  const { isPoster: hasPosterHero, url: artUrl } = heroArtwork(title)
   const heroFade = useMemo(
     () => artworkFadeToCanvas(pageTint, colors.backdrop, hasPosterHero ? 0.34 : 0.3, 0.94),
     [pageTint, colors.backdrop, hasPosterHero],
@@ -1649,11 +1650,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         : '',
   ].filter(Boolean)
   const genres = title.genres.slice(0, 3)
-  const artUrl = title.posterPath
-    ? posterUrl(title.posterPath)
-    : title.backdropPath
-      ? backdropUrl(title.backdropPath)
-      : undefined
+
   const logo = title.logoPath
   const markEpisode = (episode: { id: string; season: number; episode: number }) => {
     const epWatched = isEpisodeWatched(episode.season, episode.episode)
