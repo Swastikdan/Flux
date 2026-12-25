@@ -220,6 +220,7 @@ private constructor(
   }
 
   override fun seekTo(seconds: Double) {
+    if (seconds > 0 && !player.isCurrentMediaItemSeekable) return
     val duration = player.duration
     val target = if (duration > 0) {
       (seconds.coerceIn(0.0, duration / 1000.0) * 1000).toLong()
@@ -231,6 +232,7 @@ private constructor(
   }
 
   override fun previewSeek(seconds: Double) {
+    if (!player.isCurrentMediaItemSeekable) return
     player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
     player.seekTo((seconds.coerceAtLeast(0.0) * 1000).toLong())
   }
@@ -334,6 +336,10 @@ private constructor(
     return result.toString()
   }
 
+  override fun setSubtitlePosition(percent: Double) {
+    playerView.subtitleView?.setBottomPaddingFraction(percent.coerceIn(0.0, 90.0).toFloat() / 100f)
+  }
+
   override fun selectTrack(kind: String, index: Double) {
     val type = trackType(kind)
     val track = tracks(kind).getOrNull(index.toInt())
@@ -349,7 +355,10 @@ private constructor(
       val context = AndroidHost.context
       val httpFactory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
       val player = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
-        .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, httpFactory)))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(
+          DefaultDataSource.Factory(context, httpFactory),
+          LocalExtractorsFactory(context.contentResolver),
+        ))
         .build()
       val view = PlayerView(context)
       view.useController = false
