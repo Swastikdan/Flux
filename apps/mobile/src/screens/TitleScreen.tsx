@@ -34,7 +34,7 @@ import downloadIcon from '@/assets/icons/download.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import lockIcon from '@/assets/icons/lock.svg'
-import chevronLeft from '@/assets/icons/chevron-left.svg'
+import arrowLeft from '@/assets/icons/arrow-left.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import moreIcon from '@/assets/icons/more.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
@@ -1489,7 +1489,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
         <View layout={{ paddingTop: insets.top + 12, paddingHorizontal: 16 }}>
           <CircleButton
-            icon={chevronLeft}
+            icon={arrowLeft}
             onPress={() => navigation.goBack()}
             size={48}
             iconSize={22}
@@ -2226,7 +2226,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         }}
       >
         <CircleButton
-          icon={chevronLeft}
+          icon={arrowLeft}
           onPress={() => navigation.goBack()}
           size={48}
           iconSize={22}

@@ -469,10 +469,30 @@ export function HomeScreen() {
               <View layout={{ height: insets.top + 24 }} />
             )}
 
+            {!awaitingCatalog && continueItems.length ? (
+              <CatalogRow
+                title="Continue Watching"
+                items={continueItems}
+                variant="continue"
+                continueWatching
+                onOpen={open}
+                onPlay={play}
+                onLongPress={(item) => openContext(item, true)}
+              />
+            ) : null}
             {!awaitingCatalog && localShelf.length ? (
               <CatalogRow
                 title="Local Movies & Shows"
                 items={localShelf}
+                onOpen={open}
+                onPlay={play}
+                onLongPress={(item) => openContext(item)}
+              />
+            ) : null}
+            {!awaitingCatalog && nextItems.length ? (
+              <CatalogRow
+                title="Next Up"
+                items={nextItems}
                 onOpen={open}
                 onPlay={play}
                 onLongPress={(item) => openContext(item)}
@@ -485,27 +505,7 @@ export function HomeScreen() {
                 onOpen={open}
                 onPlay={play}
                 onLongPress={(item) => openContext(item)}
-                onSeeAll={() => navigation.navigate('Watchlist')}
-              />
-            ) : null}
-            {!awaitingCatalog && continueItems.length ? (
-              <CatalogRow
-                title="Continue Watching"
-                items={continueItems}
-                variant="continue"
-                continueWatching
-                onOpen={open}
-                onPlay={play}
-                onLongPress={(item) => openContext(item, true)}
-              />
-            ) : null}
-            {!awaitingCatalog && nextItems.length ? (
-              <CatalogRow
-                title="Next Up"
-                items={nextItems}
-                onOpen={open}
-                onPlay={play}
-                onLongPress={(item) => openContext(item)}
+                onSeeAll={() => showTab('libraries')}
               />
             ) : null}
             {!awaitingCatalog

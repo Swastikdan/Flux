@@ -1,21 +1,46 @@
 import { View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { triggerHaptic } from '@/haptics'
-import { useColors } from '@/theme'
+import { mixHex, useColors } from '@/theme'
 import { Pressable } from '@/components/Pressable'
 
-const TRAVEL = 19
+export type ToggleProps = {
+  value: boolean
+  onValueChange: (value: boolean) => void
+  disabled?: boolean
+  size?: 'regular' | 'compact'
+  activeColor?: string
+  activeThumbColor?: string
+  inactiveTrackColor?: string
+  inactiveBorderColor?: string
+  inactiveThumbColor?: string
+}
 
+const SIZES = {
+  regular: { width: 52, height: 26, rim: 2, thumbWidth: 28 },
+  compact: { width: 44, height: 22, rim: 2, thumbWidth: 24 },
+} as const
+
+/**
+ * Pill switch matching the Playback settings design:
+ * - ON: solid white capsule with a dark stadium cutout on the right.
+ * - OFF: dark capsule with a crisp neutral rim and a muted stadium thumb on the left.
+ */
 export function Toggle({
   value,
   onValueChange,
   disabled = false,
-}: {
-  value: boolean
-  onValueChange: (value: boolean) => void
-  disabled?: boolean
-}) {
+  size = 'regular',
+  activeColor,
+  activeThumbColor,
+  inactiveTrackColor,
+  inactiveBorderColor,
+  inactiveThumbColor,
+}: ToggleProps) {
   const colors = useColors()
+  const spec = SIZES[size]
+  const innerHeight = spec.height - spec.rim * 2
+  const travel = spec.width - spec.rim * 2 - spec.thumbWidth
   const thumbRef = useRef<ViewRef>(null)
   const animRef = useRef<Animator | null>(null)
   const mounted = useRef(false)
@@ -31,7 +56,7 @@ export function Toggle({
   useLayoutEffect(() => {
     const thumb = thumbRef.current
     if (!thumb) return
-    const targetX = value ? TRAVEL : 0
+    const targetX = value ? travel : 0
     if (!mounted.current) {
       mounted.current = true
       thumb.setTranslation(targetX, 0, 0)
@@ -43,7 +68,7 @@ export function Toggle({
     })
     animRef.current = animator
     animator.startAnimation()
-  }, [value])
+  }, [travel, value])
 
   useEffect(
     () => () => {
@@ -53,27 +78,45 @@ export function Toggle({
     [],
   )
 
+  const onFill = activeColor ?? colors.brand
+  const onThumb = activeThumbColor ?? colors.onBrand
+  const offBorder = inactiveBorderColor ?? mixHex(colors.line, colors.muted, 0.3)
+  const offFill = inactiveTrackColor ?? colors.surface
+  const offThumb = inactiveThumbColor ?? colors.muted
+
   return (
     <Pressable
       onPress={press}
       disabled={disabled}
       pressScale={0.95}
-      layout={{ width: 50, justifyContent: 'center' }}
+      layout={{ width: spec.width, height: spec.height, justifyContent: 'center' }}
       style={{ opacity: disabled ? 0.4 : 1 }}
     >
       <View
-        layout={{ width: 50, height: 31, padding: 3, flexDirection: 'row', alignItems: 'center' }}
-        style={{ background: value ? colors.brand : colors.hover, cornerRadius: 999 }}
+        layout={{ width: spec.width, height: spec.height }}
+        style={{ background: value ? onFill : offBorder, cornerRadius: 999 }}
       >
         <View
-          ref={thumbRef}
-          layout={{ width: 25, height: 25 }}
-          style={{
-            background: value ? colors.onBrand : colors.ink,
-            cornerRadius: 999,
-            opacity: value ? 1 : 0.75,
+          layout={{
+            position: 'absolute',
+            top: spec.rim,
+            right: spec.rim,
+            bottom: spec.rim,
+            left: spec.rim,
+            flexDirection: 'row',
+            alignItems: 'center',
           }}
-        />
+          style={{ background: value ? onFill : offFill, cornerRadius: 999 }}
+        >
+          <View
+            ref={thumbRef}
+            layout={{ width: spec.thumbWidth, height: innerHeight }}
+            style={{
+              background: value ? onThumb : offThumb,
+              cornerRadius: 999,
+            }}
+          />
+        </View>
       </View>
     </Pressable>
   )

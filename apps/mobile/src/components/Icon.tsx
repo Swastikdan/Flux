@@ -1,15 +1,13 @@
 import { Image } from 'nitro-ui-renderer'
 import type { Image as NativeImage, ImageLoader } from 'nitro-ui-renderer/hybrids'
 
-export function Icon({
-  source,
-  size = 20,
-  color,
-}: {
+export type IconProps = {
   source: ImageLoader | NativeImage
   size?: number
   color: string
-}) {
+}
+
+export function Icon({ source, size = 20, color }: IconProps) {
   return (
     <Image
       image={source}

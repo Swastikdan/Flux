@@ -9,7 +9,7 @@ Use Bun from the repository root. For manual web/server checks, point `FLUX_DATA
 | Web playback, subtitles, scrubbing | `apps/web/src/routes/watch`, `apps/web/src/components/player`, `apps/web/src/components/videojs`, `apps/server/src/routes/`, [playback prep](docs/PLAYBACK_PREPARATION.md) |
 | Server API, auth, migrations | `apps/server/src/` (`routes/`, `migrations/`), `packages/api-client/src`, [API docs](docs/API.md) |
 | macOS native app & server | `apps/macos/` (`native/`, `src/ui/`, `include/mpv/`), `apps/server-macos/Sources/` |
-| Android phone (NitroUI) | `apps/mobile/src/App.tsx`, `apps/mobile/src/state.tsx`, `apps/mobile/Modules/`, `apps/mobile/android/` |
+| Android phone (NitroUI) | `apps/mobile/src/App.tsx`, `apps/mobile/src/state.tsx`, `apps/mobile/src/ui/`, `apps/mobile/Modules/`, `apps/mobile/android/`, [mobile design system](docs/MOBILE_DESIGN_SYSTEM.md) |
 | Shared packages | `packages/api-client/src`, `packages/media-core/`, `packages/media-text/src` |
 
 - Consult [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) only when cross-app boundaries are unclear.

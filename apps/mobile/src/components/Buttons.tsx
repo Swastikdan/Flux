@@ -7,7 +7,7 @@ import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
-type ButtonProps = {
+export type ButtonProps = {
   label: string
   onPress: () => void
   icon?: ImageLoader

@@ -1,6 +1,6 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
-import chevronLeft from '@/assets/icons/chevron-left.svg'
+import arrowLeft from '@/assets/icons/arrow-left.svg'
 import { artworkFadeToCanvas, gradient, rgba, useColors, shadows } from '@/theme'
 import { artworkPalette, type ArtworkPalette } from '@/remote-image'
 import { ArtworkImage } from '@/components/ArtworkImage'
@@ -238,7 +238,7 @@ export function TitleSkeleton({
         }}
       >
         <CircleButton
-          icon={chevronLeft}
+          icon={arrowLeft}
           onPress={onBack}
           size={48}
           iconSize={22}

@@ -25,21 +25,21 @@ export type AppColors = {
   backdrop: string
 }
 
-// Material 3 Expressive dark tonal ladder aligned with Android colors.xml.
+// Neutral dark grey tonal ladder matching the reference screenshots and Android colors.xml.
 const dark: AppColors = {
-  canvas: '#060607',
-  surface: '#1F1F26',
-  elevated: '#2A2A34',
-  hover: '#3C3C49',
-  surfaceLow: '#141418',
-  tonal: '#32323D',
+  canvas: '#060606',
+  surface: '#18181A',
+  elevated: '#232325',
+  hover: '#3A3A3D',
+  surfaceLow: '#141414',
+  tonal: '#2C2C2E',
   onTonal: '#FCFCFC',
   ink: '#FCFCFC',
-  muted: '#A6A6B2',
-  quiet: '#A6A6B2',
-  line: '#40404D',
+  muted: '#A6A6A8',
+  quiet: '#A6A6A8',
+  line: '#3C3C3F',
   brand: '#FCFCFC',
-  onBrand: '#18181B',
+  onBrand: '#181818',
   danger: '#DB3B3E',
   success: '#17C964',
   amber: '#F7B750',

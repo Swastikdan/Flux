@@ -69,7 +69,11 @@ class MainActivity : NitroActivity(), PlaybackHost {
     super.onCreate(savedInstanceState)
     capturePebblyLink(intent)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      splashScreen.setOnExitAnimationListener { splash -> splash.remove() }
+      splashScreen.setOnExitAnimationListener { splash ->
+        splash.iconView?.animate()?.cancel()
+        splash.iconView?.rotation = 0f
+        splash.remove()
+      }
     }
   }
 
