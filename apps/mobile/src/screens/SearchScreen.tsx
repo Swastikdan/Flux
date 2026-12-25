@@ -42,7 +42,7 @@ import { episodeName, getTitle, type Episode, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { searchServer } from '@/server/catalog'
 import { useApp, usePlaybackProgress } from '@/state'
-import { useTabSwitcher } from '@/tab-context'
+import { tabBarHeight, useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -477,7 +477,7 @@ export function SearchScreen() {
             estimatedItemSize={114}
             dataSource={searchSource}
             renderers={searchRenderers}
-            contentPadding={{ top: 4, bottom: insets.bottom + keyboardInset + 96 }}
+            contentPadding={{ top: 4, bottom: insets.bottom + keyboardInset + tabBarHeight + 40 }}
             showsVerticalScrollIndicator={false}
           />
         ) : (
@@ -513,7 +513,7 @@ export function SearchScreen() {
             <ScrollViewContent
               layout={{
                 paddingTop: 8,
-                paddingBottom: insets.bottom + keyboardInset + 96,
+                paddingBottom: insets.bottom + keyboardInset + tabBarHeight + 40,
                 gap: 22,
               }}
             >

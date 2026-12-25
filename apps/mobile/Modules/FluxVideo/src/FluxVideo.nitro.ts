@@ -26,9 +26,11 @@ export declare class FluxVideo extends View {
   /** Android uses PiP for active video when audio background playback is disabled. */
   configureBackgroundPlayback(enabled: boolean, onEvent: (event: string) => void): void
   releasePlayback(): void
-  /** `cover`, `contain` or `fill`. */
   getTracks(): string
   selectTrack(kind: string, index: number): void
+  /** Android subtitle distance from the bottom as a percentage of video height. */
+  setSubtitlePosition(percent: number): void
+  /** `cover`, `contain` or `fill`. */
   setResizeMode(mode: string): void
   /** Reports the current position and duration roughly four times per second. */
   addOnProgressListener(listener: (position: number, duration: number) => void): ListenerSubscription

@@ -19,7 +19,7 @@ import {
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import lockIcon from '@/assets/icons/lock.svg'
-import { Button } from '@/components/Buttons'
+import { Button, Chip } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -483,6 +483,8 @@ export function AudioPanel({
   visible,
   audioTracks,
   subtitleTracks,
+  subtitlePosition,
+  onPositionChange,
   onClose,
   onSelectAudio,
   onSelectSubtitle,
@@ -490,6 +492,8 @@ export function AudioPanel({
   visible: boolean
   audioTracks: TrackOption[]
   subtitleTracks: TrackOption[]
+  subtitlePosition?: number
+  onPositionChange: (value: number) => void
   onClose: () => void
   onSelectAudio: (index: number) => void
   onSelectSubtitle: (index: number) => void
@@ -601,6 +605,16 @@ export function AudioPanel({
             >
               SUBTITLES
             </Text>
+            {subtitlePosition !== undefined && subtitleTracks.length > 0 ? (
+              <View layout={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, padding: 6 }}>
+                <Text weight="medium" fontSize={13} color={colors.ink}>
+                  {`Height ${subtitlePosition}%`}
+                </Text>
+                <Chip label="−" onPress={() => onPositionChange(Math.max(0, subtitlePosition - 2))} />
+                <Chip label="+" onPress={() => onPositionChange(Math.min(90, subtitlePosition + 2))} />
+                <Chip label="Reset" onPress={() => onPositionChange(8)} />
+              </View>
+            ) : null}
             <Pressable
               onPress={() => onSelectSubtitle(-1)}
               haptic="selection"

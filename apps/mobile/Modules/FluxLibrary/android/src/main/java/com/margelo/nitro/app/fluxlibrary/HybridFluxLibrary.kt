@@ -182,7 +182,7 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
   }
 
   companion object : HybridFluxLibrarySpec.Companion {
-    private val videoExtensions = setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "ts", "m2ts", "wmv", "flv")
+    private val videoExtensions = setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "ts", "m2ts", "wmv", "flv", "3gp", "3gpp", "3g2", "mpg", "mpeg", "vob", "mts")
     private val childColumns = arrayOf(
       DocumentsContract.Document.COLUMN_DOCUMENT_ID,
       DocumentsContract.Document.COLUMN_DISPLAY_NAME,

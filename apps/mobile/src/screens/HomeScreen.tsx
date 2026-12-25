@@ -35,7 +35,7 @@ import {
 } from '@/remote-image'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { useApp, usePlaybackProgress } from '@/state'
-import { useTabSwitcher } from '@/tab-context'
+import { tabBarHeight, useTabSwitcher } from '@/tab-context'
 import filmIcon from '@/assets/icons/film.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
@@ -557,7 +557,7 @@ export function HomeScreen() {
                 </View>
               </View>
             ) : null}
-            <View layout={{ height: insets.bottom + 88 }} />
+            <View layout={{ height: insets.bottom + tabBarHeight + 32 }} />
           </ScrollViewContent>
         </ScrollView>
       </PullToRefresh>

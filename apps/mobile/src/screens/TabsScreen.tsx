@@ -32,7 +32,7 @@ import { MotionAllowed, ShimmerVisibility, useShimmerScreenFocus } from '@/compo
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import { SheetDockContext } from '@/sheet-dock'
-import { TabSwitcherContext, type AppTab } from '@/tab-context'
+import { tabBarHeight, tabBarScale, TabSwitcherContext, type AppTab } from '@/tab-context'
 import { useColors, shadows } from '@/theme'
 import { HomeScreen } from '@/screens/HomeScreen'
 import { LibrariesScreen } from '@/screens/LibrariesScreen'
@@ -49,13 +49,13 @@ const tabs: { key: Tab; label: string; icon: typeof homeIcon; activeIcon: typeof
 ]
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const tabBarHeight = 56
-const tabBarPadding = 5
+const tabBarPadding = Math.round(5 * tabBarScale)
 const pillHeight = tabBarHeight - 2 * tabBarPadding
 const TAB_PILL_DURATION = 0.23
 const ACTIVE_TAB_WEIGHT = 2
-const MAX_DOCK_WIDTH = 316
-const PILL_WIDTH = 122
+const BASE_DOCK_WIDTH = 316
+const MAX_DOCK_WIDTH = Math.round(BASE_DOCK_WIDTH * tabBarScale)
+const PILL_WIDTH = Math.round(122 * tabBarScale)
 const dockColors = { surface: '#272727', pill: '#F4F4F4', ink: '#141414', muted: '#BCBCBC' }
 
 const BottomTabDock = memo(function BottomTabDock({
@@ -75,6 +75,8 @@ const BottomTabDock = memo(function BottomTabDock({
   const controller = useRootContext()
   const [screenWidth, setScreenWidth] = useState(() => controller.view.getFrame().width || 390)
   const dockWidth = Math.min(MAX_DOCK_WIDTH, screenWidth - 28)
+  // Scale the label with the available width to keep Settings inside the pill.
+  const labelScale = Math.min(tabBarScale, Math.max(1, dockWidth / BASE_DOCK_WIDTH))
   const trackRef = useRef<ViewRef>(null)
   const pillRef = useRef<ViewRef>(null)
   const labelRef = useRef<ViewRef>(null)
@@ -221,20 +223,20 @@ const BottomTabDock = memo(function BottomTabDock({
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6,
+                gap: Math.round(6 * labelScale),
               }}
             >
               <Icon
                 source={active ? entry.activeIcon : entry.icon}
-                size={18}
+                size={Math.round(18 * tabBarScale)}
                 color={active ? dockColors.ink : dockColors.muted}
               />
               {active ? (
                 <View ref={labelRef} isUserInteractionEnabled={false}>
                   <Text
                     weight="medium"
-                    fontSize={12}
-                    lineHeight={16}
+                    fontSize={Math.round(12 * labelScale)}
+                    lineHeight={Math.round(16 * labelScale)}
                     color={dockColors.ink}
                     numberOfLines={1}
                   >

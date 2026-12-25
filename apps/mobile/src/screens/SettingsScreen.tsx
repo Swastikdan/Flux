@@ -23,7 +23,7 @@ import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/S
 import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { useApp } from '@/state'
-import { useTabSwitcher } from '@/tab-context'
+import { tabBarHeight, useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -170,7 +170,7 @@ export function SettingsScreen() {
           layout={{
             paddingHorizontal: 20,
             paddingTop: 4,
-            paddingBottom: insets.bottom + 98,
+            paddingBottom: insets.bottom + tabBarHeight + 42,
             gap: 14,
           }}
         >
