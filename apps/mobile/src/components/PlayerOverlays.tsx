@@ -1,5 +1,7 @@
 import {
   AnimationCurve,
+  GestureRecognizerState,
+  PanGestureRecognizer,
   ScrollView,
   ScrollViewContent,
   View,
@@ -13,13 +15,14 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import lockIcon from '@/assets/icons/lock.svg'
-import { Button, Chip } from '@/components/Buttons'
+import { Button, CircleButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -157,27 +160,22 @@ export function LockedOverlay({
     <View layout={fill}>
       <Pressable onPress={onShowHint} layout={fill} pressScale={1} pressOpacity={1} />
       {unlockHint ? (
-        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-          <Button label="Tap to unlock" icon={lockIcon} onPress={onUnlock} size="compact" />
+        <View
+          layout={{
+            position: 'absolute',
+            top: Math.max(insets.top, 12) + 8,
+            right: Math.max(insets.right, 12) + 8,
+          }}
+        >
+          <CircleButton
+            icon={lockIcon}
+            size={60}
+            iconSize={28}
+            background={colors.tonal}
+            onPress={onUnlock}
+          />
         </View>
       ) : null}
-      <View
-        layout={{
-          position: 'absolute',
-          top: Math.max(insets.top, 12) + 8,
-          right: Math.max(insets.right, 12) + 8,
-          width: 32,
-          height: 32,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-        style={{
-          background: colors.tonal,
-          cornerRadius: 16,
-        }}
-      >
-        <Icon source={lockIcon} size={14} color={colors.ink} />
-      </View>
     </View>
   )
 }
@@ -479,11 +477,84 @@ export function SpeedPanel({
   )
 }
 
+function SubtitleEditor({
+  position,
+  onChange,
+  onDone,
+}: {
+  position: number
+  onChange: (value: number) => void
+  onDone: () => void
+}) {
+  const [preview, setPreview] = useState(position)
+  const saved = useRef(position)
+  saved.current = position
+  const commit = useRef(onChange)
+  commit.current = onChange
+  const pan = useMemo(() => {
+    const gesture = new PanGestureRecognizer()
+    let start = 0
+    gesture.onPan = (recognizer, view) => {
+      const state = recognizer.state
+      if (state === GestureRecognizerState.Began) start = saved.current
+      if (state === GestureRecognizerState.Cancelled || state === GestureRecognizerState.Failed) {
+        setPreview(saved.current)
+        return
+      }
+      const height = view.getFrame().height
+      if (!height) return
+      const next = Math.round(start - (recognizer.translation(view).y * 100) / height)
+      const value = Math.max(0, Math.min(90, next))
+      setPreview(value)
+      if (state === GestureRecognizerState.Ended) commit.current(value)
+    }
+    return gesture
+  }, [])
+  useEffect(() => () => pan.dispose(), [pan])
+
+  return (
+    <View layout={fill} style={{ background: 'rgba(0,0,0,0.25)' }}>
+      <View layout={fill} gestureRecognizers={[pan]}>
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', bottom: `${preview}%`, left: 0, right: 0, alignItems: 'center' }}
+        >
+          <View layout={{ paddingHorizontal: 12, paddingVertical: 4 }} style={{ background: '#000000', cornerRadius: 6 }}>
+            <Text weight="medium" color="#FFFFFF" fontSize={18}>Drag subtitles up or down</Text>
+          </View>
+        </View>
+      </View>
+      <View
+        layout={{
+          position: 'absolute',
+          ...(preview > 65 ? { bottom: 16 } : { top: 16 }),
+          right: 24,
+          flexDirection: 'row',
+          gap: 8,
+        }}
+      >
+        <Button
+          label="Reset"
+          size="compact"
+          variant="tonal"
+          onPress={() => {
+            setPreview(8)
+            onChange(8)
+          }}
+        />
+        <Button label="Done" size="compact" onPress={onDone} />
+      </View>
+    </View>
+  )
+}
+
 export function AudioPanel({
   visible,
   audioTracks,
   subtitleTracks,
   subtitlePosition,
+  editingPosition,
+  onEditPosition,
   onPositionChange,
   onClose,
   onSelectAudio,
@@ -493,6 +564,8 @@ export function AudioPanel({
   audioTracks: TrackOption[]
   subtitleTracks: TrackOption[]
   subtitlePosition?: number
+  editingPosition: boolean
+  onEditPosition: (editing: boolean) => void
   onPositionChange: (value: number) => void
   onClose: () => void
   onSelectAudio: (index: number) => void
@@ -500,6 +573,15 @@ export function AudioPanel({
 }) {
   const colors = useColors()
   if (!visible) return null
+  if (editingPosition && subtitlePosition !== undefined) {
+    return (
+      <SubtitleEditor
+        position={subtitlePosition}
+        onChange={onPositionChange}
+        onDone={() => onEditPosition(false)}
+      />
+    )
+  }
   const subtitlesOff = !subtitleTracks.some((track) => track.selected)
   return (
     <View
@@ -606,14 +688,12 @@ export function AudioPanel({
               SUBTITLES
             </Text>
             {subtitlePosition !== undefined && subtitleTracks.length > 0 ? (
-              <View layout={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, padding: 6 }}>
-                <Text weight="medium" fontSize={13} color={colors.ink}>
-                  {`Height ${subtitlePosition}%`}
-                </Text>
-                <Chip label="−" onPress={() => onPositionChange(Math.max(0, subtitlePosition - 2))} />
-                <Chip label="+" onPress={() => onPositionChange(Math.min(90, subtitlePosition + 2))} />
-                <Chip label="Reset" onPress={() => onPositionChange(8)} />
-              </View>
+              <Button
+                label="Edit subtitle position"
+                variant="tonal"
+                size="compact"
+                onPress={() => onEditPosition(true)}
+              />
             ) : null}
             <Pressable
               onPress={() => onSelectSubtitle(-1)}

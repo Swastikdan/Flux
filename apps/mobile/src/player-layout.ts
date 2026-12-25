@@ -5,7 +5,10 @@ import type { RootStackParamList } from '@/navigation'
 
 const ROTATE_TIMEOUT_MS = 900
 
-export function usePlayerLayout(player: { setFullscreen(landscape: boolean): void }) {
+export function usePlayerLayout(
+  player: { setFullscreen(landscape: boolean): void },
+  onBack?: () => void,
+) {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const controller = useContext(ViewControllerContext)
   const frame = useRef<ViewRef | null>(null)
@@ -94,12 +97,15 @@ export function usePlayerLayout(player: { setFullscreen(landscape: boolean): voi
 
   useLayoutEffect(() => {
     rotate(true, () => setReady(true))
-    navigation.setOptions({ onAndroidBackPress: close })
     return () => {
       cancel.current()
       player.setFullscreen(false)
     }
-  }, [player, navigation, rotate, close])
+  }, [player, rotate])
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ onAndroidBackPress: onBack ?? close })
+  }, [navigation, onBack, close])
 
   return { frame, ready, close }
 }
