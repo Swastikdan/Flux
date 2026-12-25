@@ -84,6 +84,8 @@ export function SettingsScreen() {
       : `Downloading ${downloadPercent}%`
     : undefined
   const checkUpdate = async () => {
+    if (checking || installing) return
+    setMessage('')
     setChecking(true)
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 8000)
@@ -113,7 +115,7 @@ export function SettingsScreen() {
     }
   }
   const install = async () => {
-    if (!update?.apk || installing) return
+    if (!update?.apk || installing || checking) return
     setInstalling(true)
     setDownloadPercent(null)
     setMessage('')
@@ -128,11 +130,13 @@ export function SettingsScreen() {
         : null
     try {
       const result = await nativeLibrary().installUpdate(update.apk.url, update.apk.digest)
-      setMessage(
-        result === 'permission'
-          ? 'Allow installs from Flux in Android settings, then tap Install update again.'
-          : 'Confirm the update in the Android installer.',
-      )
+      if (result === 'permission') {
+        setMessage('To continue, allow installs from Flux in Android settings, then tap Install update again.')
+      } else {
+        // Opening the installer gives us no verdict. Recheck the release before offering another install.
+        setUpdate({ status: 'Android installer opened', url: update.url })
+        setMessage('If Play Protect blocks this update, keep your current version and wait for a reviewed release.')
+      }
     } catch (error) {
       const detail =
         error instanceof Error
@@ -350,7 +354,8 @@ export function SettingsScreen() {
                 ) : (
                   <View layout={{ flex: 1 }}>
                     <SecondaryButton
-                      label="Get from GitHub"
+                      label={update?.url ? 'Release notes' : 'GitHub releases'}
+                      disabled={checking || installing}
                       onPress={() => {
                         void Linking.openURL(update?.url ?? RELEASES).catch(() =>
                           setMessage('Could not open GitHub.'),
