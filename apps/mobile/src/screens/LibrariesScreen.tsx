@@ -8,7 +8,6 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import arrowUpDownIcon from '@/assets/icons/arrow-up-down.svg'
-import bookmarkIcon from '@/assets/icons/bookmark.svg'
 import calendarIcon from '@/assets/icons/calendar.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
@@ -41,7 +40,7 @@ import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
 
-type LibraryTab = 'all' | 'movies' | 'shows' | 'offline' | 'collections'
+type LibraryTab = 'all' | 'movies' | 'shows' | 'local' | 'offline' | 'collections'
 type SortMode = 'recent' | 'name' | 'year' | 'rating'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -49,7 +48,8 @@ type Stack = StackNavigationProp<RootStackParamList>
 const tabOptions: SwipeTabOption<LibraryTab>[] = [
   { value: 'all', label: 'All' },
   { value: 'movies', label: 'Movies' },
-  { value: 'shows', label: 'TV Shows' },
+  { value: 'shows', label: 'Shows' },
+  { value: 'local', label: 'Local' },
   { value: 'offline', label: 'Offline' },
   { value: 'collections', label: 'Collections' },
 ]
@@ -72,8 +72,6 @@ export function LibrariesScreen() {
     isHidden,
     isFamilyAllowed,
     familyRatingsLoading,
-    watchlist,
-    watchlistLoading,
     syncPebbly,
     customCollections,
     createCollection,
@@ -121,7 +119,13 @@ export function LibrariesScreen() {
 
   const visible = useMemo(() => {
     const base = catalog.filter((title) =>
-      tab === 'movies' ? title.kind === 'movie' : tab === 'shows' ? title.kind === 'series' : true,
+      tab === 'movies'
+        ? title.kind === 'movie'
+        : tab === 'shows'
+          ? title.kind === 'series'
+          : tab === 'local'
+            ? title.source === 'local'
+            : true,
     )
     const filtered = base
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
@@ -321,32 +325,6 @@ export function LibrariesScreen() {
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
         <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
           <SwipeTabBar options={tabOptions} value={tab} onChange={setTab} />
-          {tab === 'all' ? (
-            <Pressable
-              onPress={() => navigation.navigate('Watchlist')}
-              haptic="light"
-              layout={{
-                marginTop: 12,
-                minHeight: 48,
-                paddingHorizontal: 14,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-              }}
-              style={{ background: colors.surface, cornerRadius: 14 }}
-            >
-              <Icon source={bookmarkIcon} size={18} color={colors.ink} />
-              <View layout={{ flex: 1 }}>
-                <Text weight="bold" fontSize={15} color={colors.ink}>
-                  Watchlist
-                </Text>
-              </View>
-              <Text fontSize={14} color={colors.muted}>
-                {watchlistLoading ? '…' : String(watchlist.length)}
-              </Text>
-              <Icon source={chevronRight} size={16} color={colors.muted} />
-            </Pressable>
-          ) : null}
         </View>
 
         <View ref={tabContentRef} layout={{ flex: 1 }}>
@@ -499,7 +477,9 @@ export function LibrariesScreen() {
             >
               <View layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: contentBottomPadding }}>
                 <EmptyState
-                  icon={tab === 'offline' ? downloadIcon : filmIcon}
+                  icon={
+                    tab === 'offline' ? downloadIcon : tab === 'local' ? folderIcon : filmIcon
+                  }
                   title={
                     filterCount
                       ? 'No titles match this filter'
@@ -509,7 +489,9 @@ export function LibrariesScreen() {
                           : 'Hidden by Kids & family'
                         : tab === 'offline'
                           ? 'No offline titles yet'
-                          : 'Your library is empty'
+                          : tab === 'local'
+                            ? 'No local titles yet'
+                            : 'Your library is empty'
                   }
                   message={
                     filterCount
@@ -520,7 +502,9 @@ export function LibrariesScreen() {
                           : 'Titles in your library are above the current limit or unrated.'
                         : tab === 'offline'
                           ? 'Local files and downloaded titles will appear here.'
-                          : 'Add a media folder and Flux will bring your movies and shows together here.'
+                          : tab === 'local'
+                            ? 'Local files added from your device folders will appear here.'
+                            : 'Add a media folder and Flux will bring your movies and shows together here.'
                   }
                   action={{
                     label: filterCount

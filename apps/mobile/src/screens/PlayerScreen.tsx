@@ -95,10 +95,10 @@ import { readJson, writeJson } from '@/storage'
 import { gradient, rgba, timeLabel, useColors } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-const elevated = '#2A2A34'
-const tonal = '#32323D'
+const elevated = '#232325'
+const tonal = '#2C2C2E'
 const ink = '#FCFCFC'
-const muted = '#A6A6B2'
+const muted = '#A6A6A8'
 const subtitleKey = 'player.subtitleBottomPercent'
 const fitModes = ['contain', 'cover', 'fill'] as const
 const DOUBLE_TAP_MS = 300
@@ -220,7 +220,7 @@ const drawerRenderers: ListRenderers<DrawerCellTypes> = {
                   layout={{ paddingHorizontal: 6, paddingVertical: 2 }}
                   style={{ background: ink, cornerRadius: 6 }}
                 >
-                  <Text weight="bold" fontSize={9} color="#18181B">
+                  <Text weight="bold" fontSize={9} color="#181818">
                     NOW PLAYING
                   </Text>
                 </View>
@@ -2282,7 +2282,7 @@ function CountdownSkipButton({
         }}
         style={{ background: 'rgba(0, 0, 0, 0.14)' }}
       />
-      <Text weight="bold" fontSize={14} color="#18181B">{`${baseLabel} · ${seconds}s`}</Text>
+      <Text weight="bold" fontSize={14} color="#181818">{`${baseLabel} · ${seconds}s`}</Text>
     </Pressable>
   )
 }
@@ -2296,7 +2296,7 @@ function CircleSkipButton({ kind, onPress }: { kind: SkipMarkerKind; onPress: ()
       layout={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center' }}
       style={{ background: '#FCFCFC', cornerRadius: 999 }}
     >
-      <Text weight="bold" fontSize={14} color="#18181B">
+      <Text weight="bold" fontSize={14} color="#181818">
         {label}
       </Text>
     </Pressable>

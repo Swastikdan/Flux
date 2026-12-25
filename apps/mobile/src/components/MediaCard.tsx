@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { View, useRootContext } from 'nitro-ui-renderer'
 import { type Title } from '@/data/catalog'
-import { backdropUrl, posterUrl, warmArtwork } from '@/remote-image'
+import { heroArtwork, warmArtwork } from '@/remote-image'
 import { useColors } from '@/theme'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
@@ -35,11 +35,7 @@ export function useGridCardWidth() {
 }
 
 export function warmTitleArt(title: Title) {
-  const url = title.posterPath
-    ? posterUrl(title.posterPath)
-    : title.backdropPath
-      ? backdropUrl(title.backdropPath)
-      : undefined
+  const { url } = heroArtwork(title)
   if (url) void warmArtwork(url).catch(() => {})
 }
 

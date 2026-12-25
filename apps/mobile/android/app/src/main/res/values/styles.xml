@@ -4,6 +4,9 @@
     <item name="android:windowLightNavigationBar">false</item>
     <item name="android:windowBackground">@color/flux_canvas</item>
     <item name="android:windowSplashScreenBackground">@color/flux_canvas</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+    <item name="android:windowSplashScreenIconBackgroundColor">@color/flux_canvas</item>
+    <item name="android:windowSplashScreenAnimationDuration">0</item>
     <item name="android:statusBarColor">@android:color/transparent</item>
     <item name="android:navigationBarColor">@android:color/transparent</item>
     <item name="colorPrimary">@color/flux_accent</item>
