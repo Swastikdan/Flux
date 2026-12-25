@@ -28,6 +28,8 @@ export declare class FluxVideo extends View {
   releasePlayback(): void
   getTracks(): string
   selectTrack(kind: string, index: number): void
+  setZoomEnabled(enabled: boolean): void
+  setSubtitlePreview(enabled: boolean): void
   /** Android subtitle distance from the bottom as a percentage of video height. */
   setSubtitlePosition(percent: number): void
   /** `cover`, `contain` or `fill`. */

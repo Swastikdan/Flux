@@ -186,6 +186,8 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   }
 
   // AVPlayerLayer uses system caption placement. The control is Android-only.
+  func setZoomEnabled(enabled: Bool) throws {}
+  func setSubtitlePreview(enabled: Bool) throws {}
   func setSubtitlePosition(percent: Double) throws {}
 
   func setResizeMode(mode: String) throws {
