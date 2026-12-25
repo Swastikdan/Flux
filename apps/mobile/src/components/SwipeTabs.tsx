@@ -312,6 +312,7 @@ export function SwipeTabBar<T extends string>({
   const animatorRef = useRef<Animator | null>(null)
   const positionedRef = useRef(false)
   const prevCountRef = useRef(options.length)
+  const lastFrameRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null)
   const activeIndex = Math.max(
     0,
     options.findIndex((option) => option.value === value),
@@ -329,36 +330,30 @@ export function SwipeTabBar<T extends string>({
     let raf: number | null = null
     const place = (animateMove: boolean, attempt = 0) => {
       if (!live) return
-      const trackFrame = track.getFrame()
+      const trackWindow = track.getFrameInWindow()
       const slot = slotRefs.current[activeIndex]
-      const slotFrame = slot?.getFrame()
-      if (trackFrame.width <= 0 || !slotFrame || slotFrame.width <= 0) {
+      const slotWindow = slot?.getFrameInWindow()
+      if (trackWindow.width <= 0 || !slotWindow || slotWindow.width <= 0) {
         if (attempt < 8) raf = requestAnimationFrame(() => place(animateMove, attempt + 1))
         return
       }
       const target = {
-        x: slotFrame.x,
+        x: Math.max(0, slotWindow.x - trackWindow.x),
         y: 4,
-        width: slotFrame.width,
-        height: Math.max(0, trackFrame.height - 8),
+        width: slotWindow.width,
+        height: Math.max(0, trackWindow.height - 8),
       }
       animatorRef.current?.stopAnimation(true)
       animatorRef.current = null
-      if (animateMove && !countChanged && positionedRef.current) {
-        const pillWindow = node.getFrameInWindow()
-        const trackWindow = track.getFrameInWindow()
-        const current = {
-          x: pillWindow.x - trackWindow.x,
-          y: 4,
-          width: pillWindow.width,
-          height: target.height,
-        }
+      const previous = lastFrameRef.current
+      lastFrameRef.current = target
+      if (animateMove && !countChanged && positionedRef.current && previous && previous.width > 0) {
         if (
-          current.width > 0 &&
-          (Math.abs(current.x - target.x) > 0.5 || Math.abs(current.width - target.width) > 0.5)
+          Math.abs(previous.x - target.x) > 0.5 ||
+          Math.abs(previous.width - target.width) > 0.5
         ) {
-          node.setFrame(current)
-          const animator = node.animateSpring(0.28, 0.88, () => {
+          node.setFrame(previous)
+          const animator = node.animate(0.2, AnimationCurve.EaseOut, () => {
             node.setFrame(target)
           })
           animatorRef.current = animator
@@ -370,7 +365,7 @@ export function SwipeTabBar<T extends string>({
       node.setFrame(target)
     }
 
-    place(true)
+    raf = requestAnimationFrame(() => place(true))
     const subscription = controller.addOnSizeChangedListener(() => {
       place(false)
     })
@@ -390,7 +385,7 @@ export function SwipeTabBar<T extends string>({
   )
 
   const fontSize = count >= 6 ? 11 : count >= 3 ? 12 : 12.5
-  const tabPadX = count >= 6 ? 3 : 6
+  const tabPadX = count >= 6 ? 4 : 6
 
   return (
     <View
@@ -419,7 +414,7 @@ export function SwipeTabBar<T extends string>({
               ref={(node: ViewRef | null) => {
                 slotRefs.current[index] = node
               }}
-              layout={{ flexGrow: 1, flexShrink: 1 }}
+              layout={{ flexGrow: 1, flexShrink: 1, justifyContent: 'center' }}
             >
               <Pressable
                 onPress={() => {
@@ -429,7 +424,7 @@ export function SwipeTabBar<T extends string>({
                 }}
                 pressScale={0.96}
                 pressOpacity={0.82}
-                enforceMinSize={count < 6}
+                enforceMinSize={false}
                 layout={{
                   flex: 1,
                   alignItems: 'center',
@@ -438,7 +433,7 @@ export function SwipeTabBar<T extends string>({
                 }}
               >
                 <Text
-                  weight={active ? 'bold' : 'medium'}
+                  weight="bold"
                   fontSize={fontSize}
                   lineHeight={16}
                   textAlign="center"

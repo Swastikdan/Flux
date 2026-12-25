@@ -39,7 +39,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import chevronLeft from '@/assets/icons/chevron-left.svg'
+import arrowLeft from '@/assets/icons/arrow-left.svg'
 import clockIcon from '@/assets/icons/clock.svg'
 import headphonesIcon from '@/assets/icons/headphones.svg'
 import closeIcon from '@/assets/icons/close.svg'
@@ -1685,12 +1685,13 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                 }}
               >
                 <CircleButton
-                  icon={chevronLeft}
+                  icon={arrowLeft}
                   onPress={close}
                   size={48}
-                  iconSize={20}
+                  iconSize={22}
                   background={colors.tonal}
                   color={colors.ink}
+                  border={colors.line}
                 />
               </View>
 
