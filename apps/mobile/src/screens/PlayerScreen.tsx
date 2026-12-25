@@ -64,6 +64,8 @@ import {
   FitToast,
   LockedOverlay,
   PlaybackEndActions,
+  PlayerOption,
+  PlayerOptionsPanel,
   ResumePrompt,
   ScrubPreview,
   SeekSideOverlay,
@@ -1960,7 +1962,24 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             />
           ) : null}
 
-          {(picker === 'sleep' || picker === 'quality') && !locked ? (
+          {picker === 'sleep' && !locked ? (
+            <PlayerOptionsPanel title="Sleep timer" onClose={closePicker}>
+              {SLEEP_CHOICES.map(([choice, label]) => (
+                <PlayerOption
+                  key={String(choice)}
+                  label={label}
+                  selected={sleepChoice === choice}
+                  onPress={() => {
+                    closePicker()
+                    setSleepChoice(choice)
+                    showFitToast(choice === 'off' ? 'Sleep timer off' : `Sleep timer: ${label}`)
+                  }}
+                />
+              ))}
+            </PlayerOptionsPanel>
+          ) : null}
+
+          {picker === 'quality' && !locked ? (
             <View
               layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center' }}
               style={{ background: 'rgba(0,0,0,0.55)' }}
@@ -1969,30 +1988,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
               <View layout={{ width: 380, maxWidth: '92%', maxHeight: '90%', padding: 16 }} style={{ background: colors.elevated, cornerRadius: 24 }}>
                 <ScrollView layout={{ flex: 0, maxHeight: 240 }}>
                   <ScrollViewContent>
-                    {picker === 'sleep' ? (
-                    <View layout={{ gap: 8 }}>
-                      <Text weight="medium" fontSize={13} color={colors.muted}>
-                        Sleep timer
-                      </Text>
-                      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                        {SLEEP_CHOICES.map(([choice, label]) => (
-                          <Chip
-                            outlined={false}
-                            key={String(choice)}
-                            label={label}
-                            selected={sleepChoice === choice}
-                            onPress={() => {
-                              closePicker()
-                              setSleepChoice(choice)
-                              showFitToast(
-                                choice === 'off' ? 'Sleep timer off' : `Sleep timer: ${label}`,
-                              )
-                            }}
-                          />
-                        ))}
-                      </View>
-                    </View>
-                    ) : serverPlayback && stream ? (
+                    {serverPlayback && stream ? (
                       <View layout={{ gap: 8 }}>
                         <Text weight="medium" fontSize={13} color={colors.muted}>
                           Quality

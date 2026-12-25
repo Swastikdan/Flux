@@ -1,0 +1,95 @@
+name: VirusTotal Android release
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published Flux release tag
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.display_title, 'Publish '))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Release uses GITHUB_TOKEN, so a release.published trigger would not fire.
+      # Never check out or execute code from the triggering run.
+      - name: Identify and verify the published phone APK
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY/releases"
+          if [[ -n "$TAG" ]]; then
+            [[ "$TAG" =~ ^v[0-9A-Za-z.-]+-build\.[0-9]+$ ]]
+            gh api "$repo/tags/$TAG" > release.json
+          else
+            sha="${RUN_TITLE#Publish }"
+            [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+            gh api "$repo?per_page=100" | jq -e --arg sha "$sha" '
+              first(.[] | select(.target_commitish == $sha and (.tag_name | startswith("v"))))
+            ' > release.json
+          fi
+          jq -e '.draft == false' release.json >/dev/null
+          asset=$(jq -c '.assets[] | select(.name | test("^Flux-Android-[0-9A-Za-z.-]+\\.apk$"))' release.json)
+          if [[ -z "$asset" ]]; then
+            echo "No phone APK in this release." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          id=$(jq -r .id <<< "$asset")
+          digest=$(jq -r .digest <<< "$asset")
+          [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          gh api -H 'Accept: application/octet-stream' "$repo/assets/$id" > Flux.apk
+          hash=${digest#sha256:}
+          echo "$hash  Flux.apk" | sha256sum --check
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          echo "APK SHA-256: $hash" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Submit APK and wait for analysis
+        if: steps.apk.outputs.hash != ''
+        env:
+          VT_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+          HASH: ${{ steps.apk.outputs.hash }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$VT_KEY" ]]; then
+            echo "::warning::Scan skipped. Configure VIRUSTOTAL_API_KEY and rerun this workflow."
+            echo "Scan skipped. Add the VIRUSTOTAL_API_KEY Actions secret and rerun." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          api=https://www.virustotal.com/api/v3
+          vt() {
+            curl --silent --show-error --fail --max-time 180 -H "x-apikey: $VT_KEY" "$@"
+          }
+          url="$api/files"
+          if (( $(stat -c %s Flux.apk) > 32000000 )); then
+            url=$(vt "$api/files/upload_url" | jq -er .data)
+            [[ "$url" == https://www.virustotal.com/* ]]
+          fi
+          analysis=$(vt -F 'file=@Flux.apk' "$url" | jq -er .data.id)
+          echo "[VirusTotal report](https://www.virustotal.com/gui/file/$HASH)" >> "$GITHUB_STEP_SUMMARY"
+          for attempt in {1..20}; do
+            sleep 30
+            vt "$api/analyses/$analysis" > analysis.json
+            if jq -e '.data.attributes.status == "completed"' analysis.json >/dev/null; then
+              jq -e --arg hash "$HASH" '.meta.file_info.sha256 == $hash' analysis.json >/dev/null
+              jq -r '.data.attributes.stats | "Malicious: \(.malicious), suspicious: \(.suspicious), undetected: \(.undetected)"' analysis.json | tee -a "$GITHUB_STEP_SUMMARY"
+              jq -e '.data.attributes.stats | .malicious == 0 and .suspicious == 0' analysis.json >/dev/null
+              exit 0
+            fi
+          done
+          echo "::warning::VirusTotal accepted the APK. Analysis is still pending."
