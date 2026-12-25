@@ -1,15 +1,24 @@
 package com.margelo.nitro.app.fluxvideo
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Rational
+import android.view.ViewGroup
 import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.content.ContextCompat
 import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -41,7 +50,8 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.math.roundToInt
 
-interface PictureInPictureHost {
+interface PlaybackHost {
+  var onVideoScale: ((Float) -> Unit)?
   var onPlaybackUserLeaveHint: (() -> Unit)?
 }
 
@@ -63,7 +73,34 @@ private constructor(
   private var backgroundPlay = false
   private var playbackEvent: Callback<(String) -> Unit>? = null
 
+  private val pipAction = "${activity.packageName}.PIP_CONTROL"
+  private val pipReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (!activity.isInPictureInPictureMode || intent.action != pipAction) return
+      when (intent.getIntExtra("control", -1)) {
+        PLAY -> {
+          if (player.playbackState == Player.STATE_ENDED) seekTo(0.0)
+          play()
+          playbackEvent?.callOnUI("playing")
+        }
+        PAUSE -> {
+          pause()
+          playbackEvent?.callOnUI("paused")
+        }
+        REWIND -> seekTo(player.currentPosition / 1000.0 - 10)
+        FORWARD -> seekTo(player.currentPosition / 1000.0 + 10)
+      }
+    }
+  }
+
+  private fun pipControl(control: Int, icon: Int, label: String): RemoteAction {
+    val intent = Intent(pipAction).setPackage(activity.packageName).putExtra("control", control)
+    val action = PendingIntent.getBroadcast(activity, control, intent, PendingIntent.FLAG_IMMUTABLE)
+    return RemoteAction(Icon.createWithResource("android", icon), label, label, action)
+  }
+
   private val pictureInPictureListener = Consumer<PictureInPictureModeChangedInfo> { info ->
+    applyZoom(if (info.isInPictureInPictureMode) 1f else zoom)
     playbackEvent?.callOnUI(if (info.isInPictureInPictureMode) "entered" else "exited")
   }
   private val userLeaveListener: () -> Unit = {
@@ -92,6 +129,17 @@ private constructor(
 
   private fun pictureInPictureParams(): PictureInPictureParams {
     val builder = PictureInPictureParams.Builder()
+    val ended = player.playbackState == Player.STATE_ENDED
+    val seekable = !ended && player.isCurrentMediaItemSeekable
+    builder.setActions(buildList {
+      if (seekable) add(pipControl(REWIND, android.R.drawable.ic_media_rew, "Back 10 seconds"))
+      if (player.playWhenReady && !ended) {
+        add(pipControl(PAUSE, android.R.drawable.ic_media_pause, "Pause"))
+      } else {
+        add(pipControl(PLAY, android.R.drawable.ic_media_play, if (ended) "Replay" else "Play"))
+      }
+      if (seekable) add(pipControl(FORWARD, android.R.drawable.ic_media_ff, "Forward 10 seconds"))
+    })
     val size = player.videoSize
     if (size.height > 0 && size.width > 0) {
       val aspect = (size.width.toFloat() * size.pixelWidthHeightRatio / size.height).coerceIn(0.42f, 2.39f)
@@ -108,7 +156,7 @@ private constructor(
   }
 
   private fun updatePictureInPicture() {
-    if (supportsPip && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    if (supportsPip && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || activity.isInPictureInPictureMode)) {
       activity.setPictureInPictureParams(pictureInPictureParams())
     }
   }
@@ -137,7 +185,7 @@ private constructor(
         (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
       if (events.containsAny(
         Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
-        Player.EVENT_TRACKS_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED,
+        Player.EVENT_TRACKS_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED, Player.EVENT_TIMELINE_CHANGED,
       )) updatePictureInPicture()
     }
 
@@ -153,9 +201,10 @@ private constructor(
     player.addListener(playerListener)
     activity.lifecycle.addObserver(playbackLifecycle)
     if (supportsPip) {
+      ContextCompat.registerReceiver(activity, pipReceiver, IntentFilter(pipAction), ContextCompat.RECEIVER_NOT_EXPORTED)
       activity.addOnPictureInPictureModeChangedListener(pictureInPictureListener)
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        (activity as? PictureInPictureHost)?.onPlaybackUserLeaveHint = userLeaveListener
+        (activity as? PlaybackHost)?.onPlaybackUserLeaveHint = userLeaveListener
       }
     }
   }
@@ -262,7 +311,34 @@ private constructor(
     }
   }
 
+  private var zoom = 1f
+
+  private fun applyZoom(scale: Float) {
+    val surface = playerView.videoSurfaceView ?: return
+    // Let the video grow past its fitted frame without scaling captions or controls.
+    (surface.parent as? ViewGroup)?.clipChildren = false
+    surface.scaleX = scale
+    surface.scaleY = scale
+  }
+
+  private val scaleVideo: (Float) -> Unit = { factor ->
+    zoom = (zoom * factor).coerceIn(0.5f, 4f)
+    applyZoom(zoom)
+  }
+
+  override fun setZoomEnabled(enabled: Boolean) {
+    val host = activity as? PlaybackHost ?: return
+    if (enabled) host.onVideoScale = scaleVideo
+    else if (host.onVideoScale === scaleVideo) host.onVideoScale = null
+  }
+
+  override fun setSubtitlePreview(enabled: Boolean) {
+    playerView.subtitleView?.alpha = if (enabled) 0f else 1f
+  }
+
   override fun setResizeMode(mode: String) {
+    zoom = 1f
+    applyZoom(zoom)
     playerView.resizeMode = when (mode) {
       "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
       "fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -294,15 +370,17 @@ private constructor(
   }
 
   override fun releasePlayback() {
+    setZoomEnabled(false)
     activity.lifecycle.removeObserver(playbackLifecycle)
     playbackEvent = null
     if (supportsPip) {
+      activity.unregisterReceiver(pipReceiver)
       activity.removeOnPictureInPictureModeChangedListener(pictureInPictureListener)
-      val host = activity as? PictureInPictureHost
+      val host = activity as? PlaybackHost
       if (host?.onPlaybackUserLeaveHint === userLeaveListener) host.onPlaybackUserLeaveHint = null
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        activity.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build())
-      }
+      val params = PictureInPictureParams.Builder().setActions(emptyList())
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.setAutoEnterEnabled(false)
+      activity.setPictureInPictureParams(params.build())
     }
     handler.removeCallbacks(tick)
     progressListeners.clear()
@@ -351,6 +429,11 @@ private constructor(
   }
 
   companion object : HybridFluxVideoSpec.Companion {
+    private const val PLAY = 1
+    private const val PAUSE = 2
+    private const val REWIND = 3
+    private const val FORWARD = 4
+
     override fun constructor(): HybridFluxVideo {
       val context = AndroidHost.context
       val httpFactory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)

@@ -40,6 +40,8 @@ import {
   useState,
 } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
+import clockIcon from '@/assets/icons/clock.svg'
+import headphonesIcon from '@/assets/icons/headphones.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import eyeIcon from '@/assets/icons/eye.svg'
 import filmIcon from '@/assets/icons/film.svg'
@@ -87,6 +89,7 @@ import {
   type PlaybackSource,
 } from '@/server/playback-source'
 import { useApp, usePlaybackProgress } from '@/state'
+import { readJson, writeJson } from '@/storage'
 import { gradient, rgba, timeLabel, useColors } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -94,6 +97,7 @@ const elevated = '#2A2A34'
 const tonal = '#32323D'
 const ink = '#FCFCFC'
 const muted = '#A6A6B2'
+const subtitleKey = 'player.subtitleBottomPercent'
 const fitModes = ['contain', 'cover', 'fill'] as const
 const DOUBLE_TAP_MS = 300
 const SEEK_BURST_MS = 1200
@@ -368,7 +372,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [drawer, setDrawer] = useState<Drawer>(null)
   const [mountedDrawer, setMountedDrawer] = useState<Drawer>(null)
   const [picker, setPicker] = useState<'speed' | 'sleep' | 'quality' | null>(null)
-  const [subtitlePosition, setSubtitlePosition] = useState(8)
+  const [subtitlePosition, setSubtitlePosition] = useState(() =>
+    Math.max(0, Math.min(90, readJson<number>(subtitleKey, 8))),
+  )
+  const [editingPosition, setEditingPosition] = useState(false)
   const unseekable = useRef(false)
   const [audioPanel, setAudioPanel] = useState(false)
 
@@ -433,6 +440,11 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   useEffect(() => {
     if (Platform.OS !== 'android') return
     video.configureBackgroundPlayback(preferences.backgroundPlay, (event) => {
+      if (event === 'playing') {
+        setEnded(false)
+        setPlaying(true)
+        return
+      }
       if (event === 'paused') {
         setPlaying(false)
         if (endedRef.current) setAutoNextCancelled(true)
@@ -440,6 +452,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       }
       setInPictureInPicture(event === 'entered')
       if (event === 'entered') {
+        setEditingPosition(false)
         setDrawer(null)
         setPicker(null)
         setAudioPanel(false)
@@ -447,7 +460,11 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       }
     })
   }, [video, preferences.backgroundPlay])
-  const playerLayout = usePlayerLayout(video)
+  const backFromAudio = useCallback(() => {
+    if (editingPosition) setEditingPosition(false)
+    else setAudioPanel(false)
+  }, [editingPosition])
+  const playerLayout = usePlayerLayout(video, audioPanel ? backFromAudio : undefined)
   const closePlayer = playerLayout.close
   const close = useCallback(() => {
     video.pause()
@@ -980,6 +997,18 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     void video.setResizeMode(fitMode)
   }, [video, fitMode])
 
+  useEffect(() => {
+    if (Platform.OS === 'android') video.setSubtitlePosition(subtitlePosition)
+  }, [video, subtitlePosition])
+
+  const zoomEnabled =
+    mediaReady && !locked && !resumePrompt && !picker && !drawer && !audioPanel && !inPictureInPicture
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    video.setZoomEnabled(zoomEnabled)
+    video.setSubtitlePreview(editingPosition)
+  }, [video, zoomEnabled, editingPosition])
+
   const saveProgress = (sync = true) => {
     if (
       !title ||
@@ -1010,12 +1039,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   useEffect(() => () => video.releasePlayback(), [video])
 
   useEffect(() => {
-    if (!audioPanel) return
+    if (!audioPanel || editingPosition) return
     const refresh = () => setTracks(JSON.parse(video.getTracks()))
     refresh()
     const interval = setInterval(refresh, 500)
     return () => clearInterval(interval)
-  }, [audioPanel, video])
+  }, [audioPanel, editingPosition, video])
 
   useEffect(() => {
     const token = ++drawerTokenRef.current
@@ -1519,6 +1548,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     setAudioPanel(false)
     setControlsVisible(false)
     setUnlockHint(false)
+    if (ended) seek(0)
+    setPlaying(true)
+    setBoosting(false)
+    setFitToast(null)
     setLocked(true)
   }
 
@@ -1537,6 +1570,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   }
 
   const showChrome =
+    !editingPosition &&
     !resumePrompt &&
     !locked &&
     (controlsVisible || Boolean(drawer) || Boolean(picker) || audioPanel || ended)
@@ -1573,7 +1607,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         </View>
       ) : (
         <>
-          {!locked && !resumePrompt ? (
+          {!locked && !resumePrompt && !audioPanel ? (
             <View layout={{ ...fill, flexDirection: 'row' }}>
               <View layout={{ flex: 1 }} gestureRecognizers={leftGestures} />
               <View layout={{ flex: 1 }} gestureRecognizers={rightGestures} />
@@ -1624,7 +1658,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                     position: 'absolute',
                     top: topBase + 16,
                     left: Math.max(insets.left, 10) + 70,
-                    right: Math.max(insets.right, 10) + (serverPlayback ? 390 : 300),
+                    right: Math.max(insets.right, 10) + (serverPlayback ? 290 : 188),
                     alignItems: 'center',
                   }}
                 >
@@ -1677,10 +1711,11 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   color={colors.ink}
                 />
                 {Platform.OS === 'android' ? (
-                  <Chip
-                    label="Background"
-                    selected={preferences.backgroundPlay}
-                    outlined={false}
+                  <CircleButton
+                    icon={headphonesIcon}
+                    iconSize={22}
+                    background={preferences.backgroundPlay ? colors.brand : colors.tonal}
+                    color={preferences.backgroundPlay ? colors.onBrand : colors.ink}
                     onPress={() => {
                       touchControls()
                       setPreference('backgroundPlay', !preferences.backgroundPlay)
@@ -1688,10 +1723,11 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                     }}
                   />
                 ) : null}
-                <Chip
-                  label={typeof sleepChoice === 'number' ? `${sleepChoice} min` : sleepChoice === 'end' ? 'Until end' : 'Sleep'}
-                  selected={sleepChoice !== 'off'}
-                  outlined={false}
+                <CircleButton
+                  icon={clockIcon}
+                  iconSize={22}
+                  background={sleepChoice !== 'off' ? colors.brand : colors.tonal}
+                  color={sleepChoice !== 'off' ? colors.onBrand : colors.ink}
                   onPress={() => setPicker('sleep')}
                 />
                 {serverPlayback && stream ? (
@@ -1742,7 +1778,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
-                    style={{ background: colors.brand, cornerRadius: 24 }}
+                    style={{ background: colors.brand, cornerRadius: 38 }}
                   >
                     <Icon
                       source={playing ? pauseIcon : playIcon}
@@ -2056,9 +2092,11 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             audioTracks={tracks.audio ?? []}
             subtitleTracks={tracks.text ?? []}
             subtitlePosition={Platform.OS === 'android' ? subtitlePosition : undefined}
+            editingPosition={editingPosition}
+            onEditPosition={setEditingPosition}
             onPositionChange={(value) => {
               setSubtitlePosition(value)
-              video.setSubtitlePosition(value)
+              writeJson(subtitleKey, value)
             }}
             onClose={() => {
               setAudioPanel(false)
@@ -2145,6 +2183,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             </View>
           ) : null}
           {mediaReady &&
+          !audioPanel &&
           autoSkipCountdown &&
           preferences.skipMarkers !== 'off' &&
           !locked &&
@@ -2173,6 +2212,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
               />
             </View>
           ) : mediaReady &&
+            !audioPanel &&
             activeSkip &&
             preferences.skipMarkers !== 'off' &&
             !locked &&
