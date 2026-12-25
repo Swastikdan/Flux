@@ -3,7 +3,7 @@ import checkIcon from '@/assets/icons/check.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import globeIcon from '@/assets/icons/globe.svg'
 import tvIcon from '@/assets/icons/tv.svg'
-import { posterUrl } from '@/remote-image'
+import { backdropUrl, posterUrl } from '@/remote-image'
 import { gradient, rgba, useColors } from '@/theme'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { useApp } from '@/state'
@@ -27,7 +27,7 @@ export function Poster({
   watched = false,
   showBadge,
 }: {
-  title: { id: string; name: string; posterPath: string; kind?: 'movie' | 'series' }
+  title: { id: string; name: string; posterPath: string; backdropPath?: string; kind?: 'movie' | 'series' }
   /** Override the title poster, for example with an episode still. */
   path?: string | null
   width?: number
@@ -47,7 +47,7 @@ export function Poster({
   const watchStatus = watchStatusFor(title.id)
   const status = watchStatus ? watchStatusOption(watchStatus) : null
   const badgeVisible = showBadge ?? (width === undefined || width >= 80)
-  const art = path ?? title.posterPath
+  const art = path ?? (title.posterPath || title.backdropPath)
   return (
     <View
       layout={{
@@ -60,7 +60,7 @@ export function Poster({
     >
       {art ? (
         <ArtworkImage
-          url={posterUrl(art)}
+          url={art === title.backdropPath ? backdropUrl(art) : posterUrl(art)}
           recyclingKey={recyclingKey ?? title.id}
           fallback={
             <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
@@ -130,7 +130,7 @@ export function Poster({
             borderWidth: 0.75,
           }}
           style={{
-            background: 'rgba(20, 20, 24, 0.88)',
+            background: 'rgba(20, 20, 20, 0.88)',
             borderColor: colors.line,
             cornerRadius: 6,
           }}

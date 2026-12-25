@@ -7,6 +7,7 @@ export type SettingsPage =
   | 'pebbly'
   | 'report'
   | 'scan'
+  | 'device'
   | 'licenses'
   | 'about'
 
@@ -27,7 +28,6 @@ export type RootStackParamList = {
   Title: { id: string }
   Player: { id: string; season?: number; episode?: number; offline?: { uri: string; name: string } }
   Downloads: undefined
-  Watchlist: undefined
   Collections: undefined
   Collection: { id: string }
   CustomCollection: { id?: string; create?: boolean; add?: string }

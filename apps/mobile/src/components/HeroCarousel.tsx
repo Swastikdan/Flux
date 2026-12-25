@@ -24,7 +24,7 @@ import { queryClient, queryKeys } from '@/query'
 import {
   artworkColor,
   artworkPalette,
-  backdropUrl,
+  heroArtwork,
   cachedArtworkColor,
   imageLoader,
   isArtworkCached,
@@ -45,6 +45,10 @@ const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left:
 export const HERO_HEIGHT = 600
 const OVERLAY_HEIGHT = 164
 const ADVANCE_MS = 5000
+const SEG_HEIGHT = 4
+const SEG_ACTIVE_WIDTH = 28
+const SEG_INACTIVE_WIDTH = 12
+const SEG_RADIUS = 2
 
 export function HeroCarousel({
   items,
@@ -83,8 +87,10 @@ export function HeroCarousel({
   } | null>(null)
   const incomingArt = useRef<ViewRef>(null)
   const contentRef = useRef<ViewRef>(null)
+  const progressBarRef = useRef<ViewRef>(null)
   const crossfadeAnimRef = useRef<Animator | null>(null)
   const contentAnimRef = useRef<Animator | null>(null)
+  const progressAnimRef = useRef<Animator | null>(null)
   const crossfadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [readyArtUrl, setReadyArtUrl] = useState<string>()
   const slide = items[index]
@@ -112,13 +118,7 @@ export function HeroCarousel({
   onOpenRef.current = onOpen
   const onLongPressRef = useRef(onLongPress)
   onLongPressRef.current = onLongPress
-  const isPoster = Boolean(current?.posterPath)
-  const art = current?.posterPath || current?.backdropPath
-  const artUrl = current?.posterPath
-    ? posterUrl(current.posterPath)
-    : current?.backdropPath
-      ? backdropUrl(current.backdropPath)
-      : undefined
+  const { isPoster, path: art, url: artUrl } = heroArtwork(current)
   const artReady = !artUrl || readyArtUrl === artUrl || isArtworkCached(artUrl)
   const switchSlideRef = useRef<(index: number) => void>(() => {})
   const effectiveAmbient = ambient ?? (art ? cachedArtworkColor(art) : null)
@@ -170,11 +170,7 @@ export function HeroCarousel({
 
   const nextIndex = (index + 1) % Math.max(1, items.length)
   const next = items[nextIndex]
-  const nextArtUrl = next?.posterPath
-    ? posterUrl(next.posterPath)
-    : next?.backdropPath
-      ? backdropUrl(next.backdropPath)
-      : undefined
+  const nextArtUrl = heroArtwork(next).url
 
   const switchSlide = (targetIndex: number) => {
     if (!items[targetIndex] || targetIndex === indexRef.current) return
@@ -275,7 +271,21 @@ export function HeroCarousel({
     } else if (next?.logoPath) {
       void warmArtwork(posterUrl(next.logoPath, 'w500')).catch(() => undefined)
     }
-    if (paused || interacting) return
+    if (paused || interacting) {
+      progressAnimRef.current?.stopAnimation(true)
+      progressAnimRef.current = null
+      return
+    }
+    const bar = progressBarRef.current
+    if (bar) {
+      progressAnimRef.current?.stopAnimation(true)
+      bar.setTranslation(-SEG_ACTIVE_WIDTH, 0, 0)
+      const animator = bar.animate(ADVANCE_MS / 1000, AnimationCurve.Linear, () => {
+        bar.setTranslation(0, 0, 0)
+      })
+      progressAnimRef.current = animator
+      animator.startAnimation()
+    }
     let live = true
     const timer = setTimeout(() => {
       if (live) switchSlideRef.current(nextIndex)
@@ -283,6 +293,8 @@ export function HeroCarousel({
     return () => {
       live = false
       clearTimeout(timer)
+      progressAnimRef.current?.stopAnimation(true)
+      progressAnimRef.current = null
     }
   }, [
     index,
@@ -544,23 +556,35 @@ export function HeroCarousel({
         </View>
 
         {items.length > 1 ? (
-          <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 2,
+            }}
+          >
             <Pressable
               onPress={() => setPaused((value) => !value)}
               haptic="selection"
               pressScale={0.9}
-              layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+              enforceMinSize={false}
+              layout={{
+                width: 28,
+                height: 28,
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginRight: 2,
+              }}
             >
               <Icon
                 source={paused ? playIcon : pauseIcon}
-                size={paused ? 14 : 16}
-                color={colors.ink}
+                size={paused ? 11 : 12}
+                color={alphaColor(colors.ink, 0.85)}
               />
             </Pressable>
             {items.map((item, dotIndex) => {
               const activeDot = dotIndex === index
-              const distance = Math.abs(dotIndex - index)
-              const size = distance <= 1 ? 8 : distance === 2 ? 6 : 4
               return (
                 <Pressable
                   key={item.id}
@@ -569,16 +593,35 @@ export function HeroCarousel({
                     setPaused(false)
                   }}
                   haptic="selection"
-                  pressScale={0.9}
-                  layout={{ height: 44, justifyContent: 'center', paddingHorizontal: 6 }}
+                  pressScale={0.92}
+                  enforceMinSize={false}
+                  layout={{ height: 28, justifyContent: 'center', paddingHorizontal: 3 }}
                 >
                   <View
-                    layout={{ height: activeDot ? 8 : size, width: activeDot ? 24 : size }}
-                    style={{
-                      background: activeDot ? colors.ink : alphaColor(colors.ink, 0.4),
-                      cornerRadius: 999,
+                    layout={{
+                      height: SEG_HEIGHT,
+                      width: activeDot ? SEG_ACTIVE_WIDTH : SEG_INACTIVE_WIDTH,
+                      overflow: 'hidden',
                     }}
-                  />
+                    style={{
+                      background: alphaColor(colors.ink, activeDot ? 0.28 : 0.34),
+                      cornerRadius: SEG_RADIUS,
+                    }}
+                  >
+                    {activeDot ? (
+                      <View
+                        ref={progressBarRef}
+                        layout={{
+                          position: 'absolute',
+                          left: 0,
+                          top: 0,
+                          width: SEG_ACTIVE_WIDTH,
+                          height: SEG_HEIGHT,
+                        }}
+                        style={{ background: colors.ink, cornerRadius: SEG_RADIUS }}
+                      />
+                    ) : null}
+                  </View>
                 </Pressable>
               )
             })}

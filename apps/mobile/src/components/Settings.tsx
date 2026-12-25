@@ -35,6 +35,22 @@ export function SettingsGroup({ children }: { children: ReactNode }) {
   )
 }
 
+export type SettingsRowProps = {
+  title: string
+  subtitle?: string
+  value?: string
+  icon?: ImageLoader
+  onPress?: () => void
+  right?: ReactNode
+  selected?: boolean
+  navigation?: boolean
+  danger?: boolean
+  surface?: string
+  last?: boolean
+  divider?: boolean
+  children?: ReactNode
+}
+
 export function SettingsRow({
   title,
   subtitle,
@@ -49,21 +65,7 @@ export function SettingsRow({
   last: _last = false,
   divider: _divider = true,
   children,
-}: {
-  title: string
-  subtitle?: string
-  value?: string
-  icon?: ImageLoader
-  onPress?: () => void
-  right?: ReactNode
-  selected?: boolean
-  navigation?: boolean
-  danger?: boolean
-  surface?: string
-  last?: boolean
-  divider?: boolean
-  children?: ReactNode
-}) {
+}: SettingsRowProps) {
   const colors = useColors()
   return (
     <Pressable

@@ -389,7 +389,8 @@ export function SwipeTabBar<T extends string>({
     [],
   )
 
-  const fontSize = count >= 3 ? 12 : 12.5
+  const fontSize = count >= 6 ? 11 : count >= 3 ? 12 : 12.5
+  const tabPadX = count >= 6 ? 3 : 6
 
   return (
     <View
@@ -428,11 +429,12 @@ export function SwipeTabBar<T extends string>({
                 }}
                 pressScale={0.96}
                 pressOpacity={0.82}
+                enforceMinSize={count < 6}
                 layout={{
                   flex: 1,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  paddingHorizontal: 6,
+                  paddingHorizontal: tabPadX,
                 }}
               >
                 <Text
