@@ -5,15 +5,46 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import androidx.appcompat.app.AppCompatDelegate
 import com.margelo.nitro.app.fluxstorage.HybridFluxStorage
 import com.margelo.nitro.app.fluxlibrary.HybridFluxLibrary
-import com.margelo.nitro.app.fluxvideo.PictureInPictureHost
+import com.margelo.nitro.app.fluxvideo.PlaybackHost
 import com.margelo.nitroui.runtime.NitroActivity
 import java.io.File
 
-class MainActivity : NitroActivity(), PictureInPictureHost {
+class MainActivity : NitroActivity(), PlaybackHost {
   override var onPlaybackUserLeaveHint: (() -> Unit)? = null
+
+  override var onVideoScale: ((Float) -> Unit)? = null
+  private var pinching = false
+  private val pinchDetector by lazy {
+    ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+      override fun onScale(detector: ScaleGestureDetector): Boolean {
+        onVideoScale?.invoke(detector.scaleFactor)
+        return true
+      }
+    }).apply {
+      isQuickScaleEnabled = false
+      isStylusScaleEnabled = false
+    }
+  }
+
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) pinching = false
+    if (onVideoScale == null && !pinching) return super.dispatchTouchEvent(event)
+    pinchDetector.onTouchEvent(event)
+    // Cancel Nitro's single-finger tap, seek or speed boost as soon as a second finger lands.
+    if (!pinching && event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+      pinching = true
+      val cancel = MotionEvent.obtain(event)
+      cancel.action = MotionEvent.ACTION_CANCEL
+      super.dispatchTouchEvent(cancel)
+      cancel.recycle()
+    }
+    return pinching || super.dispatchTouchEvent(event)
+  }
 
   override fun onUserLeaveHint() {
     super.onUserLeaveHint()
