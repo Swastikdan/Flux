@@ -43,6 +43,7 @@ export function Pressable({
   pressScale = 0.97,
   pressOpacity = 0.85,
   allowableMovement = 8,
+  enforceMinSize = true,
   style,
   layout,
   ...props
