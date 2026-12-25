@@ -50,7 +50,6 @@ import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
 import skipBackIcon from '@/assets/icons/skip-back.svg'
 import skipForwardIcon from '@/assets/icons/skip-forward.svg'
-import slidersIcon from '@/assets/icons/sliders.svg'
 import speedIcon from '@/assets/icons/speed.svg'
 import subtitlesIcon from '@/assets/icons/subtitles.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
@@ -67,17 +66,14 @@ import {
   ScrubPreview,
   SeekSideOverlay,
   SpeedPanel,
-  SPEED_RATES,
   type ScrubPreviewHandle,
   type TrackOption,
 } from '@/components/PlayerOverlays'
 import { PlayerTimeline, type PlayerTimelineHandle } from '@/components/PlayerTimeline'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
-import { Toggle } from '@/components/Toggle'
 import { episodeName, episodesFor, getTitle, nextLibraryEpisode, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
-import { CastControls } from '@/screens/RemoteScreen'
 import { playbackSource } from '@/media-source'
 import { triggerHaptic } from '@/haptics'
 import { offlineUriFor } from '@/offline-downloads'
@@ -112,7 +108,7 @@ const SLEEP_CHOICES = [
 ] as const
 
 type SleepChoice = (typeof SLEEP_CHOICES)[number][0]
-type Drawer = 'episodes' | 'settings' | null
+type Drawer = 'episodes' | null
 type Tracks = { audio?: TrackOption[]; text?: TrackOption[] }
 
 function formatChromeTitle(
@@ -371,7 +367,9 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
 
   const [drawer, setDrawer] = useState<Drawer>(null)
   const [mountedDrawer, setMountedDrawer] = useState<Drawer>(null)
-  const [speedPanel, setSpeedPanel] = useState(false)
+  const [picker, setPicker] = useState<'speed' | 'sleep' | 'quality' | null>(null)
+  const [subtitlePosition, setSubtitlePosition] = useState(8)
+  const unseekable = useRef(false)
   const [audioPanel, setAudioPanel] = useState(false)
 
   const [fitMode, setFitMode] = useState<(typeof fitModes)[number]>('contain')
@@ -443,7 +441,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       setInPictureInPicture(event === 'entered')
       if (event === 'entered') {
         setDrawer(null)
-        setSpeedPanel(false)
+        setPicker(null)
         setAudioPanel(false)
         setControlsVisible(false)
       }
@@ -611,7 +609,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         mediaReady &&
         !resumePrompt &&
         !drawer &&
-        !speedPanel &&
+        !picker &&
         !audioPanel &&
         !scrubbing &&
         !ended &&
@@ -627,7 +625,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     mediaReady,
     resumePrompt,
     drawer,
-    speedPanel,
+    picker,
     audioPanel,
     scrubbing,
     ended,
@@ -746,6 +744,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     if (!stream) return
     let live = true
     let ready = false
+    unseekable.current = false
     positionRef.current = stream.startAt
     lastProgressSave.current = 0
     lastServerSync.current = 0
@@ -794,9 +793,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
           if (!live) return
           if (state === 'unsupported' && fallback) {
             fail('This device cannot decode one of the media tracks.')
-          } else if (state === 'unseekable' && fallback && durationRef.current > 0) {
+          } else if (state === 'unseekable' && fallback) {
             fail('Seeking is unavailable for this video.')
           } else if (state === 'ready' || state === 'unseekable' || state === 'unsupported') {
+            unseekable.current = state === 'unseekable' && stream.kind !== 'live'
             if (!ready && state === 'unsupported')
               showStatusNotice('This device cannot decode one of the media tracks.')
             clearTimeout(timeout)
@@ -1010,12 +1010,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   useEffect(() => () => video.releasePlayback(), [video])
 
   useEffect(() => {
-    if (drawer !== 'settings' && !audioPanel) return
+    if (!audioPanel) return
     const refresh = () => setTracks(JSON.parse(video.getTracks()))
     refresh()
     const interval = setInterval(refresh, 500)
     return () => clearInterval(interval)
-  }, [drawer, audioPanel, video])
+  }, [audioPanel, video])
 
   useEffect(() => {
     const token = ++drawerTokenRef.current
@@ -1120,6 +1120,11 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const seek = useCallback(
     (value: number) => {
       const total = durationRef.current
+      if (unseekable.current && value > 0) {
+        timelineRef.current?.syncPosition(positionRef.current, total)
+        showStatusNotice('Seeking is unavailable for this video.')
+        return false
+      }
       const max = stream?.kind === 'live' ? Math.max(0, total - 0.25) : total
       const next = Math.min(max, Math.max(0, value))
       positionRef.current = next
@@ -1128,8 +1133,9 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       if (!stream) startAt.current = next
       else if (stream.kind === 'live') setStream({ ...stream, startAt: next })
       else void video.seekTo(next)
+      return true
     },
-    [stream, video],
+    [stream, video, showStatusNotice],
   )
 
   const skipSegment = useCallback(
@@ -1243,7 +1249,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     (delta: number) => {
       touchControls()
       triggerHaptic('light')
-      seek(positionRef.current + delta)
+      if (!seek(positionRef.current + delta)) return
       seekBurstAccumRef.current =
         seekBurstAccumRef.current * delta > 0 ? seekBurstAccumRef.current + delta : delta
       setSeekNotice(seekBurstAccumRef.current)
@@ -1270,7 +1276,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
 
   const handleVideoTap = useCallback(
     (side: 'left' | 'right') => {
-      if (locked || resumePrompt || drawer || speedPanel || audioPanel) return
+      if (locked || resumePrompt || drawer || picker || audioPanel) return
       const now = Date.now()
       const state = tapStateRef.current
       const step = seekSecondsRef.current || 10
@@ -1322,7 +1328,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         if (shouldToggle) toggleControls()
       }, DOUBLE_TAP_MS)
     },
-    [locked, resumePrompt, drawer, speedPanel, audioPanel, toggleControls, revealControls],
+    [locked, resumePrompt, drawer, picker, audioPanel, toggleControls, revealControls],
   )
 
   const tapHandlerRef = useRef(handleVideoTap)
@@ -1509,7 +1515,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const lockScreen = () => {
     triggerHaptic('medium')
     setDrawer(null)
-    setSpeedPanel(false)
+    setPicker(null)
     setAudioPanel(false)
     setControlsVisible(false)
     setUnlockHint(false)
@@ -1533,7 +1539,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const showChrome =
     !resumePrompt &&
     !locked &&
-    (controlsVisible || Boolean(drawer) || speedPanel || audioPanel || ended)
+    (controlsVisible || Boolean(drawer) || Boolean(picker) || audioPanel || ended)
+
+  const closePicker = () => {
+    setPicker(null)
+    revealControls()
+  }
   const openingVideo = !mediaReady && !resumePrompt
   const bottomBase = Math.max(insets.bottom, 8)
   const topBase = Math.max(insets.top, 10)
@@ -1607,13 +1618,13 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                 />
               ) : null}
 
-              {!openingVideo && !ended ? (
+              {!openingVideo && !ended && viewportWidth >= 600 ? (
                 <View
                   layout={{
                     position: 'absolute',
                     top: topBase + 16,
-                    left: 0,
-                    right: 0,
+                    left: Math.max(insets.left, 10) + 70,
+                    right: Math.max(insets.right, 10) + (serverPlayback ? 390 : 300),
                     alignItems: 'center',
                   }}
                 >
@@ -1623,7 +1634,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                     color="rgba(255,255,255,0.95)"
                     textAlign="center"
                     numberOfLines={1}
-                    layout={{ maxWidth: '55%' }}
+                    layout={{ maxWidth: '100%' }}
                   >
                     {chromeTitle}
                   </Text>
@@ -1665,17 +1676,27 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   background={colors.tonal}
                   color={colors.ink}
                 />
-                <CircleButton
-                  icon={slidersIcon}
-                  onPress={() => {
-                    touchControls()
-                    setDrawer('settings')
-                  }}
-                  size={48}
-                  iconSize={20}
-                  background={drawer === 'settings' ? colors.brand : colors.tonal}
-                  color={drawer === 'settings' ? colors.onBrand : colors.ink}
+                {Platform.OS === 'android' ? (
+                  <Chip
+                    label="Background"
+                    selected={preferences.backgroundPlay}
+                    outlined={false}
+                    onPress={() => {
+                      touchControls()
+                      setPreference('backgroundPlay', !preferences.backgroundPlay)
+                      showFitToast(preferences.backgroundPlay ? 'Background play off' : 'Background play on')
+                    }}
+                  />
+                ) : null}
+                <Chip
+                  label={typeof sleepChoice === 'number' ? `${sleepChoice} min` : sleepChoice === 'end' ? 'Until end' : 'Sleep'}
+                  selected={sleepChoice !== 'off'}
+                  outlined={false}
+                  onPress={() => setPicker('sleep')}
                 />
+                {serverPlayback && stream ? (
+                  <Chip label="Quality" outlined={false} onPress={() => setPicker('quality')} />
+                ) : null}
               </View>
 
               {!openingVideo && !ended ? (
@@ -1761,7 +1782,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   onScrubState={(nextScrub) => {
                     scrubPreviewRef.current?.update(nextScrub)
                     const active = nextScrub !== null
-                    const direct = activeStream.current && activeStream.current.kind !== 'live'
+                    const direct = !unseekable.current && activeStream.current && activeStream.current.kind !== 'live'
                     if (
                       nextScrub &&
                       direct &&
@@ -1812,7 +1833,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                     label={`Speed (${speed}×)`}
                     onPress={() => {
                       touchControls()
-                      setSpeedPanel(true)
+                      setPicker('speed')
                     }}
                   />
                   <ToolButton icon={lockIcon} label="Lock" onPress={lockScreen} />
@@ -1903,16 +1924,128 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             />
           ) : null}
 
+          {(picker === 'sleep' || picker === 'quality') && !locked ? (
+            <View
+              layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center' }}
+              style={{ background: 'rgba(0,0,0,0.55)' }}
+            >
+              <Pressable layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} onPress={closePicker} />
+              <View layout={{ width: 380, maxWidth: '92%', maxHeight: '90%', padding: 16 }} style={{ background: colors.elevated, cornerRadius: 24 }}>
+                <ScrollView layout={{ flex: 0, maxHeight: 240 }}>
+                  <ScrollViewContent>
+                    {picker === 'sleep' ? (
+                    <View layout={{ gap: 8 }}>
+                      <Text weight="medium" fontSize={13} color={colors.muted}>
+                        Sleep timer
+                      </Text>
+                      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {SLEEP_CHOICES.map(([choice, label]) => (
+                          <Chip
+                            outlined={false}
+                            key={String(choice)}
+                            label={label}
+                            selected={sleepChoice === choice}
+                            onPress={() => {
+                              closePicker()
+                              setSleepChoice(choice)
+                              showFitToast(
+                                choice === 'off' ? 'Sleep timer off' : `Sleep timer: ${label}`,
+                              )
+                            }}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                    ) : serverPlayback && stream ? (
+                      <View layout={{ gap: 8 }}>
+                        <Text weight="medium" fontSize={13} color={colors.muted}>
+                          Quality
+                        </Text>
+                        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                          <Chip
+                            outlined={false}
+                            label="Original"
+                            selected={stream.kind === 'original'}
+                            onPress={() => {
+                              if (stream.kind === 'original') return
+                              closePicker()
+                              setStream({
+                                kind: 'original',
+                                url: serverPlayback.url,
+                                headers: stream.headers,
+                                startAt: positionRef.current,
+                              })
+                            }}
+                          />
+                          <Chip
+                            outlined={false}
+                            label="Compatible"
+                            selected={
+                              stream.kind === 'prepared' ||
+                              (stream.kind === 'live' && !stream.quality)
+                            }
+                            onPress={() => {
+                              if (
+                                stream.kind === 'prepared' ||
+                                (stream.kind === 'live' && !stream.quality)
+                              )
+                                return
+                              const startAt = positionRef.current
+                              closePicker()
+                              setStream(
+                                serverPlayback.preparedUrl
+                                  ? {
+                                      kind: 'prepared',
+                                      url: serverPlayback.preparedUrl,
+                                      headers: stream.headers,
+                                      startAt,
+                                    }
+                                  : {
+                                      kind: 'live',
+                                      url: serverPlayback.conversionUrl,
+                                      headers: stream.headers,
+                                      startAt,
+                                    },
+                              )
+                            }}
+                          />
+                          {serverPlayback.qualities.map(({ id, label }) => (
+                            <Chip
+                              outlined={false}
+                              key={id}
+                              label={label}
+                              selected={stream.kind === 'live' && stream.quality === id}
+                              onPress={() => {
+                                if (stream.kind === 'live' && stream.quality === id) return
+                                closePicker()
+                                setStream({
+                                  kind: 'live',
+                                  url: serverPlayback.conversionUrl,
+                                  quality: id,
+                                  headers: stream.headers,
+                                  startAt: positionRef.current,
+                                })
+                              }}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                    ) : null}
+                  </ScrollViewContent>
+                </ScrollView>
+              </View>
+            </View>
+          ) : null}
           <SpeedPanel
-            visible={speedPanel && !locked}
+            visible={picker === 'speed' && !locked}
             rate={speed}
             onClose={() => {
-              setSpeedPanel(false)
+              setPicker(null)
               revealControls()
             }}
             onSelect={(rate) => {
               setSpeed(rate)
-              setSpeedPanel(false)
+              setPicker(null)
               revealControls()
               showFitToast(`${rate}× speed`)
             }}
@@ -1922,6 +2055,11 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             visible={audioPanel && !locked}
             audioTracks={tracks.audio ?? []}
             subtitleTracks={tracks.text ?? []}
+            subtitlePosition={Platform.OS === 'android' ? subtitlePosition : undefined}
+            onPositionChange={(value) => {
+              setSubtitlePosition(value)
+              video.setSubtitlePosition(value)
+            }}
             onClose={() => {
               setAudioPanel(false)
               revealControls()
@@ -1977,9 +2115,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                     }}
                   >
                     <Text weight="bold" fontSize={17} color={colors.ink} layout={{ flex: 1 }}>
-                      {mountedDrawer === 'episodes'
-                        ? `Episodes (${drawerEpisodes.length})`
-                        : 'Player settings'}
+                      {`Episodes (${drawerEpisodes.length})`}
                     </Text>
                     <CircleButton
                       icon={closeIcon}
@@ -1994,188 +2130,16 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                     />
                   </View>
 
-                  {mountedDrawer === 'episodes' ? (
-                    <View layout={{ flex: 1 }}>
-                      <List
-                        layout={{ flex: 1 }}
-                        estimatedItemSize={74}
-                        dataSource={drawerSource}
-                        renderers={drawerRenderers}
-                        contentPadding={{ top: 8, bottom: Math.max(insets.bottom, 20) }}
-                        showsVerticalScrollIndicator={false}
-                      />
-                    </View>
-                  ) : (
-                    <ScrollView layout={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-                      <ScrollViewContent
-                        layout={{
-                          paddingHorizontal: 20,
-                          paddingTop: 16,
-                          paddingBottom: Math.max(insets.bottom, 20),
-                          gap: 18,
-                        }}
-                      >
-                        <View layout={{ gap: 8 }}>
-                          <Text weight="bold" fontSize={11} color={colors.muted}>
-                            PLAYBACK
-                          </Text>
-                          <View
-                            layout={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 12,
-                              paddingHorizontal: 14,
-                              paddingVertical: 12,
-                            }}
-                            style={{
-                              background: colors.surface,
-                              cornerRadius: 16,
-                            }}
-                          >
-                            <View layout={{ flex: 1, gap: 2 }}>
-                              <Text weight="bold" fontSize={14} color={colors.ink}>
-                                Background play
-                              </Text>
-                              <Text weight="regular" fontSize={12} color={colors.muted}>
-                                Keep audio playing when you leave the app
-                              </Text>
-                            </View>
-                            <Toggle
-                              value={preferences.backgroundPlay}
-                              onValueChange={(value) => setPreference('backgroundPlay', value)}
-                            />
-                          </View>
-                        </View>
-
-                        {Platform.OS === 'android' &&
-                        drawer === 'settings' &&
-                        mediaReady &&
-                        stream &&
-                        /^(content|file):/.test(stream.url) ? (
-                          <CastControls
-                            key={stream.url}
-                            uri={stream.url}
-                            title={title.name}
-                            position={() => positionRef.current}
-                            onPlaying={() => setPlaying(false)}
-                          />
-                        ) : null}
-
-                        {serverPlayback && stream ? (
-                          <View layout={{ gap: 8 }}>
-                            <Text weight="medium" fontSize={13} color={colors.muted}>
-                              Quality
-                            </Text>
-                            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                              <Chip
-                                outlined={false}
-                                label="Original"
-                                selected={stream.kind === 'original'}
-                                onPress={() => {
-                                  if (stream.kind === 'original') return
-                                  setStream({
-                                    kind: 'original',
-                                    url: serverPlayback.url,
-                                    headers: stream.headers,
-                                    startAt: positionRef.current,
-                                  })
-                                }}
-                              />
-                              <Chip
-                                outlined={false}
-                                label="Compatible"
-                                selected={
-                                  stream.kind === 'prepared' ||
-                                  (stream.kind === 'live' && !stream.quality)
-                                }
-                                onPress={() => {
-                                  if (
-                                    stream.kind === 'prepared' ||
-                                    (stream.kind === 'live' && !stream.quality)
-                                  )
-                                    return
-                                  const startAt = positionRef.current
-                                  setStream(
-                                    serverPlayback.preparedUrl
-                                      ? {
-                                          kind: 'prepared',
-                                          url: serverPlayback.preparedUrl,
-                                          headers: stream.headers,
-                                          startAt,
-                                        }
-                                      : {
-                                          kind: 'live',
-                                          url: serverPlayback.conversionUrl,
-                                          headers: stream.headers,
-                                          startAt,
-                                        },
-                                  )
-                                }}
-                              />
-                              {serverPlayback.qualities.map(({ id, label }) => (
-                                <Chip
-                                  outlined={false}
-                                  key={id}
-                                  label={label}
-                                  selected={stream.kind === 'live' && stream.quality === id}
-                                  onPress={() => {
-                                    if (stream.kind === 'live' && stream.quality === id) return
-                                    setStream({
-                                      kind: 'live',
-                                      url: serverPlayback.conversionUrl,
-                                      quality: id,
-                                      headers: stream.headers,
-                                      startAt: positionRef.current,
-                                    })
-                                  }}
-                                />
-                              ))}
-                            </View>
-                          </View>
-                        ) : null}
-
-                        <View layout={{ gap: 8 }}>
-                          <Text weight="medium" fontSize={13} color={colors.muted}>
-                            Speed
-                          </Text>
-                          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                            {SPEED_RATES.map((value) => (
-                              <Chip
-                                outlined={false}
-                                key={value}
-                                label={`${value}×`}
-                                selected={Math.abs(speed - value) < 0.001}
-                                onPress={() => setSpeed(value)}
-                              />
-                            ))}
-                          </View>
-                        </View>
-
-                        <View layout={{ gap: 8 }}>
-                          <Text weight="medium" fontSize={13} color={colors.muted}>
-                            Sleep timer
-                          </Text>
-                          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                            {SLEEP_CHOICES.map(([choice, label]) => (
-                              <Chip
-                                outlined={false}
-                                key={String(choice)}
-                                label={label}
-                                selected={sleepChoice === choice}
-                                onPress={() => {
-                                  setSleepChoice(choice)
-                                  showFitToast(
-                                    choice === 'off' ? 'Sleep timer off' : `Sleep timer: ${label}`,
-                                  )
-                                }}
-                              />
-                            ))}
-                          </View>
-                        </View>
-                      </ScrollViewContent>
-                    </ScrollView>
-                  )}
+                  <View layout={{ flex: 1 }}>
+                    <List
+                      layout={{ flex: 1 }}
+                      estimatedItemSize={74}
+                      dataSource={drawerSource}
+                      renderers={drawerRenderers}
+                      contentPadding={{ top: 8, bottom: Math.max(insets.bottom, 20) }}
+                      showsVerticalScrollIndicator={false}
+                    />
+                  </View>
                 </View>
               </View>
             </View>
