@@ -608,7 +608,7 @@ export function AudioPanel({
             {subtitlePosition !== undefined && subtitleTracks.length > 0 ? (
               <View layout={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, padding: 6 }}>
                 <Text weight="medium" fontSize={13} color={colors.ink}>
-                  Height {subtitlePosition}%
+                  {`Height ${subtitlePosition}%`}
                 </Text>
                 <Chip label="−" onPress={() => onPositionChange(Math.max(0, subtitlePosition - 2))} />
                 <Chip label="+" onPress={() => onPositionChange(Math.min(90, subtitlePosition + 2))} />
