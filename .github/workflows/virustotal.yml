@@ -67,9 +67,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$VT_KEY" ]]; then
-            echo "::warning::Scan skipped. Configure VIRUSTOTAL_API_KEY and rerun this workflow."
+            echo "::error::Scan skipped. Configure VIRUSTOTAL_API_KEY and rerun this workflow."
             echo "Scan skipped. Add the VIRUSTOTAL_API_KEY Actions secret and rerun." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            exit 1
           fi
           api=https://www.virustotal.com/api/v3
           vt() {
@@ -92,4 +92,5 @@ jobs:
               exit 0
             fi
           done
-          echo "::warning::VirusTotal accepted the APK. Analysis is still pending."
+          echo "::error::VirusTotal accepted the APK. Analysis is still pending."
+          exit 1
