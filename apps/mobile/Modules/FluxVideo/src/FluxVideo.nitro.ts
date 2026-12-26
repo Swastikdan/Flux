@@ -12,7 +12,7 @@ export declare class FluxVideo extends View {
   /**
    * Load a local file path or remote URL and optionally resume at `startAt`.
    * `headersJson` is a JSON object of HTTP headers for authenticated server streams.
-   * The source callback receives "ready" or "error" for this load.
+   * The source callback reports readiness, track changes or errors for this load.
    */
   load(source: string, headersJson: string, startAt: number, rate: number, muted: boolean, paused: boolean, onState: (state: string) => void): void
   play(): void
@@ -23,7 +23,7 @@ export declare class FluxVideo extends View {
   setMuted(muted: boolean): void
   /** Locks the host window to landscape while the player is open, then restores it. */
   setFullscreen(landscape: boolean): void
-  /** Android uses PiP for active video when audio background playback is disabled. */
+  /** Continue audio when Android dismisses PiP during playback. */
   configureBackgroundPlayback(enabled: boolean, onEvent: (event: string) => void): void
   releasePlayback(): void
   getTracks(): string
