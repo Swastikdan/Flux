@@ -1,11 +1,11 @@
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
-import type { HapticStyle } from '@/haptics'
 import type { ReactNode } from 'react'
-import { alphaColor, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
+import type { HapticStyle } from '@/haptics'
+import { alphaColor, useColors } from '@/theme'
 
 export type ButtonProps = {
   label: string
@@ -201,55 +201,4 @@ export function Chip({
   )
 }
 
-export function SegmentedControl<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { value: T; label: string }[]
-  value: T
-  onChange: (value: T) => void
-}) {
-  const colors = useColors()
-  return (
-    <View
-      layout={{ flexDirection: 'row', padding: 4, gap: 2, borderWidth: 0.75 }}
-      style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
-    >
-      {options.map((option) => {
-        const active = option.value === value
-        return (
-          <Pressable
-            key={option.value}
-            onPress={() => {
-              if (!active) onChange(option.value)
-            }}
-            haptic={active ? undefined : 'selection'}
-            pressScale={0.96}
-            layout={{
-              flex: 1,
-              minHeight: 44,
-              alignItems: 'center',
-              justifyContent: 'center',
-              paddingHorizontal: 10,
-            }}
-            style={{
-              background: active ? colors.elevated : undefined,
-              cornerRadius: 999,
-            }}
-          >
-            <Text
-              weight={active ? 'bold' : 'medium'}
-              fontSize={13}
-              color={active ? colors.ink : colors.muted}
-              textAlign="center"
-              numberOfLines={1}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
+export { SwipeTabBar as SegmentedControl } from '@/components/SwipeTabs'
