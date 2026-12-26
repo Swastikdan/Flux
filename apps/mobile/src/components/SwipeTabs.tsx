@@ -1,14 +1,23 @@
 import {
   AnimationCurve,
+  type Animator,
   GestureRecognizerState,
   PanGestureRecognizer,
-  View,
   useRootContext,
-  type Animator,
+  View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react'
 import { Pressable } from '@/components/Pressable'
+import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import { useColors } from '@/theme'
@@ -128,6 +137,7 @@ export function useTabSwipe<T extends string>({
     prevValueRef.current = value
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A tab value change triggers the pending swipe transition.
   useLayoutEffect(() => {
     const step = stepRef.current
     stepRef.current = 0
@@ -294,6 +304,9 @@ export function TabSwipeArea<T extends string>({
   return <View gestureRecognizers={gestures}>{children}</View>
 }
 
+const pillHeight = 40
+const inset = 4
+
 /** Unified real tab strip with a smooth sliding pill and synchronized label crossfade. */
 export function SwipeTabBar<T extends string>({
   options,
@@ -307,14 +320,15 @@ export function SwipeTabBar<T extends string>({
   const colors = useColors()
   const controller = useRootContext()
   const trackRef = useRef<ViewRef>(null)
-  const pillRef = useRef<ViewRef>(null)
+  const motionAllowed = useContext(MotionAllowed)
+  const leftRef = useRef<ViewRef>(null)
+  const centerRef = useRef<ViewRef>(null)
+  const rightRef = useRef<ViewRef>(null)
   const slotRefs = useRef<(ViewRef | null)[]>([])
   const activeLabelRefs = useRef<(ViewRef | null)[]>([])
   const animatorRef = useRef<Animator | null>(null)
-  const animatingRef = useRef(false)
-  const positionedRef = useRef(false)
-  const prevCountRef = useRef(options.length)
-  const lastFrameRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null)
+  const previous = useRef<{ index: number; labels: string } | null>(null)
+  const labels = options.map((option) => option.label).join('\n')
   const activeIndex = Math.max(
     0,
     options.findIndex((option) => option.value === value),
@@ -323,11 +337,11 @@ export function SwipeTabBar<T extends string>({
   const compact = count >= 5
 
   useLayoutEffect(() => {
-    const countChanged = prevCountRef.current !== count
-    prevCountRef.current = count
-    const node = pillRef.current
+    const left = leftRef.current
+    const center = centerRef.current
+    const right = rightRef.current
     const track = trackRef.current
-    if (!node || !track) return
+    if (!left || !center || !right || !track) return
 
     let live = true
     let raf: number | null = null
@@ -339,86 +353,57 @@ export function SwipeTabBar<T extends string>({
     }
     const place = (animateMove: boolean, attempt = 0) => {
       if (!live) return
-      const trackFrame = track.getFrame()
-      const slot = slotRefs.current[activeIndex]
-      const slotFrame = slot?.getFrame()
-      const baseWidth = compact ? node.getFrame().width : 0
-      if (
-        trackFrame.width <= 0 ||
-        !slotFrame ||
-        slotFrame.width <= 0 ||
-        (compact && baseWidth <= 0)
-      ) {
+      const slot = slotRefs.current[activeIndex]?.getFrame()
+      if (!slot || slot.width <= 0 || track.getFrame().width <= 0) {
         if (attempt < 8) raf = requestAnimationFrame(() => place(animateMove, attempt + 1))
         return
       }
-      const target = {
-        x: Math.max(0, slotFrame.x),
-        y: 4,
-        width: slotFrame.width,
-        height: Math.max(0, trackFrame.height - 8),
+
+      // Keep both caps circular. Only the rectangle between their centers stretches.
+      const position = (x: number, span: number) => {
+        left.setTranslation(x, 0, 0)
+        right.setTranslation(x + span, 0, 0)
+        center.setTranslation(x + span / 2, 0, 0)
+        center.setScale(span / pillHeight, 1, 1)
       }
-      // The compact Library strip relayouts as its grid changes. Keep a
-      // nonzero layout width and move the pill by transform, like the dock.
-      const position = (frame: typeof target) => {
-        if (!compact) return node.setFrame(frame)
-        node.setTranslation(frame.x + (frame.width - baseWidth) / 2, 0, 0)
-        node.setScale(frame.width / baseWidth, 1, 1)
+      const settle = () => {
+        position(slot.x, Math.max(0, slot.width - pillHeight))
+        syncLabels()
       }
-      const wasAnimating = animatingRef.current
-      const current = compact && wasAnimating ? node.getFrameInWindow() : null
+      const animate =
+        animateMove &&
+        motionAllowed &&
+        previous.current?.labels === labels &&
+        previous.current.index !== activeIndex
+      previous.current = { index: activeIndex, labels }
+      const startX = animate ? left.getFrameInWindow().x : undefined
+      const endX = animate ? right.getFrameInWindow().x : undefined
       animatorRef.current?.stopAnimation(true)
       animatorRef.current = null
-      animatingRef.current = false
-      const liveFrame = current
-        ? { ...target, x: current.x - track.getFrameInWindow().x, width: current.width }
-        : wasAnimating
-          ? node.getFrame()
-          : null
-      const previous = liveFrame && liveFrame.width > 0 ? liveFrame : lastFrameRef.current
-      lastFrameRef.current = target
-      if (animateMove && !countChanged && positionedRef.current && previous && previous.width > 0) {
-        if (
-          Math.abs(previous.x - target.x) > 0.5 ||
-          Math.abs(previous.width - target.width) > 0.5
-        ) {
-          position(previous)
-          node.opacity = 1
-          animatingRef.current = true
-          const animator = node.animate(0.2, AnimationCurve.EaseOut, () => {
-            position(target)
-            syncLabels()
-          })
-          animatorRef.current = animator
-          animator.startAnimation()
-          return
-        }
+      if (startX !== undefined && endX !== undefined) {
+        position(startX - track.getFrameInWindow().x, Math.max(0, endX - startX))
+        const animator = left.animate(0.2, AnimationCurve.EaseOut, settle)
+        animatorRef.current = animator
+        animator.startAnimation()
+      } else {
+        settle()
+        left.opacity = center.opacity = right.opacity = 1
       }
-      positionedRef.current = true
-      position(target)
-      node.opacity = 1
-      syncLabels()
     }
 
     place(true)
     const subscription = controller.addOnSizeChangedListener(() => {
-      place(false)
+      if (raf !== null) cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => place(false))
     })
     return () => {
       live = false
       if (raf !== null) cancelAnimationFrame(raf)
       subscription.remove()
     }
-  }, [activeIndex, compact, count, controller])
+  }, [activeIndex, count, controller, labels, motionAllowed])
 
-  useEffect(
-    () => () => {
-      animatorRef.current?.stopAnimation(true)
-      animatorRef.current = null
-      animatingRef.current = false
-    },
-    [],
-  )
+  useEffect(() => () => animatorRef.current?.stopAnimation(true), [])
 
   const fontSize = compact ? 11.5 : count >= 3 ? 12 : 12.5
   const tabPadX = compact ? 4 : 6
@@ -429,25 +414,32 @@ export function SwipeTabBar<T extends string>({
         width: '100%',
         maxWidth: 400,
         alignSelf: 'center',
-        height: 48,
+        height: pillHeight + 2 * inset,
         flexDirection: 'row',
-        paddingHorizontal: 4,
+        paddingHorizontal: inset,
       }}
-      style={{ background: colors.elevated, cornerRadius: 24 }}
+      style={{ background: colors.elevated, cornerRadius: pillHeight / 2 + inset }}
     >
       <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
-        <View
-          ref={pillRef}
-          isUserInteractionEnabled={false}
-          layout={{
-            position: 'absolute',
-            left: 0,
-            top: 4,
-            height: 40,
-            width: compact ? `${100 / count}%` : 0,
-          }}
-          style={{ background: colors.brand, cornerRadius: 20, opacity: 0 }}
-        />
+        {Object.entries({ leftRef, centerRef, rightRef }).map(([key, ref]) => (
+          <View
+            key={key}
+            ref={ref}
+            isUserInteractionEnabled={false}
+            layout={{
+              position: 'absolute',
+              left: 0,
+              top: inset,
+              height: pillHeight,
+              width: pillHeight,
+            }}
+            style={{
+              background: colors.brand,
+              cornerRadius: ref === centerRef ? 0 : pillHeight / 2,
+              opacity: 0,
+            }}
+          />
+        ))}
         {options.map((option, index) => {
           const active = option.value === value
           return (
@@ -456,7 +448,12 @@ export function SwipeTabBar<T extends string>({
               ref={(node: ViewRef | null) => {
                 slotRefs.current[index] = node
               }}
-              layout={{ flexGrow: 1, flexShrink: 1, justifyContent: 'center' }}
+              layout={{
+                flexGrow: 1,
+                flexShrink: 1,
+                minWidth: pillHeight,
+                justifyContent: 'center',
+              }}
             >
               <Pressable
                 onPress={() => {

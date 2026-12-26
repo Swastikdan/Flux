@@ -41,7 +41,6 @@ import {
 } from 'react'
 import arrowLeft from '@/assets/icons/arrow-left.svg'
 import clockIcon from '@/assets/icons/clock.svg'
-import headphonesIcon from '@/assets/icons/headphones.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import eyeIcon from '@/assets/icons/eye.svg'
 import filmIcon from '@/assets/icons/film.svg'
@@ -81,6 +80,7 @@ import type { RootStackParamList } from '@/navigation'
 import { playbackSource } from '@/media-source'
 import { triggerHaptic } from '@/haptics'
 import { offlineUriFor } from '@/offline-downloads'
+import { playerTracks, preferredTrack } from '@/player-tracks'
 import { usePlayerLayout } from '@/player-layout'
 import { posterUrl } from '@/remote-image'
 import { loadServerDetail, loadServerPlayback, type ServerPlayback } from '@/server/catalog'
@@ -474,7 +474,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   }, [video, closePlayer])
   const [drawerSeason, setDrawerSeason] = useState(season)
   const [tracks, setTracks] = useState<Tracks>({})
-  const pendingTrackDefaults = useRef(false)
+  const handledTracks = useRef(new Set<string>())
   const [stream, setStream] = useState<PlaybackSource>()
   const activeStream = useRef<PlaybackSource | undefined>(undefined)
   const lastProgressSave = useRef(0)
@@ -773,7 +773,24 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     setEnded(false)
     setAutoNextCancelled(false)
     setCountdown(10)
-    pendingTrackDefaults.current = true
+    handledTracks.current.clear()
+    const applyDefaults = () => {
+      const loaded = playerTracks(video.getTracks())
+      for (const kind of ['audio', 'text'] as const) {
+        if (handledTracks.current.has(kind) || !loaded[kind].length) continue
+        const index = kind === 'audio'
+          ? preferredTrack(loaded.audio, preferences.audioLanguage)
+          : preferredTrack(loaded.text, preferences.subtitleLanguage, preferences.autoSubtitles)
+        if (index === undefined) {
+          // Keep listening for late tracks without showing a different subtitle language.
+          if (kind === 'text' && preferences.subtitleLanguage !== 'File default' &&
+              loaded.text.some((track) => track.selected)) video.selectTrack('text', -1)
+          continue
+        }
+        handledTracks.current.add(kind)
+        if (!loaded[kind][index]?.selected) video.selectTrack(kind, index)
+      }
+    }
     const fallback =
       serverPlayback && (stream.kind === 'original' || stream.kind === 'prepared')
         ? stream.kind === 'original' && serverPlayback.preparedUrl
@@ -810,6 +827,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         !playingRef.current,
         (state) => {
           if (!live) return
+          if (state === 'tracks') {
+            applyDefaults()
+            return
+          }
           if (state === 'unsupported' && fallback) {
             fail('This device cannot decode one of the media tracks.')
           } else if (state === 'unseekable' && fallback) {
@@ -819,6 +840,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             if (!ready && state === 'unsupported')
               showStatusNotice('This device cannot decode one of the media tracks.')
             clearTimeout(timeout)
+            if (!ready) applyDefaults()
             ready = true
             activeStream.current = stream
             setMediaReady(true)
@@ -905,25 +927,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         }
       }
       setActiveSkip(kind ?? null)
-      if (!pendingTrackDefaults.current || total <= 0) return
-      const loaded: Tracks = JSON.parse(video.getTracks())
-      if (!loaded.audio?.length && !loaded.text?.length) return
-      pendingTrackDefaults.current = false
-      const audio =
-        loaded.audio?.findIndex((track) =>
-          track.label.toLowerCase().includes(preferences.audioLanguage.toLowerCase()),
-        ) ?? -1
-      if (preferences.audioLanguage !== 'File default' && audio >= 0)
-        video.selectTrack('audio', audio)
-      if (!preferences.autoSubtitles) {
-        video.selectTrack('text', -1)
-      } else {
-        const text =
-          loaded.text?.findIndex((track) =>
-            track.label.toLowerCase().includes(preferences.subtitleLanguage.toLowerCase()),
-          ) ?? -1
-        video.selectTrack('text', text >= 0 ? text : -1)
-      }
     })
     const endedSub = video.addOnEndedListener(() => {
       if (activeStream.current && durationRef.current > 0) {
@@ -947,9 +950,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     }
   }, [
     video,
-    preferences.audioLanguage,
-    preferences.autoSubtitles,
-    preferences.subtitleLanguage,
     showStatusNotice,
     preferences.skipMarkers,
     checkedMarkers,
@@ -1042,7 +1042,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
 
   useEffect(() => {
     if (!audioPanel || editingPosition) return
-    const refresh = () => setTracks(JSON.parse(video.getTracks()))
+    const refresh = () => setTracks(playerTracks(video.getTracks()))
     refresh()
     const interval = setInterval(refresh, 500)
     return () => clearInterval(interval)
@@ -1660,7 +1660,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                     position: 'absolute',
                     top: topBase + 16,
                     left: Math.max(insets.left, 10) + 70,
-                    right: Math.max(insets.right, 10) + (serverPlayback ? 290 : 188),
+                    right: Math.max(insets.right, 10) + (serverPlayback ? 234 : 132),
                     alignItems: 'center',
                   }}
                 >
@@ -1713,19 +1713,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   background={colors.tonal}
                   color={colors.ink}
                 />
-                {Platform.OS === 'android' ? (
-                  <CircleButton
-                    icon={headphonesIcon}
-                    iconSize={22}
-                    background={preferences.backgroundPlay ? colors.brand : colors.tonal}
-                    color={preferences.backgroundPlay ? colors.onBrand : colors.ink}
-                    onPress={() => {
-                      touchControls()
-                      setPreference('backgroundPlay', !preferences.backgroundPlay)
-                      showFitToast(preferences.backgroundPlay ? 'Background play off' : 'Background play on')
-                    }}
-                  />
-                ) : null}
                 <CircleButton
                   icon={clockIcon}
                   iconSize={22}
@@ -2100,14 +2087,16 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
               revealControls()
             }}
             onSelectAudio={(index) => {
+              handledTracks.current.add('audio')
               video.selectTrack('audio', index)
-              setTracks(JSON.parse(video.getTracks()))
+              setTracks(playerTracks(video.getTracks()))
               setAudioPanel(false)
               revealControls()
             }}
             onSelectSubtitle={(index) => {
+              handledTracks.current.add('text')
               video.selectTrack('text', index)
-              setTracks(JSON.parse(video.getTracks()))
+              setTracks(playerTracks(video.getTracks()))
               setAudioPanel(false)
               revealControls()
             }}
