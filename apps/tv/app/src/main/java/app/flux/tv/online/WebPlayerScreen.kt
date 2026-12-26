@@ -15,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -88,7 +88,7 @@ private val RevealKeys = setOf(
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
-    val lifecycle = (LocalContext.current as ComponentActivity).lifecycle
+    val lifecycle = (LocalActivity.current as? ComponentActivity)?.lifecycle
     var failed by remember { mutableStateOf<String?>(null) }
     val progress = Flux.onlineProgress
     val resume = remember(target) {
@@ -184,12 +184,12 @@ fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
                 }
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
-                    lifecycle.removeObserver(observer)
+                    lifecycle?.removeObserver(observer)
                     failed = "The video player stopped. Retry to reopen it."
                     return true
                 }
             }
-            lifecycle.addObserver(observer)
+            lifecycle?.addObserver(observer)
             loadDataWithBaseURL(Vidy.ORIGIN, Vidy.html(Vidy.url(target, resume, autoNext = true)), "text/html", "utf-8", null)
         }
 
@@ -199,7 +199,7 @@ fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
                 factory = ::createPlayer,
                 modifier = Modifier.fillMaxSize(),
                 onRelease = { view ->
-                    lifecycle.removeObserver(view.observer)
+                    lifecycle?.removeObserver(view.observer)
                     lastTick[0]?.let { record(it, force = true) }
                     view.destroy()
                 },
