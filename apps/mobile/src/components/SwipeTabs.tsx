@@ -294,7 +294,7 @@ export function TabSwipeArea<T extends string>({
   return <View gestureRecognizers={gestures}>{children}</View>
 }
 
-/** Unified real tab strip with a spring-sliding active pill indicator. */
+/** Unified real tab strip with a smooth sliding pill and synchronized label crossfade. */
 export function SwipeTabBar<T extends string>({
   options,
   value,
@@ -309,7 +309,9 @@ export function SwipeTabBar<T extends string>({
   const trackRef = useRef<ViewRef>(null)
   const pillRef = useRef<ViewRef>(null)
   const slotRefs = useRef<(ViewRef | null)[]>([])
+  const activeLabelRefs = useRef<(ViewRef | null)[]>([])
   const animatorRef = useRef<Animator | null>(null)
+  const animatingRef = useRef(false)
   const positionedRef = useRef(false)
   const prevCountRef = useRef(options.length)
   const lastFrameRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null)
@@ -328,24 +330,33 @@ export function SwipeTabBar<T extends string>({
 
     let live = true
     let raf: number | null = null
+    const syncLabels = () => {
+      for (let index = 0; index < count; index += 1) {
+        const label = activeLabelRefs.current[index]
+        if (label) label.opacity = index === activeIndex ? 1 : 0
+      }
+    }
     const place = (animateMove: boolean, attempt = 0) => {
       if (!live) return
-      const trackWindow = track.getFrameInWindow()
+      const trackFrame = track.getFrame()
       const slot = slotRefs.current[activeIndex]
-      const slotWindow = slot?.getFrameInWindow()
-      if (trackWindow.width <= 0 || !slotWindow || slotWindow.width <= 0) {
+      const slotFrame = slot?.getFrame()
+      if (trackFrame.width <= 0 || !slotFrame || slotFrame.width <= 0) {
         if (attempt < 8) raf = requestAnimationFrame(() => place(animateMove, attempt + 1))
         return
       }
       const target = {
-        x: Math.max(0, slotWindow.x - trackWindow.x),
+        x: Math.max(0, slotFrame.x),
         y: 4,
-        width: slotWindow.width,
-        height: Math.max(0, trackWindow.height - 8),
+        width: slotFrame.width,
+        height: Math.max(0, trackFrame.height - 8),
       }
+      const wasAnimating = animatingRef.current
       animatorRef.current?.stopAnimation(true)
       animatorRef.current = null
-      const previous = lastFrameRef.current
+      animatingRef.current = false
+      const liveFrame = wasAnimating ? node.getFrame() : null
+      const previous = liveFrame && liveFrame.width > 0 ? liveFrame : lastFrameRef.current
       lastFrameRef.current = target
       if (animateMove && !countChanged && positionedRef.current && previous && previous.width > 0) {
         if (
@@ -353,8 +364,11 @@ export function SwipeTabBar<T extends string>({
           Math.abs(previous.width - target.width) > 0.5
         ) {
           node.setFrame(previous)
+          node.opacity = 1
+          animatingRef.current = true
           const animator = node.animate(0.2, AnimationCurve.EaseOut, () => {
             node.setFrame(target)
+            syncLabels()
           })
           animatorRef.current = animator
           animator.startAnimation()
@@ -363,9 +377,11 @@ export function SwipeTabBar<T extends string>({
       }
       positionedRef.current = true
       node.setFrame(target)
+      node.opacity = 1
+      syncLabels()
     }
 
-    raf = requestAnimationFrame(() => place(true))
+    place(true)
     const subscription = controller.addOnSizeChangedListener(() => {
       place(false)
     })
@@ -380,12 +396,13 @@ export function SwipeTabBar<T extends string>({
     () => () => {
       animatorRef.current?.stopAnimation(true)
       animatorRef.current = null
+      animatingRef.current = false
     },
     [],
   )
 
-  const fontSize = count >= 6 ? 11 : count >= 3 ? 12 : 12.5
-  const tabPadX = count >= 6 ? 4 : 6
+  const fontSize = count >= 5 ? 11.5 : count >= 3 ? 12 : 12.5
+  const tabPadX = count >= 5 ? 4 : 6
 
   return (
     <View
@@ -404,7 +421,7 @@ export function SwipeTabBar<T extends string>({
           ref={pillRef}
           isUserInteractionEnabled={false}
           layout={{ position: 'absolute', left: 0, top: 4, height: 40, width: 0 }}
-          style={{ background: colors.brand, cornerRadius: 20 }}
+          style={{ background: colors.brand, cornerRadius: 20, opacity: 0 }}
         />
         {options.map((option, index) => {
           const active = option.value === value
@@ -423,7 +440,7 @@ export function SwipeTabBar<T extends string>({
                   onChange(option.value)
                 }}
                 pressScale={0.96}
-                pressOpacity={0.82}
+                pressOpacity={1}
                 enforceMinSize={false}
                 layout={{
                   flex: 1,
@@ -432,16 +449,45 @@ export function SwipeTabBar<T extends string>({
                   paddingHorizontal: tabPadX,
                 }}
               >
-                <Text
-                  weight="bold"
-                  fontSize={fontSize}
-                  lineHeight={16}
-                  textAlign="center"
-                  color={active ? colors.onBrand : colors.muted}
-                  numberOfLines={1}
-                >
-                  {option.label}
-                </Text>
+                <View layout={{ alignItems: 'center', justifyContent: 'center' }}>
+                  <Text
+                    weight="bold"
+                    fontSize={fontSize}
+                    lineHeight={16}
+                    textAlign="center"
+                    color={colors.muted}
+                    numberOfLines={1}
+                  >
+                    {option.label}
+                  </Text>
+                  <View
+                    ref={(node: ViewRef | null) => {
+                      activeLabelRefs.current[index] = node
+                    }}
+                    isUserInteractionEnabled={false}
+                    layout={{
+                      position: 'absolute',
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      left: 0,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    style={{ opacity: 0 }}
+                  >
+                    <Text
+                      weight="bold"
+                      fontSize={fontSize}
+                      lineHeight={16}
+                      textAlign="center"
+                      color={colors.onBrand}
+                      numberOfLines={1}
+                    >
+                      {option.label}
+                    </Text>
+                  </View>
+                </View>
               </Pressable>
             </View>
           )

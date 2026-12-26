@@ -4,12 +4,13 @@ import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import downloadIcon from '@/assets/icons/download.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
-import { nativeLibrary } from '@/local-library'
+import { getInstalledAppVersionLabel, nativeLibrary } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
 import {
   FluxMark,
   Notice,
+  Pressable,
   SecondaryButton,
   SettingsGroup,
   SettingsRow,
@@ -18,6 +19,8 @@ import {
   Toggle,
   useColors,
 } from '@/ui'
+import chevronRight from '@/assets/icons/chevron-right.svg'
+import { Icon } from '@/components/Icon'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -160,15 +163,19 @@ export function AppUpdateSection({
     }
   }
 
-  const openLicenses = onShowLicenses ?? (() => navigation.push('SettingsPage', { page: 'licenses' }))
+  const openLicenses =
+    onShowLicenses ?? (() => navigation.push('SettingsPage', { page: 'licenses' }))
+  const versionLabel = getInstalledAppVersionLabel()
 
   return (
     <View layout={{ gap: 10 }}>
       {showSectionLabel ? <SettingsSectionLabel>About</SettingsSectionLabel> : null}
       <SettingsGroup>
-        <View
+        <Pressable
+          onPress={() => navigation.push('SettingsPage', { page: 'about' })}
+          pressScale={0.99}
           layout={{
-            minHeight: 60,
+            minHeight: 64,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 14,
@@ -180,12 +187,18 @@ export function AppUpdateSection({
           <View layout={{ width: 24, alignItems: 'center' }}>
             <FluxMark size={22} />
           </View>
-          <View layout={{ flex: 1 }}>
+          <View layout={{ flex: 1, gap: 2 }}>
             <Text weight="medium" fontSize={15} color={colors.ink}>
               Flux
             </Text>
+            {versionLabel ? (
+              <Text weight="regular" fontSize={12} color={colors.muted}>
+                {versionLabel}
+              </Text>
+            ) : null}
           </View>
-        </View>
+          <Icon source={chevronRight} size={20} color={colors.muted} />
+        </Pressable>
         <SettingsRow title="Auto update" icon={refreshIcon}>
           <Toggle
             value={preferences.autoUpdate}

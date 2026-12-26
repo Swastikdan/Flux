@@ -30,6 +30,9 @@ internal object AndroidTransfers {
   private fun PackageInfo.buildNumber(): Long =
     if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong()
 
+  fun installedVersion(): String =
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+
   fun installedBuild(): Double =
     context.packageManager.getPackageInfo(context.packageName, 0).buildNumber().toDouble()
 

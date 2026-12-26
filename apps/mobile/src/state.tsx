@@ -22,6 +22,7 @@ import {
 } from '@/data/catalog'
 import { type FamilyLevel, familyAllows } from '@/family'
 import {
+  hasLibraryFolderChanged,
   iterateScannedTitles,
   type LibraryFolderKind,
   type LibraryRoot,
@@ -2424,10 +2425,21 @@ export function AppProvider({ children }: PropsWithChildren) {
     setPebblyError('')
   }, [watchlist, watchStatuses, moodFor, customCollections, storePebblyWatchlist])
 
+  const libraryRootsRef = useRef(libraryRoots)
+  libraryRootsRef.current = libraryRoots
+  const matchesRef = useRef(matches)
+  matchesRef.current = matches
+  const metadataEnabledRef = useRef(preferences.metadataEnabled)
+  metadataEnabledRef.current = preferences.metadataEnabled
+  const autoScanInFlightRef = useRef(false)
+  const autoScanLastAtRef = useRef(0)
+  const autoScanBootedRef = useRef(false)
+
   const addLibraryFolder = useCallback(
     async (kind: LibraryFolderKind = 'movies', replaceUri?: string) => {
       const root = await pickLibraryFolder(kind)
       if (!root) return false
+      autoScanLastAtRef.current = Date.now()
       setLibraryRoots((current) => [
         ...current.filter((entry) => entry.uri !== root.uri && entry.uri !== replaceUri),
         root,
@@ -2451,6 +2463,7 @@ export function AppProvider({ children }: PropsWithChildren) {
           }),
         )
       }
+      if (!uri) autoScanLastAtRef.current = Date.now()
       const available = targets.flatMap((entry) => {
         const updated = scanned.get(entry)
         return updated ? [updated] : []
@@ -2479,6 +2492,72 @@ export function AppProvider({ children }: PropsWithChildren) {
     },
     [libraryRoots, matches, preferences.metadataEnabled],
   )
+
+  // Lightweight folder check once on launch and whenever returning to foreground;
+  // only runs a full rescan + metadata match for roots whose fingerprint changed.
+  useEffect(() => {
+    if (!foreground || preferences.source === 'server') return
+    if (autoScanBootedRef.current && Date.now() - autoScanLastAtRef.current < 4000) return
+    const roots = libraryRootsRef.current
+    if (!roots.length) return
+    let live = true
+    const delay = autoScanBootedRef.current ? 250 : 600
+    const timer = setTimeout(() => {
+      if (!live || autoScanInFlightRef.current || !isForeground()) return
+      autoScanBootedRef.current = true
+      autoScanInFlightRef.current = true
+      autoScanLastAtRef.current = Date.now()
+      void (async () => {
+        try {
+          const snapshot = libraryRootsRef.current
+          if (!snapshot.length) return
+          const changed: LibraryRoot[] = []
+          for (let start = 0; start < snapshot.length; start += 2) {
+            const batch = snapshot.slice(start, start + 2)
+            const flags = await Promise.all(batch.map((entry) => hasLibraryFolderChanged(entry)))
+            if (!live) return
+            batch.forEach((entry, index) => {
+              if (flags[index]) changed.push(entry)
+            })
+          }
+          if (!changed.length || !live) return
+          const scanned = new Map<LibraryRoot, LibraryRoot>()
+          for (let start = 0; start < changed.length; start += 2) {
+            await Promise.all(
+              changed.slice(start, start + 2).map(async (entry) => {
+                const updated = await refreshLibraryFolder(entry)
+                if (updated && updated !== entry) scanned.set(entry, updated)
+              }),
+            )
+            if (!live) return
+          }
+          const updatedRoots = Array.from(scanned.values())
+          if (!updatedRoots.length) return
+          setLibraryRoots((current) => {
+            const next = current.map((entry) => {
+              for (const [prev, refreshed] of scanned) {
+                if (entry.uri === prev.uri) return refreshed
+              }
+              return entry
+            })
+            return next.some((entry, index) => entry !== current[index]) ? next : current
+          })
+          if (metadataEnabledRef.current && live) {
+            const identified = await matchScannedRoots(updatedRoots, matchesRef.current)
+            if (live) setMatches((current) => mergeScannedMatches(current, identified))
+          }
+        } catch {
+          // Best-effort check; next foreground resume or manual refresh can retry.
+        } finally {
+          autoScanInFlightRef.current = false
+        }
+      })()
+    }, delay)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [foreground, preferences.source])
 
   const removeLibraryFolder = useCallback((uri: string) => {
     setLibraryRoots((current) => current.filter((entry) => entry.uri !== uri))
