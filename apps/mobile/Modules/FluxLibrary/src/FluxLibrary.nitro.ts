@@ -20,6 +20,7 @@ export declare class FluxLibrary extends HybridObject {
    */
   folderFingerprint(uri: string): Promise<string>
   deleteVideo(rootUri: string, fileUri: string): Promise<string>
+  deleteEmptyFolders(rootUri: string, relativePathsJson: string): Promise<string>
   discoverServers(): Promise<string>
   serverCertificate(address: string): Promise<string>
   trustServer(address: string, fingerprint: string): Promise<string>

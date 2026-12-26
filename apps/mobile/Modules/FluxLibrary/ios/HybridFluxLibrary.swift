@@ -59,6 +59,59 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     }
   }
 
+  func deleteEmptyFolders(rootUri: String, relativePathsJson: String) throws -> any Promise<String> {
+    Promise_swift__String.parallel(.global(qos: .userInitiated)) {
+      guard let root = URL(string: rootUri), root.isFileURL else {
+        throw RuntimeError("Choose a media folder again.")
+      }
+      let rootPath = root.resolvingSymlinksInPath().path
+      guard let data = relativePathsJson.data(using: .utf8),
+            let rawPaths = try? JSONSerialization.jsonObject(with: data) as? [String] else {
+        return "[]"
+      }
+      var seen = Set<String>()
+      var paths: [[String]] = []
+      for raw in rawPaths where !raw.isEmpty && !raw.contains("\\") {
+        let segments = raw.split(separator: "/").map(String.init)
+        guard !segments.isEmpty, !segments.contains("."), !segments.contains("..") else { continue }
+        let key = segments.joined(separator: "/")
+        if seen.insert(key).inserted {
+          paths.append(segments)
+        }
+      }
+      paths.sort { $0.count > $1.count }
+      var deleted: [String] = []
+      let fm = FileManager.default
+      for segments in paths {
+        let folder = segments.reduce(root) { $0.appendingPathComponent($1, isDirectory: true) }
+        guard let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+              values.isDirectory == true,
+              values.isSymbolicLink != true else {
+          continue
+        }
+        let resolved = folder.resolvingSymlinksInPath().path
+        guard resolved.hasPrefix(rootPath + "/") else { continue }
+        guard let entries = try? fm.contentsOfDirectory(
+          at: folder,
+          includingPropertiesForKeys: [.isDirectoryKey],
+          options: []
+        ) else {
+          continue
+        }
+        let empty = entries.allSatisfy { entry in
+          let entryValues = try? entry.resourceValues(forKeys: [.isDirectoryKey])
+          return entryValues?.isDirectory != true && entry.lastPathComponent.hasPrefix(".")
+        }
+        guard empty else { continue }
+        if (try? fm.removeItem(at: folder)) != nil {
+          deleted.append(segments.joined(separator: "/"))
+        }
+      }
+      let encoded = (try? JSONSerialization.data(withJSONObject: deleted)) ?? Data("[]".utf8)
+      return String(data: encoded, encoding: .utf8) ?? "[]"
+    }
+  }
+
   func discoverServers() throws -> any Promise<String> {
     Promise_swift__String.parallel(.global()) { "[]" }
   }

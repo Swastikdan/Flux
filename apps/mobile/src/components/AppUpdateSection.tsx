@@ -1,4 +1,4 @@
-import { Linking, Platform } from 'nitro-ui-core'
+import { Platform } from 'nitro-ui-core'
 import { View } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -24,12 +24,10 @@ import { Icon } from '@/components/Icon'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
-const RELEASES = 'https://github.com/Swastikdan/Flux/releases'
 const RELEASE_API = 'https://api.github.com/repos/Swastikdan/Flux/releases'
 
 type AndroidRelease = {
   tag_name: string
-  html_url: string
   prerelease: boolean
   assets: { name: string; browser_download_url: string; digest?: string }[]
 }
@@ -65,7 +63,6 @@ export function AppUpdateSection({
   const { preferences, setPreference } = useApp()
   const [update, setUpdate] = useState<{
     status: string
-    url?: string
     apk?: { url: string; digest: string }
   }>()
   const [checking, setChecking] = useState(false)
@@ -76,8 +73,8 @@ export function AppUpdateSection({
   const autoCheckedRef = useRef(false)
   const downloadLabel = installing
     ? downloadPercent == null
-      ? 'Installing…'
-      : `Downloading ${downloadPercent}%`
+      ? 'Preparing…'
+      : `${downloadPercent}%`
     : undefined
 
   const checkUpdate = useCallback(async (silent = false) => {
@@ -98,7 +95,6 @@ export function AppUpdateSection({
       setUpdate({
         status:
           build <= current ? 'Flux is up to date' : `Latest Android release ${release.tag_name}`,
-        url: release.html_url,
         apk:
           Platform.OS === 'android' && build > current && digest
             ? { url: asset.browser_download_url, digest }
@@ -141,7 +137,7 @@ export function AppUpdateSection({
         )
       } else {
         // Opening the installer gives us no verdict. Recheck the release before offering another install.
-        setUpdate({ status: 'Android installer opened', url: update.url })
+        setUpdate({ status: 'Android installer opened' })
         setMessage(
           'If Play Protect blocks this update, keep your current version and wait for a reviewed release.',
         )
@@ -214,44 +210,23 @@ export function AppUpdateSection({
           layout={{ overflow: 'hidden' }}
           style={{ background: colors.surface, cornerRadius: 6 }}
         >
-          <SettingsRow
-            title="App update"
-            icon={downloadIcon}
-            subtitle={downloadLabel ?? update?.status}
-            divider={false}
-          />
-          <View
-            layout={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}
-          >
-            <View layout={{ flex: 1 }}>
+          <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status}>
+            <SecondaryButton
+              label={checking ? 'Checking…' : 'Check'}
+              disabled={checking || installing}
+              onPress={() => void checkUpdate(false)}
+            />
+          </SettingsRow>
+          {update?.apk ? (
+            <View layout={{ paddingHorizontal: 16, paddingBottom: 14 }}>
               <SecondaryButton
-                label={checking ? 'Checking…' : 'Check'}
-                disabled={checking || installing}
-                onPress={() => void checkUpdate(false)}
+                label={downloadLabel ?? 'Install update'}
+                progress={downloadPercent == null ? undefined : downloadPercent / 100}
+                disabled={installing || checking}
+                onPress={() => void install()}
               />
             </View>
-            {update?.apk ? (
-              <View layout={{ flex: 1 }}>
-                <SecondaryButton
-                  label={downloadLabel ?? 'Install update'}
-                  disabled={installing || checking}
-                  onPress={() => void install()}
-                />
-              </View>
-            ) : (
-              <View layout={{ flex: 1 }}>
-                <SecondaryButton
-                  label={update?.url ? 'Release notes' : 'GitHub releases'}
-                  disabled={checking || installing}
-                  onPress={() => {
-                    void Linking.openURL(update?.url ?? RELEASES).catch(() =>
-                      setMessage('Could not open GitHub.'),
-                    )
-                  }}
-                />
-              </View>
-            )}
-          </View>
+          ) : null}
         </View>
         <SettingsRow title="Open Source Licenses" navigation onPress={openLicenses} last />
       </SettingsGroup>
