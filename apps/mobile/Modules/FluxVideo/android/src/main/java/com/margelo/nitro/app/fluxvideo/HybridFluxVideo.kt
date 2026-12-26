@@ -110,6 +110,18 @@ private constructor(
     }
   }
   private val playbackLifecycle = object : DefaultLifecycleObserver {
+    override fun onPause(owner: LifecycleOwner) {
+      if (backgroundPlay) BackgroundAudioService.start(activity, player)
+    }
+
+    override fun onResume(owner: LifecycleOwner) {
+      BackgroundAudioService.stop(activity, player)
+    }
+
+    override fun onDestroy(owner: LifecycleOwner) {
+      releasePlayback()
+    }
+
     override fun onStop(owner: LifecycleOwner) {
       // The activity stays started while its PiP window is visible.
       if (!backgroundPlay) {
@@ -123,7 +135,7 @@ private constructor(
     backgroundPlay || activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
   private fun canEnterPictureInPicture() =
-    supportsPip && !backgroundPlay && playerView.isAttachedToWindow && player.playWhenReady &&
+    supportsPip && playerView.isAttachedToWindow && player.playWhenReady &&
       (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) &&
       player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
 
@@ -189,6 +201,13 @@ private constructor(
       )) updatePictureInPicture()
     }
 
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+      if (backgroundPlay && !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+        if (playWhenReady) BackgroundAudioService.start(activity, player)
+        else playbackEvent?.callOnUI("paused")
+      }
+    }
+
     override fun onPlaybackStateChanged(playbackState: Int) {
       if (playbackState == Player.STATE_ENDED) {
         for (listener in endedListeners.toList()) listener.callOnUI()
@@ -228,8 +247,17 @@ private constructor(
     sourceListener?.let(player::removeListener)
     httpFactory.setDefaultRequestProperties(headers)
     player.setSeekParameters(SeekParameters.EXACT)
+    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+      .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+      .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+      .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+      .build()
     player.setMediaItem(MediaItem.fromUri(uri), (startAt.coerceAtLeast(0.0) * 1000).toLong())
     sourceListener = object : Player.Listener {
+      override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+        if (sourceListener === this) onState.callOnUI("tracks")
+      }
+
       override fun onPlaybackStateChanged(playbackState: Int) {
         if (sourceListener !== this) return
         when (playbackState) {
@@ -369,7 +397,11 @@ private constructor(
     return ListenerSubscription(remove)
   }
 
+  private var released = false
+
   override fun releasePlayback() {
+    if (released) return
+    released = true
     setZoomEnabled(false)
     activity.lifecycle.removeObserver(playbackLifecycle)
     playbackEvent = null
@@ -380,7 +412,7 @@ private constructor(
       if (host?.onPlaybackUserLeaveHint === userLeaveListener) host.onPlaybackUserLeaveHint = null
       val params = PictureInPictureParams.Builder().setActions(emptyList())
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.setAutoEnterEnabled(false)
-      activity.setPictureInPictureParams(params.build())
+      if (!activity.isFinishing && !activity.isDestroyed) activity.setPictureInPictureParams(params.build())
     }
     handler.removeCallbacks(tick)
     progressListeners.clear()
@@ -390,6 +422,9 @@ private constructor(
     player.removeListener(playerListener)
     playerView.keepScreenOn = false
     playerView.player = null
+    if (backgroundPlay && !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+      BackgroundAudioService.detach(player)) return
+    BackgroundAudioService.stop(activity, player)
     player.release()
   }
 
@@ -403,10 +438,16 @@ private constructor(
     val result = JSONObject()
     for (kind in listOf("audio", "text")) {
       val entries = JSONArray()
-      tracks(kind).forEachIndexed { index, (group, track) ->
+      tracks(kind).forEach { (group, track) ->
         val format = group.getTrackFormat(track)
         entries.put(JSONObject()
-          .put("label", format.label ?: format.language?.let { java.util.Locale.forLanguageTag(it).displayLanguage } ?: "Track ${index + 1}")
+          .put("label", format.label)
+          .put("language", format.language)
+          .put("languageName", format.language?.let {
+            val locale = java.util.Locale.forLanguageTag(it.replace('_', '-'))
+            locale.getDisplayLanguage(java.util.Locale.ENGLISH)
+              .takeUnless { name -> name == locale.language || locale.language in listOf("", "und", "zxx", "mul") }
+          })
           .put("selected", group.isTrackSelected(track)))
       }
       result.put(kind, entries)
@@ -436,6 +477,7 @@ private constructor(
 
     override fun constructor(): HybridFluxVideo {
       val context = AndroidHost.context
+      BackgroundAudioService.stopPrevious(context)
       val httpFactory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
       val player = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
         .setMediaSourceFactory(DefaultMediaSourceFactory(
