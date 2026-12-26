@@ -17,18 +17,120 @@ const androidHref = versions.has("android-phone-arm64")
 ---
 
 <BaseLayout
-  title="Flux · Personal media player"
-  description="Play your own movies and shows on Mac and Android. Add Flux Server for browser playback, other screens, and offline downloads."
+  title="Flux · Local media player for Mac and Android"
+  description="Play local movies and shows on macOS and Android without an account. Resume where you left off or stream at home with Flux Server."
 >
   <section class="hero">
-    <h1>One place for your movies and shows.</h1>
+    <h1>Your movies and shows.<br /><span>Ready where you left off.</span></h1>
     <p>
-      Play your own media on Mac and Android. Add Flux Server to watch in a browser
-      or download for offline viewing.
+      Open a folder on your Mac or Android phone and start watching.
+      Add Flux Server to stream to a browser on your home network.
     </p>
-    <a class="cta" href="#downloads" data-mac={macHref} data-android={androidHref}>
-      <DownloadArrow /><span>View downloads</span>
-    </a>
+    <div class="actions">
+      <a class="cta" href="#downloads" data-mac={macHref} data-android={androidHref}>
+        <DownloadArrow /><span>View downloads</span>
+      </a>
+      <a class="guide-link" href="/docs">Read the guide <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <figure class="preview" aria-label="Illustration of a sample Flux library">
+    <figcaption>Continue Watching</figcaption>
+    <div class="titles">
+      {[
+        { title: "North of Winter", detail: "42 min left", percent: 64 },
+        { title: "Last Light", detail: "S1 E4 · 12 min left", percent: 76 },
+        { title: "The Deep", detail: "S2 E1 · 38 min left", percent: 28 },
+      ].map(({ title, detail, percent }, index) => (
+        <div>
+          <div class="still">
+            <svg viewBox="0 0 360 200" aria-hidden="true">
+              {index === 0 && (
+                <>
+                  <defs>
+                    <linearGradient id="dawn" x2="0" y2="1">
+                      <stop stop-color="#273666" />
+                      <stop offset=".55" stop-color="#a9cced" />
+                      <stop offset="1" stop-color="#fff3dc" />
+                    </linearGradient>
+                  </defs>
+                  <rect width="360" height="200" fill="url(#dawn)" />
+                  <circle cx="226" cy="56" r="31" fill="#fff7ec" />
+                  <path fill="#6584ae" d="M0 103 57 69 95 97 159 35 211 88 233 79 310 128H0Z" />
+                  <path fill="#edf5ff" d="m95 97 64-62 52 53-38-25 4 14-20-20-19 31 3-16Z" />
+                  <path fill="#344f78" d="M0 89 83 131 153 106 194 123 297 63 360 92V200H0Z" />
+                  <path fill="#98c4e2" d="M0 142H360V200H0Z" />
+                  <path fill="#dfefff" d="M150 144h116l-63 3 38 3-108 4 76-6Z" />
+                  <path fill="#102039" d="M0 101 127 150 0 171V200H360V105L213 167 0 200Z" />
+                  {Array.from({ length: 36 }, (_, i) => (
+                    <path fill="#102039" d="M-6 0 0-40 6 0Z"
+                      transform={`translate(${i * 11} ${161 - Math.abs(i - 16) * 3}) scale(1 ${0.3 + (i * 7 % 13) / 12})`} />
+                  ))}
+                </>
+              )}
+              {index === 1 && (
+                <>
+                  <defs>
+                    <linearGradient id="sunset" x2="0" y2="1">
+                      <stop stop-color="#802e49" />
+                      <stop offset=".68" stop-color="#ffa054" />
+                    </linearGradient>
+                  </defs>
+                  <rect width="360" height="200" fill="url(#sunset)" />
+                  <circle cx="192" cy="87" r="62" fill="#ffe69f" />
+                  <path fill="#cb583d" d="M0 102Q76 72 154 113T360 80V200H0Z" />
+                  <path fill="#853043" d="M0 99Q177 170 360 89V200H0Z" />
+                  <path fill="#37182e" d="M0 109Q97 167 216 129T360 132V200H0Z" />
+                  <path fill="#170f1e" d="M0 169Q189 97 360 172V200H0Z" />
+                  <g fill="#170f1e">
+                    <circle cx="154" cy="97" r="5" />
+                    <path d="M147 105Q154 99 160 104L166 125 160 119 162 139H157L153 122 149 139H144L146 123 130 128Z" />
+                  </g>
+                </>
+              )}
+              {index === 2 && (
+                <>
+                  <defs>
+                    <radialGradient id="ocean" cx=".58" cy="0" r=".85">
+                      <stop stop-color="#d4fff6" />
+                      <stop offset=".4" stop-color="#25959d" />
+                      <stop offset="1" stop-color="#05233a" />
+                    </radialGradient>
+                  </defs>
+                  <rect width="360" height="200" fill="url(#ocean)" />
+                  <path fill="#cbffff" opacity=".16" d="M163 0 40 199 197 0ZM215 0 154 186 235 0ZM253 0 274 155 267 0Z" />
+                  <path fill="#042337" d="M63 66Q89 68 99 87C144 85 226 38 287 88Q299 105 217 111Q188 137 153 136L181 110Q122 110 95 96Q81 109 57 105L83 91Z" />
+                  <path fill="#041624" d="M0 37 47 107 67 153 149 200H0ZM360 79 330 111 303 172 239 200H360Z" />
+                </>
+              )}
+            </svg>
+            <svg class="progress" viewBox="0 0 36 36" aria-hidden="true">
+              <circle cx="18" cy="18" r="15" fill="#070913bb" stroke="#ffffff66" stroke-width="3" />
+              <circle cx="18" cy="18" r="15" fill="none" stroke="#fff" stroke-width="3"
+                pathLength="100" stroke-dasharray={`${percent} 100`} transform="rotate(-90 18 18)" />
+              <path fill="white" d="M15 12 24 18 15 24Z" />
+            </svg>
+          </div>
+          <strong>{title}</strong>
+          <small>{detail}</small>
+        </div>
+      ))}
+    </div>
+  </figure>
+
+  <section class="features" aria-label="Flux features">
+    <div>
+      <h2>Start with a folder</h2>
+      <p>Keep your files where they are. The Mac and Android players work without a Flux account or server.</p>
+    </div>
+    <div>
+      <h2>Pick up mid-episode</h2>
+      <p>Resume a movie from Continue Watching or jump straight to the next episode with Next Up.</p>
+    </div>
+    <div>
+      <h2>Watch in a browser</h2>
+      <p>Flux Server streams compatible files directly and converts other tracks as you watch. Your originals stay intact.</p>
+    </div>
   </section>
 
   <section class="downloads" id="downloads">
@@ -122,3 +224,147 @@ const androidHref = versions.has("android-phone-arm64")
     }
   }
 </script>
+
+<style>
+  .hero h1 {
+    max-width: 15em;
+    font-size: clamp(1.55rem, 6.7vw, 4.75rem);
+  }
+
+  .hero h1 span {
+    color: #a9c4ff;
+  }
+
+  .actions,
+  .guide-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .guide-link {
+    padding: 14px 20px;
+    font-size: 15px;
+    font-weight: 550;
+    border-radius: var(--radius);
+    background: #101728cc;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+
+  .guide-link:hover {
+    background: #1b2946;
+  }
+
+  .preview,
+  .features {
+    width: min(1000px, 92%);
+    margin-inline: auto;
+  }
+
+  .preview {
+    margin-block: calc(-1 * clamp(145px, 13vw, 245px)) 0;
+    position: relative;
+    padding: clamp(16px, 3vw, 34px);
+    border: 1px solid var(--line-strong);
+    border-radius: 22px;
+    background: linear-gradient(150deg, #121928f5, #08090dfc 70%);
+    box-shadow: 0 22px 68px #0008;
+  }
+
+  figcaption {
+    margin-bottom: 16px;
+    font-size: clamp(18px, 2vw, 23px);
+    font-weight: 620;
+    letter-spacing: -0.035em;
+  }
+
+  .titles,
+  .features {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(12px, 1.5vw, 20px);
+  }
+
+  .still {
+    position: relative;
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  .still > svg:first-child {
+    width: 100%;
+  }
+
+  .progress {
+    position: absolute;
+    bottom: 7%;
+    left: 5%;
+    width: clamp(24px, 3vw, 36px);
+  }
+
+  .titles strong {
+    font-weight: 550;
+    letter-spacing: -0.02em;
+  }
+
+  .titles small {
+    display: block;
+    color: var(--body);
+  }
+
+  .features {
+    padding: clamp(48px, 7vw, 90px) 0;
+    gap: 36px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 32px;
+  }
+
+  .features h2 {
+    font-size: 21px;
+  }
+
+  .features p {
+    color: var(--body);
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
+  @media (max-width: 760px) {
+    .features {
+      grid-template-columns: 1fr;
+      max-width: 54ch;
+      padding-inline: 12px;
+      gap: 28px;
+      margin-bottom: 0;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .actions {
+      flex-direction: column;
+    }
+
+    .guide-link {
+      width: min(100%, 260px);
+    }
+
+    .titles {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .titles > div:first-child {
+      grid-column: 1 / -1;
+    }
+
+    .titles strong {
+      font-size: 14px;
+    }
+
+    .titles small {
+      font-size: 12px;
+    }
+  }
+</style>
