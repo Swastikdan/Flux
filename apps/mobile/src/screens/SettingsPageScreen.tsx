@@ -1,13 +1,17 @@
-import { Linking } from 'nitro-ui-core'
+import { Linking, Platform } from 'nitro-ui-core'
 import {
+  List,
   ScrollView,
   ScrollViewContent,
   TextInput,
   View,
+  createListDataSource,
   useSafeAreaInsets,
+  type ListItem,
+  type ListRenderers,
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState, version as reactVersion } from 'react'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
@@ -16,13 +20,7 @@ import libraryIcon from '@/assets/icons/library.svg'
 import moreIcon from '@/assets/icons/more.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
-import {
-  Chip,
-  CircleButton,
-  PrimaryButton,
-  SecondaryButton,
-  SegmentedControl,
-} from '@/components/Buttons'
+import { Chip, CircleButton, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { FluxMark } from '@/components/Brand'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
@@ -33,7 +31,7 @@ import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { PebblyScreen } from '@/screens/PebblyScreen'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
-import { useTabSwipe } from '@/components/SwipeTabs'
+import { SwipeTabBar, useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
 import { getTitle, type Title } from '@/data/catalog'
@@ -48,7 +46,11 @@ import {
   type FamilyLevel,
 } from '@/family'
 import licenses from '@/data/open-source-licenses.json'
-import { type LibraryFolderKind } from '@/local-library'
+import {
+  getInstalledAppInfo,
+  getInstalledAppVersionLabel,
+  type LibraryFolderKind,
+} from '@/local-library'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { clearOnlineCache, testTmdbConnection } from '@/online'
 import { triggerHaptic } from '@/haptics'
@@ -134,19 +136,124 @@ export function SettingsPageScreen({
   )
 }
 
+type LicenseEntry = (typeof licenses)[number]
+
+const licenseEntries = licenses.map((entry) => ({
+  entry,
+  search: `${entry.name} ${entry.version} ${entry.license}`.toLowerCase(),
+}))
+const licenseTypeCount = new Set(licenses.map((entry) => entry.license)).size
+
+type LicenseListTypes = {
+  row: { entry: LicenseEntry; onPress: (entry: LicenseEntry) => void }
+  empty: { label: string }
+  attribution: Record<string, never>
+}
+
+const licenseRenderers: ListRenderers<LicenseListTypes> = {
+  row: ({ item }) => (
+    <View layout={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+      <SettingsRow
+        title={item.data.entry.name}
+        subtitle={`${item.data.entry.version} · ${item.data.entry.license}`}
+        navigation
+        onPress={() => item.data.onPress(item.data.entry)}
+        last
+      />
+    </View>
+  ),
+  empty: ({ item }) => <LicenseEmpty label={item.data.label} />,
+  attribution: () => <LicenseAttribution />,
+}
+
+function LicenseEmpty({ label }: { label: string }) {
+  const colors = useColors()
+  return (
+    <View layout={{ paddingHorizontal: 20, paddingVertical: 12 }}>
+      <Text fontSize={14} color={colors.muted}>
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+function LicenseAttribution() {
+  const colors = useColors()
+  return (
+    <View layout={{ paddingHorizontal: 20, gap: 8, paddingTop: 4 }}>
+      <SettingsSectionLabel>Attribution</SettingsSectionLabel>
+      <SettingsGroup>
+        <SettingsRow
+          title="Metadata by TMDB"
+          subtitle="The Movie Database"
+          navigation
+          onPress={() => {
+            void Linking.openURL('https://www.themoviedb.org').catch(() => {})
+          }}
+          last
+        />
+      </SettingsGroup>
+      <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
+        This product uses the TMDB API but is not endorsed or certified by TMDB.
+      </Text>
+    </View>
+  )
+}
+
+function createLicenseSource() {
+  return createListDataSource<LicenseListTypes>({
+    isContentEqualByType: {
+      row: (before, after) =>
+        before.data.entry.name === after.data.entry.name &&
+        before.data.entry.version === after.data.entry.version,
+      empty: (before, after) => before.data.label === after.data.label,
+      attribution: () => true,
+    },
+  })
+}
+
 function LicensesPage() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<Stack>()
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<(typeof licenses)[number] | null>(null)
+  const [selected, setSelected] = useState<LicenseEntry | null>(null)
+  const [source] = useState(createLicenseSource)
+  const onSelectRef = useRef<(entry: LicenseEntry) => void>(() => {})
+  onSelectRef.current = setSelected
   const normalized = query.trim().toLowerCase()
-  const filtered = normalized
-    ? licenses.filter((entry) =>
-        `${entry.name} ${entry.version} ${entry.license}`.toLowerCase().includes(normalized),
-      )
-    : licenses
-  const licenseTypes = new Set(licenses.map((entry) => entry.license)).size
+  const filtered = useMemo(
+    () =>
+      normalized
+        ? licenseEntries
+            .filter((item) => item.search.includes(normalized))
+            .map((item) => item.entry)
+        : licenses,
+    [normalized],
+  )
+  const items = useMemo<ListItem<LicenseListTypes>[]>(() => {
+    const rows: ListItem<LicenseListTypes>[] = filtered.map((entry) => ({
+      key: `${entry.name}@${entry.version}`,
+      type: 'row',
+      data: { entry, onPress: (target) => onSelectRef.current(target) },
+    }))
+    if (!rows.length) {
+      rows.push({
+        key: 'empty',
+        type: 'empty',
+        data: { label: 'No matching projects.' },
+      })
+    }
+    rows.push({ key: 'attribution', type: 'attribution', data: {} })
+    return rows
+  }, [filtered])
+
+  useEffect(() => {
+    source.replaceData(items)
+  }, [items, source])
+
+  useEffect(() => () => source.release(), [source])
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader
@@ -154,7 +261,7 @@ function LicensesPage() {
         subtitle={
           selected
             ? `${selected.version} · ${selected.license}`
-            : `${licenses.length} packages · ${licenseTypes} license types`
+            : `${licenses.length} packages · ${licenseTypeCount} license types`
         }
         onBack={selected ? () => setSelected(null) : () => navigation.goBack()}
       />
@@ -196,14 +303,8 @@ function LicensesPage() {
           </ScrollViewContent>
         </ScrollView>
       ) : (
-        <ScrollView
-          layout={{ flex: 1 }}
-          contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
-        >
-          <ScrollViewContent
-            layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 8 }}
-          >
+        <View layout={{ flex: 1 }}>
+          <View layout={{ paddingHorizontal: 20, paddingBottom: 8, gap: 8 }}>
             <TextInput
               defaultValue=""
               placeholder={`Search ${licenses.length} packages or licenses`}
@@ -216,38 +317,16 @@ function LicensesPage() {
                 ? `${filtered.length} matching packages`
                 : 'Search by package or license type.'}
             </Text>
-            {filtered.map((entry) => (
-              <SettingsRow
-                key={`${entry.name}@${entry.version}`}
-                title={entry.name}
-                subtitle={`${entry.version} · ${entry.license}`}
-                navigation
-                onPress={() => setSelected(entry)}
-                last
-              />
-            ))}
-            {!filtered.length ? (
-              <Text fontSize={14} color={colors.muted}>
-                No matching projects.
-              </Text>
-            ) : null}
-            <SettingsSectionLabel>Attribution</SettingsSectionLabel>
-            <SettingsGroup>
-              <SettingsRow
-                title="Metadata by TMDB"
-                subtitle="The Movie Database"
-                navigation
-                onPress={() => {
-                  void Linking.openURL('https://www.themoviedb.org').catch(() => {})
-                }}
-                last
-              />
-            </SettingsGroup>
-            <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
-              This product uses the TMDB API but is not endorsed or certified by TMDB.
-            </Text>
-          </ScrollViewContent>
-        </ScrollView>
+          </View>
+          <List
+            layout={{ flex: 1 }}
+            estimatedItemSize={74}
+            dataSource={source}
+            renderers={licenseRenderers}
+            contentPadding={{ top: 0, bottom: insets.bottom + 28 }}
+            showsVerticalScrollIndicator={false}
+          />
+        </View>
       )}
     </View>
   )
@@ -960,6 +1039,10 @@ function PageBody({ page }: { page: SettingsPage }) {
 
   if (page === 'scan') return <ScanPage />
 
+  const appInfo = getInstalledAppInfo()
+  const versionLabel = getInstalledAppVersionLabel()
+  const platformLabel =
+    Platform.OS === 'android' ? 'Android' : Platform.OS === 'ios' ? 'iOS' : 'Native'
   return (
     <ScrollView
       layout={{ flex: 1 }}
@@ -969,11 +1052,16 @@ function PageBody({ page }: { page: SettingsPage }) {
       <ScrollViewContent
         layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 14 }}
       >
-        <View layout={{ alignItems: 'center', gap: 8, paddingVertical: 18 }}>
+        <View layout={{ alignItems: 'center', gap: 6, paddingVertical: 18 }}>
           <FluxMark size={54} />
           <Text weight="black" fontSize={34} color={colors.ink}>
             Flux
           </Text>
+          {versionLabel ? (
+            <Text weight="medium" fontSize={13} color={colors.muted}>
+              {versionLabel}
+            </Text>
+          ) : null}
         </View>
         <Text
           weight="regular"
@@ -982,13 +1070,16 @@ function PageBody({ page }: { page: SettingsPage }) {
           color={colors.muted}
           textAlign="center"
         >
-          A native reimplementation of the Flux mobile app. Your library, watchlist and progress
-          live on this device, and your server stays yours.
+          Your library, watchlist and progress live on this device, and your server stays yours.
         </Text>
+        <SettingsSectionLabel>App details</SettingsSectionLabel>
         <SettingsGroup>
+          {appInfo.version ? <SettingsRow title="Version" value={appInfo.version} /> : null}
+          {appInfo.build > 0 ? <SettingsRow title="Build" value={String(appInfo.build)} /> : null}
+          <SettingsRow title="Platform" value={platformLabel} />
           <SettingsRow title="NitroUI" value="0.3.0" />
-          <SettingsRow title="Renderer" value="native" />
-          <SettingsRow title="Platform" value="iOS & Android" last />
+          <SettingsRow title="React" value={reactVersion} />
+          <SettingsRow title="Renderer" value="native" last />
         </SettingsGroup>
         <Notice message="Metadata and artwork are provided by TMDB. Your library, watchlist and progress stay on this device." />
       </ScrollViewContent>
@@ -1217,7 +1308,7 @@ function ReportPage() {
               label="Reconnect missing folders or files"
               onPress={() => navigation.push('LibraryRecovery')}
             />
-            <SegmentedControl
+            <SwipeTabBar
               value={filter}
               onChange={setFilter}
               options={[

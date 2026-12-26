@@ -11,7 +11,6 @@ import arrowUpDownIcon from '@/assets/icons/arrow-up-down.svg'
 import calendarIcon from '@/assets/icons/calendar.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
-import downloadIcon from '@/assets/icons/download.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
 import plusIcon from '@/assets/icons/plus.svg'
@@ -31,16 +30,15 @@ import { SettingsGroup } from '@/components/Settings'
 import { SwipeTabBar, type SwipeTabOption, useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
-import { getTitle, type Title, titleHasFile } from '@/data/catalog'
+import { getTitle, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
 import { tmdbCollections } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
-import { titleHasOfflineDownload } from '@/offline-downloads'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
 
-type LibraryTab = 'all' | 'movies' | 'shows' | 'local' | 'offline' | 'collections'
+type LibraryTab = 'all' | 'movies' | 'shows' | 'local' | 'collections'
 type SortMode = 'recent' | 'name' | 'year' | 'rating'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -50,7 +48,6 @@ const tabOptions: SwipeTabOption<LibraryTab>[] = [
   { value: 'movies', label: 'Movies' },
   { value: 'shows', label: 'Shows' },
   { value: 'local', label: 'Local' },
-  { value: 'offline', label: 'Offline' },
   { value: 'collections', label: 'Collections' },
 ]
 
@@ -82,7 +79,6 @@ export function LibrariesScreen() {
     hydrateOnlineTitles,
     refreshLibrary,
     refreshServer,
-    offlineDownloads,
   } = useApp()
   const { progressFor } = usePlaybackProgress()
   const [tab, setTab] = useState<LibraryTab>('all')
@@ -93,9 +89,6 @@ export function LibrariesScreen() {
   const [unwatchedOnly, setUnwatchedOnly] = useState(false)
   const [genre, setGenre] = useState<string | undefined>()
   const [maxRuntime, setMaxRuntime] = useState<number | undefined>()
-  const [offlineFilter, setOfflineFilter] = useState(false)
-  const offlineOnly = tab === 'offline' || offlineFilter
-  const activeOfflineFilter = tab !== 'offline' && offlineFilter
   const [sheet, setSheet] = useState<'sort' | 'filter' | 'genre' | 'runtime' | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
@@ -131,12 +124,6 @@ export function LibrariesScreen() {
       .filter((title) => !isHidden(title.id) && isFamilyAllowed(title))
       .filter((title) => !genre || title.genres.includes(genre))
       .filter((title) => tab === 'shows' || !maxRuntime || title.runtime <= maxRuntime)
-      .filter(
-        (title) =>
-          !offlineOnly ||
-          (title.source === 'local' && titleHasFile(title)) ||
-          titleHasOfflineDownload(offlineDownloads, title),
-      )
       .filter((title) => {
         if (!unwatchedOnly) return true
         const entry = progressFor(title.id)
@@ -148,19 +135,7 @@ export function LibrariesScreen() {
       if (sort === 'rating') return b.rating - a.rating
       return b.addedAt - a.addedAt
     })
-  }, [
-    tab,
-    sort,
-    unwatchedOnly,
-    genre,
-    maxRuntime,
-    offlineOnly,
-    isHidden,
-    isFamilyAllowed,
-    progressFor,
-    catalog,
-    offlineDownloads,
-  ])
+  }, [tab, sort, unwatchedOnly, genre, maxRuntime, isHidden, isFamilyAllowed, progressFor, catalog])
 
   const open = useCallback(
     (title: Title) => {
@@ -170,7 +145,7 @@ export function LibrariesScreen() {
     [navigation],
   )
   const sortLabel = sortOptions.find((option) => option.value === sort)?.short ?? 'Recent'
-  const filterCount = [genre, maxRuntime, unwatchedOnly, activeOfflineFilter].filter(Boolean).length
+  const filterCount = [genre, maxRuntime, unwatchedOnly].filter(Boolean).length
   const goHome = () => showTab('home')
   const automatic = useMemo(
     () =>
@@ -228,7 +203,7 @@ export function LibrariesScreen() {
     [activeTab, hydrateOnlineTitles],
   )
 
-  const gridResetKey = `${tab}:${sort}:${genre ?? ''}:${maxRuntime ?? ''}:${unwatchedOnly ? '1' : '0'}:${offlineOnly ? '1' : '0'}`
+  const gridResetKey = `${tab}:${sort}:${genre ?? ''}:${maxRuntime ?? ''}:${unwatchedOnly ? '1' : '0'}`
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = [syncPebbly()]
     if (preferences.source !== 'server') {
@@ -475,11 +450,11 @@ export function LibrariesScreen() {
               enabled={!sheet && !createOpen}
               indicatorTop={8}
             >
-              <View layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: contentBottomPadding }}>
+              <View
+                layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: contentBottomPadding }}
+              >
                 <EmptyState
-                  icon={
-                    tab === 'offline' ? downloadIcon : tab === 'local' ? folderIcon : filmIcon
-                  }
+                  icon={tab === 'local' ? folderIcon : filmIcon}
                   title={
                     filterCount
                       ? 'No titles match this filter'
@@ -487,11 +462,9 @@ export function LibrariesScreen() {
                         ? familyRatingsLoading
                           ? 'Checking age ratings…'
                           : 'Hidden by Kids & family'
-                        : tab === 'offline'
-                          ? 'No offline titles yet'
-                          : tab === 'local'
-                            ? 'No local titles yet'
-                            : 'Your library is empty'
+                        : tab === 'local'
+                          ? 'No local titles yet'
+                          : 'Your library is empty'
                   }
                   message={
                     filterCount
@@ -500,30 +473,23 @@ export function LibrariesScreen() {
                         ? familyRatingsLoading
                           ? 'Fetching maturity ratings for your library.'
                           : 'Titles in your library are above the current limit or unrated.'
-                        : tab === 'offline'
-                          ? 'Local files and downloaded titles will appear here.'
-                          : tab === 'local'
-                            ? 'Local files added from your device folders will appear here.'
-                            : 'Add a media folder and Flux will bring your movies and shows together here.'
+                        : tab === 'local'
+                          ? 'Local files added from your device folders will appear here.'
+                          : 'Add a media folder and Flux will bring your movies and shows together here.'
                   }
                   action={{
                     label: filterCount
                       ? 'Clear filters'
                       : preferences.familyLevel !== 'off' && catalog.length
                         ? 'Kids & family settings'
-                        : tab === 'offline'
-                          ? 'Open downloads'
-                          : 'Add media folder',
+                        : 'Add media folder',
                     onPress: () => {
                       if (filterCount) {
                         setGenre(undefined)
                         setMaxRuntime(undefined)
                         setUnwatchedOnly(false)
-                        setOfflineFilter(false)
                       } else if (preferences.familyLevel !== 'off' && catalog.length) {
                         navigation.navigate('SettingsPage', { page: 'family' })
-                      } else if (tab === 'offline') {
-                        navigation.navigate('Downloads')
                       } else {
                         navigation.navigate('SettingsPage', { page: 'folders' })
                       }
@@ -566,14 +532,6 @@ export function LibrariesScreen() {
           active={unwatchedOnly}
           onPress={() => setUnwatchedOnly((value) => !value)}
         />
-        {tab !== 'offline' ? (
-          <SheetRow
-            label="Offline only"
-            role="switch"
-            active={offlineFilter}
-            onPress={() => setOfflineFilter((value) => !value)}
-          />
-        ) : null}
         {filterCount ? (
           <View layout={{ paddingTop: 8 }}>
             <PrimaryButton
@@ -582,7 +540,6 @@ export function LibrariesScreen() {
                 setGenre(undefined)
                 setMaxRuntime(undefined)
                 setUnwatchedOnly(false)
-                setOfflineFilter(false)
                 setSheet(null)
               }}
             />

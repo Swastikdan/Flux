@@ -49,6 +49,19 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
       .toString()
   }
 
+  override fun folderFingerprint(uri: String): Promise<String> = Promise.parallel {
+    val tree = Uri.parse(uri)
+    val rootId = try {
+      DocumentsContract.getTreeDocumentId(tree)
+    } catch (_: IllegalArgumentException) {
+      ""
+    }
+    if (rootId.isEmpty()) throw IllegalArgumentException("Choose a media folder again.")
+    val state = FingerprintState()
+    fingerprintChildren(tree, rootId, "", state, 0)
+    state.format()
+  }
+
   override fun deleteVideo(rootUri: String, fileUri: String): Promise<String> = Promise.parallel {
     val root = Uri.parse(rootUri)
     val file = Uri.parse(fileUri)
@@ -106,6 +119,7 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
       ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
   }
 
+  override fun installedVersion(): String = AndroidTransfers.installedVersion()
   override fun installedBuild(): Double = AndroidTransfers.installedBuild()
   override fun installUpdate(url: String, sha256: String): Promise<String> = AndroidTransfers.installUpdate(url, sha256)
   override fun updateProgress(): Double = AndroidTransfers.updateProgress()
@@ -171,6 +185,57 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
             .put("size", size)
             .put("modifiedAt", modified),
         )
+      }
+    }
+  }
+
+  private class FingerprintState {
+    var count = 0
+    var maxModified = 0L
+    var sumHash = 0
+    var xorHash = 0
+
+    fun record(relativePath: String, size: Long, modifiedAt: Long) {
+      val hash = fnv1a32("$relativePath\u0000$size\u0000$modifiedAt")
+      count += 1
+      sumHash += hash
+      xorHash = xorHash xor hash
+      if (modifiedAt > maxModified) maxModified = modifiedAt
+    }
+
+    fun format(): String =
+      "$count:$maxModified:${sumHash.toUInt().toString(16)}:${xorHash.toUInt().toString(16)}"
+
+    private fun fnv1a32(value: String): Int {
+      var hash = 0x811c9dc5.toInt()
+      for (index in 0 until value.length) {
+        hash = (hash xor value[index].code) * 16777619
+      }
+      return hash
+    }
+  }
+
+  private fun fingerprintChildren(tree: Uri, documentId: String, parent: String, state: FingerprintState, depth: Int) {
+    if (depth > 24 || state.count >= 5000) return
+    val context = AndroidHost.context
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
+    val cursor = context.contentResolver.query(childrenUri, childColumns, null, null, null)
+      ?: error("The storage provider could not list the media folder.")
+    cursor.use {
+      while (it.moveToNext() && state.count < 5000) {
+        val childId = it.getString(0) ?: continue
+        val name = it.getString(1) ?: continue
+        val mime = it.getString(2) ?: ""
+        val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
+        if (!directory && !isVideo(name, mime)) continue
+        val relative = if (parent.isEmpty()) name else "$parent/$name"
+        if (directory) {
+          fingerprintChildren(tree, childId, relative, state, depth + 1)
+          continue
+        }
+        val size = if (it.isNull(3)) 0L else it.getLong(3)
+        val modified = if (it.isNull(4)) 0L else it.getLong(4)
+        state.record(relative, size, modified)
       }
     }
   }
