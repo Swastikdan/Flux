@@ -29,6 +29,7 @@ import {
   type LibraryFolderKind,
   type LibraryRoot,
   type LocalMatch,
+  localTitleDeleteTargets,
   matchScannedRoots,
   mergeScannedMatches,
   nativeLibrary,
@@ -249,6 +250,7 @@ type AppState = {
   ) => Promise<{ scanned: number; videos: number; unavailable: string[]; missing: number }>
   removeLibraryFolder: (uri: string) => void
   deleteLibraryFile: (rootUri: string, fileUri: string) => Promise<void>
+  deleteLocalTitle: (title: Title) => Promise<void>
   setLibraryFolderKind: (uri: string, kind: LibraryFolderKind) => void
   applyLocalMatch: (id: string, match: LocalMatch) => void
   applyFolderSeriesMatch: (rootUri: string, directory: string, match: LocalMatch) => void
@@ -2592,6 +2594,38 @@ export function AppProvider({ children }: PropsWithChildren) {
     )
   }, [])
 
+  const deleteLocalTitle = useCallback(
+    async (title: Title) => {
+      const targets = localTitleDeleteTargets(title, libraryRoots)
+      if (!targets?.fileUris.length) {
+        throw new Error('No local files found for this title.')
+      }
+      const deleted = new Set<string>()
+      try {
+        for (const fileUri of targets.fileUris) {
+          await nativeLibrary().deleteVideo(targets.rootUri, fileUri)
+          deleted.add(fileUri)
+        }
+        if (title.kind === 'series' && targets.seriesFolders.length > 0) {
+          await nativeLibrary().deleteEmptyFolders(
+            targets.rootUri,
+            JSON.stringify(targets.seriesFolders),
+          )
+        }
+      } finally {
+        if (deleted.size > 0) {
+          setLibraryRoots((roots) =>
+            roots.map((root) => ({
+              ...root,
+              files: root.files.filter((file) => !deleted.has(file.uri)),
+            })),
+          )
+        }
+      }
+    },
+    [libraryRoots],
+  )
+
   const setLibraryFolderKind = useCallback((uri: string, kind: LibraryFolderKind) => {
     setLibraryRoots((current) =>
       current.map((entry) => (entry.uri === uri ? { ...entry, kind } : entry)),
@@ -2723,6 +2757,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       refreshLibrary,
       removeLibraryFolder,
       deleteLibraryFile,
+      deleteLocalTitle,
       setLibraryFolderKind,
       applyLocalMatch,
       applyFolderSeriesMatch,
@@ -2801,6 +2836,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       refreshLibrary,
       removeLibraryFolder,
       deleteLibraryFile,
+      deleteLocalTitle,
       setLibraryFolderKind,
       applyLocalMatch,
       applyFolderSeriesMatch,

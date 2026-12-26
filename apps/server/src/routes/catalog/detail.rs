@@ -18,7 +18,7 @@ pub(super) async fn delete_item(ctx: Ctx, Path(id): Path<String>) -> Response {
     const DESCENDANTS: &str = "WITH RECURSIVE descendants(id) AS (
         SELECT ? UNION ALL SELECT i.id FROM items i JOIN descendants d ON i.parent_id=d.id
     )";
-    let (item, files) = {
+    let (item, files, roots) = {
         let conn = db::conn();
         let Some(item) = find_item(&conn, &id) else {
             return api_error("Title not found", 404);
@@ -26,7 +26,23 @@ pub(super) async fn delete_item(ctx: Ctx, Path(id): Path<String>) -> Response {
         let files = db::all(&conn, &format!("{DESCENDANTS}
             SELECT f.id,f.path,f.size,f.mtime FROM media_files f JOIN descendants d ON d.id=f.item_id
             ORDER BY f.id"), [item.id()]);
-        (item, files)
+        let roots: Vec<String> = if item.str("kind").as_deref() == Some("series") {
+            item.i64("library_id")
+                .map(|library_id| {
+                    db::all(
+                        &conn,
+                        "SELECT path FROM library_paths WHERE library_id = ?",
+                        [library_id],
+                    )
+                    .into_iter()
+                    .filter_map(|row| row.str("path"))
+                    .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        (item, files, roots)
     };
     let mut originals = Vec::new();
     for file in &files {
@@ -55,8 +71,8 @@ pub(super) async fn delete_item(ctx: Ctx, Path(id): Path<String>) -> Response {
         originals.push(path);
     }
     let permanent = !crate::config::get().move_originals_to_trash;
-    for path in originals {
-        if crate::trash::remove_original(std::path::Path::new(&path), permanent)
+    for path in &originals {
+        if crate::trash::remove_original(std::path::Path::new(path), permanent)
             .await
             .is_err()
         {
@@ -67,6 +83,10 @@ pub(super) async fn delete_item(ctx: Ctx, Path(id): Path<String>) -> Response {
             };
             return api_error(message, 500);
         }
+    }
+    if item.str("kind").as_deref() == Some("series") {
+        let file_paths: Vec<String> = files.iter().filter_map(|f| f.str("path")).collect();
+        crate::trash::remove_empty_series_dirs(&file_paths, &roots, permanent).await;
     }
     let result = (|| -> rusqlite::Result<()> {
         let mut conn = db::conn();
