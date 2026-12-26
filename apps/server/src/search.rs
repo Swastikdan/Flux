@@ -9,32 +9,22 @@ use crate::db::{self, RowExt};
 
 static VERIFIED: AtomicBool = AtomicBool::new(false);
 
-const ROW_SQL: &str = "SELECT i.id, i.name, i.sort_title, COALESCE(p.name, ''), COALESCE(m.overview, ''), COALESCE(m.genres, ''),
+// FTS5 can seek by rowid. Keep it equal to item_id on every insert, as in migration 028.
+const INSERT_SQL: &str = "INSERT INTO item_search(rowid, item_id, name, sort_title, parent_title, overview, genres, people)
+SELECT i.id, i.id, i.name, i.sort_title, COALESCE(p.name, ''), COALESCE(m.overview, ''), COALESCE(m.genres, ''),
   COALESCE((SELECT group_concat(pp.name, ' ') FROM item_people ip JOIN people pp ON pp.id = ip.person_id WHERE ip.item_id = i.id), '')
-  FROM items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN item_metadata m ON m.item_id = i.id
-  WHERE i.kind IN ('movie','series','episode')";
+FROM items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN item_metadata m ON m.item_id = i.id
+WHERE i.kind IN ('movie','series','episode')";
 
 pub fn rebuild(conn: &Connection) {
     db::exec(conn, "DELETE FROM item_search", []);
-    db::exec(
-        conn,
-        &format!(
-            "INSERT INTO item_search(item_id, name, sort_title, parent_title, overview, genres, people) {ROW_SQL}"
-        ),
-        [],
-    );
+    db::exec(conn, INSERT_SQL, []);
     VERIFIED.store(true, Ordering::Relaxed);
 }
 
 pub fn index_item(conn: &Connection, item_id: i64) {
-    db::exec(conn, "DELETE FROM item_search WHERE item_id = ?", [item_id]);
-    db::exec(
-        conn,
-        &format!(
-            "INSERT INTO item_search(item_id, name, sort_title, parent_title, overview, genres, people) {ROW_SQL} AND i.id = ?"
-        ),
-        [item_id],
-    );
+    db::exec(conn, "DELETE FROM item_search WHERE rowid = ?", [item_id]);
+    db::exec(conn, &format!("{INSERT_SQL} AND i.id = ?"), [item_id]);
 }
 
 pub fn invalidate() {
@@ -105,4 +95,47 @@ pub fn fallback_ids(conn: &Connection, query: &str, limit: i64, offset: i64) -> 
     .iter()
     .filter_map(|r| r.i64("item_id"))
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refresh_preserves_other_hits_after_upgrade_and_rebuild() -> rusqlite::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        conn.execute_batch(include_str!("../migrations/001_init.sql"))?;
+        conn.execute_batch(include_str!("../migrations/019_search.sql"))?;
+        // Legacy rowid 1 belongs to item 9. A direct delete without conversion
+        // would erase the other movie and leave the stale name searchable.
+        conn.execute_batch(
+            "INSERT INTO libraries(id, name, type) VALUES (1, 'Movies', 'movies');
+             INSERT INTO items(id, library_id, kind, name, sort_title) VALUES
+               (1, 1, 'movie', 'Before', 'before'), (9, 1, 'movie', 'Keeper', 'keeper');
+             INSERT INTO item_search(rowid, item_id, name) VALUES
+               (1, 9, 'Keeper'), (2, 1, 'Before');",
+        )?;
+        conn.execute_batch(include_str!("../migrations/028_search_rowids.sql"))?;
+        assert_eq!(search_ids(&conn, "before", 10, 0), vec![1]);
+        for name in ["After", "Later"] {
+            conn.execute(
+                "UPDATE items SET name = ?1, sort_title = ?1 WHERE id = 1",
+                [name],
+            )?;
+            index_item(&conn, 1);
+            index_item(&conn, 1);
+            assert_eq!(search_ids(&conn, name, 10, 0), vec![1]);
+            assert_eq!(search_ids(&conn, "keeper", 10, 0), vec![9]);
+            assert!(search_ids(&conn, "before", 10, 0).is_empty());
+            rebuild(&conn);
+            let keys: i64 = conn.query_row(
+                "SELECT count(*) FROM item_search WHERE rowid = item_id",
+                [],
+                |row| row.get(0),
+            )?;
+            assert_eq!(keys, 2);
+        }
+        assert!(search_ids(&conn, "after", 10, 0).is_empty());
+        Ok(())
+    }
 }
