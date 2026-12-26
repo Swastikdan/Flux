@@ -193,6 +193,7 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   func setZoomEnabled(enabled: Bool) throws {}
   func setSubtitlePreview(enabled: Bool) throws {}
   func setSubtitlePosition(percent: Double) throws {}
+  func setSubtitleStyle(preset: String, sizePercent: Double) throws {}
 
   func setResizeMode(mode: String) throws {
     switch mode {

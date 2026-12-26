@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -38,7 +39,9 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callOnUI
 import com.margelo.nitro.renderer.AndroidHost
@@ -457,6 +460,48 @@ private constructor(
 
   override fun setSubtitlePosition(percent: Double) {
     playerView.subtitleView?.setBottomPaddingFraction(percent.coerceIn(0.0, 90.0).toFloat() / 100f)
+  }
+
+  override fun setSubtitleStyle(preset: String, sizePercent: Double) {
+    val view = playerView.subtitleView ?: return
+    val style = when (preset) {
+      "white-transparent" -> CaptionStyleCompat(
+        Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT,
+        CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null
+      )
+      "black-transparent" -> CaptionStyleCompat(
+        Color.BLACK, Color.TRANSPARENT, Color.TRANSPARENT,
+        CaptionStyleCompat.EDGE_TYPE_OUTLINE, 0xCCFFFFFF.toInt(), null
+      )
+      "white-box" -> CaptionStyleCompat(
+        Color.WHITE, 0xCC000000.toInt(), Color.TRANSPARENT,
+        CaptionStyleCompat.EDGE_TYPE_NONE, Color.TRANSPARENT, null
+      )
+      "black-white" -> CaptionStyleCompat(
+        Color.BLACK, 0xE6FFFFFF.toInt(), Color.TRANSPARENT,
+        CaptionStyleCompat.EDGE_TYPE_NONE, Color.TRANSPARENT, null
+      )
+      "yellow-transparent" -> CaptionStyleCompat(
+        0xFFFFD54F.toInt(), Color.TRANSPARENT, Color.TRANSPARENT,
+        CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null
+      )
+      else -> null
+    }
+    if (style == null) {
+      view.setApplyEmbeddedStyles(true)
+      view.setUserDefaultStyle()
+    } else {
+      view.setApplyEmbeddedStyles(false)
+      view.setStyle(style)
+    }
+    val clamped = sizePercent.coerceIn(75.0, 225.0).toFloat()
+    if (clamped == 100f) {
+      view.setApplyEmbeddedFontSizes(true)
+      view.setUserDefaultTextSize()
+    } else {
+      view.setApplyEmbeddedFontSizes(false)
+      view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * (clamped / 100f))
+    }
   }
 
   override fun selectTrack(kind: String, index: Double) {
