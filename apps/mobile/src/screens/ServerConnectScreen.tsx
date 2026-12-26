@@ -13,7 +13,8 @@ import {
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useState } from 'react'
 import serverIcon from '@/assets/icons/server-stack.svg'
-import { PrimaryButton, SecondaryButton, SegmentedControl } from '@/components/Buttons'
+import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { SwipeTabBar } from '@/components/SwipeTabs'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
@@ -265,7 +266,7 @@ export function ServerConnectScreen() {
                 onChange={setAddress}
               />
 
-              <SegmentedControl
+              <SwipeTabBar
                 options={[
                   { value: 'pairing', label: 'Pairing code' },
                   { value: 'password', label: 'Account' },

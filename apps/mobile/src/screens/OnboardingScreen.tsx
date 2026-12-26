@@ -97,7 +97,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
                   ? serverStatus === 'error'
                     ? `Could not reach ${preferences.serverUrl.replace(/^https?:\/\//, '')}. Open Flux Server to retry.`
                     : `Connected to ${preferences.serverUrl.replace(/^https?:\/\//, '')}.`
-                  : 'Optional: connect a Flux Server to browse and download from its library.'
+                  : 'Optional: connect a Flux Server to browse and stream from its library.'
               }
               value={
                 !preferences.connected
