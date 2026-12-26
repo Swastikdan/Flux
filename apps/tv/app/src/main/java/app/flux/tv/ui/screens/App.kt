@@ -113,13 +113,16 @@ fun App() {
 
     if (stack.size > 1) BackHandler { nav.pop() }
 
-    // Low-RAM TVs switch instantly so two screens (and their artwork) never coexist.
+    // Avoid blending two full screens while starting or releasing a WebView.
     AnimatedContent(
         targetState = stack.last(),
         contentKey = { it.key },
         transitionSpec = {
-            if (Device.lowRam) EnterTransition.None togetherWith ExitTransition.None
-            else fadeIn(tween(Motion.enter, Motion.exit)) togetherWith fadeOut(tween(Motion.exit))
+            if (Device.lowRam || initialState is Route.Web || targetState is Route.Web) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                fadeIn(tween(Motion.enter, Motion.exit)) togetherWith fadeOut(tween(Motion.exit))
+            }
         },
         label = "route",
     ) { route ->
@@ -165,11 +168,12 @@ fun MainScreen(nav: Nav) {
     LaunchedEffect(Unit) { app.flux.tv.core.Updater.checkInBackground(context, Flux.prefs) }
 
     // The rail widens with labels while it has focus, over a scrim, like Google TV.
-    val width by animateDpAsState(if (railFocused) 216.dp else RailWidth, tween(Motion.enter, easing = Motion.EaseOut), label = "rail")
-    val scrim by animateFloatAsState(if (railFocused) 1f else 0f, tween(Motion.enter), label = "scrim")
+    val railDuration = if (Device.lowRam) 0 else Motion.enter
+    val width by animateDpAsState(if (railFocused) 216.dp else RailWidth, tween(railDuration, easing = Motion.EaseOut), label = "rail")
+    val scrim by animateFloatAsState(if (railFocused) 1f else 0f, tween(railDuration), label = "scrim")
 
     Box(Modifier.fillMaxSize()) {
-        Crossfade(tab, animationSpec = tween(Motion.fast), label = "tab") { current ->
+        val content: @Composable (Tab) -> Unit = { current ->
             when (current) {
                 Tab.HOME -> HomeScreen(catalog, nav, onBrowse = { tab = Tab.LIBRARY })
                 Tab.LIBRARY -> LibraryScreen(catalog, nav)
@@ -177,6 +181,8 @@ fun MainScreen(nav: Nav) {
                 Tab.SETTINGS -> SettingsScreen(nav)
             }
         }
+        if (Device.lowRam) content(tab)
+        else Crossfade(tab, animationSpec = tween(Motion.fast), label = "tab", content = content)
         if (scrim > 0f) {
             Box(
                 Modifier.fillMaxHeight().width(520.dp).graphicsLayer { alpha = scrim }

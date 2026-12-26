@@ -19,11 +19,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -32,6 +33,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import app.flux.tv.Flux
 import app.flux.tv.model.PlayTarget
 import app.flux.tv.ui.ErrorView
+import app.flux.tv.ui.Loading
 
 /** Receives forwarded Vidy events on a binder thread. */
 class WebPlayerBridge(private val onMessage: (String) -> Unit) {
@@ -48,12 +50,20 @@ private class TvWebView(context: Context) : WebView(context) {
     /** Back always leaves the player; the embedded page never sees it. */
     var onBack: () -> Unit = {}
 
+    val observer = LifecycleEventObserver { _, event ->
+        when (event) {
+            Lifecycle.Event.ON_PAUSE -> onPause()
+            Lifecycle.Event.ON_RESUME -> onResume()
+            else -> Unit
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBack()
             return true
         }
-        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in RevealKeys) {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && event.keyCode in RevealKeys) {
             evaluateJavascript(Vidy.REVEAL_CONTROLS, null)
         }
         val mapped = when (event.keyCode) {
@@ -78,9 +88,8 @@ private val RevealKeys = setOf(
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
-    val context = LocalContext.current
+    val lifecycle = (LocalContext.current as ComponentActivity).lifecycle
     var failed by remember { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableStateOf(0) }
     val progress = Flux.onlineProgress
     val resume = remember(target) {
         progress.get(target.type, target.tmdbId, target.season, target.episode)
@@ -115,11 +124,20 @@ fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
 
     val error = failed
     if (error != null) {
-        ErrorView(error, onRetry = { failed = null; attempt++ })
+        ErrorView(error, onRetry = { failed = null })
         return
     }
 
-    val webView = remember(attempt) {
+    // Let the player route draw and release the detail screen before Chromium
+    // starts. WebView construction itself must stay on the UI thread.
+    var startPlayer by remember(target) { mutableStateOf(false) }
+    var loading by remember(target) { mutableStateOf(true) }
+    LaunchedEffect(target) {
+        withFrameNanos { }
+        startPlayer = true
+    }
+
+    fun createPlayer(context: Context): TvWebView =
         TvWebView(context).apply {
             // Compose hosts views as wrap-content; the page must get the full screen height.
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -138,7 +156,15 @@ fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
                 allowContentAccess = false
             }
             addJavascriptInterface(
-                WebPlayerBridge { raw -> Vidy.parse(raw)?.let { tick -> post { record(tick, force = false) } } },
+                WebPlayerBridge { raw ->
+                    val tick = Vidy.parse(raw) ?: return@WebPlayerBridge
+                    post {
+                        if (isAttachedToWindow) {
+                            loading = false
+                            record(tick, force = false)
+                        }
+                    }
+                },
                 "FluxBridge",
             )
             webChromeClient = object : WebChromeClient() {
@@ -153,40 +179,32 @@ fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
+                    loading = false
                     view.requestFocus()
                 }
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
+                    lifecycle.removeObserver(observer)
                     failed = "The video player stopped. Retry to reopen it."
                     return true
                 }
             }
+            lifecycle.addObserver(observer)
             loadDataWithBaseURL(Vidy.ORIGIN, Vidy.html(Vidy.url(target, resume, autoNext = true)), "text/html", "utf-8", null)
         }
-    }
-
-    DisposableEffect(webView) {
-        val lifecycle = (context as ComponentActivity).lifecycle
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> webView.onPause()
-                Lifecycle.Event.ON_RESUME -> webView.onResume()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            lastTick[0]?.let { record(it, force = true) }
-            // Free the renderer right away; low-RAM TVs cannot hold two.
-            webView.stopLoading()
-            webView.loadUrl("about:blank")
-            webView.removeJavascriptInterface("FluxBridge")
-            webView.destroy()
-        }
-    }
 
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
-        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+        if (startPlayer) {
+            AndroidView(
+                factory = ::createPlayer,
+                modifier = Modifier.fillMaxSize(),
+                onRelease = { view ->
+                    lifecycle.removeObserver(view.observer)
+                    lastTick[0]?.let { record(it, force = true) }
+                    view.destroy()
+                },
+            )
+        }
+        if (loading) Loading()
     }
 }
