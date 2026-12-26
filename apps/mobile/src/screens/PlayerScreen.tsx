@@ -80,7 +80,17 @@ import type { RootStackParamList } from '@/navigation'
 import { playbackSource } from '@/media-source'
 import { triggerHaptic } from '@/haptics'
 import { offlineUriFor } from '@/offline-downloads'
-import { playerTracks, preferredTrack } from '@/player-tracks'
+import {
+  matchSavedTrack,
+  normalizeSubtitleSize,
+  normalizeSubtitleStyle,
+  playerTracks,
+  preferredTrack,
+  rememberTrack,
+  seasonTrackKey,
+  type SeasonTrackChoice,
+  type SubtitleStylePreset,
+} from '@/player-tracks'
 import { usePlayerLayout } from '@/player-layout'
 import { posterUrl } from '@/remote-image'
 import { loadServerDetail, loadServerPlayback, type ServerPlayback } from '@/server/catalog'
@@ -100,6 +110,9 @@ const tonal = '#2C2C2E'
 const ink = '#FCFCFC'
 const muted = '#A6A6A8'
 const subtitleKey = 'player.subtitleBottomPercent'
+const subtitleStyleKey = 'player.subtitleStyle'
+const subtitleSizeKey = 'player.subtitleSizePercent'
+const seasonTracksKey = 'player.seasonTracks.v1'
 const fitModes = ['contain', 'cover', 'fill'] as const
 const DOUBLE_TAP_MS = 300
 const SEEK_BURST_MS = 1200
@@ -377,6 +390,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [subtitlePosition, setSubtitlePosition] = useState(() =>
     Math.max(0, Math.min(90, readJson<number>(subtitleKey, 8))),
   )
+  const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStylePreset>(() =>
+    normalizeSubtitleStyle(readJson<string>(subtitleStyleKey, 'default')),
+  )
+  const [subtitleSize, setSubtitleSize] = useState(() =>
+    normalizeSubtitleSize(readJson<number>(subtitleSizeKey, 100)),
+  )
   const [editingPosition, setEditingPosition] = useState(false)
   const unseekable = useRef(false)
   const [audioPanel, setAudioPanel] = useState(false)
@@ -475,6 +494,13 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [drawerSeason, setDrawerSeason] = useState(season)
   const [tracks, setTracks] = useState<Tracks>({})
   const handledTracks = useRef(new Set<string>())
+  const seasonTracksRef = useRef<Record<string, SeasonTrackChoice> | null>(null)
+  if (!seasonTracksRef.current) {
+    seasonTracksRef.current = readJson<Record<string, SeasonTrackChoice>>(seasonTracksKey, {})
+  }
+  const seasonKeyRef = useRef<string | undefined>(undefined)
+  seasonKeyRef.current =
+    title?.kind === 'series' ? seasonTrackKey(title.id, season) : undefined
   const [stream, setStream] = useState<PlaybackSource>()
   const activeStream = useRef<PlaybackSource | undefined>(undefined)
   const lastProgressSave = useRef(0)
@@ -776,15 +802,24 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     handledTracks.current.clear()
     const applyDefaults = () => {
       const loaded = playerTracks(video.getTracks())
+      const seasonChoice = seasonKeyRef.current
+        ? seasonTracksRef.current?.[seasonKeyRef.current]
+        : undefined
       for (const kind of ['audio', 'text'] as const) {
         if (handledTracks.current.has(kind) || !loaded[kind].length) continue
-        const index = kind === 'audio'
-          ? preferredTrack(loaded.audio, preferences.audioLanguage)
-          : preferredTrack(loaded.text, preferences.subtitleLanguage, preferences.autoSubtitles)
+        const saved = seasonChoice?.[kind]
+        const index = saved
+          ? matchSavedTrack(loaded[kind], saved)
+          : kind === 'audio'
+            ? preferredTrack(loaded.audio, preferences.audioLanguage)
+            : preferredTrack(loaded.text, preferences.subtitleLanguage, preferences.autoSubtitles)
         if (index === undefined) {
           // Keep listening for late tracks without showing a different subtitle language.
-          if (kind === 'text' && preferences.subtitleLanguage !== 'File default' &&
-              loaded.text.some((track) => track.selected)) video.selectTrack('text', -1)
+          const suppressSubtitle =
+            kind === 'text' &&
+            (saved ? !('off' in saved) : preferences.subtitleLanguage !== 'File default')
+          if (suppressSubtitle && loaded.text.some((track) => track.selected))
+            video.selectTrack('text', -1)
           continue
         }
         handledTracks.current.add(kind)
@@ -1002,6 +1037,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   useEffect(() => {
     if (Platform.OS === 'android') video.setSubtitlePosition(subtitlePosition)
   }, [video, subtitlePosition])
+
+  useEffect(() => {
+    if (Platform.OS === 'android') video.setSubtitleStyle(subtitleStyle, subtitleSize)
+  }, [video, subtitleStyle, subtitleSize])
 
   const zoomEnabled =
     mediaReady && !locked && !resumePrompt && !picker && !drawer && !audioPanel && !inPictureInPicture
@@ -1581,6 +1620,25 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     setPicker(null)
     revealControls()
   }
+
+  const selectPlayerTrack = (kind: 'audio' | 'text', index: number) => {
+    const key = seasonKeyRef.current
+    if (key) {
+      const saved = rememberTrack(playerTracks(video.getTracks())[kind], index)
+      if (saved) {
+        seasonTracksRef.current = {
+          ...seasonTracksRef.current,
+          [key]: { ...seasonTracksRef.current?.[key], [kind]: saved },
+        }
+        writeJson(seasonTracksKey, seasonTracksRef.current)
+      }
+    }
+    handledTracks.current.add(kind)
+    video.selectTrack(kind, index)
+    setTracks(playerTracks(video.getTracks()))
+    setAudioPanel(false)
+    revealControls()
+  }
   const openingVideo = !mediaReady && !resumePrompt
   const bottomBase = Math.max(insets.bottom, 8)
   const topBase = Math.max(insets.top, 10)
@@ -2076,30 +2134,28 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             audioTracks={tracks.audio ?? []}
             subtitleTracks={tracks.text ?? []}
             subtitlePosition={Platform.OS === 'android' ? subtitlePosition : undefined}
+            subtitleStyle={subtitleStyle}
+            subtitleSize={subtitleSize}
             editingPosition={editingPosition}
             onEditPosition={setEditingPosition}
             onPositionChange={(value) => {
               setSubtitlePosition(value)
               writeJson(subtitleKey, value)
             }}
+            onStyleChange={(preset) => {
+              setSubtitleStyle(preset)
+              writeJson(subtitleStyleKey, preset)
+            }}
+            onSizeChange={(size) => {
+              setSubtitleSize(size)
+              writeJson(subtitleSizeKey, size)
+            }}
             onClose={() => {
               setAudioPanel(false)
               revealControls()
             }}
-            onSelectAudio={(index) => {
-              handledTracks.current.add('audio')
-              video.selectTrack('audio', index)
-              setTracks(playerTracks(video.getTracks()))
-              setAudioPanel(false)
-              revealControls()
-            }}
-            onSelectSubtitle={(index) => {
-              handledTracks.current.add('text')
-              video.selectTrack('text', index)
-              setTracks(playerTracks(video.getTracks()))
-              setAudioPanel(false)
-              revealControls()
-            }}
+            onSelectAudio={(index) => selectPlayerTrack('audio', index)}
+            onSelectSubtitle={(index) => selectPlayerTrack('text', index)}
           />
 
           {mountedDrawer ? (
