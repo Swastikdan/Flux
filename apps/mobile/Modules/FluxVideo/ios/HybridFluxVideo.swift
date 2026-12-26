@@ -168,7 +168,11 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     for (kind, characteristic) in groups {
       guard let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: characteristic) else { continue }
       let selected = item.currentMediaSelection.selectedMediaOption(in: group)
-      tracks[kind] = group.options.map { ["label": $0.displayName, "selected": $0 == selected] }
+      tracks[kind] = group.options.map { option in
+        let tag = option.extendedLanguageTag ?? option.locale?.identifier ?? ""
+        let name = Locale(identifier: "en").localizedString(forLanguageCode: String(tag.prefix { $0 != "-" && $0 != "_" }))
+        return ["label": option.displayName, "language": tag, "languageName": tag == "und" ? "" : name ?? "", "selected": option == selected]
+      }
     }
     let data = try JSONSerialization.data(withJSONObject: tracks)
     return String(decoding: data, as: UTF8.self)
