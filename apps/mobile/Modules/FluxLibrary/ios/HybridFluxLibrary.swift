@@ -40,6 +40,12 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     }
   }
 
+  func folderFingerprint(uri: String) throws -> any Promise<String> {
+    Promise_swift__String.parallel(.global(qos: .userInitiated)) {
+      Self.fingerprint(uri: uri)
+    }
+  }
+
   func deleteVideo(rootUri: String, fileUri: String) throws -> any Promise<String> {
     Promise_swift__String.parallel(.global(qos: .userInitiated)) {
       guard let root = URL(string: rootUri), root.isFileURL, let file = URL(string: fileUri), file.isFileURL,
@@ -146,6 +152,10 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     return promise
   }
 
+  func installedVersion() throws -> String {
+    (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? ""
+  }
+
   func installedBuild() throws -> Double {
     Double(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
   }
@@ -202,7 +212,7 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
         "name": name,
         "relativePath": relative,
         "size": values?.fileSize ?? 0,
-        "modifiedAt": Int((values?.contentModificationDate ?? Date()).timeIntervalSince1970 * 1000),
+        "modifiedAt": values?.contentModificationDate.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0,
       ])
     }
     let payload: [String: Any] = [
@@ -215,6 +225,51 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
       return "{}"
     }
     return text
+  }
+
+  private static func fingerprint(uri: String) -> String {
+    guard let root = URL(string: uri), root.isFileURL else { return "" }
+    if root.startAccessingSecurityScopedResource() && !activeScopes.contains(root) {
+      activeScopes.append(root)
+    }
+    let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+    guard let enumerator = FileManager.default.enumerator(
+      at: root,
+      includingPropertiesForKeys: keys,
+      options: [.skipsHiddenFiles, .skipsPackageDescendants]
+    ) else { return "" }
+    let rootPath = root.standardizedFileURL.path
+    var count = 0
+    var maxModified = 0
+    var sumHash: UInt32 = 0
+    var xorHash: UInt32 = 0
+    for case let file as URL in enumerator {
+      if count >= 5000 { break }
+      let values = try? file.resourceValues(forKeys: Set(keys))
+      if values?.isDirectory == true { continue }
+      let name = file.lastPathComponent
+      guard isVideo(name) else { continue }
+      let relative = file.standardizedFileURL.path
+        .replacingOccurrences(of: rootPath, with: "")
+        .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+      let size = values?.fileSize ?? 0
+      let modified = values?.contentModificationDate.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0
+      let hash = fnv1a32("\(relative)\u{0}\(size)\u{0}\(modified)")
+      count += 1
+      sumHash = sumHash &+ hash
+      xorHash ^= hash
+      if modified > maxModified { maxModified = modified }
+    }
+    return "\(count):\(maxModified):\(String(sumHash, radix: 16)):\(String(xorHash, radix: 16))"
+  }
+
+  private static func fnv1a32(_ value: String) -> UInt32 {
+    var hash: UInt32 = 0x811c9dc5
+    for unit in value.utf16 {
+      hash ^= UInt32(unit)
+      hash = hash &* 16777619
+    }
+    return hash
   }
 
   private static func topViewController() -> UIViewController? {

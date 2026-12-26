@@ -5,16 +5,22 @@ import { beforeEach, expect, mock, test } from 'bun:test'
 import type { LibraryRoot } from '@/local-library'
 
 const scanFolder = mock(async (_uri: string) => '')
+const folderFingerprint = mock(async (_uri: string) => '')
 mock.module('app-fluxlibrary', () => ({
   FluxLibrary: class {
     scanFolder = scanFolder
+    folderFingerprint = folderFingerprint
   },
 }))
 mock.module('app-fluxstorage', () => ({ FluxStorage: { read: () => '', write: () => {} } }))
 
-const { refreshLibraryFolder, iterateScannedTitles, mergeScannedMatches } = await import(
-  '@/local-library'
-)
+const {
+  refreshLibraryFolder,
+  iterateScannedTitles,
+  mergeScannedMatches,
+  rootFilesFingerprint,
+  hasLibraryFolderChanged,
+} = await import('@/local-library')
 
 const first = {
   uri: 'content://first',
@@ -37,7 +43,10 @@ const root: LibraryRoot = {
   files: [first, second],
 }
 
-beforeEach(() => scanFolder.mockReset())
+beforeEach(() => {
+  scanFolder.mockReset()
+  folderFingerprint.mockReset()
+})
 
 test('concurrent refreshes share a scan and keep the original catalog when the folder is unchanged', async () => {
   scanFolder.mockResolvedValue(JSON.stringify(root))
@@ -147,4 +156,26 @@ test('family policy handles international certificates, unrated markers, and rat
   })
   expect(switchedRegion.local1?.certification).toBe('12A')
   expect(switchedRegion.local1?.certificationRegion).toBe('GB')
+})
+
+test('folder fingerprint is order-independent and detects changes before running a full scan', async () => {
+  const baseline = rootFilesFingerprint([first, second])
+  expect(rootFilesFingerprint([second, first])).toBe(baseline)
+  expect(rootFilesFingerprint([first])).not.toBe(baseline)
+  expect(rootFilesFingerprint([first, { ...second, size: 121 }])).not.toBe(baseline)
+  expect(rootFilesFingerprint([first, { ...second, relativePath: 'Sub/Other.2022.mp4' }])).not.toBe(
+    baseline,
+  )
+  expect(rootFilesFingerprint([first, { ...second, modifiedAt: 301 }])).not.toBe(baseline)
+
+  folderFingerprint.mockResolvedValueOnce(baseline)
+  expect(await hasLibraryFolderChanged(root)).toBe(false)
+
+  folderFingerprint.mockResolvedValueOnce(rootFilesFingerprint([first]))
+  expect(await hasLibraryFolderChanged(root)).toBe(true)
+
+  folderFingerprint.mockRejectedValueOnce(new Error('Folder temporarily unavailable'))
+  expect(await hasLibraryFolderChanged(root)).toBe(false)
+
+  expect(scanFolder).not.toHaveBeenCalled()
 })

@@ -34,6 +34,70 @@ export function nativeLibrary() {
   return scanner
 }
 
+export function getInstalledAppInfo(): { version: string; build: number } {
+  try {
+    const library = nativeLibrary()
+    const version =
+      typeof library.installedVersion === 'function' ? library.installedVersion().trim() : ''
+    const rawBuild = typeof library.installedBuild === 'function' ? library.installedBuild() : 0
+    const build = Number.isFinite(rawBuild) && rawBuild > 0 ? Math.trunc(rawBuild) : 0
+    return { version, build }
+  } catch {
+    return { version: '', build: 0 }
+  }
+}
+
+export function getInstalledAppVersionLabel(): string {
+  const { version, build } = getInstalledAppInfo()
+  if (version && build > 0) return `v${version} (${build})`
+  if (version) return `v${version}`
+  if (build > 0) return `Build ${build}`
+  return ''
+}
+
+function fnv1a32(value: string): number {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+/** Order-independent fingerprint matching native Kotlin/Swift folderFingerprint(). */
+export function rootFilesFingerprint(files: readonly LibraryFile[]): string {
+  let count = 0
+  let maxModified = 0
+  let sumHash = 0
+  let xorHash = 0
+  for (const file of files) {
+    const size = file.size || 0
+    const modified = file.modifiedAt || 0
+    const hash = fnv1a32(`${file.relativePath || ''}\0${size}\0${modified}`)
+    count += 1
+    sumHash = (sumHash + hash) >>> 0
+    xorHash = (xorHash ^ hash) >>> 0
+    if (modified > maxModified) maxModified = modified
+  }
+  return `${count}:${maxModified}:${sumHash.toString(16)}:${xorHash.toString(16)}`
+}
+
+/**
+ * Cheaply checks whether a watched folder differs from the last scanned snapshot.
+ * Returns `true` when a full scan should run, `false` when unchanged or unavailable.
+ */
+export async function hasLibraryFolderChanged(root: LibraryRoot): Promise<boolean> {
+  const library = nativeLibrary()
+  if (typeof library.folderFingerprint !== 'function') return true
+  try {
+    const remote = await library.folderFingerprint(root.uri)
+    if (!remote) return false
+    return remote !== rootFilesFingerprint(root.files)
+  } catch {
+    return false
+  }
+}
+
 export async function pickLibraryFolder(
   kind: LibraryFolderKind = 'movies',
 ): Promise<LibraryRoot | null> {
@@ -520,7 +584,9 @@ export function mergeScannedMatches(
       match.certificationRegion !== undefined &&
       saved.certificationRegion !== match.certificationRegion
     const certBackfilled =
-      match.certificationRegion !== undefined && !saved.certification && Boolean(match.certification)
+      match.certificationRegion !== undefined &&
+      !saved.certification &&
+      Boolean(match.certification)
     if (!collectionChanged && !regionChanged && !certBackfilled) continue
     if (next === current) next = { ...current }
     next[id] = {

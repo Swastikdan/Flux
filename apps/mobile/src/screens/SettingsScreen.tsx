@@ -1,4 +1,3 @@
-import { Platform } from 'nitro-ui-core'
 import {
   ScrollView,
   ScrollViewContent,
@@ -64,15 +63,8 @@ export function SettingsScreen() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
-  const {
-    preferences,
-    setPreference,
-    localTitles,
-    hidden,
-    refreshLibrary,
-    serverStatus,
-    pebbly,
-  } = useApp()
+  const { preferences, setPreference, localTitles, hidden, refreshLibrary, serverStatus, pebbly } =
+    useApp()
   const [query, setQuery] = useState('')
   const [scanning, setScanning] = useState(false)
   const [message, setMessage] = useState('')
@@ -224,18 +216,6 @@ export function SettingsScreen() {
             },
           ]
         : []),
-      ...(Platform.OS === 'android'
-        ? [
-            {
-              id: 'downloads',
-              title: 'Downloads',
-              section: 'Flux Server & playback',
-              keywords: 'offline downloads queue',
-              icon: downloadIcon,
-              onPress: () => navigation.navigate('Downloads'),
-            },
-          ]
-        : []),
       {
         id: 'playback',
         title: 'Playback settings',
@@ -340,7 +320,7 @@ export function SettingsScreen() {
               <EmptyState
                 icon={searchIcon}
                 title="No matching settings"
-                message="Try searching for playback, downloads, folders, or updates."
+                message="Try searching for playback, folders, or updates."
               />
             )
           ) : (
@@ -430,14 +410,6 @@ export function SettingsScreen() {
                     value={sourceLabels[preferences.source]}
                     navigation
                     onPress={() => setSourceSheet(true)}
-                  />
-                ) : null}
-                {Platform.OS === 'android' ? (
-                  <SettingsRow
-                    title="Downloads"
-                    icon={downloadIcon}
-                    navigation
-                    onPress={() => navigation.navigate('Downloads')}
                   />
                 ) : null}
                 <SettingsRow

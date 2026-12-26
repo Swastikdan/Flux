@@ -14,6 +14,11 @@ export declare class FluxLibrary extends HybridObject {
    * `{ uri, name, relativePath, size, modifiedAt }` video files.
    */
   scanFolder(uri: string): Promise<string>
+  /**
+   * Computes a lightweight recursive fingerprint of video files inside a picked
+   * folder without allocating or returning the file list.
+   */
+  folderFingerprint(uri: string): Promise<string>
   deleteVideo(rootUri: string, fileUri: string): Promise<string>
   discoverServers(): Promise<string>
   serverCertificate(address: string): Promise<string>
@@ -29,6 +34,7 @@ export declare class FluxLibrary extends HybridObject {
   castStatus(): Promise<string>
   castCommand(command: string, seconds: number): Promise<string>
   isOnline(): boolean
+  installedVersion(): string
   installedBuild(): number
   installUpdate(url: string, sha256: string): Promise<string>
   /** Returns the current APK download progress percentage (0-100), or -1 when unknown/idle. */
