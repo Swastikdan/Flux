@@ -107,23 +107,50 @@ impl PlayerView {
                 failed += 1;
             }
         }
-        // A show folder left empty by the deletion goes to the Trash too.
+        // Season and show folders left empty by the deletion go to the Trash too.
         if let TitleKey::Show(_) = key {
-            let mut folders: Vec<PathBuf> = removed
+            let roots: Vec<PathBuf> = self
+                .libraries
                 .iter()
-                .filter_map(|p| p.parent().map(PathBuf::from))
+                .flat_map(|lib| lib.roots.iter().map(|r| r.path.clone()))
+                .filter_map(|root| std::fs::canonicalize(root).ok())
                 .collect();
-            folders.sort();
-            folders.dedup();
+            let mut candidates = std::collections::BTreeSet::<PathBuf>::new();
+            for path in &removed {
+                let Some(parent) = path.parent().and_then(|p| std::fs::canonicalize(p).ok()) else {
+                    continue;
+                };
+                let Some(root) = roots
+                    .iter()
+                    .filter(|root| parent.starts_with(root) && parent != **root)
+                    .max_by_key(|root| root.components().count())
+                else {
+                    continue;
+                };
+                let mut cursor = parent.as_path();
+                while cursor.starts_with(root) && cursor != root.as_path() {
+                    candidates.insert(cursor.to_path_buf());
+                    let Some(next) = cursor.parent() else {
+                        break;
+                    };
+                    cursor = next;
+                }
+            }
+            let mut folders: Vec<PathBuf> = candidates.into_iter().collect();
+            folders.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
             for folder in folders {
-                let empty = std::fs::read_dir(&folder)
-                    .map(|mut entries| {
-                        entries.all(|e| {
-                            e.map(|e| e.file_name().to_string_lossy().starts_with('.'))
+                let empty = std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir())
+                    && std::fs::read_dir(&folder)
+                        .map(|mut entries| {
+                            entries.all(|e| {
+                                e.map(|e| {
+                                    e.file_name().to_string_lossy().starts_with('.')
+                                        && !e.file_type().is_ok_and(|t| t.is_dir())
+                                })
                                 .unwrap_or(false)
+                            })
                         })
-                    })
-                    .unwrap_or(false);
+                        .unwrap_or(false);
                 if empty {
                     crate::assets::move_to_trash(&folder);
                 }

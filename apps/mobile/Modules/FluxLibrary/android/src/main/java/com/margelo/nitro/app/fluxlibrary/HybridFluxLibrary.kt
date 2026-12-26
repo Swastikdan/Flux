@@ -76,6 +76,45 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
     fileUri
   }
 
+  override fun deleteEmptyFolders(rootUri: String, relativePathsJson: String): Promise<String> = Promise.parallel {
+    val root = Uri.parse(rootUri)
+    val rootId = try {
+      DocumentsContract.getTreeDocumentId(root)
+    } catch (_: IllegalArgumentException) {
+      ""
+    }
+    if (rootId.isEmpty()) throw IllegalArgumentException("Choose a media folder again.")
+    val input = JSONArray(relativePathsJson)
+    val paths = mutableListOf<List<String>>()
+    val seen = mutableSetOf<String>()
+    for (index in 0 until input.length()) {
+      val raw = input.optString(index, "")
+      if (raw.isEmpty() || raw.contains('\\')) continue
+      val segments = raw.split('/').filter { it.isNotEmpty() }
+      if (segments.isEmpty() || segments.any { it == "." || it == ".." }) continue
+      val key = segments.joinToString("/")
+      if (seen.add(key)) paths.add(segments)
+    }
+    paths.sortByDescending { it.size }
+    val resolver = AndroidHost.context.contentResolver
+    val deleted = JSONArray()
+    for (segments in paths) {
+      var currentId: String? = rootId
+      for (segment in segments) {
+        val parent = currentId ?: break
+        currentId = findChildDirectory(root, parent, segment)
+        if (currentId == null) break
+      }
+      val dirId = currentId ?: continue
+      if (dirId == rootId) continue
+      if (!isEmptySeriesFolder(root, dirId)) continue
+      val dirUri = DocumentsContract.buildDocumentUriUsingTree(root, dirId)
+      val removed = runCatching { DocumentsContract.deleteDocument(resolver, dirUri) }.getOrDefault(false)
+      if (removed) deleted.put(segments.joinToString("/"))
+    }
+    deleted.toString()
+  }
+
   override fun discoverServers(): Promise<String> = Promise.parallel { FluxLan.discover() }
   override fun serverCertificate(address: String): Promise<String> = Promise.parallel { FluxLan.certificate(address) }
   override fun trustServer(address: String, fingerprint: String): Promise<String> =
@@ -154,6 +193,56 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
       if (cursor.moveToFirst()) return cursor.getString(0)
     }
     return null
+  }
+
+  private fun findChildDirectory(tree: Uri, parentId: String, name: String): String? {
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+    val cursor = AndroidHost.context.contentResolver.query(
+      childrenUri,
+      arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+      ),
+      null,
+      null,
+      null,
+    ) ?: return null
+    cursor.use {
+      while (it.moveToNext()) {
+        val childId = it.getString(0) ?: continue
+        val childName = it.getString(1) ?: continue
+        val mime = it.getString(2) ?: ""
+        if (mime == DocumentsContract.Document.MIME_TYPE_DIR && childName == name) {
+          return childId
+        }
+      }
+    }
+    return null
+  }
+
+  private fun isEmptySeriesFolder(tree: Uri, documentId: String): Boolean {
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
+    val cursor = AndroidHost.context.contentResolver.query(
+      childrenUri,
+      arrayOf(
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+      ),
+      null,
+      null,
+      null,
+    ) ?: return false
+    cursor.use {
+      while (it.moveToNext()) {
+        val childName = it.getString(0) ?: return false
+        val mime = it.getString(1) ?: ""
+        if (mime == DocumentsContract.Document.MIME_TYPE_DIR || !childName.startsWith(".")) {
+          return false
+        }
+      }
+    }
+    return true
   }
 
   private fun scanChildren(tree: Uri, documentId: String, parent: String, output: JSONArray, depth: Int) {

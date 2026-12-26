@@ -1,6 +1,6 @@
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import bookmarkIcon from '@/assets/icons/bookmark.svg'
 import checkIcon from '@/assets/icons/check.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
@@ -16,6 +16,7 @@ import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
+import { localTitleDeleteTargets } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { titleHasOfflineDownload } from '@/offline-downloads'
 import { useApp, usePlaybackProgress } from '@/state'
@@ -34,6 +35,8 @@ export type TitleContextTarget = {
   title: Title
   continueWatching?: boolean
   onPlay?: () => void
+  initialMode?: 'hide' | 'delete' | 'watchlist' | 'mood'
+  onDeleted?: () => void
 }
 
 function ActionRow({
@@ -103,7 +106,8 @@ export function TitleContextMenu({
     toggleHidden,
     customCollections,
     collectionsSynced,
-    deleteLibraryFile,
+    libraryRoots,
+    deleteLocalTitle,
     offlineDownloads,
     syncServerTitleWatched,
     clearServerTitleWatch,
@@ -114,6 +118,11 @@ export function TitleContextMenu({
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    setConfirmMode(target?.initialMode ?? null)
+    setError('')
+  }, [target])
 
   const closeAll = () => {
     setConfirmMode(null)
@@ -133,9 +142,8 @@ export function TitleContextMenu({
   const moodOption = mood ? watchMoodOption(mood) : null
   const hasOffline = title ? titleHasOfflineDownload(offlineDownloads, title) : false
   const canPlay = title ? hasOffline || (title.source !== 'online' && titleHasFile(title)) : false
-  const canDeleteFile = Boolean(
-    title && title.source === 'local' && title.filePath && title.localFolder?.rootUri,
-  )
+  const deleteTargets = title ? localTitleDeleteTargets(title, libraryRoots) : null
+  const canDeleteFile = Boolean(deleteTargets?.fileUris.length)
 
   const toggleWatched = () => {
     if (!title) return
@@ -174,7 +182,11 @@ export function TitleContextMenu({
     <CenterMenuModal
       open={Boolean(target)}
       title={modalTitle}
-      onBack={confirmMode ? () => setConfirmMode(null) : undefined}
+      onBack={
+        confirmMode
+          ? () => (target?.initialMode ? closeAll() : setConfirmMode(null))
+          : undefined
+      }
       onClose={closeAll}
     >
       {!title ? null : confirmMode === 'hide' ? (
@@ -210,7 +222,11 @@ export function TitleContextMenu({
             color={colors.muted}
             layout={{ paddingHorizontal: 10, paddingBottom: 4 }}
           >
-            This permanently deletes this title’s video file from your device.
+            {title.kind === 'series'
+              ? deleteTargets?.fileUris.length === 1
+                ? 'This permanently deletes this series’s episode file and empty series folders from your device.'
+                : `This permanently deletes all ${deleteTargets?.fileUris.length ?? 0} episode files and empty series folders from your device.`
+              : 'This permanently deletes this title’s video file from your device.'}
           </Text>
           {error ? <Notice message={error} tone="danger" /> : null}
           <ActionRow
@@ -218,13 +234,15 @@ export function TitleContextMenu({
             icon={trashIcon}
             danger
             onPress={() => {
-              if (busy || !title.localFolder?.rootUri || !title.filePath) return
+              if (busy || !canDeleteFile) return
               setBusy(true)
               setError('')
-              void deleteLibraryFile(title.localFolder.rootUri, title.filePath)
+              void deleteLocalTitle(title)
                 .then(() => {
+                  const onDeleted = target?.onDeleted
                   triggerHaptic('success')
                   closeAll()
+                  onDeleted?.()
                 })
                 .catch((err) => {
                   setError(err instanceof Error ? err.message : 'Could not delete the file.')
@@ -232,7 +250,11 @@ export function TitleContextMenu({
                 .finally(() => setBusy(false))
             }}
           />
-          <ActionRow label="Cancel" icon={infoIcon} onPress={() => setConfirmMode(null)} />
+          <ActionRow
+            label="Cancel"
+            icon={infoIcon}
+            onPress={() => (target?.initialMode ? closeAll() : setConfirmMode(null))}
+          />
         </View>
       ) : confirmMode === 'watchlist' ? (
         <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>

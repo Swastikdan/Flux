@@ -122,6 +122,98 @@ pub async fn remove_original(
     }
 }
 
+/// Returns true when `dir` is a real directory (not a symlink) holding only
+/// ignorable dotfiles or a `.flux` directory without local trash backups.
+fn is_empty_series_dir(dir: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(dir) else {
+        return false;
+    };
+    if !meta.is_dir() {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return false;
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with('.') {
+            return false;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            return false;
+        };
+        if file_type.is_dir() {
+            if name != MEDIA_DIR || entry.path().join("trash").exists() {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Removes empty series directories left behind after deleting episode files,
+/// walking up strictly inside the given library roots from deepest folder first.
+pub async fn remove_empty_series_dirs(deleted_files: &[String], roots: &[String], permanent: bool) {
+    let canonical_roots: Vec<PathBuf> = roots
+        .iter()
+        .filter_map(|root| std::fs::canonicalize(root).ok())
+        .collect();
+    if canonical_roots.is_empty() {
+        return;
+    }
+    let mut dirs: Vec<PathBuf> = deleted_files
+        .iter()
+        .filter_map(|file| Path::new(file).parent())
+        .filter_map(|parent| std::fs::canonicalize(parent).ok())
+        .collect();
+    dirs.sort();
+    dirs.dedup();
+    let mut candidates = std::collections::BTreeSet::<PathBuf>::new();
+    for dir in dirs {
+        let Some(root) = canonical_roots
+            .iter()
+            .filter(|root| dir.starts_with(root) && dir != **root)
+            .max_by_key(|root| root.components().count())
+        else {
+            continue;
+        };
+        let mut cursor = dir.as_path();
+        while cursor.starts_with(root) && cursor != root.as_path() {
+            candidates.insert(cursor.to_path_buf());
+            let Some(parent) = cursor.parent() else {
+                break;
+            };
+            cursor = parent;
+        }
+    }
+    let mut ordered: Vec<PathBuf> = candidates.into_iter().collect();
+    ordered.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
+    for dir in ordered {
+        if !is_empty_series_dir(&dir) {
+            continue;
+        }
+        let removed = if permanent {
+            std::fs::remove_dir_all(&dir).is_ok()
+        } else {
+            match move_to_system_trash(&dir).await {
+                Ok(()) => true,
+                Err(_) => std::fs::remove_dir_all(&dir).is_ok(),
+            }
+        };
+        if !removed {
+            logger::write(
+                "warn",
+                "media",
+                "could not remove empty series folder",
+                Some(serde_json::json!({ "path": dir.display().to_string() })),
+            );
+        }
+    }
+}
+
 /// Free bytes on the filesystem holding `dir`.
 pub fn free_bytes(dir: &Path) -> Option<u64> {
     #[cfg(unix)]
@@ -138,5 +230,76 @@ pub fn free_bytes(dir: &Path) -> Option<u64> {
     {
         let _ = dir;
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_root(name: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("flux-trash-test-{name}-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[tokio::test]
+    async fn removes_empty_season_and_show_folders_inside_root() {
+        let root = temp_root("nested");
+        let season = root.join("Show A").join("Season 1");
+        std::fs::create_dir_all(&season).unwrap();
+        std::fs::write(season.join(".DS_Store"), b"").unwrap();
+        let ep = season.join("S01E01.mkv");
+        let deleted = vec![ep.to_string_lossy().into_owned()];
+        let roots = vec![root.to_string_lossy().into_owned()];
+
+        remove_empty_series_dirs(&deleted, &roots, true).await;
+
+        assert!(!season.exists());
+        assert!(!root.join("Show A").exists());
+        assert!(root.exists());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[tokio::test]
+    async fn preserves_show_with_remaining_season_or_local_trash() {
+        let root = temp_root("preserve");
+        let season1 = root.join("Show B").join("Season 1");
+        let season2 = root.join("Show B").join("Season 2");
+        let trash_season = root.join("Show C").join("Season 1");
+        std::fs::create_dir_all(&season1).unwrap();
+        std::fs::create_dir_all(&season2).unwrap();
+        std::fs::write(season2.join("S02E01.mkv"), b"video").unwrap();
+        std::fs::create_dir_all(trash_season.join(MEDIA_DIR).join("trash")).unwrap();
+        std::fs::write(
+            trash_season
+                .join(MEDIA_DIR)
+                .join("trash")
+                .join("S01E01.mkv"),
+            b"backup",
+        )
+        .unwrap();
+
+        let deleted = vec![
+            season1.join("S01E01.mkv").to_string_lossy().into_owned(),
+            trash_season
+                .join("S01E01.mkv")
+                .to_string_lossy()
+                .into_owned(),
+        ];
+        let roots = vec![root.to_string_lossy().into_owned()];
+
+        remove_empty_series_dirs(&deleted, &roots, true).await;
+
+        assert!(!season1.exists());
+        assert!(root.join("Show B").exists());
+        assert!(season2.exists());
+        assert!(trash_season.exists());
+        std::fs::remove_dir_all(&root).ok();
     }
 }
