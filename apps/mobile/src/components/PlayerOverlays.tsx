@@ -29,6 +29,7 @@ import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import type { ScrubState } from '@/components/PlayerTimeline'
+import { SUBTITLE_SIZES, SUBTITLE_STYLES, type SubtitleStylePreset } from '@/player-tracks'
 import { timeLabel, useColors } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -481,13 +482,22 @@ export function SpeedPanel({
 
 function SubtitleEditor({
   position,
+  stylePreset,
+  sizePercent,
   onChange,
+  onStyleChange,
+  onSizeChange,
   onDone,
 }: {
   position: number
+  stylePreset: SubtitleStylePreset
+  sizePercent: number
   onChange: (value: number) => void
+  onStyleChange: (preset: SubtitleStylePreset) => void
+  onSizeChange: (size: number) => void
   onDone: () => void
 }) {
+  const colors = useColors()
   const [preview, setPreview] = useState(position)
   const saved = useRef(position)
   saved.current = position
@@ -514,37 +524,189 @@ function SubtitleEditor({
   }, [])
   useEffect(() => () => pan.dispose(), [pan])
 
+  const preset =
+    SUBTITLE_STYLES.find((item) => item.id === stylePreset) ?? SUBTITLE_STYLES[0]
+  const previewFontSize = Math.round(22 * (sizePercent / 100))
+  const sizeIndex = SUBTITLE_SIZES.indexOf(sizePercent as (typeof SUBTITLE_SIZES)[number])
+  const canShrink = sizeIndex > 0 || (sizeIndex === -1 && sizePercent > SUBTITLE_SIZES[0])
+  const canGrow =
+    (sizeIndex >= 0 && sizeIndex < SUBTITLE_SIZES.length - 1) ||
+    (sizeIndex === -1 && sizePercent < SUBTITLE_SIZES[SUBTITLE_SIZES.length - 1])
+  const stepSize = (direction: -1 | 1) => {
+    const current =
+      sizeIndex >= 0
+        ? sizeIndex
+        : Math.max(
+            0,
+            SUBTITLE_SIZES.findIndex((value) => value >= sizePercent),
+          )
+    const next = SUBTITLE_SIZES[Math.max(0, Math.min(SUBTITLE_SIZES.length - 1, current + direction))]
+    if (next !== undefined) onSizeChange(next)
+  }
+
   return (
-    <View layout={fill} style={{ background: 'rgba(0,0,0,0.25)' }}>
+    <View layout={fill} style={{ background: 'rgba(0,0,0,0.28)' }}>
       <View layout={fill} gestureRecognizers={[pan]}>
         <View
           isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', bottom: `${preview}%`, left: 0, right: 0, alignItems: 'center' }}
+          layout={{
+            position: 'absolute',
+            bottom: `${preview}%`,
+            left: 24,
+            right: 24,
+            alignItems: 'center',
+          }}
         >
-          <View layout={{ paddingHorizontal: 12, paddingVertical: 4 }} style={{ background: '#000000', cornerRadius: 6 }}>
-            <Text weight="medium" color="#FFFFFF" fontSize={18}>Drag subtitles up or down</Text>
+          <View
+            layout={{
+              paddingHorizontal: 22,
+              paddingVertical: 12,
+              borderWidth: preset.border === 'transparent' ? 0 : 1,
+            }}
+            style={{
+              background: preset.background,
+              borderColor: preset.border,
+              cornerRadius: 10,
+            }}
+          >
+            <Text weight="medium" color={preset.color} fontSize={previewFontSize} textAlign="center">
+              Drag subtitles up or down
+            </Text>
           </View>
         </View>
       </View>
       <View
         layout={{
           position: 'absolute',
-          ...(preview > 65 ? { bottom: 16 } : { top: 16 }),
-          right: 24,
-          flexDirection: 'row',
-          gap: 8,
+          ...(preview > 58 ? { bottom: 16 } : { top: 16 }),
+          left: 16,
+          right: 16,
+          alignItems: 'center',
         }}
       >
-        <Button
-          label="Reset"
-          size="compact"
-          variant="tonal"
-          onPress={() => {
-            setPreview(8)
-            onChange(8)
+        <View
+          layout={{
+            maxWidth: '100%',
+            padding: 10,
+            gap: 8,
           }}
-        />
-        <Button label="Done" size="compact" onPress={onDone} />
+          style={{ background: colors.elevated, cornerRadius: 20 }}
+        >
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Pressable
+                onPress={() => stepSize(-1)}
+                disabled={!canShrink}
+                haptic="selection"
+                layout={{
+                  minWidth: 44,
+                  minHeight: 40,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 10,
+                }}
+                style={{
+                  background: colors.tonal,
+                  cornerRadius: 999,
+                  opacity: canShrink ? 1 : 0.4,
+                }}
+              >
+                <Text weight="bold" fontSize={14} color={colors.ink}>
+                  A−
+                </Text>
+              </Pressable>
+              <Text
+                weight="bold"
+                fontSize={13}
+                color={colors.ink}
+                layout={{ minWidth: 46 }}
+                textAlign="center"
+              >
+                {`${sizePercent}%`}
+              </Text>
+              <Pressable
+                onPress={() => stepSize(1)}
+                disabled={!canGrow}
+                haptic="selection"
+                layout={{
+                  minWidth: 44,
+                  minHeight: 40,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 10,
+                }}
+                style={{
+                  background: colors.tonal,
+                  cornerRadius: 999,
+                  opacity: canGrow ? 1 : 0.4,
+                }}
+              >
+                <Text weight="bold" fontSize={14} color={colors.ink}>
+                  A+
+                </Text>
+              </Pressable>
+            </View>
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Button
+                label="Reset"
+                size="compact"
+                variant="tonal"
+                onPress={() => {
+                  setPreview(8)
+                  onChange(8)
+                  onStyleChange('default')
+                  onSizeChange(100)
+                }}
+              />
+              <Button label="Done" size="compact" onPress={onDone} />
+            </View>
+          </View>
+          <View
+            layout={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              gap: 6,
+              justifyContent: 'center',
+            }}
+          >
+            {SUBTITLE_STYLES.map((option) => {
+              const active = option.id === stylePreset
+              return (
+                <Pressable
+                  key={option.id}
+                  onPress={() => onStyleChange(option.id)}
+                  haptic="selection"
+                  layout={{
+                    minHeight: 36,
+                    paddingHorizontal: 12,
+                    justifyContent: 'center',
+                    borderWidth: 1,
+                  }}
+                  style={{
+                    background: active ? colors.brand : colors.tonal,
+                    borderColor: active ? colors.brand : 'transparent',
+                    cornerRadius: 999,
+                  }}
+                >
+                  <Text
+                    weight={active ? 'bold' : 'medium'}
+                    fontSize={12}
+                    color={active ? colors.onBrand : colors.ink}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              )
+            })}
+          </View>
+        </View>
       </View>
     </View>
   )
@@ -643,9 +805,13 @@ export function AudioPanel({
   audioTracks,
   subtitleTracks,
   subtitlePosition,
+  subtitleStyle = 'default',
+  subtitleSize = 100,
   editingPosition,
   onEditPosition,
   onPositionChange,
+  onStyleChange,
+  onSizeChange,
   onClose,
   onSelectAudio,
   onSelectSubtitle,
@@ -654,9 +820,13 @@ export function AudioPanel({
   audioTracks: TrackOption[]
   subtitleTracks: TrackOption[]
   subtitlePosition?: number
+  subtitleStyle?: SubtitleStylePreset
+  subtitleSize?: number
   editingPosition: boolean
   onEditPosition: (editing: boolean) => void
   onPositionChange: (value: number) => void
+  onStyleChange: (preset: SubtitleStylePreset) => void
+  onSizeChange: (size: number) => void
   onClose: () => void
   onSelectAudio: (index: number) => void
   onSelectSubtitle: (index: number) => void
@@ -667,7 +837,11 @@ export function AudioPanel({
     return (
       <SubtitleEditor
         position={subtitlePosition}
+        stylePreset={subtitleStyle}
+        sizePercent={subtitleSize}
         onChange={onPositionChange}
+        onStyleChange={onStyleChange}
+        onSizeChange={onSizeChange}
         onDone={() => onEditPosition(false)}
       />
     )
@@ -716,7 +890,7 @@ export function AudioPanel({
           >
             <Icon source={positionIcon} size={15} color={colors.ink} />
             <Text weight="medium" fontSize={13} color={colors.ink}>
-              Position
+              Style & position
             </Text>
           </Pressable>
         ) : null}
