@@ -43,10 +43,12 @@ function describeTracks(tracks: RawTrack[], kind: string): Track[] {
 }
 
 export function playerTracks(json: string) {
-  const raw: { audio?: RawTrack[]; text?: RawTrack[] } = JSON.parse(json)
+  const raw: { audio?: RawTrack[]; text?: RawTrack[]; secondaryIndex?: number } = JSON.parse(json)
+  const text = describeTracks(raw.text ?? [], 'Subtitle')
   return {
     audio: describeTracks(raw.audio ?? [], 'Audio'),
-    text: describeTracks(raw.text ?? [], 'Subtitle'),
+    text,
+    secondary: text.map((track, index) => ({ ...track, selected: raw.secondaryIndex === index })),
   }
 }
 
@@ -69,6 +71,7 @@ export type SavedTrack =
 export type SeasonTrackChoice = {
   audio?: SavedTrack
   text?: SavedTrack
+  secondary?: SavedTrack
 }
 
 export function seasonTrackKey(titleId: string, season: number) {

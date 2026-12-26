@@ -79,6 +79,14 @@ function isCachedQueryData(queryKey: readonly unknown[], data: unknown): boolean
       )
     case 'title':
       return data === null || isStoredTitle(data)
+    case 'artwork':
+      return (
+        isRecord(data) &&
+        Array.isArray(data.posters) &&
+        data.posters.every((path) => typeof path === 'string') &&
+        Array.isArray(data.backdrops) &&
+        data.backdrops.every((path) => typeof path === 'string')
+      )
     case 'season':
       return (
         Array.isArray(data) &&
@@ -211,6 +219,7 @@ export const queryKeys = {
     ['online', 'trending', language, familyLevel, familyRegion] as const,
   onlineTitle: (id: string, language: string, region: string) =>
     ['online', 'title', id, language, region] as const,
+  onlineArtwork: (id: string) => ['online', 'artwork', id] as const,
   onlineSeason: (titleId: string, season: number, language: string) =>
     ['online', 'season', titleId, season, language] as const,
   onlineRecommendations: (titleId: string, language: string) =>
