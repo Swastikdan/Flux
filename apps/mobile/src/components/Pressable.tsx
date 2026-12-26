@@ -132,11 +132,19 @@ export function Pressable({
   useEffect(() => {
     return () => {
       if (timer.current) clearTimeout(timer.current)
-      animatorRef.current?.stopAnimation(true)
-      animatorRef.current = null
+      timer.current = null
       recognizer.dispose()
     }
   }, [recognizer])
+
+  // An action like Scan library disables itself on release. Replacing its
+  // recognizer must not freeze the spring halfway back to the resting style.
+  useEffect(() => {
+    return () => {
+      animatorRef.current?.stopAnimation(true)
+      animatorRef.current = null
+    }
+  }, [])
 
   return (
     <View

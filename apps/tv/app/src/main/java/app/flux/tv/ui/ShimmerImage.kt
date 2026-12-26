@@ -1,16 +1,15 @@
 package app.flux.tv.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,8 +20,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import app.flux.tv.core.Device
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 
@@ -48,6 +47,10 @@ fun Modifier.shimmer(progress: () -> Float): Modifier = drawBehind {
 /** Full-size shimmer block. */
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier) {
+    if (Device.lowRam) {
+        Box(modifier.background(ShimmerBase))
+        return
+    }
     val transition = rememberInfiniteTransition(label = "shimmer")
     val progress by transition.animateFloat(
         initialValue = 0f,
@@ -58,11 +61,7 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
     Box(modifier.shimmer { progress })
 }
 
-/**
- * Remote artwork that shows a shimmer until Coil has fully loaded and decoded
- * the image, then fades the whole picture in at once. With [shimmer] off (for
- * logos and other cut-outs) the space simply stays empty until it is ready.
- */
+/** Coil handles the fade and skips it for memory hits and low-RAM devices. */
 @Composable
 fun ShimmerImage(
     model: Any?,
@@ -75,17 +74,13 @@ fun ShimmerImage(
     fallback: (@Composable () -> Unit)? = null,
 ) {
     var state by remember(model) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
-    val alpha = remember(model) { Animatable(0f) }
-    val success = state is AsyncImagePainter.State.Success
-    LaunchedEffect(model, success) {
-        if (success) alpha.animateTo(1f, tween(Motion.enter, easing = Motion.EaseOut)) else alpha.snapTo(0f)
-    }
     Box(modifier) {
-        val loading = model != null && state !is AsyncImagePainter.State.Error
-        if (shimmer && loading && alpha.value < 1f) ShimmerBox(Modifier.matchParentSize())
-        if (!loading && fallback != null) {
-            fallback()
+        if (model == null || state is AsyncImagePainter.State.Error) {
+            fallback?.invoke()
             return@Box
+        }
+        if (shimmer && state !is AsyncImagePainter.State.Success) {
+            ShimmerBox(Modifier.matchParentSize())
         }
         AsyncImage(
             model = model,
@@ -93,7 +88,7 @@ fun ShimmerImage(
             contentScale = contentScale,
             alignment = alignment,
             onState = { state = it },
-            modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value },
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
