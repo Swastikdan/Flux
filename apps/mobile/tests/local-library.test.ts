@@ -20,6 +20,7 @@ const {
   mergeScannedMatches,
   rootFilesFingerprint,
   hasLibraryFolderChanged,
+  localTitleDeleteTargets,
 } = await import('@/local-library')
 
 const first = {
@@ -178,4 +179,41 @@ test('folder fingerprint is order-independent and detects changes before running
   expect(await hasLibraryFolderChanged(root)).toBe(false)
 
   expect(scanFolder).not.toHaveBeenCalled()
+})
+
+test('localTitleDeleteTargets keeps movies file-only and collects deepest-first folders for series', () => {
+  const movie = Array.from(iterateScannedTitles([root], {}))[0]!
+  expect(localTitleDeleteTargets(movie, [root])).toEqual({
+    rootUri: root.uri,
+    fileUris: [first.uri],
+    seriesFolders: [],
+  })
+  expect(localTitleDeleteTargets({ ...movie, source: 'online' }, [root])).toBeNull()
+
+  const ep1 = {
+    uri: 'content://ep1',
+    name: 'S01E01.mkv',
+    relativePath: 'Show A/Season 1/S01E01.mkv',
+    size: 100,
+    modifiedAt: 200,
+  }
+  const ep2 = {
+    uri: 'content://ep2',
+    name: 'S02E01.mkv',
+    relativePath: 'Show A/Season 2/S02E01.mkv',
+    size: 120,
+    modifiedAt: 300,
+  }
+  const tvRoot: LibraryRoot = {
+    uri: 'content://tv',
+    name: 'TV',
+    kind: 'tv',
+    files: [ep1, ep2],
+  }
+  const series = Array.from(iterateScannedTitles([tvRoot], {})).find(Boolean)!
+  expect(localTitleDeleteTargets(series, [tvRoot])).toEqual({
+    rootUri: tvRoot.uri,
+    fileUris: [ep1.uri, ep2.uri],
+    seriesFolders: ['Show A/Season 1', 'Show A/Season 2', 'Show A'],
+  })
 })

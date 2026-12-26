@@ -621,3 +621,50 @@ export function tmdbCollections(titles: Title[]): Collection[] {
     titleIds: collection.titleIds.sort((a, b) => (years.get(a) ?? 0) - (years.get(b) ?? 0)),
   })).filter((collection) => collection.titleIds.length > 1)
 }
+
+export type LocalTitleDeleteTargets = {
+  rootUri: string
+  fileUris: string[]
+  seriesFolders: string[]
+}
+
+/** Collects video files (and ancestor relative folders for series) owned by a local title. */
+export function localTitleDeleteTargets(
+  title: Title,
+  roots: LibraryRoot[],
+): LocalTitleDeleteTargets | null {
+  if (title.source !== 'local') return null
+  const rootUri = title.localFolder?.rootUri
+  if (!rootUri) return null
+  if (title.kind === 'movie') {
+    return title.filePath ? { rootUri, fileUris: [title.filePath], seriesFolders: [] } : null
+  }
+  const seen = new Set<string>()
+  const fileUris: string[] = []
+  const push = (uri: string | undefined) => {
+    if (!uri || seen.has(uri)) return
+    seen.add(uri)
+    fileUris.push(uri)
+  }
+  for (const episode of Object.values(title.onlineEpisodes ?? {}).flat()) {
+    push(episode.filePath)
+  }
+  push(title.filePath)
+  if (!fileUris.length) return null
+  const root = roots.find((entry) => entry.uri === rootUri)
+  const fileByUri = new Map((root?.files ?? []).map((file) => [file.uri, file]))
+  const folderSet = new Set<string>()
+  for (const fileUri of fileUris) {
+    const relativePath = fileByUri.get(fileUri)?.relativePath
+    if (!relativePath) continue
+    const parts = relativePath.split(/[\\/]+/).filter(Boolean).slice(0, -1)
+    for (let index = 1; index <= parts.length; index += 1) {
+      folderSet.add(parts.slice(0, index).join('/'))
+    }
+  }
+  const seriesFolders = Array.from(folderSet).sort((a, b) => {
+    const depthDiff = b.split('/').length - a.split('/').length
+    return depthDiff !== 0 ? depthDiff : a.localeCompare(b)
+  })
+  return { rootUri, fileUris, seriesFolders }
+}

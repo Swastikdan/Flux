@@ -149,7 +149,8 @@ with timeout of 120 seconds
   end tell
 end timeout
 `;
-    run("osascript", ["-e", script]);
+    // CircleCI's macOS runner times out on Finder window automation.
+    if (process.env.CIRCLECI !== "true") run("osascript", ["-e", script]);
     copyFileSync(
       join(imageRoot, `${appName}.app`, "Contents", "Resources", "AppIcon.icns"),
       join(mount, ".VolumeIcon.icns"),

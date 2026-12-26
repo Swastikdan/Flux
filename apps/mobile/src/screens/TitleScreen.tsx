@@ -130,7 +130,7 @@ import {
 } from '@/remote-image'
 import { useApp, usePlaybackProgress } from '@/state'
 import { triggerHaptic } from '@/haptics'
-import { nativeLibrary } from '@/local-library'
+import { localTitleDeleteTargets, nativeLibrary } from '@/local-library'
 import {
   alphaColor,
   artworkFadeToCanvas,
@@ -661,6 +661,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     customCollections,
     collectionsSynced,
     serverSession,
+    libraryRoots,
     libraryTitles,
     offlineDownloads,
     refreshDownloads,
@@ -682,6 +683,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       (serverSession && cachedServerDetail(serverSession, route.params.id)) ||
       getTitle(route.params.id),
   )
+  const canDeleteLocal = title
+    ? Boolean(localTitleDeleteTargets(title, libraryRoots)?.fileUris.length)
+    : false
   const entry = title ? progressFor(title.id) : undefined
   const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'details')
   const [season, setSeason] = useState(entry?.season ?? title?.seasons?.[0]?.number ?? 1)
@@ -2448,6 +2452,22 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   if (hiding) navigation.goBack()
                 }}
               />
+              {canDeleteLocal ? (
+                <MenuRow
+                  icon={trashIcon}
+                  label="Delete from device"
+                  background={palette.elevated}
+                  danger
+                  onPress={() => {
+                    setMenuOpen(false)
+                    setContextTarget({
+                      title,
+                      initialMode: 'delete',
+                      onDeleted: () => navigation.goBack(),
+                    })
+                  }}
+                />
+              ) : null}
             </View>
           </View>
         </View>
@@ -4015,14 +4035,17 @@ function MenuRow({
   label,
   icon,
   background,
+  danger = false,
   onPress,
 }: {
   label: string
   icon: Parameters<typeof Icon>[0]['source']
   background?: string
+  danger?: boolean
   onPress: () => void
 }) {
   const colors = useColors()
+  const tint = danger ? colors.danger : colors.ink
   return (
     <Pressable
       onPress={onPress}
@@ -4037,8 +4060,8 @@ function MenuRow({
       }}
       style={{ background: background ?? colors.elevated, cornerRadius: 6 }}
     >
-      <Icon source={icon} size={18} color={colors.ink} />
-      <Text weight="medium" fontSize={14} color={colors.ink} layout={{ flex: 1 }} numberOfLines={1}>
+      <Icon source={icon} size={18} color={tint} />
+      <Text weight="medium" fontSize={14} color={tint} layout={{ flex: 1 }} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
