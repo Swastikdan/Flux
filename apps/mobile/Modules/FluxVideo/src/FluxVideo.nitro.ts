@@ -34,6 +34,7 @@ export declare class FluxVideo extends View {
   setSubtitlePosition(percent: number): void
   /** Android subtitle style preset (`default` follows device settings) and text size percent (100 = device default). */
   setSubtitleStyle(preset: string, sizePercent: number): void
+  setSecondarySubtitleStyle(topPercent: number, preset: string, sizePercent: number): void
   /** `cover`, `contain` or `fill`. */
   setResizeMode(mode: string): void
   /** Reports the current position and duration roughly four times per second. */

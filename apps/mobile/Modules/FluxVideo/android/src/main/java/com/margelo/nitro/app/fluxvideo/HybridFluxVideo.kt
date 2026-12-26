@@ -34,7 +34,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -62,6 +61,8 @@ class HybridFluxVideo
 private constructor(
   private val playerView: PlayerView,
   private val player: ExoPlayer,
+  private val selector: SubtitleSelector,
+  private val renderers: SubtitleRenderers,
   private val httpFactory: DefaultHttpDataSource.Factory,
   override val nativeState: ViewState,
 ) : HybridFluxVideoSpec(), NativeView, ViewOperations by nativeState {
@@ -196,6 +197,9 @@ private constructor(
 
   private val playerListener = object : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
+      if (events.containsAny(Player.EVENT_CUES, Player.EVENT_TRACKS_CHANGED)) {
+        renderers.syncMirror(player, selector.secondary)
+      }
       playerView.keepScreenOn = player.playWhenReady &&
         (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
       if (events.containsAny(
@@ -248,6 +252,7 @@ private constructor(
       }
     }.getOrDefault(emptyMap())
     sourceListener?.let(player::removeListener)
+    selector.reset()
     httpFactory.setDefaultRequestProperties(headers)
     player.setSeekParameters(SeekParameters.EXACT)
     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -364,7 +369,9 @@ private constructor(
   }
 
   override fun setSubtitlePreview(enabled: Boolean) {
-    playerView.subtitleView?.alpha = if (enabled) 0f else 1f
+    val alpha = if (enabled) 0f else 1f
+    playerView.subtitleView?.alpha = alpha
+    renderers.secondary.alpha = alpha
   }
 
   override fun setResizeMode(mode: String) {
@@ -455,6 +462,10 @@ private constructor(
       }
       result.put(kind, entries)
     }
+    val second = selector.secondary
+    result.put("secondaryIndex", tracks("text").indexOfFirst { (group, index) ->
+      second?.group == group.mediaTrackGroup && second.index == index
+    })
     return result.toString()
   }
 
@@ -463,7 +474,15 @@ private constructor(
   }
 
   override fun setSubtitleStyle(preset: String, sizePercent: Double) {
-    val view = playerView.subtitleView ?: return
+    applyStyle(playerView.subtitleView ?: return, preset, sizePercent)
+  }
+
+  override fun setSecondarySubtitleStyle(topPercent: Double, preset: String, sizePercent: Double) {
+    renderers.topPercent = topPercent
+    applyStyle(renderers.secondary, preset, sizePercent)
+  }
+
+  private fun applyStyle(view: SubtitleView, preset: String, sizePercent: Double) {
     val style = when (preset) {
       "white-transparent" -> CaptionStyleCompat(
         Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT,
@@ -507,9 +526,15 @@ private constructor(
   override fun selectTrack(kind: String, index: Double) {
     val type = trackType(kind)
     val track = tracks(kind).getOrNull(index.toInt())
+    if (type == C.TRACK_TYPE_TEXT) {
+      selector.select(kind == "secondary", track?.let {
+        SubtitleSelector.Track(it.first.mediaTrackGroup, it.second)
+      })
+      renderers.syncMirror(player, selector.secondary)
+      return
+    }
     val builder = player.trackSelectionParameters.buildUpon()
       .clearOverridesOfType(type)
-      .setTrackTypeDisabled(type, kind == "text" && index < 0)
     if (track != null) builder.setOverrideForType(TrackSelectionOverride(track.first.mediaTrackGroup, track.second))
     player.trackSelectionParameters = builder.build()
   }
@@ -524,7 +549,10 @@ private constructor(
       val context = AndroidHost.context
       BackgroundAudioService.stopPrevious(context)
       val httpFactory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
-      val player = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+      val selector = SubtitleSelector(context)
+      val renderers = SubtitleRenderers(context)
+      val player = ExoPlayer.Builder(context, renderers.setEnableDecoderFallback(true))
+        .setTrackSelector(selector)
         .setMediaSourceFactory(DefaultMediaSourceFactory(
           DefaultDataSource.Factory(context, httpFactory),
           LocalExtractorsFactory(context.contentResolver),
@@ -534,7 +562,8 @@ private constructor(
       view.useController = false
       view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
       view.player = player
-      return HybridFluxVideo(view, player, httpFactory, ViewState(view))
+      view.addView(renderers.secondary, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+      return HybridFluxVideo(view, player, selector, renderers, httpFactory, ViewState(view))
     }
   }
 }

@@ -1,8 +1,8 @@
 @font-face {
-  font-family: "Inter Variable";
-  font-weight: 100 900;
+  font-family: "Google Sans";
+  font-weight: 400 700;
   font-display: swap;
-  src: url("/inter.woff2") format("woff2");
+  src: url("/google-sans.woff2") format("woff2");
 }
 
 :root {
@@ -19,7 +19,7 @@
   --link: oklch(81% 0.085 264);
   --radius: 10px;
   --shell: min(1120px, 92%);
-  --font: -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --font: "Google Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   scroll-padding-top: 24px;
 }
@@ -156,7 +156,7 @@ svg {
   padding: clamp(76px, 7vw, 112px) 5% clamp(190px, 17vw, 300px);
   background: url("/nightfall.webp") center / 100% 100% no-repeat;
   text-align: center;
-  font-family: "Inter Variable", var(--font);
+  font-family: var(--font);
 }
 
 .hero h1 {

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Linking, Platform } from 'nitro-ui-core'
+import { Platform } from 'nitro-ui-core'
 import {
   AnimationCurve,
   List,
@@ -35,6 +35,7 @@ import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import lockIcon from '@/assets/icons/lock.svg'
 import arrowLeft from '@/assets/icons/arrow-left.svg'
+import chevronLeft from '@/assets/icons/chevron-left.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import moreIcon from '@/assets/icons/more.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
@@ -109,6 +110,7 @@ import {
   fetchOnlineCollection,
   fetchOnlineRecommendations,
   getMetadataPreferences,
+  loadOnlineArtwork,
   loadOnlineTitle,
   loadOnlineSeason,
   loadPersonDetails,
@@ -116,6 +118,7 @@ import {
   parseOnlineId,
   type PersonDetails,
 } from '@/online'
+import { openTrailer } from '@/trailer'
 import { queryClient, queryKeys } from '@/query'
 import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
 import { cachedServerDetail, loadServerDetail } from '@/server/catalog'
@@ -688,6 +691,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     : false
   const entry = title ? progressFor(title.id) : undefined
   const [tab, setTab] = useState<DetailTab>(title?.kind === 'series' ? 'episodes' : 'details')
+  const [viewer, setViewer] = useState<ArtworkSelection | null>(null)
+  const viewingArtwork = viewer !== null
+  useLayoutEffect(() => {
+    if (!viewingArtwork || Platform.OS !== 'android') return
+    navigation.setOptions({ onAndroidBackPress: () => setViewer(null) })
+    return () => navigation.setOptions({ onAndroidBackPress: undefined })
+  }, [navigation, viewingArtwork])
   const [season, setSeason] = useState(entry?.season ?? title?.seasons?.[0]?.number ?? 1)
   const [expanded, setExpanded] = useState(false)
   const [overviewOverflows, setOverviewOverflows] = useState(false)
@@ -915,6 +925,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     },
     enabled:
       Boolean(title) &&
+      !viewingArtwork &&
       !selecting &&
       !menuOpen &&
       !watchMenu &&
@@ -1135,7 +1146,38 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   )
   const titleMetadata = titleDetailQuery.data
   const trailer = titleMetadata?.trailer ?? title?.trailer
-  const backdrops = titleMetadata?.backdropGallery ?? title?.backdropGallery ?? []
+  const artworkQuery = useQuery({
+    queryKey: queryKeys.onlineArtwork(onlineMetadataId ?? route.params.id),
+    queryFn: () => loadOnlineArtwork(onlineMetadataId!),
+    enabled: Boolean(onlineMetadataId && online && tab === 'details'),
+    retry: 0,
+    staleTime: 24 * 60 * 60_000,
+  })
+  const posters = useMemo(
+    () =>
+      uniquePaths([
+        title?.posterPath,
+        titleMetadata?.posterPath,
+        ...(artworkQuery.data?.posters ?? []),
+      ]),
+    [title?.posterPath, titleMetadata?.posterPath, artworkQuery.data],
+  )
+  const backdrops = useMemo(
+    () =>
+      uniquePaths([
+        title?.backdropPath,
+        titleMetadata?.backdropPath,
+        ...(titleMetadata?.backdropGallery ?? title?.backdropGallery ?? []),
+        ...(artworkQuery.data?.backdrops ?? []),
+      ]),
+    [
+      title?.backdropPath,
+      titleMetadata?.backdropPath,
+      titleMetadata?.backdropGallery,
+      title?.backdropGallery,
+      artworkQuery.data,
+    ],
+  )
   const cast = title?.castArtwork ?? titleMetadata?.castArtwork ?? []
   const blockedReason = title
     ? !isFamilyAllowed(title)
@@ -1215,6 +1257,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         detailsPending ? '1' : '0',
         detailsError ? '1' : '0',
         title.tagline ?? '',
+        posters.join(','),
         backdrops.join(','),
         title.director,
         title.releaseDate ?? '',
@@ -2097,33 +2140,21 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             />
           ) : null}
 
+          {posters.length ? (
+            <ArtworkRow
+              kind="Posters"
+              paths={posters}
+              onOpen={setViewer}
+              onHorizontalScroll={suppressSwipe}
+            />
+          ) : null}
           {backdrops.length ? (
-            <View layout={{ paddingHorizontal: 20, gap: 10 }}>
-              <Text weight="bold" fontSize={18} color={colors.ink}>
-                Backdrops
-              </Text>
-              <View layout={{ gap: 6 }}>
-                <View
-                  layout={{ width: '100%', aspectRatio: 16 / 9, overflow: 'hidden' }}
-                  style={{ cornerRadius: 8 }}
-                >
-                  <ArtworkImage url={backdropUrl(backdrops[0]!)} />
-                </View>
-                {backdrops.length > 1 ? (
-                  <View layout={{ flexDirection: 'row', gap: 6 }}>
-                    {backdrops.slice(1).map((path) => (
-                      <View
-                        key={path}
-                        layout={{ flex: 1, aspectRatio: 16 / 9, overflow: 'hidden' }}
-                        style={{ cornerRadius: 8 }}
-                      >
-                        <ArtworkImage url={backdropUrl(path)} />
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            </View>
+            <ArtworkRow
+              kind="Backdrops"
+              paths={backdrops}
+              onOpen={setViewer}
+              onHorizontalScroll={suppressSwipe}
+            />
           ) : null}
 
           {collection ? (
@@ -2189,6 +2220,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <PullToRefresh
           onRefresh={handleRefresh}
           enabled={
+            !viewingArtwork &&
             !selecting &&
             !menuOpen &&
             !watchMenu &&
@@ -2666,9 +2698,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 variant={canPlay ? 'tonal' : 'primary'}
                 background={canPlay ? palette.elevated : undefined}
                 onPress={() => {
-                  void Linking.openURL(
-                    `https://www.youtube.com/watch?v=${encodeURIComponent(trailer)}`,
-                  ).catch(() => setDownloadMessage('Could not open the trailer.'))
+                  void openTrailer(trailer).catch(() =>
+                    setDownloadMessage('Could not open the trailer.'),
+                  )
                 }}
               />
             ) : null}
@@ -2985,6 +3017,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           />
         ) : null}
       </BottomSheet>
+      {viewer ? <ArtworkViewer selection={viewer} onClose={() => setViewer(null)} /> : null}
     </View>
   )
 }
@@ -3738,6 +3771,193 @@ function StarRating({ rating }: { rating: number }) {
   )
 }
 
+function useHorizontalScrollGuard(onHorizontalScroll: () => void) {
+  const onHorizontalScrollRef = useRef(onHorizontalScroll)
+  onHorizontalScrollRef.current = onHorizontalScroll
+
+  const guardGestures = useMemo(() => {
+    const pan = new PanGestureRecognizer()
+    pan.gestureRecognizerShouldBegin = (recognizer, view) => {
+      const t = recognizer.translation(view)
+      const v = recognizer.velocity(view)
+      if (Math.abs(t.x) > Math.abs(t.y) || Math.abs(v.x) > Math.abs(v.y)) {
+        onHorizontalScrollRef.current()
+      }
+      return false
+    }
+    return [pan]
+  }, [])
+
+  useEffect(
+    () => () => {
+      for (const gesture of guardGestures) gesture.dispose()
+    },
+    [guardGestures],
+  )
+
+  return guardGestures
+}
+
+function uniquePaths(paths: (string | undefined)[]) {
+  return [...new Set(paths.filter((path): path is string => Boolean(path)))]
+}
+
+type ArtworkSelection = { kind: 'Posters' | 'Backdrops'; paths: string[]; index: number }
+type ArtworkCells = { thumbnail: { url: string; width: number; onPress: () => void } }
+
+const artworkRenderers: ListRenderers<ArtworkCells> = {
+  thumbnail: ({ item: { data } }) => (
+    <View layout={{ paddingRight: 10 }}>
+      <Pressable
+        onPress={data.onPress}
+        layout={{ width: data.width, height: 144, overflow: 'hidden' }}
+        style={{ cornerRadius: 10 }}
+      >
+        <ArtworkImage url={data.url} recyclingKey={data.url} />
+      </Pressable>
+    </View>
+  ),
+}
+
+function ArtworkRow({
+  kind,
+  paths,
+  onOpen,
+  onHorizontalScroll,
+}: Pick<ArtworkSelection, 'kind' | 'paths'> & {
+  onOpen: (value: ArtworkSelection) => void
+  onHorizontalScroll: () => void
+}) {
+  const colors = useColors()
+  const guardGestures = useHorizontalScrollGuard(onHorizontalScroll)
+  const [source] = useState(() =>
+    createListDataSource<ArtworkCells>({
+      isContentEqualByType: { thumbnail: (a, b) => a.data.url === b.data.url },
+    }),
+  )
+  const width = kind === 'Posters' ? 96 : 256
+  // A visible thumbnail can be reused when the full image list arrives.
+  const selection = useRef({ kind, paths, onOpen })
+  selection.current = { kind, paths, onOpen }
+  useEffect(() => {
+    source.replaceData(
+      paths.map((path) => ({
+        key: path,
+        type: 'thumbnail' as const,
+        data: {
+          url: posterUrl(path, kind === 'Posters' ? 'w342' : 'w780'),
+          width,
+          onPress: () => {
+            const current = selection.current
+            const index = current.paths.indexOf(path)
+            if (index >= 0) current.onOpen({ kind: current.kind, paths: current.paths, index })
+          },
+        },
+      })),
+    )
+  }, [source, kind, paths, width])
+  useEffect(() => () => source.release(), [source])
+  return (
+    <View layout={{ gap: 12 }}>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 20,
+        }}
+      >
+        <Text weight="bold" fontSize={18} color={colors.ink}>
+          {kind}
+        </Text>
+        <Text weight="medium" fontSize={12} color={colors.muted}>
+          {String(paths.length)}
+        </Text>
+      </View>
+      <View gestureRecognizers={guardGestures}>
+        <List
+          horizontal
+          layout={{ height: 144, flex: 0 }}
+          estimatedItemSize={width + 10}
+          dataSource={source}
+          renderers={artworkRenderers}
+          contentPadding={{ left: 20, right: 10 }}
+          showsHorizontalScrollIndicator={false}
+        />
+      </View>
+    </View>
+  )
+}
+
+function ArtworkViewer({
+  selection,
+  onClose,
+}: {
+  selection: ArtworkSelection
+  onClose: () => void
+}) {
+  const { paths, kind } = selection
+  const [index, setIndex] = useState(selection.index)
+  const insets = useSafeAreaInsets()
+  const path = paths[index]!
+  const preview = posterUrl(path, kind === 'Posters' ? 'w342' : 'w780')
+  const url = kind === 'Posters' ? posterUrl(path, 'w780') : backdropUrl(path)
+  return (
+    <View layout={fill} style={{ background: '#000000' }}>
+      <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1}>
+        <ArtworkImage
+          url={preview}
+          resizeMode="contain"
+          shimmer={false}
+          fallback={
+            <View layout={{ ...fill, justifyContent: 'center', alignItems: 'center' }}>
+              <Text fontSize={15} color="#ffffff">
+                Image unavailable
+              </Text>
+            </View>
+          }
+        />
+        {preview !== url ? <ArtworkImage url={url} resizeMode="contain" shimmer={false} /> : null}
+      </Pressable>
+      <View layout={{ position: 'absolute', top: insets.top + 12, right: insets.right + 16 }}>
+        <CircleButton icon={closeIcon} onPress={onClose} />
+      </View>
+      <View
+        layout={{
+          position: 'absolute',
+          bottom: insets.bottom + 14,
+          alignSelf: 'center',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          padding: 4,
+        }}
+        style={{ background: 'rgba(0,0,0,0.7)', cornerRadius: 32 }}
+      >
+        {paths.length > 1 ? (
+          <CircleButton
+            icon={chevronLeft}
+            disabled={index === 0}
+            onPress={() => setIndex(index - 1)}
+          />
+        ) : null}
+        <Text
+          weight="medium"
+          fontSize={14}
+          color="#ffffff"
+        >{`${kind}  ${index + 1} / ${paths.length}`}</Text>
+        {paths.length > 1 ? (
+          <CircleButton
+            icon={chevronRight}
+            disabled={index === paths.length - 1}
+            onPress={() => setIndex(index + 1)}
+          />
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
 type CastMember = { id?: number; name: string; character: string; profile: string | null }
 type CastCellTypes = {
   person: { member: CastMember; onPress: () => void }
@@ -3835,28 +4055,7 @@ function CastRow({
   const [source] = useState(createCastDataSource)
   const onSelectRef = useRef(onSelect)
   onSelectRef.current = onSelect
-  const onHorizontalScrollRef = useRef(onHorizontalScroll)
-  onHorizontalScrollRef.current = onHorizontalScroll
-
-  const guardGestures = useMemo(() => {
-    const pan = new PanGestureRecognizer()
-    pan.gestureRecognizerShouldBegin = (recognizer, view) => {
-      const t = recognizer.translation(view)
-      const v = recognizer.velocity(view)
-      if (Math.abs(t.x) > Math.abs(t.y) || Math.abs(v.x) > Math.abs(v.y)) {
-        onHorizontalScrollRef.current()
-      }
-      return false
-    }
-    return [pan]
-  }, [])
-
-  useEffect(
-    () => () => {
-      for (const gesture of guardGestures) gesture.dispose()
-    },
-    [guardGestures],
-  )
+  const guardGestures = useHorizontalScrollGuard(onHorizontalScroll)
 
   const items = useMemo<ListItem<CastCellTypes>[]>(
     () =>

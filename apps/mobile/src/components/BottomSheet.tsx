@@ -11,7 +11,7 @@ import {
   type Animator,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import type { Image as NativeImage, ImageLoader } from 'nitro-ui-renderer/hybrids'
+import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
@@ -23,7 +23,6 @@ import { useSheetDock } from '@/sheet-dock'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const SCROLL_SHEET_SLIDE = 32
-let cachedCloseIcon: NativeImage | null = null
 
 /** A dark-scrim sheet anchored to the bottom edge, matching the mobile sheets. */
 export function BottomSheet({
@@ -46,9 +45,6 @@ export function BottomSheet({
   const { registerSheet } = useSheetDock()
   const [visible, setVisible] = useState(open)
   const [expanded, setExpanded] = useState<{ top: number; height: number } | null>(null)
-  const [resolvedCloseIcon, setResolvedCloseIcon] = useState<NativeImage | null>(
-    () => cachedCloseIcon,
-  )
   const scrim = useRef<ViewRef>(null)
   const sheet = useRef<ViewRef>(null)
   const scrimAnim = useRef<Animator | null>(null)
@@ -69,21 +65,6 @@ export function BottomSheet({
       closeTimer.current = null
     }
   }
-
-  useEffect(() => {
-    if (cachedCloseIcon) return
-    let live = true
-    void closeIcon
-      .loadImage()
-      .then((image) => {
-        cachedCloseIcon = image
-        if (live) setResolvedCloseIcon(image)
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [])
 
   // The floating tab dock sits above screens, so it must step aside while any
   // sheet is mounted, otherwise it covers the sheet's bottom actions.
@@ -430,7 +411,7 @@ export function BottomSheet({
             layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
             style={{ background: colors.elevated, cornerRadius: 999 }}
           >
-            <Icon source={resolvedCloseIcon ?? closeIcon} size={20} color={colors.ink} />
+            <Icon source={closeIcon} size={20} color={colors.ink} />
           </Pressable>
         </View>
         {scrollable ? (

@@ -1,14 +1,15 @@
 ---
 import { env } from "cloudflare:workers";
 import { latestVersions } from "@flux/itch-downloads";
-import DownloadCard from "../components/DownloadCard.astro";
 import DownloadArrow from "../components/DownloadArrow.astro";
+import DownloadCard from "../components/DownloadCard.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 
 export const prerender = false;
 
 const repo = "https://github.com/Swastikdan/Flux";
 const releases = `${repo}/releases`;
+const tvApk = `${releases}/download/tv-latest/Flux-tv.apk`;
 const versions = await latestVersions(env);
 const macHref = versions.has("mac-arm64") ? `/mac-arm64/${versions.get("mac-arm64")}` : releases;
 const androidHref = versions.has("android-phone-arm64")
@@ -17,24 +18,315 @@ const androidHref = versions.has("android-phone-arm64")
 ---
 
 <BaseLayout
-  title="Flux · Personal media player"
-  description="Play your own movies and shows on Mac and Android. Add Flux Server for browser playback, other screens, and offline downloads."
+  title="Flux · Like Plex, without the bloat"
+  description="Play local movie and TV folders directly on Mac and Android with no server, no account, and no ads. Add one tiny Rust server for browser and LAN streaming."
 >
-  <section class="hero">
-    <h1>One place for your movies and shows.</h1>
-    <p>
-      Play your own media on Mac and Android. Add Flux Server to watch in a browser
-      or download for offline viewing.
+  <section class="t3-hero shell">
+    <div class="hero-copy">
+      <h1>Like Plex.<br />Without the bloat.</h1>
+      <p class="hero-lead">
+        Play <strong>local folders directly</strong> on Mac and Android. Add one
+        <strong>tiny Rust server</strong> when you want browser or LAN streaming.
+        No accounts. No ads.
+      </p>
+      <div class="hero-actions">
+        <a class="cta hero-cta" href="#downloads" data-mac={macHref} data-android={androidHref}>
+          <DownloadArrow /><span>View downloads</span>
+        </a>
+        <div class="hero-sub-actions">
+          <a class="ghost-btn" href={androidHref}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="7" y="2" width="10" height="20" rx="2"></rect>
+              <path d="M12 18h.01"></path>
+            </svg>
+            Android
+          </a>
+          <a class="ghost-btn" href={macHref}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+              <path d="M2 20h20"></path>
+            </svg>
+            macOS
+          </a>
+          <a class="ghost-btn" href={repo}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.19-3.37-1.19-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.95.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"></path>
+            </svg>
+            Source
+          </a>
+        </div>
+      </div>
+      <div class="hero-facts">
+        <span>Local-first</span>
+        <span aria-hidden="true">·</span>
+        <span>Zero accounts</span>
+        <span aria-hidden="true">·</span>
+        <span>One Rust binary</span>
+      </div>
+    </div>
+
+    <div class="hero-stage" aria-label="Flux local playback and server preview">
+      <div class="desktop-frame">
+        <div class="frame-bar">
+          <span class="dot"></span>
+          <span class="dot"></span>
+          <span class="dot"></span>
+          <span class="frame-title">flux-server · 127.0.0.1:8765</span>
+        </div>
+        <div class="frame-body">
+          <div class="frame-row">
+            <span class="row-label">Engine</span>
+            <span class="row-val">axum + SQLite</span>
+          </div>
+          <div class="frame-row">
+            <span class="row-label">Playback</span>
+            <span class="row-val accent-val">Direct HTTP range</span>
+          </div>
+          <div class="frame-row">
+            <span class="row-label">Convert</span>
+            <span class="row-val">Live FFmpeg</span>
+          </div>
+          <div class="frame-row">
+            <span class="row-label">Network</span>
+            <span class="row-val">LAN HTTPS</span>
+          </div>
+          <div class="frame-row">
+            <span class="row-label">Auth</span>
+            <span class="row-val">No accounts</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone-frame">
+        <div class="phone-notch"></div>
+        <div class="phone-top">
+          <span class="phone-brand">Flux</span>
+          <span class="phone-pill">Local</span>
+        </div>
+        <div class="phone-list">
+          <div class="folder-item active">
+            <span class="folder-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
+              </svg>
+            </span>
+            <div>
+              <strong>/Movies</strong>
+              <small>Direct play · libmpv</small>
+            </div>
+            <span class="status-tag">Ready</span>
+          </div>
+          <div class="folder-item">
+            <span class="folder-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
+              </svg>
+            </span>
+            <div>
+              <strong>/TV Shows</strong>
+              <small>WebVTT · OpenSubtitles</small>
+            </div>
+            <span class="status-tag">Local</span>
+          </div>
+          <div class="folder-item">
+            <span class="folder-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M4 12h16M12 4v16"></path>
+              </svg>
+            </span>
+            <div>
+              <strong>Home Server</strong>
+              <small>Optional · Pair with code</small>
+            </div>
+            <span class="status-tag muted">LAN</span>
+          </div>
+        </div>
+        <div class="phone-foot">No server required</div>
+      </div>
+
+      <div class="float-tile tile-a" aria-hidden="true"><span>mpv</span></div>
+      <div class="float-tile tile-b" aria-hidden="true"><span>RS</span></div>
+      <div class="float-tile tile-c" aria-hidden="true"><span>SQL</span></div>
+      <div class="float-tile tile-d" aria-hidden="true"><span>TLS</span></div>
+    </div>
+  </section>
+
+  <section class="byo shell">
+    <h2 class="big-display">Bring your<br />own folders.</h2>
+    <p class="section-sub">
+      Point Flux at the files already on your drive. No cloud uploads, no vendor login,
+      no heavy stack eating memory in the background.
     </p>
-    <a class="cta" href="#downloads" data-mac={macHref} data-android={androidHref}>
-      <DownloadArrow /><span>View downloads</span>
-    </a>
+    <div class="tile-row">
+      <div class="cap-tile t-neg-3">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
+          </svg>
+        </div>
+        <strong>Local folders</strong>
+        <code>macOS · Android</code>
+      </div>
+      <div class="cap-tile t-pos-2">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+          </svg>
+        </div>
+        <strong>Direct play</strong>
+        <code>HTTP byte-range</code>
+      </div>
+      <div class="cap-tile t-neg-2">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+            <path d="M9 9h6M9 13h6M9 17h3"></path>
+          </svg>
+        </div>
+        <strong>One Rust binary</strong>
+        <code>axum + SQLite</code>
+      </div>
+      <div class="cap-tile t-pos-3">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13 2 3 14h8l-1 8 10-12h-8l1-8Z"></path>
+          </svg>
+        </div>
+        <strong>Live convert</strong>
+        <code>FFmpeg on demand</code>
+      </div>
+      <div class="cap-tile t-neg-1">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+          </svg>
+        </div>
+        <strong>LAN HTTPS</strong>
+        <code>mDNS + pairing</code>
+      </div>
+      <div class="cap-tile t-pos-1">
+        <div class="cap-icon">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+            <path d="M7 15h4M13 15h4M7 11h10"></path>
+          </svg>
+        </div>
+        <strong>Subtitles</strong>
+        <code>WebVTT · OpenSubs</code>
+      </div>
+    </div>
+  </section>
+
+  <section class="lanes-section shell">
+    <h2 class="big-display">One folder.<br />Every screen.</h2>
+    <div class="lanes">
+      <div class="lane">
+        <div class="lane-name">Your drive</div>
+        <div class="lane-nodes">
+          <div class="node">
+            <strong>Movies &amp; TV folders</strong>
+            <span>Stay untouched on disk</span>
+          </div>
+          <div class="node">
+            <strong>Zero cloud uploads</strong>
+            <span>Instant local FTS5 index</span>
+          </div>
+          <div class="node">
+            <strong>Subtitles &amp; chapters</strong>
+            <span>Embedded &amp; sidecar WebVTT</span>
+          </div>
+        </div>
+      </div>
+      <div class="lane">
+        <div class="lane-name">Flux Server <span>optional</span></div>
+        <div class="lane-nodes">
+          <div class="node node-accent">
+            <strong>Single Rust binary</strong>
+            <span>No Docker or bloat required</span>
+          </div>
+          <div class="node">
+            <strong>Direct or live FFmpeg</strong>
+            <span>Opt-in MP4 cache</span>
+          </div>
+          <div class="node">
+            <strong>LAN TLS + pairing</strong>
+            <span>Hashed revocable tokens</span>
+          </div>
+        </div>
+      </div>
+      <div class="lane">
+        <div class="lane-name">Every screen</div>
+        <div class="lane-nodes">
+          <div class="node">
+            <strong>macOS</strong>
+            <span>Native GPUI + libmpv</span>
+          </div>
+          <div class="node">
+            <strong>Android</strong>
+            <span>Local folders or server</span>
+          </div>
+          <div class="node">
+            <strong>TV</strong>
+            <span>Android, Google &amp; Fire TV</span>
+          </div>
+          <div class="node">
+            <strong>Browser</strong>
+            <span>Embedded web UI</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="compare-section shell">
+    <div class="compare-head">
+      <h2>Faster, smaller,<br />and actually yours.</h2>
+      <p>Built as a stripped-down alternative to Plex and Emby—no accounts, no relays, no ad feeds.</p>
+    </div>
+    <div class="compare-table" role="table" aria-label="Flux compared to heavy media servers">
+      <div class="cmp-row cmp-head" role="row">
+        <span role="columnheader">Capability</span>
+        <span role="columnheader" class="cmp-flux">Flux</span>
+        <span role="columnheader">Typical media server</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="cell">Play local folders with no server</span>
+        <span role="cell" class="cmp-flux">Built in on Mac &amp; Android</span>
+        <span role="cell" class="cmp-muted">Server required</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="cell">Vendor account</span>
+        <span role="cell" class="cmp-flux">Never required</span>
+        <span role="cell" class="cmp-muted">Account sign-in</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="cell">Ad-supported feeds &amp; bloat</span>
+        <span role="cell" class="cmp-flux">None</span>
+        <span role="cell" class="cmp-muted">Bundled tabs &amp; promos</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="cell">Server runtime</span>
+        <span role="cell" class="cmp-flux">One Rust binary + SQLite</span>
+        <span role="cell" class="cmp-muted">Heavy multi-component stack</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="cell">LAN security</span>
+        <span role="cell" class="cmp-flux">Loopback setup + LAN HTTPS</span>
+        <span role="cell" class="cmp-muted">Cloud relay by default</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="cell">Offline source downloads</span>
+        <span role="cell" class="cmp-flux">Resumable byte-range API</span>
+        <span role="cell" class="cmp-muted">Often paywalled</span>
+      </div>
+    </div>
   </section>
 
   <section class="downloads" id="downloads">
     <div class="section-head">
       <h2>Download Flux</h2>
-      <p>Players work on their own. The server is optional.</p>
+      <p>Players work on their own. Add Flux Server whenever you want browser or LAN streaming.</p>
     </div>
 
     <div class="group">
@@ -79,6 +371,17 @@ const androidHref = versions.has("android-phone-arm64")
     </div>
 
     <div class="group">
+      <h3>TV app</h3>
+      <div class="grid">
+        <a class="card tv-card" href={tvApk}>
+          <span class="card-name">Android TV, Google TV &amp; Fire TV<small>Direct APK · self-updating</small></span>
+          <span class="card-action">.apk <DownloadArrow /></span>
+        </a>
+      </div>
+      <p class="group-note">Install via Downloader or adb. Supports Online, Server, or Hybrid mode.</p>
+    </div>
+
+    <div class="group">
       <h3>Server</h3>
       <div class="grid">
         <DownloadCard
@@ -104,10 +407,20 @@ const androidHref = versions.has("android-phone-arm64")
       </p>
     </div>
   </section>
+
+  <section class="closing shell">
+    <h2 class="big-display">Your library deserves<br />better than bloat.</h2>
+    <div class="closing-actions">
+      <a class="cta hero-cta" href="#downloads" data-mac={macHref} data-android={androidHref}>
+        <DownloadArrow /><span>Download Flux</span>
+      </a>
+      <a class="ghost-btn large-ghost" href="/docs">Read the docs</a>
+    </div>
+  </section>
 </BaseLayout>
 
 <script>
-  const download = document.querySelector<HTMLAnchorElement>(".hero .cta");
+  const download = document.querySelector<HTMLAnchorElement>(".hero-cta[data-mac]");
   const label = download?.querySelector("span");
   if (download && label) {
     const { userAgent, maxTouchPoints } = navigator;
@@ -122,3 +435,652 @@ const androidHref = versions.has("android-phone-arm64")
     }
   }
 </script>
+
+<style>
+  .t3-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(36px, 5vw, 72px);
+    padding: clamp(56px, 7vw, 96px) 0 clamp(64px, 7vw, 108px);
+    position: relative;
+  }
+
+  .hero-copy h1 {
+    font-size: clamp(2.9rem, 5.8vw, 5.2rem);
+    font-weight: 600;
+    line-height: 0.98;
+    letter-spacing: -0.048em;
+    color: var(--text);
+  }
+
+  .hero-lead {
+    margin-top: 24px;
+    max-width: 44ch;
+    font-size: clamp(16px, 1.35vw, 19px);
+    line-height: 1.55;
+    color: var(--muted);
+  }
+
+  .hero-lead strong {
+    color: var(--text);
+    font-weight: 550;
+  }
+
+  .hero-actions {
+    margin-top: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 390px;
+  }
+
+  .hero-cta {
+    width: 100%;
+    min-height: 50px;
+    font-size: 15px;
+    font-weight: 600;
+    border-radius: 11px;
+  }
+
+  .hero-sub-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .ghost-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #0a0a0a;
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 550;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease;
+  }
+
+  .ghost-btn:hover {
+    background: #141414;
+    border-color: var(--line-strong);
+  }
+
+  .hero-facts {
+    margin-top: 26px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--muted);
+    letter-spacing: -0.01em;
+  }
+
+  /* Hero visual stage */
+
+  .hero-stage {
+    position: relative;
+    min-height: 470px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 20px 0;
+  }
+
+  .desktop-frame {
+    position: absolute;
+    left: -18px;
+    bottom: 42px;
+    width: min(86%, 430px);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: #08080a;
+    overflow: hidden;
+    transform: rotate(-3deg);
+    box-shadow: 0 28px 80px rgb(0 0 0 / 0.7);
+  }
+
+  .frame-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+    background: #0e0e11;
+  }
+
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.16);
+  }
+
+  .frame-title {
+    margin-left: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .frame-body {
+    padding: 14px 16px 18px;
+    display: grid;
+    gap: 11px;
+  }
+
+  .frame-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgb(255 255 255 / 0.06);
+    font-size: 12.5px;
+  }
+
+  .frame-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .row-label {
+    font-size: 10.5px;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+
+  .row-val {
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .accent-val {
+    color: #93b4ff;
+  }
+
+  .phone-frame {
+    position: relative;
+    z-index: 2;
+    width: 268px;
+    border: 1px solid rgb(255 255 255 / 0.18);
+    border-radius: 34px;
+    background: #0c0c0f;
+    padding: 14px 14px 16px;
+    transform: rotate(3.5deg);
+    box-shadow: 0 32px 90px rgb(0 0 0 / 0.85);
+  }
+
+  .phone-notch {
+    width: 72px;
+    height: 18px;
+    margin: 0 auto 12px;
+    border-radius: 999px;
+    background: #000;
+  }
+
+  .phone-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    padding: 0 4px;
+  }
+
+  .phone-brand {
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.04em;
+  }
+
+  .phone-pill {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgb(40 95 229 / 0.22);
+    color: #9ab9ff;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .phone-list {
+    display: grid;
+    gap: 8px;
+  }
+
+  .folder-item {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 10px;
+    border-radius: 13px;
+    background: #141418;
+    border: 1px solid rgb(255 255 255 / 0.07);
+  }
+
+  .folder-item.active {
+    background: #161b26;
+    border-color: rgb(91 138 255 / 0.35);
+  }
+
+  .folder-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.06);
+    color: var(--text);
+  }
+
+  .folder-item strong {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .folder-item small {
+    display: block;
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+
+  .status-tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #8ab0ff;
+  }
+
+  .status-tag.muted {
+    color: var(--muted);
+  }
+
+  .phone-foot {
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid rgb(255 255 255 / 0.08);
+    text-align: center;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--muted);
+  }
+
+  .float-tile {
+    position: absolute;
+    z-index: 3;
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+    border: 1px solid rgb(255 255 255 / 0.14);
+    background: #121215;
+    display: grid;
+    place-items: center;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    box-shadow: 0 14px 34px rgb(0 0 0 / 0.7);
+  }
+
+  .tile-a {
+    top: 18px;
+    left: 22%;
+    transform: rotate(-10deg);
+    color: #9ab9ff;
+  }
+
+  .tile-b {
+    top: 22px;
+    left: 2%;
+    width: 52px;
+    height: 52px;
+    transform: rotate(9deg);
+  }
+
+  .tile-c {
+    bottom: 24px;
+    right: -8px;
+    transform: rotate(-8deg);
+    color: #d4d4d8;
+  }
+
+  .tile-d {
+    top: 16px;
+    right: 6px;
+    width: 48px;
+    height: 48px;
+    transform: rotate(12deg);
+    font-size: 11px;
+    color: #9ab9ff;
+  }
+
+  /* Big display sections */
+
+  .big-display {
+    font-size: clamp(2.6rem, 6vw, 4.8rem);
+    font-weight: 600;
+    line-height: 0.98;
+    letter-spacing: -0.048em;
+    color: var(--text);
+  }
+
+  .byo {
+    padding: clamp(64px, 8vw, 120px) 0 clamp(56px, 7vw, 100px);
+  }
+
+  .section-sub {
+    margin-top: 20px;
+    max-width: 50ch;
+    font-size: 17px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+
+  .tile-row {
+    margin-top: 48px;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .cap-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 18px 16px 20px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: #0a0a0c;
+    transition:
+      transform 180ms ease,
+      border-color 180ms ease;
+  }
+
+  .cap-tile:hover {
+    transform: rotate(0deg) translateY(-3px);
+    border-color: var(--line-strong);
+  }
+
+  .t-neg-3 { transform: rotate(-2.5deg); }
+  .t-pos-2 { transform: rotate(2deg) translateY(10px); }
+  .t-neg-2 { transform: rotate(-1.5deg); }
+  .t-pos-3 { transform: rotate(2.5deg) translateY(12px); }
+  .t-neg-1 { transform: rotate(-2deg) translateY(4px); }
+  .t-pos-1 { transform: rotate(1.5deg) translateY(8px); }
+
+  .cap-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    background: #141418;
+    border: 1px solid rgb(255 255 255 / 0.1);
+    display: grid;
+    place-items: center;
+    color: var(--text);
+  }
+
+  .cap-tile strong {
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .cap-tile code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  /* Lanes section */
+
+  .lanes-section {
+    padding: clamp(64px, 8vw, 120px) 0;
+  }
+
+  .lanes {
+    margin-top: 44px;
+    border-top: 1px solid var(--line);
+  }
+
+  .lane {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+    padding: 26px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .lane-name {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--text);
+  }
+
+  .lane-name span {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .lane-nodes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .node {
+    flex: 1 1 170px;
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #0b0b0d;
+  }
+
+  .node-accent {
+    border-color: rgb(91 138 255 / 0.4);
+    background: #0e1320;
+  }
+
+  .node strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .node span {
+    display: block;
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  /* Comparison section */
+
+  .compare-section {
+    padding: clamp(56px, 7vw, 108px) 0;
+  }
+
+  .compare-head {
+    max-width: 580px;
+    margin-bottom: 36px;
+  }
+
+  .compare-head h2 {
+    font-size: clamp(2rem, 4vw, 3.2rem);
+    letter-spacing: -0.04em;
+    line-height: 1.04;
+  }
+
+  .compare-head p {
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 16px;
+  }
+
+  .compare-table {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    background: #070709;
+  }
+
+  .cmp-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--line);
+    font-size: 14.5px;
+    align-items: center;
+  }
+
+  .cmp-row:last-child {
+    border-bottom: 0;
+  }
+
+  .cmp-head {
+    background: #0e0e11;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+  }
+
+  .cmp-flux {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .cmp-head .cmp-flux {
+    color: #9ab9ff;
+  }
+
+  .cmp-muted {
+    color: var(--muted);
+  }
+
+  /* TV card span */
+
+  .tv-card {
+    grid-column: 1 / -1;
+  }
+
+  /* Closing CTA */
+
+  .closing {
+    text-align: center;
+    padding: clamp(48px, 7vw, 96px) 0 clamp(96px, 12vw, 150px);
+    border-top: 1px solid var(--line);
+  }
+
+  .closing-actions {
+    margin-top: 32px;
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .closing-actions .hero-cta {
+    width: auto;
+    min-width: 220px;
+    padding-inline: 28px;
+  }
+
+  .large-ghost {
+    min-height: 50px;
+    padding-inline: 24px;
+    font-size: 15px;
+  }
+
+  /* Responsive */
+
+  @media (max-width: 1024px) {
+    .tile-row {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .t-neg-3, .t-pos-2, .t-neg-2, .t-pos-3, .t-neg-1, .t-pos-1 {
+      transform: none;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .t3-hero {
+      grid-template-columns: 1fr;
+      padding-top: 44px;
+    }
+
+    .hero-actions {
+      max-width: 100%;
+    }
+
+    .hero-stage {
+      display: none;
+    }
+
+    .lane {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .node {
+      max-width: none;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .hero-copy h1 {
+      font-size: clamp(2.45rem, 11.5vw, 3.6rem);
+    }
+
+    .tile-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .cmp-row {
+      grid-template-columns: 1fr;
+      gap: 4px;
+      padding: 14px 16px;
+    }
+
+    .cmp-head {
+      display: none;
+    }
+
+    .cmp-flux::before {
+      content: "Flux: ";
+      color: #9ab9ff;
+      font-weight: 500;
+    }
+
+    .cmp-muted::before {
+      content: "Typical: ";
+      color: var(--muted);
+    }
+
+    .hero-sub-actions {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .closing-actions .hero-cta,
+    .large-ghost {
+      width: 100%;
+    }
+  }
+</style>

@@ -12,6 +12,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import filmIcon from '@/assets/icons/film.svg'
 import infoIcon from '@/assets/icons/info.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
@@ -20,6 +21,7 @@ import { episodesFor, mergeHybridSeasons, titleHasFile, type Title } from '@/dat
 import { triggerHaptic } from '@/haptics'
 import { offlineUriFor } from '@/offline-downloads'
 import { getMetadataPreferences, loadOnlineTitle } from '@/online'
+import { openTrailer } from '@/trailer'
 import { queryClient, queryKeys } from '@/query'
 import {
   artworkColor,
@@ -406,6 +408,7 @@ export function HeroCarousel({
       : undefined
   const hasOffline = Boolean(offlineUriFor(offlineDownloads, current, targetSeason, targetEpisode))
   const canPlay = hasOffline || (current.source !== 'online' && titleHasFile(current))
+  const trailer = online && !canPlay ? current.trailer : undefined
   const actionLabel =
     ratio >= 0.95 ? 'Watch again' : resuming ? `${minutesLeft} min left` : 'Start watching'
   const detailsPending =
@@ -511,15 +514,26 @@ export function HeroCarousel({
           paddingBottom: 6,
         }}
       >
-        {canPlay ? (
+        {canPlay || trailer ? (
           <ButtonGroup>
-            <Button
-              joined
-              icon={playIcon}
-              label={actionLabel}
-              progress={resuming ? ratio : undefined}
-              onPress={() => onPlay(current)}
-            />
+            {trailer ? (
+              <Button
+                joined
+                icon={filmIcon}
+                label="Trailer"
+                onPress={() => {
+                  void openTrailer(trailer).catch(() => onOpen(current))
+                }}
+              />
+            ) : (
+              <Button
+                joined
+                icon={playIcon}
+                label={actionLabel}
+                progress={resuming ? ratio : undefined}
+                onPress={() => onPlay(current)}
+              />
+            )}
             <CircleButton
               joined
               size={52}
@@ -530,12 +544,11 @@ export function HeroCarousel({
             />
           </ButtonGroup>
         ) : (
-          <CircleButton
-            size={52}
-            iconSize={24}
+          <Button
             icon={infoIcon}
+            label="More info"
+            variant="tonal"
             background={palette.tonal}
-            border={palette.border}
             onPress={() => onOpen(current)}
           />
         )}

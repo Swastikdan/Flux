@@ -220,6 +220,7 @@ type TmdbMedia = {
   images?: {
     logos?: { file_path: string; iso_639_1?: string | null }[]
     backdrops?: { file_path: string }[]
+    posters?: { file_path: string }[]
   }
   videos?: { results?: { key?: string; site?: string; type?: string; official?: boolean }[] }
   release_dates?: { results?: { iso_3166_1: string; release_dates: { certification: string }[] }[] }
@@ -594,6 +595,20 @@ export async function findLocalTmdbMatch(kind: 'movie' | 'tv', parsed: ParsedMed
 
 export async function tmdbImdbId(kind: 'movie' | 'tv', id: number) {
   return (await get<{ imdb_id?: string }>(`/${kind}/${id}/external_ids`)).imdb_id
+}
+
+// The appended title response only contains images matching the user's language.
+// Request the full collection only on Details, keeping carousel prefetches small.
+export async function loadOnlineArtwork(id: string) {
+  const identity = parseOnlineId(id)
+  if (!identity) return null
+  const images = await get<NonNullable<TmdbMedia['images']>>(
+    `/${identity.kind}/${identity.tmdbId}/images`,
+  )
+  return {
+    posters: (images.posters ?? []).map((image) => image.file_path),
+    backdrops: (images.backdrops ?? []).map((image) => image.file_path),
+  }
 }
 
 /** Fill a list title with full detail, artwork and TV seasons. */

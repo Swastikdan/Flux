@@ -1,7 +1,7 @@
-import regular from '@/assets/fonts/Archivo_400Regular.ttf'
-import medium from '@/assets/fonts/Archivo_500Medium.ttf'
-import bold from '@/assets/fonts/Archivo_700Bold.ttf'
-import black from '@/assets/fonts/Archivo_900Black_Tight.ttf'
+import regular from '@/assets/fonts/GoogleSans_400Regular.ttf'
+import medium from '@/assets/fonts/GoogleSans_500Medium.ttf'
+import bold from '@/assets/fonts/GoogleSans_600SemiBold.ttf'
+import black from '@/assets/fonts/GoogleSans_700Bold.ttf'
 
 export const fonts = { regular, medium, bold, black }
 

@@ -40,6 +40,7 @@ import {
   useState,
 } from 'react'
 import arrowLeft from '@/assets/icons/arrow-left.svg'
+import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import clockIcon from '@/assets/icons/clock.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import eyeIcon from '@/assets/icons/eye.svg'
@@ -49,11 +50,18 @@ import listVideo from '@/assets/icons/list-video.svg'
 import lockIcon from '@/assets/icons/lock.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
 import playIcon from '@/assets/icons/play.svg'
-import skipBackIcon from '@/assets/icons/skip-back.svg'
+import seekBackIcon from '@/assets/icons/seek-back.svg'
+import seekForwardIcon from '@/assets/icons/seek-forward.svg'
 import skipForwardIcon from '@/assets/icons/skip-forward.svg'
 import speedIcon from '@/assets/icons/speed.svg'
 import subtitlesIcon from '@/assets/icons/subtitles.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
+import {
+  anchorOf,
+  FloatingMenu,
+  FloatingMenuItem,
+  type MenuAnchor,
+} from '@/components/FloatingMenu'
 import { Chip, CircleButton, PrimaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { FluxSpinner } from '@/components/PullToRefresh'
@@ -65,7 +73,7 @@ import {
   PlaybackEndActions,
   PlayerOption,
   PlayerOptionsPanel,
-  ResumePrompt,
+  PlayFromStartPrompt,
   ScrubPreview,
   SeekSideOverlay,
   SpeedPanel,
@@ -117,6 +125,7 @@ const fitModes = ['contain', 'cover', 'fill'] as const
 const DOUBLE_TAP_MS = 300
 const SEEK_BURST_MS = 1200
 const AUTO_HIDE_MS = 5000
+const RESTART_PROMPT_MS = 10000
 
 const SLEEP_CHOICES = [
   ['off', 'Off'],
@@ -128,7 +137,7 @@ const SLEEP_CHOICES = [
 
 type SleepChoice = (typeof SLEEP_CHOICES)[number][0]
 type Drawer = 'episodes' | null
-type Tracks = { audio?: TrackOption[]; text?: TrackOption[] }
+type Tracks = { audio?: TrackOption[]; text?: TrackOption[]; secondary?: TrackOption[] }
 
 function formatChromeTitle(
   titleName: string,
@@ -145,11 +154,6 @@ function formatChromeTitle(
 }
 
 type DrawerCellTypes = {
-  seasons: {
-    seasons: { number: number }[]
-    selected: number
-    onSelect: (season: number) => void
-  }
   episode: {
     id: string
     name: string
@@ -166,29 +170,6 @@ type DrawerCellTypes = {
 }
 
 const drawerRenderers: ListRenderers<DrawerCellTypes> = {
-  seasons: ({ item }) => (
-    <View
-      layout={{
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 16,
-        paddingTop: 4,
-        paddingBottom: 12,
-      }}
-    >
-      {item.data.seasons.map((seasonInfo) => (
-        <Chip
-          outlined={false}
-          key={seasonInfo.number}
-          label={`Season ${seasonInfo.number}`}
-          selected={item.data.selected === seasonInfo.number}
-          onPress={() => item.data.onSelect(seasonInfo.number)}
-        />
-      ))}
-    </View>
-  ),
   episode: ({ item }) => {
     const entry = item.data
     return (
@@ -288,10 +269,6 @@ const drawerRenderers: ListRenderers<DrawerCellTypes> = {
 function createDrawerSource() {
   return createListDataSource<DrawerCellTypes>({
     isContentEqualByType: {
-      seasons: (a, b) =>
-        a.data.selected === b.data.selected &&
-        a.data.seasons.length === b.data.seasons.length &&
-        a.data.seasons.every((s, idx) => s.number === b.data.seasons[idx]?.number),
       episode: (a, b) =>
         a.data.id === b.data.id &&
         a.data.name === b.data.name &&
@@ -361,8 +338,8 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       : 0,
   )
   const [duration, setDuration] = useState((title?.runtime ?? 0) * 60)
-  const [resumePrompt, setResumePrompt] = useState(initial > 15)
-  const [playing, setPlaying] = useState(initial <= 15)
+  const [restartPrompt, setRestartPrompt] = useState(initial > 15)
+  const [playing, setPlaying] = useState(true)
   const [inPictureInPicture, setInPictureInPicture] = useState(false)
   const [speed, setSpeedState] = useState(preferences.playbackRate || 1)
   const speedRef = useRef(speed)
@@ -396,6 +373,16 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [subtitleSize, setSubtitleSize] = useState(() =>
     normalizeSubtitleSize(readJson<number>(subtitleSizeKey, 100)),
   )
+  const [secondaryPosition, setSecondaryPosition] = useState(() =>
+    Math.max(0, Math.min(90, readJson<number>('player.secondaryTopPercent', 8))),
+  )
+  const [secondaryStyle, setSecondaryStyle] = useState(() =>
+    normalizeSubtitleStyle(readJson<string>('player.secondaryStyle', 'default')),
+  )
+  const [secondarySize, setSecondarySize] = useState(() =>
+    normalizeSubtitleSize(readJson<number>('player.secondarySizePercent', 100)),
+  )
+  const [editingSecondary, setEditingSecondary] = useState(false)
   const [editingPosition, setEditingPosition] = useState(false)
   const unseekable = useRef(false)
   const [audioPanel, setAudioPanel] = useState(false)
@@ -492,6 +479,8 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     closePlayer()
   }, [video, closePlayer])
   const [drawerSeason, setDrawerSeason] = useState(season)
+  const seasonTrigger = useRef<ViewRef>(null)
+  const [seasonMenu, setSeasonMenu] = useState<MenuAnchor | null>(null)
   const [tracks, setTracks] = useState<Tracks>({})
   const handledTracks = useRef(new Set<string>())
   const seasonTracksRef = useRef<Record<string, SeasonTrackChoice> | null>(null)
@@ -652,7 +641,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       if (
         playing &&
         mediaReady &&
-        !resumePrompt &&
         !drawer &&
         !picker &&
         !audioPanel &&
@@ -668,7 +656,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   }, [
     playing,
     mediaReady,
-    resumePrompt,
     drawer,
     picker,
     audioPanel,
@@ -676,6 +663,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     ended,
     sourceError,
   ])
+
+  useEffect(() => {
+    if (!restartPrompt || !mediaReady || sourceError || ended) return
+    const timer = setTimeout(() => setRestartPrompt(false), RESTART_PROMPT_MS)
+    return () => clearTimeout(timer)
+  }, [restartPrompt, mediaReady, sourceError, ended])
 
   const offlineUri = offlineUriFor(offlineDownloads, title, season, episode)
 
@@ -797,6 +790,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     setMediaReady(false)
     setSourceError('')
     setEnded(false)
+    setRestartPrompt(false)
     setAutoNextCancelled(false)
     setCountdown(10)
     handledTracks.current.clear()
@@ -805,7 +799,9 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       const seasonChoice = seasonKeyRef.current
         ? seasonTracksRef.current?.[seasonKeyRef.current]
         : undefined
-      for (const kind of ['audio', 'text'] as const) {
+      for (const kind of ['audio', 'text', 'secondary'] as const) {
+        if (kind === 'secondary' && (Platform.OS !== 'android' || !seasonChoice?.secondary))
+          continue
         if (handledTracks.current.has(kind) || !loaded[kind].length) continue
         const saved = seasonChoice?.[kind]
         const index = saved
@@ -1042,8 +1038,13 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     if (Platform.OS === 'android') video.setSubtitleStyle(subtitleStyle, subtitleSize)
   }, [video, subtitleStyle, subtitleSize])
 
+  useEffect(() => {
+    if (Platform.OS === 'android')
+      video.setSecondarySubtitleStyle(secondaryPosition, secondaryStyle, secondarySize)
+  }, [video, secondaryPosition, secondaryStyle, secondarySize])
+
   const zoomEnabled =
-    mediaReady && !locked && !resumePrompt && !picker && !drawer && !audioPanel && !inPictureInPicture
+    mediaReady && !locked && !picker && !drawer && !audioPanel && !inPictureInPicture
   useEffect(() => {
     if (Platform.OS !== 'android') return
     video.setZoomEnabled(zoomEnabled)
@@ -1244,7 +1245,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       !activeSkip ||
       preferences.skipMarkers === 'off' ||
       locked ||
-      resumePrompt ||
       drawer ||
       scrubbing ||
       ended ||
@@ -1287,7 +1287,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     mediaReady,
     playing,
     preferences.skipMarkers,
-    resumePrompt,
     scrubbing,
     skipBehavior,
     skipSegment,
@@ -1295,8 +1294,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
 
   const activeAutoKind = autoSkipCountdown?.kind ?? null
   useEffect(() => {
-    if (!activeAutoKind || !playing || locked || resumePrompt || drawer || scrubbing || ended)
-      return
+    if (!activeAutoKind || !playing || locked || drawer || scrubbing || ended) return
     let last = Date.now()
     const timer = setInterval(() => {
       const now = Date.now()
@@ -1313,7 +1311,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       })
     }, 50)
     return () => clearInterval(timer)
-  }, [activeAutoKind, drawer, ended, locked, playing, resumePrompt, scrubbing])
+  }, [activeAutoKind, drawer, ended, locked, playing, scrubbing])
 
   const seekWithFeedback = useCallback(
     (delta: number) => {
@@ -1346,7 +1344,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
 
   const handleVideoTap = useCallback(
     (side: 'left' | 'right') => {
-      if (locked || resumePrompt || drawer || picker || audioPanel) return
+      if (locked || drawer || picker || audioPanel) return
       const now = Date.now()
       const state = tapStateRef.current
       const step = seekSecondsRef.current || 10
@@ -1398,7 +1396,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         if (shouldToggle) toggleControls()
       }, DOUBLE_TAP_MS)
     },
-    [locked, resumePrompt, drawer, picker, audioPanel, toggleControls, revealControls],
+    [locked, drawer, picker, audioPanel, toggleControls, revealControls],
   )
 
   const tapHandlerRef = useRef(handleVideoTap)
@@ -1455,20 +1453,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   )
   const drawerItems = useMemo<ListItem<DrawerCellTypes>[]>(() => {
     if (!title || mountedDrawer !== 'episodes') return []
-    const seasons = title.seasons?.length
-      ? title.seasons
-      : [{ number: 1, episodes: 0, year: title.year }]
-    const rows: ListItem<DrawerCellTypes>[] = [
-      {
-        key: 'seasons',
-        type: 'seasons',
-        data: {
-          seasons,
-          selected: drawerSeason,
-          onSelect: (number) => drawerActionsRef.current.selectSeason(number),
-        },
-      },
-    ]
+    const rows: ListItem<DrawerCellTypes>[] = []
     const seen = new Set<string>()
     for (const entry of drawerEpisodes) {
       if (seen.has(entry.id)) continue
@@ -1498,7 +1483,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       })
     }
     return rows
-  }, [title, mountedDrawer, drawerSeason, drawerEpisodes, season, episode, watched])
+  }, [title, mountedDrawer, drawerEpisodes, season, episode, watched])
 
   useEffect(() => {
     drawerSource.replaceData(drawerItems)
@@ -1552,6 +1537,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     timelineRef.current?.syncPosition(0, nextDuration)
     setDuration(nextDuration)
     setEnded(false)
+    setRestartPrompt(false)
     setAutoNextCancelled(false)
     setPlaying(true)
     setDrawer(null)
@@ -1612,7 +1598,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
 
   const showChrome =
     !editingPosition &&
-    !resumePrompt &&
     !locked &&
     (controlsVisible || Boolean(drawer) || Boolean(picker) || audioPanel || ended)
 
@@ -1621,7 +1606,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     revealControls()
   }
 
-  const selectPlayerTrack = (kind: 'audio' | 'text', index: number) => {
+  const selectPlayerTrack = (kind: 'audio' | 'text' | 'secondary', index: number) => {
     const key = seasonKeyRef.current
     if (key) {
       const saved = rememberTrack(playerTracks(video.getTracks())[kind], index)
@@ -1636,12 +1621,23 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     handledTracks.current.add(kind)
     video.selectTrack(kind, index)
     setTracks(playerTracks(video.getTracks()))
+    if (kind !== 'audio') return
     setAudioPanel(false)
     revealControls()
   }
-  const openingVideo = !mediaReady && !resumePrompt
+  const openingVideo = !mediaReady
   const bottomBase = Math.max(insets.bottom, 8)
   const topBase = Math.max(insets.top, 10)
+  const skipVisible = Boolean(
+    mediaReady &&
+      !audioPanel &&
+      (autoSkipCountdown || activeSkip) &&
+      preferences.skipMarkers !== 'off' &&
+      !locked &&
+      !drawer &&
+      !scrubbing &&
+      !ended,
+  )
 
   return (
     <View ref={playerLayout.frame} layout={{ flex: 1 }} style={{ background: '#000000' }}>
@@ -1667,7 +1663,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         </View>
       ) : (
         <>
-          {!locked && !resumePrompt && !audioPanel ? (
+          {!locked && !audioPanel ? (
             <View layout={{ ...fill, flexDirection: 'row' }}>
               <View layout={{ flex: 1 }} gestureRecognizers={leftGestures} />
               <View layout={{ flex: 1 }} gestureRecognizers={rightGestures} />
@@ -1810,7 +1806,15 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                       cornerRadius: 999,
                     }}
                   >
-                    <Icon source={skipBackIcon} size={26} color={colors.ink} />
+                    <Icon source={seekBackIcon} size={40} color={colors.ink} />
+                    <Text
+                      weight="bold"
+                      fontSize={12}
+                      color={colors.ink}
+                      layout={{ position: 'absolute', top: 22 }}
+                    >
+                      {String(preferences.seekSeconds || 10)}
+                    </Text>
                   </Pressable>
                   <Pressable
                     onPress={() => {
@@ -1847,7 +1851,15 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                       cornerRadius: 999,
                     }}
                   >
-                    <Icon source={skipForwardIcon} size={26} color={colors.ink} />
+                    <Icon source={seekForwardIcon} size={40} color={colors.ink} />
+                    <Text
+                      weight="bold"
+                      fontSize={12}
+                      color={colors.ink}
+                      layout={{ position: 'absolute', top: 22 }}
+                    >
+                      {String(preferences.seekSeconds || 10)}
+                    </Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -1927,6 +1939,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                       label="Episodes"
                       onPress={() => {
                         touchControls()
+                        setSeasonMenu(null)
                         setDrawerSeason(season)
                         setDrawer('episodes')
                       }}
@@ -1991,20 +2004,32 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             />
           ) : null}
 
-          {resumePrompt && !sourceError ? (
-            <ResumePrompt
-              resumeAt={initial}
-              onContinue={() => {
-                setResumePrompt(false)
-                setPlaying(true)
-                revealControls()
-              }}
+          {restartPrompt &&
+          mediaReady &&
+          !editingPosition &&
+          !audioPanel &&
+          !locked &&
+          !drawer &&
+          !picker &&
+          !scrubbing &&
+          !ended &&
+          !sourceError ? (
+            <PlayFromStartPrompt
+              right={Math.max(insets.right, 16) + 12}
+              bottom={
+                skipVisible
+                  ? bottomBase + 116 + 58
+                  : showChrome
+                    ? bottomBase + 116
+                    : bottomBase + 16
+              }
               onRestart={() => {
                 seek(0)
-                setResumePrompt(false)
+                setRestartPrompt(false)
                 setPlaying(true)
                 revealControls()
               }}
+              onClose={() => setRestartPrompt(false)}
             />
           ) : null}
 
@@ -2133,29 +2158,45 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             visible={audioPanel && !locked}
             audioTracks={tracks.audio ?? []}
             subtitleTracks={tracks.text ?? []}
-            subtitlePosition={Platform.OS === 'android' ? subtitlePosition : undefined}
-            subtitleStyle={subtitleStyle}
-            subtitleSize={subtitleSize}
+            secondaryTracks={Platform.OS === 'android' ? tracks.secondary : undefined}
+            editingSecondary={editingSecondary}
+            subtitlePosition={
+              Platform.OS === 'android'
+                ? editingSecondary
+                  ? secondaryPosition
+                  : subtitlePosition
+                : undefined
+            }
+            subtitleStyle={editingSecondary ? secondaryStyle : subtitleStyle}
+            subtitleSize={editingSecondary ? secondarySize : subtitleSize}
             editingPosition={editingPosition}
-            onEditPosition={setEditingPosition}
+            onEditPosition={(editing, secondary = false) => {
+              setEditingSecondary(secondary)
+              setEditingPosition(editing)
+            }}
             onPositionChange={(value) => {
-              setSubtitlePosition(value)
-              writeJson(subtitleKey, value)
+              if (editingSecondary) setSecondaryPosition(value)
+              else setSubtitlePosition(value)
+              writeJson(editingSecondary ? 'player.secondaryTopPercent' : subtitleKey, value)
             }}
             onStyleChange={(preset) => {
-              setSubtitleStyle(preset)
-              writeJson(subtitleStyleKey, preset)
+              if (editingSecondary) setSecondaryStyle(preset)
+              else setSubtitleStyle(preset)
+              writeJson(editingSecondary ? 'player.secondaryStyle' : subtitleStyleKey, preset)
             }}
             onSizeChange={(size) => {
-              setSubtitleSize(size)
-              writeJson(subtitleSizeKey, size)
+              if (editingSecondary) setSecondarySize(size)
+              else setSubtitleSize(size)
+              writeJson(editingSecondary ? 'player.secondarySizePercent' : subtitleSizeKey, size)
             }}
             onClose={() => {
               setAudioPanel(false)
               revealControls()
             }}
             onSelectAudio={(index) => selectPlayerTrack('audio', index)}
-            onSelectSubtitle={(index) => selectPlayerTrack('text', index)}
+            onSelectSubtitle={(index, secondary) =>
+              selectPlayerTrack(secondary ? 'secondary' : 'text', index)
+            }
           />
 
           {mountedDrawer ? (
@@ -2197,6 +2238,26 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                     <Text weight="bold" fontSize={17} color={colors.ink} layout={{ flex: 1 }}>
                       {`Episodes (${drawerEpisodes.length})`}
                     </Text>
+                    {(title.seasons?.length ?? 0) > 1 ? (
+                      <View ref={seasonTrigger} layout={{ marginRight: 8 }}>
+                        <Pressable
+                          onPress={() => setSeasonMenu(anchorOf(seasonTrigger.current))}
+                          layout={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            minHeight: 44,
+                            gap: 6,
+                            paddingHorizontal: 12,
+                          }}
+                          style={{ background: colors.elevated, cornerRadius: 999 }}
+                        >
+                          <Text weight="medium" fontSize={13} color={colors.ink}>
+                            {`Season ${drawerSeason}`}
+                          </Text>
+                          <Icon source={chevronDownIcon} size={14} color={colors.ink} />
+                        </Pressable>
+                      </View>
+                    ) : null}
                     <CircleButton
                       icon={closeIcon}
                       onPress={() => {
@@ -2222,6 +2283,26 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   </View>
                 </View>
               </View>
+              {drawer && seasonMenu ? (
+                <FloatingMenu
+                  anchor={seasonMenu}
+                  align="end"
+                  width={200}
+                  onClose={() => setSeasonMenu(null)}
+                >
+                  {title.seasons?.map((item) => (
+                    <FloatingMenuItem
+                      key={item.number}
+                      label={`Season ${item.number}`}
+                      selected={item.number === drawerSeason}
+                      onPress={() => {
+                        setDrawerSeason(item.number)
+                        setSeasonMenu(null)
+                      }}
+                    />
+                  ))}
+                </FloatingMenu>
+              ) : null}
             </View>
           ) : null}
           {mediaReady &&
@@ -2229,7 +2310,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
           autoSkipCountdown &&
           preferences.skipMarkers !== 'off' &&
           !locked &&
-          !resumePrompt &&
           !drawer &&
           !scrubbing &&
           !ended ? (
@@ -2258,7 +2338,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
             activeSkip &&
             preferences.skipMarkers !== 'off' &&
             !locked &&
-            !resumePrompt &&
             !drawer &&
             !scrubbing &&
             !ended ? (

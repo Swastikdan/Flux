@@ -114,3 +114,21 @@ test('subtitle style and size normalization fall back to device defaults', () =>
   expect(normalizeSubtitleSize(300)).toBe(225)
   expect(normalizeSubtitleSize('big')).toBe(100)
 })
+
+test('primary and secondary subtitles can each be off or active independently', () => {
+  for (const primary of [-1, 0]) {
+    for (const secondaryIndex of [-1, 1]) {
+      const text = ['eng', 'fra'].map((language, index) => ({
+        language,
+        selected: index === primary,
+      }))
+      const tracks = playerTracks(JSON.stringify({ text, secondaryIndex }))
+      expect(tracks.text.findIndex((track) => track.selected)).toBe(primary)
+      expect(tracks.secondary.findIndex((track) => track.selected)).toBe(secondaryIndex)
+      const saved = rememberTrack(tracks.secondary, secondaryIndex)!
+      expect(matchSavedTrack([...tracks.secondary].reverse(), saved)).toBe(
+        secondaryIndex < 0 ? -1 : 0,
+      )
+    }
+  }
+})

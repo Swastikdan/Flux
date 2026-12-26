@@ -254,45 +254,59 @@ export const ScrubPreview = forwardRef<
   )
 })
 
-export function ResumePrompt({
-  resumeAt,
-  onContinue,
+export function PlayFromStartPrompt({
+  right,
+  bottom,
   onRestart,
+  onClose,
 }: {
-  resumeAt: number
-  onContinue: () => void
+  right: number
+  bottom: number
   onRestart: () => void
+  onClose: () => void
 }) {
   const colors = useColors()
   return (
     <View
-      layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 24 }}
-      style={{ background: 'rgba(0, 0, 0, 0.72)' }}
+      layout={{
+        position: 'absolute',
+        right,
+        bottom,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+      }}
     >
-      <View layout={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-        <Pressable
-          onPress={onContinue}
-          haptic="light"
-          layout={{ paddingHorizontal: 20, paddingVertical: 16 }}
-          style={{ background: colors.brand, cornerRadius: 16 }}
-        >
-          <Text
-            weight="bold"
-            fontSize={15}
-            color={colors.onBrand}
-          >{`Continue watching (${timeLabel(resumeAt)})`}</Text>
-        </Pressable>
-        <Pressable
-          onPress={onRestart}
-          haptic="light"
-          layout={{ paddingHorizontal: 20, paddingVertical: 16 }}
-          style={{ background: colors.tonal, cornerRadius: 16 }}
-        >
-          <Text weight="medium" fontSize={15} color={colors.ink}>
-            Start from beginning
-          </Text>
-        </Pressable>
-      </View>
+      <Pressable
+        onPress={onRestart}
+        haptic="light"
+        layout={{
+          minHeight: 44,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 18,
+          borderWidth: 1,
+        }}
+        style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
+      >
+        <Text weight="bold" fontSize={14} color={colors.ink} numberOfLines={1}>
+          Play from start
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={onClose}
+        haptic="selection"
+        layout={{
+          width: 44,
+          height: 44,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: 1,
+        }}
+        style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
+      >
+        <Icon source={closeIcon} size={18} color={colors.ink} />
+      </Pressable>
     </View>
   )
 }
@@ -481,6 +495,7 @@ export function SpeedPanel({
 }
 
 function SubtitleEditor({
+  fromTop,
   position,
   stylePreset,
   sizePercent,
@@ -489,6 +504,7 @@ function SubtitleEditor({
   onSizeChange,
   onDone,
 }: {
+  fromTop: boolean
   position: number
   stylePreset: SubtitleStylePreset
   sizePercent: number
@@ -515,13 +531,15 @@ function SubtitleEditor({
       }
       const height = view.getFrame().height
       if (!height) return
-      const next = Math.round(start - (recognizer.translation(view).y * 100) / height)
+      const next = Math.round(
+        start + (recognizer.translation(view).y * (fromTop ? 100 : -100)) / height,
+      )
       const value = Math.max(0, Math.min(90, next))
       setPreview(value)
       if (state === GestureRecognizerState.Ended) commit.current(value)
     }
     return gesture
-  }, [])
+  }, [fromTop])
   useEffect(() => () => pan.dispose(), [pan])
 
   const preset =
@@ -551,7 +569,7 @@ function SubtitleEditor({
           isUserInteractionEnabled={false}
           layout={{
             position: 'absolute',
-            bottom: `${preview}%`,
+            ...(fromTop ? { top: `${preview}%` as const } : { bottom: `${preview}%` as const }),
             left: 24,
             right: 24,
             alignItems: 'center',
@@ -578,7 +596,7 @@ function SubtitleEditor({
       <View
         layout={{
           position: 'absolute',
-          ...(preview > 58 ? { bottom: 16 } : { top: 16 }),
+          ...((fromTop ? 100 - preview : preview) > 58 ? { bottom: 16 } : { top: 16 }),
           left: 16,
           right: 16,
           alignItems: 'center',
@@ -804,6 +822,8 @@ export function AudioPanel({
   visible,
   audioTracks,
   subtitleTracks,
+  secondaryTracks,
+  editingSecondary,
   subtitlePosition,
   subtitleStyle = 'default',
   subtitleSize = 100,
@@ -819,23 +839,26 @@ export function AudioPanel({
   visible: boolean
   audioTracks: TrackOption[]
   subtitleTracks: TrackOption[]
+  secondaryTracks?: TrackOption[]
+  editingSecondary: boolean
   subtitlePosition?: number
   subtitleStyle?: SubtitleStylePreset
   subtitleSize?: number
   editingPosition: boolean
-  onEditPosition: (editing: boolean) => void
+  onEditPosition: (editing: boolean, secondary?: boolean) => void
   onPositionChange: (value: number) => void
   onStyleChange: (preset: SubtitleStylePreset) => void
   onSizeChange: (size: number) => void
   onClose: () => void
   onSelectAudio: (index: number) => void
-  onSelectSubtitle: (index: number) => void
+  onSelectSubtitle: (index: number, secondary: boolean) => void
 }) {
   const colors = useColors()
   if (!visible) return null
   if (editingPosition && subtitlePosition !== undefined) {
     return (
       <SubtitleEditor
+        fromTop={editingSecondary}
         position={subtitlePosition}
         stylePreset={subtitleStyle}
         sizePercent={subtitleSize}
@@ -846,7 +869,49 @@ export function AudioPanel({
       />
     )
   }
-  const subtitlesOff = !subtitleTracks.some((track) => track.selected)
+  const section = (tracks: TrackOption[], secondary: boolean) => (
+    <View>
+      <View
+        layout={{
+          paddingLeft: 14,
+          minHeight: 40,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Text weight="bold" fontSize={11} color={colors.muted}>
+          {secondary ? 'SECONDARY' : 'PRIMARY'} SUBTITLES
+        </Text>
+        {subtitlePosition !== undefined && tracks.length > 0 ? (
+          <Pressable
+            onPress={() => onEditPosition(true, secondary)}
+            haptic="light"
+            layout={{
+              height: 48,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: 14,
+            }}
+          >
+            <Icon source={positionIcon} size={15} color={colors.ink} />
+            <Text weight="medium" fontSize={13} color={colors.ink}>
+              Style & position
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <PlayerOption
+        label="Off"
+        selected={!tracks.some((track) => track.selected)}
+        onPress={() => onSelectSubtitle(-1, secondary)}
+      />
+      {tracks.map((track, index) => (
+        <PlayerOption key={index} {...track} onPress={() => onSelectSubtitle(index, secondary)} />
+      ))}
+    </View>
+  )
   return (
     <PlayerOptionsPanel title="Audio & Subtitles" onClose={onClose}>
       <Text
@@ -864,41 +929,8 @@ export function AudioPanel({
       ) : (
         <PlayerOption label="Default audio track" selected onPress={onClose} />
       )}
-      <View
-        layout={{
-          paddingLeft: 14,
-          minHeight: 40,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <Text weight="bold" fontSize={11} color={colors.muted}>
-          SUBTITLES
-        </Text>
-        {subtitlePosition !== undefined && subtitleTracks.length > 0 ? (
-          <Pressable
-            onPress={() => onEditPosition(true)}
-            haptic="light"
-            layout={{
-              height: 48,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              paddingHorizontal: 14,
-            }}
-          >
-            <Icon source={positionIcon} size={15} color={colors.ink} />
-            <Text weight="medium" fontSize={13} color={colors.ink}>
-              Style & position
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <PlayerOption label="Off" selected={subtitlesOff} onPress={() => onSelectSubtitle(-1)} />
-      {subtitleTracks.map((track, index) => (
-        <PlayerOption key={index} {...track} onPress={() => onSelectSubtitle(index)} />
-      ))}
+      {section(subtitleTracks, false)}
+      {secondaryTracks?.length ? section(secondaryTracks, true) : null}
     </PlayerOptionsPanel>
   )
 }
