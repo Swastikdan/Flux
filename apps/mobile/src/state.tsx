@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,6 +22,7 @@ import {
   type Title,
 } from '@/data/catalog'
 import { type FamilyLevel, familyAllows } from '@/family'
+import { configureHaptics, type HapticFrequency, type HapticStrength } from '@/haptics'
 import {
   hasLibraryFolderChanged,
   iterateScannedTitles,
@@ -126,6 +128,9 @@ export type Preferences = {
   metadataEnabled: boolean
   artworkFetching: boolean
   autoUpdate: boolean
+  hapticsEnabled: boolean
+  hapticStrength: HapticStrength
+  hapticFrequency: HapticFrequency
   serverUrl: string
   connected: boolean
   onboardingCompleted: boolean
@@ -270,6 +275,9 @@ const defaultPreferences: Preferences = {
   metadataEnabled: true,
   artworkFetching: true,
   autoUpdate: false,
+  hapticsEnabled: true,
+  hapticStrength: 'standard',
+  hapticFrequency: 'standard',
   serverUrl: '',
   connected: false,
   onboardingCompleted: false,
@@ -347,6 +355,14 @@ function normalizePreferences(value: unknown): Preferences {
     ...defaultPreferences,
     ...validated,
     source: saved.source === 'device' || saved.source === 'server' ? saved.source : 'all',
+    hapticStrength:
+      saved.hapticStrength === 'light' || saved.hapticStrength === 'strong'
+        ? saved.hapticStrength
+        : 'standard',
+    hapticFrequency:
+      saved.hapticFrequency === 'less' || saved.hapticFrequency === 'more'
+        ? saved.hapticFrequency
+        : 'standard',
     skipMarkers:
       saved.skipMarkers === 'off' || saved.skipMarkers === 'automatic'
         ? saved.skipMarkers
@@ -616,6 +632,9 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [preferences, setPreferences] = useState<Preferences>(() =>
     normalizePreferences(readJson<Partial<Preferences>>(KEYS.preferences, {})),
   )
+  useLayoutEffect(() => {
+    configureHaptics(preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency)
+  }, [preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency])
   const [foreground, setForeground] = useState(isForeground)
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
   const handlePebblyLink = useRef<(() => void) | undefined>(undefined)

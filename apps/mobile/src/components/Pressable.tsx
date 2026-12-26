@@ -123,6 +123,7 @@ export function Pressable({
       if (state === GestureRecognizerState.Ended && !longFired.current && !shifted) {
         if (current.haptic && current.onPress) triggerHaptic(current.haptic)
         current.onPress?.()
+        if (!current.haptic && current.onPress) triggerHaptic('tap')
       }
       longFired.current = false
     }

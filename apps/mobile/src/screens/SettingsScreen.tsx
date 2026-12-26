@@ -19,6 +19,7 @@ import lockIcon from '@/assets/icons/lock.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import searchIcon from '@/assets/icons/search.svg'
 import serverIcon from '@/assets/icons/server-stack.svg'
+import slidersIcon from '@/assets/icons/sliders.svg'
 import speedIcon from '@/assets/icons/speed.svg'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
 import { familyLevelLabels } from '@/family'
@@ -32,11 +33,13 @@ import {
   Icon,
   Notice,
   Pressable,
+  SegmentedControl,
   SettingsGroup,
   SettingsRow,
   SettingsSectionLabel,
   SheetRow,
   TabHeader,
+  Toggle,
   useColors,
 } from '@/ui'
 
@@ -69,6 +72,7 @@ export function SettingsScreen() {
   const [scanning, setScanning] = useState(false)
   const [message, setMessage] = useState('')
   const [sourceSheet, setSourceSheet] = useState(false)
+  const [hapticsSheet, setHapticsSheet] = useState(false)
   const inputRef = useRef<TextInputRef>(null)
 
   const reviewCount = localTitles.filter(
@@ -117,6 +121,15 @@ export function SettingsScreen() {
         keywords: 'licenses legal credits',
         icon: libraryIcon,
         onPress: () => push('licenses'),
+      },
+      {
+        id: 'haptics',
+        title: 'Haptic feedback',
+        section: 'App preferences',
+        value: preferences.hapticsEnabled ? 'On' : 'Off',
+        keywords: 'haptics vibration touch taps strength intensity frequency',
+        icon: slidersIcon,
+        onPress: () => setHapticsSheet(true),
       },
       {
         id: 'folders',
@@ -230,6 +243,7 @@ export function SettingsScreen() {
       navigation,
       pebbly.token,
       preferences.familyLevel,
+      preferences.hapticsEnabled,
       preferences.source,
       reviewCount,
       scanning,
@@ -326,6 +340,18 @@ export function SettingsScreen() {
           ) : (
             <>
               <AppUpdateSection />
+
+              <SettingsSectionLabel>App preferences</SettingsSectionLabel>
+              <SettingsGroup>
+                <SettingsRow
+                  title="Haptic feedback"
+                  icon={slidersIcon}
+                  value={preferences.hapticsEnabled ? 'On' : 'Off'}
+                  navigation
+                  onPress={() => setHapticsSheet(true)}
+                  last
+                />
+              </SettingsGroup>
 
               <SettingsSectionLabel>Media on this device</SettingsSectionLabel>
               <SettingsGroup>
@@ -426,6 +452,42 @@ export function SettingsScreen() {
           {message ? <Notice message={message} /> : null}
         </ScrollViewContent>
       </ScrollView>
+      <BottomSheet
+        open={hapticsSheet}
+        title="Haptic feedback"
+        onClose={() => setHapticsSheet(false)}
+      >
+        <SettingsRow title="Use haptics">
+          <Toggle
+            value={preferences.hapticsEnabled}
+            onValueChange={(value) => setPreference('hapticsEnabled', value)}
+          />
+        </SettingsRow>
+        {preferences.hapticsEnabled ? (
+          <View layout={{ gap: 8, paddingHorizontal: 4, paddingBottom: 12 }}>
+            <SettingsSectionLabel>Strength</SettingsSectionLabel>
+            <SegmentedControl
+              value={preferences.hapticStrength}
+              onChange={(value) => setPreference('hapticStrength', value)}
+              options={[
+                { value: 'light', label: 'Light' },
+                { value: 'standard', label: 'Standard' },
+                { value: 'strong', label: 'Strong' },
+              ]}
+            />
+            <SettingsSectionLabel>Frequency</SettingsSectionLabel>
+            <SegmentedControl
+              value={preferences.hapticFrequency}
+              onChange={(value) => setPreference('hapticFrequency', value)}
+              options={[
+                { value: 'less', label: 'Less' },
+                { value: 'standard', label: 'Standard' },
+                { value: 'more', label: 'More' },
+              ]}
+            />
+          </View>
+        ) : null}
+      </BottomSheet>
       <BottomSheet
         open={showLibrarySource && sourceSheet}
         title="Library source"
