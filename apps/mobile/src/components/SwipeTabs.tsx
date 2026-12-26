@@ -320,6 +320,7 @@ export function SwipeTabBar<T extends string>({
     options.findIndex((option) => option.value === value),
   )
   const count = Math.max(1, options.length)
+  const compact = count >= 5
 
   useLayoutEffect(() => {
     const countChanged = prevCountRef.current !== count
@@ -341,7 +342,13 @@ export function SwipeTabBar<T extends string>({
       const trackFrame = track.getFrame()
       const slot = slotRefs.current[activeIndex]
       const slotFrame = slot?.getFrame()
-      if (trackFrame.width <= 0 || !slotFrame || slotFrame.width <= 0) {
+      const baseWidth = compact ? node.getFrame().width : 0
+      if (
+        trackFrame.width <= 0 ||
+        !slotFrame ||
+        slotFrame.width <= 0 ||
+        (compact && baseWidth <= 0)
+      ) {
         if (attempt < 8) raf = requestAnimationFrame(() => place(animateMove, attempt + 1))
         return
       }
@@ -351,11 +358,23 @@ export function SwipeTabBar<T extends string>({
         width: slotFrame.width,
         height: Math.max(0, trackFrame.height - 8),
       }
+      // The compact Library strip relayouts as its grid changes. Keep a
+      // nonzero layout width and move the pill by transform, like the dock.
+      const position = (frame: typeof target) => {
+        if (!compact) return node.setFrame(frame)
+        node.setTranslation(frame.x + (frame.width - baseWidth) / 2, 0, 0)
+        node.setScale(frame.width / baseWidth, 1, 1)
+      }
       const wasAnimating = animatingRef.current
+      const current = compact && wasAnimating ? node.getFrameInWindow() : null
       animatorRef.current?.stopAnimation(true)
       animatorRef.current = null
       animatingRef.current = false
-      const liveFrame = wasAnimating ? node.getFrame() : null
+      const liveFrame = current
+        ? { ...target, x: current.x - track.getFrameInWindow().x, width: current.width }
+        : wasAnimating
+          ? node.getFrame()
+          : null
       const previous = liveFrame && liveFrame.width > 0 ? liveFrame : lastFrameRef.current
       lastFrameRef.current = target
       if (animateMove && !countChanged && positionedRef.current && previous && previous.width > 0) {
@@ -363,11 +382,11 @@ export function SwipeTabBar<T extends string>({
           Math.abs(previous.x - target.x) > 0.5 ||
           Math.abs(previous.width - target.width) > 0.5
         ) {
-          node.setFrame(previous)
+          position(previous)
           node.opacity = 1
           animatingRef.current = true
           const animator = node.animate(0.2, AnimationCurve.EaseOut, () => {
-            node.setFrame(target)
+            position(target)
             syncLabels()
           })
           animatorRef.current = animator
@@ -376,7 +395,7 @@ export function SwipeTabBar<T extends string>({
         }
       }
       positionedRef.current = true
-      node.setFrame(target)
+      position(target)
       node.opacity = 1
       syncLabels()
     }
@@ -390,7 +409,7 @@ export function SwipeTabBar<T extends string>({
       if (raf !== null) cancelAnimationFrame(raf)
       subscription.remove()
     }
-  }, [activeIndex, count, controller])
+  }, [activeIndex, compact, count, controller])
 
   useEffect(
     () => () => {
@@ -401,8 +420,8 @@ export function SwipeTabBar<T extends string>({
     [],
   )
 
-  const fontSize = count >= 5 ? 11.5 : count >= 3 ? 12 : 12.5
-  const tabPadX = count >= 5 ? 4 : 6
+  const fontSize = compact ? 11.5 : count >= 3 ? 12 : 12.5
+  const tabPadX = compact ? 4 : 6
 
   return (
     <View
@@ -420,7 +439,13 @@ export function SwipeTabBar<T extends string>({
         <View
           ref={pillRef}
           isUserInteractionEnabled={false}
-          layout={{ position: 'absolute', left: 0, top: 4, height: 40, width: 0 }}
+          layout={{
+            position: 'absolute',
+            left: 0,
+            top: 4,
+            height: 40,
+            width: compact ? `${100 / count}%` : 0,
+          }}
           style={{ background: colors.brand, cornerRadius: 20, opacity: 0 }}
         />
         {options.map((option, index) => {
