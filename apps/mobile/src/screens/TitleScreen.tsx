@@ -1,3 +1,4 @@
+import { useViewSize } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import { Platform } from 'nitro-ui-core'
 import {
@@ -5,7 +6,7 @@ import {
   List,
   PanGestureRecognizer,
   View,
-  createListDataSource,
+  ListDataSource,
   useSafeAreaInsets,
   type Animator,
   type ListItem,
@@ -233,7 +234,7 @@ const titleRenderers: ListRenderers<TitleCellTypes> = {
 }
 
 function createTitleDataSource() {
-  return createListDataSource<TitleCellTypes>({
+  return new ListDataSource<TitleCellTypes>({
     isContentEqualByType: {
       header: (a, b) => a.data.version === b.data.version,
       episode: (a, b) => {
@@ -647,6 +648,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const wideTitle = useViewSize().layout !== 'compact'
   const { language, region } = getMetadataPreferences()
   const {
     preferences,
@@ -733,7 +735,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     Boolean(serverSession && title?.source === 'server' && !title.onlineSeasonsLoaded),
   )
   const [ambient, setAmbient] = useState<string | null>(() => {
-    const initialPath = heroArtwork(title).path
+    const initialPath = heroArtwork(title, wideTitle).path
     return initialPath ? cachedArtworkColor(initialPath) : null
   })
   const onlineIdentity = parseOnlineId(route.params.id)
@@ -847,7 +849,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const personDetails: PersonDetails | null = personQuery.data ?? null
   const personLoading = Boolean(selectedPerson && online && personQuery.isPending)
 
-  const ambientPath = heroArtwork(title).path
+  const ambientPath = heroArtwork(title, wideTitle).path
   useEffect(() => {
     if (!ambientPath) {
       setAmbient(null)
@@ -1002,7 +1004,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const palette = useMemo(() => artworkPalette(ambient, colors), [ambient, colors])
   const pageTint = palette.backdrop
-  const { isPoster: hasPosterHero, url: artUrl } = heroArtwork(title)
+  const { isPoster: hasPosterHero, url: artUrl } = heroArtwork(title, wideTitle)
   const heroFade = useMemo(
     () => artworkFadeToCanvas(pageTint, colors.backdrop, hasPosterHero ? 0.34 : 0.3, 0.94),
     [pageTint, colors.backdrop, hasPosterHero],
@@ -1212,6 +1214,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const headerVersion = title
     ? [
+        wideTitle,
         title.id,
         title.name,
         title.backdropPath ?? '',
@@ -1760,8 +1763,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
 
   headerRenderRef.current = () => (
-    <View layout={{ paddingBottom: 16 }}>
-      <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
+    <View layout={{ paddingBottom: 16, flexDirection: 'row', flexWrap: 'wrap' }}>
+      <View layout={{ width: wideTitle ? '46%' : '100%', height: 440 + insets.top, overflow: 'hidden' }}>
         <View ref={heroArtRef} layout={fill}>
           {artUrl ? (
             <>
@@ -1797,7 +1800,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         </View>
       </View>
 
-      <View layout={{ paddingHorizontal: 20, gap: 18, paddingTop: 16 }}>
+      <View layout={{ width: wideTitle ? '54%' : '100%', paddingHorizontal: 20, gap: 18, paddingTop: wideTitle ? insets.top + 64 : 16 }}>
         {detailsPending ? (
           <View layout={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <View
@@ -1888,7 +1891,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           onOverflowsChange={handleOverflowsChange}
           onToggle={() => setExpanded((value) => !value)}
         />
-
+      </View>
+      <View layout={{ width: '100%', paddingHorizontal: 20, paddingTop: 18 }}>
         <TabSwipeArea controller={tabSwipeController}>
           <View layout={{ gap: 18 }}>
             <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} />
@@ -2197,7 +2201,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     )
   }
 
-  const stickyBackdrop = artUrl ? (
+  const stickyBackdrop = artUrl && !wideTitle ? (
     <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
       {hasPosterHero ? (
         <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
@@ -3831,7 +3835,7 @@ function ArtworkRow({
   const colors = useColors()
   const guardGestures = useHorizontalScrollGuard(onHorizontalScroll)
   const [source] = useState(() =>
-    createListDataSource<ArtworkCells>({
+    new ListDataSource<ArtworkCells>({
       isContentEqualByType: { thumbnail: (a, b) => a.data.url === b.data.url },
     }),
   )
@@ -3968,7 +3972,7 @@ const castRenderers: ListRenderers<CastCellTypes> = {
 }
 
 function createCastDataSource() {
-  return createListDataSource<CastCellTypes>({
+  return new ListDataSource<CastCellTypes>({
     isContentEqualByType: {
       person: (a, b) =>
         a.data.member.name === b.data.member.name &&

@@ -1,3 +1,4 @@
+#if !os(macOS)
 internal import Foundation
 internal import UIKit
 internal import UniformTypeIdentifiers
@@ -30,3 +31,4 @@ final class FluxFolderPicker: NSObject, UIDocumentPickerDelegate {
     callback?(value)
   }
 }
+#endif

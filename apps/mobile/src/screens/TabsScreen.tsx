@@ -1,3 +1,5 @@
+import { desktop, DesktopSidebar, useDesktopMenu } from '@/desktop'
+import { SidebarWidth, useViewSize } from '@/responsive'
 import {
   AnimationCurve,
   Keyboard,
@@ -284,6 +286,10 @@ export function TabsScreen() {
     })
   }, [])
 
+  const { layout } = useViewSize()
+  const rail = layout === 'compact' ? 0 : desktop || layout === 'expanded' ? 176 : 88
+  useDesktopMenu(openSheets ? null : { showTab })
+
   const scrollGestures = useMemo(() => {
     const pan = new PanGestureRecognizer()
     pan.gestureRecognizerShouldBegin = (recognizer, view) => {
@@ -357,30 +363,76 @@ export function TabsScreen() {
   return (
     <SheetDockContext.Provider value={sheetDock}>
       <TabSwitcherContext.Provider value={contextValue}>
-        <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-          <View layout={{ flex: 1 }} gestureRecognizers={scrollGestures}>
-            {loaded.map((key) => (
-              <View
-                key={key}
-                ref={(node: ViewRef | null) => {
-                  if (node) pages.current[key] = node
-                }}
-                layout={fill}
-                style={{ background: colors.canvas }}
-                isUserInteractionEnabled={key === tab}
-              >
-                <ShimmerVisibility.Provider value={focused && key === tab}>
-                  {screenFor(key)}
-                </ShimmerVisibility.Provider>
-              </View>
-            ))}
-          </View>
-          <BottomTabDock
-            activeTab={tab}
-            hidden={openSheets > 0 || scrollHidden}
-            bottomInset={insets.bottom}
-            onSelect={showTab}
-          />
+        <View layout={{ flex: 1, flexDirection: 'row' }} style={{ background: colors.canvas }}>
+          {rail ? (
+            <View
+              layout={{ width: rail, paddingTop: insets.top + 16, gap: 8, paddingHorizontal: 8 }}
+              style={{ background: colors.surface }}
+              isUserInteractionEnabled={!openSheets}
+            >
+              {desktop ? (
+                <DesktopSidebar active={tab} onSelect={showTab} />
+              ) : (
+                tabs.map((entry) => {
+                  const selected = entry.key === tab
+                  const color = selected ? colors.ink : colors.muted
+                  return (
+                    <Pressable
+                      key={entry.key}
+                      onPress={() => showTab(entry.key)}
+                      layout={{
+                        flexDirection: rail > 100 ? 'row' : 'column',
+                        gap: 6,
+                        minHeight: 60,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                      style={{
+                        background: selected ? colors.hover : colors.surface,
+                        cornerRadius: 14,
+                      }}
+                    >
+                      <Icon
+                        source={selected ? entry.activeIcon : entry.icon}
+                        size={20}
+                        color={color}
+                      />
+                      <Text fontSize={12} weight="medium" color={color}>
+                        {entry.label}
+                      </Text>
+                    </Pressable>
+                  )
+                })
+              )}
+            </View>
+          ) : null}
+          <SidebarWidth.Provider value={rail}>
+            <View layout={{ flex: 1 }} gestureRecognizers={rail ? [] : scrollGestures}>
+              {loaded.map((key) => (
+                <View
+                  key={key}
+                  ref={(node: ViewRef | null) => {
+                    if (node) pages.current[key] = node
+                  }}
+                  layout={fill}
+                  style={{ background: colors.canvas }}
+                  isUserInteractionEnabled={key === tab}
+                >
+                  <ShimmerVisibility.Provider value={focused && key === tab}>
+                    {screenFor(key)}
+                  </ShimmerVisibility.Provider>
+                </View>
+              ))}
+            </View>
+          </SidebarWidth.Provider>
+          {!rail ? (
+            <BottomTabDock
+              activeTab={tab}
+              hidden={openSheets > 0 || scrollHidden}
+              bottomInset={insets.bottom}
+              onSelect={showTab}
+            />
+          ) : null}
         </View>
       </TabSwitcherContext.Provider>
     </SheetDockContext.Provider>

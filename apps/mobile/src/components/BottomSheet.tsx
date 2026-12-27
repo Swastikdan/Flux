@@ -19,6 +19,7 @@ import { alphaColor, useColors, shadows } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
+import { useViewSize } from '@/responsive'
 import { useSheetDock } from '@/sheet-dock'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -40,6 +41,7 @@ export function BottomSheet({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const { height: screenHeight, layout } = useViewSize()
   const keyboardInset = useKeyboardInset()
   const controller = useRootContext()
   const { registerSheet } = useSheetDock()
@@ -292,8 +294,7 @@ export function BottomSheet({
   )
 
   if (!visible) return null
-  const screenHeight = controller.view.getFrame().height || 844
-  const compactFloating = !scrollable
+  const compactFloating = !scrollable || layout === 'expanded'
   const floating = compactFloating || Boolean(expanded)
   const contentMaxHeight = compactFloating
     ? Math.max(180, screenHeight - insets.top - insets.bottom - keyboardInset - 150)
@@ -324,7 +325,7 @@ export function BottomSheet({
           compactFloating
             ? {
                 width: '100%',
-                maxWidth: 420,
+                maxWidth: scrollable ? 560 : 420,
                 paddingTop: 6,
                 paddingHorizontal: 12,
                 paddingBottom: 14,
@@ -366,7 +367,7 @@ export function BottomSheet({
           opacity: 0,
         }}
       >
-        {scrollable ? (
+        {scrollable && !compactFloating ? (
           <View layout={{ height: 28 }} gestureRecognizers={[dragGesture]}>
             <Pressable
               onPress={() => {

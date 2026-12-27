@@ -1,3 +1,4 @@
+#if canImport(UIKit) && !os(macOS)
 internal import AVFoundation
 internal import UIKit
 
@@ -24,3 +25,4 @@ final class FluxVideoSurfaceView: UIView {
     CATransaction.commit()
   }
 }
+#endif

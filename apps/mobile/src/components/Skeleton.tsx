@@ -1,5 +1,5 @@
 import { View } from 'nitro-ui-renderer'
-import { HERO_HEIGHT } from '@/components/HeroCarousel'
+import { useHeroLayout } from '@/responsive'
 import { GRID_GAP, GRID_PADDING, useGridCardWidth } from '@/components/MediaCard'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
 import { useColors } from '@/theme'
@@ -8,12 +8,13 @@ export { SkeletonBlock }
 
 /** Shape of the Home shelves while the catalog is still arriving. */
 export function HomeSkeleton({ top }: { top: number }) {
+  const { heroHeight } = useHeroLayout()
   const cardWidth = useGridCardWidth()
   return (
     <View layout={{ gap: 24, paddingBottom: 28 }}>
       <View
         layout={{
-          height: top + HERO_HEIGHT,
+          height: top + heroHeight,
           justifyContent: 'flex-end',
           alignItems: 'center',
           gap: 14,

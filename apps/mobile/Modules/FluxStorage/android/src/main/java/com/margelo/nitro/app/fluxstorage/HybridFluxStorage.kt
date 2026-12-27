@@ -37,6 +37,12 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         notifyMotionListener()
         activityListener?.callOnUI(value)
       }
+    override fun openWebURL(url: String) {
+      val uri = android.net.Uri.parse(url)
+      require(uri.scheme in listOf("https", "http") && !uri.host.isNullOrBlank())
+      appContext.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
     override fun isForeground(): Boolean = activityVisible
 
     private var activityListener: Callback<(Boolean) -> Unit>? = null

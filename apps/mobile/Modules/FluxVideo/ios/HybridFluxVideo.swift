@@ -1,3 +1,4 @@
+#if canImport(UIKit) && !os(macOS)
 internal import AVFoundation
 internal import Foundation
 internal import NitroModules
@@ -275,3 +276,4 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     return URL(string: source)
   }
 }
+#endif

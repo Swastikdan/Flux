@@ -1,3 +1,5 @@
+import { SettingsDetail } from '@/screens/SettingsPageScreen'
+import { useViewSize } from '@/responsive'
 import {
   ScrollView,
   ScrollViewContent,
@@ -62,6 +64,20 @@ const sourceLabels = {
 }
 
 export function SettingsScreen() {
+  const { layout } = useViewSize()
+  const [page, setPage] = useState<SettingsPage>('playback')
+  const split = layout === 'expanded'
+  return (
+    <View layout={{ flex: 1, flexDirection: 'row' }}>
+      <View layout={split ? { width: 360 } : { flex: 1 }}>
+        <SettingsList select={split ? setPage : undefined} />
+      </View>
+      {split ? <SettingsDetail page={page} /> : null}
+    </View>
+  )
+}
+
+function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -79,7 +95,11 @@ export function SettingsScreen() {
     (title) => !title.tmdbId && !hidden.includes(title.id),
   ).length
   const showLibrarySource = preferences.connected
-  const push = (page: SettingsPage) => navigation.push('SettingsPage', { page })
+  const push = (page: SettingsPage) => {
+    // Full-screen flows own their nested back navigation.
+    if (select && !['pebbly', 'report', 'folders', 'licenses'].includes(page)) select(page)
+    else navigation.push('SettingsPage', { page })
+  }
   const serverValue =
     !preferences.connected || serverStatus === 'disconnected'
       ? 'Not connected'
@@ -239,6 +259,7 @@ export function SettingsScreen() {
       },
     ],
     [
+      select,
       hidden.length,
       navigation,
       pebbly.token,
