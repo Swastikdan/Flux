@@ -1,6 +1,11 @@
 import { expect, mock, spyOn, test } from 'bun:test'
 
-mock.module('app-fluxstorage', () => ({ FluxStorage: { openWebURL: (url: string) => openURL(url), read: () => '', write: () => {} } }))
+const openURL = mock(async (_url: string) => {})
+const openDesktopURL = mock(async (_url: string) => true)
+const isDesktopSupported = mock(() => false)
+mock.module('app-fluxstorage', () => ({
+  FluxStorage: { openWebURL: openURL, read: () => '', write: () => {} },
+}))
 mock.module('app-fluxlibrary', () => ({
   FluxLibrary: class {
     isOnline() {
@@ -8,9 +13,11 @@ mock.module('app-fluxlibrary', () => ({
     }
   },
 }))
-const openURL = mock(async (_url: string) => {})
 mock.module('nitro-ui-core', () => ({ Platform: {} }))
-mock.module('nitro-ui-desktop', () => ({ isDesktopSupported: () => false }))
+mock.module('nitro-ui-desktop', () => ({
+  DesktopShell: { openUrl: openDesktopURL },
+  isDesktopSupported,
+}))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
 mock.module('@/local-library', () => ({ nativeLibrary: {} }))
 mock.module('@/server/transport', () => ({ serverHeadersForUrl: () => undefined }))
@@ -64,6 +71,15 @@ test('the home trailer action opens the official trailer from the title details'
   } finally {
     request.mockRestore()
   }
+})
+
+test('desktop trailers open through the system browser', async () => {
+  const { openTrailer } = await import('@/trailer')
+  isDesktopSupported.mockReturnValueOnce(true)
+  openURL.mockClear()
+  await openTrailer('desktop123')
+  expect(openDesktopURL).toHaveBeenCalledWith('https://www.youtube.com/watch?v=desktop123')
+  expect(openURL).not.toHaveBeenCalled()
 })
 
 test('Details requests all poster and backdrop languages without a three-image limit', async () => {
