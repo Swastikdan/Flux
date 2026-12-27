@@ -1,0 +1,139 @@
+name: Flux Nitro macOS
+
+on:
+  push:
+    tags:
+      - "nitro-macos-v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub release tag to create or update (e.g. nitro-macos-v1.0.0)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nitro-macos-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  BUN_VERSION: "1.4.4"
+
+jobs:
+  build:
+    name: Build and package (macOS arm64)
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+
+      - name: Cache Bun packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-nitro-mac-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock', 'apps/mobile/bun.lock') }}
+          restore-keys: bun-nitro-mac-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+
+      - name: Cache Homebrew downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: brew-${{ runner.os }}-${{ runner.arch }}-mpv
+
+      - name: Verify Apple Silicon and Swift toolchain
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          swift --version
+
+      - name: Install Homebrew mpv
+        run: |
+          set -euo pipefail
+          if ! brew list --versions mpv >/dev/null; then
+            if brew list --versions ca-certificates >/dev/null; then
+              brew unlink ca-certificates
+            fi
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install mpv || {
+              brew update
+              HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install mpv
+            }
+          fi
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: bun install --frozen-lockfile
+
+      - name: Build and package Flux Nitro for macOS
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          bun run macos:prepare
+          bun run macos:package
+
+      - name: Stage DMG and checksums
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist/nitro-macos
+          dmgs=(apps/mobile/macos/build/release/Flux-Nitro-*.dmg)
+          if [ ${#dmgs[@]} -eq 0 ]; then
+            echo "::error::No Flux-Nitro-*.dmg produced"
+            exit 1
+          fi
+          cp "${dmgs[@]}" dist/nitro-macos/
+          (cd dist/nitro-macos && shasum -a 256 *.dmg > SHA256SUMS)
+          ls -lh dist/nitro-macos/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flux-nitro-macos
+          path: dist/nitro-macos/*
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Publish GitHub prerelease
+        if: startsWith(github.ref, 'refs/tags/nitro-macos-v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version="${TAG#nitro-macos-v}"
+          notes="$(mktemp)"
+          trap 'rm -f "$notes"' EXIT
+          cat > "$notes" <<EOF
+          Experimental **Flux Nitro for macOS** build (\`${TAG}\`).
+
+          Built from \`apps/mobile\` using NitroUI Desktop and bundled \`libmpv\`. This build is ad-hoc signed; if Gatekeeper blocks it on first launch, run:
+
+          \`\`\`sh
+          xattr -dr com.apple.quarantine "/Applications/Flux Nitro.app"
+          \`\`\`
+          EOF
+          assets=(dist/nitro-macos/*.dmg dist/nitro-macos/SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" \
+              --target "$TARGET_SHA" \
+              --prerelease \
+              --latest=false \
+              --title "Flux Nitro macOS ${version}" \
+              --notes-file "$notes"
+          fi
