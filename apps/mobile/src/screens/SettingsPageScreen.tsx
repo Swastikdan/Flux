@@ -1,11 +1,12 @@
-import { Linking, Platform } from 'nitro-ui-core'
+import { openWebURL } from '@/links'
+import { Platform } from 'nitro-ui-core'
 import {
   List,
   ScrollView,
   ScrollViewContent,
   TextInput,
   View,
-  createListDataSource,
+  ListDataSource,
   useSafeAreaInsets,
   type ListItem,
   type ListRenderers,
@@ -29,7 +30,7 @@ import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { PebblyScreen } from '@/screens/PebblyScreen'
-import { PageHeader } from '@/components/Screen'
+import { PageHeader, TabHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
 import { SwipeTabBar, useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
@@ -188,7 +189,7 @@ function LicenseAttribution() {
           subtitle="The Movie Database"
           navigation
           onPress={() => {
-            void Linking.openURL('https://www.themoviedb.org').catch(() => {})
+            void openWebURL('https://www.themoviedb.org').catch(() => {})
           }}
           last
         />
@@ -201,7 +202,7 @@ function LicenseAttribution() {
 }
 
 function createLicenseSource() {
-  return createListDataSource<LicenseListTypes>({
+  return new ListDataSource<LicenseListTypes>({
     isContentEqualByType: {
       row: (before, after) =>
         before.data.entry.name === after.data.entry.name &&
@@ -280,7 +281,7 @@ function LicensesPage() {
                 subtitle={selected.url.replace(/^https?:\/\//, '')}
                 navigation
                 onPress={() => {
-                  void Linking.openURL(selected.url).catch(() => {})
+                  void openWebURL(selected.url).catch(() => {})
                 }}
                 last
               />
@@ -564,6 +565,15 @@ function FoldersPage() {
           <SecondaryButton label="Cancel" onPress={() => setConfirmRemove(false)} />
         </View>
       </BottomSheet>
+    </View>
+  )
+}
+
+export function SettingsDetail({ page }: { page: SettingsPage }) {
+  return (
+    <View layout={{ flex: 1 }}>
+      <TabHeader title={titles[page]} />
+      <PageBody key={page} page={page} />
     </View>
   )
 }

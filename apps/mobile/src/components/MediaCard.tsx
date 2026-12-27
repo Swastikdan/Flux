@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState } from 'react'
-import { View, useRootContext } from 'nitro-ui-renderer'
+import { View } from 'nitro-ui-renderer'
+import { usePosterGrid } from '@/responsive'
 import { type Title } from '@/data/catalog'
 import { heroArtwork, warmArtwork } from '@/remote-image'
 import { useColors } from '@/theme'
@@ -12,26 +12,10 @@ export const CARD_TITLE_LINE_HEIGHT = 16
 export const CARD_META_SIZE = 10.5
 export const CARD_META_LINE_HEIGHT = 14
 
-export const GRID_PADDING = 20
-export const GRID_GAP = 10
-export const GRID_COLUMNS = 3
+export { GRID_PADDING, GRID_GAP } from '@/layout-metrics'
 
-/** One compact three-column card width shared by rails and grids across mobile. */
 export function useGridCardWidth() {
-  const controller = useRootContext()
-  const [screenWidth, setScreenWidth] = useState(() => controller.view.getFrame().width || 390)
-  useLayoutEffect(() => {
-    const update = (width?: number) => {
-      const next = width && width > 0 ? width : controller.view.getFrame().width
-      if (next > 0) setScreenWidth(next)
-    }
-    update()
-    const subscription = controller.addOnSizeChangedListener((size) => update(size.width))
-    return () => subscription.remove()
-  }, [controller])
-  return Math.floor(
-    (Math.max(320, screenWidth) - GRID_PADDING * 2 - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
-  )
+  return usePosterGrid().cardWidth
 }
 
 export function warmTitleArt(title: Title) {

@@ -1,4 +1,4 @@
-import { Linking } from 'nitro-ui-core'
+import { openWebURL } from '@/links'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useRef, useState } from 'react'
@@ -120,7 +120,7 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
       challenge = await requestChallenge()
     }
     if (!challenge) return
-    void Linking.openURL(challenge.verificationUrl).catch(() => {
+    void openWebURL(challenge.verificationUrl).catch(() => {
       setMessage('Could not open the Pebbly website.')
     })
   }

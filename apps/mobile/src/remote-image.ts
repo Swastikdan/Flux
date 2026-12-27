@@ -47,10 +47,10 @@ export function backdropUrl(path: string) {
   return posterUrl(path, 'w1280')
 }
 
-export function heroArtwork(title?: Title | null) {
+export function heroArtwork(title?: Title | null, wide = false) {
   const backdrop = title?.backdropPath
   const poster = title?.posterPath
-  if (backdrop && (title?.source === 'online' || !poster)) {
+  if (backdrop && (wide || title?.source === 'online' || !poster)) {
     return { path: backdrop, url: backdropUrl(backdrop), isPoster: false }
   }
   return { path: poster, url: poster ? posterUrl(poster) : undefined, isPoster: true }

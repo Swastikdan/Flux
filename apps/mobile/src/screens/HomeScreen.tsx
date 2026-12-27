@@ -1,3 +1,4 @@
+import { useHeroLayout } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import {
   ScrollView,
@@ -41,7 +42,7 @@ import { ArtworkImage } from '@/components/ArtworkImage'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { Icon } from '@/components/Icon'
 import { HomeSkeleton } from '@/components/Skeleton'
-import { HeroCarousel, HERO_HEIGHT } from '@/components/HeroCarousel'
+import { HeroCarousel } from '@/components/HeroCarousel'
 import { PrimaryButton } from '@/components/Buttons'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
@@ -54,6 +55,7 @@ type Stack = StackNavigationProp<RootStackParamList>
 
 export function HomeScreen() {
   const navigation = useNavigation<Stack>()
+  const { wide, heroHeight } = useHeroLayout()
   const insets = useSafeAreaInsets()
   const colors = useColors()
   const { activeTab, showTab } = useTabSwitcher()
@@ -289,7 +291,7 @@ export function HomeScreen() {
   )
 
   const firstHero = heroItems[0]
-  const { path: firstHeroArt, url: firstHeroArtUrl } = heroArtwork(firstHero)
+  const { path: firstHeroArt, url: firstHeroArtUrl } = heroArtwork(firstHero, wide)
   const firstHeroAlreadyWarm = Boolean(
     firstHero &&
       (!firstHeroArtUrl || isArtworkCached(firstHeroArtUrl)) &&
@@ -399,7 +401,7 @@ export function HomeScreen() {
   )
   const heroBackdrop =
     !awaitingCatalog && heroItems.length && heroArt ? (
-      <View layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}>
+      <View layout={{ height: heroHeight + insets.top, overflow: 'hidden' }}>
         <View
           layout={
             heroArt.isPoster

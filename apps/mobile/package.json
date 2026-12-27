@@ -4,11 +4,13 @@
     "app-fluxlibrary": "workspace:*",
     "app-fluxstorage": "workspace:*",
     "app-fluxvideo": "workspace:*",
-    "nitro-ui-cli": "0.3.0",
-    "nitro-ui-core": "0.3.0",
-    "nitro-ui-glass": "0.3.0",
-    "nitro-ui-navigation": "0.3.0",
-    "nitro-ui-renderer": "0.3.0",
+    "nitro-ui-cli": "0.6.1",
+    "nitro-ui-desktop": "0.0.11",
+    "nitro-ui-macos": "0.0.11",
+    "nitro-ui-core": "0.6.1",
+    "nitro-ui-glass": "0.6.1",
+    "nitro-ui-navigation": "0.6.1",
+    "nitro-ui-renderer": "0.6.1",
     "react": "19.3.0"
   },
   "workspaces": [
@@ -25,15 +27,20 @@
     "bundle": "nitro-ui bundle --output .build/app.js --platform android --android-assets-dir .build/android-assets",
     "icons": "bash scripts/generate-app-icons.sh",
     "build:android": "bash scripts/build-android-release.sh",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "macos": "nitro-ui-macos run",
+    "macos:start": "nitro-ui-macos start",
+    "macos:prepare": "nitro-ui-macos prepare",
+    "macos:build": "nitro-ui-macos build",
+    "macos:package": "bun ../../scripts/package-nitro-macos.ts"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
     "typescript": "7.0.2"
   },
   "patchedDependencies": {
-    "nitro-ui-navigation@0.3.0": "patches/nitro-ui-navigation@0.3.0.patch",
-    "nitro-ui-renderer@0.3.0": "patches/nitro-ui-renderer@0.3.0.patch",
-    "nitro-ui-runtime@0.3.0": "patches/nitro-ui-runtime@0.3.0.patch"
+    "nitro-ui-navigation@0.6.1": "patches/nitro-ui-navigation@0.6.1.patch",
+    "nitro-ui-renderer@0.6.1": "patches/nitro-ui-renderer@0.6.1.patch",
+    "nitro-ui-runtime@0.6.1": "patches/nitro-ui-runtime@0.6.1.patch"
   }
 }

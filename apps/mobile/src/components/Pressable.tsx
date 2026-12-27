@@ -1,3 +1,4 @@
+import { useSecondaryClick } from '@/desktop'
 import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   AnimationCurve,
@@ -48,6 +49,7 @@ export function Pressable({
   layout,
   ...props
 }: PressableProps) {
+  const secondary = useSecondaryClick(disabled ? undefined : onLongPress)
   const motionAllowed = useContext(MotionAllowed)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const animatorRef = useRef<Animator | null>(null)
@@ -149,6 +151,7 @@ export function Pressable({
 
   return (
     <View
+      ref={secondary}
       {...props}
       layout={
         enforceMinSize

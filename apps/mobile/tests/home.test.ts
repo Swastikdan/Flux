@@ -1,6 +1,6 @@
 import { expect, mock, spyOn, test } from 'bun:test'
 
-mock.module('app-fluxstorage', () => ({ FluxStorage: { read: () => '', write: () => {} } }))
+mock.module('app-fluxstorage', () => ({ FluxStorage: { openWebURL: (url: string) => openURL(url), read: () => '', write: () => {} } }))
 mock.module('app-fluxlibrary', () => ({
   FluxLibrary: class {
     isOnline() {
@@ -9,7 +9,8 @@ mock.module('app-fluxlibrary', () => ({
   },
 }))
 const openURL = mock(async (_url: string) => {})
-mock.module('nitro-ui-core', () => ({ Platform: {}, Linking: { openURL } }))
+mock.module('nitro-ui-core', () => ({ Platform: {} }))
+mock.module('nitro-ui-desktop', () => ({ isDesktopSupported: () => false }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
 mock.module('@/local-library', () => ({ nativeLibrary: {} }))
 mock.module('@/server/transport', () => ({ serverHeadersForUrl: () => undefined }))

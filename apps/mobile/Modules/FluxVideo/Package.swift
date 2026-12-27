@@ -14,7 +14,12 @@ let cxxSettings: [CXXSetting] = [
   .define("NDEBUG", .when(configuration: .release)),
   .disableWarning("nullability-extension"),
 ]
-let swiftSources = ["ios", "\(generated)/apple/swift"]
+// NitroUI stages this manifest but symlinks each source directory. Resolve
+// that link before locating the existing native bridge and vendored headers.
+let macApp = URL(fileURLWithPath: Context.packageDirectory)
+  .appendingPathComponent("macos").resolvingSymlinksInPath()
+  .appendingPathComponent("../../../../macos").standardizedFileURL.path
+let swiftSources = ["ios", "macos/Swift", "\(generated)/apple/swift"]
 let bridgeSources = ["c++", "FluxVideo-Swift-Cxx-Bridge.cpp", "FluxVideoAutolinking.cpp"]
 // Handwritten C++ in cpp/ is shared with Android and compiles with the generated shared C++.
 let userCxxSources = ["cpp"].filter(exists)
@@ -49,6 +54,17 @@ let package = Package(
   ],
   targets: [
     .target(
+      name: "FluxMpv",
+      path: "macos/Bridge",
+      cxxSettings: [
+        .unsafeFlags(["-fobjc-arc", "-I", macApp + "/native", "-I", macApp + "/include"])
+      ],
+      linkerSettings: [
+        .linkedFramework("AppKit"), .linkedFramework("OpenGL"),
+        .linkedFramework("QuartzCore"), .linkedFramework("IOKit")
+      ]
+    ),
+    .target(
       name: "\(name)Cxx",
       dependencies: nitroDependencies,
       path: ".",
@@ -65,7 +81,10 @@ let package = Package(
     ),
     .target(
       name: name,
-      dependencies: [.target(name: "\(name)AppleCxx")] + nitroDependencies,
+      dependencies: [
+        .target(name: "\(name)AppleCxx"),
+        .target(name: "FluxMpv", condition: .when(platforms: [.macOS]))
+      ] + nitroDependencies,
       path: ".",
       exclude: excludes(in: ".", keeping: swiftSources),
       sources: swiftSources,

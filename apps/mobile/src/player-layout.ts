@@ -1,3 +1,4 @@
+import { desktop } from '@/desktop'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { ViewControllerContext, type ViewRef } from 'nitro-ui-renderer'
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
@@ -19,6 +20,7 @@ export function usePlayerLayout(
 
   const rotate = useCallback(
     (landscape: boolean, done: () => void) => {
+      if (desktop) return done()
       cancel.current()
       const token = ++generation.current
       player.setFullscreen(landscape)
@@ -99,7 +101,7 @@ export function usePlayerLayout(
     rotate(true, () => setReady(true))
     return () => {
       cancel.current()
-      player.setFullscreen(false)
+      if (!desktop) player.setFullscreen(false)
     }
   }, [player, rotate])
 

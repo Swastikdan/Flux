@@ -1,18 +1,47 @@
 internal import Foundation
 internal import Network
 internal import NitroModules
+#if os(macOS)
+internal import AppKit
+#else
 internal import UIKit
+#endif
 
 final class HybridFluxLibrary: HybridFluxLibrarySpec {
   private static var pendingPick: (any Promise<String>)?
-  private static var activeScopes: [URL] = []
+  private static let scopeLock = NSLock()
+  private static var activeScopes = Set<URL>()
+
+  private static func retainAccess(to url: URL) {
+    scopeLock.lock()
+    defer { scopeLock.unlock() }
+    if !activeScopes.contains(url), url.startAccessingSecurityScopedResource() {
+      activeScopes.insert(url)
+    }
+  }
 
   func pickFolder() throws -> any Promise<String> {
-    let promise = Promise_swift__String.pending()
-    if let pending = Self.pendingPick {
-      pending.reject(error: RuntimeError("Another folder picker is already open."))
+    guard Self.pendingPick == nil else {
+      throw RuntimeError("Another folder picker is already open.")
     }
+    let promise = Promise_swift__String.pending()
     Self.pendingPick = promise
+    let finish: (String) -> Void = { value in
+      if let url = URL(string: value), url.isFileURL { Self.retainAccess(to: url) }
+      Self.pendingPick = nil
+      promise.resolve(result: value)
+    }
+    #if os(macOS)
+    DispatchQueue.main.async {
+      let panel = NSOpenPanel()
+      panel.canChooseDirectories = true
+      panel.canChooseFiles = false
+      panel.allowsMultipleSelection = false
+      panel.begin { result in
+        finish(result == .OK ? panel.url?.absoluteString ?? "" : "")
+      }
+    }
+    #else
     let picker = FluxFolderPicker()
     FluxFolderPicker.current = picker
     guard let presenter = Self.topViewController() else {
@@ -21,16 +50,8 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
       promise.resolve(result: "")
       return promise
     }
-    picker.pick(from: presenter) { [weak self] value in
-      guard self != nil else { return }
-      if let url = URL(string: value), url.isFileURL,
-         url.startAccessingSecurityScopedResource(),
-         !Self.activeScopes.contains(url) {
-        Self.activeScopes.append(url)
-      }
-      Self.pendingPick?.resolve(result: value)
-      Self.pendingPick = nil
-    }
+    picker.pick(from: presenter, completion: finish)
+    #endif
     return promise
   }
 
@@ -42,7 +63,13 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
 
   func folderFingerprint(uri: String) throws -> any Promise<String> {
     Promise_swift__String.parallel(.global(qos: .userInitiated)) {
-      Self.fingerprint(uri: uri)
+      #if os(macOS)
+      guard let root = URL(string: uri), root.isFileURL else { return "" }
+      Self.retainAccess(to: root)
+      return FluxFolderWatch.fingerprint(root: root) { Self.fingerprint(uri: uri) }
+      #else
+      return Self.fingerprint(uri: uri)
+      #endif
     }
   }
 
@@ -51,10 +78,15 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
       guard let root = URL(string: rootUri), root.isFileURL, let file = URL(string: fileUri), file.isFileURL,
             file.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/"),
             Self.isVideo(file.lastPathComponent),
-            try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            values.isRegularFile == true, values.isSymbolicLink == false else {
         throw RuntimeError("This file cannot be deleted.")
       }
+      #if os(macOS)
+      try FileManager.default.trashItem(at: file, resultingItemURL: nil)
+      #else
       try FileManager.default.removeItem(at: file)
+      #endif
       return fileUri
     }
   }
@@ -98,6 +130,13 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
         ) else {
           continue
         }
+        #if os(macOS)
+        guard entries.allSatisfy({ $0.lastPathComponent == ".DS_Store" }) else { continue }
+        do {
+          try fm.trashItem(at: folder, resultingItemURL: nil)
+          deleted.append(segments.joined(separator: "/"))
+        } catch { continue }
+        #else
         let empty = entries.allSatisfy { entry in
           let entryValues = try? entry.resourceValues(forKeys: [.isDirectoryKey])
           return entryValues?.isDirectory != true && entry.lastPathComponent.hasPrefix(".")
@@ -106,6 +145,7 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
         if (try? fm.removeItem(at: folder)) != nil {
           deleted.append(segments.joined(separator: "/"))
         }
+        #endif
       }
       let encoded = (try? JSONSerialization.data(withJSONObject: deleted)) ?? Data("[]".utf8)
       return String(data: encoded, encoding: .utf8) ?? "[]"
@@ -127,6 +167,18 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
   func requestServer(address: String, options: String) throws -> any Promise<String> {
     throw RuntimeError("The Android server transport is unavailable.")
   }
+
+  // Authenticated artwork must never use the shared URL-only disk cache or
+  // follow a redirect to an origin outside the selected server.
+  private static let authenticatedSession = URLSession(
+    configuration: {
+      let config = URLSessionConfiguration.ephemeral
+      config.urlCache = nil
+      config.httpCookieStorage = nil
+      config.urlCredentialStorage = nil
+      return config
+    }(), delegate: FluxServerDelegate(), delegateQueue: nil
+  )
 
   private static let artworkCache = URLCache(
     memoryCapacity: 0, diskCapacity: 192 * 1024 * 1024, diskPath: "flux-artwork"
@@ -176,25 +228,28 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
   }
 
   func requestServerArtwork(address: String, token: String) throws -> any Promise<ArrayBuffer> {
-    guard let url = URL(string: address), url.scheme == "https", token.isEmpty else {
+    guard let url = URL(string: address), url.scheme == "https",
+          url.host != nil, url.user == nil, url.password == nil else {
       throw RuntimeError("Invalid artwork address.")
     }
     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
     request.setValue("image/*", forHTTPHeaderField: "Accept")
+    if !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
     let promise = Promise_ArrayBuffer.pending()
-    if let cached = Self.artworkCache.cachedResponse(for: request) {
+    if token.isEmpty, let cached = Self.artworkCache.cachedResponse(for: request) {
       promise.resolve(result: try ArrayBuffer.copy(data: cached.data))
       return promise
     }
     let artworkRequest = request
-    URLSession.shared.dataTask(with: artworkRequest) { data, response, error in
+    let session = token.isEmpty ? URLSession.shared : Self.authenticatedSession
+    session.dataTask(with: artworkRequest) { data, response, error in
       do {
         if let error { throw error }
         guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
               let data, !data.isEmpty, data.count <= 12 * 1024 * 1024 else {
           throw RuntimeError("Artwork request failed.")
         }
-        if response.mimeType?.hasPrefix("image/") == true {
+        if token.isEmpty, response.mimeType?.hasPrefix("image/") == true {
           Self.artworkCache.storeCachedResponse(CachedURLResponse(response: response, data: data), for: artworkRequest)
         }
         promise.resolve(result: try ArrayBuffer.copy(data: data))
@@ -223,6 +278,11 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
 
   func haptic(style: String) throws {
     DispatchQueue.main.async {
+      #if os(macOS)
+      NSHapticFeedbackManager.defaultPerformer.perform(
+        style == "selection" ? .alignment : .generic, performanceTime: .now
+      )
+      #else
       switch style {
       case "selection", "toggleOff":
         UISelectionFeedbackGenerator().selectionChanged()
@@ -235,15 +295,14 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
       default:
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
       }
+      #endif
     }
   }
 
   private static func scan(uri: String) -> String {
     guard let root = URL(string: uri), root.isFileURL else { return "{}" }
-    if root.startAccessingSecurityScopedResource() && !activeScopes.contains(root) {
-      activeScopes.append(root)
-    }
-    let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+    retainAccess(to: root)
+    let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
     guard let enumerator = FileManager.default.enumerator(
       at: root,
       includingPropertiesForKeys: keys,
@@ -254,12 +313,10 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     for case let file as URL in enumerator {
       if files.count >= 5000 { break }
       let values = try? file.resourceValues(forKeys: Set(keys))
-      if values?.isDirectory == true { continue }
+      guard values?.isRegularFile == true, values?.isSymbolicLink != true else { continue }
       let name = file.lastPathComponent
       guard isVideo(name) else { continue }
-      let relative = file.standardizedFileURL.path
-        .replacingOccurrences(of: rootPath, with: "")
-        .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+      let relative = String(file.standardizedFileURL.path.dropFirst(rootPath.count).drop(while: { $0 == "/" }))
       files.append([
         "uri": file.absoluteString,
         "name": name,
@@ -282,10 +339,8 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
 
   private static func fingerprint(uri: String) -> String {
     guard let root = URL(string: uri), root.isFileURL else { return "" }
-    if root.startAccessingSecurityScopedResource() && !activeScopes.contains(root) {
-      activeScopes.append(root)
-    }
-    let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+    retainAccess(to: root)
+    let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
     guard let enumerator = FileManager.default.enumerator(
       at: root,
       includingPropertiesForKeys: keys,
@@ -299,12 +354,10 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     for case let file as URL in enumerator {
       if count >= 5000 { break }
       let values = try? file.resourceValues(forKeys: Set(keys))
-      if values?.isDirectory == true { continue }
+      guard values?.isRegularFile == true, values?.isSymbolicLink != true else { continue }
       let name = file.lastPathComponent
       guard isVideo(name) else { continue }
-      let relative = file.standardizedFileURL.path
-        .replacingOccurrences(of: rootPath, with: "")
-        .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+      let relative = String(file.standardizedFileURL.path.dropFirst(rootPath.count).drop(while: { $0 == "/" }))
       let size = values?.fileSize ?? 0
       let modified = values?.contentModificationDate.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0
       let hash = fnv1a32("\(relative)\u{0}\(size)\u{0}\(modified)")
@@ -325,6 +378,7 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     return hash
   }
 
+  #if !os(macOS)
   private static func topViewController() -> UIViewController? {
     let scene = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
@@ -335,9 +389,20 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     }
     return controller
   }
+  #endif
 
   private static func isVideo(_ name: String) -> Bool {
     let extensionName = (name as NSString).pathExtension.lowercased()
     return ["mp4", "m4v", "mov", "mkv", "webm", "avi", "ts", "m2ts", "wmv", "flv"].contains(extensionName)
+  }
+}
+
+private final class FluxServerDelegate: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
   }
 }

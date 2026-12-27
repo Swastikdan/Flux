@@ -1,5 +1,6 @@
 import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
+import { isMacOS } from 'nitro-ui-desktop'
 import {
   createContext,
   type PropsWithChildren,
@@ -635,7 +636,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     normalizePreferences(readJson<Partial<Preferences>>(KEYS.preferences, {})),
   )
   useLayoutEffect(() => {
-    configureHaptics(preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency)
+    configureHaptics(!isMacOS() && preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency)
   }, [preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency])
   const [foreground, setForeground] = useState(isForeground)
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
@@ -2518,12 +2519,12 @@ export function AppProvider({ children }: PropsWithChildren) {
   // only runs a full rescan + metadata match for roots whose fingerprint changed.
   useEffect(() => {
     if (!foreground || preferences.source === 'server') return
-    if (autoScanBootedRef.current && Date.now() - autoScanLastAtRef.current < 4000) return
-    const roots = libraryRootsRef.current
-    if (!roots.length) return
+    const desktop = isMacOS()
+    if (!desktop && !libraryRootsRef.current.length) return
     let live = true
     const delay = autoScanBootedRef.current ? 250 : 600
-    const timer = setTimeout(() => {
+    const checkFolders = () => {
+      if (autoScanBootedRef.current && Date.now() - autoScanLastAtRef.current < 4000) return
       if (!live || autoScanInFlightRef.current || !isForeground()) return
       autoScanBootedRef.current = true
       autoScanInFlightRef.current = true
@@ -2573,10 +2574,14 @@ export function AppProvider({ children }: PropsWithChildren) {
           autoScanInFlightRef.current = false
         }
       })()
-    }, delay)
+    }
+    const timer = setTimeout(checkFolders, delay)
+    // macOS can stay in the foreground while Finder changes a watched folder.
+    const poll = desktop ? setInterval(checkFolders, 15_000) : undefined
     return () => {
       live = false
       clearTimeout(timer)
+      if (poll !== undefined) clearInterval(poll)
     }
   }, [foreground, preferences.source])
 

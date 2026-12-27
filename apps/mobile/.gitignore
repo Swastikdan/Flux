@@ -9,3 +9,6 @@ android/.kotlin/
 android/local.properties
 android/**/build/
 android/**/.cxx/
+macos/.build/
+macos/.swiftpm/
+macos/build/

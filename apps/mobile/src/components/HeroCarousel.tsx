@@ -1,3 +1,4 @@
+import { useHeroLayout } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import {
   AnimationCurve,
@@ -44,7 +45,6 @@ import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
-export const HERO_HEIGHT = 600
 const OVERLAY_HEIGHT = 164
 const ADVANCE_MS = 5000
 const SEG_HEIGHT = 4
@@ -75,6 +75,7 @@ export function HeroCarousel({
   active?: boolean
 }) {
   const colors = useColors()
+  const { wide, heroHeight } = useHeroLayout()
   const insets = useSafeAreaInsets()
   const { preferences, online, offlineDownloads, matches } = useApp()
   const { language, region } = getMetadataPreferences()
@@ -120,7 +121,7 @@ export function HeroCarousel({
   onOpenRef.current = onOpen
   const onLongPressRef = useRef(onLongPress)
   onLongPressRef.current = onLongPress
-  const { isPoster, path: art, url: artUrl } = heroArtwork(current)
+  const { isPoster, path: art, url: artUrl } = heroArtwork(current, wide)
   const artReady = !artUrl || readyArtUrl === artUrl || isArtworkCached(artUrl)
   const switchSlideRef = useRef<(index: number) => void>(() => {})
   const effectiveAmbient = ambient ?? (art ? cachedArtworkColor(art) : null)
@@ -172,7 +173,7 @@ export function HeroCarousel({
 
   const nextIndex = (index + 1) % Math.max(1, items.length)
   const next = items[nextIndex]
-  const nextArtUrl = heroArtwork(next).url
+  const nextArtUrl = heroArtwork(next, wide).url
 
   const switchSlide = (targetIndex: number) => {
     if (!items[targetIndex] || targetIndex === indexRef.current) return
@@ -418,7 +419,7 @@ export function HeroCarousel({
     slideDetailQuery.isPending
 
   return (
-    <View layout={{ height: HERO_HEIGHT + insets.top, overflow: 'hidden' }}>
+    <View layout={{ height: heroHeight + insets.top, overflow: 'hidden' }}>
       <View layout={fill}>
         <View ref={artRef} layout={fill}>
           {outgoingArt ? (

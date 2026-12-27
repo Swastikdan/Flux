@@ -1,8 +1,8 @@
 diff --git a/android/build.gradle.kts b/android/build.gradle.kts
-index b76908c5ba4a83238bfbb17730b04c8e48015f91..eb8a2b027d52ecf219b1e7763333c6816b090d31 100644
+index a110381..a8bb9d8 100644
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
-@@ -151,6 +151,10 @@ dependencies {
+@@ -165,6 +165,10 @@ dependencies {
    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
    compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
    implementation("org.chromium.net:cronet-embedded:143.7445.0")
@@ -14,19 +14,19 @@ index b76908c5ba4a83238bfbb17730b04c8e48015f91..eb8a2b027d52ecf219b1e7763333c681
  
  kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+index a7b16bd..8fe52b2 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-@@ -2,5 +2,8 @@
- 
+@@ -3,6 +3,8 @@ package com.margelo.nitroui.runtime
  import android.content.ComponentCallbacks2
+ import android.os.Build
  import android.os.Bundle
 +import android.os.Handler
 +import android.os.Looper
-+import android.util.AtomicFile
  import android.view.View
  import androidx.activity.enableEdgeToEdge
-@@ -18,12 +21,17 @@
- /** Hosts a JS application whose runtime survives Activity recreation. */
+ import androidx.appcompat.app.AppCompatActivity
+@@ -19,12 +21,17 @@ import com.margelo.nitro.renderer.HybridApplication
  open class NitroActivity : AppCompatActivity() {
    internal lateinit var session: NitroSession
    protected open val bundleAsset = "main.js"
@@ -43,7 +43,8 @@ diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt 
 +    splashWatchdog?.let(splashHandler::removeCallbacks)
      // The retained JS session owns controllers and rebuilds their Fragment hosts.
      // After process death there is no runtime, so JS reconstructs the application.
-@@ -35,13 +43,22 @@
+     super.onCreate(null)
+@@ -38,13 +45,22 @@ open class NitroActivity : AppCompatActivity() {
      session = ViewModelProvider(this)[NitroSession::class.java]
      // With no bundle on the way, a Debug build shows the dev launcher or an error, and the splash screen would cover it.
      splashScreen.setKeepOnScreenCondition {
@@ -69,27 +70,7 @@ diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt 
      container.doOnLayout {
        AndroidHost.attach(this, ::reload)
        val window = session.window
-@@ -60,7 +77,16 @@
-   private fun startBundled() {
-     session.close()
--    val source = filesDir.resolve(bundleAsset)
--    assets.open(bundleAsset).use { input ->
--      source.outputStream().use { output -> input.copyTo(output) }
-+    // Android clears the code cache on app and platform upgrades.
-+    val source = codeCacheDir.resolve(bundleAsset)
-+    if (!source.isFile) {
-+      val cache = AtomicFile(source)
-+      val output = cache.startWrite()
-+      try {
-+        assets.open(bundleAsset).use { input -> input.copyTo(output) }
-+        cache.finishWrite(output)
-+      } catch (error: Exception) {
-+        cache.failWrite(output)
-+        throw error
-+      }
-     }
-     val runtime = JSRuntime(this)
-@@ -99,7 +125,10 @@
+@@ -88,8 +104,11 @@ open class NitroActivity : AppCompatActivity() {
    }
  
    override fun onDestroy() {
@@ -100,3 +81,4 @@ diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt 
 +    if (!isChangingConfigurations) session.close()
      AndroidHost.detach(this, isChangingConfigurations)
    }
+ 
