@@ -30,3 +30,8 @@ export function gridMetrics(width: number, inset: number) {
   const available = width - inset - 2 * GRID_PADDING - (columns - 1) * GRID_GAP
   return { columns, cardWidth: Math.max(1, Math.floor(available / columns)) }
 }
+
+export function artworkSize(width: number, height: number, ratio: number) {
+  const fittedWidth = Math.min(width, height * ratio)
+  return { width: fittedWidth, height: fittedWidth / ratio }
+}

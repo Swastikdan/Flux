@@ -1,4 +1,4 @@
-import { metrics, railPadding } from '@/layout-metrics'
+import { artworkSize, metrics, railPadding } from '@/layout-metrics'
 import { useViewSize } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import { Platform } from 'nitro-ui-core'
@@ -3043,6 +3043,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       {viewer ? (
         <ArtworkViewer
           selection={viewer}
+          ratios={artworkQuery.data?.ratios}
           available={viewer.kind === 'Posters' ? posters : backdrops}
           onClose={() => setViewer(null)}
         />
@@ -3912,7 +3913,16 @@ function ArtworkRow({
   )
 }
 
-function FullscreenArtwork({ url, preview }: { url: string; preview: string }) {
+function FullscreenArtwork({
+  url,
+  preview,
+  ratio,
+}: {
+  url: string
+  preview: string
+  ratio: number
+}) {
+  const { width, height } = useViewSize()
   const full = useDecodedArtwork(url)
   const thumbnail = useDecodedArtwork(preview !== url && !full.image ? preview : undefined)
   const image = full.image ?? thumbnail.image
@@ -3926,7 +3936,7 @@ function FullscreenArtwork({ url, preview }: { url: string; preview: string }) {
           Image unavailable
         </Text>
       ) : (
-        <ShimmerBlock fill radius={0} />
+        <ShimmerBlock {...artworkSize(width, height, ratio)} radius={0} />
       )}
     </View>
   )
@@ -3934,10 +3944,12 @@ function FullscreenArtwork({ url, preview }: { url: string; preview: string }) {
 
 function ArtworkViewer({
   selection,
+  ratios,
   available,
   onClose,
 }: {
   selection: ArtworkSelection
+  ratios?: Record<string, number>
   available: string[]
   onClose: () => void
 }) {
@@ -3962,7 +3974,12 @@ function ArtworkViewer({
     <View layout={fill} style={{ background: '#000000' }}>
       <View layout={fill} gestureRecognizers={viewerGestures}>
         <View ref={contentRef} layout={fill}>
-          <FullscreenArtwork key={url} url={url} preview={preview} />
+          <FullscreenArtwork
+            key={url}
+            url={url}
+            preview={preview}
+            ratio={ratios?.[path] ?? (kind === 'Posters' ? 9 / 16 : 16 / 9)}
+          />
         </View>
       </View>
       <View layout={{ position: 'absolute', top: insets.top + 12, right: insets.right + 16 }}>

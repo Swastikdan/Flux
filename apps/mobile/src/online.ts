@@ -184,6 +184,8 @@ async function requestTmdb<T>(
   throw lastError instanceof Error ? lastError : new Error('TMDB is unreachable.')
 }
 
+type TmdbArtwork = { file_path: string; width?: number; height?: number; aspect_ratio?: number }
+
 type TmdbMedia = {
   belongs_to_collection?: { id: number; name: string } | null
   id: number
@@ -219,8 +221,8 @@ type TmdbMedia = {
   created_by?: { name: string }[]
   images?: {
     logos?: { file_path: string; iso_639_1?: string | null }[]
-    backdrops?: { file_path: string }[]
-    posters?: { file_path: string }[]
+    backdrops?: TmdbArtwork[]
+    posters?: TmdbArtwork[]
   }
   videos?: { results?: { key?: string; site?: string; type?: string; official?: boolean }[] }
   release_dates?: { results?: { iso_3166_1: string; release_dates: { certification: string }[] }[] }
@@ -607,7 +609,13 @@ export async function loadOnlineArtwork(id: string) {
   const images = await get<NonNullable<TmdbMedia['images']>>(
     `/${identity.kind}/${identity.tmdbId}/images`,
   )
+  const ratios: Record<string, number> = {}
+  for (const image of [...(images.posters ?? []), ...(images.backdrops ?? [])]) {
+    const ratio = image.width && image.height ? image.width / image.height : image.aspect_ratio
+    if (ratio && ratio > 0 && Number.isFinite(ratio)) ratios[image.file_path] = ratio
+  }
   return {
+    ratios,
     posters: (images.posters ?? []).map((image) => image.file_path),
     backdrops: (images.backdrops ?? []).map((image) => image.file_path),
   }

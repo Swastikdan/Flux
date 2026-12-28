@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test'
-import { breakpoint, gridMetrics, GRID_GAP, GRID_PADDING, railPadding } from '@/layout-metrics'
+import {
+  artworkSize,
+  breakpoint,
+  gridMetrics,
+  GRID_GAP,
+  GRID_PADDING,
+  railPadding,
+} from '@/layout-metrics'
 
 test('window classes use tablet and desktop boundaries', () => {
   expect([767, 768, 1099, 1100].map(breakpoint)).toEqual([
@@ -28,4 +35,10 @@ test('the last shelf cell ends at the same gutter as the first card and grid', (
   expect(railPadding.left).toBe(GRID_PADDING)
   expect(railPadding.right).toBeGreaterThanOrEqual(0)
   expect(railPadding.right + GRID_GAP).toBe(GRID_PADDING)
+})
+
+test('preview shimmer fits the artwork inside portrait and landscape screens', () => {
+  expect(artworkSize(360, 800, 16 / 9)).toEqual({ width: 360, height: 202.5 })
+  expect(artworkSize(800, 360, 9 / 16)).toEqual({ width: 202.5, height: 360 })
+  expect(artworkSize(360, 800, 2 / 3)).toEqual({ width: 360, height: 540 })
 })
