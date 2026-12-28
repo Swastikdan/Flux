@@ -17,7 +17,7 @@ Source review of `a205d40`. This review covers shared components and screen layo
 
 Mobile and the landing site ship Google Sans. Web, GPUI and TV use Archivo. Keep the installed faces pending a comparison of long titles, tab labels and metadata at larger text sizes. The offline preview uses system fonts and demonstrates hierarchy only.
 
-Keep the detail back arrow and settings chevron for now. Compare a single chevron across both flows if users interpret the current controls as different actions. Preserve filled and outline tab states so selection remains visible without color.
+Use the title detail arrow for back navigation throughout mobile. Reserve horizontal chevrons for paging within a gallery or shelf. Preserve filled and outline tab states so selection remains visible without color.
 
 ## Visual checks before release
 

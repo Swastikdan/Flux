@@ -1,3 +1,4 @@
+import { hashKey } from '@tanstack/react-query'
 import type { Title } from '@/data/catalog'
 import { Platform } from 'nitro-ui-core'
 import { nativeLibrary } from '@/local-library'
@@ -48,9 +49,14 @@ export function backdropUrl(path: string) {
 }
 
 export function heroArtwork(title?: Title | null, wide = false) {
+  return detailArtwork(title, wide || title?.source === 'online')
+}
+
+// The compact detail header is portrait even when online metadata supplies a scene later.
+export function detailArtwork(title?: Title | null, wide = false) {
   const backdrop = title?.backdropPath
   const poster = title?.posterPath
-  if (backdrop && (wide || title?.source === 'online' || !poster)) {
+  if (backdrop && (wide || !poster)) {
     return { path: backdrop, url: backdropUrl(backdrop), isPoster: false }
   }
   return { path: poster, url: poster ? posterUrl(poster) : undefined, isPoster: true }
@@ -66,7 +72,7 @@ function evictOverflow(protectedUrl?: string) {
   const cache = queryClient.getQueryCache()
   for (const [key, entry] of artwork) {
     if (key === protectedUrl) continue
-    const query = cache.find({ queryKey: queryKeys.artwork(key), exact: true })
+    const query = cache.get(hashKey(queryKeys.artwork(key)))
     if (query && (query.getObserversCount() > 0 || query.state.fetchStatus !== 'idle')) continue
     artwork.delete(key)
     cachedBytes = Math.max(0, cachedBytes - entry.bytes)

@@ -3,7 +3,7 @@ import { SidebarWidth, useViewSize } from '@/responsive'
 import {
   AnimationCurve,
   Keyboard,
-  PanGestureRecognizer,
+  TapGestureRecognizer,
   View,
   useRootContext,
   useSafeAreaInsets,
@@ -71,6 +71,24 @@ const BottomTabDock = memo(function BottomTabDock({
   bottomInset: number
   onSelect: (tab: Tab) => void
 }) {
+  // Keep targets mounted through pill animations. A native tap doesn't reject a
+  // release just because the receiving view moved during a transition.
+  const tabGestures = useMemo(
+    () =>
+      tabs.map(({ key }) => {
+        const tap = new TapGestureRecognizer()
+        tap.onTap = () => onSelect(key)
+        return [tap]
+      }),
+    [onSelect],
+  )
+  useEffect(
+    () => () => {
+      for (const group of tabGestures) for (const tap of group) tap.dispose()
+    },
+    [tabGestures],
+  )
+
   const dockRef = useRef<ViewRef>(null)
   const dockAnimatorRef = useRef<Animator | null>(null)
   const motionAllowed = useContext(MotionAllowed)
@@ -93,7 +111,6 @@ const BottomTabDock = memo(function BottomTabDock({
     const node = dockRef.current
     if (!node) return
     dockAnimatorRef.current?.stopAnimation(true)
-    node.isUserInteractionEnabled = !hidden
     const animator = hidden
       ? node.animate(0.16, AnimationCurve.EaseOut, () => {
           node.setTranslation(0, 24, 0)
@@ -178,6 +195,7 @@ const BottomTabDock = memo(function BottomTabDock({
   return (
     <View
       ref={dockRef}
+      isUserInteractionEnabled={!hidden}
       layout={{
         position: 'absolute',
         left: Math.round((screenWidth - dockWidth) / 2),
@@ -209,15 +227,12 @@ const BottomTabDock = memo(function BottomTabDock({
           }}
           style={{ background: dockColors.pill, cornerRadius: 999, opacity: 0 }}
         />
-        {tabs.map((entry) => {
+        {tabs.map((entry, index) => {
           const active = activeTab === entry.key
           return (
-            <Pressable
+            <View
               key={entry.key}
-              onPress={() => onSelect(entry.key)}
-              pressScale={0.94}
-              pressOpacity={0.85}
-              allowableMovement={24}
+              gestureRecognizers={tabGestures[index]}
               layout={{
                 height: tabBarHeight,
                 width: 0,
@@ -246,7 +261,7 @@ const BottomTabDock = memo(function BottomTabDock({
                   </Text>
                 </View>
               ) : null}
-            </Pressable>
+            </View>
           )
         })}
       </View>
@@ -267,51 +282,27 @@ export function TabsScreen() {
   const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>([tab])
   const [openSheets, setOpenSheets] = useState(0)
-  const [scrollHidden, setScrollHidden] = useState(false)
+  const selectedTab = useRef<Tab>(tab)
   const pages = useRef<Partial<Record<Tab, ViewRef>>>({})
   const animators = useRef<Partial<Record<Tab, Animator>>>({})
   const step = useRef(0)
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const showTab = useCallback((next: Tab) => {
-    setScrollHidden(false)
-    setTab((currentTab) => {
-      if (next === currentTab) return currentTab
-      triggerHaptic('selection')
-      void Keyboard.dismiss().catch(() => {})
-      const order = tabs.map((entry) => entry.key)
-      step.current = order.indexOf(next) > order.indexOf(currentTab) ? 1 : -1
-      setLoaded((current) => (current.includes(next) ? current : [...current, next]))
-      return next
-    })
+    const previous = selectedTab.current
+    if (next === previous) return
+    selectedTab.current = next
+    triggerHaptic('selection')
+    void Keyboard.dismiss().catch(() => {})
+    const order = tabs.map((entry) => entry.key)
+    step.current = order.indexOf(next) > order.indexOf(previous) ? 1 : -1
+    setLoaded((current) => (current.includes(next) ? current : [...current, next]))
+    setTab(next)
   }, [])
 
   const { layout } = useViewSize()
   const rail = layout === 'compact' ? 0 : desktop || layout === 'expanded' ? 176 : 88
   useDesktopMenu(openSheets ? null : { showTab })
-
-  const scrollGestures = useMemo(() => {
-    const pan = new PanGestureRecognizer()
-    pan.gestureRecognizerShouldBegin = (recognizer, view) => {
-      const translation = recognizer.translation(view)
-      const velocity = recognizer.velocity(view)
-      const hasTranslation = translation.x !== 0 || translation.y !== 0
-      const dx = hasTranslation ? translation.x : velocity.x
-      const dy = hasTranslation ? translation.y : velocity.y
-      if (Math.abs(dy) > Math.abs(dx) * 1.1 && Math.abs(dy) > 3) {
-        setScrollHidden(dy < 0)
-      }
-      return false
-    }
-    return [pan]
-  }, [])
-
-  useEffect(
-    () => () => {
-      for (const gesture of scrollGestures) gesture.dispose()
-    },
-    [scrollGestures],
-  )
 
   const registerSheet = useCallback(() => {
     setOpenSheets((count) => count + 1)
@@ -407,7 +398,7 @@ export function TabsScreen() {
             </View>
           ) : null}
           <SidebarWidth.Provider value={rail}>
-            <View layout={{ flex: 1 }} gestureRecognizers={rail ? [] : scrollGestures}>
+            <View layout={{ flex: 1 }}>
               {loaded.map((key) => (
                 <View
                   key={key}
@@ -428,7 +419,7 @@ export function TabsScreen() {
           {!rail ? (
             <BottomTabDock
               activeTab={tab}
-              hidden={openSheets > 0 || scrollHidden}
+              hidden={openSheets > 0}
               bottomInset={insets.bottom}
               onSelect={showTab}
             />

@@ -1,8 +1,7 @@
 import { metrics } from '@/layout-metrics'
 import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import chevronLeft from '@/assets/icons/chevron-left.svg'
-import { Icon } from '@/components/Icon'
+import { BackButton } from '@/components/Buttons'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { useColors, shadows } from '@/theme'
@@ -142,16 +141,7 @@ export function CenterMenuModal({
               paddingBottom: 6,
             }}
           >
-            {onBack ? (
-              <Pressable
-                onPress={onBack}
-                haptic="selection"
-                layout={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
-                style={{ cornerRadius: 999 }}
-              >
-                <Icon source={chevronLeft} size={18} color={colors.muted} />
-              </Pressable>
-            ) : null}
+            {onBack ? <BackButton onPress={onBack} /> : null}
             <Text
               weight="bold"
               fontSize={14}

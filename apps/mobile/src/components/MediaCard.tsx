@@ -1,7 +1,7 @@
 import { View } from 'nitro-ui-renderer'
 import { usePosterGrid } from '@/responsive'
 import { type Title } from '@/data/catalog'
-import { heroArtwork, warmArtwork } from '@/remote-image'
+import { detailArtwork, warmArtwork } from '@/remote-image'
 import { useColors } from '@/theme'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
@@ -19,7 +19,7 @@ export function useGridCardWidth() {
 }
 
 export function warmTitleArt(title: Title) {
-  const { url } = heroArtwork(title)
+  const { url } = detailArtwork(title)
   if (url) void warmArtwork(url).catch(() => {})
 }
 

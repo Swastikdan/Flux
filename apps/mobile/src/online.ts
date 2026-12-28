@@ -252,6 +252,8 @@ function mapMedia(media: TmdbMedia, fallback: 'movie' | 'tv'): Title | null {
   return registerOnlineTitle({
     ...existing,
     ...title,
+    posterPath: title.posterPath || existing?.posterPath || '',
+    backdropPath: title.backdropPath || existing?.backdropPath,
     tmdbCollection: existing?.tmdbCollection ?? title.tmdbCollection,
     certification: existing?.certification || title.certification,
     runtime: existing?.runtime || title.runtime,
@@ -685,7 +687,9 @@ export async function loadOnlineTitle(id: string, force = false): Promise<Title 
     logoPath: logo?.file_path,
     trailer: trailer?.key,
     backdropGallery: backdrops.slice(0, 3),
-    backdropPath: detail.backdrop_path ?? mapped.backdropPath,
+    // A localized detail response can omit artwork already supplied by the catalog.
+    posterPath: mapped.posterPath || latest?.posterPath || existing?.posterPath || '',
+    backdropPath: mapped.backdropPath || latest?.backdropPath || existing?.backdropPath,
     onlineDetailsLoaded: true,
     onlineEpisodes: latest?.onlineEpisodes,
     onlineSeasonsLoaded: latest?.onlineSeasonsLoaded,

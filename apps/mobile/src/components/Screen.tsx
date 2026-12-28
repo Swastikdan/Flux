@@ -1,10 +1,8 @@
 import { metrics } from '@/layout-metrics'
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
-import chevronLeft from '@/assets/icons/chevron-left.svg'
 import { useColors } from '@/theme'
-import { Icon } from '@/components/Icon'
-import { Pressable } from '@/components/Pressable'
+import { BackButton } from '@/components/Buttons'
 import { Text } from '@/components/Text'
 
 function HeaderTitle({ title, subtitle }: { title: string; subtitle?: string }) {
@@ -41,47 +39,7 @@ export function PageHeader({
   onBack: () => void
   right?: ReactNode
 }) {
-  const colors = useColors()
-  const insets = useSafeAreaInsets()
-  return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        justifyContent: 'space-between',
-        paddingTop: insets.top + 18,
-        paddingHorizontal: metrics.gutter,
-        paddingBottom: 12,
-        gap: 8,
-      }}
-      style={{ background: colors.canvas }}
-    >
-      <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 2 }}>
-        <Pressable
-          onPress={onBack}
-          haptic="light"
-          pressScale={0.9}
-          pressOpacity={0.72}
-          layout={{
-            width: 48,
-            height: 48,
-            marginLeft: -10,
-            marginTop: -6,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Icon source={chevronLeft} size={26} color={colors.ink} />
-        </Pressable>
-        <HeaderTitle title={title} subtitle={subtitle} />
-      </View>
-      {right ? (
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '45%' }}>
-          {right}
-        </View>
-      ) : null}
-    </View>
-  )
+  return <TabHeader title={title} subtitle={subtitle} onBack={onBack} right={right} />
 }
 
 export function TabHeader({
@@ -110,24 +68,11 @@ export function TabHeader({
       }}
       style={{ background: colors.canvas }}
     >
-      <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 2 }}>
+      <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
         {onBack ? (
-          <Pressable
-            onPress={onBack}
-            haptic="light"
-            pressScale={0.9}
-            pressOpacity={0.72}
-            layout={{
-              width: 48,
-              height: 48,
-              marginLeft: -10,
-              marginTop: -6,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Icon source={chevronLeft} size={26} color={colors.ink} />
-          </Pressable>
+          <View layout={{ marginTop: -6 }}>
+            <BackButton onPress={onBack} />
+          </View>
         ) : null}
         <HeaderTitle title={title} subtitle={subtitle} />
       </View>
