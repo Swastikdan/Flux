@@ -1,11 +1,10 @@
 import { metrics } from '@/layout-metrics'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
-import arrowLeft from '@/assets/icons/arrow-left.svg'
 import { artworkFadeToCanvas, gradient, rgba, useColors, shadows } from '@/theme'
 import { artworkPalette, type ArtworkPalette } from '@/remote-image'
 import { ArtworkImage } from '@/components/ArtworkImage'
-import { CircleButton } from '@/components/Buttons'
+import { BackButton } from '@/components/Buttons'
 import { GRID_GAP, useGridCardWidth } from '@/components/MediaCard'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
 import { TopFade } from '@/components/TopFade'
@@ -241,15 +240,7 @@ export function TitleSkeleton({
           justifyContent: 'space-between',
         }}
       >
-        <CircleButton
-          icon={arrowLeft}
-          onPress={onBack}
-          size={48}
-          iconSize={22}
-          background={palette.tonal}
-          color={colors.ink}
-          border={palette.border}
-        />
+        <BackButton onPress={onBack} />
         <SkeletonBlock width={48} height={48} radius={999} />
       </View>
 

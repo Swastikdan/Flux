@@ -266,7 +266,6 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
       {gridItems.length ? (
         <PosterGridList
           items={gridItems}
-          pageSize={21}
           resetKey={route.params.id}
           topPadding={8}
           bottomPadding={insets.bottom + 28}

@@ -25,7 +25,7 @@ mock.module('@/theme', () => ({ mixHex: () => '' }))
 
 const { fetchOnlineHome } = await import('@/online')
 const { getTitle } = await import('@/data/catalog')
-const { heroArtwork, posterUrl } = await import('@/remote-image')
+const { detailArtwork, heroArtwork, posterUrl } = await import('@/remote-image')
 
 test('TMDB Home supplies four rails and registered titles with separate hero and card art', async () => {
   const movie = { id: 42, title: 'Example', poster_path: '/poster.jpg', backdrop_path: '/scene.jpg' }
@@ -39,9 +39,33 @@ test('TMDB Home supplies four rails and registered titles with separate hero and
     const title = home.featured[0]!
     expect(getTitle(title.id)?.name).toBe('Example')
     expect(heroArtwork(title).url).toBe('https://image.tmdb.org/t/p/w1280/scene.jpg')
+    const summary = { ...title, backdropPath: undefined }
+    expect(detailArtwork(summary)).toEqual(detailArtwork(title))
+    expect(detailArtwork(title).url).toBe(posterUrl(title.posterPath))
+    expect(detailArtwork(title, true).path).toBe('/scene.jpg')
+    expect(detailArtwork({ ...title, posterPath: '' }).path).toBe('/scene.jpg')
+    expect(detailArtwork(summary, true).isPoster).toBe(true)
     expect(posterUrl(title.posterPath)).toBe('https://image.tmdb.org/t/p/w500/poster.jpg')
     expect(heroArtwork(home.rows[3]!.items[0]).isPoster).toBe(true)
     expect(heroArtwork({ ...title, source: 'local' }).isPoster).toBe(true)
+  } finally {
+    request.mockRestore()
+  }
+})
+
+test('a detail response without a localized poster keeps the catalog poster', async () => {
+  const { loadOnlineTitle, onlineId } = await import('@/online')
+  const { registerOnlineTitle } = await import('@/data/catalog')
+  const id = onlineId('movie', 78)
+  const request = spyOn(globalThis, 'fetch').mockImplementation(async () =>
+    Response.json({ id: 78, title: 'Example', poster_path: null, backdrop_path: '/new.jpg' }),
+  )
+  try {
+    const title = await loadOnlineTitle(id)
+    registerOnlineTitle({ ...title!, posterPath: '/catalog.jpg' })
+    const updated = await loadOnlineTitle(id, true)
+    expect(detailArtwork(updated).path).toBe('/catalog.jpg')
+    expect(detailArtwork(updated, true).path).toBe('/new.jpg')
   } finally {
     request.mockRestore()
   }

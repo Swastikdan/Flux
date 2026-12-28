@@ -4,8 +4,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Platform } from 'nitro-ui-core'
 import {
   AnimationCurve,
+  Image,
   List,
   PanGestureRecognizer,
+  TapGestureRecognizer,
   View,
   ListDataSource,
   useSafeAreaInsets,
@@ -36,7 +38,6 @@ import downloadIcon from '@/assets/icons/download.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import lockIcon from '@/assets/icons/lock.svg'
-import arrowLeft from '@/assets/icons/arrow-left.svg'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import moreIcon from '@/assets/icons/more.svg'
@@ -52,6 +53,7 @@ import { CenterMenuModal } from '@/components/CenterMenuModal'
 import {
   Button,
   ButtonGroup,
+  BackButton,
   CircleButton,
   Chip,
   PrimaryButton,
@@ -65,7 +67,7 @@ import {
   FloatingMenuItem,
   type MenuAnchor,
 } from '@/components/FloatingMenu'
-import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
+import { ArtworkImage, TitleLogo, useDecodedArtwork } from '@/components/ArtworkImage'
 import { Icon } from '@/components/Icon'
 import {
   GRID_GAP,
@@ -84,6 +86,7 @@ import {
   SwipeTabBar,
   TabContentTransition,
   TabSwipeArea,
+  useTabSwipe,
   useTabSwipeController,
   type SwipeTabOption,
   type TabSwipeController,
@@ -128,7 +131,7 @@ import {
   artworkColor,
   artworkPalette,
   backdropUrl,
-  heroArtwork,
+  detailArtwork,
   cachedArtworkColor,
   posterUrl,
   type ArtworkPalette,
@@ -736,7 +739,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     Boolean(serverSession && title?.source === 'server' && !title.onlineSeasonsLoaded),
   )
   const [ambient, setAmbient] = useState<string | null>(() => {
-    const initialPath = heroArtwork(title, wideTitle).path
+    const initialPath = detailArtwork(title, wideTitle).path
     return initialPath ? cachedArtworkColor(initialPath) : null
   })
   const onlineIdentity = parseOnlineId(route.params.id)
@@ -850,7 +853,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const personDetails: PersonDetails | null = personQuery.data ?? null
   const personLoading = Boolean(selectedPerson && online && personQuery.isPending)
 
-  const ambientPath = heroArtwork(title, wideTitle).path
+  const ambientPath = detailArtwork(title, wideTitle).path
   useEffect(() => {
     if (!ambientPath) {
       setAmbient(null)
@@ -1005,7 +1008,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const palette = useMemo(() => artworkPalette(ambient, colors), [ambient, colors])
   const pageTint = palette.backdrop
-  const { isPoster: hasPosterHero, url: artUrl } = heroArtwork(title, wideTitle)
+  const { isPoster: hasPosterHero, url: artUrl } = detailArtwork(title, wideTitle)
   const heroFade = useMemo(
     () => artworkFadeToCanvas(pageTint, colors.backdrop, hasPosterHero ? 0.34 : 0.3, 0.94),
     [pageTint, colors.backdrop, hasPosterHero],
@@ -1539,12 +1542,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     return (
       <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
         <View layout={{ paddingTop: insets.top + 12, paddingHorizontal: 16 }}>
-          <CircleButton
-            icon={arrowLeft}
-            onPress={() => navigation.goBack()}
-            size={48}
-            iconSize={22}
-          />
+          <BackButton onPress={() => navigation.goBack()} />
         </View>
         <EmptyState
           title={titleDetailQuery.isError ? 'Could not load title' : 'Title unavailable'}
@@ -2288,15 +2286,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           justifyContent: 'space-between',
         }}
       >
-        <CircleButton
-          icon={arrowLeft}
-          onPress={() => navigation.goBack()}
-          size={48}
-          iconSize={22}
-          background={palette.tonal}
-          color={colors.ink}
-          border={palette.border}
-        />
+        <BackButton onPress={() => navigation.goBack()} />
         <View ref={moreTrigger}>
           <CircleButton
             icon={moreIcon}
@@ -3050,7 +3040,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           />
         ) : null}
       </BottomSheet>
-      {viewer ? <ArtworkViewer selection={viewer} onClose={() => setViewer(null)} /> : null}
+      {viewer ? (
+        <ArtworkViewer
+          selection={viewer}
+          available={viewer.kind === 'Posters' ? posters : backdrops}
+          onClose={() => setViewer(null)}
+        />
+      ) : null}
     </View>
   )
 }
@@ -3835,7 +3831,7 @@ function uniquePaths(paths: (string | undefined)[]) {
   return [...new Set(paths.filter((path): path is string => Boolean(path)))]
 }
 
-type ArtworkSelection = { kind: 'Posters' | 'Backdrops'; paths: string[]; index: number }
+type ArtworkSelection = { kind: 'Posters' | 'Backdrops'; path: string }
 type ArtworkCells = { thumbnail: { url: string; width: number; onPress: () => void } }
 
 const artworkRenderers: ListRenderers<ArtworkCells> = {
@@ -3857,7 +3853,9 @@ function ArtworkRow({
   paths,
   onOpen,
   onHorizontalScroll,
-}: Pick<ArtworkSelection, 'kind' | 'paths'> & {
+}: {
+  kind: ArtworkSelection['kind']
+  paths: string[]
   onOpen: (value: ArtworkSelection) => void
   onHorizontalScroll: () => void
 }) {
@@ -3870,9 +3868,6 @@ function ArtworkRow({
       }),
   )
   const width = kind === 'Posters' ? 96 : 256
-  // A visible thumbnail can be reused when the full image list arrives.
-  const selection = useRef({ kind, paths, onOpen })
-  selection.current = { kind, paths, onOpen }
   useEffect(() => {
     source.replaceData(
       paths.map((path) => ({
@@ -3881,15 +3876,11 @@ function ArtworkRow({
         data: {
           url: posterUrl(path, kind === 'Posters' ? 'w342' : 'w780'),
           width,
-          onPress: () => {
-            const current = selection.current
-            const index = current.paths.indexOf(path)
-            if (index >= 0) current.onOpen({ kind: current.kind, paths: current.paths, index })
-          },
+          onPress: () => onOpen({ kind, path }),
         },
       })),
     )
-  }, [source, kind, paths, width])
+  }, [source, kind, paths, width, onOpen])
   useEffect(() => () => source.release(), [source])
   return (
     <View layout={{ gap: 12 }}>
@@ -3923,36 +3914,60 @@ function ArtworkRow({
   )
 }
 
+function FullscreenArtwork({ url, preview }: { url: string; preview: string }) {
+  const full = useDecodedArtwork(url)
+  const thumbnail = useDecodedArtwork(preview !== url && !full.image ? preview : undefined)
+  const image = full.image ?? thumbnail.image
+  const failed = full.failed && (preview === url || thumbnail.failed)
+  return (
+    <View layout={{ ...fill, justifyContent: 'center', alignItems: 'center' }}>
+      {image ? <Image image={image} resizeMode="contain" layout={fill} /> : null}
+      {failed ? (
+        <Text fontSize={15} color="#ffffff">
+          Image unavailable
+        </Text>
+      ) : !full.image && (!full.failed || !image) ? (
+        <View layout={{ padding: 12 }} style={{ background: 'rgba(0,0,0,0.7)', cornerRadius: 32 }}>
+          <FluxSpinner size={28} />
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
 function ArtworkViewer({
   selection,
+  available,
   onClose,
 }: {
   selection: ArtworkSelection
+  available: string[]
   onClose: () => void
 }) {
-  const { paths, kind } = selection
-  const [index, setIndex] = useState(selection.index)
+  const { kind } = selection
+  const [path, setPath] = useState(selection.path)
   const insets = useSafeAreaInsets()
-  const path = paths[index]!
+  // Gallery metadata can arrive after the first thumbnail was opened.
+  const paths = available.includes(path) ? available : [path, ...available]
+  const index = paths.indexOf(path)
+  const { gestures, contentRef } = useTabSwipe({ tabs: paths, value: path, onChange: setPath })
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  const viewerGestures = useMemo(() => {
+    const tap = new TapGestureRecognizer()
+    tap.onTap = () => closeRef.current()
+    return [tap, ...gestures]
+  }, [gestures])
+  useEffect(() => () => viewerGestures[0]?.dispose(), [viewerGestures])
   const preview = posterUrl(path, kind === 'Posters' ? 'w342' : 'w780')
   const url = kind === 'Posters' ? posterUrl(path, 'w780') : backdropUrl(path)
   return (
     <View layout={fill} style={{ background: '#000000' }}>
-      <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1}>
-        <ArtworkImage
-          url={preview}
-          resizeMode="contain"
-          shimmer={false}
-          fallback={
-            <View layout={{ ...fill, justifyContent: 'center', alignItems: 'center' }}>
-              <Text fontSize={15} color="#ffffff">
-                Image unavailable
-              </Text>
-            </View>
-          }
-        />
-        {preview !== url ? <ArtworkImage url={url} resizeMode="contain" shimmer={false} /> : null}
-      </Pressable>
+      <View layout={fill} gestureRecognizers={viewerGestures}>
+        <View ref={contentRef} layout={fill}>
+          <FullscreenArtwork key={url} url={url} preview={preview} />
+        </View>
+      </View>
       <View layout={{ position: 'absolute', top: insets.top + 12, right: insets.right + 16 }}>
         <CircleButton icon={closeIcon} onPress={onClose} />
       </View>
@@ -3972,7 +3987,7 @@ function ArtworkViewer({
           <CircleButton
             icon={chevronLeft}
             disabled={index === 0}
-            onPress={() => setIndex(index - 1)}
+            onPress={() => setPath(paths[index - 1] ?? path)}
           />
         ) : null}
         <Text
@@ -3984,7 +3999,7 @@ function ArtworkViewer({
           <CircleButton
             icon={chevronRight}
             disabled={index === paths.length - 1}
-            onPress={() => setIndex(index + 1)}
+            onPress={() => setPath(paths[index + 1] ?? path)}
           />
         ) : null}
       </View>

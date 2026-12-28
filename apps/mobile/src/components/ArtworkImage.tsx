@@ -28,13 +28,7 @@ export function ArtworkImage({
   fallback?: ReactNode
 }) {
   const loader = useMemo(() => imageLoader(url), [url])
-  const initialCachedRef = useRef<{ url: string; cached: boolean }>({
-    url,
-    cached: isArtworkCached(url),
-  })
-  if (initialCachedRef.current.url !== url) {
-    initialCachedRef.current = { url, cached: isArtworkCached(url) }
-  }
+  const initiallyCached = useMemo(() => isArtworkCached(url), [url])
 
   const enabled = Boolean(url)
   const { status } = useQuery({
@@ -46,9 +40,9 @@ export function ArtworkImage({
     initialData: () => queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url)),
   })
 
-  const ready = enabled && (status === 'success' || initialCachedRef.current.cached)
+  const ready = enabled && (status === 'success' || initiallyCached)
   const failed = !enabled || status === 'error'
-  const shouldAnimate = !initialCachedRef.current.cached
+  const shouldAnimate = !initiallyCached
   const fade = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)
   const effectiveKey = recyclingKey ? `${recyclingKey}:${url}` : url
@@ -96,6 +90,29 @@ export function ArtworkImage({
   )
 }
 
+// Use for individual images that must signal when decoding has finished.
+// Grid images stay on the native view-sized loader.
+export function useDecodedArtwork(url?: string) {
+  const [result, setResult] = useState<{ url: string; image?: NativeImage }>()
+  useEffect(() => {
+    if (!url) return
+    let live = true
+    void imageLoader(url)
+      .loadImage()
+      .then((image) => {
+        if (live) setResult({ url, image })
+      })
+      .catch(() => {
+        if (live) setResult({ url })
+      })
+    return () => {
+      live = false
+    }
+  }, [url])
+  const current = result?.url === url ? result : undefined
+  return { image: current?.image, failed: Boolean(current && !current.image) }
+}
+
 export function TitleLogo({
   path,
   name,
@@ -115,28 +132,9 @@ export function TitleLogo({
   detailsPending?: boolean
 }) {
   const url = path ? posterUrl(path, 'w500') : undefined
-  const [loaded, setLoaded] = useState<{ url: string; image: NativeImage }>()
-  const [failedUrl, setFailedUrl] = useState<string>()
+  const { image, failed } = useDecodedArtwork(url)
   const fade = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)
-
-  useEffect(() => {
-    if (!url) return
-    let live = true
-    void imageLoader(url)
-      .loadImage()
-      .then((image) => {
-        if (live) setLoaded({ url, image })
-      })
-      .catch(() => {
-        if (live) setFailedUrl(url)
-      })
-    return () => {
-      live = false
-    }
-  }, [url])
-
-  const image = loaded && loaded.url === url ? loaded.image : undefined
 
   useLayoutEffect(() => {
     const node = fade.current
@@ -153,7 +151,7 @@ export function TitleLogo({
     }
   }, [image])
 
-  const waiting = detailsPending || (!image && failedUrl !== url && Boolean(url))
+  const waiting = detailsPending || (!image && !failed && Boolean(url))
 
   return (
     <View

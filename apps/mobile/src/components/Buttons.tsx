@@ -1,3 +1,4 @@
+import arrowLeft from '@/assets/icons/arrow-left.svg'
 import { metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
@@ -110,6 +111,21 @@ export function SecondaryButton({
   ...props
 }: Omit<ButtonProps, 'variant'> & { outlined?: boolean }) {
   return <Button variant={outlined ? 'outline' : 'tonal'} size="compact" {...props} />
+}
+
+export function BackButton({ onPress }: { onPress: () => void }) {
+  const colors = useColors()
+  return (
+    <CircleButton
+      icon={arrowLeft}
+      onPress={onPress}
+      size={48}
+      iconSize={22}
+      background={colors.tonal}
+      color={colors.ink}
+      border={colors.line}
+    />
+  )
 }
 
 export function CircleButton({

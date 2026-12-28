@@ -1970,6 +1970,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     return { watchlist, watchStatuses }
   }, [pebbly.token, pebblyItems, deviceWatchlist, deviceWatchStatuses, localTitles, serverTitles])
 
+  const watchlistIds = useMemo(() => new Set(watchlist), [watchlist])
   const watchStatusFor = useCallback(
     (id: string) => {
       const identity = pebbly.token && pebblyIdentity(id)
@@ -1977,9 +1978,9 @@ export function AppProvider({ children }: PropsWithChildren) {
         const item = pebblyItems.get(pebblyKey(identity))
         return item?.inWatchlist ? (item.progressStatus ?? 'watch-later') : null
       }
-      return watchlist.includes(id) ? (watchStatuses[id] ?? 'watch-later') : null
+      return watchlistIds.has(id) ? (watchStatuses[id] ?? 'watch-later') : null
     },
-    [pebbly.token, pebblyItems, watchlist, watchStatuses],
+    [pebbly.token, pebblyItems, watchlistIds, watchStatuses],
   )
 
   const isWatchlisted = useCallback((id: string) => watchStatusFor(id) != null, [watchStatusFor])

@@ -40,7 +40,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import arrowLeft from '@/assets/icons/arrow-left.svg'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import clockIcon from '@/assets/icons/clock.svg'
 import closeIcon from '@/assets/icons/close.svg'
@@ -63,7 +62,7 @@ import {
   FloatingMenuItem,
   type MenuAnchor,
 } from '@/components/FloatingMenu'
-import { Chip, CircleButton, PrimaryButton } from '@/components/Buttons'
+import { Chip, BackButton, CircleButton, PrimaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { FluxSpinner } from '@/components/PullToRefresh'
 import {
@@ -1758,15 +1757,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   top: topBase + 8,
                 }}
               >
-                <CircleButton
-                  icon={arrowLeft}
-                  onPress={close}
-                  size={48}
-                  iconSize={22}
-                  background={colors.tonal}
-                  color={colors.ink}
-                  border={colors.line}
-                />
+                <BackButton onPress={close} />
               </View>
 
               <View

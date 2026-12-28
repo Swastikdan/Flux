@@ -54,11 +54,11 @@ All icons live in `apps/mobile/src/assets/icons/*.svg` and are sourced from **So
 
 ### Rules
 1. **Bold vs. Linear**:
-   - Use **Bold** (filled solid silhouettes) for active bottom-tab icons (`*-filled.svg`), media playback controls (`play`, `pause`, `skip-*`), ratings (`star`), `volume`, the details page back arrow (`arrow-left`), and overflow dots (`more`).
+   - Use **Bold** (filled solid silhouettes) for active bottom-tab icons (`*-filled.svg`), media playback controls (`play`, `pause`, `skip-*`), ratings (`star`), `volume`, back buttons (`arrow-left`), and overflow dots (`more`).
    - Use **Linear** (`stroke-width="2"`) for inactive tab icons, navigation chevrons, settings rows, forms, and action outlines.
-2. **Back button distinction**:
-   - **Details page** (`TitleScreen`, `TitleSkeleton`): `arrow-left.svg` (Solar Bold `arrow-left`, `←`).
-   - **Settings, Player, and modal headers**: `chevron-left.svg` (Solar Linear `alt-arrow-left`, `<`).
+2. **Navigation**:
+   - Use `BackButton` for page, tab, player and modal back actions. It matches title details with a 22dp Solar Bold arrow inside a 48dp outlined circle.
+   - Use horizontal chevrons for previous and next items in galleries and shelves.
 3. **Overflow menu**:
    - `more.svg` uses horizontal `menu-dots` (Solar Bold `•••`).
 4. **Android `tintColor` normalization** (required when adding any new SVG):
@@ -98,9 +98,9 @@ Always import shared UI from **`@/ui`** ([apps/mobile/src/ui/index.ts](../apps/m
 | --- | --- | --- |
 | **Theme** | `useColors`, `fonts`, `shadows`, `motion`, `alphaColor`, `mixHex`, `rgba`, `gradient`, `artworkFadeToCanvas` | Never inline surface hex values in screens |
 | **Primitives** | `SearchField`, `Text`, `Icon`, `Pressable`, `Toggle` | Use `Pressable` for tactile scale + haptics |
-| **Actions & Selection** | `Button`, `PrimaryButton`, `SecondaryButton`, `ButtonGroup`, `CircleButton`, `Chip`, `SegmentedControl` | Pills use `cornerRadius: 999`; joined group items use `10dp` |
+| **Actions & Selection** | `BackButton`, `Button`, `PrimaryButton`, `SecondaryButton`, `ButtonGroup`, `CircleButton`, `Chip`, `SegmentedControl` | Pills use `cornerRadius: 999`; joined group items use `10dp` |
 | **Settings & Overlays** | `SettingsSectionLabel`, `SettingsGroup`, `SettingsRow`, `BottomSheet`, `SheetRow`, `FloatingMenu`, `FloatingMenuItem`, `anchorOf`, `CenterMenuModal`, `Notice`, `EmptyState` | Group outer radius `20dp`, inner row radius `6dp`, gap `2.5dp` |
-| **Chrome & Tabs** | `PageHeader`, `TabHeader`, `TopFade`, `FactBar`, `SwipeTabBar`, `TabSwipeArea`, `TabContentTransition`, `useTabSwipe`, `useTabSwipeController` | `PageHeader`/`TabHeader` use `chevron-left`; details page uses `arrow-left` |
+| **Chrome & Tabs** | `PageHeader`, `TabHeader`, `TopFade`, `FactBar`, `SwipeTabBar`, `TabSwipeArea`, `TabContentTransition`, `useTabSwipe`, `useTabSwipeController` | `PageHeader` and `TabHeader` share `BackButton` with title details |
 | **Feedback & Brand** | `FluxMark`, `FluxLogo`, `FluxSpinner`, `PullToRefresh`, `ShimmerBlock`, `MotionProvider` | Prefer `ShimmerBlock` skeletons over bare spinners |
 
 ### Extending Components
