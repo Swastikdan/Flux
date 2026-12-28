@@ -21,6 +21,11 @@ type Run = {
   conclusion: string;
 };
 
+// Unknown paths and shared inputs must still run Worker validation.
+export function needsWorker(files: string[]) {
+  return files.some((file) => !/^apps\/(mobile|tv|macos|server|server-macos|web)\//.test(file));
+}
+
 // Only ignore known independent app directories. Shared files, tooling and
 // workflow changes invalidate every result, even when they don't select an app.
 export function reusableJobs(files: string[], targets: Targets, previous: Targets) {
@@ -151,6 +156,7 @@ if (import.meta.main) {
   const files = diff(base, HEAD_SHA);
   const targets = buildTargets(files);
   const outputs: Record<string, string | boolean | number> = {
+    needs_worker: needsWorker(files),
     any_build: Object.values(targets).some(Boolean),
     tv_only: files.length > 0 && files.every((file) => file.startsWith("apps/tv/")),
   };
@@ -165,6 +171,7 @@ if (import.meta.main) {
   try {
     if (outputs.any_build && (publish || !outputs.tv_only)) {
       Object.assign(outputs, await reuse(base, HEAD_SHA, targets, publish));
+      if (!outputs.needs_worker) delete outputs.worker;
     }
   } catch (error) {
     console.warn("Could not confirm prior results. Running fresh jobs.", error);

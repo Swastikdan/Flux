@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildTargets } from "@scripts/build-targets";
-import { reusableJobs, reusablePackages } from "@scripts/ci/release-plan";
+import { needsWorker, reusableJobs, reusablePackages } from "@scripts/ci/release-plan";
 
 const selected = (files: string[], target = "") =>
   Object.entries(buildTargets(files, target))
@@ -125,4 +125,19 @@ test("release retries require matching successful versioned jobs and unexpired p
       "2001",
     ),
   ).toEqual({});
+});
+
+test("only independent app changes can skip Worker validation", () => {
+  const apps = ["mobile", "macos", "tv", "web", "server", "server-macos"];
+  const files = apps.map((app) => `apps/${app}/src/file`);
+  expect(needsWorker(files)).toBe(false);
+  for (const path of [
+    "apps/landing/src/index.ts",
+    "packages/itch-downloads/index.ts",
+    "apps/mobile-other/file",
+    ".github/workflows/deploy-itch-worker.yml",
+    "bun.lock",
+    "package.json",
+  ])
+    expect(needsWorker([...files, path])).toBe(true);
 });
