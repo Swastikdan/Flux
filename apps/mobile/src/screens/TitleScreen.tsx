@@ -78,7 +78,8 @@ import {
 } from '@/components/MediaCard'
 import { Notice } from '@/components/Notice'
 import { Poster } from '@/components/Poster'
-import { FluxSpinner, PullToRefresh } from '@/components/PullToRefresh'
+import { PullToRefresh } from '@/components/PullToRefresh'
+import { ShimmerBlock } from '@/components/Shimmer'
 import { SkeletonBlock } from '@/components/Skeleton'
 import { Pressable } from '@/components/Pressable'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
@@ -3031,7 +3032,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             matches={personMatches}
             credits={personCredits}
             online={online}
-            canOpenOnline={false}
             onOpenTitle={(item) => {
               setSelectedPerson(null)
               if (item.source === 'online' && !getTitle(item.id)) registerOnlineTitle(item)
@@ -3069,7 +3069,6 @@ function PersonDetailSheet({
   matches,
   credits,
   online,
-  canOpenOnline,
   onOpenTitle,
 }: {
   person: CastMember
@@ -3080,7 +3079,6 @@ function PersonDetailSheet({
   matches: Title[]
   credits: Array<{ title: Title; role: string; popularity: number; inLibrary: boolean }>
   online: boolean
-  canOpenOnline: boolean
   onOpenTitle: (item: Title) => void
 }) {
   const colors = useColors()
@@ -3254,11 +3252,11 @@ function PersonDetailSheet({
       {credits.length > 0 ? (
         <View layout={{ gap: 8 }}>
           <Text weight="bold" fontSize={13} color={colors.muted}>
-            {canOpenOnline ? 'Known for' : 'Known credits (not in local library)'}
+            Known for
           </Text>
           <SettingsGroup>
             {credits.slice(0, 14).map((credit) => {
-              const interactive = canOpenOnline || credit.inLibrary
+              const interactive = online || credit.inLibrary
               const subtitle = [
                 credit.title.year ? String(credit.title.year) : '',
                 credit.title.kind === 'series' ? 'TV Show' : 'Movie',
@@ -3921,16 +3919,15 @@ function FullscreenArtwork({ url, preview }: { url: string; preview: string }) {
   const failed = full.failed && (preview === url || thumbnail.failed)
   return (
     <View layout={{ ...fill, justifyContent: 'center', alignItems: 'center' }}>
-      {image ? <Image image={image} resizeMode="contain" layout={fill} /> : null}
-      {failed ? (
+      {image ? (
+        <Image image={image} resizeMode="contain" layout={fill} />
+      ) : failed ? (
         <Text fontSize={15} color="#ffffff">
           Image unavailable
         </Text>
-      ) : !full.image && (!full.failed || !image) ? (
-        <View layout={{ padding: 12 }} style={{ background: 'rgba(0,0,0,0.7)', cornerRadius: 32 }}>
-          <FluxSpinner size={28} />
-        </View>
-      ) : null}
+      ) : (
+        <ShimmerBlock fill radius={0} />
+      )}
     </View>
   )
 }
