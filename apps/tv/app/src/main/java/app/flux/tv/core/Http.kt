@@ -60,7 +60,11 @@ object Http {
         val url = request.url
         val auth = authorizations.firstOrNull {
             url.scheme == it.origin.scheme && url.host == it.origin.host && url.port == it.origin.port
-        } ?: return request
+        }
+        // Never send a queued action with a replacement account's credentials.
+        val owner = request.tag(ServerSession::class.java)
+        if (owner != null && owner.token != auth?.token) throw java.io.IOException("Server account changed.")
+        if (auth == null) return request
         return request.newBuilder().header("Authorization", "Bearer ${auth.token}").build()
     }
 

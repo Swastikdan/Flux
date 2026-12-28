@@ -48,14 +48,16 @@ export function backdropUrl(path: string) {
   return posterUrl(path, 'w1280')
 }
 
-export function heroArtwork(title?: Title | null, wide = false) {
-  return detailArtwork(title, wide || title?.source === 'online')
+type ArtworkOverride = Partial<Pick<Title, 'posterPath' | 'backdropPath'>>
+
+export function heroArtwork(title?: Title | null, wide = false, preferred?: ArtworkOverride) {
+  return detailArtwork(title, wide || title?.source === 'online', preferred)
 }
 
 // The compact detail header is portrait even when online metadata supplies a scene later.
-export function detailArtwork(title?: Title | null, wide = false) {
-  const backdrop = title?.backdropPath
-  const poster = title?.posterPath
+export function detailArtwork(title?: Title | null, wide = false, preferred?: ArtworkOverride) {
+  const backdrop = preferred?.backdropPath ?? title?.backdropPath
+  const poster = preferred?.posterPath ?? title?.posterPath
   if (backdrop && (wide || !poster)) {
     return { path: backdrop, url: backdropUrl(backdrop), isPoster: false }
   }

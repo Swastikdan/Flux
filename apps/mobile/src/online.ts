@@ -29,11 +29,7 @@ let metadataRegion = 'US'
 let certificationRegion = 'US'
 
 /** Applies the Settings → Metadata and Kids & family region choices to TMDB requests. */
-export function setMetadataPreferences(
-  language: string,
-  region: string,
-  familyRegion?: string,
-) {
+export function setMetadataPreferences(language: string, region: string, familyRegion?: string) {
   metadataLanguage = language || 'en-US'
   metadataRegion = region || 'US'
   certificationRegion = familyRegion || metadataRegion
@@ -213,12 +209,13 @@ type TmdbMedia = {
   runtime?: number
   episode_run_time?: number[]
   origin_country?: string[]
+  original_language?: string
   seasons?: { season_number: number; episode_count: number; air_date?: string | null }[]
   credits?: {
     cast?: { id?: number; name: string; character?: string; profile_path?: string | null }[]
     crew?: { id?: number; name: string; job?: string }[]
   }
-  created_by?: { name: string }[]
+  created_by?: { id?: number; name: string }[]
   images?: {
     logos?: { file_path: string; iso_639_1?: string | null }[]
     backdrops?: TmdbArtwork[]
@@ -264,6 +261,7 @@ function mapMedia(media: TmdbMedia, fallback: 'movie' | 'tv'): Title | null {
     castArtwork: existing?.castArtwork ?? title.castArtwork,
     director: existing?.director || title.director,
     country: existing?.country || title.country,
+    originalLanguage: title.originalLanguage || existing?.originalLanguage,
     seasons: existing?.seasons ?? title.seasons,
     logoPath: existing?.logoPath ?? title.logoPath,
     tagline: existing?.tagline ?? title.tagline,
@@ -293,6 +291,7 @@ function toTitle(media: TmdbMedia, fallback: 'movie' | 'tv'): Title | null {
     director: media.created_by?.map((person) => person.name).join(', ') ?? '',
     cast: media.credits?.cast?.slice(0, 12).map((person) => person.name) ?? [],
     country: media.origin_country?.[0] ?? '',
+    originalLanguage: media.original_language,
     addedAt: Date.now(),
     collectionIds: [],
     tmdbCollection: media.belongs_to_collection,
@@ -400,7 +399,9 @@ function pickCertification(
   if (!results?.length) return ''
   const read = (entry: TmdbCertEntry) => {
     if (kind === 'tv') return entry.rating?.trim() || ''
-    return entry.release_dates?.find((date) => date.certification?.trim())?.certification.trim() || ''
+    return (
+      entry.release_dates?.find((date) => date.certification?.trim())?.certification.trim() || ''
+    )
   }
   const preferred = region.trim().toUpperCase()
   for (const country of [preferred, 'US']) {
@@ -454,8 +455,7 @@ export async function fetchTmdbCertification(
   region = certificationRegion,
 ): Promise<string> {
   if (!tmdbId) return ''
-  const path =
-    kind === 'tv' ? `/tv/${tmdbId}/content_ratings` : `/movie/${tmdbId}/release_dates`
+  const path = kind === 'tv' ? `/tv/${tmdbId}/content_ratings` : `/movie/${tmdbId}/release_dates`
   const body = await get<{ results?: TmdbCertEntry[] }>(path, true)
   return pickCertification(body.results, kind, region)
 }
@@ -685,6 +685,10 @@ export async function loadOnlineTitle(id: string, force = false): Promise<Title 
             date: next.air_date,
           }
         : undefined,
+    directors: (identity.kind === 'movie'
+      ? detail.credits?.crew?.filter((person) => person.job === 'Director')
+      : detail.created_by
+    )?.map(({ id, name }) => ({ id, name })),
     director:
       identity.kind === 'movie'
         ? (detail.credits?.crew?.find((person) => person.job === 'Director')?.name ??
@@ -904,10 +908,13 @@ type TmdbPerson = {
   }
 }
 
-export async function loadPersonDetails(person: {
-  id?: number
-  name: string
-}): Promise<PersonDetails | null> {
+export async function loadPersonDetails(
+  person: {
+    id?: number
+    name: string
+  },
+  upcomingOnly = false,
+): Promise<PersonDetails | null> {
   let personId = person.id
   if (!personId && person.name.trim()) {
     const search = await get<{ results?: { id: number; name?: string }[] }>(
@@ -927,7 +934,8 @@ export async function loadPersonDetails(person: {
   const seen = new Map<string, PersonCredit>()
   const ingest = (entry: TmdbPersonCredit, role: string) => {
     if (entry.media_type !== 'movie' && entry.media_type !== 'tv') return
-    if (!isListable(entry) || (!entry.poster_path && !entry.backdrop_path)) return
+    if (entry.adult === true || (!entry.poster_path && !entry.backdrop_path)) return
+    if (upcomingOnly ? isListable(entry) : !isListable(entry)) return
     const title = toTitle(entry, entry.media_type)
     if (!title) return
     const key = `${entry.media_type}:${entry.id}`
@@ -944,7 +952,7 @@ export async function loadPersonDetails(person: {
     ingest(credit, credit.character?.trim() ?? '')
   }
   for (const credit of detail.combined_credits?.crew ?? []) {
-    ingest(credit, credit.job?.trim() ?? '')
+    if (!upcomingOnly || credit.job === 'Director') ingest(credit, credit.job?.trim() ?? '')
   }
 
   const credits = [...seen.values()].sort((a, b) => b.popularity - a.popularity).slice(0, 24)

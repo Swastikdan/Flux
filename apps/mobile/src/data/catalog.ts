@@ -18,9 +18,11 @@ export type Title = {
   tagline?: string
   posterPath: string
   director: string
+  directors?: { id?: number; name: string }[]
   cast: string[]
   castArtwork?: ArtworkCast[]
   country: string
+  originalLanguage?: string
   seasons?: SeasonInfo[]
   addedAt: number
   collectionIds: string[]

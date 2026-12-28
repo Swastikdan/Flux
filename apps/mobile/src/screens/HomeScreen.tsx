@@ -1,3 +1,8 @@
+import { useSmartDownloads } from '@/smart-downloads'
+import { Fragment } from 'react'
+import { useLabs, homeSections } from '@/labs'
+import { ReleaseRows } from '@/components/ReleaseRows'
+import { DiscoveryLabs } from '@/components/DiscoveryLabs'
 import { useHeroLayout } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -54,6 +59,9 @@ const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left:
 type Stack = StackNavigationProp<RootStackParamList>
 
 export function HomeScreen() {
+  const labs = useLabs()
+  const { enabled } = labs
+  const homeOrder = homeSections(labs)
   const navigation = useNavigation<Stack>()
   const { wide, heroHeight } = useHeroLayout()
   const insets = useSafeAreaInsets()
@@ -69,6 +77,7 @@ export function HomeScreen() {
     }
   }, [navigation])
   const active = activeTab === 'home' && focused
+  useSmartDownloads(active && !!enabled.downloads)
   const {
     preferences,
     online,
@@ -89,7 +98,7 @@ export function HomeScreen() {
     offlineDownloads,
     onlineCatalogRevision,
   } = useApp()
-  const { progress, progressFor } = usePlaybackProgress()
+  const { progress, progressFor, isEpisodeWatched } = usePlaybackProgress()
   const localEnabled = preferences.source !== 'server'
   const serverSelected = ['all', 'server'].includes(preferences.source)
   const serverEnabled = serverSelected && Boolean(serverHome)
@@ -173,14 +182,21 @@ export function HomeScreen() {
         continue
       const label =
         title.kind === 'series' && entry.season && entry.episode
-          ? `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`
+          ? `S${entry.season} E${entry.episode}${enabled.spoilers && !isEpisodeWatched(title.id, entry.season, entry.episode) ? '' : ' · ' + episodeName(title, entry.season, entry.episode)}`
           : title.year
             ? `Movie · ${title.year}`
             : 'Movie'
       items.push({ title, label, progress: entry.position / entry.duration, action: 'play' })
     }
     return items
-  }, [progress, onlineCatalogRevision, libraryIds, visibleTitle])
+  }, [
+    progress,
+    onlineCatalogRevision,
+    libraryIds,
+    visibleTitle,
+    enabled.spoilers,
+    isEpisodeWatched,
+  ])
 
   const nextItems = useMemo<RailItem[]>(() => {
     const items: RailItem[] = []
@@ -199,14 +215,14 @@ export function HomeScreen() {
       if (next)
         items.push({
           title,
-          label: `S${next.season} E${next.episode} · ${next.name}`,
+          label: `S${next.season} E${next.episode}${enabled.spoilers && !isEpisodeWatched(title.id, next.season, next.episode) ? '' : ' · ' + next.name}`,
           action: 'play',
           season: next.season,
           episode: next.episode,
         })
     }
     return items
-  }, [libraryTitles, progress, visibleTitle])
+  }, [libraryTitles, progress, visibleTitle, enabled.spoilers, isEpisodeWatched])
 
   const watchlistItems = useMemo<RailItem[]>(() => {
     const seen = new Set<string>()
@@ -358,7 +374,8 @@ export function HomeScreen() {
     discoveryRows.length ||
     localShelf.length ||
     serverShelves?.some((row) => row.items.length)
-  const awaitingCatalog = initialCatalogPending || heroWarming || (!hasContent && discover && discovery.isLoading)
+  const awaitingCatalog =
+    initialCatalogPending || heroWarming || (!hasContent && discover && discovery.isLoading)
   const remoteFailure =
     serverSelected && !serverHome && serverStatus === 'error'
       ? {
@@ -436,6 +453,67 @@ export function HomeScreen() {
       </View>
     ) : undefined
 
+  const homeRows = {
+    resume: continueItems.length ? (
+      <CatalogRow
+        title="Continue Watching"
+        items={continueItems}
+        variant="continue"
+        continueWatching
+        onOpen={open}
+        onPlay={play}
+        onLongPress={(item) => openContext(item, true)}
+      />
+    ) : null,
+    local: localShelf.length ? (
+      <CatalogRow
+        title="Local Movies & Shows"
+        items={localShelf}
+        onOpen={open}
+        onPlay={play}
+        onLongPress={(item) => openContext(item)}
+      />
+    ) : null,
+    next: nextItems.length ? (
+      <CatalogRow
+        title="Next Up"
+        items={nextItems}
+        onOpen={open}
+        onPlay={play}
+        onLongPress={(item) => openContext(item)}
+      />
+    ) : null,
+    watchlist: watchlistItems.length ? (
+      <CatalogRow
+        title="Watchlist"
+        items={watchlistItems}
+        onOpen={open}
+        onPlay={play}
+        onLongPress={(item) => openContext(item)}
+        onSeeAll={() => showTab('libraries')}
+      />
+    ) : null,
+    discover: discoveryRows.map((row) => (
+      <CatalogRow
+        key={row.key}
+        title={row.title}
+        items={row.items}
+        onOpen={open}
+        onLongPress={(item) => openContext(item)}
+        onSeeAll={fullHome ? undefined : () => showTab('search')}
+      />
+    )),
+    server: serverShelves?.map((row) => (
+      <CatalogRow
+        key={`server-${row.key}`}
+        title={row.title}
+        items={row.items}
+        onOpen={open}
+        onPlay={play}
+        onLongPress={(item) => openContext(item)}
+      />
+    )),
+  }
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
       <PullToRefresh
@@ -471,69 +549,20 @@ export function HomeScreen() {
               <View layout={{ height: insets.top + 24 }} />
             )}
 
-            {!awaitingCatalog && continueItems.length ? (
-              <CatalogRow
-                title="Continue Watching"
-                items={continueItems}
-                variant="continue"
-                continueWatching
-                onOpen={open}
-                onPlay={play}
-                onLongPress={(item) => openContext(item, true)}
-              />
+            {!awaitingCatalog ? (
+              <>
+                {enabled.releases || enabled.follow ? (
+                  <ReleaseRows open={open} active={active} />
+                ) : null}
+                <DiscoveryLabs
+                  open={open}
+                  suggestions={fullHome ? home.data?.featured : trending.data}
+                />
+                {homeOrder.map((key) => (
+                  <Fragment key={key}>{homeRows[key]}</Fragment>
+                ))}
+              </>
             ) : null}
-            {!awaitingCatalog && localShelf.length ? (
-              <CatalogRow
-                title="Local Movies & Shows"
-                items={localShelf}
-                onOpen={open}
-                onPlay={play}
-                onLongPress={(item) => openContext(item)}
-              />
-            ) : null}
-            {!awaitingCatalog && nextItems.length ? (
-              <CatalogRow
-                title="Next Up"
-                items={nextItems}
-                onOpen={open}
-                onPlay={play}
-                onLongPress={(item) => openContext(item)}
-              />
-            ) : null}
-            {!awaitingCatalog && watchlistItems.length ? (
-              <CatalogRow
-                title="Watchlist"
-                items={watchlistItems}
-                onOpen={open}
-                onPlay={play}
-                onLongPress={(item) => openContext(item)}
-                onSeeAll={() => showTab('libraries')}
-              />
-            ) : null}
-            {!awaitingCatalog
-              ? discoveryRows.map((row) => (
-                  <CatalogRow
-                    key={row.key}
-                    title={row.title}
-                    items={row.items}
-                    onOpen={open}
-                    onLongPress={(item) => openContext(item)}
-                    onSeeAll={fullHome ? undefined : () => showTab('search')}
-                  />
-                ))
-              : null}
-            {!awaitingCatalog
-              ? serverShelves?.map((row) => (
-                  <CatalogRow
-                    key={`server-${row.key}`}
-                    title={row.title}
-                    items={row.items}
-                    onOpen={open}
-                    onPlay={play}
-                    onLongPress={(item) => openContext(item)}
-                  />
-                ))
-              : null}
 
             {remoteFailure && !awaitingCatalog ? (
               <View layout={{ padding: 24, gap: 12 }}>

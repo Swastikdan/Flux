@@ -12,21 +12,49 @@ const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left:
 type ImageDecodeSize = 'view' | 'original'
 
 /** Remote artwork: TanStack Query backed disk/memory cache with synchronized shimmer until ready. */
-export function ArtworkImage({
-  url,
-  recyclingKey,
-  resizeMode = 'cover',
-  decodeSize = 'view',
-  shimmer = true,
-  fallback,
-}: {
+export function ArtworkImage({ obscured, ...props }: ArtworkProps & { obscured?: boolean }) {
+  return obscured ? <ObscuredStill url={props.url} /> : <RemoteArtwork {...props} />
+}
+
+// Downsample then let the native image view interpolate. Never mount the clear image,
+// even while the filtered version is loading or a list cell is being recycled.
+function ObscuredStill({ url }: { url: string }) {
+  const [result, setResult] = useState<{ url: string; image: NativeImage }>()
+  useEffect(() => {
+    let live = true
+    void imageLoader(url)
+      .loadImage()
+      .then((image) => image.resizeAsync(6, 4))
+      .then((image) => {
+        if (live) setResult({ url, image })
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [url])
+  return result?.url === url ? (
+    <Image image={result.image} resizeMode="cover" layout={fill} />
+  ) : null
+}
+
+type ArtworkProps = {
   url: string
   recyclingKey?: string
   resizeMode?: 'cover' | 'contain'
   decodeSize?: ImageDecodeSize
   shimmer?: boolean
   fallback?: ReactNode
-}) {
+}
+
+function RemoteArtwork({
+  url,
+  recyclingKey,
+  resizeMode = 'cover',
+  decodeSize = 'view',
+  shimmer = true,
+  fallback,
+}: ArtworkProps) {
   const loader = useMemo(() => imageLoader(url), [url])
   const initiallyCached = useMemo(() => isArtworkCached(url), [url])
 

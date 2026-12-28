@@ -125,10 +125,9 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
   override fun requestServerArtwork(address: String, token: String): Promise<ArrayBuffer> =
     Promise.parallel { FluxLan.artwork(address, token) }
 
-  override fun queueDownload(key: String, url: String, token: String, name: String, filename: String, certification: String): Promise<String> =
+  override fun queueDownload(key: String, url: String, token: String, name: String, filename: String, certification: String, wifiOnly: Boolean): Promise<String> =
     Promise.parallel {
-      OfflineDownloads.enqueue(AndroidHost.context, key, url, token, name, filename, certification)
-      ""
+      OfflineDownloads.enqueue(AndroidHost.context, key, url, token, name, filename, certification, wifiOnly)
     }
 
   override fun listDownloads(): Promise<String> = Promise.parallel { OfflineDownloads.list(AndroidHost.context) }
@@ -151,6 +150,8 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
   override fun startCast(uri: String, title: String, seconds: Double) = FluxCast.start(uri, title, seconds)
   override fun castStatus() = FluxCast.status()
   override fun castCommand(command: String, seconds: Double) = FluxCast.command(command, seconds)
+
+  override fun isWifi(): Boolean = OfflineDownloads.wifiNetwork(AndroidHost.context) != null
 
   override fun isOnline(): Boolean {
     val connectivity = AndroidHost.context.getSystemService(ConnectivityManager::class.java)

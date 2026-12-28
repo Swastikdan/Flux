@@ -22,6 +22,7 @@ import {
   setScannedTitles,
   type Title,
 } from '@/data/catalog'
+import { labEnabled, useLabEnabled } from '@/labs'
 import { type FamilyLevel, familyAllows } from '@/family'
 import { configureHaptics, type HapticFrequency, type HapticStrength } from '@/haptics'
 import {
@@ -77,6 +78,7 @@ import {
   clearServerWatch,
   loadServerDetail,
   loadServerHome,
+  loadServerHandoff,
   loadServerTitles,
   loadServerTmdbCollections,
   loadServerWatchlist,
@@ -87,7 +89,7 @@ import {
   setServerWatchlist,
 } from '@/server/catalog'
 import { type OfflineDownload, queueServerDownload } from '@/server/downloads'
-import { getServerSession } from '@/server/session'
+import { getServerSession, serverWatchQueueKey } from '@/server/session'
 import {
   authenticateServer,
   connectServerSession,
@@ -303,7 +305,6 @@ const KEYS = {
   matches: 'flux.matches.v1',
   library: 'flux.library.v1',
   pebblyChallenge: 'flux.pebbly.challenge.v1',
-  serverWatchOutbox: 'flux.server-watch-outbox.v1',
 } as const
 
 type ServerWatchOp =
@@ -636,7 +637,11 @@ export function AppProvider({ children }: PropsWithChildren) {
     normalizePreferences(readJson<Partial<Preferences>>(KEYS.preferences, {})),
   )
   useLayoutEffect(() => {
-    configureHaptics(!isMacOS() && preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency)
+    configureHaptics(
+      !isMacOS() && preferences.hapticsEnabled,
+      preferences.hapticStrength,
+      preferences.hapticFrequency,
+    )
   }, [preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency])
   const [foreground, setForeground] = useState(isForeground)
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
@@ -771,6 +776,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   const pebblySync = useRef<Promise<void> | null>(null)
   const pebblyPollPromise = useRef<Promise<'approved' | 'pending' | 'terminal'> | null>(null)
   const pebblyGeneration = useRef(0)
+  const pebblyLinkAttempt = useRef(0)
   const [hidden, setHidden] = useState(() => readStringList(KEYS.hidden))
   const [hiddenSnapshots, setHiddenSnapshots] = useState<Record<string, HiddenSnapshot>>(() =>
     readJson(KEYS.hiddenSnapshots, {}),
@@ -806,6 +812,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [serverTmdbCollections, setServerTmdbCollections] = useState<ServerTmdbCollection[]>([])
   const [serverCollectionsRequested, setServerCollectionsRequested] = useState(false)
   const requestServerCollections = useCallback(() => setServerCollectionsRequested(true), [])
+  const handoff = useLabEnabled('handoff')
   const serverCatalogEnabled = ['all', 'server'].includes(preferences.source)
   const appliedServerSession = useRef<ServerSession | null>(null)
   const [serverStatus, setServerStatus] = useState<
@@ -863,19 +870,42 @@ export function AppProvider({ children }: PropsWithChildren) {
   serverTitlesRef.current = serverTitles
   const serverSessionRef = useRef(serverSession)
   serverSessionRef.current = serverSession
-  const serverWatchOutboxRef = useRef<ServerWatchOp[]>(
-    readJson<ServerWatchOp[]>(KEYS.serverWatchOutbox, []),
+  // Never replay an unscoped legacy outbox: there is no reliable owner on those entries.
+  const [initialOutbox] = useState(() =>
+    serverSession ? readJson<ServerWatchOp[]>(serverWatchQueueKey(serverSession), []) : [],
   )
+  const serverWatchOutboxRef = useRef(initialOutbox)
   const serverEpisodeProgress = useRef<ServerHome['episodeProgress']>({})
   const serverWatchFlush = useRef<{ session: ServerSession; promise: Promise<void> } | null>(null)
   const watchedEpisodesRef = useRef(watchedEpisodes)
   watchedEpisodesRef.current = watchedEpisodes
 
-  const enqueueServerWatch = useCallback((op: ServerWatchOp) => {
+  const serverWriteRevision = useRef(0)
+  const switchWatchAccount = useCallback((session: ServerSession | null) => {
+    const previous = serverSessionRef.current
+    if (previous && session && serverWatchQueueKey(previous) === serverWatchQueueKey(session))
+      return
+    serverWriteRevision.current += 1
+    serverWatchOutboxRef.current = session
+      ? readJson<ServerWatchOp[]>(serverWatchQueueKey(session), [])
+      : []
+    serverEpisodeProgress.current = {}
+    setServerHome(null)
+    setServerTitlesState([])
+    // The same public item ID may be visible to several users on this server.
+    const localOnly = <T,>(values: Record<string, T>) =>
+      Object.fromEntries(Object.entries(values).filter(([id]) => !id.startsWith('server-')))
+    setProgressState(localOnly<Progress>)
+    setWatchedEpisodes(localOnly<string[]>)
+    setWatchlist((ids) => ids.filter((id) => !id.startsWith('server-')))
+  }, [])
+
+  const enqueueServerWatch = useCallback((session: ServerSession, op: ServerWatchOp) => {
+    serverWriteRevision.current += 1
     const filtered = serverWatchOutboxRef.current.filter((entry) => entry.itemId !== op.itemId)
     const next = [...filtered, op]
     serverWatchOutboxRef.current = next
-    writeJson(KEYS.serverWatchOutbox, next)
+    writeJson(serverWatchQueueKey(session), next)
   }, [])
 
   const flushServerWatchOutbox = useCallback(async (session: ServerSession) => {
@@ -899,7 +929,7 @@ export function AppProvider({ children }: PropsWithChildren) {
           const next = pending.filter((entry) => entry !== op)
           if (next.length !== pending.length) {
             serverWatchOutboxRef.current = next
-            writeJson(KEYS.serverWatchOutbox, next)
+            writeJson(serverWatchQueueKey(session), next)
           }
         } catch (error) {
           if (error instanceof ServerUnauthorizedError) throw error
@@ -916,8 +946,9 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const dispatchServerWatch = useCallback(
     (session: ServerSession | null, op: ServerWatchOp) => {
-      enqueueServerWatch(op)
-      if (session) void flushServerWatchOutbox(session).catch(() => {})
+      if (!session || getServerSession() !== session) return
+      enqueueServerWatch(session, op)
+      void flushServerWatchOutbox(session).catch(() => {})
     },
     [enqueueServerWatch, flushServerWatchOutbox],
   )
@@ -1054,9 +1085,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         serverRequestRef.current += 1
         await disconnectServerSession()
         setServerSessionState(null)
-        serverEpisodeProgress.current = {}
-        setServerHome(null)
-        setServerTitlesState([])
+        switchWatchAccount(null)
         setServerStatus('disconnected')
         setServerError('The server session expired. Sign in again to browse its library.')
         setPreferences((current) =>
@@ -1155,7 +1184,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         void Promise.all(Array.from({ length: Math.min(4, seriesList.length) }, worker))
       }
     },
-    [flushServerWatchOutbox, syncServerHome, syncServerTitleDetail],
+    [flushServerWatchOutbox, syncServerHome, syncServerTitleDetail, switchWatchAccount],
   )
 
   useEffect(() => {
@@ -1185,6 +1214,70 @@ export function AppProvider({ children }: PropsWithChildren) {
       clearTimeout(timer)
     }
   }, [applyServer, serverCatalogEnabled, serverSession])
+
+  useEffect(() => {
+    if (
+      !handoff ||
+      !foreground ||
+      !online ||
+      !serverSession ||
+      !serverCatalogEnabled ||
+      serverStatus !== 'connected'
+    )
+      return
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = async () => {
+      try {
+        if (!isForeground()) return
+        const revision = serverWriteRevision.current
+        await flushServerWatchOutbox(serverSession)
+        if (!live || serverWatchOutboxRef.current.length) return
+        const latest = await loadServerHandoff(serverSession)
+        if (
+          !latest ||
+          !live ||
+          getServerSession() !== serverSession ||
+          revision !== serverWriteRevision.current
+        )
+          return
+        const { id, progress } = latest
+        setProgressState((current) => {
+          const old = current[id]
+          if (
+            old &&
+            old.position === progress.position &&
+            old.duration === progress.duration &&
+            old.season === progress.season &&
+            old.episode === progress.episode
+          )
+            return current
+          // Home reads insertion order, newest last. Receiving does not enqueue another write.
+          const next = { ...current }
+          delete next[id]
+          next[id] = progress
+          return next
+        })
+      } catch {
+        // A disconnected or older server should not interrupt playback.
+      } finally {
+        if (live) timer = setTimeout(refresh, 4000)
+      }
+    }
+    void refresh()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [
+    handoff,
+    foreground,
+    online,
+    serverSession,
+    serverCatalogEnabled,
+    serverStatus,
+    flushServerWatchOutbox,
+  ])
 
   const wasForeground = useRef(foreground)
   useEffect(() => {
@@ -1218,6 +1311,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       try {
         const session = await authenticateServer(address, auth)
         await connectServerSession(session)
+        switchWatchAccount(session)
         const loading = applyServer(session)
         setServerSessionState(session)
         setPreferences((current) => ({ ...current, connected: true, serverUrl: session.address }))
@@ -1228,7 +1322,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         throw error
       }
     },
-    [applyServer],
+    [applyServer, switchWatchAccount],
   )
 
   const refreshServer = useCallback(async () => {
@@ -1240,18 +1334,17 @@ export function AppProvider({ children }: PropsWithChildren) {
     serverRequestRef.current += 1
     await disconnectServerSession()
     setServerSessionState(null)
-    serverEpisodeProgress.current = {}
-    setServerHome(null)
-    setServerTitlesState([])
+    switchWatchAccount(null)
     setServerStatus('disconnected')
     setServerError('')
     setPreferences((current) => (current.connected ? { ...current, connected: false } : current))
-  }, [])
+  }, [switchWatchAccount])
 
   const resolveServerTitle = useCallback((id: string): Title | undefined => {
     const direct = getTitle(id)
     if (direct?.source === 'server') return direct
-    if (!direct) return undefined
+    // Matching a TMDB ID alone cannot prove both accounts belong to the same user.
+    if (!direct || pebblyRef.current.token || labEnabled('handoff')) return undefined
     return serverTitlesRef.current.find(
       (candidate) =>
         candidate.kind === direct.kind &&
@@ -1271,7 +1364,8 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const pushPebblyWatchState = useCallback(
     (id: string, started: boolean, done: boolean) => {
-      if (!pebblyRef.current.token) return
+      // A Flux Server login is independent of this device's Pebbly login.
+      if (!pebblyRef.current.token || getTitle(id)?.source === 'server') return
       const identity = pebblyIdentity(id)
       if (!identity) return
       const current = pebblyWatchlistRef.current
@@ -1643,11 +1737,36 @@ export function AppProvider({ children }: PropsWithChildren) {
       setPebblyError('')
       const isCurrent = () => pebblyGeneration.current === generation
       try {
-        const items = await loadPebblyWatchlist(url, token)
-        if (!isCurrent()) return
-        storePebblyWatchlist({ ...pebblyWatchlistRef.current, items })
-        setWatchlistReady(true)
+        // PATCH already returns the complete watchlist. Push queued playback edits immediately.
+        const snapshot = pebblyWatchlistRef.current
+        const readingOnly = !snapshot.pending.length && !snapshot.collectionQueue?.length
+        if (readingOnly) {
+          const [watch, lists] = await Promise.allSettled([
+            loadPebblyWatchlist(url, token),
+            loadPebblyCollections(url, token),
+          ])
+          if (!isCurrent()) return
+          if (watch.status === 'rejected') throw watch.reason
+          storePebblyWatchlist({
+            ...pebblyWatchlistRef.current,
+            items: watch.value,
+            ...(lists.status === 'fulfilled' ? { collections: lists.value } : {}),
+          })
+          setWatchlistReady(true)
+          if (lists.status === 'rejected') throw lists.reason
+        } else if (!snapshot.pending.length) {
+          const items = await loadPebblyWatchlist(url, token)
+          if (!isCurrent()) return
+          storePebblyWatchlist({ ...pebblyWatchlistRef.current, items })
+          setWatchlistReady(true)
+        }
         while (isCurrent()) {
+          if (
+            readingOnly &&
+            !pebblyWatchlistRef.current.pending.length &&
+            !pebblyWatchlistRef.current.collectionQueue?.length
+          )
+            break
           const batch = pebblyWatchlistRef.current.pending.slice(0, 100)
           if (batch.length) {
             const items = await pushPebblyWatchlist(url, token, batch)
@@ -1658,6 +1777,7 @@ export function AppProvider({ children }: PropsWithChildren) {
               items,
               pending: current.pending.filter((item) => !batch.includes(item)),
             })
+            setWatchlistReady(true)
             continue
           }
           const change = pebblyWatchlistRef.current.collectionQueue?.[0]
@@ -1708,11 +1828,31 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
   }, [storePebblyWatchlist])
 
+  const switchPebblyAccount = useCallback(
+    (next: PebblyConnection) => {
+      pebblyGeneration.current += 1
+      pebblyLinkAttempt.current += 1
+      pebblySync.current = null
+      pebblyPollPromise.current = null
+      pebblyChallengeRef.current = null
+      removeValue(KEYS.pebblyChallenge)
+      removeValue(PEBBLY_LINK_KEY)
+      setPebblyChallenge(null)
+      // Never pair a new token with a previous account's pending edits, including across restarts.
+      storePebblyWatchlist(emptyPebblyWatchlist)
+      writeJson(KEYS.pebbly, next)
+      pebblyRef.current = next
+      setPebbly(next)
+    },
+    [storePebblyWatchlist],
+  )
+
   const connectPebbly = useCallback(
     async (url: string, token: string) => {
       const base = pebblyBaseUrl(url)
       const trimmed = token.trim()
       if (!trimmed) throw new Error('Could not complete Pebbly link.')
+      const attempt = ++pebblyLinkAttempt.current
       setPebblyPhase('connecting')
       setPebblyError('')
       try {
@@ -1723,22 +1863,19 @@ export function AppProvider({ children }: PropsWithChildren) {
         } catch (error) {
           if (!(error instanceof PebblyResponseError) || error.status !== 404) throw error
         }
+        if (attempt !== pebblyLinkAttempt.current) return
+        switchPebblyAccount({ url: base, token: trimmed, lastSyncAt: Date.now() })
         storePebblyWatchlist({ items, pending: [], collections })
         setWatchlistReady(true)
-        const next = { url: base, token: trimmed, lastSyncAt: Date.now() }
-        pebblyGeneration.current += 1
-        pebblyRef.current = next
-        pebblyChallengeRef.current = null
-        setPebblyChallenge(null)
-        setPebbly(next)
         setPebblyPhase('connected')
       } catch (error) {
+        if (attempt !== pebblyLinkAttempt.current) return
         setPebblyPhase('error')
         setPebblyError(error instanceof Error ? error.message : 'Could not connect to Pebbly.')
         throw error
       }
     },
-    [storePebblyWatchlist],
+    [storePebblyWatchlist, switchPebblyAccount],
   )
 
   const expirePebblyChallenge = useCallback(
@@ -1760,7 +1897,12 @@ export function AppProvider({ children }: PropsWithChildren) {
       void cancelPebblyLinkRequest(previous.url, previous.deviceCode)
     }
     setPebblyError('')
+    const attempt = ++pebblyLinkAttempt.current
     const challenge = await startPebblyLink(url ?? pebblyRef.current.url)
+    if (attempt !== pebblyLinkAttempt.current) {
+      void cancelPebblyLinkRequest(challenge.url, challenge.deviceCode)
+      throw new Error('Link request cancelled.')
+    }
     pebblyChallengeRef.current = challenge
     setPebblyChallenge(challenge)
     if (!pebblyRef.current.token) setPebblyPhase('off')
@@ -1768,6 +1910,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [])
 
   const cancelPebblyLink = useCallback(() => {
+    pebblyLinkAttempt.current += 1
     const previous = pebblyChallengeRef.current
     if (previous) {
       void cancelPebblyLinkRequest(previous.url, previous.deviceCode)
@@ -1801,22 +1944,22 @@ export function AppProvider({ children }: PropsWithChildren) {
       return 'terminal' as const
     }
     const task = (async (): Promise<'approved' | 'pending' | 'terminal'> => {
+      const attempt = pebblyLinkAttempt.current
       const result = await pollPebblyLink(active.url, active.deviceCode)
+      if (
+        attempt !== pebblyLinkAttempt.current ||
+        pebblyChallengeRef.current !== active ||
+        pebblyRef.current.token
+      )
+        return 'terminal'
       if (result.status === 'approved') {
         const next: PebblyConnection = {
           url: pebblyBaseUrl(active.url),
           token: result.token.trim(),
           lastSyncAt: null,
         }
-        pebblyGeneration.current += 1
-        pebblyRef.current = next
-        pebblyChallengeRef.current = null
-        writeJson(KEYS.pebbly, next)
-        removeValue(KEYS.pebblyChallenge)
-        removeValue(PEBBLY_LINK_KEY)
-        setPebblyChallenge(null)
+        switchPebblyAccount(next)
         setWatchlistReady(false)
-        setPebbly(next)
         setPebblyPhase('syncing')
         setPebblyError('')
         void syncPebbly().catch(() => {})
@@ -1838,7 +1981,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     } finally {
       if (pebblyPollPromise.current === task) pebblyPollPromise.current = null
     }
-  }, [syncPebbly, expirePebblyChallenge])
+  }, [syncPebbly, expirePebblyChallenge, switchPebblyAccount])
 
   const pollPebblyDeviceLinkPublic = useCallback(async () => {
     const status = await pollPebblyDeviceLink()
@@ -1925,11 +2068,11 @@ export function AppProvider({ children }: PropsWithChildren) {
       if (isForeground()) void syncPebbly().catch(() => {})
     }
     refresh()
-    const timer = setInterval(refresh, 60_000)
+    const timer = setInterval(refresh, handoff ? 15_000 : 60_000)
     return () => {
       clearInterval(timer)
     }
-  }, [foreground, pebbly.token, online, syncPebbly])
+  }, [foreground, pebbly.token, online, syncPebbly, handoff])
 
   const hasPendingPebblyWatch = pebblyWatchlist.pending.length > 0
   useEffect(() => {
@@ -2426,13 +2569,7 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const disconnectPebbly = useCallback(() => {
     const next = { ...pebblyRef.current, token: '', lastSyncAt: null }
-    pebblyGeneration.current += 1
-    pebblyRef.current = next
-    pebblySync.current = null
-    pebblyChallengeRef.current = null
-    removeValue(KEYS.pebblyChallenge)
-    removeValue(PEBBLY_LINK_KEY)
-    setPebblyChallenge(null)
+    switchPebblyAccount(next)
     setWatchlist((current) => [...new Set([...watchlist, ...current])])
     setWatchStatuses((current) => ({ ...current, ...watchStatuses }))
     const reactions = Object.fromEntries(watchlist.map((id) => [id, moodFor(id)]))
@@ -2442,11 +2579,9 @@ export function AppProvider({ children }: PropsWithChildren) {
       for (const { readonly: _, ...entry } of customCollections) merged.set(entry.id, entry)
       return [...merged.values()]
     })
-    setPebbly(next)
-    storePebblyWatchlist(emptyPebblyWatchlist)
     setPebblyPhase('off')
     setPebblyError('')
-  }, [watchlist, watchStatuses, moodFor, customCollections, storePebblyWatchlist])
+  }, [watchlist, watchStatuses, moodFor, customCollections, switchPebblyAccount])
 
   const libraryRootsRef = useRef(libraryRoots)
   libraryRootsRef.current = libraryRoots

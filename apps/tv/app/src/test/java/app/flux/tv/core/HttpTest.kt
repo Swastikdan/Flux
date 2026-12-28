@@ -39,6 +39,15 @@ class HttpTest {
         assertEquals("Bearer second-token", authorization("https://second.example"))
     }
 
+    @Test(expected = java.io.IOException::class)
+    fun cannotReplayProgressWithAReplacementToken() {
+        val first = ServerSession("https://flux.example", "first", "token-a", "viewer")
+        val request = Request.Builder().url("${first.address}/api/progress")
+            .tag(ServerSession::class.java, first).build()
+        Http.sessions(listOf(first.copy(token = "token-b", username = "other")))
+        Http.withSessionAuthorization(request)
+    }
+
     private fun authorization(url: String): String? =
         Http.withSessionAuthorization(Request.Builder().url(url).build()).header("Authorization")
 }

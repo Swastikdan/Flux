@@ -1,3 +1,4 @@
+import { labEnabled, useLabEnabled } from '@/labs'
 import { useDesktopMenu, usePlayerPointer } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
 import {
@@ -155,6 +156,7 @@ function formatChromeTitle(
 
 type DrawerCellTypes = {
   episode: {
+    obscured: boolean
     id: string
     name: string
     season: number
@@ -199,7 +201,7 @@ const drawerRenderers: ListRenderers<DrawerCellTypes> = {
             style={{ background: elevated, cornerRadius: 8 }}
           >
             {entry.stillPath ? (
-              <ArtworkImage url={posterUrl(entry.stillPath, 'w300')} />
+              <ArtworkImage url={posterUrl(entry.stillPath, 'w300')} obscured={entry.obscured} />
             ) : (
               <Icon source={filmIcon} size={18} color={muted} />
             )}
@@ -226,7 +228,7 @@ const drawerRenderers: ListRenderers<DrawerCellTypes> = {
               numberOfLines={1}
               color={ink}
             >
-              {entry.name}
+              {entry.obscured ? `Episode ${entry.episode}` : entry.name}
             </Text>
             {entry.runtime > 0 ? (
               <Text weight="regular" fontSize={11} color={muted}>
@@ -276,6 +278,7 @@ function createDrawerSource() {
         a.data.episode === b.data.episode &&
         a.data.runtime === b.data.runtime &&
         a.data.stillPath === b.data.stillPath &&
+        a.data.obscured === b.data.obscured &&
         a.data.active === b.data.active &&
         a.data.isWatched === b.data.isWatched,
       empty: (a, b) => a.data.message === b.data.message,
@@ -315,12 +318,15 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     preferences,
     setPreference,
     serverSession,
+    pebbly,
     offlineDownloads,
     offlineDownloadsLoaded,
     syncServerProgress,
     syncServerTitleDetail,
   } = useApp()
-  const { progressFor, setProgress } = usePlaybackProgress()
+  const { progressFor, setProgress, isEpisodeWatched } = usePlaybackProgress()
+  const protect = useLabEnabled('spoilers')
+  const playbackOwner = useRef({ serverSession, token: pebbly.token, url: pebbly.url })
   const entry = title ? progressFor(title.id) : undefined
   const initialSeason = route.params.season ?? entry?.season ?? title?.seasons?.[0]?.number ?? 1
   const initialEp =
@@ -444,6 +450,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   durationRef.current = duration
   playingRef.current = playing
   const startAt = useRef(initial || undefined)
+  const firstServerLoad = useRef(true)
   const firstTarget = useRef(!entry?.season && !entry?.episode)
   const video = useMemo(() => new FluxVideo(), [])
   useEffect(() => {
@@ -489,12 +496,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     seasonTracksRef.current = readJson<Record<string, SeasonTrackChoice>>(seasonTracksKey, {})
   }
   const seasonKeyRef = useRef<string | undefined>(undefined)
-  seasonKeyRef.current =
-    title?.kind === 'series' ? seasonTrackKey(title.id, season) : undefined
+  seasonKeyRef.current = title?.kind === 'series' ? seasonTrackKey(title.id, season) : undefined
   const [stream, setStream] = useState<PlaybackSource>()
   const activeStream = useRef<PlaybackSource | undefined>(undefined)
   const lastProgressSave = useRef(0)
   const lastServerSync = useRef(0)
+  const lastSyncedPosition = useRef<number | undefined>(undefined)
   const [sourceError, setSourceError] = useState('')
   const [sourceAttempt, setSourceAttempt] = useState(0)
   const [serverFileId, setServerFileId] = useState<number | undefined>(
@@ -654,16 +661,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       }
     }, 500)
     return () => clearInterval(timer)
-  }, [
-    playing,
-    mediaReady,
-    drawer,
-    picker,
-    audioPanel,
-    scrubbing,
-    ended,
-    sourceError,
-  ])
+  }, [playing, mediaReady, drawer, picker, audioPanel, scrubbing, ended, sourceError])
 
   useEffect(() => {
     if (!restartPrompt || !mediaReady || sourceError || ended) return
@@ -701,7 +699,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       setSourceError(url ? '' : 'This video file is unavailable.')
       return
     }
-    if (!serverSession) {
+    if (!serverSession || serverSession !== playbackOwner.current.serverSession) {
       setSourceError('Connect to Flux Server to play this title.')
       return
     }
@@ -747,6 +745,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       }
       const playback = await loadServerPlayback(serverSession, current, season, episode)
       if (!live) return
+      // The play request has a fresher checkpoint than the cached Home card.
+      if (labEnabled('handoff') && firstServerLoad.current) {
+        startAt.current = playback.position
+        setRestartPrompt(playback.position > 15)
+      }
+      firstServerLoad.current = false
       setServerPlayback(playback)
       setStream({
         kind: 'original',
@@ -787,6 +791,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     positionRef.current = stream.startAt
     lastProgressSave.current = 0
     lastServerSync.current = 0
+    lastSyncedPosition.current = undefined
     timelineRef.current?.syncPosition(stream.startAt, durationRef.current)
     setMediaReady(false)
     setSourceError('')
@@ -917,8 +922,9 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       timelineRef.current?.syncPosition(next, total > 0 ? total : durationRef.current)
       if (playingRef.current && next > 0 && total > 0) {
         const now = Date.now()
-        if (now - lastProgressSave.current >= 4000) {
-          saveRef.current(now - lastServerSync.current >= 12_000)
+        const handoff = labEnabled('handoff')
+        if (now - lastProgressSave.current >= (handoff ? 3000 : 4000)) {
+          saveRef.current(handoff || now - lastServerSync.current >= 12_000)
         }
       }
       const rawKind =
@@ -980,12 +986,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       progressSub.remove()
       endedSub.remove()
     }
-  }, [
-    video,
-    showStatusNotice,
-    preferences.skipMarkers,
-    checkedMarkers,
-  ])
+  }, [video, showStatusNotice, preferences.skipMarkers, checkedMarkers])
 
   useEffect(() => {
     if (
@@ -1067,10 +1068,19 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       season: title.kind === 'series' ? season : undefined,
       episode: title.kind === 'series' ? episode : undefined,
     }
+    const owner = playbackOwner.current
+    if (title.source === 'server' && owner.serverSession !== serverSession) return
+    // Closing a paused phone after resuming on TV must not replay the old checkpoint.
+    if (labEnabled('handoff') && lastSyncedPosition.current === next.position) return
     lastProgressSave.current = Date.now()
     setProgress(title.id, next)
-    if (sync) {
+    if (
+      sync &&
+      owner.serverSession === serverSession &&
+      (title.source === 'server' || (owner.token === pebbly.token && owner.url === pebbly.url))
+    ) {
       lastServerSync.current = lastProgressSave.current
+      lastSyncedPosition.current = next.position
       syncServerProgress(title.id, next, serverPlayback?.itemId)
     }
   }
@@ -1205,6 +1215,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       if (!stream) startAt.current = next
       else if (stream.kind === 'live') setStream({ ...stream, startAt: next })
       else void video.seekTo(next)
+      if (labEnabled('handoff') && !playingRef.current) saveRef.current()
       return true
     },
     [stream, video, showStatusNotice],
@@ -1468,6 +1479,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
           season: entry.season,
           episode: entry.episode,
           runtime: entry.runtime,
+          obscured:
+            protect &&
+            !watched.includes(entry.id) &&
+            !isEpisodeWatched(title.id, entry.season, entry.episode),
           stillPath: entry.stillPath,
           active: entry.season === season && entry.episode === episode,
           isWatched: watched.includes(entry.id),
@@ -1484,7 +1499,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       })
     }
     return rows
-  }, [title, mountedDrawer, drawerEpisodes, season, episode, watched])
+  }, [title, mountedDrawer, drawerEpisodes, season, episode, watched, protect, isEpisodeWatched])
 
   useEffect(() => {
     drawerSource.replaceData(drawerItems)
@@ -1498,15 +1513,19 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     if (ended) seek(0)
     setPlaying((value) => !value)
   }
-  useDesktopMenu(title && playerLayout.ready && !locked && !drawer && !picker && !audioPanel ? {
-    toggle: togglePlayback,
-    mute: () => {
-      mutedRef.current = !mutedRef.current
-      video.setMuted(mutedRef.current)
-      showStatusNotice(mutedRef.current ? 'Muted' : 'Sound on')
-    },
-    seek: (direction) => seekWithFeedback(direction * (preferences.seekSeconds || 10)),
-  } : null)
+  useDesktopMenu(
+    title && playerLayout.ready && !locked && !drawer && !picker && !audioPanel
+      ? {
+          toggle: togglePlayback,
+          mute: () => {
+            mutedRef.current = !mutedRef.current
+            video.setMuted(mutedRef.current)
+            showStatusNotice(mutedRef.current ? 'Muted' : 'Sound on')
+          },
+          seek: (direction) => seekWithFeedback(direction * (preferences.seekSeconds || 10)),
+        }
+      : null,
+  )
 
   const retrySource = () => {
     startAt.current = positionRef.current
@@ -1536,7 +1555,9 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     title.kind,
     season,
     episode,
-    episodeName(title, season, episode),
+    protect && !isEpisodeWatched(title.id, season, episode)
+      ? ''
+      : episodeName(title, season, episode),
   )
 
   const startEpisode = (nextSeason: number, nextNumber: number) => {
@@ -1885,7 +1906,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   onScrubState={(nextScrub) => {
                     scrubPreviewRef.current?.update(nextScrub)
                     const active = nextScrub !== null
-                    const direct = !unseekable.current && activeStream.current && activeStream.current.kind !== 'live'
+                    const direct =
+                      !unseekable.current &&
+                      activeStream.current &&
+                      activeStream.current.kind !== 'live'
                     if (
                       nextScrub &&
                       direct &&
@@ -2059,11 +2083,25 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
 
           {picker === 'quality' && !locked ? (
             <View
-              layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center' }}
+              layout={{
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: 0,
+                right: 0,
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
               style={{ background: 'rgba(0,0,0,0.55)' }}
             >
-              <Pressable layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} onPress={closePicker} />
-              <View layout={{ width: 380, maxWidth: '92%', maxHeight: '90%', padding: 16 }} style={{ background: colors.elevated, cornerRadius: 24 }}>
+              <Pressable
+                layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
+                onPress={closePicker}
+              />
+              <View
+                layout={{ width: 380, maxWidth: '92%', maxHeight: '90%', padding: 16 }}
+                style={{ background: colors.elevated, cornerRadius: 24 }}
+              >
                 <ScrollView layout={{ flex: 0, maxHeight: 240 }}>
                   <ScrollViewContent>
                     {serverPlayback && stream ? (

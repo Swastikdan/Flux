@@ -187,6 +187,38 @@ export function serverTitleId(publicId: string) {
   return itemKey(publicId)
 }
 
+/** The history endpoint is newest first and includes the original fractional timestamp. */
+export async function loadServerHandoff(session: ServerSession) {
+  const { items } = await serverJson<{ items: ApiCard[] }>(session, '/api/history?limit=1')
+  const card = items[0]
+  const watch = card?.watch
+  if (
+    !card ||
+    !watch?.duration ||
+    watch.duration <= 0 ||
+    !Number.isFinite(watch.duration) ||
+    !Number.isFinite(watch.position) ||
+    watch.position < 0
+  )
+    return null
+  const duration = watch.duration
+  const position = watch.played ? duration : Math.min(duration, watch.position)
+  if (card.kind === 'movie' && card.publicId) {
+    return { id: itemKey(card.publicId), progress: { position, duration } }
+  }
+  if (
+    card.kind !== 'episode' ||
+    !card.parentPublicId ||
+    card.seasonNumber == null ||
+    card.episodeNumber == null
+  )
+    return null
+  return {
+    id: itemKey(card.parentPublicId),
+    progress: { season: card.seasonNumber, episode: card.episodeNumber, position, duration },
+  }
+}
+
 export async function loadServerHome(session: ServerSession): Promise<ServerHome> {
   const payload = await serverJson<{
     featured: ApiCard | null
@@ -447,7 +479,7 @@ export async function loadServerPlayback(
     itemId: raw.itemId ?? itemId,
     fileId: raw.fileId,
     duration: raw.duration ?? 0,
-    position: raw.watch?.position ?? 0,
+    position: raw.watch?.played ? 0 : (raw.watch?.position ?? 0),
     reason: raw.reason,
     next: raw.next ?? null,
   }

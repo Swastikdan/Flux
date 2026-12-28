@@ -1,5 +1,6 @@
 package app.flux.tv.server
 
+import app.flux.tv.Flux
 import app.flux.tv.core.ServerSession
 import app.flux.tv.core.bool
 import app.flux.tv.core.double
@@ -39,7 +40,7 @@ object Playback {
         val id = json.int("fileId") ?: fileId
         val stream = json.obj("native")?.str("streamUrl") ?: "/api/stream/$id/original"
         val watch = json.obj("watch")
-        val resume = watch?.takeIf { !it.bool("played") }?.double("position")?.takeIf { it >= 15 } ?: 0.0
+        val resume = watch?.takeIf { !it.bool("played") }?.double("position")?.takeIf { it >= 15 || (Flux.prefs.handoff && it > 0) } ?: 0.0
         val episodes = json.optJSONArray("episodes").mapObjects { it.int("fileId") }
         val index = episodes.indexOf(id)
         val season = json.int("seasonNumber")

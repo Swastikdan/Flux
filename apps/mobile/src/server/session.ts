@@ -5,6 +5,11 @@ const SESSION_KEY = 'flux.server.session.v1'
 let current: ServerSession | null = null
 let loaded = false
 
+// A login can rotate device tokens. Server and user IDs, together, identify the queue owner.
+export function serverWatchQueueKey(session: ServerSession) {
+  return `flux.server-watch-outbox.v1.${encodeURIComponent(session.serverId)}.${session.user.id}`
+}
+
 function valid(value: unknown): value is ServerSession {
   if (!value || typeof value !== 'object') return false
   const session = value as Partial<ServerSession>

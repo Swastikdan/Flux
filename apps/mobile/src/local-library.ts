@@ -233,6 +233,7 @@ export type LocalMatch = Pick<
   | 'cast'
   | 'castArtwork'
   | 'country'
+  | 'originalLanguage'
   | 'backdropPath'
   | 'logoPath'
   | 'releaseDate'
@@ -465,6 +466,7 @@ export function matchFrom(
     cast: title.cast,
     castArtwork: title.castArtwork,
     country: title.country,
+    originalLanguage: title.originalLanguage,
     backdropPath: title.backdropPath,
     logoPath: title.logoPath,
     releaseDate: title.releaseDate,
