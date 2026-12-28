@@ -1,16 +1,15 @@
+import { metrics } from '@/layout-metrics'
 import { SettingsDetail } from '@/screens/SettingsPageScreen'
 import { useViewSize } from '@/responsive'
 import {
   ScrollView,
   ScrollViewContent,
-  TextInput,
   View,
   useSafeAreaInsets,
   type TextInputRef,
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useMemo, useRef, useState } from 'react'
-import closeIcon from '@/assets/icons/close.svg'
 import downloadIcon from '@/assets/icons/download.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
@@ -32,9 +31,8 @@ import { tabBarHeight, useTabSwitcher } from '@/tab-context'
 import {
   BottomSheet,
   EmptyState,
-  Icon,
   Notice,
-  Pressable,
+  SearchField,
   SegmentedControl,
   SettingsGroup,
   SettingsRow,
@@ -294,46 +292,19 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
+            paddingHorizontal: metrics.gutter,
             paddingTop: 4,
             paddingBottom: insets.bottom + tabBarHeight + 42,
-            gap: 14,
+            gap: metrics.sectionGap,
           }}
         >
           {/* Search bar + About at top to push high-value daily settings into easy thumb reach */}
-          <View
-            layout={{
-              minHeight: 50,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-              paddingLeft: 16,
-              paddingRight: 12,
-            }}
-            style={{ background: colors.surface, cornerRadius: 999 }}
-          >
-            <Icon source={searchIcon} size={18} color={colors.muted} />
-            <TextInput
-              ref={inputRef}
-              placeholder="Search settings"
-              onTextChanged={(change) => setQuery(change.text)}
-              layout={{ minHeight: 50, flex: 1 }}
-            />
-            {trimmed ? (
-              <Pressable
-                onPress={() => {
-                  inputRef.current?.setText('')
-                  setQuery('')
-                }}
-                haptic="light"
-                enforceMinSize={false}
-                layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
-                style={{ background: colors.hover, cornerRadius: 999 }}
-              >
-                <Icon source={closeIcon} size={15} color={colors.muted} />
-              </Pressable>
-            ) : null}
-          </View>
+          <SearchField
+            inputRef={inputRef}
+            placeholder="Search settings"
+            onChange={setQuery}
+            clearable={query.length > 0}
+          />
 
           {trimmed ? (
             filteredEntries.length ? (

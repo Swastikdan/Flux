@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { Platform } from 'nitro-ui-core'
 import { nativeLibrary } from '@/local-library'
 import { normalizeServerAddress } from '@flux/api-client/contracts/connection'
@@ -157,7 +158,7 @@ export function ServerConnectScreen() {
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
+            paddingHorizontal: metrics.gutter,
             paddingTop: 4,
             paddingBottom: insets.bottom + 28,
             gap: 16,

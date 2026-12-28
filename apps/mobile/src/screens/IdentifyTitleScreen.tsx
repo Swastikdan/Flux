@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import {
   ScrollView,
   ScrollViewContent,
@@ -9,11 +10,10 @@ import {
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import searchIcon from '@/assets/icons/search.svg'
 import { SecondaryButton, SegmentedControl } from '@/components/Buttons'
-import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { Poster } from '@/components/Poster'
+import { SearchField } from '@/ui'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsSectionLabel } from '@/components/Settings'
@@ -198,7 +198,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
         >
           <ScrollViewContent
             layout={{
-              paddingHorizontal: 20,
+              paddingHorizontal: metrics.gutter,
               paddingBottom: insets.bottom + keyboardInset + 28,
               gap: 16,
             }}
@@ -206,7 +206,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
             <SettingsGroup>
               <View
                 layout={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 14 }}
-                style={{ background: colors.surface, cornerRadius: 6 }}
+                style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
               >
                 <Poster title={local} width={58} height={87} radius={8} />
                 <View layout={{ flex: 1, gap: 3 }}>
@@ -240,24 +240,12 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
             />
 
             <View ref={tabContentRef} layout={{ gap: 16 }}>
-              <View
-                layout={{
-                  minHeight: 52,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                  paddingHorizontal: 16,
-                }}
-                style={{ background: colors.surface, cornerRadius: 999 }}
-              >
-                <Icon source={searchIcon} size={18} color={colors.muted} />
-                <TextInput
-                  ref={input}
-                  placeholder={kind === 'tv' ? 'TV show title' : 'Movie title'}
-                  onTextChanged={(change) => setQuery(change.text)}
-                  layout={{ minHeight: 52, flex: 1 }}
-                />
-              </View>
+              <SearchField
+                inputRef={input}
+                placeholder={kind === 'tv' ? 'TV show title' : 'Movie title'}
+                onChange={setQuery}
+                clearable={query.length > 0}
+              />
 
               {kind === 'tv' && local.kind !== 'series' ? (
                 <View
@@ -351,7 +339,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
                           gap: 14,
                           padding: 14,
                         }}
-                        style={{ background: colors.surface, cornerRadius: 6 }}
+                        style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
                       >
                         <Poster title={result} width={58} height={87} radius={8} />
                         <View layout={{ flex: 1, gap: 4 }}>

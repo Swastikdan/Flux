@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { ReactNode } from 'react'
@@ -67,7 +68,7 @@ export function Button({
         paddingHorizontal: compact ? 16 : joined ? 18 : 24,
         flex: joined && full ? 1 : undefined,
         alignSelf: !joined && full ? 'stretch' : undefined,
-        borderWidth: outlined ? 0.75 : undefined,
+        borderWidth: outlined ? metrics.hairline : undefined,
       }}
       style={{
         background: background ?? fill,
@@ -146,7 +147,7 @@ export function CircleButton({
         height: size,
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: border ? 0.75 : undefined,
+        borderWidth: border ? metrics.hairline : undefined,
       }}
       style={{
         background: background ?? colors.surface,
@@ -182,7 +183,7 @@ export function Chip({
         paddingVertical: 8,
         minHeight: 40,
         justifyContent: 'center',
-        borderWidth: outlined ? 0.75 : undefined,
+        borderWidth: outlined ? metrics.hairline : undefined,
       }}
       style={{
         background: selected ? colors.brand : outlined ? colors.surface : colors.tonal,

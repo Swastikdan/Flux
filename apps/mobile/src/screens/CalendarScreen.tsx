@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useState } from 'react'
@@ -121,7 +122,7 @@ export function CalendarScreen() {
         onBack={() => navigation.goBack()}
       />
       {failures ? (
-        <View layout={{ paddingHorizontal: 20 }}>
+        <View layout={{ paddingHorizontal: metrics.gutter }}>
           <Notice message="Some air dates couldn’t be loaded." />
         </View>
       ) : null}
@@ -133,7 +134,7 @@ export function CalendarScreen() {
             showsVerticalScrollIndicator={false}
           >
             <ScrollViewContent
-              layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 30 }}
+              layout={{ paddingHorizontal: metrics.gutter, paddingBottom: insets.bottom + 30 }}
             >
               {sections.map(([date, entries]) => {
                 const label = dayLabel(date)

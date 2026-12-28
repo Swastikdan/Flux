@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import {
   ScrollView,
   ScrollViewContent,
@@ -148,7 +149,7 @@ export function FloatingMenu({
           maxHeight: maxAvailable,
           padding: 6,
           overflow: 'hidden',
-          borderWidth: 0.75,
+          borderWidth: metrics.hairline,
         }}
         style={{
           background: surface ?? colors.surface,
@@ -170,7 +171,7 @@ export function FloatingMenu({
           <ScrollViewContent layout={{ width: '100%' }}>
             <View
               ref={contentRef}
-              layout={{ width: '100%', overflow: 'hidden', gap: 2.5 }}
+              layout={{ width: '100%', overflow: 'hidden', gap: metrics.groupGap }}
               style={{ cornerRadius: 16 }}
             >
               {children}
@@ -212,7 +213,7 @@ export function FloatingMenuItem({
       }}
       style={{
         background: selected ? colors.brand : (background ?? colors.elevated),
-        cornerRadius: 6,
+        cornerRadius: metrics.rowRadius,
       }}
     >
       {icon ? <Icon source={icon} size={18} color={contentColor} /> : null}

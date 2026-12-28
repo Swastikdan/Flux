@@ -35,14 +35,14 @@ Keep `theme.ts`, `colors.xml`, and `PlayerScreen.tsx` overlay constants aligned 
 
 ## 2. Typography
 
-All text uses the **`<Text>`** component from `@/ui` backed by bundled **Archivo** fonts:
+All text uses the **`<Text>`** component from `@/ui` backed by the **Google Sans** files currently imported by [theme.ts](../apps/mobile/src/theme.ts):
 
 | Weight prop | Font asset | Typical usage |
 | --- | --- | --- |
-| `regular` | `Archivo_400Regular.ttf` | Body copy, subtitles, descriptions (`12–14dp`) |
-| `medium` | `Archivo_500Medium.ttf` | Row labels, chips, section headers (`12–15dp`) |
-| `bold` | `Archivo_700Bold.ttf` | Buttons, empty-state titles, active tabs (`14–24dp`) |
-| `black` | `Archivo_900Black_Tight.ttf` | Page titles (`26–30dp`), hero headlines |
+| `regular` | `GoogleSans_400Regular.ttf` | Body copy, subtitles, descriptions (`12–14dp`) |
+| `medium` | `GoogleSans_500Medium.ttf` | Row labels, chips, section headers (`12–15dp`) |
+| `bold` | `GoogleSans_600SemiBold.ttf` | Buttons, empty-state titles, active tabs (`14–24dp`) |
+| `black` | `GoogleSans_700Bold.ttf` | Page titles (`26–30dp`), hero headlines |
 
 Use `tone="default" | "muted" | "quiet"` rather than repeating `color={colors.muted}`.
 
@@ -97,7 +97,7 @@ Always import shared UI from **`@/ui`** ([apps/mobile/src/ui/index.ts](../apps/m
 | Category | Exports | Rules |
 | --- | --- | --- |
 | **Theme** | `useColors`, `fonts`, `shadows`, `motion`, `alphaColor`, `mixHex`, `rgba`, `gradient`, `artworkFadeToCanvas` | Never inline surface hex values in screens |
-| **Primitives** | `Text`, `Icon`, `Pressable`, `Toggle` | Use `Pressable` for tactile scale + haptics |
+| **Primitives** | `SearchField`, `Text`, `Icon`, `Pressable`, `Toggle` | Use `Pressable` for tactile scale + haptics |
 | **Actions & Selection** | `Button`, `PrimaryButton`, `SecondaryButton`, `ButtonGroup`, `CircleButton`, `Chip`, `SegmentedControl` | Pills use `cornerRadius: 999`; joined group items use `10dp` |
 | **Settings & Overlays** | `SettingsSectionLabel`, `SettingsGroup`, `SettingsRow`, `BottomSheet`, `SheetRow`, `FloatingMenu`, `FloatingMenuItem`, `anchorOf`, `CenterMenuModal`, `Notice`, `EmptyState` | Group outer radius `20dp`, inner row radius `6dp`, gap `2.5dp` |
 | **Chrome & Tabs** | `PageHeader`, `TabHeader`, `TopFade`, `FactBar`, `SwipeTabBar`, `TabSwipeArea`, `TabContentTransition`, `useTabSwipe`, `useTabSwipeController` | `PageHeader`/`TabHeader` use `chevron-left`; details page uses `arrow-left` |
@@ -115,8 +115,21 @@ When a new screen needs a slight variation:
 
 ## 6. Radii & Spacing Defaults
 
+Use `metrics` from `@/ui` for screen layout. [layout-metrics.ts](../apps/mobile/src/layout-metrics.ts) also owns grid calculations and shelf insets.
+
+| Role | Value | Application |
+| --- | --- | --- |
+| `gutter` | 20dp | Align headings, first cards, forms and loading states. Apply once at the container. |
+| `sectionGap` | 12dp | Separate settings groups. Section labels add space above the next topic. |
+| `rowInset`, `rowPadding` | 16dp horizontal, 14dp vertical | Align settings rows and notices. Allow wrapped text to increase height. |
+| `groupRadius`, `rowRadius`, `groupGap` | 20dp, 6dp, 2.5dp | Clip the whole group and let the background separate related rows. |
+| `hairline` | 0.75dp | Use with `colors.line` on sheets, fields and outlined actions. Keep selection rings and switch rims distinct. |
+
+For horizontal lists whose cells include trailing `GRID_GAP`, use `railPadding` from `@/layout-metrics`. The final gap counts toward the right gutter.
+
+Use `SearchField` for title, catalog, watchlist and settings queries. Its input has a 52dp minimum height. The clear control keeps a 48dp touch target around a 28dp visible circle.
+
 - **Full pill**: `cornerRadius: 999` (`Button`, `CircleButton`, `Chip`, `SegmentedControl`, `Toggle`)
-- **Grouped cards**: outer `20dp`, inner rows `6dp`, gap `2.5dp` (`SettingsGroup`, `SettingsRow`, `Notice`)
 - **Joined button segments**: `10dp` inside a `999dp` `ButtonGroup`
 - **Screen horizontal padding**: `20dp` for content/headers, `16dp` for overlay controls on hero artwork
 - **Row heights**: `66dp` minimum for `SettingsRow`, `52dp` regular button, `48dp` compact button / `CircleButton`

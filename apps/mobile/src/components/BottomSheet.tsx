@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -309,7 +310,7 @@ export function BottomSheet({
               ...fill,
               alignItems: 'center',
               justifyContent: 'center',
-              paddingHorizontal: 20,
+              paddingHorizontal: metrics.gutter,
               paddingTop: insets.top + 16,
               paddingBottom: Math.max(insets.bottom, 16) + keyboardInset + 16,
             }
@@ -329,20 +330,20 @@ export function BottomSheet({
                 paddingTop: 6,
                 paddingHorizontal: 12,
                 paddingBottom: 14,
-                borderWidth: 0.33,
+                borderWidth: metrics.hairline,
                 overflow: 'hidden',
               }
             : expanded
               ? {
                   position: 'absolute',
-                  left: 20,
-                  right: 20,
+                  left: metrics.gutter,
+                  right: metrics.gutter,
                   top: expanded.top,
                   height: expanded.height,
                   paddingTop: 4,
                   paddingHorizontal: 12,
                   paddingBottom: 12,
-                  borderWidth: 0.33,
+                  borderWidth: metrics.hairline,
                   overflow: 'hidden',
                 }
               : {
@@ -353,7 +354,7 @@ export function BottomSheet({
                   paddingTop: 8,
                   paddingHorizontal: 12,
                   paddingBottom: Math.max(insets.bottom, 12),
-                  borderWidth: 0.33,
+                  borderWidth: metrics.hairline,
                 }
         }
         style={{

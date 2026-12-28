@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
 import alertIcon from '@/assets/icons/alert-triangle.svg'
 import { alphaColor, useColors } from '@/theme'
@@ -17,14 +18,15 @@ export function Notice({
       layout={{
         flexDirection: 'row',
         gap: 12,
-        padding: 14,
+        paddingHorizontal: metrics.rowInset,
+        paddingVertical: metrics.rowPadding,
         alignItems: 'center',
-        borderWidth: 0.75,
+        borderWidth: metrics.hairline,
       }}
       style={{
         background: tone === 'danger' ? alphaColor(colors.danger, 0.12) : colors.surface,
         borderColor: tone === 'danger' ? alphaColor(colors.danger, 0.35) : colors.line,
-        cornerRadius: 20,
+        cornerRadius: metrics.groupRadius,
       }}
     >
       <View

@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import {
   ScrollView,
@@ -298,7 +299,7 @@ export function LibrariesScreen() {
         }
       />
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
-        <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+        <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 12 }}>
           <SwipeTabBar options={tabOptions} value={tab} onChange={setTab} />
         </View>
 
@@ -316,7 +317,7 @@ export function LibrariesScreen() {
               >
                 <ScrollViewContent layout={{ paddingBottom: contentBottomPadding }}>
                   {custom.length ? (
-                    <View layout={{ paddingHorizontal: 20, gap: 12 }}>
+                    <View layout={{ paddingHorizontal: metrics.gutter, gap: 12 }}>
                       <SettingsGroup>
                         {custom.slice(0, collectionLimit).map((entry) => (
                           <Pressable
@@ -382,7 +383,7 @@ export function LibrariesScreen() {
                             alignItems: 'center',
                             justifyContent: 'center',
                             padding: 14,
-                            borderWidth: 0.75,
+                            borderWidth: metrics.hairline,
                           }}
                           style={{
                             background: colors.surface,
@@ -404,7 +405,7 @@ export function LibrariesScreen() {
                           justifyContent: 'center',
                           gap: 8,
                           padding: 14,
-                          borderWidth: 0.75,
+                          borderWidth: metrics.hairline,
                         }}
                         style={{
                           background: colors.elevated,
@@ -419,7 +420,9 @@ export function LibrariesScreen() {
                       </Pressable>
                     </View>
                   ) : (
-                    <View layout={{ paddingHorizontal: 20, paddingTop: 8, minHeight: 390 }}>
+                    <View
+                      layout={{ paddingHorizontal: metrics.gutter, paddingTop: 8, minHeight: 390 }}
+                    >
                       <EmptyState
                         icon={collectionsIcon}
                         title="No collections yet"
@@ -451,7 +454,11 @@ export function LibrariesScreen() {
               indicatorTop={8}
             >
               <View
-                layout={{ flex: 1, paddingHorizontal: 20, paddingBottom: contentBottomPadding }}
+                layout={{
+                  flex: 1,
+                  paddingHorizontal: metrics.gutter,
+                  paddingBottom: contentBottomPadding,
+                }}
               >
                 <EmptyState
                   icon={tab === 'local' ? folderIcon : filmIcon}

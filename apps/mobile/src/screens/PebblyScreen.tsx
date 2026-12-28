@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { openWebURL } from '@/links'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
@@ -148,7 +149,7 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
+            paddingHorizontal: metrics.gutter,
             paddingTop: 8,
             paddingBottom: insets.bottom + 28,
             gap: 16,

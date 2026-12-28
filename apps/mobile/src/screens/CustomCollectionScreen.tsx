@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import {
   ScrollView,
   ScrollViewContent,
@@ -103,7 +104,7 @@ export function CustomCollectionScreen({
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
+            paddingHorizontal: metrics.gutter,
             paddingTop: 4,
             paddingBottom: insets.bottom + 28,
             gap: 12,

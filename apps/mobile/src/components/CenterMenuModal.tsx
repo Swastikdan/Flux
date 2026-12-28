@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
@@ -120,7 +121,7 @@ export function CenterMenuModal({
           maxWidth: 336,
           paddingVertical: 12,
           paddingHorizontal: 10,
-          borderWidth: 0.75,
+          borderWidth: metrics.hairline,
         }}
         style={{
           background: colors.surface,

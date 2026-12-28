@@ -272,16 +272,13 @@
    * switching between the brand and a back button never moves the page. */
   --app-gutter: clamp(1rem, 2.4vw, 2.75rem);
   --app-max: 106rem;
-  --app-topbar-height: 4.5rem;
+  --app-topbar-height: 3.25rem;
 
   /* Motion: one strong ease-out for entrances and one for on-screen travel.
    * HeroUI exposes the individual curves; these aliases keep our own CSS from
    * silently falling back to `ease`. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-
-  /* Shared page gutter for poster scrollers (3 == px-3). */
-  --row-inset: calc(var(--spacing) * 3);
 
   /* HeroUI's built-in accent is the only brand colour. Primary buttons, focus
    * rings, selected tabs and progress fills all inherit the theme's blue, so
@@ -317,6 +314,12 @@
     1
   );
   --release: 380ms var(--ease-spring);
+}
+
+@media (width >= 48rem) {
+  :root {
+    --app-topbar-height: 4.5rem;
+  }
 }
 
 /* Display titles: Archivo Black with tight tracking, as on mobile, desktop

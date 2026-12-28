@@ -1,3 +1,4 @@
+import { metrics, railPadding } from '@/layout-metrics'
 import { desktop } from '@/desktop'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import { List, View, ListDataSource, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
@@ -220,7 +221,7 @@ export function CatalogRow({
             alignItems: 'center',
             gap: 8,
             alignSelf: 'flex-start',
-            paddingHorizontal: 20,
+            paddingHorizontal: metrics.gutter,
             paddingVertical: 6,
             minHeight: 40,
           }}
@@ -271,7 +272,7 @@ export function CatalogRow({
         estimatedItemSize={stride}
         dataSource={source}
         renderers={renderers}
-        contentPadding={{ left: 20, right: 20 }}
+        contentPadding={railPadding}
         showsHorizontalScrollIndicator={false}
       />
     </View>

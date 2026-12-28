@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
@@ -85,7 +86,7 @@ export function StorageScreen() {
         showsVerticalScrollIndicator={false}
       >
         <ScrollViewContent
-          layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20, gap: 14 }}
+          layout={{ paddingHorizontal: metrics.gutter, paddingBottom: insets.bottom + 20, gap: 14 }}
         >
           <SettingsGroup>
             <View

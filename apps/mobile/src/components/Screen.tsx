@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
@@ -49,7 +50,7 @@ export function PageHeader({
         alignItems: 'flex-start',
         justifyContent: 'space-between',
         paddingTop: insets.top + 18,
-        paddingHorizontal: 20,
+        paddingHorizontal: metrics.gutter,
         paddingBottom: 12,
         gap: 8,
       }}
@@ -103,7 +104,7 @@ export function TabHeader({
         alignItems: 'flex-start',
         justifyContent: 'space-between',
         paddingTop: insets.top + 18,
-        paddingHorizontal: 20,
+        paddingHorizontal: metrics.gutter,
         paddingBottom: 12,
         gap: 8,
       }}

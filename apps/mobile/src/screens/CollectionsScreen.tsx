@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { tmdbCollections } from '@/local-library'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
@@ -110,7 +111,7 @@ export function CollectionsScreen() {
           >
             <ScrollViewContent
               layout={{
-                paddingHorizontal: 20,
+                paddingHorizontal: metrics.gutter,
                 paddingTop: 10,
                 paddingBottom: insets.bottom + 28,
                 flexDirection: 'row',
@@ -141,7 +142,7 @@ export function CollectionsScreen() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     padding: 14,
-                    borderWidth: 0.75,
+                    borderWidth: metrics.hairline,
                   }}
                   style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 16 }}
                 >
@@ -253,12 +254,12 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
         onBack={() => navigation.goBack()}
       />
       {server && remote?.id !== server.id ? (
-        <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+        <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 12 }}>
           <Notice message="Loading collection…" />
         </View>
       ) : null}
       {server && remote?.error ? (
-        <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+        <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 12 }}>
           <Notice message={remote.error} />
         </View>
       ) : null}

@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { usePosterGrid } from '@/responsive'
 import { fetchOnlineTrending, searchOnline } from '@/online'
 import { queryKeys } from '@/query'
@@ -7,7 +8,6 @@ import {
   List,
   ScrollView,
   ScrollViewContent,
-  TextInput,
   View,
   ListDataSource,
   useKeyboardInset,
@@ -18,12 +18,10 @@ import {
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import closeIcon from '@/assets/icons/close.svg'
 import searchIcon from '@/assets/icons/search.svg'
 import { SecondaryButton } from '@/components/Buttons'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { EmptyState } from '@/components/EmptyState'
-import { Icon } from '@/components/Icon'
 import {
   CardText,
   CARD_META_LINE_HEIGHT,
@@ -34,6 +32,7 @@ import {
   warmTitleArt,
 } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
+import { SearchField } from '@/ui'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { TabHeader } from '@/components/Screen'
@@ -56,7 +55,7 @@ function SectionTitle({ children }: { children: string }) {
       fontSize={16}
       lineHeight={22}
       color={colors.ink}
-      layout={{ paddingHorizontal: 20 }}
+      layout={{ paddingHorizontal: metrics.gutter }}
     >
       {children}
     </Text>
@@ -87,13 +86,13 @@ function SearchResultRow({
         .filter(Boolean)
         .join(' • ')
   return (
-    <View layout={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+    <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 8 }}>
       <Pressable
         onPress={onPress}
         onLongPress={onLongPress}
         haptic="light"
         longHaptic="longPress"
-        layout={{ flexDirection: 'row', gap: 12, padding: 9, borderWidth: 0.5 }}
+        layout={{ flexDirection: 'row', gap: 12, padding: 10, borderWidth: metrics.hairline }}
         style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 16 }}
         pressScale={0.98}
       >
@@ -481,42 +480,16 @@ export function SearchScreen() {
           width: '100%',
           alignSelf: 'center',
           maxWidth: 720,
-          paddingHorizontal: 20,
+          paddingHorizontal: metrics.gutter,
           paddingBottom: 14,
         }}
       >
-        <View
-          layout={{
-            minHeight: 52,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
-            paddingLeft: 16,
-            paddingRight: 12,
-          }}
-          style={{ background: colors.surface, cornerRadius: 999 }}
-        >
-          <Icon source={searchIcon} size={18} color={colors.muted} />
-          <TextInput
-            ref={inputRef}
-            placeholder="Movies, shows and episodes"
-            onTextChanged={(change) => updateQuery(change.text)}
-            layout={{ minHeight: 52, flex: 1 }}
-          />
-          {searching ? (
-            <Pressable
-              onPress={() => {
-                inputRef.current?.setText('')
-                updateQuery('')
-              }}
-              haptic="light"
-              layout={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}
-              style={{ background: colors.hover, cornerRadius: 999 }}
-            >
-              <Icon source={closeIcon} size={15} color={colors.muted} />
-            </Pressable>
-          ) : null}
-        </View>
+        <SearchField
+          inputRef={inputRef}
+          placeholder="Movies, shows and episodes"
+          onChange={updateQuery}
+          clearable={query.length > 0}
+        />
       </View>
 
       {searching ? (
@@ -596,7 +569,7 @@ export function SearchScreen() {
                   <SectionTitle>Your library</SectionTitle>
                   <View
                     layout={{
-                      paddingHorizontal: 20,
+                      paddingHorizontal: metrics.gutter,
                       flexDirection: 'row',
                       flexWrap: 'wrap',
                       columnGap: GRID_GAP,
@@ -619,7 +592,7 @@ export function SearchScreen() {
                     ))}
                   </View>
                   {visible.length > 21 ? (
-                    <View layout={{ paddingHorizontal: 20 }}>
+                    <View layout={{ paddingHorizontal: metrics.gutter }}>
                       <SecondaryButton
                         label="Browse all in Libraries"
                         onPress={() => showTab('libraries')}
