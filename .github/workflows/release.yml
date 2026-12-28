@@ -243,6 +243,8 @@ jobs:
 
   verification:
     name: Release verification
+    permissions:
+      actions: read
     needs: [plan, downloads, checks, mac-checks, android, backend-linux, macos]
     if: always() && github.event.action != 'closed'
     runs-on: ubuntu-24.04
@@ -279,6 +281,23 @@ jobs:
             require_success "$MAC_PACKAGES" mac
           fi
 
+      - &timings
+        name: Report completed build times
+        if: always() && !cancelled()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -r '
+              [.jobs[] | select(.started_at and .completed_at and .conclusion != "skipped") |
+                {name, conclusion, seconds: ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601))}]
+              | sort_by(-.seconds)
+              | "### Completed jobs (parallel times overlap)", "", "| Job | Result | Seconds |", "|---|---|---:|",
+                (.[] | "| \(.name) | \(.conclusion) | \(.seconds) |")
+            ' >> "$GITHUB_STEP_SUMMARY"
+
   tv:
     name: TV APK${{ needs.plan.outputs.publish == 'true' && format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) || '' }}
     needs: plan
@@ -300,6 +319,9 @@ jobs:
         with:
           packages: platforms;android-37.2 build-tools;37.0.0
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Only trusted merges populate the release branch cache.
+          cache-read-only: ${{ needs.plan.outputs.publish != 'true' }}
       # The build number only grows, so every release can update the last one in place.
       - name: Build APK
         env:
@@ -346,22 +368,39 @@ jobs:
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Only trusted merges populate the release branch cache.
+          cache-read-only: ${{ needs.plan.outputs.publish != 'true' }}
       - name: Cache Bun packages
         uses: actions/cache@v5
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock', 'apps/mobile/bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
-      - name: Cache Nitro CMake/NDK builds
+      # CMake build directories retain timestamps from another checkout.
+      # Cache compiler results by content instead, including across JS edits.
+      - name: Enable native compiler cache
+        id: native
+        run: |
+          if command -v ccache >/dev/null || sudo apt-get install -y --no-install-recommends ccache; then
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_DIR=$RUNNER_TEMP/flux-ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Compiler cache unavailable. Building normally."
+          fi
+      - name: Cache Android compiler results
+        if: steps.native.outputs.enabled == 'true'
         uses: actions/cache@v5
         with:
-          path: |
-            apps/mobile/.nitro/android/cxx
-            apps/mobile/.nitro/android/runtime-build
-          key: android-cxx-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**', 'apps/mobile/Modules/**', 'apps/mobile/android/**/*.gradle*') }}
-          restore-keys: |
-            android-cxx-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**') }}-
-            android-cxx-${{ runner.os }}-${{ runner.arch }}-
+          path: ${{ runner.temp }}/flux-ccache
+          key: flux-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**', 'apps/mobile/Modules/**', 'apps/mobile/android/**/*.gradle*') }}
+          restore-keys: flux-ccache-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Reset compiler counters
+        if: steps.native.outputs.enabled == 'true'
+        run: ccache --zero-stats
       - name: Install workspace tooling
         run: bun install --frozen-lockfile
         env:
@@ -405,6 +444,12 @@ jobs:
           mkdir -p .build/android
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
             ".build/android/Flux-Android-${FLUX_RELEASE_VERSION}.apk"
+      - name: Report native compiler hits
+        if: always() && steps.native.outputs.enabled == 'true'
+        continue-on-error: true
+        run: |
+          echo '### Android compiler cache' >> "$GITHUB_STEP_SUMMARY"
+          ccache --show-stats | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: needs.plan.outputs.publish == 'true'
         with:
@@ -599,3 +644,4 @@ jobs:
         env:
           BUTLER_API_KEY: ${{ secrets.ITCH_API_KEY }}
         run: bash scripts/publish-itch.sh release
+      - *timings
