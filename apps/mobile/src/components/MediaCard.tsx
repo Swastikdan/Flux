@@ -1,6 +1,7 @@
 import { View } from 'nitro-ui-renderer'
 import { usePosterGrid } from '@/responsive'
 import { type Title } from '@/data/catalog'
+import { usePreferredArtwork } from '@/artwork-preferences'
 import { detailArtwork, warmArtwork } from '@/remote-image'
 import { useColors } from '@/theme'
 import { Poster } from '@/components/Poster'
@@ -158,12 +159,18 @@ export function WideCard({
   onPress: () => void
   onLongPress?: () => void
   /** Episode titles use a still; continue cards use the title backdrop. */
-  episode?: { stillPath: string }
+  episode?: { stillPath: string; obscured?: boolean }
   online?: boolean
   watched?: boolean
 }) {
   const height = Math.round(width * (9 / 16))
-  const path = episode?.stillPath ?? title.backdropPath ?? title.posterPath
+  const preferred = usePreferredArtwork(title.id)
+  const path =
+    episode?.stillPath ??
+    preferred.backdropPath ??
+    title.backdropPath ??
+    preferred.posterPath ??
+    title.posterPath
   return (
     <Pressable
       onPress={onPress}
@@ -175,6 +182,7 @@ export function WideCard({
       <Poster
         title={title}
         path={path}
+        obscured={episode?.obscured}
         width={width}
         height={height}
         progress={progress}

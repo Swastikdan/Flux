@@ -83,6 +83,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Composable
 fun PlayerScreen(serverId: String, fileId: Int, onClose: () -> Unit, onPlay: (Int) -> Unit) {
@@ -178,6 +180,9 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
     var autoSkipRemainingMs by remember(info.fileId) { mutableLongStateOf(AUTO_SKIP_COUNTDOWN_MS) }
     var enteredSegment by remember(info.fileId) { mutableStateOf<Pair<String, Double>?>(null) }
 
+    // Keep the final pause behind any in-flight heartbeat, even when closing the player.
+    val reportLock = remember(player) { Mutex() }
+    var savedPause by remember(player) { mutableStateOf<Double?>(null) }
     fun report(paused: Boolean) {
         val itemId = info.itemId ?: return
         val pos = player.currentPosition / 1000.0
@@ -185,8 +190,13 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
         val played = dur != null && pos >= dur * 0.95
         if (played) reportedPlayed = true
         scope.launch(Dispatchers.IO) {
-            runCatching { Playback.report(session, itemId, pos, dur, paused, played) }
-                .onSuccess { stop -> if (stop) withContext(Dispatchers.Main) { player.pause(); stopped = true } }
+            reportLock.withLock {
+                runCatching { Playback.report(session, itemId, pos, dur, paused, played) }
+                    .onSuccess { stop ->
+                        savedPause = if (paused) pos else null
+                        if (stop) withContext(Dispatchers.Main) { player.pause(); stopped = true }
+                    }
+            }
         }
     }
 
@@ -195,6 +205,12 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
                 if (!isPlaying && player.playbackState == Player.STATE_READY) report(paused = true)
+            }
+
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (Flux.prefs.handoff && reason == Player.DISCONTINUITY_REASON_SEEK && !player.playWhenReady) {
+                    report(paused = true)
+                }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -233,21 +249,26 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
             player.release()
             if (itemId != null) {
                 CoroutineScope(Dispatchers.IO + NonCancellable).launch {
-                    runCatching { Playback.report(session, itemId, pos, dur, true, dur != null && pos >= dur * 0.95) }
+                    reportLock.withLock {
+                        if (!Flux.prefs.handoff || savedPause != pos) {
+                            runCatching { Playback.report(session, itemId, pos, dur, true, dur != null && pos >= dur * 0.95) }
+                        }
+                    }
                 }
             }
         }
     }
 
-    // Clock for the seek bar and the 10 s progress heartbeat.
+    // Clock for the seek bar and progress heartbeat.
     LaunchedEffect(player) {
+        val heartbeat = if (Flux.prefs.handoff) 3_000 else 10_000
         var tick = 0
         while (true) {
             delay(if (controls) 500 else 1_000)
             position = player.currentPosition
             if (player.duration > 0) duration = player.duration
             tick += if (controls) 500 else 1_000
-            if (tick >= 10_000 && player.isPlaying) {
+            if (tick >= heartbeat && player.isPlaying) {
                 tick = 0
                 report(paused = false)
             }

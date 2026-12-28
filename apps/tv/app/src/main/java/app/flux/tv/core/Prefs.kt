@@ -23,6 +23,10 @@ data class ServerSession(
 class Prefs(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("flux", Context.MODE_PRIVATE)
 
+    var handoff: Boolean
+        get() = prefs.getBoolean("labs.handoff", false)
+        set(value) = prefs.edit().putBoolean("labs.handoff", value).apply()
+
     var mode: AppMode?
         get() = prefs.getString("mode", null)?.let { runCatching { AppMode.valueOf(it) }.getOrNull() }
         set(value) = prefs.edit().putString("mode", value?.name).apply()

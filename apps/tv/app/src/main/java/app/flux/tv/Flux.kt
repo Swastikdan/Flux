@@ -46,7 +46,7 @@ object Flux {
         mode = prefs.mode
         servers = prefs.servers
         // A revoked token removes only the server that rejected it.
-        ServerApi.onUnauthorized = { serverId -> servers.firstOrNull { it.serverId == serverId }?.let(::removeServer) }
+        ServerApi.onUnauthorized = { rejected -> if (rejected in servers) removeServer(rejected) }
         rebuild()
     }
 

@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/Screen'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { episodeName, getTitle, nextLibraryEpisode, type Title } from '@/data/catalog'
 import type { BrowseKey, RootStackParamList } from '@/navigation'
+import { useLabEnabled } from '@/labs'
 import { useApp, usePlaybackProgress } from '@/state'
 import { useColors } from '@/theme'
 
@@ -31,7 +32,8 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { libraryTitles, preferences, refreshLibrary, refreshServer } = useApp()
-  const { progress, progressFor } = usePlaybackProgress()
+  const { progress, progressFor, isEpisodeWatched } = usePlaybackProgress()
+  const protect = useLabEnabled('spoilers')
   const key = route.params.key
   const label = labels[key] ?? labels.movies
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
@@ -85,12 +87,14 @@ export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } 
         return {
           title,
           subtitle: next
-            ? `S${next.season} E${next.episode} · ${episodeName(title, next.season, next.episode)}`
+            ? protect && !isEpisodeWatched(title.id, next.season, next.episode)
+              ? `S${next.season} E${next.episode}`
+              : `S${next.season} E${next.episode} · ${episodeName(title, next.season, next.episode)}`
             : undefined,
           progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
         }
       }),
-    [items, key, progressFor],
+    [items, key, progressFor, isEpisodeWatched, protect],
   )
 
   return (

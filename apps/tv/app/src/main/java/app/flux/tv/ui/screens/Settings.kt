@@ -11,6 +11,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +76,15 @@ fun SettingsScreen(nav: Nav) {
                 }
             }
             PillButton(null, "Add server", { nav.push(Route.Connect) })
+        }
+
+        if (mode != AppMode.ONLINE) {
+            Section("Labs")
+            var handoff by remember { mutableStateOf(Flux.prefs.handoff) }
+            PillButton(null, "Playback handoff · ${if (handoff) "On" else "Off"}", {
+                handoff = !handoff
+                Flux.prefs.handoff = handoff
+            }, active = handoff)
         }
 
         Section("Updates")

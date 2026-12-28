@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import {
   artworkSize,
+  galleryRatio,
   breakpoint,
   gridMetrics,
   GRID_GAP,
@@ -41,4 +42,10 @@ test('preview shimmer fits the artwork inside portrait and landscape screens', (
   expect(artworkSize(360, 800, 16 / 9)).toEqual({ width: 360, height: 202.5 })
   expect(artworkSize(800, 360, 9 / 16)).toEqual({ width: 202.5, height: 360 })
   expect(artworkSize(360, 800, 2 / 3)).toEqual({ width: 360, height: 540 })
+})
+
+test('gallery uses poster proportions until metadata arrives and preserves backdrop sizing', () => {
+  expect(artworkSize(940, 2048, galleryRatio('Posters'))).toEqual({ width: 940, height: 1410 })
+  expect(galleryRatio('Backdrops')).toBe(16 / 9)
+  expect(galleryRatio('Posters', 0.71)).toBe(0.71)
 })

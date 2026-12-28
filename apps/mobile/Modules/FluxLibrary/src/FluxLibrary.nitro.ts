@@ -26,7 +26,7 @@ export declare class FluxLibrary extends HybridObject {
   trustServer(address: string, fingerprint: string): Promise<string>
   requestServer(address: string, options: string): Promise<string>
   requestServerArtwork(address: string, token: string): Promise<ArrayBuffer>
-  queueDownload(key: string, url: string, token: string, name: string, filename: string, certification: string): Promise<string>
+  queueDownload(key: string, url: string, token: string, name: string, filename: string, certification: string, wifiOnly: boolean): Promise<string>
   listDownloads(): Promise<string>
   pauseDownload(key: string): Promise<string>
   resumeDownload(key: string): Promise<string>
@@ -35,6 +35,7 @@ export declare class FluxLibrary extends HybridObject {
   castStatus(): Promise<string>
   castCommand(command: string, seconds: number): Promise<string>
   isOnline(): boolean
+  isWifi(): boolean
   installedVersion(): string
   installedBuild(): number
   installUpdate(url: string, sha256: string): Promise<string>

@@ -117,11 +117,11 @@ internal object FluxLan {
     }
   }
 
-  internal fun open(address: String): java.net.HttpURLConnection {
+  internal fun open(address: String, network: android.net.Network? = null): java.net.HttpURLConnection {
     val url = URL(address)
     require(url.userInfo == null && (url.protocol == "https" ||
       (url.protocol == "http" && url.host in listOf("localhost", "127.0.0.1", "10.0.2.2"))))
-    val connection = url.openConnection() as java.net.HttpURLConnection
+    val connection = (network?.openConnection(url) ?: url.openConnection()) as java.net.HttpURLConnection
     // Use an explicit per-origin TLS context because the JS fetch transport uses Cronet.
     if (connection is HttpsURLConnection && pins.getString(origin(url.host, url.port), null) != null) {
       val pinned = object : X509TrustManager {

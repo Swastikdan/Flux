@@ -58,6 +58,16 @@ class ServerCatalog(val session: ServerSession) : Catalog {
         return Home(body.obj("featured")?.let(::card), rows)
     }
 
+    /** Only the current account’s latest playable item, including very short starts. */
+    suspend fun handoff(): Card? {
+        val latest = ServerApi.get(session, "/api/history?limit=1")
+            .optJSONArray("items")?.optJSONObject(0) ?: return null
+        return card(latest)?.takeIf {
+            val ref = it.ref as? Ref.Server
+            ref?.fileId != null && it.progress != null && it.progress < 0.95f
+        }
+    }
+
     override suspend fun browse(kind: Kind, sort: Sort, page: Int): List<Card> {
         val type = if (kind == Kind.SERIES) "series" else "movie"
         return ServerApi.get(session, "/api/items?kind=$type&sort=${sort.value}&limit=$PAGE&offset=${page * PAGE}")

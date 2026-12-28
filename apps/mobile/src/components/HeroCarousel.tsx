@@ -36,6 +36,7 @@ import {
   type ArtworkPalette,
 } from '@/remote-image'
 import { useApp } from '@/state'
+import { usePreferredArtwork } from '@/artwork-preferences'
 import { artworkFadeToCanvas, alphaColor, gradient, minutesLabel, rgba, useColors } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { FactBar } from '@/components/FactBar'
@@ -121,7 +122,11 @@ export function HeroCarousel({
   onOpenRef.current = onOpen
   const onLongPressRef = useRef(onLongPress)
   onLongPressRef.current = onLongPress
-  const { isPoster, path: art, url: artUrl } = heroArtwork(current, wide)
+  const {
+    isPoster,
+    path: art,
+    url: artUrl,
+  } = heroArtwork(current, wide, usePreferredArtwork(current?.id))
   const artReady = !artUrl || readyArtUrl === artUrl || isArtworkCached(artUrl)
   const switchSlideRef = useRef<(index: number) => void>(() => {})
   const effectiveAmbient = ambient ?? (art ? cachedArtworkColor(art) : null)

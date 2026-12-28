@@ -39,7 +39,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.lifecycle.Lifecycle
 import app.flux.tv.Flux
+import app.flux.tv.core.AppMode
+import app.flux.tv.model.PlayTarget
+import app.flux.tv.model.Ref
+import app.flux.tv.model.Row
+import app.flux.tv.model.RowIcon
+import app.flux.tv.server.ServerCatalog
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import app.flux.tv.model.Card
 import app.flux.tv.model.Catalog
 import app.flux.tv.model.Home
@@ -62,6 +73,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 
+private const val RESUME_ROW = "Resume on TV"
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(catalog: Catalog, nav: Nav, onBrowse: () -> Unit) {
@@ -81,7 +94,35 @@ fun HomeScreen(catalog: Catalog, nav: Nav, onBrowse: () -> Unit) {
         }
     }
 
-    val current = home
+    var resume by remember(catalog) { mutableStateOf(emptyList<Card>()) }
+    val lifecycle = (LocalActivity.current as? ComponentActivity)?.lifecycle
+    LaunchedEffect(catalog, lifecycle) {
+        if (!Flux.prefs.handoff || Flux.mode == AppMode.ONLINE || lifecycle == null) return@LaunchedEffect
+        val servers = Flux.servers.map(::ServerCatalog)
+        while (true) {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                resume = servers.map { server ->
+                    async {
+                        runCatching { server.handoff() }.getOrNull()?.copy(
+                            source = server.session.name.takeIf { servers.size > 1 },
+                        )
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            delay(4_000)
+        }
+    }
+
+    val current = home?.let { base ->
+        if (resume.isEmpty()) base else {
+            val rows = base.rows.mapNotNull { row ->
+                if (row.icon != RowIcon.CONTINUE) return@mapNotNull row
+                val remaining = row.items.filterNot { item -> resume.any { it.key == item.key } }
+                if (remaining.isEmpty()) null else row.copy(items = remaining)
+            }
+            base.copy(rows = listOf(Row(RESUME_ROW, resume, true, RowIcon.CONTINUE)) + rows)
+        }
+    }
     when {
         current != null && current.rows.isEmpty() -> EmptyHome(onBrowse)
         current != null -> HomeContent(catalog, current, nav)
@@ -155,7 +196,12 @@ private fun HomeContent(catalog: Catalog, home: Home, nav: Nav) {
                                             card = card,
                                             wide = row.wide,
                                             width = if (row.wide) 216.dp else 112.dp,
-                                            onClick = { nav.open(card) },
+                                            onClick = {
+                                                val ref = card.ref as? Ref.Server
+                                                if (row.title == RESUME_ROW && ref?.fileId != null) {
+                                                    nav.play(PlayTarget.Server(ref.server, ref.fileId))
+                                                } else nav.open(card)
+                                            },
                                             onFocus = { focused = card; restoreKey = card.key },
                                             modifier = (if (card.key == targetKey) Modifier.focusRequester(initial) else Modifier)
                                                 .then(if (card.key == firstKey) Modifier.focusRequester(top) else Modifier),

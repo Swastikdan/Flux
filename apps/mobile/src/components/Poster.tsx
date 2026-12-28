@@ -1,3 +1,4 @@
+import { usePreferredArtwork } from '@/artwork-preferences'
 import { metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
 import checkIcon from '@/assets/icons/check.svg'
@@ -17,6 +18,7 @@ const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left:
 export function Poster({
   title,
   path,
+  obscured,
   width,
   height,
   aspectRatio,
@@ -37,6 +39,7 @@ export function Poster({
   }
   /** Override the title poster, for example with an episode still. */
   path?: string | null
+  obscured?: boolean
   width?: number
   height?: number
   aspectRatio?: number
@@ -54,7 +57,9 @@ export function Poster({
   const watchStatus = watchStatusFor(title.id)
   const status = watchStatus ? watchStatusOption(watchStatus) : null
   const badgeVisible = showBadge ?? (width === undefined || width >= 80)
-  const art = path ?? (title.posterPath || title.backdropPath)
+  const preferred = usePreferredArtwork(title.id)
+  const backdrop = preferred.backdropPath ?? title.backdropPath
+  const art = path ?? (preferred.posterPath || title.posterPath || backdrop)
   return (
     <View
       layout={{
@@ -67,7 +72,8 @@ export function Poster({
     >
       {art ? (
         <ArtworkImage
-          url={art === title.backdropPath ? backdropUrl(art) : posterUrl(art)}
+          obscured={obscured}
+          url={art === backdrop ? backdropUrl(art) : posterUrl(art)}
           recyclingKey={recyclingKey ?? title.id}
           fallback={
             <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>

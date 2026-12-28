@@ -16,6 +16,7 @@ import { Text } from '@/components/Text'
 import { dateFromOffset, dayLabel, getTitle, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { fetchEpisodeCalendar, loadOnlineTitle, onlineId } from '@/online'
+import { useLabEnabled } from '@/labs'
 import { useApp, usePlaybackProgress } from '@/state'
 import { useColors } from '@/theme'
 
@@ -36,7 +37,8 @@ export function CalendarScreen() {
   const insets = useSafeAreaInsets()
 
   const { libraryTitles, watchlist, isHidden, isFamilyAllowed } = useApp()
-  const { progress } = usePlaybackProgress()
+  const { progress, isEpisodeWatched } = usePlaybackProgress()
+  const protect = useLabEnabled('spoilers')
   const [entries, setEntries] = useState<Entry[]>([])
   const [failures, setFailures] = useState(0)
   const loadCalendar = useCallback(
@@ -193,7 +195,10 @@ export function CalendarScreen() {
                                 color={colors.muted}
                                 layout={{ flex: 1 }}
                               >
-                                {entry.name}
+                                {protect &&
+                                !isEpisodeWatched(entry.title.id, entry.season, entry.episode)
+                                  ? ''
+                                  : entry.name}
                               </Text>
                             </View>
                           </View>

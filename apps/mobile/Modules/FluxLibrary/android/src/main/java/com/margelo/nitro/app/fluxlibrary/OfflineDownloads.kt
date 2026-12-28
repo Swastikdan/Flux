@@ -7,6 +7,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -91,7 +94,7 @@ class OfflineDownloads : Service() {
       }
       val destination = File(directory, "$run.$extension")
       val existingBytes = if (part.isFile) part.length().coerceAtLeast(0L) else 0L
-      val connection = openDownload(address, token, existingBytes)
+      val connection = openDownload(address, token, existingBytes, job.network)
       try {
         val code = connection.responseCode
         check(code == 200 || (existingBytes > 0L && code == 206)) { "The server returned HTTP $code." }
@@ -176,12 +179,20 @@ class OfflineDownloads : Service() {
     }
   }
 
-  private class Transfer(val run: String) {
+  private class Transfer(val run: String, val network: Network?) {
     val attempt: String = UUID.randomUUID().toString()
     @Volatile var cancelled = false
   }
 
   companion object {
+    fun wifiNetwork(context: Context): Network? {
+      val manager = context.getSystemService(ConnectivityManager::class.java)
+      val network = manager.activeNetwork ?: return null
+      val caps = manager.getNetworkCapabilities(network) ?: return null
+      return network.takeIf { caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+        !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }
+    }
+
     private fun parseContentRangeTotal(header: String?): Long? {
       if (header == null) return null
       val slash = header.lastIndexOf('/')
@@ -189,8 +200,8 @@ class OfflineDownloads : Service() {
       return header.substring(slash + 1).trim().toLongOrNull()
     }
 
-    private fun openDownload(address: String, token: String, rangeStart: Long = 0L): HttpURLConnection {
-      return FluxLan.open(address).apply {
+    private fun openDownload(address: String, token: String, rangeStart: Long, network: Network?): HttpURLConnection {
+      return FluxLan.open(address, network).apply {
         setRequestProperty("Authorization", "Bearer $token")
         setRequestProperty("Accept-Encoding", "identity")
         if (rangeStart > 0L) setRequestProperty("Range", "bytes=$rangeStart-")
@@ -210,13 +221,15 @@ class OfflineDownloads : Service() {
     }
     private fun directory(context: Context) = File(context.filesDir, "offline").apply { mkdirs() }
 
-    fun enqueue(context: Context, key: String, address: String, token: String, name: String, filename: String, certification: String) {
+    fun enqueue(context: Context, key: String, address: String, token: String, name: String, filename: String, certification: String, wifiOnly: Boolean): String {
+      val network = if (wifiOnly) checkNotNull(wifiNetwork(context)) { "Wi-Fi required." } else null
       val extension = filename.substringAfterLast('.', "").lowercase()
       require(extension in extensions) { "This video format cannot be downloaded." }
       require(key.isNotBlank() && name.isNotBlank() && token.isNotBlank())
       synchronized(lock) {
         val saved = record(context, key)
-        if (active.containsKey(key) || (saved?.optString("status") == "completed" && File(directory(context), saved.optString("file")).isFile)) return
+        if (wifiOnly && saved != null) return ""
+        if (active.containsKey(key) || (saved?.optString("status") == "completed" && File(directory(context), saved.optString("file")).isFile)) return ""
         val existingRun = saved?.optString("run")?.takeIf { it.isNotEmpty() }
         val canContinuePaused = saved?.optString("status") == "paused" &&
           existingRun != null &&
@@ -238,7 +251,8 @@ class OfflineDownloads : Service() {
         }
         change(context, key, entry)
         try {
-          startTransfer(context, key, run, address, token)
+          startTransfer(context, key, run, address, token, network)
+          return run
         } catch (error: Exception) {
           if (canContinuePaused && saved != null) change(context, key, saved)
           else {
@@ -265,8 +279,8 @@ class OfflineDownloads : Service() {
       progress.remove(key)
     }
 
-    private fun startTransfer(context: Context, key: String, run: String, address: String, token: String) {
-      val job = Transfer(run)
+    private fun startTransfer(context: Context, key: String, run: String, address: String, token: String, network: Network? = null) {
+      val job = Transfer(run, network)
       active[key] = job
       try {
         context.startForegroundService(Intent(context, OfflineDownloads::class.java)

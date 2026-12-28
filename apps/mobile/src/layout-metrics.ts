@@ -31,6 +31,11 @@ export function gridMetrics(width: number, inset: number) {
   return { columns, cardWidth: Math.max(1, Math.floor(available / columns)) }
 }
 
+export function galleryRatio(kind: 'Posters' | 'Backdrops', ratio?: number) {
+  if (ratio && Number.isFinite(ratio) && ratio > 0) return ratio
+  return kind === 'Posters' ? 2 / 3 : 16 / 9
+}
+
 export function artworkSize(width: number, height: number, ratio: number) {
   const fittedWidth = Math.min(width, height * ratio)
   return { width: fittedWidth, height: fittedWidth / ratio }

@@ -1,3 +1,4 @@
+import { LabsSettings } from '@/screens/LabsSettings'
 import { metrics } from '@/layout-metrics'
 import { openWebURL } from '@/links'
 import { Platform } from 'nitro-ui-core'
@@ -62,6 +63,7 @@ import { useColors } from '@/theme'
 type Stack = StackNavigationProp<RootStackParamList>
 
 const titles: Record<SettingsPage, string> = {
+  labs: 'Labs',
   playback: 'Playback',
   family: 'Kids & family',
   hidden: 'Hidden titles',
@@ -652,6 +654,7 @@ function PageBody({ page }: { page: SettingsPage }) {
       applyFamilyChange(change)
     }
   }
+  if (page === 'labs') return <LabsSettings />
   if (page === 'playback') return <PlaybackSettings />
 
   if (page === 'family') {

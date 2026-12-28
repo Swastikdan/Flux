@@ -1,3 +1,5 @@
+import { useLabEnabled } from '@/labs'
+import { usePlaybackProgress } from '@/state'
 import { metrics, railPadding } from '@/layout-metrics'
 import { desktop } from '@/desktop'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
@@ -77,6 +79,12 @@ function WideCell({ item }: { item: CellItem }) {
 }
 
 function ContinueCell({ item }: { item: CellItem }) {
+  const { isEpisodeWatched } = usePlaybackProgress()
+  const episode = item.episodeInfo
+  const obscured =
+    useLabEnabled('spoilers') &&
+    episode &&
+    !isEpisodeWatched(item.title.id, episode.season, episode.episode)
   return (
     <View layout={{ paddingRight: GRID_GAP }}>
       <WideCard
@@ -84,7 +92,7 @@ function ContinueCell({ item }: { item: CellItem }) {
         width={WIDE_CARD_WIDTH}
         label={item.label}
         progress={item.progress}
-        episode={item.episodeInfo ? { stillPath: item.episodeInfo.stillPath } : undefined}
+        episode={episode ? { stillPath: episode.stillPath, obscured } : undefined}
         onPress={item.onPress}
         onLongPress={item.onLongPress}
       />

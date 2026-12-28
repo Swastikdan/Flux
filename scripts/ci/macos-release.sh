@@ -15,6 +15,7 @@ case "${1:-}" in
     ;;
   package)
     mkdir -p dist/release-mac
+    filters=()
     if [[ "${BUILD_MACOS:-false}" == true ]]; then
       prepare_player
       # CircleCI already has ca-certificates linked. Installing mpv tries to
@@ -28,12 +29,21 @@ case "${1:-}" in
           HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install mpv
         }
       fi
-      bun run build:mac
+      filters+=(--filter=@flux/macos)
+    fi
+    if [[ "${BUILD_SERVER:-false}" == true ]]; then
+      node scripts/install-ffmpeg.mjs
+      filters+=(--filter=@flux/server-macos)
+    fi
+    # Turbo builds the server before the menu bar app, alongside the independent
+    # player. Archive the same server bundle instead of compiling it twice.
+    [[ ${#filters[@]} -gt 0 ]] || { echo "No Mac products selected" >&2; exit 1; }
+    bun run turbo run build "${filters[@]}"
+    if [[ "${BUILD_MACOS:-false}" == true ]]; then
       cp "dist/player-mac/Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg" dist/release-mac/
     fi
     if [[ "${BUILD_SERVER:-false}" == true ]]; then
-      bash scripts/package-backend.sh macos-arm64 bundle dist/release-mac
-      bun run build:server:mac
+      tar -czf dist/release-mac/flux-server-macos-arm64.tar.gz -C dist/server .
       cp "dist/server-mac/Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg" dist/release-mac/
     fi
     ;;

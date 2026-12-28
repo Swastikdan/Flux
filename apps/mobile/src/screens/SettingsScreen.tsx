@@ -125,6 +125,14 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
   const searchEntries = useMemo<SearchEntry[]>(
     () => [
       {
+        id: 'labs',
+        title: 'Labs',
+        section: 'App preferences',
+        keywords: 'experimental spoiler artwork home sync handoff releases follow collections recommend together downloads',
+        icon: slidersIcon,
+        onPress: () => push('labs'),
+      },
+      {
         id: 'about',
         title: 'About & App update',
         section: 'About',
@@ -430,6 +438,12 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                     onPress={() => setSourceSheet(true)}
                   />
                 ) : null}
+                <SettingsRow
+                  title="Labs"
+                  icon={slidersIcon}
+                  navigation
+                  onPress={() => push('labs')}
+                />
                 <SettingsRow
                   title="Playback settings"
                   icon={speedIcon}

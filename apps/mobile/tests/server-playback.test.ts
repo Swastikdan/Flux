@@ -48,6 +48,7 @@ const {
   clearServerWatch,
   loadServerDetail,
   loadServerHome,
+  loadServerHandoff,
   loadServerTitles,
   reportServerProgress,
   setServerWatched,
@@ -242,6 +243,46 @@ test('server Home keeps the newest in-progress episode under its series ID', asy
   expect(home.rows).toEqual([])
 })
 
+test('server handoff preserves fractional timestamps and uses the parent ID for series', async () => {
+  const watch = { position: 3.125, duration: 1500, played: false }
+  jsonResponder = (path) => {
+    expect(path).toBe('/api/history?limit=1')
+    return {
+      items: [
+        {
+          kind: 'episode',
+          publicId: 'ep',
+          parentPublicId: 'series',
+          seasonNumber: 2,
+          episodeNumber: 5,
+          watch,
+        },
+      ],
+    }
+  }
+  expect(await loadServerHandoff(session)).toEqual({
+    id: 'server-series',
+    progress: { position: 3.125, duration: 1500, season: 2, episode: 5 },
+  })
+  jsonResponder = () => ({
+    items: [{ kind: 'movie', publicId: 'film', watch: { ...watch, played: true } }],
+  })
+  expect(await loadServerHandoff(session)).toEqual({
+    id: 'server-film',
+    progress: { position: 1500, duration: 1500 },
+  })
+  jsonResponder = () => ({ items: [{ kind: 'episode', watch }] })
+  expect(await loadServerHandoff(session)).toBeNull()
+})
+
+test('queued server progress follows the account across token changes only', async () => {
+  const { serverWatchQueueKey } = await import('@/server/session')
+  const key = serverWatchQueueKey(session)
+  expect(serverWatchQueueKey({ ...session, token: 'rotated' })).toBe(key)
+  expect(serverWatchQueueKey({ ...session, serverId: 'other' })).not.toBe(key)
+  expect(serverWatchQueueKey({ ...session, user: { ...session.user, id: 2 } })).not.toBe(key)
+})
+
 test('server watch mutations send expected progress, played, and clear payloads', async () => {
   requests.length = 0
   jsonResponder = () => ({})
@@ -267,4 +308,33 @@ test('device playback accepts files and rejects remote sources', () => {
     expect(local(uri).url).toBe(uri)
   for (const uri of ['https://example.org/watch', '//example.org/video', 'data:video/mp4,'])
     expect(() => local(uri)).toThrow()
+})
+
+test('smart transfers require Wi-Fi and recheck ownership after fetching file metadata', async () => {
+  const calls: unknown[][] = []
+  mock.module('@/local-library', () => ({
+    nativeLibrary: () => ({
+      queueDownload: async (...args: unknown[]) => {
+        calls.push(args)
+        return 'transfer'
+      },
+    }),
+  }))
+  const { queueServerDownload } = await import('@/server/downloads')
+  jsonResponder = () => ({ filename: 'episode.mp4' })
+  const queue = (stillActive?: () => boolean) =>
+    queueServerDownload(
+      session,
+      7,
+      'Episode',
+      '',
+      undefined,
+      stillActive ? { stillActive } : undefined,
+    )
+  expect(await queue(() => false)).toBe('')
+  expect(calls).toHaveLength(0)
+  expect(await queue(() => true)).toBe('transfer')
+  await queue()
+  expect(calls.map((args) => args.at(-1))).toEqual([true, false])
+  expect(calls[0]?.[0]).toBe(JSON.stringify([session.serverId, session.user.id, 7]))
 })

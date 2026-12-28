@@ -41,6 +41,7 @@ import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleCon
 import { episodeName, getTitle, type Episode, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { searchServer } from '@/server/catalog'
+import { useLabEnabled } from '@/labs'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
@@ -76,6 +77,7 @@ function SearchResultRow({
   onLongPress?: () => void
 }) {
   const colors = useColors()
+  const protectedEpisode = useLabEnabled('spoilers') && Boolean(episode) && !watched
   const facts = episode
     ? `${title.name} • S${episode.season} E${episode.episode}`
     : [
@@ -99,6 +101,7 @@ function SearchResultRow({
         <Poster
           title={title}
           path={episode?.stillPath}
+          obscured={protectedEpisode}
           width={episode ? 116 : 64}
           aspectRatio={episode ? 16 / 9 : 2 / 3}
           radius={10}
@@ -106,8 +109,13 @@ function SearchResultRow({
           watched={watched && !episode}
         />
         <View layout={{ flex: 1, gap: 3, paddingTop: 1 }}>
-          <CardText title={episode ? episode.name : title.name} subtitle={facts || undefined} />
-          {!!(episode?.overview ?? title.overview) && (
+          <CardText
+            title={
+              protectedEpisode ? `Episode ${episode?.episode}` : episode ? episode.name : title.name
+            }
+            subtitle={facts || undefined}
+          />
+          {!protectedEpisode && !!(episode?.overview ?? title.overview) && (
             <Text
               weight="regular"
               fontSize={CARD_META_SIZE}
@@ -224,7 +232,7 @@ export function SearchScreen() {
     refreshLibrary,
     refreshServer,
   } = useApp()
-  const { progress, progressFor } = usePlaybackProgress()
+  const { progress, progressFor, isEpisodeWatched } = usePlaybackProgress()
   const serverEnabled = preferences.source !== 'device'
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
@@ -317,6 +325,7 @@ export function SearchScreen() {
     () => libraryTitles.filter((title) => !isHidden(title.id) && isFamilyAllowed(title)),
     [libraryTitles, isHidden, isFamilyAllowed],
   )
+  const protect = useLabEnabled('spoilers')
   const continueItems = useMemo<RailItem[]>(() => {
     const items: RailItem[] = []
     for (const [id, entry] of Object.entries(progress)) {
@@ -331,14 +340,16 @@ export function SearchScreen() {
       if (!entry || entry.position <= 0 || entry.position / entry.duration >= 0.95) continue
       const label =
         title.kind === 'series' && entry.season && entry.episode
-          ? `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`
+          ? protect && !isEpisodeWatched(title.id, entry.season, entry.episode)
+            ? `S${entry.season} E${entry.episode}`
+            : `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`
           : title.year
             ? `Movie · ${title.year}`
             : 'Movie'
       items.push({ title, label, progress: entry.position / entry.duration, action: 'play' })
     }
     return items
-  }, [progress, libraryTitles, isHidden, isFamilyAllowed])
+  }, [progress, libraryTitles, isHidden, isFamilyAllowed, protect, isEpisodeWatched])
 
   const open = (title: Title) => {
     void Keyboard.dismiss().catch(() => {})
@@ -408,7 +419,7 @@ export function SearchScreen() {
           data: {
             title: entry.title,
             episode: entry.episode,
-            watched: false,
+            watched: isEpisodeWatched(entry.title.id, entry.episode.season, entry.episode.episode),
             onPress: () =>
               playRef.current(entry.title, entry.episode.season, entry.episode.episode),
           },
@@ -447,7 +458,16 @@ export function SearchScreen() {
       }
     }
     return rows
-  }, [results, episodeResults, progressFor, term, suggestions, columns, cardWidth])
+  }, [
+    results,
+    episodeResults,
+    isEpisodeWatched,
+    progressFor,
+    term,
+    suggestions,
+    columns,
+    cardWidth,
+  ])
 
   useEffect(() => {
     searchSource.replaceData(searchListItems)

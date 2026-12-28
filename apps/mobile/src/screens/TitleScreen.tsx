@@ -1,4 +1,7 @@
-import { artworkSize, metrics, railPadding } from '@/layout-metrics'
+import { toggleArtwork, usePreferredArtwork } from '@/artwork-preferences'
+import { useLabEnabled, useLabs, updateLabs } from '@/labs'
+import { useFollow } from '@/follows'
+import { artworkSize, galleryRatio, metrics, railPadding } from '@/layout-metrics'
 import { useViewSize } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import { Platform } from 'nitro-ui-core'
@@ -306,6 +309,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
     onRowPress,
     onRowLongPress,
   } = data
+  const protectedEpisode = useLabEnabled('spoilers') && !isWatched
   const isActiveDownload =
     downloadStatus === 'queued' || downloadStatus === 'downloading' || downloadStatus === 'paused'
   const overlayRef = useRef<ViewRef>(null)
@@ -398,7 +402,11 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
             style={{ cornerRadius: 12, background: colors.elevated }}
           >
             {episode.stillPath ? (
-              <ArtworkImage url={posterUrl(episode.stillPath, 'w300')} recyclingKey={episode.id} />
+              <ArtworkImage
+                url={posterUrl(episode.stillPath, 'w300')}
+                recyclingKey={episode.id}
+                obscured={protectedEpisode}
+              />
             ) : null}
             {!selecting && onRowPress ? (
               <View
@@ -462,7 +470,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
           </View>
           <View layout={{ flex: 1, gap: 6 }}>
             <Text weight="bold" fontSize={14} lineHeight={18} numberOfLines={1} color={colors.ink}>
-              {episode.name}
+              {protectedEpisode ? `Episode ${episode.episode}` : episode.name}
             </Text>
             <Text
               weight="regular"
@@ -471,14 +479,18 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
               numberOfLines={2}
               color={colors.muted}
             >
-              {episode.overview || 'No description available.'}
+              {protectedEpisode
+                ? 'Description hidden'
+                : episode.overview || 'No description available.'}
             </Text>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text
-                weight="medium"
-                fontSize={11}
-                color={colors.muted}
-              >{`Episode ${episode.episode}`}</Text>
+              {!protectedEpisode ? (
+                <Text
+                  weight="medium"
+                  fontSize={11}
+                  color={colors.muted}
+                >{`Episode ${episode.episode}`}</Text>
+              ) : null}
               {!selecting && isActiveDownload ? (
                 <Text
                   weight="bold"
@@ -693,6 +705,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       (serverSession && cachedServerDetail(serverSession, route.params.id)) ||
       getTitle(route.params.id),
   )
+  const protect = useLabEnabled('spoilers')
+  const followEnabled = useLabEnabled('follow')
+  const preferred = usePreferredArtwork(title?.id)
+  const {
+    isPoster: hasPosterHero,
+    url: artUrl,
+    path: ambientPath,
+  } = detailArtwork(title, wideTitle, preferred)
   const canDeleteLocal = title
     ? Boolean(localTitleDeleteTargets(title, libraryRoots)?.fileUris.length)
     : false
@@ -740,8 +760,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     Boolean(serverSession && title?.source === 'server' && !title.onlineSeasonsLoaded),
   )
   const [ambient, setAmbient] = useState<string | null>(() => {
-    const initialPath = detailArtwork(title, wideTitle).path
-    return initialPath ? cachedArtworkColor(initialPath) : null
+    return ambientPath ? cachedArtworkColor(ambientPath) : null
   })
   const onlineIdentity = parseOnlineId(route.params.id)
   const isOnlineId = Boolean(onlineIdentity)
@@ -854,7 +873,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const personDetails: PersonDetails | null = personQuery.data ?? null
   const personLoading = Boolean(selectedPerson && online && personQuery.isPending)
 
-  const ambientPath = detailArtwork(title, wideTitle).path
   useEffect(() => {
     if (!ambientPath) {
       setAmbient(null)
@@ -1009,7 +1027,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const palette = useMemo(() => artworkPalette(ambient, colors), [ambient, colors])
   const pageTint = palette.backdrop
-  const { isPoster: hasPosterHero, url: artUrl } = detailArtwork(title, wideTitle)
   const heroFade = useMemo(
     () => artworkFadeToCanvas(pageTint, colors.backdrop, hasPosterHero ? 0.34 : 0.3, 0.94),
     [pageTint, colors.backdrop, hasPosterHero],
@@ -1185,6 +1202,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       artworkQuery.data,
     ],
   )
+  const crew = titleMetadata?.directors ?? title?.directors
+  const directors = crew?.length
+    ? crew
+    : (title?.director || titleMetadata?.director || '')
+        .split(', ')
+        .filter(Boolean)
+        .map((name) => ({ name, id: undefined }))
   const cast = title?.castArtwork ?? titleMetadata?.castArtwork ?? []
   const blockedReason = title
     ? !isFamilyAllowed(title)
@@ -1220,6 +1244,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const headerVersion = title
     ? [
         wideTitle,
+        artUrl,
         title.id,
         title.name,
         title.backdropPath ?? '',
@@ -1267,6 +1292,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         title.tagline ?? '',
         posters.join(','),
         backdrops.join(','),
+        followEnabled,
+        directors.map((person) => person.id ?? person.name).join(','),
         title.director,
         title.releaseDate ?? '',
         title.year,
@@ -1675,7 +1702,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const downloadSingleEpisode = (ep: EpisodeSummary) => {
     const fileId = episodesFor(title, ep.season).find((item) => item.episode === ep.episode)?.fileId
     if (canDownload && fileId) {
-      const label = `${title.name} · S${ep.season} E${ep.episode} · ${ep.name}`
+      const label = `${title.name} · S${ep.season} E${ep.episode}${protect ? '' : ' · ' + ep.name}`
       void download(fileId, label, { season: ep.season, episode: ep.episode })
     }
   }
@@ -2006,7 +2033,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const releaseLabel = formatReleaseDate(title.releaseDate, title.year)
 
   const detailRows: Array<{ label: string; value: string; rating?: number }> = [
-    title.director
+    title.director || (followEnabled && directors.length)
       ? { label: title.kind === 'series' ? 'Creator' : 'Director', value: title.director }
       : null,
     releaseLabel
@@ -2141,15 +2168,27 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       }}
                     >
                       {row.rating != null ? <StarRating rating={row.rating} /> : null}
-                      <Text
-                        weight="bold"
-                        fontSize={14.5}
-                        lineHeight={20}
-                        color={colors.ink}
-                        layout={{ flexShrink: 1 }}
-                      >
-                        {row.value}
-                      </Text>
+                      {followEnabled && (row.label === 'Creator' || row.label === 'Director') ? (
+                        directors.map(({ id, name }) => (
+                          <Chip
+                            key={id ?? name}
+                            label={name}
+                            onPress={() =>
+                              setSelectedPerson({ id, name, character: '', profile: null })
+                            }
+                          />
+                        ))
+                      ) : (
+                        <Text
+                          weight="bold"
+                          fontSize={14.5}
+                          lineHeight={20}
+                          color={colors.ink}
+                          layout={{ flexShrink: 1 }}
+                        >
+                          {row.value}
+                        </Text>
+                      )}
                     </View>
                   </View>
                 ))}
@@ -2732,7 +2771,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         open={Boolean(episodeContext)}
         title={
           episodeContext
-            ? `S${episodeContext.season} E${episodeContext.episode} · ${episodeContext.name}`
+            ? protect && !isEpisodeWatched(episodeContext.season, episodeContext.episode)
+              ? `S${episodeContext.season} E${episodeContext.episode}`
+              : `S${episodeContext.season} E${episodeContext.episode} · ${episodeContext.name}`
             : undefined
         }
         onClose={() => setEpisodeContext(null)}
@@ -3042,6 +3083,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       </BottomSheet>
       {viewer ? (
         <ArtworkViewer
+          titleId={title.id}
           selection={viewer}
           ratios={artworkQuery.data?.ratios}
           available={viewer.kind === 'Posters' ? posters : backdrops}
@@ -3059,6 +3101,11 @@ function formatPersonDate(value: string) {
   const month = RELEASE_MONTHS[Number(match[2]) - 1]
   const day = Number(match[3])
   return month && day > 0 ? `${month} ${day}, ${year}` : value
+}
+
+function FollowButton({ id, name }: { id: number; name: string }) {
+  const { following, toggle } = useFollow(id, name)
+  return <SecondaryButton label={following ? 'Unfollow' : 'Follow'} onPress={toggle} />
 }
 
 function PersonDetailSheet({
@@ -3106,6 +3153,8 @@ function PersonDetailSheet({
       </View>
     )
   }
+  const followEnabled = useLabEnabled('follow')
+  const personId = person.id ?? details?.id
   const profile = details?.profilePath ?? person.profile
   const initials = person.name
     .split(/\s+/)
@@ -3172,6 +3221,7 @@ function PersonDetailSheet({
         </View>
       </View>
 
+      {followEnabled && personId ? <FollowButton id={personId} name={person.name} /> : null}
       {loading && !details ? (
         <View layout={{ gap: 8 }}>
           <SkeletonBlock width="100%" height={13} radius={4} />
@@ -3943,17 +3993,22 @@ function FullscreenArtwork({
 }
 
 function ArtworkViewer({
+  titleId,
   selection,
   ratios,
   available,
   onClose,
 }: {
+  titleId: string
   selection: ArtworkSelection
   ratios?: Record<string, number>
   available: string[]
   onClose: () => void
 }) {
   const { kind } = selection
+  const { artwork, enabled } = useLabs()
+  const preferred = artwork?.[titleId] ?? {}
+  const field = kind === 'Posters' ? 'posterPath' : 'backdropPath'
   const [path, setPath] = useState(selection.path)
   const insets = useSafeAreaInsets()
   // Gallery metadata can arrive after the first thumbnail was opened.
@@ -3978,10 +4033,25 @@ function ArtworkViewer({
             key={url}
             url={url}
             preview={preview}
-            ratio={ratios?.[path] ?? (kind === 'Posters' ? 9 / 16 : 16 / 9)}
+            ratio={galleryRatio(kind, ratios?.[path])}
           />
         </View>
       </View>
+      {enabled.artwork ? (
+        <View layout={{ position: 'absolute', top: insets.top + 12, left: insets.left + 16 }}>
+          <SecondaryButton
+            outlined={false}
+            label={
+              preferred[field] === path
+                ? 'Restore default'
+                : kind === 'Posters'
+                  ? 'Set poster'
+                  : 'Set backdrop'
+            }
+            onPress={() => updateLabs({ artwork: toggleArtwork(artwork, titleId, field, path) })}
+          />
+        </View>
+      ) : null}
       <View layout={{ position: 'absolute', top: insets.top + 12, right: insets.right + 16 }}>
         <CircleButton icon={closeIcon} onPress={onClose} />
       </View>
@@ -4348,6 +4418,8 @@ function SeriesDownloadSheet({
   ) => void
 }) {
   const colors = useColors()
+  const protect = useLabEnabled('spoilers')
+  const { isEpisodeWatched } = usePlaybackProgress()
   const seasons = seasonOptions.length
     ? seasonOptions
     : [{ number: initialSeason, episodes: 0, year: title.year }]
@@ -4379,7 +4451,7 @@ function SeriesDownloadSheet({
         .filter((ep): ep is typeof ep & { fileId: number } => typeof ep.fileId === 'number')
         .map((ep) => ({
           fileId: ep.fileId,
-          label: `${title.name} · S${ep.season} E${ep.episode} · ${ep.name}`,
+          label: `${title.name} · S${ep.season} E${ep.episode}${protect ? '' : ' · ' + ep.name}`,
           season: ep.season,
           episode: ep.episode,
         })),
@@ -4446,7 +4518,11 @@ function SeriesDownloadSheet({
               return (
                 <SettingsRow
                   key={ep.id}
-                  title={`E${ep.episode} · ${ep.name}`}
+                  title={
+                    protect && !isEpisodeWatched(title.id, ep.season, ep.episode)
+                      ? `Episode ${ep.episode}`
+                      : `E${ep.episode} · ${ep.name}`
+                  }
                   subtitle={ep.runtime ? `${ep.runtime} min` : undefined}
                   selected={checked}
                   onPress={() => toggleEpisode(ep.id)}
