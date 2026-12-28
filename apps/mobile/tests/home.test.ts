@@ -111,12 +111,13 @@ test('Details requests all poster and backdrop languages without a three-image l
   const paths = ['/1.jpg', '/2.jpg', '/3.jpg', '/4.jpg']
   const request = spyOn(globalThis, 'fetch').mockImplementation(async () =>
     Response.json({
-      posters: [{ file_path: '/poster.jpg' }],
+      posters: [{ file_path: '/poster.jpg', width: 1000, height: 1500, aspect_ratio: 0.667 }],
       backdrops: paths.map((file_path) => ({ file_path })),
     }),
   )
   try {
     expect(await loadOnlineArtwork(onlineId('tv', 53))).toEqual({
+      ratios: { '/poster.jpg': 2 / 3 },
       posters: ['/poster.jpg'],
       backdrops: paths,
     })
