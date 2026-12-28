@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
 import arrowLeft from '@/assets/icons/arrow-left.svg'
@@ -10,7 +11,7 @@ import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
 import { TopFade } from '@/components/TopFade'
 
 export function EpisodeRowSkeleton({
-  horizontalPadding = 20,
+  horizontalPadding = metrics.gutter,
   showAction = false,
 }: {
   horizontalPadding?: number
@@ -104,8 +105,8 @@ export function TitleSkeleton({
               layout={{
                 position: 'absolute',
                 bottom: 28,
-                left: 20,
-                right: 20,
+                left: metrics.gutter,
+                right: metrics.gutter,
                 alignItems: 'center',
               }}
             >
@@ -123,7 +124,7 @@ export function TitleSkeleton({
             </View>
           </View>
 
-          <View layout={{ paddingHorizontal: 20, gap: 18, paddingTop: 16 }}>
+          <View layout={{ paddingHorizontal: metrics.gutter, gap: 18, paddingTop: 16 }}>
             <View
               layout={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 }}
             >
@@ -198,7 +199,10 @@ export function TitleSkeleton({
                 </View>
               </View>
             ) : (
-              <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>
+              <View
+                layout={{ overflow: 'hidden', gap: metrics.groupGap }}
+                style={{ cornerRadius: metrics.groupRadius }}
+              >
                 {[0, 1, 2, 3, 4].map((index) => (
                   <View
                     key={index}
@@ -213,7 +217,7 @@ export function TitleSkeleton({
                     style={{
                       background: colors.surface,
                       borderColor: colors.line,
-                      cornerRadius: 6,
+                      cornerRadius: metrics.rowRadius,
                     }}
                   >
                     <SkeletonBlock width={72} height={13} radius={4} />
@@ -256,7 +260,7 @@ export function TitleSkeleton({
           right: 16,
           bottom: Math.max(insets.bottom, 12),
           padding: 8,
-          borderWidth: 0.75,
+          borderWidth: metrics.hairline,
         }}
         style={{
           background: palette.surface,

@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { View } from 'nitro-ui-renderer'
 import { useEffect, useState } from 'react'
@@ -67,7 +68,7 @@ function ActionRow({
       }}
       style={{
         background: active ? colors.hover : colors.elevated,
-        cornerRadius: 6,
+        cornerRadius: metrics.rowRadius,
       }}
     >
       <Icon source={icon} size={18} color={tint} />
@@ -183,9 +184,7 @@ export function TitleContextMenu({
       open={Boolean(target)}
       title={modalTitle}
       onBack={
-        confirmMode
-          ? () => (target?.initialMode ? closeAll() : setConfirmMode(null))
-          : undefined
+        confirmMode ? () => (target?.initialMode ? closeAll() : setConfirmMode(null)) : undefined
       }
       onClose={closeAll}
     >
@@ -257,7 +256,7 @@ export function TitleContextMenu({
           />
         </View>
       ) : confirmMode === 'watchlist' ? (
-        <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
+        <View layout={{ overflow: 'hidden', gap: metrics.groupGap }} style={{ cornerRadius: 18 }}>
           {watchStatusOptions
             .filter((option) => !option.seriesOnly || title.kind === 'series')
             .map((option) => (
@@ -287,7 +286,7 @@ export function TitleContextMenu({
           ) : null}
         </View>
       ) : confirmMode === 'mood' ? (
-        <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
+        <View layout={{ overflow: 'hidden', gap: metrics.groupGap }} style={{ cornerRadius: 18 }}>
           {watchMoodOptions.map((option) => (
             <ActionRow
               key={option.value}
@@ -313,7 +312,7 @@ export function TitleContextMenu({
           />
         </View>
       ) : (
-        <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
+        <View layout={{ overflow: 'hidden', gap: metrics.groupGap }} style={{ cornerRadius: 18 }}>
           {canPlay && onPlay ? (
             <ActionRow
               label={isStarted ? 'Continue watching' : 'Play'}

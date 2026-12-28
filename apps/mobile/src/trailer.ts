@@ -1,5 +1,5 @@
-import { Linking } from 'nitro-ui-core'
+import { openWebURL } from '@/links'
 
 export function openTrailer(key: string) {
-  return Linking.openURL(`https://www.youtube.com/watch?v=${encodeURIComponent(key)}`)
+  return openWebURL(`https://www.youtube.com/watch?v=${encodeURIComponent(key)}`)
 }

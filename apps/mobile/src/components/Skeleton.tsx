@@ -1,5 +1,6 @@
+import { metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
-import { HERO_HEIGHT } from '@/components/HeroCarousel'
+import { useHeroLayout } from '@/responsive'
 import { GRID_GAP, GRID_PADDING, useGridCardWidth } from '@/components/MediaCard'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
 import { useColors } from '@/theme'
@@ -8,12 +9,13 @@ export { SkeletonBlock }
 
 /** Shape of the Home shelves while the catalog is still arriving. */
 export function HomeSkeleton({ top }: { top: number }) {
+  const { heroHeight } = useHeroLayout()
   const cardWidth = useGridCardWidth()
   return (
     <View layout={{ gap: 24, paddingBottom: 28 }}>
       <View
         layout={{
-          height: top + HERO_HEIGHT,
+          height: top + heroHeight,
           justifyContent: 'flex-end',
           alignItems: 'center',
           gap: 14,
@@ -45,13 +47,18 @@ export function HomeSkeleton({ top }: { top: number }) {
 export function SearchRowsSkeleton({ rows = 3 }: { rows?: number }) {
   return (
     <View layout={{ gap: 2, paddingTop: 4 }}>
-      <View layout={{ paddingHorizontal: 20 }}>
+      <View layout={{ paddingHorizontal: metrics.gutter }}>
         <SkeletonBlock width={156} height={22} radius={5} />
       </View>
       {Array.from({ length: rows }, (_, index) => (
         <View
           key={index}
-          layout={{ flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingVertical: 6 }}
+          layout={{
+            flexDirection: 'row',
+            gap: 12,
+            paddingHorizontal: metrics.gutter,
+            paddingVertical: 6,
+          }}
         >
           <SkeletonBlock width={64} aspectRatio={2 / 3} radius={10} />
           <View layout={{ flex: 1, gap: 5, paddingTop: 2 }}>
@@ -76,12 +83,15 @@ export function IdentifyRowsSkeleton({ rows = 3 }: { rows?: number }) {
       <View layout={{ marginTop: 14, marginLeft: 2, height: 18, justifyContent: 'center' }}>
         <SkeletonBlock width={164} height={13} radius={4} />
       </View>
-      <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>
+      <View
+        layout={{ overflow: 'hidden', gap: metrics.groupGap }}
+        style={{ cornerRadius: metrics.groupRadius }}
+      >
         {Array.from({ length: rows }, (_, index) => (
           <View
             key={index}
             layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 }}
-            style={{ background: colors.surface, cornerRadius: 6 }}
+            style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
           >
             <SkeletonBlock width={58} height={87} radius={8} />
             <View layout={{ flex: 1, gap: 4 }}>

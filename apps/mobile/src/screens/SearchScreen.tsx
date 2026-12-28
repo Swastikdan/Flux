@@ -1,3 +1,5 @@
+import { metrics } from '@/layout-metrics'
+import { usePosterGrid } from '@/responsive'
 import { fetchOnlineTrending, searchOnline } from '@/online'
 import { queryKeys } from '@/query'
 import { useQuery } from '@tanstack/react-query'
@@ -6,9 +8,8 @@ import {
   List,
   ScrollView,
   ScrollViewContent,
-  TextInput,
   View,
-  createListDataSource,
+  ListDataSource,
   useKeyboardInset,
   useSafeAreaInsets,
   type ListItem,
@@ -17,22 +18,21 @@ import {
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import closeIcon from '@/assets/icons/close.svg'
 import searchIcon from '@/assets/icons/search.svg'
 import { SecondaryButton } from '@/components/Buttons'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { EmptyState } from '@/components/EmptyState'
-import { Icon } from '@/components/Icon'
 import {
   CardText,
   CARD_META_LINE_HEIGHT,
   CARD_META_SIZE,
   GRID_GAP,
   GridCard,
-  useGridCardWidth,
+  GRID_PADDING,
   warmTitleArt,
 } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
+import { SearchField } from '@/ui'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { TabHeader } from '@/components/Screen'
@@ -55,7 +55,7 @@ function SectionTitle({ children }: { children: string }) {
       fontSize={16}
       lineHeight={22}
       color={colors.ink}
-      layout={{ paddingHorizontal: 20 }}
+      layout={{ paddingHorizontal: metrics.gutter }}
     >
       {children}
     </Text>
@@ -86,13 +86,13 @@ function SearchResultRow({
         .filter(Boolean)
         .join(' • ')
   return (
-    <View layout={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+    <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 8 }}>
       <Pressable
         onPress={onPress}
         onLongPress={onLongPress}
         haptic="light"
         longHaptic="longPress"
-        layout={{ flexDirection: 'row', gap: 12, padding: 9, borderWidth: 0.5 }}
+        layout={{ flexDirection: 'row', gap: 12, padding: 10, borderWidth: metrics.hairline }}
         style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 16 }}
         pressScale={0.98}
       >
@@ -125,6 +125,7 @@ function SearchResultRow({
 }
 
 type SearchCellTypes = {
+  posters: { cells: SearchCellTypes['result'][]; width: number }
   section: { title: string; topPadding: number }
   result: {
     title: Title
@@ -136,6 +137,20 @@ type SearchCellTypes = {
 }
 
 const searchRenderers: ListRenderers<SearchCellTypes> = {
+  posters: ({ item }) => (
+    <View
+      layout={{
+        flexDirection: 'row',
+        gap: GRID_GAP,
+        paddingHorizontal: GRID_PADDING,
+        paddingBottom: 14,
+      }}
+    >
+      {item.data.cells.map((cell) => (
+        <GridCard key={cell.title.id} width={item.data.width} {...cell} />
+      ))}
+    </View>
+  ),
   section: ({ item }) => (
     <View layout={{ paddingTop: item.data.topPadding, paddingBottom: 2 }}>
       <SectionTitle>{item.data.title}</SectionTitle>
@@ -153,8 +168,15 @@ const searchRenderers: ListRenderers<SearchCellTypes> = {
 }
 
 function createSearchSource() {
-  return createListDataSource<SearchCellTypes>({
+  return new ListDataSource<SearchCellTypes>({
     isContentEqualByType: {
+      posters: (before, after) =>
+        before.data.width === after.data.width &&
+        before.data.cells.length === after.data.cells.length &&
+        before.data.cells.every((cell, index) => {
+          const next = after.data.cells[index]
+          return cell.title === next?.title && cell.watched === next.watched
+        }),
       section: (before, after) =>
         before.data.title === after.data.title && before.data.topPadding === after.data.topPadding,
       result: (before, after) => {
@@ -189,7 +211,7 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const { activeTab, showTab } = useTabSwitcher()
-  const cardWidth = useGridCardWidth()
+  const { cardWidth, columns } = usePosterGrid()
   const active = activeTab === 'search'
   const {
     preferences,
@@ -406,8 +428,26 @@ export function SearchScreen() {
           data: { title, watched: false, onPress: () => openRef.current(title) },
         })
     }
-    return list
-  }, [results, episodeResults, progressFor, term, suggestions])
+    if (columns === 3) return list
+    const rows: ListItem<SearchCellTypes>[] = []
+    for (const item of list) {
+      if (item.type !== 'result' || item.data.episode) {
+        rows.push(item)
+        continue
+      }
+      const last = rows[rows.length - 1]
+      if (last?.type === 'posters' && last.data.cells.length < columns) {
+        last.data.cells.push(item.data)
+      } else {
+        rows.push({
+          type: 'posters',
+          key: 'posters-' + item.key,
+          data: { cells: [item.data], width: cardWidth },
+        })
+      }
+    }
+    return rows
+  }, [results, episodeResults, progressFor, term, suggestions, columns, cardWidth])
 
   useEffect(() => {
     searchSource.replaceData(searchListItems)
@@ -435,39 +475,21 @@ export function SearchScreen() {
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <TabHeader title="Search" onBack={goHome} />
-      <View layout={{ paddingHorizontal: 20, paddingBottom: 14 }}>
-        <View
-          layout={{
-            minHeight: 52,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
-            paddingLeft: 16,
-            paddingRight: 12,
-          }}
-          style={{ background: colors.surface, cornerRadius: 999 }}
-        >
-          <Icon source={searchIcon} size={18} color={colors.muted} />
-          <TextInput
-            ref={inputRef}
-            placeholder="Movies, shows and episodes"
-            onTextChanged={(change) => updateQuery(change.text)}
-            layout={{ minHeight: 52, flex: 1 }}
-          />
-          {searching ? (
-            <Pressable
-              onPress={() => {
-                inputRef.current?.setText('')
-                updateQuery('')
-              }}
-              haptic="light"
-              layout={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}
-              style={{ background: colors.hover, cornerRadius: 999 }}
-            >
-              <Icon source={closeIcon} size={15} color={colors.muted} />
-            </Pressable>
-          ) : null}
-        </View>
+      <View
+        layout={{
+          width: '100%',
+          alignSelf: 'center',
+          maxWidth: 720,
+          paddingHorizontal: metrics.gutter,
+          paddingBottom: 14,
+        }}
+      >
+        <SearchField
+          inputRef={inputRef}
+          placeholder="Movies, shows and episodes"
+          onChange={updateQuery}
+          clearable={query.length > 0}
+        />
       </View>
 
       {searching ? (
@@ -547,7 +569,7 @@ export function SearchScreen() {
                   <SectionTitle>Your library</SectionTitle>
                   <View
                     layout={{
-                      paddingHorizontal: 20,
+                      paddingHorizontal: metrics.gutter,
                       flexDirection: 'row',
                       flexWrap: 'wrap',
                       columnGap: GRID_GAP,
@@ -570,7 +592,7 @@ export function SearchScreen() {
                     ))}
                   </View>
                   {visible.length > 21 ? (
-                    <View layout={{ paddingHorizontal: 20 }}>
+                    <View layout={{ paddingHorizontal: metrics.gutter }}>
                       <SecondaryButton
                         label="Browse all in Libraries"
                         onPress={() => showTab('libraries')}

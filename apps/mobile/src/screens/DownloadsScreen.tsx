@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useState } from 'react'
@@ -103,7 +104,7 @@ export function DownloadsScreen() {
           <ScrollViewContent
             layout={{
               gap: 14,
-              paddingHorizontal: 20,
+              paddingHorizontal: metrics.gutter,
               paddingTop: 4,
               paddingBottom: insets.bottom + 28,
             }}

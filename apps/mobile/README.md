@@ -130,3 +130,42 @@ Preferences, progress and collections persist through the
   server after fingerprint confirmation. Native playback can show skip buttons
   or automatically skip available intro, recap and credits markers.
 - The Android app supports GitHub APK updates through Android’s installer.
+
+## Flux Nitro for macOS (experimental)
+
+This target uses the mobile React screens, NitroUI Desktop and the existing
+AppKit/libmpv sources from `apps/macos`. Its bundle ID is `com.flux.nitro`.
+Preferences and libraries are separate from the shipping player. Keep the full
+repository checkout because SwiftPM resolves the existing native sources from it.
+
+Use a Mac with Xcode, Swift 6.4 or newer, Bun, and Homebrew mpv. Install the
+root workspace first, then install the independent mobile workspace.
+
+```sh
+bun install --frozen-lockfile
+cd apps/mobile
+bun install --frozen-lockfile
+bun run macos:prepare
+bun run macos:start
+```
+
+Press `d` to launch the debug app. Debug playback looks for
+`/opt/homebrew/opt/mpv/lib/libmpv.2.dylib`. Set `FLUX_LIBMPV` for other locations.
+For a local release DMG use `bun run macos:package` in this directory.
+Set `FLUX_LIBMPV_SOURCE` to override the packaging source. The packaging script
+embeds the dylibs, signs locally and verifies the disk image under
+`macos/build/release`. A plain release build alone lacks the bundled player.
+Distribution signing and notarization remain separate.
+
+### Before switching players
+
+- Build and launch on a Mac. Verify Fast Refresh, resizing, saved window bounds,
+  menu shortcuts, folder selection and Finder changes. Check a second launch.
+- Play local MKV and HEVC/HDR files with networking disabled. Check audio tracks,
+  dual subtitles, seeking, local previews, fullscreen, PiP with P, display sleep
+  and cleanup after closing. Repeat on a Mac without Homebrew using the DMG.
+- Check server playback and authenticated images. Discovery, custom certificate
+  trust, offline downloads, Finder opening, automatic updates, zoom and subtitle
+  preview still need implementation or validation on Apple platforms.
+- Run native Android and iOS regression tests. Compare launch time, memory,
+  playback CPU and image size with the existing player before release changes.

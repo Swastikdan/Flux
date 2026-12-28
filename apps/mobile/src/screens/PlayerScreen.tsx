@@ -1,3 +1,4 @@
+import { useDesktopMenu, usePlayerPointer } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
 import {
   AUTO_SKIP_COUNTDOWN_SECONDS,
@@ -23,7 +24,7 @@ import {
   TapGestureRecognizer,
   View,
   ViewControllerContext,
-  createListDataSource,
+  ListDataSource,
   useSafeAreaInsets,
   type Animator,
   type ListItem,
@@ -267,7 +268,7 @@ const drawerRenderers: ListRenderers<DrawerCellTypes> = {
 }
 
 function createDrawerSource() {
-  return createListDataSource<DrawerCellTypes>({
+  return new ListDataSource<DrawerCellTypes>({
     isContentEqualByType: {
       episode: (a, b) =>
         a.data.id === b.data.id &&
@@ -342,6 +343,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [playing, setPlaying] = useState(true)
   const [inPictureInPicture, setInPictureInPicture] = useState(false)
   const [speed, setSpeedState] = useState(preferences.playbackRate || 1)
+  const mutedRef = useRef(false)
   const speedRef = useRef(speed)
   speedRef.current = speed
   const setSpeed = useCallback(
@@ -854,7 +856,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         JSON.stringify(stream.headers),
         request.startAt,
         speedRef.current,
-        false,
+        mutedRef.current,
         !playingRef.current,
         (state) => {
           if (!live) return
@@ -1489,6 +1491,24 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     drawerSource.replaceData(drawerItems)
   }, [drawerItems, drawerSource])
 
+  usePlayerPointer(playerLayout.frame, () => {
+    if (!locked && !drawer && !picker) revealControls()
+  })
+  const togglePlayback = () => {
+    touchControls()
+    if (ended) seek(0)
+    setPlaying((value) => !value)
+  }
+  useDesktopMenu(title && playerLayout.ready && !locked && !drawer && !picker && !audioPanel ? {
+    toggle: togglePlayback,
+    mute: () => {
+      mutedRef.current = !mutedRef.current
+      video.setMuted(mutedRef.current)
+      showStatusNotice(mutedRef.current ? 'Muted' : 'Sound on')
+    },
+    seek: (direction) => seekWithFeedback(direction * (preferences.seekSeconds || 10)),
+  } : null)
+
   const retrySource = () => {
     startAt.current = positionRef.current
     setSourceAttempt((attempt) => attempt + 1)
@@ -1817,11 +1837,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                     </Text>
                   </Pressable>
                   <Pressable
-                    onPress={() => {
-                      touchControls()
-                      if (ended) seek(0)
-                      setPlaying((value) => !value)
-                    }}
+                    onPress={togglePlayback}
                     haptic="light"
                     pressScale={0.94}
                     layout={{

@@ -1,4 +1,5 @@
-import { Linking } from 'nitro-ui-core'
+import { metrics } from '@/layout-metrics'
+import { openWebURL } from '@/links'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useRef, useState } from 'react'
@@ -120,7 +121,7 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
       challenge = await requestChallenge()
     }
     if (!challenge) return
-    void Linking.openURL(challenge.verificationUrl).catch(() => {
+    void openWebURL(challenge.verificationUrl).catch(() => {
       setMessage('Could not open the Pebbly website.')
     })
   }
@@ -148,7 +149,7 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
+            paddingHorizontal: metrics.gutter,
             paddingTop: 8,
             paddingBottom: insets.bottom + 28,
             gap: 16,

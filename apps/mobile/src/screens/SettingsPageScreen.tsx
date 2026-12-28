@@ -1,11 +1,13 @@
-import { Linking, Platform } from 'nitro-ui-core'
+import { metrics } from '@/layout-metrics'
+import { openWebURL } from '@/links'
+import { Platform } from 'nitro-ui-core'
 import {
   List,
   ScrollView,
   ScrollViewContent,
   TextInput,
   View,
-  createListDataSource,
+  ListDataSource,
   useSafeAreaInsets,
   type ListItem,
   type ListRenderers,
@@ -29,7 +31,7 @@ import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { PebblyScreen } from '@/screens/PebblyScreen'
-import { PageHeader } from '@/components/Screen'
+import { PageHeader, TabHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
 import { SwipeTabBar, useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
@@ -152,7 +154,7 @@ type LicenseListTypes = {
 
 const licenseRenderers: ListRenderers<LicenseListTypes> = {
   row: ({ item }) => (
-    <View layout={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+    <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 8 }}>
       <SettingsRow
         title={item.data.entry.name}
         subtitle={`${item.data.entry.version} · ${item.data.entry.license}`}
@@ -169,7 +171,7 @@ const licenseRenderers: ListRenderers<LicenseListTypes> = {
 function LicenseEmpty({ label }: { label: string }) {
   const colors = useColors()
   return (
-    <View layout={{ paddingHorizontal: 20, paddingVertical: 12 }}>
+    <View layout={{ paddingHorizontal: metrics.gutter, paddingVertical: 12 }}>
       <Text fontSize={14} color={colors.muted}>
         {label}
       </Text>
@@ -180,7 +182,7 @@ function LicenseEmpty({ label }: { label: string }) {
 function LicenseAttribution() {
   const colors = useColors()
   return (
-    <View layout={{ paddingHorizontal: 20, gap: 8, paddingTop: 4 }}>
+    <View layout={{ paddingHorizontal: metrics.gutter, gap: 8, paddingTop: 4 }}>
       <SettingsSectionLabel>Attribution</SettingsSectionLabel>
       <SettingsGroup>
         <SettingsRow
@@ -188,7 +190,7 @@ function LicenseAttribution() {
           subtitle="The Movie Database"
           navigation
           onPress={() => {
-            void Linking.openURL('https://www.themoviedb.org').catch(() => {})
+            void openWebURL('https://www.themoviedb.org').catch(() => {})
           }}
           last
         />
@@ -201,7 +203,7 @@ function LicenseAttribution() {
 }
 
 function createLicenseSource() {
-  return createListDataSource<LicenseListTypes>({
+  return new ListDataSource<LicenseListTypes>({
     isContentEqualByType: {
       row: (before, after) =>
         before.data.entry.name === after.data.entry.name &&
@@ -272,7 +274,11 @@ function LicensesPage() {
           showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent
-            layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}
+            layout={{
+              paddingHorizontal: metrics.gutter,
+              paddingBottom: insets.bottom + 28,
+              gap: metrics.sectionGap,
+            }}
           >
             <SettingsGroup>
               <SettingsRow
@@ -280,7 +286,7 @@ function LicensesPage() {
                 subtitle={selected.url.replace(/^https?:\/\//, '')}
                 navigation
                 onPress={() => {
-                  void Linking.openURL(selected.url).catch(() => {})
+                  void openWebURL(selected.url).catch(() => {})
                 }}
                 last
               />
@@ -304,7 +310,7 @@ function LicensesPage() {
         </ScrollView>
       ) : (
         <View layout={{ flex: 1 }}>
-          <View layout={{ paddingHorizontal: 20, paddingBottom: 8, gap: 8 }}>
+          <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 8, gap: 8 }}>
             <TextInput
               defaultValue=""
               placeholder={`Search ${licenses.length} packages or licenses`}
@@ -388,10 +394,10 @@ function FoldersPage() {
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
+            paddingHorizontal: metrics.gutter,
             paddingTop: 4,
             paddingBottom: insets.bottom + 28,
-            gap: 12,
+            gap: metrics.sectionGap,
           }}
         >
           {!folder ? (
@@ -568,6 +574,15 @@ function FoldersPage() {
   )
 }
 
+export function SettingsDetail({ page }: { page: SettingsPage }) {
+  return (
+    <View layout={{ flex: 1 }}>
+      <TabHeader title={titles[page]} />
+      <PageBody key={page} page={page} />
+    </View>
+  )
+}
+
 function PageBody({ page }: { page: SettingsPage }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -653,7 +668,11 @@ function PageBody({ page }: { page: SettingsPage }) {
           showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent
-            layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}
+            layout={{
+              paddingHorizontal: metrics.gutter,
+              paddingBottom: insets.bottom + 28,
+              gap: metrics.sectionGap,
+            }}
           >
             <SettingsSectionLabel>Maturity limit</SettingsSectionLabel>
             <SettingsGroup>
@@ -873,9 +892,9 @@ function PageBody({ page }: { page: SettingsPage }) {
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
+            paddingHorizontal: metrics.gutter,
             paddingBottom: insets.bottom + 28,
-            gap: 12,
+            gap: metrics.sectionGap,
             flexGrow: 1,
           }}
         >
@@ -945,7 +964,11 @@ function PageBody({ page }: { page: SettingsPage }) {
           showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent
-            layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}
+            layout={{
+              paddingHorizontal: metrics.gutter,
+              paddingBottom: insets.bottom + 28,
+              gap: metrics.sectionGap,
+            }}
           >
             <SettingsSectionLabel>TMDB metadata</SettingsSectionLabel>
             <SettingsGroup>
@@ -1050,7 +1073,11 @@ function PageBody({ page }: { page: SettingsPage }) {
       showsVerticalScrollIndicator={false}
     >
       <ScrollViewContent
-        layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 14 }}
+        layout={{
+          paddingHorizontal: metrics.gutter,
+          paddingBottom: insets.bottom + 28,
+          gap: metrics.sectionGap,
+        }}
       >
         <View layout={{ alignItems: 'center', gap: 6, paddingVertical: 18 }}>
           <FluxMark size={54} />
@@ -1122,7 +1149,11 @@ function PlaybackSettings() {
         showsVerticalScrollIndicator={false}
       >
         <ScrollViewContent
-          layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}
+          layout={{
+            paddingHorizontal: metrics.gutter,
+            paddingBottom: insets.bottom + 28,
+            gap: metrics.sectionGap,
+          }}
         >
           <SettingsSectionLabel>Seeking</SettingsSectionLabel>
           <SettingsGroup>
@@ -1299,7 +1330,11 @@ function ReportPage() {
           showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent
-            layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 12 }}
+            layout={{
+              paddingHorizontal: metrics.gutter,
+              paddingBottom: insets.bottom + 28,
+              gap: metrics.sectionGap,
+            }}
           >
             <Text fontSize={13} color={colors.muted}>
               Manage videos and title matches.
@@ -1457,7 +1492,11 @@ function ScanPage() {
       showsVerticalScrollIndicator={false}
     >
       <ScrollViewContent
-        layout={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 28, gap: 16 }}
+        layout={{
+          paddingHorizontal: metrics.gutter,
+          paddingBottom: insets.bottom + 28,
+          gap: metrics.sectionGap,
+        }}
       >
         <SettingsGroup>
           {libraryRoots.map((folder, index) => (
@@ -1509,10 +1548,10 @@ function DeviceSettingsPage() {
     >
       <ScrollViewContent
         layout={{
-          paddingHorizontal: 20,
+          paddingHorizontal: metrics.gutter,
           paddingTop: 4,
           paddingBottom: insets.bottom + 42,
-          gap: 14,
+          gap: metrics.sectionGap,
         }}
       >
         <SettingsSectionLabel>Local media</SettingsSectionLabel>
@@ -1599,10 +1638,10 @@ function AboutSettingsPage() {
     >
       <ScrollViewContent
         layout={{
-          paddingHorizontal: 20,
+          paddingHorizontal: metrics.gutter,
           paddingTop: 4,
           paddingBottom: insets.bottom + 42,
-          gap: 14,
+          gap: metrics.sectionGap,
         }}
       >
         <AppUpdateSection showSectionLabel={false} />

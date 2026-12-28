@@ -1,7 +1,7 @@
+import { metrics } from '@/layout-metrics'
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import {
   Keyboard,
-  TextInput,
   type TextInputRef,
   useKeyboardInset,
   useSafeAreaInsets,
@@ -9,16 +9,15 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
-import closeIcon from '@/assets/icons/close.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import listVideoIcon from '@/assets/icons/list-video.svg'
-import searchIcon from '@/assets/icons/search.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
 import tvIcon from '@/assets/icons/tv.svg'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
 import { type PosterGridItem, PosterGridList } from '@/components/PosterGridList'
+import { SearchField } from '@/ui'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
@@ -84,7 +83,7 @@ function FilterButton({
         justifyContent: 'center',
         gap: 5,
         paddingHorizontal: 9,
-        borderWidth: 0.75,
+        borderWidth: metrics.hairline,
       }}
       style={{
         background: colors.surface,
@@ -225,44 +224,25 @@ export function WatchlistScreen() {
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader title="Watchlist" onBack={() => navigation.goBack()} />
 
-      <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
-        <View
-          layout={{
-            minHeight: 46,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 10,
-            paddingLeft: 14,
-            paddingRight: 10,
-            borderWidth: 0.75,
-          }}
-          style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
-        >
-          <Icon source={searchIcon} size={17} color={colors.muted} />
-          <TextInput
-            ref={inputRef}
-            placeholder="Search your watchlist"
-            onTextChanged={(change) => setQuery(change.text)}
-            layout={{ minHeight: 46, flex: 1 }}
-          />
-          {searching ? (
-            <Pressable
-              onPress={() => {
-                inputRef.current?.setText('')
-                setQuery('')
-              }}
-              haptic="light"
-              layout={{ width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }}
-              style={{ background: colors.hover, cornerRadius: 999 }}
-            >
-              <Icon source={closeIcon} size={15} color={colors.muted} />
-            </Pressable>
-          ) : null}
-        </View>
+      <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 12 }}>
+        <SearchField
+          inputRef={inputRef}
+          placeholder="Search your watchlist"
+          onChange={setQuery}
+          clearable={query.length > 0}
+          iconSize={17}
+        />
       </View>
 
       <View layout={{ flex: 1 }}>
-        <View layout={{ paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', gap: 6 }}>
+        <View
+          layout={{
+            paddingHorizontal: metrics.gutter,
+            paddingBottom: 12,
+            flexDirection: 'row',
+            gap: 6,
+          }}
+        >
           <FilterButton
             icon={statusOption.icon}
             label={statusOption.label}

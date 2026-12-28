@@ -6,6 +6,11 @@
   <title>Flux Mobile Design System — Interactive Guide</title>
   <style>
     :root {
+      --gutter: 20px;
+      --hairline: 0.75px;
+      --group-gap: 2.5px;
+      --group-radius: 20px;
+      --row-padding: 14px 16px;
       --canvas: #060606;
       --surface-low: #141414;
       --surface: #18181A;
@@ -33,7 +38,7 @@
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 18px 64px; display: flex; flex-direction: column; gap: 28px; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 28px var(--gutter) 64px; display: flex; flex-direction: column; gap: 28px; }
     header { border-bottom: 1px solid var(--line); padding-bottom: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: flex-end; }
     h1 { margin: 0; font-size: 28px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
     h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
@@ -49,7 +54,7 @@
     .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
     .sec-note { font-size: 12px; color: var(--muted); font-family: var(--mono); }
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 18px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
     .grid-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 
     /* Swatches */
@@ -106,10 +111,10 @@
 
     /* Grouped Settings */
     .settings-label { font-size: 13px; font-weight: 500; color: var(--muted); margin: 0 0 8px 2px; }
-    .settings-group { display: flex; flex-direction: column; gap: 2.5px; border-radius: 20px; overflow: hidden; }
+    .settings-group { display: flex; flex-direction: column; gap: var(--group-gap); border-radius: var(--group-radius); overflow: hidden; }
     .settings-row {
-      min-height: 62px;
-      padding: 12px 16px;
+      min-height: 66px;
+      padding: var(--row-padding);
       background: var(--surface);
       border-radius: 6px;
       display: flex;
@@ -128,12 +133,12 @@
     /* Buttons */
     .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .btn {
-      font-family: inherit; font-size: 15px; font-weight: 700; min-height: 50px; padding: 0 22px;
-      border-radius: 999px; border: 0.75px solid transparent; cursor: pointer; display: inline-flex;
+      font-family: inherit; font-size: 15px; font-weight: 700; min-height: 52px; padding: 0 24px;
+      border-radius: 999px; border: var(--hairline) solid transparent; cursor: pointer; display: inline-flex;
       align-items: center; justify-content: center; gap: 8px; transition: transform 120ms, opacity 120ms;
     }
     .btn:active { transform: scale(0.97); }
-    .btn.compact { min-height: 44px; padding: 0 16px; font-size: 14px; }
+    .btn.compact { min-height: 48px; padding: 0 16px; font-size: 14px; }
     .btn.primary { background: var(--ink); color: var(--on-brand); }
     .btn.tonal { background: var(--tonal); color: var(--ink); }
     .btn.outline { background: var(--tonal); color: var(--ink); border-color: var(--line); }
@@ -141,18 +146,18 @@
     .btn-group { display: inline-flex; gap: 4px; border-radius: 999px; overflow: hidden; }
     .btn-group .btn { border-radius: 10px; padding: 0 18px; }
     .circle-btn {
-      width: 48px; height: 48px; border-radius: 999px; background: var(--tonal); border: 0.75px solid var(--line);
+      width: 48px; height: 48px; border-radius: 999px; background: var(--tonal); border: var(--hairline) solid var(--line);
       color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
     }
     .circle-btn:active { transform: scale(0.92); }
     .chip {
       font-family: inherit; font-size: 13px; font-weight: 500; min-height: 38px; padding: 0 15px;
-      border-radius: 999px; border: 0.75px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer;
+      border-radius: 999px; border: var(--hairline) solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer;
     }
     .chip[aria-pressed="true"] { background: var(--ink); color: var(--on-brand); border-color: var(--ink); font-weight: 700; }
     .seg {
       display: flex; gap: 2px; padding: 4px; border-radius: 999px;
-      background: var(--surface); border: 0.75px solid var(--line);
+      background: var(--surface); border: var(--hairline) solid var(--line);
     }
     .seg button {
       flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: transparent;
@@ -161,7 +166,7 @@
     .seg button[aria-selected="true"] { background: var(--elevated); color: var(--ink); font-weight: 700; }
 
     /* Notice & Bottom Dock */
-    .notice { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 20px; border: 0.75px solid var(--line); background: var(--surface); font-size: 13px; color: var(--muted); }
+    .notice { display: flex; align-items: center; gap: 12px; padding: var(--row-padding); border-radius: var(--group-radius); border: var(--hairline) solid var(--line); background: var(--surface); font-size: 13px; color: var(--muted); }
     .notice.danger { background: rgba(219,59,62,0.12); border-color: rgba(219,59,62,0.35); color: var(--ink); }
     .notice .badge { width: 32px; height: 32px; border-radius: 999px; background: var(--elevated); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--muted); }
     .notice.danger .badge { background: rgba(219,59,62,0.18); color: var(--danger); }
@@ -186,9 +191,16 @@
     .filter-btn[data-active="true"] { background: var(--ink); color: var(--on-brand); border-color: var(--ink); }
     input[type="search"], select {
       font-family: inherit; font-size: 12px; padding: 7px 11px; border-radius: 10px;
-      background: var(--canvas); border: 1px solid var(--line); color: var(--ink); outline: none;
+      background: var(--canvas); border: 1px solid var(--line); color: var(--ink);
     }
-    input[type="search"] { min-width: 210px; }
+    input[type="search"] { min-width: min(210px, 100%); max-width: 100%; }
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .btn-group :focus-visible { outline-offset: -4px; }
+    @media (max-width: 640px) {
+      .nav { position: static; }
+      section { scroll-margin-top: 12px; }
+      .sec-note, .card { overflow-wrap: anywhere; }
+    }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 10px 12px; border-bottom: 1px solid #242426; font-size: 12px; text-align: left; }
     th { color: var(--muted); font-weight: 600; background: var(--surface-low); }
@@ -339,7 +351,7 @@
     <!-- 4. Typography -->
     <section id="typography">
       <div class="sec-head">
-        <h2>4. Typography Scale (Archivo)</h2>
+        <h2>4. Typography Scale (system font preview)</h2>
         <span class="sec-note">&lt;Text weight="..." fontSize={...} tone="..." /&gt;</span>
       </div>
       <div class="card">

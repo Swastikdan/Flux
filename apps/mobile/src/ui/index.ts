@@ -7,6 +7,7 @@
  */
 
 // Theme tokens & helpers
+export { metrics } from '@/layout-metrics'
 export {
   alphaColor,
   artworkFadeToCanvas,
@@ -24,6 +25,7 @@ export {
 } from '@/theme'
 
 // Core primitives
+export { SearchField } from '@/components/SearchField'
 export { Icon, type IconProps } from '@/components/Icon'
 export { Pressable } from '@/components/Pressable'
 export { Text, type AppTextProps } from '@/components/Text'

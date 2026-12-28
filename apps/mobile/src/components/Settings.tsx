@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { ReactNode } from 'react'
@@ -29,7 +30,10 @@ export function SettingsSectionLabel({ children }: { children: string }) {
  */
 export function SettingsGroup({ children }: { children: ReactNode }) {
   return (
-    <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>
+    <View
+      layout={{ overflow: 'hidden', gap: metrics.groupGap }}
+      style={{ cornerRadius: metrics.groupRadius }}
+    >
       {children}
     </View>
   )
@@ -77,12 +81,12 @@ export function SettingsRow({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 14,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
+        paddingHorizontal: metrics.rowInset,
+        paddingVertical: metrics.rowPadding,
       }}
       style={{
         background: selected ? alphaColor(colors.ink, 0.1) : (surface ?? colors.surface),
-        cornerRadius: 6,
+        cornerRadius: metrics.rowRadius,
       }}
     >
       {icon ? (

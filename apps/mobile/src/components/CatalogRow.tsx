@@ -1,10 +1,7 @@
-import {
-  List,
-  View,
-  createListDataSource,
-  type ListItem,
-  type ListRenderers,
-} from 'nitro-ui-renderer'
+import { metrics, railPadding } from '@/layout-metrics'
+import { desktop } from '@/desktop'
+import chevronLeft from '@/assets/icons/chevron-left.svg'
+import { List, View, ListDataSource, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import playIcon from '@/assets/icons/play.svg'
@@ -125,7 +122,7 @@ const equal = (before: { data: CellItem }, after: { data: CellItem }) => {
 }
 
 function createSource() {
-  return createListDataSource<RowTypes>({
+  return new ListDataSource<RowTypes>({
     isContentEqualByType: { poster: equal, wide: equal, continue: equal },
   })
 }
@@ -198,6 +195,14 @@ export function CatalogRow({
 
   useEffect(() => () => source.release(), [source])
 
+  const offset = useRef(0)
+  const [anchor, setAnchor] = useState<ListItem<RowTypes>>()
+  const stride = (variant === 'poster' ? cardWidth : WIDE_CARD_WIDTH) + GRID_GAP
+  const move = (direction: number) => {
+    const current = Math.round(offset.current / stride)
+    const target = Math.max(0, Math.min(data.length - 1, current + direction * 3))
+    setAnchor(data[target])
+  }
   const textBlockHeight = 6 + CARD_TITLE_LINE_HEIGHT + CARD_META_LINE_HEIGHT + 12
   const height =
     variant === 'poster'
@@ -206,40 +211,68 @@ export function CatalogRow({
 
   return (
     <View layout={{ marginBottom: 20, gap: 6 }}>
-      <Pressable
-        onPress={() => onSeeAll?.()}
-        haptic="selection"
-        disabled={!onSeeAll}
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-          alignSelf: 'flex-start',
-          paddingHorizontal: 20,
-          paddingVertical: 6,
-          minHeight: 40,
-        }}
-      >
-        {continueWatching ? (
+      <View layout={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Pressable
+          onPress={() => onSeeAll?.()}
+          haptic="selection"
+          disabled={!onSeeAll}
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            alignSelf: 'flex-start',
+            paddingHorizontal: metrics.gutter,
+            paddingVertical: 6,
+            minHeight: 40,
+          }}
+        >
+          {continueWatching ? (
+            <View
+              layout={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}
+              style={{ background: colors.brand, cornerRadius: 999 }}
+            >
+              <Icon source={playIcon} size={12} color={colors.onBrand} />
+            </View>
+          ) : null}
+          <Text weight="bold" fontSize={16} color={colors.ink}>
+            {title}
+          </Text>
+          {onSeeAll ? <Icon source={chevronRight} size={16} color={colors.ink} /> : null}
+        </Pressable>
+        {desktop ? (
           <View
-            layout={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}
-            style={{ background: colors.brand, cornerRadius: 999 }}
+            layout={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end', paddingRight: 12 }}
           >
-            <Icon source={playIcon} size={12} color={colors.onBrand} />
+            <Pressable
+              layout={{ alignItems: 'center', justifyContent: 'center' }}
+              onPress={() => move(-1)}
+            >
+              <Icon source={chevronLeft} size={18} color={colors.ink} />
+            </Pressable>
+            <Pressable
+              layout={{ alignItems: 'center', justifyContent: 'center' }}
+              onPress={() => move(1)}
+            >
+              <Icon source={chevronRight} size={18} color={colors.ink} />
+            </Pressable>
           </View>
         ) : null}
-        <Text weight="bold" fontSize={16} color={colors.ink}>
-          {title}
-        </Text>
-        {onSeeAll ? <Icon source={chevronRight} size={16} color={colors.ink} /> : null}
-      </Pressable>
+      </View>
       <List
         horizontal
+        anchorItem={anchor}
+        onScroll={
+          desktop
+            ? (event) => {
+                offset.current = event.contentOffset.x
+              }
+            : undefined
+        }
         layout={{ height, flex: 0 }}
-        estimatedItemSize={variant === 'poster' ? cardWidth + GRID_GAP : WIDE_CARD_WIDTH + GRID_GAP}
+        estimatedItemSize={stride}
         dataSource={source}
         renderers={renderers}
-        contentPadding={{ left: 20, right: 20 }}
+        contentPadding={railPadding}
         showsHorizontalScrollIndicator={false}
       />
     </View>

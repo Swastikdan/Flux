@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -89,7 +90,7 @@ export function BoostBadge() {
   return (
     <View layout={{ position: 'absolute', top: 68, left: 0, right: 0, alignItems: 'center' }}>
       <View
-        layout={{ paddingHorizontal: 16, paddingVertical: 8, borderWidth: 0.75 }}
+        layout={{ paddingHorizontal: 16, paddingVertical: 8, borderWidth: metrics.hairline }}
         style={{
           background: colors.surface,
           borderColor: colors.line,
@@ -542,8 +543,7 @@ function SubtitleEditor({
   }, [fromTop])
   useEffect(() => () => pan.dispose(), [pan])
 
-  const preset =
-    SUBTITLE_STYLES.find((item) => item.id === stylePreset) ?? SUBTITLE_STYLES[0]
+  const preset = SUBTITLE_STYLES.find((item) => item.id === stylePreset) ?? SUBTITLE_STYLES[0]
   const previewFontSize = Math.round(22 * (sizePercent / 100))
   const sizeIndex = SUBTITLE_SIZES.indexOf(sizePercent as (typeof SUBTITLE_SIZES)[number])
   const canShrink = sizeIndex > 0 || (sizeIndex === -1 && sizePercent > SUBTITLE_SIZES[0])
@@ -558,7 +558,8 @@ function SubtitleEditor({
             0,
             SUBTITLE_SIZES.findIndex((value) => value >= sizePercent),
           )
-    const next = SUBTITLE_SIZES[Math.max(0, Math.min(SUBTITLE_SIZES.length - 1, current + direction))]
+    const next =
+      SUBTITLE_SIZES[Math.max(0, Math.min(SUBTITLE_SIZES.length - 1, current + direction))]
     if (next !== undefined) onSizeChange(next)
   }
 
@@ -587,7 +588,12 @@ function SubtitleEditor({
               cornerRadius: 10,
             }}
           >
-            <Text weight="medium" color={preset.color} fontSize={previewFontSize} textAlign="center">
+            <Text
+              weight="medium"
+              color={preset.color}
+              fontSize={previewFontSize}
+              textAlign="center"
+            >
               Drag subtitles up or down
             </Text>
           </View>
@@ -776,21 +782,18 @@ export function PlayerOptionsPanel({
             <Icon source={closeIcon} size={18} color={colors.ink} />
           </Pressable>
         </View>
-        <ScrollView layout={{ flex: 0, flexShrink: 1, maxHeight: 280 }} showsVerticalScrollIndicator={false}>
-          <ScrollViewContent layout={{ paddingBottom: 4 }}>
-            {children}
-          </ScrollViewContent>
+        <ScrollView
+          layout={{ flex: 0, flexShrink: 1, maxHeight: 280 }}
+          showsVerticalScrollIndicator={false}
+        >
+          <ScrollViewContent layout={{ paddingBottom: 4 }}>{children}</ScrollViewContent>
         </ScrollView>
       </View>
     </View>
   )
 }
 
-export function PlayerOption({
-  label,
-  selected,
-  onPress,
-}: TrackOption & { onPress: () => void }) {
+export function PlayerOption({ label, selected, onPress }: TrackOption & { onPress: () => void }) {
   const colors = useColors()
   return (
     <Pressable

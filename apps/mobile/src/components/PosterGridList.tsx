@@ -1,19 +1,8 @@
-import {
-  List,
-  View,
-  createListDataSource,
-  type ListItem,
-  type ListRenderers,
-} from 'nitro-ui-renderer'
+import { usePosterGrid } from '@/responsive'
+import { List, View, ListDataSource, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Title } from '@/data/catalog'
-import {
-  GRID_COLUMNS,
-  GRID_GAP,
-  GRID_PADDING,
-  GridCard,
-  useGridCardWidth,
-} from '@/components/MediaCard'
+import { GRID_GAP, GRID_PADDING, GridCard } from '@/components/MediaCard'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
@@ -72,8 +61,6 @@ function GridRowView({ data }: { data: GridRowData }) {
     return () => cancelAnimationFrame(frame)
   }, [firstId, Boolean(onAppear)])
 
-  const fillers = Math.max(0, GRID_COLUMNS - cells.length)
-
   return (
     <View
       layout={{
@@ -95,9 +82,6 @@ function GridRowView({ data }: { data: GridRowData }) {
           onPress={() => onPress(cell.title)}
           onLongPress={onLongPress ? () => onLongPress(cell.title) : undefined}
         />
-      ))}
-      {Array.from({ length: fillers }, (_, index) => (
-        <View key={`empty-${index}`} layout={{ width: cardWidth }} />
       ))}
     </View>
   )
@@ -126,7 +110,7 @@ const renderers: ListRenderers<GridRowTypes> = {
 }
 
 function createGridSource() {
-  return createListDataSource<GridRowTypes>({
+  return new ListDataSource<GridRowTypes>({
     isContentEqualByType: {
       row: (before, after) =>
         before.data.cardWidth === after.data.cardWidth &&
@@ -138,7 +122,7 @@ function createGridSource() {
   })
 }
 
-/** Recycled three-column poster grid with incremental infinite scrolling. */
+/** Recycled responsive poster grid with incremental infinite scrolling. */
 export function PosterGridList({
   items,
   onPress,
@@ -164,7 +148,7 @@ export function PosterGridList({
   refreshing?: boolean
   refreshIndicatorTop?: number
 }) {
-  const cardWidth = useGridCardWidth()
+  const { cardWidth, columns } = usePosterGrid()
   const [source] = useState(createGridSource)
   const onPressRef = useRef(onPress)
   onPressRef.current = onPress
@@ -215,12 +199,12 @@ export function PosterGridList({
   }, [deduped.length, pageSize])
 
   const rows = useMemo<ListItem<GridRowTypes>[]>(() => {
-    const rowCount = Math.ceil(visibleSlice.length / GRID_COLUMNS)
+    const rowCount = Math.ceil(visibleSlice.length / columns)
     const triggerIndex = Math.max(0, rowCount - 1)
     const result: ListItem<GridRowTypes>[] = []
-    for (let index = 0; index < visibleSlice.length; index += GRID_COLUMNS) {
-      const rowIndex = index / GRID_COLUMNS
-      const cells = visibleSlice.slice(index, index + GRID_COLUMNS)
+    for (let index = 0; index < visibleSlice.length; index += columns) {
+      const rowIndex = index / columns
+      const cells = visibleSlice.slice(index, index + columns)
       result.push({
         key: cells[0]!.title.id,
         type: 'row',
@@ -246,7 +230,7 @@ export function PosterGridList({
       })
     }
     return result
-  }, [visibleSlice, hasMore, loadMore, deduped.length, clampedVisible, cardWidth])
+  }, [visibleSlice, hasMore, loadMore, deduped.length, clampedVisible, cardWidth, columns])
 
   useEffect(() => {
     source.replaceData(rows)

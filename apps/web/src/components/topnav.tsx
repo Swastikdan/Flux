@@ -148,14 +148,14 @@ export function TopNav() {
     <header
       style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       className={cx(
-        "sticky top-0 z-40 select-none px-3 sm:px-5 lg:px-6",
+        "sticky top-0 z-40 select-none",
         "transition-[background-color,border-color] duration-300 ease-out",
         overHero ? "bg-transparent" : "bg-background/92 backdrop-blur-xl",
       )}
     >
       <div
         className={cx(
-          "relative mx-auto flex h-[3.25rem] max-w-[var(--app-max)] items-center gap-2 md:h-[var(--app-topbar-height)]",
+          "relative mx-auto flex h-[var(--app-topbar-height)] max-w-[var(--app-max)] items-center gap-2 px-[var(--app-gutter)]",
         )}
       >
         <div style={noDrag} className="flex min-w-0 flex-1 items-center">

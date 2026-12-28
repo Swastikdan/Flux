@@ -1,3 +1,5 @@
+import { metrics, railPadding } from '@/layout-metrics'
+import { useViewSize } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import { Platform } from 'nitro-ui-core'
 import {
@@ -5,7 +7,7 @@ import {
   List,
   PanGestureRecognizer,
   View,
-  createListDataSource,
+  ListDataSource,
   useSafeAreaInsets,
   type Animator,
   type ListItem,
@@ -233,7 +235,7 @@ const titleRenderers: ListRenderers<TitleCellTypes> = {
 }
 
 function createTitleDataSource() {
-  return createListDataSource<TitleCellTypes>({
+  return new ListDataSource<TitleCellTypes>({
     isContentEqualByType: {
       header: (a, b) => a.data.version === b.data.version,
       episode: (a, b) => {
@@ -336,7 +338,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
   }, [downloadStatus])
 
   return (
-    <View layout={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+    <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 8 }}>
       <View
         layout={{
           flexDirection: 'row',
@@ -537,7 +539,7 @@ function EpisodesStatusRow({ data }: { data: TitleCellTypes['episodesStatus'] })
   const colors = useColors()
   if (data.status === 'retry') {
     return (
-      <View layout={{ paddingHorizontal: 20 }}>
+      <View layout={{ paddingHorizontal: metrics.gutter }}>
         <PrimaryButton label="Retry loading episodes" onPress={data.onRetry} />
       </View>
     )
@@ -552,7 +554,7 @@ function EpisodesStatusRow({ data }: { data: TitleCellTypes['episodesStatus'] })
     )
   }
   return (
-    <View layout={{ paddingHorizontal: 20 }}>
+    <View layout={{ paddingHorizontal: metrics.gutter }}>
       <Text fontSize={13} color={colors.muted} layout={{ paddingVertical: 10 }}>
         No episodes available.
       </Text>
@@ -647,6 +649,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const wideTitle = useViewSize().layout !== 'compact'
   const { language, region } = getMetadataPreferences()
   const {
     preferences,
@@ -733,7 +736,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     Boolean(serverSession && title?.source === 'server' && !title.onlineSeasonsLoaded),
   )
   const [ambient, setAmbient] = useState<string | null>(() => {
-    const initialPath = heroArtwork(title).path
+    const initialPath = heroArtwork(title, wideTitle).path
     return initialPath ? cachedArtworkColor(initialPath) : null
   })
   const onlineIdentity = parseOnlineId(route.params.id)
@@ -847,7 +850,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const personDetails: PersonDetails | null = personQuery.data ?? null
   const personLoading = Boolean(selectedPerson && online && personQuery.isPending)
 
-  const ambientPath = heroArtwork(title).path
+  const ambientPath = heroArtwork(title, wideTitle).path
   useEffect(() => {
     if (!ambientPath) {
       setAmbient(null)
@@ -1002,7 +1005,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const palette = useMemo(() => artworkPalette(ambient, colors), [ambient, colors])
   const pageTint = palette.backdrop
-  const { isPoster: hasPosterHero, url: artUrl } = heroArtwork(title)
+  const { isPoster: hasPosterHero, url: artUrl } = heroArtwork(title, wideTitle)
   const heroFade = useMemo(
     () => artworkFadeToCanvas(pageTint, colors.backdrop, hasPosterHero ? 0.34 : 0.3, 0.94),
     [pageTint, colors.backdrop, hasPosterHero],
@@ -1212,6 +1215,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const headerVersion = title
     ? [
+        wideTitle,
         title.id,
         title.name,
         title.backdropPath ?? '',
@@ -1547,7 +1551,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           message={titleDetailQuery.isError ? 'Check your connection and try again.' : undefined}
         />
         {isOnlineId && online ? (
-          <View layout={{ paddingHorizontal: 20, marginTop: 12 }}>
+          <View layout={{ paddingHorizontal: metrics.gutter, marginTop: 12 }}>
             <PrimaryButton label="Retry" onPress={() => void titleDetailQuery.refetch()} />
           </View>
         ) : null}
@@ -1760,8 +1764,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }
 
   headerRenderRef.current = () => (
-    <View layout={{ paddingBottom: 16 }}>
-      <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
+    <View layout={{ paddingBottom: 16, flexDirection: 'row', flexWrap: 'wrap' }}>
+      <View
+        layout={{ width: wideTitle ? '46%' : '100%', height: 440 + insets.top, overflow: 'hidden' }}
+      >
         <View ref={heroArtRef} layout={fill}>
           {artUrl ? (
             <>
@@ -1783,7 +1789,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           />
         </View>
         <View
-          layout={{ position: 'absolute', bottom: 28, left: 20, right: 20, alignItems: 'center' }}
+          layout={{
+            position: 'absolute',
+            bottom: 28,
+            left: metrics.gutter,
+            right: metrics.gutter,
+            alignItems: 'center',
+          }}
         >
           <TitleLogo
             path={logo}
@@ -1797,7 +1809,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         </View>
       </View>
 
-      <View layout={{ paddingHorizontal: 20, gap: 18, paddingTop: 16 }}>
+      <View
+        layout={{
+          width: wideTitle ? '54%' : '100%',
+          paddingHorizontal: metrics.gutter,
+          gap: 18,
+          paddingTop: wideTitle ? insets.top + 64 : 16,
+        }}
+      >
         {detailsPending ? (
           <View layout={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <View
@@ -1888,7 +1907,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           onOverflowsChange={handleOverflowsChange}
           onToggle={() => setExpanded((value) => !value)}
         />
-
+      </View>
+      <View layout={{ width: '100%', paddingHorizontal: metrics.gutter, paddingTop: 18 }}>
         <TabSwipeArea controller={tabSwipeController}>
           <View layout={{ gap: 18 }}>
             <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} />
@@ -2022,8 +2042,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     if (detailsPending) {
       return (
         <View layout={{ gap: 22, paddingTop: 4 }}>
-          <View layout={{ paddingHorizontal: 20 }}>
-            <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>
+          <View layout={{ paddingHorizontal: metrics.gutter }}>
+            <View
+              layout={{ overflow: 'hidden', gap: metrics.groupGap }}
+              style={{ cornerRadius: metrics.groupRadius }}
+            >
               {[0, 1, 2, 3, 4].map((index) => (
                 <View
                   key={index}
@@ -2034,7 +2057,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                     paddingHorizontal: 16,
                     paddingVertical: 14,
                   }}
-                  style={{ background: colors.surface, cornerRadius: 6 }}
+                  style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
                 >
                   <SkeletonBlock width={72} height={13} radius={4} />
                   <SkeletonBlock width="58%" height={15} radius={4} />
@@ -2042,7 +2065,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               ))}
             </View>
           </View>
-          <View layout={{ gap: 12, paddingHorizontal: 20 }}>
+          <View layout={{ gap: 12, paddingHorizontal: metrics.gutter }}>
             <SkeletonBlock width={116} height={18} radius={5} />
             <View layout={{ flexDirection: 'row', gap: 12 }}>
               {[0, 1, 2].map((index) => (
@@ -2059,7 +2082,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     }
     if (detailsError) {
       return (
-        <View layout={{ paddingHorizontal: 20, gap: 10 }}>
+        <View layout={{ paddingHorizontal: metrics.gutter, gap: 10 }}>
           <PrimaryButton
             label="Retry loading details"
             onPress={() => void titleDetailQuery.refetch()}
@@ -2071,7 +2094,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       <TabContentTransition tabKey={tab} direction={lastDirection}>
         <View layout={{ gap: 22, paddingTop: 4 }}>
           {title.tagline ? (
-            <View layout={{ paddingHorizontal: 20 }}>
+            <View layout={{ paddingHorizontal: metrics.gutter }}>
               <Text
                 weight="medium"
                 fontSize={15}
@@ -2084,8 +2107,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           ) : null}
 
           {detailRows.length > 0 ? (
-            <View layout={{ paddingHorizontal: 20 }}>
-              <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 20 }}>
+            <View layout={{ paddingHorizontal: metrics.gutter }}>
+              <View
+                layout={{ overflow: 'hidden', gap: metrics.groupGap }}
+                style={{ cornerRadius: metrics.groupRadius }}
+              >
                 {detailRows.map((row) => (
                   <View
                     key={row.label}
@@ -2096,7 +2122,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       paddingHorizontal: 16,
                       paddingVertical: 14,
                     }}
-                    style={{ background: colors.surface, cornerRadius: 6 }}
+                    style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
                   >
                     <Text
                       weight="medium"
@@ -2158,7 +2184,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           ) : null}
 
           {collection ? (
-            <View layout={{ paddingHorizontal: 20 }}>
+            <View layout={{ paddingHorizontal: metrics.gutter }}>
               <Pressable
                 onPress={() => navigation.push('CustomCollection', { id: collection.id })}
                 haptic="light"
@@ -2168,7 +2194,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   alignItems: 'center',
                   gap: 12,
                   padding: 14,
-                  borderWidth: 0.75,
+                  borderWidth: metrics.hairline,
                 }}
                 style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 20 }}
               >
@@ -2197,22 +2223,23 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     )
   }
 
-  const stickyBackdrop = artUrl ? (
-    <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
-      {hasPosterHero ? (
-        <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+  const stickyBackdrop =
+    artUrl && !wideTitle ? (
+      <View layout={{ height: 440 + insets.top, overflow: 'hidden' }}>
+        {hasPosterHero ? (
+          <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: 2 / 3 }}>
+            <ArtworkImage url={artUrl} resizeMode="cover" />
+          </View>
+        ) : (
           <ArtworkImage url={artUrl} resizeMode="cover" />
-        </View>
-      ) : (
-        <ArtworkImage url={artUrl} resizeMode="cover" />
-      )}
-      <View layout={fill} style={{ background: heroFade }} />
-      <View
-        layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
-        style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
-      />
-    </View>
-  ) : undefined
+        )}
+        <View layout={fill} style={{ background: heroFade }} />
+        <View
+          layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
+          style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+        />
+      </View>
+    ) : undefined
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
@@ -2384,7 +2411,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               right: 16,
               width: 244,
               padding: 6,
-              borderWidth: 0.75,
+              borderWidth: metrics.hairline,
             }}
             style={{
               background: palette.surface,
@@ -2393,7 +2420,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               boxShadow: shadows.menuShadow,
             }}
           >
-            <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 16 }}>
+            <View
+              layout={{ overflow: 'hidden', gap: metrics.groupGap }}
+              style={{ cornerRadius: 16 }}
+            >
               <MenuRow
                 icon={watchStatus ? watchStatusOption(watchStatus).icon : bookmarkIcon}
                 label={
@@ -2584,7 +2614,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             padding: 8,
             flexDirection: 'row',
             gap: 10,
-            borderWidth: 0.75,
+            borderWidth: metrics.hairline,
           }}
           style={{
             background: palette.surface,
@@ -2616,7 +2646,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             flexDirection: 'row',
             alignItems: 'center',
             gap: 8,
-            borderWidth: 0.75,
+            borderWidth: metrics.hairline,
           }}
           style={{
             background: palette.surface,
@@ -2670,7 +2700,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             right: 16,
             bottom: Math.max(insets.bottom, 12),
             padding: 8,
-            borderWidth: 0.75,
+            borderWidth: metrics.hairline,
           }}
           style={{
             background: palette.surface,
@@ -2735,7 +2765,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               const showDownload =
                 !epDownloaded && !epActive && !epPaused && canDownload && Boolean(fileId)
               return (
-                <View layout={{ overflow: 'hidden', gap: 2.5 }} style={{ cornerRadius: 18 }}>
+                <View
+                  layout={{ overflow: 'hidden', gap: metrics.groupGap }}
+                  style={{ cornerRadius: 18 }}
+                >
                   {epActive ? (
                     <>
                       <Pressable
@@ -2754,7 +2787,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                           gap: 12,
                           paddingHorizontal: 14,
                         }}
-                        style={{ background: colors.elevated, cornerRadius: 6 }}
+                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
                       >
                         <Icon source={pauseIcon} size={18} color={colors.ink} />
                         <Text weight="medium" fontSize={14.5} color={colors.ink}>
@@ -2779,7 +2812,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                           gap: 12,
                           paddingHorizontal: 14,
                         }}
-                        style={{ background: colors.elevated, cornerRadius: 6 }}
+                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
                       >
                         <Icon source={closeIcon} size={18} color={colors.danger} />
                         <Text weight="medium" fontSize={14.5} color={colors.danger}>
@@ -2809,7 +2842,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                           gap: 12,
                           paddingHorizontal: 14,
                         }}
-                        style={{ background: colors.elevated, cornerRadius: 6 }}
+                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
                       >
                         <Icon source={playIcon} size={18} color={colors.ink} />
                         <Text weight="medium" fontSize={14.5} color={colors.ink}>
@@ -2834,7 +2867,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                           gap: 12,
                           paddingHorizontal: 14,
                         }}
-                        style={{ background: colors.elevated, cornerRadius: 6 }}
+                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
                       >
                         <Icon source={closeIcon} size={18} color={colors.danger} />
                         <Text weight="medium" fontSize={14.5} color={colors.danger}>
@@ -2859,7 +2892,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                         gap: 12,
                         paddingHorizontal: 14,
                       }}
-                      style={{ background: colors.elevated, cornerRadius: 6 }}
+                      style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
                     >
                       <Icon source={trashIcon} size={18} color={colors.danger} />
                       <Text weight="medium" fontSize={14.5} color={colors.danger}>
@@ -2882,7 +2915,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                         gap: 12,
                         paddingHorizontal: 14,
                       }}
-                      style={{ background: colors.elevated, cornerRadius: 6 }}
+                      style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
                     >
                       <Icon source={downloadIcon} size={18} color={colors.ink} />
                       <Text weight="medium" fontSize={14.5} color={colors.ink}>
@@ -2903,7 +2936,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       gap: 12,
                       paddingHorizontal: 14,
                     }}
-                    style={{ background: colors.elevated, cornerRadius: 6 }}
+                    style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
                   >
                     <Icon
                       source={epWatched ? eyeOffIcon : checkIcon}
@@ -2928,7 +2961,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       gap: 12,
                       paddingHorizontal: 14,
                     }}
-                    style={{ background: colors.elevated, cornerRadius: 6 }}
+                    style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
                   >
                     <Icon source={plusIcon} size={18} color={colors.ink} />
                     <Text weight="medium" fontSize={14.5} color={colors.ink}>
@@ -3198,7 +3231,7 @@ function PersonDetailSheet({
                   paddingVertical: 10,
                   minHeight: 68,
                 }}
-                style={{ background: colors.elevated, cornerRadius: 6 }}
+                style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
               >
                 <Poster title={item} width={40} aspectRatio={2 / 3} radius={8} />
                 <View layout={{ flex: 1, gap: 2 }}>
@@ -3253,7 +3286,7 @@ function PersonDetailSheet({
                   }}
                   style={{
                     background: colors.elevated,
-                    cornerRadius: 6,
+                    cornerRadius: metrics.rowRadius,
                     opacity: interactive ? 1 : 0.72,
                   }}
                 >
@@ -3309,7 +3342,7 @@ function WatchlistPill({
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-          paddingHorizontal: 20,
+          paddingHorizontal: metrics.gutter,
         }}
         style={{ background: colors.tonal, cornerRadius: 999 }}
       >
@@ -3333,7 +3366,7 @@ function WatchlistPill({
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-          paddingHorizontal: 20,
+          paddingHorizontal: metrics.gutter,
         }}
         style={{ background: colors.brand, cornerRadius: 999 }}
       >
@@ -3651,7 +3684,7 @@ function TitleDownloadsSheet({
             <View
               key={item.key}
               layout={{ gap: 8, paddingHorizontal: 14, paddingVertical: 12 }}
-              style={{ background: colors.elevated, cornerRadius: 6 }}
+              style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
             >
               <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <View layout={{ flex: 1, gap: 2 }}>
@@ -3807,7 +3840,7 @@ type ArtworkCells = { thumbnail: { url: string; width: number; onPress: () => vo
 
 const artworkRenderers: ListRenderers<ArtworkCells> = {
   thumbnail: ({ item: { data } }) => (
-    <View layout={{ paddingRight: 10 }}>
+    <View layout={{ paddingRight: GRID_GAP }}>
       <Pressable
         onPress={data.onPress}
         layout={{ width: data.width, height: 144, overflow: 'hidden' }}
@@ -3830,10 +3863,11 @@ function ArtworkRow({
 }) {
   const colors = useColors()
   const guardGestures = useHorizontalScrollGuard(onHorizontalScroll)
-  const [source] = useState(() =>
-    createListDataSource<ArtworkCells>({
-      isContentEqualByType: { thumbnail: (a, b) => a.data.url === b.data.url },
-    }),
+  const [source] = useState(
+    () =>
+      new ListDataSource<ArtworkCells>({
+        isContentEqualByType: { thumbnail: (a, b) => a.data.url === b.data.url },
+      }),
   )
   const width = kind === 'Posters' ? 96 : 256
   // A visible thumbnail can be reused when the full image list arrives.
@@ -3864,7 +3898,7 @@ function ArtworkRow({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingHorizontal: 20,
+          paddingHorizontal: metrics.gutter,
         }}
       >
         <Text weight="bold" fontSize={18} color={colors.ink}>
@@ -3878,10 +3912,10 @@ function ArtworkRow({
         <List
           horizontal
           layout={{ height: 144, flex: 0 }}
-          estimatedItemSize={width + 10}
+          estimatedItemSize={width + GRID_GAP}
           dataSource={source}
           renderers={artworkRenderers}
-          contentPadding={{ left: 20, right: 10 }}
+          contentPadding={railPadding}
           showsHorizontalScrollIndicator={false}
         />
       </View>
@@ -3968,7 +4002,7 @@ const castRenderers: ListRenderers<CastCellTypes> = {
 }
 
 function createCastDataSource() {
-  return createListDataSource<CastCellTypes>({
+  return new ListDataSource<CastCellTypes>({
     isContentEqualByType: {
       person: (a, b) =>
         a.data.member.name === b.data.member.name &&
@@ -3988,7 +4022,7 @@ function CastCard({ member, onPress }: { member: CastMember; onPress: () => void
     .slice(0, 2)
 
   return (
-    <View layout={{ paddingRight: 12 }}>
+    <View layout={{ paddingRight: GRID_GAP }}>
       <Pressable onPress={onPress} pressScale={0.96} layout={{ width: 100, gap: 6 }}>
         <View
           layout={{
@@ -4083,7 +4117,7 @@ function CastRow({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingHorizontal: 20,
+          paddingHorizontal: metrics.gutter,
         }}
       >
         <Text weight="bold" fontSize={18} color={colors.ink}>
@@ -4095,10 +4129,10 @@ function CastRow({
         <List
           horizontal
           layout={{ height: 214, flex: 0 }}
-          estimatedItemSize={112}
+          estimatedItemSize={100 + GRID_GAP}
           dataSource={source}
           renderers={castRenderers}
-          contentPadding={{ left: 20, right: 20 }}
+          contentPadding={railPadding}
           showsHorizontalScrollIndicator={false}
         />
       </View>
@@ -4257,7 +4291,7 @@ function MenuRow({
         gap: 12,
         paddingHorizontal: 14,
       }}
-      style={{ background: background ?? colors.elevated, cornerRadius: 6 }}
+      style={{ background: background ?? colors.elevated, cornerRadius: metrics.rowRadius }}
     >
       <Icon source={icon} size={18} color={tint} />
       <Text weight="medium" fontSize={14} color={tint} layout={{ flex: 1 }} numberOfLines={1}>

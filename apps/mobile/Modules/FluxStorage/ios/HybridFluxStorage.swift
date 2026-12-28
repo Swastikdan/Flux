@@ -1,9 +1,25 @@
 internal import Foundation
 internal import NitroModules
 internal import Security
+#if os(macOS)
+internal import AppKit
+#else
 internal import UIKit
+#endif
 
 final class HybridFluxStorage: HybridFluxStorageSpec {
+  static func openWebURL(url: String) throws {
+    guard let target = URL(string: url), ["http", "https"].contains(target.scheme ?? ""),
+      target.host?.isEmpty == false else { throw URLError(.badURL) }
+    DispatchQueue.main.async {
+      #if os(macOS)
+      NSWorkspace.shared.open(target)
+      #else
+      UIApplication.shared.open(target)
+      #endif
+    }
+  }
+
   private static let secureKeys = Set(["flux.sync.session.v1"])
 
   private static func credential(_ key: String) -> [String: Any] {
@@ -20,7 +36,28 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
 
   private static var motionObservers: [NSObjectProtocol] = []
 
+  #if os(macOS)
+  private static let activityChanges = [
+    NSApplication.didResignActiveNotification,
+    NSApplication.didBecomeActiveNotification,
+  ]
+  private static let accessibilityCenter = NSWorkspace.shared.notificationCenter
+  private static let motionChange = NSWorkspace.accessibilityDisplayOptionsDidChangeNotification
+
+  static func isForeground() -> Bool { NSApplication.shared.isActive }
+  private static var reducedMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+  #else
+  private static let activityChanges = [
+    UIApplication.didEnterBackgroundNotification,
+    UIApplication.didBecomeActiveNotification,
+  ]
+  private static let accessibilityCenter = NotificationCenter.default
+  private static let motionChange = UIAccessibility.reduceMotionStatusDidChangeNotification
+
   static func isForeground() -> Bool { UIApplication.shared.applicationState != .background }
+
+  private static var reducedMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+  #endif
 
   private static var activityObservers: [NSObjectProtocol] = []
 
@@ -30,26 +67,28 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
     activityObservers.removeAll()
     guard let listener else { return }
     let update: () -> Void = { _ = try? listener.callSync(Self.isForeground()) }
-    activityObservers = [UIApplication.didEnterBackgroundNotification, UIApplication.didBecomeActiveNotification]
+    activityObservers = activityChanges
       .map { name in center.addObserver(forName: name, object: nil, queue: .main) { _ in update() } }
     update()
   }
 
   static func setMotionListener(listener: (any Callback<Bool, Void>)?) {
     let center = NotificationCenter.default
-    for observer in motionObservers { center.removeObserver(observer) }
+    for observer in motionObservers {
+      center.removeObserver(observer)
+      if accessibilityCenter !== center { accessibilityCenter.removeObserver(observer) }
+    }
     motionObservers.removeAll()
     guard let listener else { return }
     let update: () -> Void = {
-      _ = try? listener.callSync(Self.isForeground() && !UIAccessibility.isReduceMotionEnabled)
+      _ = try? listener.callSync(Self.isForeground() && !Self.reducedMotion)
     }
-    motionObservers = [
-      UIApplication.didEnterBackgroundNotification,
-      UIApplication.didBecomeActiveNotification,
-      UIAccessibility.reduceMotionStatusDidChangeNotification,
-    ].map { name in
+    motionObservers = activityChanges.map { name in
       center.addObserver(forName: name, object: nil, queue: .main) { _ in update() }
     }
+    motionObservers.append(
+      accessibilityCenter.addObserver(forName: motionChange, object: nil, queue: .main) { _ in update() }
+    )
     update()
   }
 

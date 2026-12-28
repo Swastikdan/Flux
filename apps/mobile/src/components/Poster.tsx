@@ -1,3 +1,4 @@
+import { metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
 import checkIcon from '@/assets/icons/check.svg'
 import filmIcon from '@/assets/icons/film.svg'
@@ -27,7 +28,13 @@ export function Poster({
   watched = false,
   showBadge,
 }: {
-  title: { id: string; name: string; posterPath: string; backdropPath?: string; kind?: 'movie' | 'series' }
+  title: {
+    id: string
+    name: string
+    posterPath: string
+    backdropPath?: string
+    kind?: 'movie' | 'series'
+  }
   /** Override the title poster, for example with an episode still. */
   path?: string | null
   width?: number
@@ -127,7 +134,7 @@ export function Poster({
             flexDirection: 'row',
             alignItems: 'center',
             gap: 4,
-            borderWidth: 0.75,
+            borderWidth: metrics.hairline,
           }}
           style={{
             background: 'rgba(20, 20, 20, 0.88)',

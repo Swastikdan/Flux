@@ -291,7 +291,7 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
         const next = event.relatedTarget;
         if (!(next instanceof Node) || !event.currentTarget.contains(next)) setFocused(false);
       }}
-      className="hero-shell hero-shell--bleed hero-carousel relative !-mt-[3.25rem] h-[clamp(30rem,68vh,52rem)] select-none md:!-mt-[var(--app-topbar-height)]"
+      className="hero-shell hero-shell--bleed hero-carousel relative !-mt-[var(--app-topbar-height)] h-[clamp(30rem,68vh,52rem)] select-none"
     >
       <div className="relative h-full" aria-live={paused ? "polite" : "off"}>
         {items.map((item, index) => (
