@@ -18,6 +18,12 @@ jobs:
       - working-directory: apps/mobile
         run: |
           bun install --frozen-lockfile
-          find node_modules/.bun -name JSRuntime.kt -exec cat {} \;
-          find node_modules/.bun -name NitroUIAppPlugin.kt -exec sed -n '90,160p' {} \;
-          grep -rn 'runtime.evaluate' node_modules/.bun/nitro-ui-runtime*/node_modules/nitro-ui-runtime/android/src --include='*.kt'
+          for n in 1 2; do
+            mkdir -p .build
+            bun run nitro-ui bundle --output .build/main.js --platform android --release --android-assets-dir .build/android-assets --static-framework-output .build/framework.cpp --sourcemap-output .build/main.js.map
+            file .build/main.js
+            sha256sum .build/main.js .build/framework.cpp
+            head -c 300 .build/framework.cpp
+            echo
+            echo 'console.log("test");' >> src/App.tsx
+          done
