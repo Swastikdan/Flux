@@ -2,7 +2,6 @@ import { useSmartDownloads } from '@/smart-downloads'
 import { Fragment } from 'react'
 import { useLabs, homeSections } from '@/labs'
 import { ReleaseRows } from '@/components/ReleaseRows'
-import { DiscoveryLabs } from '@/components/DiscoveryLabs'
 import { useHeroLayout } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -166,6 +165,7 @@ export function HomeScreen() {
   const libraryIds = useMemo(() => new Set(libraryTitles.map((title) => title.id)), [libraryTitles])
   const continueItems = useMemo<RailItem[]>(() => {
     const ids = Object.keys(progress).reverse()
+    const seen = new Set<string>()
     const items: RailItem[] = []
     for (const id of ids) {
       if (items.length >= 20) break
@@ -181,6 +181,9 @@ export function HomeScreen() {
         entry.position / entry.duration >= 0.95
       )
         continue
+      const key = mediaKey(title)
+      if (seen.has(key)) continue
+      seen.add(key)
       const label =
         title.kind === 'series' && entry.season && entry.episode
           ? `S${entry.season} E${entry.episode}${enabled.spoilers && !isEpisodeWatched(title.id, entry.season, entry.episode) ? '' : ' · ' + episodeName(title, entry.season, entry.episode)}`
@@ -459,9 +462,6 @@ export function HomeScreen() {
 
   const homeRows = {
     updates: <ReleaseRows open={open} active={active} />,
-    suggestions: (
-      <DiscoveryLabs open={open} suggestions={fullHome ? home.data?.featured : trending.data} />
-    ),
     resume: continueItems.length ? (
       <CatalogRow
         title="Continue Watching"
