@@ -14,12 +14,14 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.4"
-      - run: bun install --frozen-lockfile
+      - run: SKIP_FFMPEG=true bun install --frozen-lockfile
       - working-directory: apps/mobile
         run: |
           bun install --frozen-lockfile
-          grep -rnE 'bundleAsset|codeCacheDir|main\.js|loadBundle' node_modules/nitro-ui-runtime/android/src --include='*.kt'
+          grep -rnE 'bundleAsset|codeCacheDir|main\.js|loadBundle' node_modules/.bun --include='*.kt' | head -80 || true
+          find . -name NitroActivity.kt -exec cat {} \;
           bun run bundle
+          find .build/android-assets -type f | head || true
           file .build/app.js
           du -sh .build/android-assets || true
           head -c 40 .build/app.js | od -t x1
