@@ -542,11 +542,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                     onPress={() => setSourceSheet(true)}
                   />
                 ) : null}
-                <SettingsRow
-                  title={labNames.handoff}
-                  subtitle="Resume across devices via Flux Server and Pebbly, including matched local files."
-                  icon={refreshIcon}
-                >
+                <SettingsRow title={labNames.handoff} icon={refreshIcon}>
                   <Toggle
                     value={labFlags.handoff === true}
                     onValueChange={(value) =>
