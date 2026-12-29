@@ -95,7 +95,7 @@ export function useSmartDownloads(active: boolean) {
 
 
     async function run() {
-      if (!serverSession || !valid() || !nativeLibrary().isWifi()) return
+      if (!candidateId || !serverSession || !valid() || !nativeLibrary().isWifi()) return
       if (inFlightChecks.has(eligibilityKey)) return
       const lastAt = lastCheckedByKey.get(eligibilityKey) ?? 0
       if (Date.now() - lastAt < RECHECK_INTERVAL_MS) return

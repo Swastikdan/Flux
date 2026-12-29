@@ -2657,7 +2657,17 @@ export function AppProvider({ children }: PropsWithChildren) {
   ])
 
   const disconnectPebbly = useCallback(() => {
-    const fallbackWatchlist = pebblyWatchlistRef.current.items.map((item) => item.id)
+    const fallbackWatchlist: string[] = []
+    if (watchlistLoading && pebblyRef.current.token) {
+      const localByKey = new Map(
+        [...serverTitles, ...localTitles].map((title) => [mediaKey(title), title]),
+      )
+      for (const item of pebblyWatchlistRef.current.items) {
+        const key = pebblyKey(item)
+        if (!item.inWatchlist || pebblyItems.has(key)) continue
+        fallbackWatchlist.push(localByKey.get(key)?.id ?? onlineId(item.mediaType, item.tmdbId))
+      }
+    }
     const next = { ...pebblyRef.current, token: '', lastSyncAt: null }
     switchPebblyAccount(next)
     setWatchlist((current) => [...new Set([...watchlist, ...fallbackWatchlist, ...current])])
@@ -2671,7 +2681,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     })
     setPebblyPhase('off')
     setPebblyError('')
-  }, [watchlist, watchStatuses, moodFor, customCollections, switchPebblyAccount])
+  }, [watchlist, watchStatuses, moodFor, customCollections, switchPebblyAccount, watchlistLoading, serverTitles, localTitles, pebblyItems])
 
   const libraryRootsRef = useRef(libraryRoots)
   libraryRootsRef.current = libraryRoots

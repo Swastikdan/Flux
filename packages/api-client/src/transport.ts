@@ -424,7 +424,7 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
       };
     },
     setFlags: (itemId, flags) =>
-      send<{ ok: true }>(`${routes.items}/${itemId}/flags`, "PUT", flags),
+      send<{ watchlist: boolean; favorite: boolean; hidden: boolean; rating: number | null }>(`${routes.items}/${itemId}/flags`, "PUT", flags),
     collections: (itemId) =>
       get<{ collections: CollectionSummary[] }>(`/api/collections${query({ itemId })}`),
     collection: (id) => get<CollectionDetail>(`/api/collections/${id}`),
