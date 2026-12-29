@@ -50,6 +50,8 @@ impl PlayerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_generation = self.open_generation.wrapping_add(1);
+        let generation = self.open_generation;
         let Some(file_id) = remote.file_id else {
             self.state.error = Some("This server title has no playable file.".into());
             cx.notify();
@@ -112,7 +114,8 @@ impl PlayerView {
         cx.spawn_in(window, async move |view, cx| {
             let result = work.await;
             view.update_in(cx, |this, window, cx| {
-                if this.media.as_ref() != Some(&expected_path)
+                if this.open_generation != generation
+                    || this.media.as_ref() != Some(&expected_path)
                     || !this.state.buffering
                     || this.remote_playback.is_some()
                 {
@@ -300,6 +303,7 @@ impl PlayerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_generation = self.open_generation.wrapping_add(1);
         if self.media.is_none() {
             self.fullscreen_before_play = window.is_fullscreen();
         }

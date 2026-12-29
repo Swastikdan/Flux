@@ -117,7 +117,11 @@ struct FluxPlayer {
   void destroy();
 };
 
-@interface FluxGLLayer : CAOpenGLLayer
+@interface FluxGLLayer : CAOpenGLLayer {
+  // This lock belongs to the layer, so it remains valid after player teardown.
+  std::mutex _ownerMutex;
+}
+- (void)detachPlayer;
 @property(nonatomic, assign) FluxPlayer *owner;
 @property(nonatomic, assign) CGLPixelFormatObj sharedPixelFormat;
 @property(nonatomic, assign) CGLContextObj sharedContext;
@@ -164,10 +168,16 @@ struct FluxPlayer {
   if (glContext) CGLReleaseContext(glContext);
 }
 
+- (void)detachPlayer {
+  std::lock_guard<std::mutex> guard(_ownerMutex);
+  self.owner = nullptr;
+}
+
 - (BOOL)canDrawInCGLContext:(CGLContextObj)ctx
                 pixelFormat:(CGLPixelFormatObj)pf
                forLayerTime:(CFTimeInterval)t
                 displayTime:(const CVTimeStamp *)ts {
+  std::lock_guard<std::mutex> guard(_ownerMutex);
   FluxPlayer *owner = self.owner;
   if (!owner) return NO;
   std::lock_guard<std::mutex> lock(owner->renderMutex);
@@ -178,6 +188,7 @@ struct FluxPlayer {
              pixelFormat:(CGLPixelFormatObj)pf
             forLayerTime:(CFTimeInterval)t
              displayTime:(const CVTimeStamp *)ts {
+  std::lock_guard<std::mutex> guard(_ownerMutex);
   FluxPlayer *owner = self.owner;
   if (!owner) return;
   std::lock_guard<std::mutex> lock(owner->renderMutex);
@@ -919,7 +930,7 @@ void FluxPlayer::destroy() {
       ((FluxVideoView *)view).owner = nullptr;
     }
     if ([layer isKindOfClass:[FluxGLLayer class]]) {
-      ((FluxGLLayer *)layer).owner = nullptr;
+      [(FluxGLLayer *)layer detachPlayer];
     }
     destroyRenderContext();
     if (view) {

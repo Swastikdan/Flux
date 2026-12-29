@@ -68,6 +68,7 @@ impl PlayerView {
             server: crate::server_ui::ServerState::new(),
             local_items: Vec::new(),
             server_items: Vec::new(),
+            open_generation: 0,
             remote_playback: None,
             screen,
             libraries: Vec::new(),

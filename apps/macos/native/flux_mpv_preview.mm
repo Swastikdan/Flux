@@ -1,6 +1,7 @@
 #include "mpv_api.h"
 
 #include <chrono>
+#include <cmath>
 #include <mutex>
 #include <thread>
 
@@ -99,7 +100,7 @@ FluxPreview *flux_preview_create(const char *libmpvPath, const char *path, char 
 /// scrubbing wants) as BGR0 into `pixels` (`stride * height` bytes). Returns 0
 /// on success. Blocking; call it off the UI thread.
 int flux_preview_frame(FluxPreview *preview, double seconds, int width, int height, int stride, void *pixels) {
-  if (!preview || !pixels || width <= 0 || height <= 0 || stride < width * 4 || !std::isfinite(seconds)) {
+  if (!preview || !pixels || width <= 0 || height <= 0 || stride / 4 < width || !std::isfinite(seconds)) {
     return MPV_ERROR_INVALID_PARAMETER;
   }
   std::lock_guard<std::mutex> lock(preview->mutex);

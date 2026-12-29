@@ -121,6 +121,7 @@ impl NativePlayer {
         let mut state = self.state.lock();
         *state = PlaybackState {
             revision: state.revision + 1,
+            load_generation: state.load_generation.wrapping_add(1),
             paused: false,
             volume: state.volume,
             muted: state.muted,
@@ -180,9 +181,10 @@ impl Player {
         let Some(native) = self.native.get() else {
             return PlaybackState::default();
         };
-        let (tracks_dirty, chapters_dirty) = {
+        let (generation, tracks_dirty, chapters_dirty) = {
             let mut state = native.state.lock();
             (
+                state.load_generation,
                 std::mem::take(&mut state.tracks_dirty),
                 std::mem::take(&mut state.chapters_dirty),
             )
@@ -190,14 +192,18 @@ impl Player {
         if tracks_dirty {
             let tracks = self.read_tracks();
             let mut state = native.state.lock();
-            state.tracks = tracks.into();
-            state.revision += 1;
+            if state.load_generation == generation && !state.tracks_dirty {
+                state.tracks = tracks.into();
+                state.revision += 1;
+            }
         }
         if chapters_dirty {
             let chapters = self.read_chapters();
             let mut state = native.state.lock();
-            state.chapters = chapters.into();
-            state.revision += 1;
+            if state.load_generation == generation && !state.chapters_dirty {
+                state.chapters = chapters.into();
+                state.revision += 1;
+            }
         }
         native.state.lock().clone()
     }
