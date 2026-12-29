@@ -9,6 +9,7 @@ import { cx } from "@/lib/cx";
 import { PageLoader } from "@/components/page-loader";
 import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings/section";
 import { useDebounce } from "@/lib/use-debounce";
+import { getApiBase } from "@/server-config";
 
 /// Logs are a debugging surface, not navigation. They live collapsed under
 /// Settings → Advanced → Diagnostics, and the log query only runs while the
@@ -406,7 +407,7 @@ export function Crashes() {
         {data.slice(0, 8).map((c) => (
           <SettingsRow key={c.id} label={c.ts.replace("T", " ").replace("Z", "")}>
             <a
-              href={`/api/crashes/${c.id}`}
+              href={`${getApiBase()}/api/crashes/${c.id}`}
               download
               className={buttonVariants({ size: "sm", variant: "ghost" })}
             >

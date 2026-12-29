@@ -14,7 +14,7 @@ import { api, type Playability } from "@/client";
 import { attachLiveMediaSource, webKitMediaSource } from "@/components/player/live-media-source";
 import { diagnosticPlaybackPath } from "@/components/player/watch-helpers";
 
-type SeekTarget = { fileId: number; seconds: number };
+type SeekTarget = { fileId: number; seconds: number; seq?: number };
 
 /**
  * Returns the `<Video>` load/error handlers. Recovery first remounts the
@@ -74,7 +74,15 @@ export function useMediaLifecycle({
   const settlePendingRestart = useCallback(() => {
     const pending = pendingRestartRef.current;
     const video = videoRef.current;
-    if (!pending || !video || pending.fileId !== Number(fileId) || pending !== restartAt) return;
+    if (
+      !pending ||
+      !video ||
+      !restartAt ||
+      pending.fileId !== Number(fileId) ||
+      restartAt.fileId !== Number(fileId) ||
+      (pending.seq ?? -1) !== (restartAt.seq ?? -1)
+    )
+      return;
     // The reloaded stream's own clock starts at the scrubbed position, so the
     // fake clock can hand over without a jump. `seeked` releases Video.js'
     // scrub hold and resolves the player's pending seek.
@@ -206,14 +214,17 @@ export function useMediaLifecycle({
       }
     }
     if (effectivePath === "remux" || effectivePath === "transcode") {
-      setRestartAt({ fileId: Number(fileId), seconds: video.currentTime });
+      const nextSeq = (pendingRestartRef.current?.seq ?? restartAt?.seq ?? 0) + 1;
+      const next = { fileId: Number(fileId), seconds: video.currentTime, seq: nextSeq };
+      pendingRestartRef.current = next;
+      setRestartAt(next);
       setMediaRetryKey((key) => key + 1);
       return;
     }
     recoveryTargetRef.current = video.currentTime;
     setIsBuffering(true);
     setMediaRetryKey((key) => key + 1);
-  }, [effectivePath, fileId]);
+  }, [effectivePath, fileId, restartAt?.seq]);
 
   useEffect(() => {
     recoverPlaybackRef.current = recoverPlayback;

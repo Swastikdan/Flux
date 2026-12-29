@@ -103,8 +103,12 @@ export function useEpisodeNavigation({
     }
   }, [seriesKey, skipSegmentsQuery.data?.behavior]);
 
+  const activeContextRef = useRef({ fileId, seriesKey });
+  activeContextRef.current = { fileId, seriesKey };
+
   const recordBehavior = useCallback(
     (kind: LearnedSkipKind, action: SkipBehaviorAction) => {
+      const origin = { fileId, seriesKey };
       const next = recordLocalSkipBehavior(seriesKey, kind, action);
       setBehaviorOverrides((prev) => ({ ...prev, [kind]: next }));
       queryClient.setQueryData(
@@ -117,7 +121,12 @@ export function useEpisodeNavigation({
         void api
           .reportSkipBehavior(numericFileId, kind, action)
           .then((saved) => {
-            if (seriesKey) saveLocalSkipBehavior(seriesKey, kind, saved);
+            if (origin.seriesKey) saveLocalSkipBehavior(origin.seriesKey, kind, saved);
+            if (
+              activeContextRef.current.fileId !== origin.fileId ||
+              activeContextRef.current.seriesKey !== origin.seriesKey
+            )
+              return;
             setBehaviorOverrides((prev) => ({
               ...prev,
               [kind]: {
@@ -310,26 +319,36 @@ export function useEpisodeNavigation({
   }, [evaluateSegmentAt, skipSegmentsQuery.data]);
 
   const activeAutoSkipKind = autoSkipCountdown?.kind ?? null;
+  const activeAutoSkipRemainingRef = useRef<number>(0);
   useEffect(() => {
     if (!activeAutoSkipKind) return;
+    activeAutoSkipRemainingRef.current = autoSkipCountdown?.remainingMs ?? 0;
     let last = performance.now();
+    let fired = false;
     const timer = window.setInterval(() => {
+      if (fired) return;
       const now = performance.now();
       const delta = now - last;
       last = now;
       const video = videoRef.current;
       if (!video || video.paused || video.seeking || video.readyState < 2) return;
-      setAutoSkipCountdown((prev) => {
-        if (!prev || prev.kind !== activeAutoSkipKind) return prev;
-        const nextRemaining = prev.remainingMs - delta;
-        if (nextRemaining <= 0) {
-          window.setTimeout(() => skipSegment(activeAutoSkipKind), 0);
-          return null;
-        }
-        return { ...prev, remainingMs: nextRemaining };
-      });
+      const nextRemaining = activeAutoSkipRemainingRef.current - delta;
+      activeAutoSkipRemainingRef.current = nextRemaining;
+      if (nextRemaining <= 0) {
+        fired = true;
+        window.clearInterval(timer);
+        setAutoSkipCountdown(null);
+        skipSegment(activeAutoSkipKind);
+        return;
+      }
+      setAutoSkipCountdown((prev) =>
+        prev && prev.kind === activeAutoSkipKind ? { ...prev, remainingMs: nextRemaining } : prev,
+      );
     }, 50);
-    return () => window.clearInterval(timer);
+    return () => {
+      fired = true;
+      window.clearInterval(timer);
+    };
   }, [activeAutoSkipKind, skipSegment, videoRef]);
 
   return {

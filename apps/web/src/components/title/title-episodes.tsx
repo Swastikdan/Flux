@@ -13,6 +13,7 @@ import type { TitleDetail } from "@/client";
 import { ArtworkImage } from "@/components/artwork-image";
 import { cx } from "@/lib/cx";
 import type { TitleWatchMutations } from "@/components/title/use-title-watch";
+import { getApiBase } from "@/server-config";
 
 type Episode = NonNullable<TitleDetail["episodes"]>[number];
 
@@ -212,7 +213,7 @@ export function TitleEpisodes({
                 <div className="flex shrink-0 items-center gap-0.5 self-center pr-0.5">
                   {ep.fileId && (
                     <a
-                      href={`/api/download/${ep.fileId}`}
+                      href={`${getApiBase()}/api/download/${ep.fileId}`}
                       download=""
                       aria-label={`Download ${displayTitle}`}
                       title="Download episode"

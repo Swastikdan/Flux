@@ -71,7 +71,11 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     const timer = window.setInterval(() => setPlaybackStatsTick((tick) => tick + 1), 1000);
     return () => window.clearInterval(timer);
   }, [showPlaybackStats]);
-  const [restartAt, setRestartAt] = useState<{ fileId: number; seconds: number } | null>(null);
+  const [restartAt, setRestartAt] = useState<{
+    fileId: number;
+    seconds: number;
+    seq?: number;
+  } | null>(null);
   const [initialPosition, setInitialPosition] = useState<{
     fileId: string;
     seconds: number;
@@ -83,7 +87,8 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     return () => window.removeEventListener("flux:playback-stopped", onStopped);
   }, [fileId]);
   const restartPlaybackRef = useRef(true);
-  const pendingRestartRef = useRef<{ fileId: number; seconds: number } | null>(null);
+  const restartSeqRef = useRef(0);
+  const pendingRestartRef = useRef<{ fileId: number; seconds: number; seq?: number } | null>(null);
   const restartDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Only live conversions need the seek transaction below; direct and HLS
   // playback use Video.js' own scrubbing untouched.
@@ -377,7 +382,9 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
       restartPlaybackRef.current = !video?.paused;
       setSelectedAudioIndex(index);
       setAudioChoice(index);
-      setRestartAt({ fileId: Number(fileId), seconds: currentPos });
+      const next = { fileId: Number(fileId), seconds: currentPos, seq: ++restartSeqRef.current };
+      pendingRestartRef.current = next;
+      setRestartAt(next);
     },
     [fileId, selectedAudioIndex, streamStart],
   );
@@ -392,7 +399,9 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
       restartPlaybackRef.current = !video?.paused;
       setQualityChoice(quality);
       savePlaybackPreferences({ quality });
-      setRestartAt({ fileId: Number(fileId), seconds: currentPos });
+      const next = { fileId: Number(fileId), seconds: currentPos, seq: ++restartSeqRef.current };
+      pendingRestartRef.current = next;
+      setRestartAt(next);
     },
     [fileId, streamQuality, streamStart],
   );
