@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import { View } from 'nitro-ui-renderer'
 import { Component, useEffect, type ErrorInfo, type PropsWithChildren } from 'react'
+import { writeText } from '@/storage'
 import type { RootStackParamList } from '@/navigation'
 import { getMetadataPreferences } from '@/online'
 import { hydrateQueryCache, queryClient } from '@/query'
@@ -76,6 +77,11 @@ class StartupBoundary extends Component<PropsWithChildren, { failed: boolean }> 
 }
 
 function Root() {
+  useEffect(() => {
+    // Confirm only after the navigation tree survives startup.
+    const timer = setTimeout(() => writeText('flux.ota.ready', 'yes'), 5000)
+    return () => clearTimeout(timer)
+  }, [])
   const { preferences } = useApp()
   return (
     <NavigationContainer>

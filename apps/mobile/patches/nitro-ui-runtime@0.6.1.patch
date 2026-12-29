@@ -70,7 +70,22 @@ index a7b16bd..8fe52b2 100644
      container.doOnLayout {
        AndroidHost.attach(this, ::reload)
        val window = session.window
-@@ -88,8 +104,11 @@ open class NitroActivity : AppCompatActivity() {
+@@ -63,9 +79,13 @@ open class NitroActivity : AppCompatActivity() {
++  protected open fun verifiedBundlePath(): String? = null
++
+   private fun startBundled() {
+     session.close()
+     val runtime = JSRuntime(this)
+     session.runtime = runtime
+-    runtime.evaluateAsset(applicationContext.assets, bundleAsset)
++    val path = verifiedBundlePath()
++    if (path == null) runtime.evaluateAsset(applicationContext.assets, bundleAsset)
++    else runtime.evaluateFile(path)
+     val window = HybridApplication.createWindow()
+     session.window = window
+     window.makeKeyAndVisible()
+   }
+@@ -88,8 +108,11 @@ open class NitroActivity : AppCompatActivity() {
    }
  
    override fun onDestroy() {

@@ -108,7 +108,7 @@ jobs:
             echo
             echo "| App | Folder | Changes |"
             echo "| --- | --- | --- |"
-            echo "| Android app | \`apps/mobile\` | $(mark "$MOBILE") |"
+            echo "| Android app (OTA or APK) | \`apps/mobile\` | $(mark "$MOBILE") |"
             echo "| TV app | \`apps/tv\` | $(mark "$TV") |"
             echo "| Rust macOS app | \`apps/macos\` | $(mark "$MACOS") |"
             echo "| Backend + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
@@ -365,23 +365,55 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          # Only trusted merges populate the release branch cache.
-          cache-read-only: ${{ needs.plan.outputs.publish != 'true' }}
       - name: Cache Bun packages
         uses: actions/cache@v5
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock', 'apps/mobile/bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+      - name: Install workspace tooling
+        run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - name: Install Nitro dependencies
+        working-directory: apps/mobile
+        run: bun install --frozen-lockfile
+      - run: bun run test:mobile
+      - name: Compile release bytecode and native framework
+        working-directory: apps/mobile
+        run: |
+          bun run typecheck
+          mkdir -p .build
+          bun run nitro-ui bundle --output .build/app.js --platform android --release \
+            --android-assets-dir .build/android-assets --static-framework-output .build/framework.cpp \
+            --sourcemap-output .build/app.js.map
+      - name: Select APK or compatible OTA
+        id: phone
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+          FLUX_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          FLUX_NITRO_VERSION_CODE: ${{ needs.plan.outputs.build_number }}
+        run: |
+          mkdir -p .build
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release download android-latest -p phone.txt -O .build/previous.txt
+          fi
+          bash apps/mobile/scripts/plan-update.sh
+      - uses: android-actions/setup-android@v4
+        if: steps.phone.outputs.mode == 'apk'
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
+      - uses: gradle/actions/setup-gradle@v5
+        if: steps.phone.outputs.mode == 'apk'
+        with:
+          # Only trusted merges populate the release branch cache.
+          cache-read-only: ${{ needs.plan.outputs.publish != 'true' }}
       # CMake build directories retain timestamps from another checkout.
       # Cache compiler results by content instead, including across JS edits.
       - name: Enable native compiler cache
         id: native
+        if: steps.phone.outputs.mode == 'apk'
         run: |
           if command -v ccache >/dev/null || sudo apt-get install -y --no-install-recommends ccache; then
             echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
@@ -402,20 +434,12 @@ jobs:
       - name: Reset compiler counters
         if: steps.native.outputs.enabled == 'true'
         run: ccache --zero-stats
-      - name: Install workspace tooling
-        run: bun install --frozen-lockfile
-        env:
-          SKIP_FFMPEG: "true"
-      - name: Install Nitro dependencies
-        working-directory: apps/mobile
-        run: bun install --frozen-lockfile
-      - run: bun run test:mobile
       - name: Build test APK
-        if: needs.plan.outputs.publish != 'true'
+        if: needs.plan.outputs.publish != 'true' && steps.phone.outputs.mode == 'apk'
         env:
           FLUX_ANDROID_TEST_SIGNING: "1"
         run: bun run build:mobile
-      - name: Build signed release APK
+      - name: Sign Android update and build APK when required
         if: needs.plan.outputs.publish == 'true'
         env:
           FLUX_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
@@ -436,6 +460,9 @@ jobs:
           trap 'rm -f "$FLUX_ANDROID_KEYSTORE"' EXIT
           printf '%s' "$FLUX_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$FLUX_ANDROID_KEYSTORE"
           unset FLUX_ANDROID_KEYSTORE_BASE64 FLUX_ANDROID_TEST_SIGNING
+          java apps/mobile/scripts/SignUpdate.java .build/message .build/signature
+          cat .build/message .build/signature > .build/android/phone.txt
+          if [[ "${{ steps.phone.outputs.mode }}" == ota ]]; then exit 0; fi
           bun run build:mobile
           apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" |
@@ -455,7 +482,7 @@ jobs:
         if: needs.plan.outputs.publish == 'true'
         with:
           name: android
-          path: .build/android/Flux-Android-*.apk
+          path: .build/android/
           retention-days: 1
           if-no-files-found: error
 
@@ -584,7 +611,14 @@ jobs:
               exit 1
             fi
           }
-          if [ "$BUILD_ANDROID" = true ]; then require_asset "Flux-Android-${FLUX_RELEASE_VERSION}.apk"; fi
+          if [ "$BUILD_ANDROID" = true ]; then
+            require_asset phone.txt
+            if [[ -f Flux-Android.js ]]; then
+              require_asset Flux-Android.js
+            else
+              require_asset "Flux-Android-${FLUX_RELEASE_VERSION}.apk"
+            fi
+          fi
           if [ "$BUILD_TV" = true ]; then
             require_asset "Flux-tv-${FLUX_RELEASE_VERSION}.apk"
             require_asset tv-update.json
@@ -634,13 +668,22 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           cd release
-          files=(*.dmg *.apk *.tar.gz)
+          files=(*.dmg *.apk *.tar.gz Flux-Android*.js phone*.txt)
           [ ${#files[@]} -gt 0 ]
           sha256sum "${files[@]}" > SHA256SUMS
           cd ..
-          assets=(release/*.dmg release/*.apk release/*.tar.gz release/SHA256SUMS)
+          assets=(release/*.dmg release/*.apk release/*.tar.gz release/Flux-Android*.js release/phone*.txt release/SHA256SUMS)
           bash scripts/publish-release.sh release-notes.md "${assets[@]}"
 
+      - name: Point phones at the published signed release
+        if: needs.plan.outputs.mobile == 'true'
+        run: |
+          if ! gh release view android-latest >/dev/null 2>&1; then
+            gh release create android-latest release/phone.txt --target "$RELEASE_SHA" --latest=false \
+              --title "Flux Android update channel" --notes "Signed phone update metadata."
+          else
+            gh release upload android-latest release/phone.txt --clobber
+          fi
       - name: Upload itch.io copies
         env:
           BUTLER_API_KEY: ${{ secrets.ITCH_API_KEY }}
