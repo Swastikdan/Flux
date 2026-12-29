@@ -11,14 +11,23 @@ use rusqlite::params;
 use crate::catalog::{now as now_sec, Catalog, TitleKey, TitleMeta};
 
 use super::client::{
-    Client, LinkChallenge, PebblyCollectionChange, PebblyItem, PebblyMediaType, PebblyPushItem,
-    PebblyStatus, PebblyTitle, PollResult, PEBBLY_URL,
+    Client, LinkChallenge, PebblyCollectionChange, PebblyItem, PebblyMediaType,
+    PebblyPlaybackProgress, PebblyPlaybackProgressPush, PebblyPushItem, PebblyStatus, PebblyTitle,
+    PollResult, PEBBLY_URL,
 };
 use super::{
     base_url, config, load, now_ms, store, Config, StoredState, CONFIG_SETTING, STATE_SETTING,
 };
 
-const PULL_INTERVAL: Duration = Duration::from_secs(60);
+const PULL_INTERVAL: Duration = Duration::from_secs(20);
+
+fn progress_identity_key(media_type: PebblyMediaType, tmdb_id: i64) -> String {
+    let kind = match media_type {
+        PebblyMediaType::Movie => "movie",
+        PebblyMediaType::Tv => "tv",
+    };
+    format!("{kind}:{tmdb_id}")
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {
@@ -372,6 +381,68 @@ impl PebblyService {
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn on_playback_progress(
+        &self,
+        key: &TitleKey,
+        season: Option<i64>,
+        episode: Option<i64>,
+        position: f64,
+        duration: f64,
+        played: bool,
+        clear: bool,
+        meta: Option<&TitleMeta>,
+        sync_immediately: bool,
+    ) {
+        if !self.is_connected() || (!clear && !(duration > 0.0 && position.is_finite())) {
+            return;
+        }
+        let Some(title) = self.pebbly_title(key, meta) else {
+            return;
+        };
+        let identity = progress_identity_key(title.media_type, title.tmdb_id);
+        let updated_at = now_ms();
+        let entry = PebblyPlaybackProgressPush {
+            tmdb_id: title.tmdb_id,
+            media_type: title.media_type,
+            season: if title.media_type == PebblyMediaType::Tv {
+                season
+            } else {
+                None
+            },
+            episode: if title.media_type == PebblyMediaType::Tv {
+                episode
+            } else {
+                None
+            },
+            position: position.max(0.0),
+            duration: duration.max(0.0),
+            played,
+            clear,
+            title: title.title,
+            image: title.image,
+            release_date: title.release_date,
+            updated_at: Some(updated_at),
+        };
+        {
+            let _guard = self.shared.sync_lock.lock();
+            let mut state: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
+            state
+                .progress_queue
+                .retain(|item| progress_identity_key(item.media_type, item.tmdb_id) != identity);
+            state.progress_queue.push(entry);
+            if state.progress_queue.len() > 100 {
+                let drop_count = state.progress_queue.len() - 100;
+                state.progress_queue.drain(..drop_count);
+            }
+            state.progress_at.insert(identity, updated_at);
+            store(&self.catalog, STATE_SETTING, &state);
+        }
+        if sync_immediately {
+            self.sync_now();
+        }
+    }
+
     pub fn on_collection_created(&self, local_id: i64, name: &str) {
         if !self.is_connected() {
             return;
@@ -665,6 +736,29 @@ impl PebblyService {
                 }
             }
         }
+        let progress_batch: Vec<_> = {
+            let _guard = self.shared.sync_lock.lock();
+            if generation != self.shared.generation.load(Ordering::SeqCst) {
+                return Ok(());
+            }
+            let current: StoredState = load(&self.catalog, STATE_SETTING).unwrap_or_default();
+            current.progress_queue.into_iter().take(100).collect()
+        };
+        let remote_progress = match if progress_batch.is_empty() {
+            client.load_progress()
+        } else {
+            client.push_progress(&progress_batch)
+        } {
+            Ok(items) => Some(items),
+            Err(err) if err.status == 404 => None,
+            Err(err) => {
+                if collection_error.is_none() {
+                    collection_error = Some(err);
+                }
+                None
+            }
+        };
+
         let _guard = self.shared.sync_lock.lock();
         if generation != self.shared.generation.load(Ordering::SeqCst) {
             return Ok(());
@@ -678,7 +772,13 @@ impl PebblyService {
         let mut state = current;
         state.collections = collections;
 
-        let changed = self.apply_to_catalog(&mut state, &snapshot.items);
+        let mut changed = self.apply_to_catalog(&mut state, &snapshot.items);
+        if let Some(items) = remote_progress {
+            state
+                .progress_queue
+                .retain(|item| !progress_batch.contains(item));
+            changed |= self.apply_progress_to_catalog(&mut state, &items);
+        }
         store(&self.catalog, STATE_SETTING, &state);
         if changed {
             self.catalog.bump_metadata_epoch();
@@ -687,6 +787,80 @@ impl PebblyService {
             Some(err) => Err(err),
             None => Ok(()),
         }
+    }
+
+    fn apply_progress_to_catalog(
+        &self,
+        state: &mut StoredState,
+        items: &[PebblyPlaybackProgress],
+    ) -> bool {
+        if items.is_empty() {
+            return false;
+        }
+        let index = self.known_tmdb_index();
+        let db = self.catalog.db_handle();
+        let db = db.lock();
+        let mut changed = false;
+        let mut sorted: Vec<_> = items.iter().collect();
+        sorted.sort_by_key(|item| item.updated_at);
+        for item in sorted {
+            if item.duration <= 0.0 {
+                continue;
+            }
+            let identity = progress_identity_key(item.media_type, item.tmdb_id);
+            let seen_at = state.progress_at.get(&identity).copied().unwrap_or(0);
+            if item.updated_at <= seen_at {
+                continue;
+            }
+            let Some(keys) = index.get(&(item.media_type, item.tmdb_id)) else {
+                continue;
+            };
+            let position = if item.played {
+                item.duration
+            } else {
+                item.position.clamp(0.0, item.duration)
+            };
+            let updated_sec = (item.updated_at / 1000).max(0);
+            let mut applied = false;
+            for key in keys {
+                let paths: Vec<String> = match key {
+                    TitleKey::Movie(path) => vec![path.display().to_string()],
+                    TitleKey::Show(show_key) => {
+                        let (Some(season), Some(episode)) = (item.season, item.episode) else {
+                            continue;
+                        };
+                        db.prepare(
+                            "SELECT path FROM items WHERE lower(title) = ?1 AND season = ?2 AND episode = ?3",
+                        )
+                        .and_then(|mut stmt| {
+                            let rows = stmt.query_map(
+                                params![show_key, season, episode],
+                                |r| r.get::<_, String>(0),
+                            )?;
+                            Ok(rows.flatten().collect())
+                        })
+                        .unwrap_or_default()
+                    }
+                };
+                for raw_path in paths {
+                    let key_str = crate::catalog::progress_key(std::path::Path::new(&raw_path));
+                    let count = db
+                        .execute(
+                            "INSERT INTO progress(key, path, position, duration, updated) VALUES (?1, ?2, ?3, ?4, ?5)
+                             ON CONFLICT(key) DO UPDATE SET position = excluded.position, duration = excluded.duration, updated = excluded.updated
+                             WHERE excluded.updated >= progress.updated",
+                            params![key_str, raw_path, position, item.duration, updated_sec],
+                        )
+                        .unwrap_or(0);
+                    applied |= count > 0;
+                    changed |= count > 0;
+                }
+            }
+            if applied {
+                state.progress_at.insert(identity, item.updated_at);
+            }
+        }
+        changed
     }
 
     fn known_tmdb_index(&self) -> HashMap<(PebblyMediaType, i64), Vec<TitleKey>> {

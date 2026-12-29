@@ -22,6 +22,7 @@ mod media;
 mod optimize;
 mod parse;
 mod paths;
+mod pebbly;
 mod playback;
 mod quality;
 mod routes;
@@ -122,6 +123,7 @@ async fn main() -> anyhow::Result<()> {
 
     scan::start_periodic();
     optimize::start();
+    pebbly::start();
     let worker_shutdown = tokio_util::sync::CancellationToken::new();
     let trickplay_worker = trickplay::start(worker_shutdown.clone());
     tokio::spawn(async {

@@ -63,6 +63,7 @@ pub(super) async fn delete_history(ctx: Ctx, Path(item_id): Path<i64>) -> Respon
         "DELETE FROM watch_state WHERE user_id = ? AND item_id = ?",
         (user.id, item_id),
     );
+    crate::pebbly::push_item(user.id, item_id, 0.0, None, false, true);
     ok(json!({ "ok": true }))
 }
 
@@ -184,6 +185,9 @@ pub(super) async fn progress(ctx: Ctx, Json(body): Json<ProgressBody>) -> Respon
         body.played,
         body.paused.unwrap_or(false),
     );
+    if let Some(u) = user.as_ref() {
+        crate::pebbly::push_item(u.id, item_id, position, duration, body.played, false);
+    }
     ok(json!({ "ok": true, "stop": stop }))
 }
 
@@ -235,6 +239,9 @@ pub(super) async fn mark_played(
     for c in children {
         set(c.id());
     }
+    if uid > 0 {
+        crate::pebbly::push_item(uid, item_id, 0.0, None, body.played, !body.played);
+    }
     ok(json!({ "ok": true, "played": body.played }))
 }
 
@@ -245,5 +252,8 @@ pub(super) async fn clear_watch(ctx: Ctx, Path(item_id): Path<i64>) -> Response 
         "DELETE FROM watch_state WHERE user_id=? AND item_id = ?",
         (uid, item_id),
     );
+    if uid > 0 {
+        crate::pebbly::push_item(uid, item_id, 0.0, None, false, true);
+    }
     ok(json!({ "ok": true }))
 }

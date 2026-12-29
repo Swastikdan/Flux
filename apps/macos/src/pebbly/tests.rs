@@ -148,3 +148,51 @@ fn watchlist_overlays_pending_reactions_and_removals_without_local_files() {
     assert!(!items.contains_key(&movie));
     assert_eq!(items[&tv].reaction.as_deref(), Some("liked"));
 }
+
+#[test]
+fn playback_progress_payload_and_legacy_state() {
+    let legacy: StoredState = serde_json::from_value(serde_json::json!({
+        "items": [],
+        "pending": []
+    }))
+    .unwrap();
+    assert!(legacy.progress_queue.is_empty());
+    assert!(legacy.progress_at.is_empty());
+
+    let push = super::PebblyPlaybackProgressPush {
+        tmdb_id: 550,
+        media_type: PebblyMediaType::Movie,
+        season: None,
+        episode: None,
+        position: 2052.5,
+        duration: 8340.0,
+        played: false,
+        clear: false,
+        title: Some("Fight Club".into()),
+        image: None,
+        release_date: None,
+        updated_at: Some(1000),
+    };
+    let json = serde_json::to_value(&push).unwrap();
+    assert_eq!(json["tmdbId"], 550);
+    assert_eq!(json["mediaType"], "movie");
+    assert_eq!(json["position"], 2052.5);
+    assert_eq!(json["duration"], 8340.0);
+    assert!(json.get("clear").is_none());
+    assert!(json.get("played").is_none());
+    assert!(json.get("season").is_none());
+
+    let parsed: super::PebblyPlaybackProgress = serde_json::from_value(serde_json::json!({
+        "tmdbId": 550,
+        "mediaType": "movie",
+        "season": null,
+        "episode": null,
+        "position": 2052.5,
+        "duration": 8340.0,
+        "played": false,
+        "updatedAt": 2000
+    }))
+    .unwrap();
+    assert_eq!(parsed.tmdb_id, 550);
+    assert_eq!(parsed.updated_at, 2000);
+}
