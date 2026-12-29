@@ -119,6 +119,7 @@ pub struct PlaybackState {
     pub error: Option<String>,
     /// Bumped on every change so the UI can skip identical frames.
     pub revision: u64,
+    pub(super) load_generation: u64,
     pub(super) tracks_dirty: bool,
     pub(super) chapters_dirty: bool,
 }
@@ -145,6 +146,7 @@ impl Default for PlaybackState {
             loaded: false,
             error: None,
             revision: 0,
+            load_generation: 0,
             tracks_dirty: false,
             chapters_dirty: false,
         }
@@ -166,40 +168,45 @@ pub(super) extern "C" fn on_event(
     text: *const c_char,
     number: f64,
 ) {
-    // SAFETY: the raw Arc reference created in NativePlayer::new stays live
-    // until Drop has joined the native event thread.
-    let state = unsafe { &*(context as *const Mutex<PlaybackState>) };
-    let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
-    let text = unsafe { CStr::from_ptr(text) }.to_string_lossy();
-    let mut state = state.lock();
-    state.revision += 1;
-    match (kind, name.as_ref()) {
-        (1, "time-pos") => state.position = number,
-        (1, "duration") => state.duration = number,
-        (1, "demuxer-cache-time") => state.buffered = number,
-        (1, "volume") => state.volume = number,
-        (1, "speed") => state.speed = number,
-        (1, "sub-delay") => state.subtitle_delay = number,
-        (1, "sub-pos") => state.subtitle_position = number,
-        (2, "pause") => state.paused = number != 0.0,
-        (2, "paused-for-cache") => state.buffering = number != 0.0,
-        (2, "mute") => state.muted = number != 0.0,
-        (2, "eof-reached") => state.ended = number != 0.0,
-        (3, "aid") => state.audio_id = Some(number as i64),
-        (3, "sid") => state.subtitle_id = Some(number as i64),
-        // "no"/"auto" cannot be read as an integer: libmpv reports no value.
-        (4, "changed:aid") => state.audio_id = None,
-        (4, "changed:sid") => state.subtitle_id = None,
-        (6, "media-title") => state.title = Some(text.into_owned()),
-        (4, "loaded") => {
-            state.loaded = true;
-            state.ended = false;
-            state.error = None;
-        }
-        (4, "ended") => state.ended = true,
-        (4, "changed:track-list") => state.tracks_dirty = true,
-        (4, "changed:chapter-list") => state.chapters_dirty = true,
-        (5, _) => state.error = Some(text.into_owned()),
-        _ => {}
+    if context.is_null() || name.is_null() || text.is_null() {
+        return;
     }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: the raw Arc reference created in NativePlayer::new stays live
+        // until Drop has joined the native event thread.
+        let state = unsafe { &*(context as *const Mutex<PlaybackState>) };
+        let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
+        let text = unsafe { CStr::from_ptr(text) }.to_string_lossy();
+        let mut state = state.lock();
+        state.revision += 1;
+        match (kind, name.as_ref()) {
+            (1, "time-pos") => state.position = number,
+            (1, "duration") => state.duration = number,
+            (1, "demuxer-cache-time") => state.buffered = number,
+            (1, "volume") => state.volume = number,
+            (1, "speed") => state.speed = number,
+            (1, "sub-delay") => state.subtitle_delay = number,
+            (1, "sub-pos") => state.subtitle_position = number,
+            (2, "pause") => state.paused = number != 0.0,
+            (2, "paused-for-cache") => state.buffering = number != 0.0,
+            (2, "mute") => state.muted = number != 0.0,
+            (2, "eof-reached") => state.ended = number != 0.0,
+            (3, "aid") => state.audio_id = Some(number as i64),
+            (3, "sid") => state.subtitle_id = Some(number as i64),
+            // "no"/"auto" cannot be read as an integer: libmpv reports no value.
+            (4, "changed:aid") => state.audio_id = None,
+            (4, "changed:sid") => state.subtitle_id = None,
+            (6, "media-title") => state.title = Some(text.into_owned()),
+            (4, "loaded") => {
+                state.loaded = true;
+                state.ended = false;
+                state.error = None;
+            }
+            (4, "ended") => state.ended = true,
+            (4, "changed:track-list") => state.tracks_dirty = true,
+            (4, "changed:chapter-list") => state.chapters_dirty = true,
+            (5, _) => state.error = Some(text.into_owned()),
+            _ => {}
+        }
+    }));
 }

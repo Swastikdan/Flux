@@ -81,13 +81,10 @@ fn placeholder(kind: &str, width: Option<u32>) -> Response {
 }
 
 async fn fetch_preview(url: &str, cache: &str) -> Option<Response> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_millis(2500))
-        .user_agent("Flux/1.0")
-        .build()
-        .ok()?;
-    let res = client
+    const MAX_PREVIEW_BYTES: usize = 8 * 1024 * 1024;
+    let mut res = crate::endpoints::client()
         .get(url)
+        .timeout(Duration::from_millis(2500))
         .send()
         .await
         .ok()
@@ -98,10 +95,22 @@ async fn fetch_preview(url: &str, cache: &str) -> Option<Response> {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("image/jpeg")
         .to_string();
-    if !ct.starts_with("image/") {
+    if !ct.to_ascii_lowercase().starts_with("image/") {
         return None;
     }
-    let body = res.bytes().await.ok().filter(|b| !b.is_empty())?;
+    if res.content_length().unwrap_or(0) > MAX_PREVIEW_BYTES as u64 {
+        return None;
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = res.chunk().await.ok()? {
+        if body.len().saturating_add(chunk.len()) > MAX_PREVIEW_BYTES {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    if body.is_empty() {
+        return None;
+    }
     Some(
         (
             [

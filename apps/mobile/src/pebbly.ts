@@ -47,6 +47,27 @@ export type PebblyPushItem = PebblyTitle & {
   reaction?: string | null
 }
 
+export function pebblyKey(item: Pick<PebblyItem, 'tmdbId' | 'mediaType'>) {
+  return `${item.mediaType}:${item.tmdbId}`
+}
+
+// Network activity never hides the last snapshot. A pending edit can override
+// membership or status without supplying all of the cached display metadata.
+export function pebblyWatchlistView(
+  linked: boolean,
+  items: PebblyItem[],
+  pending: PebblyPushItem[],
+) {
+  const byKey = new Map<string, PebblyItem | PebblyPushItem>()
+  if (!linked) return byKey
+  for (const item of items) byKey.set(pebblyKey(item), item)
+  for (const edit of pending) {
+    const key = pebblyKey(edit)
+    byKey.set(key, { ...byKey.get(key), ...edit })
+  }
+  return byKey
+}
+
 // Playback and manual status changes replace the queued edit for a title.
 // Retain an unsent reaction (including an explicit clear) until acknowledged.
 export function queuePebblyEdit(pending: PebblyPushItem[], edit: PebblyPushItem) {

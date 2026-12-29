@@ -15,7 +15,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let menu = NSMenu()
     private var serverProcess: Process?
     private var serverInput: Pipe?
-    private var port = Int(ProcessInfo.processInfo.environment["FLUX_SERVER_PORT"] ?? "") ?? 8765
+    private var port: Int = {
+        if let raw = ProcessInfo.processInfo.environment["FLUX_SERVER_PORT"],
+           let value = Int(raw), (1...65534).contains(value) {
+            return value
+        }
+        return 8765
+    }()
     private var running = false
     private var starting = false
     /// A server was already listening, so this app neither started nor stops it.
@@ -149,9 +155,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fail("The bundled Flux Server is missing.")
             return
         }
-        let preferred = port
+        let preferred = max(1, min(port, 65534));
+        let upper = min(preferred + 30, 65534);
         debugLog("preferred port=\(preferred) available=\(portAvailable(preferred))")
-        guard let chosen = (preferred...(preferred + 30)).first(where: {
+        guard let chosen = (preferred...upper).first(where: {
             portAvailable($0) && portAvailable($0 + 1)
         }) else {
             fail("No free port was available for Flux Server.")
@@ -174,8 +181,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let input = Pipe()
         process.standardInput = input
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        let childLogURL = logDir.appendingPathComponent("server-child.log")
+        if !FileManager.default.fileExists(atPath: childLogURL.path) {
+            FileManager.default.createFile(atPath: childLogURL.path, contents: nil)
+        }
+        if let logHandle = try? FileHandle(forWritingTo: childLogURL) {
+            logHandle.seekToEndOfFile()
+            process.standardOutput = logHandle
+            process.standardError = logHandle
+        } else {
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+        }
         process.terminationHandler = { [weak self] finished in
             DispatchQueue.main.async {
                 guard let self, self.serverProcess === finished else { return }
@@ -210,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startHealthTimer()
     }
 
-    /// Stops a server this app started: closes its stdin, then terminates it.
+    /// Stops a server this app started: closes its stdin, sends SIGTERM, and escalates to SIGKILL if needed.
     private func stopServer() {
         healthTimer?.invalidate()
         healthTimer = nil
@@ -223,11 +240,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         serverInput?.fileHandleForWriting.closeFile()
         serverInput = nil
-        serverProcess?.terminationHandler = nil
-        serverProcess?.terminate()
+        let owned = serverProcess
         serverProcess = nil
         running = false
         starting = false
+        if let owned, owned.isRunning {
+            owned.terminationHandler = nil
+            owned.terminate()
+            let pid = owned.processIdentifier
+            DispatchQueue.global(qos: .utility).async {
+                let deadline = Date().addingTimeInterval(3.0)
+                while owned.isRunning && Date() < deadline {
+                    Thread.sleep(forTimeInterval: 0.1)
+                }
+                if owned.isRunning {
+                    kill(pid, SIGKILL)
+                }
+            }
+        }
         rebuildMenu()
     }
 
@@ -288,13 +318,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Whether `port` can be bound on the loopback interface.
     private func portAvailable(_ port: Int) -> Bool {
+        guard let port16 = UInt16(exactly: port), port16 > 0 else { return false }
         let descriptor = socket(AF_INET, SOCK_STREAM, 0)
         guard descriptor >= 0 else { return false }
         defer { close(descriptor) }
+        var reuse: Int32 = 1
+        setsockopt(descriptor, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = in_port_t(UInt16(port).bigEndian)
+        address.sin_port = in_port_t(port16.bigEndian)
         address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
         let result = withUnsafePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {

@@ -27,7 +27,7 @@ import { familyLevelLabels } from '@/family'
 import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { useApp } from '@/state'
-import { tabBarHeight, useTabSwitcher } from '@/tab-context'
+import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
 import {
   BottomSheet,
   EmptyState,
@@ -280,6 +280,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
   )
 
   const trimmed = query.trim().toLowerCase()
+  const onDockScroll = useDockScroll('settings', trimmed)
   const filteredEntries = useMemo(() => {
     if (!trimmed) return []
     return searchEntries.filter(
@@ -294,6 +295,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <TabHeader title="Settings" onBack={() => showTab('home')} />
       <ScrollView
+        onScroll={onDockScroll}
         layout={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}

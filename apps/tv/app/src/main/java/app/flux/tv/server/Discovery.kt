@@ -28,6 +28,7 @@ fun discoverServers(context: Context): Flow<List<FoundServer>> = callbackFlow {
     val infoCallbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
     val pending = ArrayDeque<NsdServiceInfo>()
     var resolving = false
+    var closed = false
 
     fun publish() { trySend(found.values.toList()) }
 
@@ -46,7 +47,7 @@ fun discoverServers(context: Context): Flow<List<FoundServer>> = callbackFlow {
 
     // Before Android 14 NSD resolves one service at a time.
     fun resolveNext() {
-        if (resolving) return
+        if (closed || resolving) return
         val next = pending.removeFirstOrNull() ?: return
         resolving = true
         @Suppress("DEPRECATION")
@@ -88,6 +89,7 @@ fun discoverServers(context: Context): Flow<List<FoundServer>> = callbackFlow {
 
         override fun onServiceFound(info: NsdServiceInfo) {
             synchronized(found) {
+                if (closed) return
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) watch(info)
                 else { pending += info; resolveNext() }
             }
@@ -101,9 +103,14 @@ fun discoverServers(context: Context): Flow<List<FoundServer>> = callbackFlow {
     publish()
     nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
     awaitClose {
+        val registered = synchronized(found) {
+            closed = true
+            pending.clear()
+            infoCallbacks.toList().also { infoCallbacks.clear() }
+        }
         runCatching { nsd.stopServiceDiscovery(listener) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            infoCallbacks.forEach { runCatching { nsd.unregisterServiceInfoCallback(it) } }
+            registered.forEach { runCatching { nsd.unregisterServiceInfoCallback(it) } }
         }
     }
 }.conflate()

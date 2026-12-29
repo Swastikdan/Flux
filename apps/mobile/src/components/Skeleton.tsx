@@ -8,11 +8,11 @@ import { useColors } from '@/theme'
 export { SkeletonBlock }
 
 /** Shape of the Home shelves while the catalog is still arriving. */
-export function HomeSkeleton({ top }: { top: number }) {
+export function HomeSkeleton({ top, heroOnly = false }: { top: number; heroOnly?: boolean }) {
   const { heroHeight } = useHeroLayout()
   const cardWidth = useGridCardWidth()
   return (
-    <View layout={{ gap: 24, paddingBottom: 28 }}>
+    <View layout={{ gap: 24, paddingBottom: heroOnly ? 0 : 28 }}>
       <View
         layout={{
           height: top + heroHeight,
@@ -28,18 +28,19 @@ export function HomeSkeleton({ top }: { top: number }) {
         <SkeletonBlock width="74%" height={14} />
         <SkeletonBlock width={70} height={8} radius={4} />
       </View>
-      {[0, 1, 2].map((row) => (
-        <View key={row} layout={{ gap: 10 }}>
-          <View layout={{ paddingHorizontal: GRID_PADDING }}>
-            <SkeletonBlock width={144} height={18} radius={5} />
+      {!heroOnly &&
+        [0, 1, 2].map((row) => (
+          <View key={row} layout={{ gap: 10 }}>
+            <View layout={{ paddingHorizontal: GRID_PADDING }}>
+              <SkeletonBlock width={144} height={18} radius={5} />
+            </View>
+            <View layout={{ flexDirection: 'row', paddingLeft: GRID_PADDING, gap: GRID_GAP }}>
+              {[0, 1, 2, 3].map((index) => (
+                <SkeletonBlock key={index} width={cardWidth} aspectRatio={2 / 3} />
+              ))}
+            </View>
           </View>
-          <View layout={{ flexDirection: 'row', paddingLeft: GRID_PADDING, gap: GRID_GAP }}>
-            {[0, 1, 2, 3].map((index) => (
-              <SkeletonBlock key={index} width={cardWidth} aspectRatio={2 / 3} />
-            ))}
-          </View>
-        </View>
-      ))}
+        ))}
     </View>
   )
 }

@@ -81,7 +81,9 @@ extern "C" void flux_artwork_free(uint8_t *pixels) {
 extern "C" bool flux_trash_path(const char *path) {
   @autoreleasepool {
     if (path == nullptr) return false;
-    NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+    NSString *file = [NSString stringWithUTF8String:path];
+    if (file.length == 0) return false;
+    NSURL *url = [NSURL fileURLWithPath:file];
     NSError *error = nil;
     return [[NSFileManager defaultManager] trashItemAtURL:url resultingItemURL:nil error:&error];
   }

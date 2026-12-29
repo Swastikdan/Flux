@@ -87,12 +87,51 @@ const STATUS_PRIORITY: Record<OfflineDownload['status'], number> = {
   failed: 0,
 }
 
+export type DownloadOwner = {
+  serverId: string
+  userId: number
+}
+
+export function downloadMatchesOwner(
+  item: OfflineDownload,
+  owner?: DownloadOwner | null,
+): boolean {
+  const parsed = parseOfflineKey(item.key)
+  if (parsed?.kind === 'server') {
+    return owner != null && parsed.serverId === owner.serverId && parsed.userId === owner.userId
+  }
+  return true
+}
+
+export function filterDownloadsForOwner(
+  downloads: OfflineDownload[],
+  owner?: DownloadOwner | null,
+): OfflineDownload[] {
+  return downloads.filter((item) => downloadMatchesOwner(item, owner))
+}
+
+function downloadAllowedForTitle(
+  item: OfflineDownload,
+  title: Pick<Title, 'source'>,
+  owner?: DownloadOwner | null,
+): boolean {
+  const parsed = parseOfflineKey(item.key)
+  if (parsed?.kind === 'server') {
+    if (title.source !== 'server') return false
+    return owner != null && parsed.serverId === owner.serverId && parsed.userId === owner.userId
+  }
+  // Keep local-only downloads under a separate rule so they never match server titles.
+  return title.source !== 'server'
+}
+
 function matchesTitleTarget(
   item: OfflineDownload,
-  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'server' | 'onlineEpisodes'>,
+  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'source' | 'server' | 'onlineEpisodes'>,
   season?: number,
   episode?: number,
+  owner?: DownloadOwner | null,
 ): boolean {
+  if (!downloadAllowedForTitle(item, title, owner)) return false
   const parsed = parseOfflineKey(item.key)
   const meta = readMetaMap()[item.key]
   if (meta) {
@@ -124,14 +163,15 @@ function matchesTitleTarget(
 
 export function offlineDownloadFor(
   downloads: OfflineDownload[],
-  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'server' | 'onlineEpisodes'> | undefined,
+  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'source' | 'server' | 'onlineEpisodes'> | undefined,
   season?: number,
   episode?: number,
+  owner?: DownloadOwner | null,
 ): OfflineDownload | undefined {
   if (!title || !downloads.length) return undefined
   let best: OfflineDownload | undefined
   for (const item of downloads) {
-    if (!matchesTitleTarget(item, title, season, episode)) continue
+    if (!matchesTitleTarget(item, title, season, episode, owner)) continue
     if (!best) {
       best = item
       continue
@@ -145,22 +185,25 @@ export function offlineDownloadFor(
 
 export function offlineUriFor(
   downloads: OfflineDownload[],
-  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'server' | 'onlineEpisodes'> | undefined,
+  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'source' | 'server' | 'onlineEpisodes'> | undefined,
   season?: number,
   episode?: number,
+  owner?: DownloadOwner | null,
 ): string | undefined {
-  const match = offlineDownloadFor(downloads, title, season, episode)
+  const match = offlineDownloadFor(downloads, title, season, episode, owner)
   return match?.status === 'completed' ? match.uri : undefined
 }
 
 export function titleHasOfflineDownload(
   downloads: OfflineDownload[],
-  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'server' | 'onlineEpisodes'>,
+  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'source' | 'server' | 'onlineEpisodes'>,
+  owner?: DownloadOwner | null,
 ): boolean {
   if (!downloads.length) return false
-  if (title.kind === 'movie') return Boolean(offlineUriFor(downloads, title))
+  if (title.kind === 'movie') return Boolean(offlineUriFor(downloads, title, undefined, undefined, owner))
   return downloads.some((item) => {
     if (item.status !== 'completed' || !item.uri) return false
+    if (!downloadAllowedForTitle(item, title, owner)) return false
     const parsed = parseOfflineKey(item.key)
     const meta = readMetaMap()[item.key]
     if (
@@ -179,11 +222,15 @@ export function titleHasOfflineDownload(
   })
 }
 
-export function downloadedTitleIds(downloads: OfflineDownload[]): string[] {
+export function downloadedTitleIds(
+  downloads: OfflineDownload[],
+  owner?: DownloadOwner | null,
+): string[] {
   const ids = new Set<string>()
   const metaMap = readMetaMap()
   for (const item of downloads) {
     if (item.status === 'failed') continue
+    if (!downloadMatchesOwner(item, owner)) continue
     const meta = metaMap[item.key]
     if (meta?.titleId) ids.add(meta.titleId)
     else if (meta && meta.tmdbId > 0)
@@ -194,10 +241,12 @@ export function downloadedTitleIds(downloads: OfflineDownload[]): string[] {
 
 export function offlineDownloadsForTitle(
   downloads: OfflineDownload[],
-  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'server' | 'onlineEpisodes'> | undefined,
+  title: Pick<Title, 'id' | 'kind' | 'tmdbId' | 'source' | 'server' | 'onlineEpisodes'> | undefined,
+  owner?: DownloadOwner | null,
 ): OfflineDownload[] {
   if (!title || !downloads.length) return []
   return downloads.filter((item) => {
+    if (!downloadAllowedForTitle(item, title, owner)) return false
     const parsed = parseOfflineKey(item.key)
     const meta = readMetaMap()[item.key]
     if (meta) {

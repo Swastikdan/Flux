@@ -40,7 +40,10 @@ pub fn srt_to_vtt(text: &str) -> String {
         .replace('\r', "\n");
     let body = COMMA.replace_all(&body, "$1.$2");
     let body = body.trim();
-    if body.len() >= 6 && body[..6].eq_ignore_ascii_case("WEBVTT") {
+    if body
+        .get(..6)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("WEBVTT"))
+    {
         return format!("{body}\n");
     }
     if body.is_empty() {
@@ -76,10 +79,8 @@ pub fn sidecars(row: &Row) -> Vec<Sidecar> {
             continue;
         };
         let label = c[1].to_string();
-        if label == base {
-            continue;
-        }
-        let belongs = label.starts_with(&format!("{base}."))
+        let belongs = label == base
+            || label.starts_with(&format!("{base}."))
             || label.starts_with(&format!("{base} "))
             || label.starts_with(&format!("{base}-"))
             || base.starts_with(&format!("{label}."));
@@ -100,8 +101,7 @@ pub fn sidecars(row: &Row) -> Vec<Sidecar> {
     }
     let any_preferred = all.iter().any(|(_, p)| *p);
     let mut chosen: Vec<Sidecar> = Vec::new();
-    for (s, preferred) in all.into_iter().filter(|(_, p)| !any_preferred || *p) {
-        let _ = preferred;
+    for (s, _) in all.into_iter().filter(|(_, p)| !any_preferred || *p) {
         match chosen.iter_mut().find(|e| e.label == s.label) {
             Some(existing) if s.ext == "vtt" && existing.ext == "srt" => *existing = s,
             Some(_) => {}
@@ -285,4 +285,34 @@ pub fn downloaded_path(row: &Row, track: &str) -> Option<PathBuf> {
     )
     .and_then(|r| r.str("path"))
     .map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn srt_to_vtt_handles_multibyte_utf8_prefix_safely() {
+        let converted = srt_to_vtt("a€€\n1\n00:00:01,000 --> 00:00:02,000\nHi");
+        assert!(converted.starts_with("WEBVTT\n\n"));
+        assert!(converted.contains("00:00:01.000 --> 00:00:02.000"));
+        assert!(srt_to_vtt("webvtt\n\n00:00:01.000 --> 00:00:02.000\nHi").starts_with("webvtt\n"));
+    }
+
+    #[test]
+    fn sidecars_includes_exact_stem_and_skips_neighbor_episode() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = dir.path().join("Show S01E01.mkv");
+        std::fs::write(&video, "").unwrap();
+        std::fs::write(dir.path().join("Show S01E01.srt"), "").unwrap();
+        std::fs::write(dir.path().join("Show S01E01.en.srt"), "").unwrap();
+        std::fs::write(dir.path().join("Show S01E02.srt"), "").unwrap();
+
+        let mut row = Row::new();
+        row.insert("path".into(), json!(video.to_string_lossy()));
+        let found: Vec<String> = sidecars(&row).into_iter().map(|s| s.label).collect();
+        assert!(found.contains(&"show s01e01".to_string()));
+        assert!(found.contains(&"show s01e01.en".to_string()));
+        assert!(!found.contains(&"show s01e02".to_string()));
+    }
 }

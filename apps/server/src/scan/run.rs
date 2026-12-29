@@ -15,21 +15,9 @@ use super::{Progress, publish};
 use crate::db::{self, RowExt};
 use crate::{config, logger, parse};
 
-pub(super) async fn run(scan_id: i64, started_at: String, library_ids: Vec<i64>) {
-    let progress = Arc::new(Mutex::new(Progress {
-        scan_id,
-        status: "running".into(),
-        library_id: None,
-        library_name: None,
-        files_seen: 0,
-        files_updated: 0,
-        issues: 0,
-        current_file: None,
-        started_at,
-        finished_at: None,
-        error: None,
-    }));
-    publish(&progress.lock());
+pub(super) async fn run(initial: Progress, library_ids: Vec<i64>) {
+    let scan_id = initial.scan_id;
+    let progress = Arc::new(Mutex::new(initial));
     crate::optimize::pause("scan");
     let concurrency = config::get().probe_concurrency.clamp(1, 16) as usize;
     let mut removed_total = 0usize;
@@ -237,7 +225,7 @@ fn remove_missing(library_id: i64, seen: &HashSet<String>) -> usize {
             .map(PathBuf::from)
             .filter(|p| p.starts_with(&optimized_root))
         {
-            let _ = std::fs::remove_file(p);
+            crate::trash::remove_prepared(&p);
         }
     }
     let Ok(tx) = conn.transaction() else { return 0 };

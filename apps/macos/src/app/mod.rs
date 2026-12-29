@@ -164,6 +164,7 @@ pub struct PlayerView {
     pub server: crate::server_ui::ServerState,
     pub local_items: Vec<Item>,
     pub server_items: Vec<Item>,
+    pub open_generation: u64,
     pub remote_playback: Option<crate::server_ui::RemotePlayback>,
     pub screen: Screen,
     pub libraries: Vec<Library>,

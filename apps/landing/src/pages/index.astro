@@ -420,10 +420,10 @@ const androidHref = versions.has("android-phone-arm64")
 </BaseLayout>
 
 <script>
-  const download = document.querySelector<HTMLAnchorElement>(".hero-cta[data-mac]");
-  const label = download?.querySelector("span");
-  if (download && label) {
-    const { userAgent, maxTouchPoints } = navigator;
+  const { userAgent, maxTouchPoints } = navigator;
+  for (const download of document.querySelectorAll<HTMLAnchorElement>(".hero-cta[data-mac]")) {
+    const label = download.querySelector("span");
+    if (!label) continue;
     const { android, mac } = download.dataset;
     if (android && /Android/i.test(userAgent)) {
       download.href = android;

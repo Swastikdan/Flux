@@ -1,5 +1,5 @@
 /// Fix Match Modal — manual TMDB search and locked match assignment (PRD 5.4, 5.5, 10.3).
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Modal, TextField, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { api } from "@/client";
@@ -49,6 +49,8 @@ export function FixMatchModal({
   const [type, setType] = useState<"movie" | "tv">(isSeries ? "tv" : "movie");
   const [query, setQuery] = useState(() => cleanSearchTitle(initialTitle));
   const [year, setYear] = useState(() => extractYear(initialTitle, initialYear));
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const searchSeqRef = useRef(0);
   const [results, setResults] = useState<
     Array<{
       tmdbId: number;
@@ -61,31 +63,57 @@ export function FixMatchModal({
   >([]);
 
   useEffect(() => {
-    if (open) {
-      const cleaned = cleanSearchTitle(initialTitle);
-      const extractedYear = extractYear(initialTitle, initialYear);
-      setQuery(cleaned);
-      setYear(extractedYear);
-      setType(isSeries ? "tv" : "movie");
+    if (!open) return;
+    let active = true;
+    const seq = ++searchSeqRef.current;
+    const cleaned = cleanSearchTitle(initialTitle);
+    const extractedYear = extractYear(initialTitle, initialYear);
+    setQuery(cleaned);
+    setYear(extractedYear);
+    setType(isSeries ? "tv" : "movie");
+    setResults([]);
+    setSearchError(null);
 
-      if (cleaned.trim() && !isEpisode) {
-        void api
-          .matchSearch(
-            isSeries ? "tv" : "movie",
-            cleaned.trim(),
-            extractedYear ? Number(extractedYear) : undefined,
-            itemId,
-          )
-          .then((res) => setResults(res.results))
-          .catch(() => {});
-      }
+    if (cleaned.trim() && !isEpisode) {
+      void api
+        .matchSearch(
+          isSeries ? "tv" : "movie",
+          cleaned.trim(),
+          extractedYear ? Number(extractedYear) : undefined,
+          itemId,
+        )
+        .then((res) => {
+          if (!active || seq !== searchSeqRef.current) return;
+          setResults(res.results);
+        })
+        .catch((err) => {
+          if (!active || seq !== searchSeqRef.current) return;
+          setSearchError(err instanceof Error ? err.message : "Could not search matches.");
+        });
     }
-  }, [open, initialTitle, initialYear, isSeries, isEpisode]);
+    return () => {
+      active = false;
+    };
+  }, [open, itemId, initialTitle, initialYear, isSeries, isEpisode]);
 
   const searchMutation = useMutation({
-    mutationFn: () => api.matchSearch(type, query.trim(), year ? Number(year) : undefined, itemId),
-    onSuccess: (data) => {
+    mutationFn: async () => {
+      const seq = ++searchSeqRef.current;
+      setSearchError(null);
+      const data = await api.matchSearch(
+        type,
+        query.trim(),
+        year ? Number(year) : undefined,
+        itemId,
+      );
+      return { seq, data };
+    },
+    onSuccess: ({ seq, data }) => {
+      if (seq !== searchSeqRef.current) return;
       setResults(data.results);
+    },
+    onError: (err) => {
+      setSearchError(err instanceof Error ? err.message : "Could not search matches.");
     },
   });
 
@@ -180,9 +208,10 @@ export function FixMatchModal({
                     </Button>
                   </div>
 
-                  {searchMutation.isError && (
+                  {(searchError || searchMutation.isError) && (
                     <p className="text-sm text-danger-soft-foreground">
-                      TMDB search failed. Verify the server has a TMDB token configured.
+                      {searchError ??
+                        "TMDB search failed. Verify the server has a TMDB token configured."}
                     </p>
                   )}
 

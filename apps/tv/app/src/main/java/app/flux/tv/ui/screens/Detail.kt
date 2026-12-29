@@ -69,6 +69,8 @@ fun DetailScreen(card: Card, nav: Nav) {
         try {
             detail = catalog.detail(chosen)
             error = null
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             if (detail == null) error = failure.message ?: "Could not load this title."
         }
@@ -145,7 +147,7 @@ private fun DetailContent(
                             PillButton(R.drawable.ic_check, null, {
                                 watched = !on
                                 scope.launch {
-                                    runCatching { catalog.setWatched(detail, !on) }
+                                    runCatching { catalog.setWatched(detail, !on) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                                         .onSuccess { Flux.homeStale = true; onChanged() }
                                         .onFailure { watched = on }
                                 }
@@ -155,7 +157,7 @@ private fun DetailContent(
                             PillButton(if (on) R.drawable.ic_bookmark else R.drawable.ic_add, null, {
                                 watchlist = !on
                                 scope.launch {
-                                    runCatching { catalog.setWatchlist(detail, !on) }
+                                    runCatching { catalog.setWatchlist(detail, !on) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                                         .onSuccess { Flux.homeStale = true }
                                         .onFailure { watchlist = on }
                                 }
@@ -192,7 +194,7 @@ private fun DetailContent(
 @Composable
 private fun SeasonRow(catalog: Catalog, detail: Detail, season: Season, nav: Nav, modifier: Modifier) {
     val episodes by produceState<List<Card>?>(null, detail, season.number) {
-        value = runCatching { catalog.episodes(detail, season.number) }.getOrDefault(emptyList())
+        value = runCatching { catalog.episodes(detail, season.number) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
     }
     val rowState = rememberLazyListState()
     val pivot = rememberStartPivot(40.dp)

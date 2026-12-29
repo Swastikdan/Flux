@@ -24,6 +24,8 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
   companion object : HybridFluxStorageSpec.Companion {
     private const val SYNC_SESSION_KEY = "flux.sync.session.v1"
     private val secureKeys = setOf(SYNC_SESSION_KEY, "flux.download-account.v1")
+    private const val PIN_KEY = "flux.family-pin.v1"
+    private const val LOCKED_PIN = "!keystore-unavailable!"
     private const val APPEARANCE_KEY = "flux.preferences.v1"
     private const val PENDING_PEBBLY_LINK_KEY = "flux.pebbly.link.v1"
 
@@ -75,7 +77,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
       }
     }
 
-    fun savedTheme(): String = theme(read(APPEARANCE_KEY))
+    fun savedTheme(): String = theme(preferences.getString(APPEARANCE_KEY, "").orEmpty())
 
     /** Hand-off from Pebbly's /connect-flux page; JS consumes and clears it. */
     fun savePendingPebblyLink(link: String) {
@@ -117,35 +119,83 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
       }
     }
 
-    override fun read(key: String): String {
-      val value = preferences.getString(key, "") ?: ""
-      if (key !in secureKeys || value.isEmpty()) return value
-      val (iv, payload) = value.split('.', limit = 2)
-      val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-        init(Cipher.DECRYPT_MODE, syncKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
-      }
-      return cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)).toString(Charsets.UTF_8)
+    private fun decrypt(value: String, purpose: String): String? {
+      val dot = value.indexOf('.')
+      if (dot <= 0 || dot >= value.length - 1) return null
+      return runCatching {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+          init(Cipher.DECRYPT_MODE, syncKey(), GCMParameterSpec(128, Base64.decode(value.substring(0, dot), Base64.NO_WRAP)))
+          if (purpose == PIN_KEY) updateAAD(PIN_KEY.toByteArray())
+        }
+        cipher.doFinal(Base64.decode(value.substring(dot + 1), Base64.NO_WRAP)).toString(Charsets.UTF_8)
+      }.getOrNull()
     }
 
+    private fun encrypt(value: String, purpose: String): String {
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+        init(Cipher.ENCRYPT_MODE, syncKey())
+        if (purpose == PIN_KEY) updateAAD(PIN_KEY.toByteArray())
+      }
+      val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+      val payload = Base64.encodeToString(cipher.doFinal(value.toByteArray()), Base64.NO_WRAP)
+      return "$iv.$payload"
+    }
+
+    @Synchronized
+    override fun read(key: String): String {
+      val value = preferences.getString(key, "") ?: ""
+      if (key in secureKeys) return decrypt(value, key).orEmpty()
+      if (key != APPEARANCE_KEY || value.isEmpty()) return value
+      val settings = runCatching { JSONObject(value) }.getOrNull() ?: return value
+      if (settings.optBoolean("hasProtectedPin") || preferences.contains(PIN_KEY)) {
+        val pin = decrypt(preferences.getString(PIN_KEY, "").orEmpty(), PIN_KEY)
+        settings.put("familyPin", pin?.takeIf { it.isNotEmpty() } ?: LOCKED_PIN)
+        settings.remove("hasProtectedPin")
+        return settings.toString()
+      }
+      // Commit both fields together, keeping the legacy value if verification fails.
+      if (settings.optString("familyPin").isNotEmpty()) runCatching { write(key, value) }
+      return value
+    }
+
+    @Synchronized
     override fun write(key: String, value: String) {
       if (key in secureKeys) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-          init(Cipher.ENCRYPT_MODE, syncKey())
-        }
-        val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
-        val payload = Base64.encodeToString(cipher.doFinal(value.toByteArray()), Base64.NO_WRAP)
-        check(preferences.edit().putString(key, "$iv.$payload").commit()) { "Could not save the sync session." }
+        check(preferences.edit().putString(key, encrypt(value, key)).commit()) { "Could not save the sync session." }
         return
       }
       val previousTheme = if (key == APPEARANCE_KEY) savedTheme() else null
-      preferences.edit().putString(key, value).apply()
+      if (key == APPEARANCE_KEY) {
+        val settings = JSONObject(value)
+        val pin = settings.optString("familyPin")
+        val editor = preferences.edit()
+        if (pin == LOCKED_PIN) return
+        if (pin.isNotEmpty()) {
+          val encrypted = encrypt(pin, PIN_KEY)
+          check(decrypt(encrypted, PIN_KEY) == pin) { "Could not verify the family PIN." }
+          editor.putString(PIN_KEY, encrypted)
+          settings.put("hasProtectedPin", true)
+        } else {
+          editor.remove(PIN_KEY)
+          settings.remove("hasProtectedPin")
+        }
+        settings.remove("familyPin")
+        check(editor.putString(key, settings.toString()).commit()) { "Could not save settings." }
+      } else {
+        preferences.edit().putString(key, value).apply()
+      }
       if (previousTheme != null) {
         val nextTheme = theme(value)
         if (nextTheme != previousTheme) syncSystemTheme(nextTheme)
       }
     }
 
+    @Synchronized
     override fun remove(key: String) {
+      if (key == APPEARANCE_KEY) {
+        check(preferences.edit().remove(key).remove(PIN_KEY).commit())
+        return
+      }
       if (key in secureKeys) {
         check(preferences.edit().remove(key).commit()) { "Could not remove the sync session." }
       } else {

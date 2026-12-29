@@ -216,6 +216,22 @@ pub(super) struct Rules {
     rules: Vec<Rule>,
 }
 
+fn replace_access_rules(
+    conn: &mut rusqlite::Connection,
+    user_id: i64,
+    rules: &[Rule],
+) -> rusqlite::Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM access_rules WHERE user_id=?", [user_id])?;
+    for r in rules {
+        tx.execute(
+            "INSERT INTO access_rules(user_id,scope,target,allowed) VALUES(?,?,?,?)",
+            (user_id, &r.scope, &r.target, r.allowed as i64),
+        )?;
+    }
+    tx.commit()
+}
+
 pub(super) async fn set_rules(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<Rules>) -> Response {
     if !ctx.is_admin() {
         return admin_required();
@@ -233,16 +249,59 @@ pub(super) async fn set_rules(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<Ru
         return api_error("Invalid request.", 422);
     }
     let mut conn = db::conn();
-    let Ok(tx) = conn.transaction() else {
-        return api_error("Something went wrong on the server.", 500);
-    };
-    let _ = tx.execute("DELETE FROM access_rules WHERE user_id=?", [id]);
-    for r in &body.rules {
-        let _ = tx.execute(
-            "INSERT INTO access_rules(user_id,scope,target,allowed) VALUES(?,?,?,?)",
-            (id, &r.scope, &r.target, r.allowed as i64),
+    if let Err(e) = replace_access_rules(&mut conn, id, &body.rules) {
+        crate::log_error!(
+            "db",
+            format!("access rules replace failed: {e}"),
+            json!({ "userId": id })
         );
+        return api_error("Something went wrong on the server.", 500);
     }
-    let _ = tx.commit();
     ok(json!({ "ok": true }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    #[test]
+    fn replace_access_rules_rolls_back_on_midway_failure() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE access_rules (
+                user_id INTEGER NOT NULL,
+                scope TEXT NOT NULL,
+                target TEXT NOT NULL CHECK (target != 'fail'),
+                allowed INTEGER NOT NULL
+             );
+             INSERT INTO access_rules VALUES (7, 'library', '10', 1);",
+        )
+        .unwrap();
+
+        let bad = vec![
+            Rule {
+                scope: "library".into(),
+                target: "20".into(),
+                allowed: true,
+            },
+            Rule {
+                scope: "library".into(),
+                target: "fail".into(),
+                allowed: false,
+            },
+        ];
+        assert!(replace_access_rules(&mut conn, 7, &bad).is_err());
+
+        let remaining: Vec<String> = {
+            let mut stmt = conn
+                .prepare("SELECT target FROM access_rules WHERE user_id=7")
+                .unwrap();
+            stmt.query_map([], |r| r.get(0))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect()
+        };
+        assert_eq!(remaining, vec!["10"]);
+    }
 }

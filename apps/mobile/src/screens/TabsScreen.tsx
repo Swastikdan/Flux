@@ -90,7 +90,6 @@ const BottomTabDock = memo(function BottomTabDock({
   )
 
   const dockRef = useRef<ViewRef>(null)
-  const dockAnimatorRef = useRef<Animator | null>(null)
   const motionAllowed = useContext(MotionAllowed)
   const controller = useRootContext()
   const [screenWidth, setScreenWidth] = useState(() => controller.view.getFrame().width || 390)
@@ -110,20 +109,17 @@ const BottomTabDock = memo(function BottomTabDock({
   useLayoutEffect(() => {
     const node = dockRef.current
     if (!node) return
-    dockAnimatorRef.current?.stopAnimation(true)
+    const settle = () => {
+      node.setTranslation(0, hidden ? 24 : 0, 0)
+      node.opacity = hidden ? 0 : 1
+    }
+    if (!motionAllowed) return settle()
     const animator = hidden
-      ? node.animate(0.16, AnimationCurve.EaseOut, () => {
-          node.setTranslation(0, 24, 0)
-          node.opacity = 0
-        })
-      : node.animateSpring(0.24, 0.86, () => {
-          node.setTranslation(0, 0, 0)
-          node.opacity = 1
-        })
-    dockAnimatorRef.current = animator
+      ? node.animate(0.16, AnimationCurve.EaseOut, settle)
+      : node.animateSpring(0.24, 0.86, settle)
     animator.startAnimation()
     return () => animator.stopAnimation(true)
-  }, [hidden])
+  }, [hidden, motionAllowed])
 
   useLayoutEffect(() => {
     const pill = pillRef.current
@@ -185,8 +181,6 @@ const BottomTabDock = memo(function BottomTabDock({
 
   useEffect(
     () => () => {
-      dockAnimatorRef.current?.stopAnimation(true)
-      dockAnimatorRef.current = null
       pillAnimator.current?.stopAnimation(true)
     },
     [],
@@ -269,18 +263,19 @@ const BottomTabDock = memo(function BottomTabDock({
   )
 })
 
-function screenFor(tab: Tab) {
+const TabPage = memo(function TabPage({ tab }: { tab: Tab }) {
   if (tab === 'home') return <HomeScreen />
   if (tab === 'libraries') return <LibrariesScreen />
   if (tab === 'search') return <SearchScreen />
   return <SettingsScreen />
-}
+})
 
 /** The four primary tabs with expanding active icon+label pill transitions. */
 export function TabsScreen() {
   const focused = useShimmerScreenFocus()
   const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>([tab])
+  const [scrollHidden, setScrollHidden] = useState(false)
   const [openSheets, setOpenSheets] = useState(0)
   const selectedTab = useRef<Tab>(tab)
   const pages = useRef<Partial<Record<Tab, ViewRef>>>({})
@@ -349,7 +344,15 @@ export function TabsScreen() {
     [],
   )
 
-  const contextValue = useMemo(() => ({ activeTab: tab, showTab }), [tab, showTab])
+  const trackScroll = focused && !rail && !openSheets
+  const contextValue = useMemo(
+    () => ({
+      activeTab: tab,
+      showTab,
+      setDockHidden: trackScroll ? setScrollHidden : undefined,
+    }),
+    [tab, showTab, trackScroll],
+  )
 
   return (
     <SheetDockContext.Provider value={sheetDock}>
@@ -410,7 +413,7 @@ export function TabsScreen() {
                   isUserInteractionEnabled={key === tab}
                 >
                   <ShimmerVisibility.Provider value={focused && key === tab}>
-                    {screenFor(key)}
+                    <TabPage tab={key} />
                   </ShimmerVisibility.Provider>
                 </View>
               ))}
@@ -419,7 +422,7 @@ export function TabsScreen() {
           {!rail ? (
             <BottomTabDock
               activeTab={tab}
-              hidden={openSheets > 0}
+              hidden={openSheets > 0 || (trackScroll && scrollHidden)}
               bottomInset={insets.bottom}
               onSelect={showTab}
             />

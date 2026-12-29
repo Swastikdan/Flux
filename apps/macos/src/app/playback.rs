@@ -451,6 +451,9 @@ impl PlayerView {
         std::thread::spawn(move || {
             let outcome = crate::metadata::download_subtitle(&result, &video);
             let mut s = slot.lock();
+            if s.file.as_ref() != Some(&video) || s.downloading.as_ref() != Some(&result.id) {
+                return;
+            }
             s.downloading = None;
             match outcome {
                 Ok(path) => s.ready = Some(path),
@@ -756,6 +759,7 @@ impl PlayerView {
         self.restore_video(window, cx);
         self.save_progress();
         let _ = self.player.command(&["stop"]);
+        self.open_generation = self.open_generation.wrapping_add(1);
         self.media = None;
         self.file_queue.clear();
         if std::mem::take(&mut self.standalone_file) {

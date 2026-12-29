@@ -88,12 +88,22 @@ import kotlinx.coroutines.sync.withLock
 
 @Composable
 fun PlayerScreen(serverId: String, fileId: Int, onClose: () -> Unit, onPlay: (Int) -> Unit) {
-    val session = Flux.server(serverId) ?: return
+    BackHandler(onBack = onClose)
+    val session = Flux.server(serverId)
+    if (session == null) {
+        ErrorView("This server session is no longer available.", onClose)
+        return
+    }
     var attempt by remember { mutableIntStateOf(0) }
     val result by produceState<Result<PlayInfo>?>(null, fileId, attempt) {
-        value = runCatching { Playback.load(session, fileId) }
+        value = try {
+            Result.success(Playback.load(session, fileId))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
     }
-    BackHandler(onBack = onClose)
     val info = result
     when {
         info == null -> Loading()
@@ -182,7 +192,8 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
 
     // Keep the final pause behind any in-flight heartbeat, even when closing the player.
     val reportLock = remember(player) { Mutex() }
-    var savedPause by remember(player) { mutableStateOf<Double?>(null) }
+    val savedPause = remember(player) { java.util.concurrent.atomic.AtomicReference<Double?>(null) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     fun report(paused: Boolean) {
         val itemId = info.itemId ?: return
         val pos = player.currentPosition / 1000.0
@@ -191,16 +202,30 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
         if (played) reportedPlayed = true
         scope.launch(Dispatchers.IO) {
             reportLock.withLock {
-                runCatching { Playback.report(session, itemId, pos, dur, paused, played) }
-                    .onSuccess { stop ->
-                        savedPause = if (paused) pos else null
-                        if (stop) withContext(Dispatchers.Main) { player.pause(); stopped = true }
-                    }
+                try {
+                    val stop = Playback.report(session, itemId, pos, dur, paused, played)
+                    savedPause.set(if (paused) pos else null)
+                    if (stop) withContext(Dispatchers.Main) { player.pause(); stopped = true }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                }
             }
         }
     }
 
-    DisposableEffect(player) {
+    DisposableEffect(player, lifecycleOwner) {
+        val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE ||
+                event == androidx.lifecycle.Lifecycle.Event.ON_STOP
+            ) {
+                if (player.isPlaying || player.playWhenReady) {
+                    player.pause()
+                    report(paused = true)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
@@ -208,6 +233,10 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
             }
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    enteredSegment = null
+                    position = newPosition.positionMs
+                }
                 if (Flux.prefs.handoff && reason == Player.DISCONTINUITY_REASON_SEEK && !player.playWhenReady) {
                     report(paused = true)
                 }
@@ -242,6 +271,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
         }
         player.addListener(listener)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             player.removeListener(listener)
             val itemId = info.itemId
             val pos = player.currentPosition / 1000.0
@@ -250,7 +280,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
             if (itemId != null) {
                 CoroutineScope(Dispatchers.IO + NonCancellable).launch {
                     reportLock.withLock {
-                        if (!Flux.prefs.handoff || savedPause != pos) {
+                        if (!Flux.prefs.handoff || savedPause.get() != pos) {
                             runCatching { Playback.report(session, itemId, pos, dur, true, dur != null && pos >= dur * 0.95) }
                         }
                     }
@@ -285,7 +315,6 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
     LaunchedEffect(controls, panel) {
         if (panel == null) runCatching { (if (controls) seekFocus else rootFocus).requestFocus() }
     }
-    LaunchedEffect(panel) { if (panel != null) runCatching { panelFocus.requestFocus() } }
 
     BackHandler {
         when {

@@ -75,8 +75,9 @@ pub(super) async fn ensure_items(
     let sdir = series_dir(path);
     attach_local_artwork(series.0, &sdir, None);
     let season_number = parsed.season.unwrap_or(0);
-    let season = ensure_season(series.0, season_number, parsed.year);
-    attach_local_artwork(season, &sdir, Some(season_number));
+    if let Some(season) = ensure_season(series.0, season_number, parsed.year) {
+        attach_local_artwork(season, &sdir, Some(season_number));
+    }
     if let Some(episode) = parsed.episode {
         if let Some(ep) = ensure_episode(series.0, season_number, episode, &parsed.title) {
             let needs = {
@@ -144,30 +145,55 @@ fn ensure_title(
             || (!row.truthy("locked") && row.str("match_status").as_deref() != Some("matched"));
         return Some((row.id(), needs));
     }
-    conn.execute(
-        "INSERT INTO items (library_id, kind, folder_key, name, sort_title, year) VALUES (?,?,?,?,?,?)",
+    conn.query_row(
+        "INSERT INTO items (library_id, kind, folder_key, name, sort_title, year) VALUES (?,?,?,?,?,?) RETURNING id",
         (library_id, kind, folder_key, &parsed.title, parse::normalize_title(&parsed.title), parsed.year),
+        |row| row.get(0),
     )
-    .ok()?;
-    Some((conn.last_insert_rowid(), true))
+    .ok()
+    .map(|id| (id, true))
 }
 
-fn ensure_season(series: i64, number: i64, year: Option<i64>) -> i64 {
+fn ensure_season(series: i64, number: i64, year: Option<i64>) -> Option<i64> {
     let conn = db::conn();
     if let Some(row) = db::one(
         &conn,
         "SELECT id FROM items WHERE parent_id=? AND kind='season' AND season_number=?",
         (series, number),
     ) {
-        return row.id();
+        return Some(row.id());
     }
     let name = format!("Season {number}");
-    db::exec(
-        &conn,
-        "INSERT INTO items (library_id, parent_id, kind, name, sort_title, season_number, year) SELECT library_id, id, 'season', ?, ?, ?, ? FROM items WHERE id=?",
-        (&name, parse::normalize_title(&name), number, year, series),
-    );
-    conn.last_insert_rowid()
+    use rusqlite::OptionalExtension;
+    match conn
+        .query_row(
+            "INSERT INTO items (library_id, parent_id, kind, name, sort_title, season_number, year) SELECT library_id, id, 'season', ?, ?, ?, ? FROM items WHERE id=? RETURNING id",
+            (&name, parse::normalize_title(&name), number, year, series),
+            |row| row.get(0),
+        )
+        .optional()
+    {
+        Ok(Some(id)) => Some(id),
+        Ok(None) => db::one(
+            &conn,
+            "SELECT id FROM items WHERE parent_id=? AND kind='season' AND season_number=?",
+            (series, number),
+        )
+        .map(|r| r.id()),
+        Err(e) => {
+            crate::log_error!(
+                "db",
+                format!("season insert failed: {e}"),
+                serde_json::json!({ "seriesId": series, "season": number })
+            );
+            db::one(
+                &conn,
+                "SELECT id FROM items WHERE parent_id=? AND kind='season' AND season_number=?",
+                (series, number),
+            )
+            .map(|r| r.id())
+        }
+    }
 }
 
 fn ensure_episode(series: i64, season: i64, episode: i64, series_title: &str) -> Option<i64> {
@@ -180,13 +206,37 @@ fn ensure_episode(series: i64, season: i64, episode: i64, series_title: &str) ->
         return Some(row.id());
     }
     let name = format!("S{season:02}E{episode:02}");
-    db::exec(
-        &conn,
-        "INSERT INTO items (library_id, parent_id, kind, name, sort_title, season_number, episode_number, match_status, matched_by)
-         SELECT library_id, id, 'episode', ?, ?, ?, ?, 'matched', 'series' FROM items WHERE id=?",
-        (&name, parse::normalize_title(&format!("{series_title} {name}")), season, episode, series),
-    );
-    db::one(&conn, "SELECT id FROM items WHERE parent_id=? AND kind='episode' AND season_number=? AND episode_number=?", (series, season, episode)).map(|r| r.id())
+    use rusqlite::OptionalExtension;
+    match conn
+        .query_row(
+            "INSERT INTO items (library_id, parent_id, kind, name, sort_title, season_number, episode_number, match_status, matched_by)
+             SELECT library_id, id, 'episode', ?, ?, ?, ?, 'matched', 'series' FROM items WHERE id=? RETURNING id",
+            (&name, parse::normalize_title(&format!("{series_title} {name}")), season, episode, series),
+            |row| row.get(0),
+        )
+        .optional()
+    {
+        Ok(Some(id)) => Some(id),
+        Ok(None) => db::one(
+            &conn,
+            "SELECT id FROM items WHERE parent_id=? AND kind='episode' AND season_number=? AND episode_number=?",
+            (series, season, episode),
+        )
+        .map(|r| r.id()),
+        Err(e) => {
+            crate::log_error!(
+                "db",
+                format!("episode insert failed: {e}"),
+                serde_json::json!({ "seriesId": series, "season": season, "episode": episode })
+            );
+            db::one(
+                &conn,
+                "SELECT id FROM items WHERE parent_id=? AND kind='episode' AND season_number=? AND episode_number=?",
+                (series, season, episode),
+            )
+            .map(|r| r.id())
+        }
+    }
 }
 
 /// Sidecar poster/fanart/logo images; only fills kinds without artwork.

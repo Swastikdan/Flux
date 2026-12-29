@@ -12,7 +12,6 @@ import {
 import type { useNavigate } from "@tanstack/react-router";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import {
-  AUTO_SKIP_COUNTDOWN_SECONDS,
   type LearnedSkipKind,
   type SkipBehaviorAction,
   type SkipBehaviorMap,
@@ -31,10 +30,8 @@ import {
 export interface AutoSkipCountdown {
   kind: LearnedSkipKind;
   end: number;
-  remainingMs: number;
 }
 
-const COUNTDOWN_MS = AUTO_SKIP_COUNTDOWN_SECONDS * 1000;
 
 export function useEpisodeNavigation({
   videoRef,
@@ -103,8 +100,12 @@ export function useEpisodeNavigation({
     }
   }, [seriesKey, skipSegmentsQuery.data?.behavior]);
 
+  const activeContextRef = useRef({ fileId, seriesKey });
+  activeContextRef.current = { fileId, seriesKey };
+
   const recordBehavior = useCallback(
     (kind: LearnedSkipKind, action: SkipBehaviorAction) => {
+      const origin = { fileId, seriesKey };
       const next = recordLocalSkipBehavior(seriesKey, kind, action);
       setBehaviorOverrides((prev) => ({ ...prev, [kind]: next }));
       queryClient.setQueryData(
@@ -117,7 +118,12 @@ export function useEpisodeNavigation({
         void api
           .reportSkipBehavior(numericFileId, kind, action)
           .then((saved) => {
-            if (seriesKey) saveLocalSkipBehavior(seriesKey, kind, saved);
+            if (origin.seriesKey) saveLocalSkipBehavior(origin.seriesKey, kind, saved);
+            if (
+              activeContextRef.current.fileId !== origin.fileId ||
+              activeContextRef.current.seriesKey !== origin.seriesKey
+            )
+              return;
             setBehaviorOverrides((prev) => ({
               ...prev,
               [kind]: {
@@ -253,7 +259,7 @@ export function useEpisodeNavigation({
               ? prev.end === marker.end
                 ? prev
                 : { ...prev, end: marker.end }
-              : { kind: skipKind, end: marker.end, remainingMs: COUNTDOWN_MS },
+              : { kind: skipKind, end: marker.end },
           );
           return;
         }
@@ -308,29 +314,6 @@ export function useEpisodeNavigation({
     if (!video) return;
     evaluateSegmentAt(video.currentTime, video.paused);
   }, [evaluateSegmentAt, skipSegmentsQuery.data]);
-
-  const activeAutoSkipKind = autoSkipCountdown?.kind ?? null;
-  useEffect(() => {
-    if (!activeAutoSkipKind) return;
-    let last = performance.now();
-    const timer = window.setInterval(() => {
-      const now = performance.now();
-      const delta = now - last;
-      last = now;
-      const video = videoRef.current;
-      if (!video || video.paused || video.seeking || video.readyState < 2) return;
-      setAutoSkipCountdown((prev) => {
-        if (!prev || prev.kind !== activeAutoSkipKind) return prev;
-        const nextRemaining = prev.remainingMs - delta;
-        if (nextRemaining <= 0) {
-          window.setTimeout(() => skipSegment(activeAutoSkipKind), 0);
-          return null;
-        }
-        return { ...prev, remainingMs: nextRemaining };
-      });
-    }, 50);
-    return () => window.clearInterval(timer);
-  }, [activeAutoSkipKind, skipSegment, videoRef]);
 
   return {
     handleEnded,

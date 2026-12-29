@@ -36,6 +36,7 @@ export function LibrariesPanel() {
   });
   const queryClient = useQueryClient();
   const [scanning, setScanning] = useState<number | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
   const [editing, setEditing] = useState<LibraryItem | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<LibraryItem | null>(null);
   const remove = useMutation({
@@ -49,12 +50,15 @@ export function LibrariesPanel() {
 
   const rescan = async (id: number) => {
     if (scanning != null) return;
+    setScanError(null);
     setScanning(id);
     try {
       await api.scanLibrary(id);
       await queryClient.invalidateQueries({ queryKey: ["server-status"] });
+    } catch (error) {
+      setScanError(error instanceof Error ? error.message : "Could not start scan.");
     } finally {
-      window.setTimeout(() => setScanning(null), 800);
+      setScanning(null);
     }
   };
 
@@ -121,6 +125,7 @@ export function LibrariesPanel() {
         </SettingsCard>
       )}
 
+      {scanError && <SettingsNote tone="danger">{scanError}</SettingsNote>}
       {remove.isError && <SettingsNote tone="danger">{remove.error.message}</SettingsNote>}
 
       <Modal

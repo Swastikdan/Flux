@@ -48,14 +48,18 @@ function cookieBlockedMessage(): string {
   return `Signed in, but this browser blocked the session cookie. Open ${getApiBase()} directly in this browser instead.`;
 }
 
+let authEpoch = 0;
+
 /** The authenticated device for this browser/app, or null. */
 export async function getAuthDevice(): Promise<AuthDevice | null> {
+  const epoch = ++authEpoch;
   try {
     const res = await fetch(apiUrl("/api/auth/me"), {
       credentials: "include",
       cache: "no-store",
       headers: { Accept: "application/json" },
     });
+    if (epoch !== authEpoch) return null;
     if (!res.ok) {
       currentUser = null;
       return null;
@@ -65,9 +69,12 @@ export async function getAuthDevice(): Promise<AuthDevice | null> {
       device?: AuthDevice;
       user?: AccountUser;
     } | null;
+    if (epoch !== authEpoch) return null;
     currentUser = body?.user ?? null;
     return body?.authenticated && body.device ? body.device : null;
   } catch {
+    // Invalidate stale privileges while retaining intentionally offline data.
+    if (epoch === authEpoch) currentUser = null;
     return null;
   }
 }
@@ -90,15 +97,26 @@ export async function pairDevice(code: string, name?: string): Promise<AuthAttem
   }
 }
 
-export async function logout(): Promise<void> {
+export async function logout(): Promise<{ ok: boolean }> {
+  authEpoch += 1;
+  currentUser = null;
+  let ok = false;
   try {
-    await fetch(apiUrl("/api/auth/logout"), {
+    const res = await fetch(apiUrl("/api/auth/logout"), {
       method: "POST",
       credentials: "include",
     });
+    ok = res.ok || res.status === 401;
   } catch {
-    /* the cookie may already be gone */
+    ok = false;
   }
+  authEpoch += 1;
+  currentUser = null;
+  await Promise.allSettled([
+    import("@/lib/library-cache").then((m) => m.clearLibraryCache()),
+    import("@/lib/asset-prefetch").then((m) => m.clearPrefetchCache()),
+  ]);
+  return { ok };
 }
 
 export interface PairingCode {

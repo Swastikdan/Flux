@@ -83,3 +83,36 @@ test('queued status and playback edits preserve reaction edits by media identity
     ])
   }
 })
+
+test('cached watchlist remains visible until replaced, with local edits overlaid', async () => {
+  const { pebblyWatchlistView } = await import('@/pebbly')
+  const cached = {
+    tmdbId: 5,
+    mediaType: 'tv' as const,
+    inWatchlist: true,
+    progressStatus: 'watch-later' as const,
+    title: 'Show',
+    image: '/poster.jpg',
+    rating: 7,
+    releaseDate: null,
+    overview: null,
+    reaction: 'liked',
+    updatedAt: 100,
+  }
+  const pending = [
+    { tmdbId: 5, mediaType: 'tv' as const, inWatchlist: true, progressStatus: 'watching' as const },
+  ]
+  const initial = pebblyWatchlistView(true, [cached], pending)
+  expect(initial.get('tv:5')).toMatchObject({
+    title: 'Show',
+    image: '/poster.jpg',
+    reaction: 'liked',
+    progressStatus: 'watching',
+  })
+  const refreshed = pebblyWatchlistView(true, [{ ...cached, rating: 9, updatedAt: 200 }], pending)
+  expect([...refreshed.keys()]).toEqual([...initial.keys()])
+  expect(refreshed.get('tv:5')).toMatchObject({ rating: 9, progressStatus: 'watching' })
+  expect(cached.progressStatus).toBe('watch-later')
+  expect(pebblyWatchlistView(true, [], []).size).toBe(0)
+  expect(pebblyWatchlistView(false, [cached], pending).size).toBe(0)
+})

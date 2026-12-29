@@ -41,14 +41,14 @@ import {
 } from '@/remote-image'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { useApp, usePlaybackProgress } from '@/state'
-import { tabBarHeight, useTabSwitcher } from '@/tab-context'
+import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
 import filmIcon from '@/assets/icons/film.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { Icon } from '@/components/Icon'
 import { HomeSkeleton } from '@/components/Skeleton'
 import { HeroCarousel } from '@/components/HeroCarousel'
-import { PrimaryButton } from '@/components/Buttons'
+import { Button, PrimaryButton } from '@/components/Buttons'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
 import { TopFade } from '@/components/TopFade'
@@ -76,6 +76,7 @@ export function HomeScreen() {
       blur()
     }
   }, [navigation])
+  const onDockScroll = useDockScroll('home')
   const active = activeTab === 'home' && focused
   useSmartDownloads(active && !!enabled.downloads)
   const {
@@ -376,6 +377,9 @@ export function HomeScreen() {
     serverShelves?.some((row) => row.items.length)
   const awaitingCatalog =
     initialCatalogPending || heroWarming || (!hasContent && discover && discovery.isLoading)
+  const cachedWatchlist = watchlistItems.length > 0 && homeOrder.includes('watchlist')
+  const waitingForHero =
+    awaitingCatalog || (cachedWatchlist && discover && discovery.isLoading && !firstHero)
   const remoteFailure =
     serverSelected && !serverHome && serverStatus === 'error'
       ? {
@@ -454,6 +458,10 @@ export function HomeScreen() {
     ) : undefined
 
   const homeRows = {
+    updates: <ReleaseRows open={open} active={active} />,
+    suggestions: (
+      <DiscoveryLabs open={open} suggestions={fullHome ? home.data?.featured : trending.data} />
+    ),
     resume: continueItems.length ? (
       <CatalogRow
         title="Continue Watching"
@@ -526,13 +534,14 @@ export function HomeScreen() {
         heroArtRef={heroArtRef}
       >
         <ScrollView
+          onScroll={onDockScroll}
           layout={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent layout={{ paddingBottom: 28 }}>
-            {awaitingCatalog ? (
-              <HomeSkeleton top={insets.top} />
+            {waitingForHero ? (
+              <HomeSkeleton top={insets.top} heroOnly={cachedWatchlist} />
             ) : heroItems.length ? (
               <HeroCarousel
                 items={heroItems}
@@ -549,20 +558,8 @@ export function HomeScreen() {
               <View layout={{ height: insets.top + 24 }} />
             )}
 
-            {!awaitingCatalog ? (
-              <>
-                {enabled.releases || enabled.follow ? (
-                  <ReleaseRows open={open} active={active} />
-                ) : null}
-                <DiscoveryLabs
-                  open={open}
-                  suggestions={fullHome ? home.data?.featured : trending.data}
-                />
-                {homeOrder.map((key) => (
-                  <Fragment key={key}>{homeRows[key]}</Fragment>
-                ))}
-              </>
-            ) : null}
+            {(!awaitingCatalog || cachedWatchlist) &&
+              homeOrder.map((key) => <Fragment key={key}>{homeRows[key]}</Fragment>)}
 
             {remoteFailure && !awaitingCatalog ? (
               <View layout={{ padding: 24, gap: 12 }}>
@@ -612,6 +609,16 @@ export function HomeScreen() {
                     }}
                   />
                 </View>
+              </View>
+            ) : null}
+            {enabled.home && !awaitingCatalog ? (
+              <View layout={{ alignSelf: 'center', marginTop: 16 }}>
+                <Button
+                  label="Customize Home"
+                  variant="tonal"
+                  size="compact"
+                  onPress={() => navigation.push('SettingsPage', { page: 'homeLayout' })}
+                />
               </View>
             ) : null}
             <View layout={{ height: insets.bottom + tabBarHeight + 32 }} />
