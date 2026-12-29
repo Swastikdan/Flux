@@ -543,6 +543,13 @@ impl PlayerView {
                 if position >= 30.0 || played {
                     self.notify_pebbly_watch(std::slice::from_ref(&path), played);
                 }
+                self.notify_pebbly_progress(
+                    &path,
+                    position,
+                    state.duration,
+                    played,
+                    state.paused || played,
+                );
                 self.last_saved_progress = Some((position, played));
             }
         }
@@ -612,6 +619,11 @@ impl PlayerView {
         if watched {
             self.notify_pebbly_watch(paths, true);
         }
+        if let Some(first) = paths.first() {
+            if !watched {
+                self.notify_pebbly_progress_clear(first);
+            }
+        }
     }
 
     fn title_key_for_path(&self, path: &Path) -> Option<crate::catalog::TitleKey> {
@@ -645,6 +657,49 @@ impl PlayerView {
                 }),
         };
         self.pebbly.on_watch_state(&key, done, meta);
+    }
+
+    fn notify_pebbly_progress(
+        &self,
+        path: &Path,
+        position: f64,
+        duration: f64,
+        played: bool,
+        sync_immediately: bool,
+    ) {
+        if !self.pebbly.is_connected() {
+            return;
+        }
+        let Some(item) = self.items.iter().find(|i| i.path == path) else {
+            return;
+        };
+        let Some(key) = self.title_key_for_path(path) else {
+            return;
+        };
+        let meta = self.metas.get(&key);
+        self.pebbly.on_playback_progress(
+            &key,
+            item.season.map(i64::from),
+            item.episode.map(i64::from),
+            position,
+            duration,
+            played,
+            false,
+            meta,
+            sync_immediately,
+        );
+    }
+
+    fn notify_pebbly_progress_clear(&self, path: &Path) {
+        if !self.pebbly.is_connected() {
+            return;
+        }
+        let Some(key) = self.title_key_for_path(path) else {
+            return;
+        };
+        let meta = self.metas.get(&key);
+        self.pebbly
+            .on_playback_progress(&key, None, None, 0.0, 0.0, false, true, meta, true);
     }
 
     fn matching_server_item_id(&self, local_path: &Path) -> Option<i64> {

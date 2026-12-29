@@ -111,6 +111,54 @@ pub enum PebblyCollectionChange {
     Remove { id: String, item: PebblyTitle },
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PebblyPlaybackProgress {
+    pub tmdb_id: i64,
+    pub media_type: PebblyMediaType,
+    #[serde(default)]
+    pub season: Option<i64>,
+    #[serde(default)]
+    pub episode: Option<i64>,
+    pub position: f64,
+    pub duration: f64,
+    #[serde(default)]
+    pub played: bool,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub release_date: Option<String>,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PebblyPlaybackProgressPush {
+    pub tmdb_id: i64,
+    pub media_type: PebblyMediaType,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub season: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub episode: Option<i64>,
+    pub position: f64,
+    pub duration: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub played: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clear: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<i64>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinkChallenge {
     pub url: String,
@@ -427,6 +475,40 @@ impl Client {
         serde_json::from_value(collections).map_err(|_| PebblyError {
             status: 0,
             message: "Pebbly returned invalid collections.".into(),
+        })
+    }
+
+    pub fn load_progress(&self) -> Result<Vec<PebblyPlaybackProgress>, PebblyError> {
+        let body = self.call_auth("GET", "/api/flux/progress", None)?;
+        let items = body.get("items").cloned().ok_or_else(|| PebblyError {
+            status: 0,
+            message: "Pebbly returned invalid playback progress.".into(),
+        })?;
+        serde_json::from_value(items).map_err(|_| PebblyError {
+            status: 0,
+            message: "Pebbly returned invalid playback progress.".into(),
+        })
+    }
+
+    pub fn push_progress(
+        &self,
+        items: &[PebblyPlaybackProgressPush],
+    ) -> Result<Vec<PebblyPlaybackProgress>, PebblyError> {
+        if items.is_empty() {
+            return Ok(Vec::new());
+        }
+        let body = self.call_auth(
+            "PATCH",
+            "/api/flux/progress",
+            Some(json!({ "items": items })),
+        )?;
+        let items = body.get("items").cloned().ok_or_else(|| PebblyError {
+            status: 0,
+            message: "Pebbly returned invalid playback progress.".into(),
+        })?;
+        serde_json::from_value(items).map_err(|_| PebblyError {
+            status: 0,
+            message: "Pebbly returned invalid playback progress.".into(),
         })
     }
 }

@@ -13,7 +13,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::Catalog;
 
-pub use client::{base_url, PebblyCollection, PebblyCollectionChange, PebblyItem, PebblyPushItem};
+pub use client::{
+    base_url, PebblyCollection, PebblyCollectionChange, PebblyItem, PebblyPlaybackProgress,
+    PebblyPlaybackProgressPush, PebblyPushItem,
+};
 pub use service::{PebblyService, Phase};
 
 pub const CONFIG_SETTING: &str = "pebbly_config";
@@ -48,6 +51,11 @@ pub(super) struct StoredState {
     /// Maps Pebbly collection id -> local SQLite `collections.id`.
     #[serde(default)]
     pub(super) collection_map: std::collections::HashMap<String, i64>,
+    #[serde(default)]
+    pub(super) progress_queue: Vec<PebblyPlaybackProgressPush>,
+    /// Last seen Pebbly progress timestamp (ms epoch) keyed by `movie:ID` / `tv:ID`.
+    #[serde(default)]
+    pub(super) progress_at: std::collections::HashMap<String, i64>,
 }
 
 pub(super) fn load<T: for<'de> Deserialize<'de>>(catalog: &Catalog, key: &str) -> Option<T> {

@@ -38,7 +38,8 @@ pub fn app(ui: bool) -> Router {
         .merge(logs::routes())
         .merge(images::routes())
         .merge(matching::routes())
-        .merge(subtitles::routes());
+        .merge(subtitles::routes())
+        .merge(crate::pebbly::routes());
     let fallback = if ui {
         Router::new().fallback(static_ui)
     } else {
