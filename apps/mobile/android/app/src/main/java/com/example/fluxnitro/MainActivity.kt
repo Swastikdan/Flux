@@ -82,12 +82,15 @@ class MainActivity : NitroActivity(), PlaybackHost {
   }
 
   override fun onStart() {
+    HybridFluxStorage.previewHost = java.lang.ref.WeakReference<android.app.Activity>(this)
     HybridFluxStorage.activityVisible = true
     super.onStart()
     PhoneUpdates.foreground(this)
   }
 
   override fun onStop() {
+    HybridFluxStorage.closePreview?.invoke()
+    HybridFluxStorage.previewHost = null
     PhoneUpdates.background(this)
     HybridFluxStorage.activityVisible = false
     super.onStop()

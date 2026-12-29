@@ -1490,20 +1490,41 @@ export function AppProvider({ children }: PropsWithChildren) {
     [],
   )
 
+  const latestPebblyProgress = useRef<PebblyPlaybackProgress[]>([])
   const applyPebblyProgress = useCallback((items: PebblyPlaybackProgress[]) => {
     if (!items.length || !labEnabled('handoff')) return
+    const byKey = new Map<string, string[]>()
+    for (const title of [...serverTitlesRef.current, ...localTitlesRef.current]) {
+      if (!title.tmdbId) continue
+      const key = pebblyKey({ tmdbId: title.tmdbId, mediaType: title.kind === 'series' ? 'tv' : 'movie' })
+      const ids = byKey.get(key) ?? []
+      ids.push(title.id)
+      byKey.set(key, ids)
+    }
     const ordered = [...items].sort((a, b) => a.updatedAt - b.updatedAt)
     const updates: Array<{ ids: string[]; progress: Progress }> = []
     for (const item of ordered) {
       const key = pebblyKey(item)
-      const seenAt = pebblyProgressAtRef.current[key] ?? 0
-      if (item.updatedAt <= seenAt || item.duration <= 0) continue
-      const kind = item.mediaType === 'tv' ? 'series' : 'movie'
-      const ids = [...localTitlesRef.current, ...serverTitlesRef.current]
-        .filter((title) => title.kind === kind && title.tmdbId === item.tmdbId)
-        .map((title) => title.id)
+      const localTime = pebblyProgressAtRef.current[key] ?? 0
+      if (item.updatedAt < localTime || item.duration <= 0) continue
+      const onlineKey = onlineId(item.mediaType, item.tmdbId)
+      const candidates = byKey.get(key) ?? []
+      if (!candidates.length || getTitle(onlineKey)) {
+        if (!getTitle(onlineKey)) rememberPebblyTitle({
+          tmdbId: item.tmdbId, mediaType: item.mediaType,
+          title: item.title ?? undefined, image: item.image ?? undefined,
+          releaseDate: item.releaseDate ?? undefined,
+        })
+        candidates.unshift(onlineKey)
+      }
+      // A library scan can discover a local copy after the online checkpoint arrived.
+      const ids = candidates.filter((id) => {
+        const slot = key + ':' + id
+        if ((pebblyProgressAtRef.current[slot] ?? 0) >= item.updatedAt) return false
+        pebblyProgressAtRef.current[slot] = item.updatedAt
+        return true
+      })
       if (!ids.length) continue
-      pebblyProgressAtRef.current[key] = item.updatedAt
       const position = item.played ? item.duration : Math.min(item.duration, item.position)
       updates.push({
         ids: [...new Set(ids)],
@@ -1624,7 +1645,12 @@ export function AppProvider({ children }: PropsWithChildren) {
   )
 
   const setProgress = useCallback((id: string, next: Progress) => {
-    setProgressState((current) => ({ ...current, [id]: next }))
+    setProgressState((current) => {
+      const updated = { ...current }
+      delete updated[id]
+      updated[id] = next
+      return updated
+    })
     if (
       next.season != null &&
       next.episode != null &&
@@ -1817,6 +1843,9 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [indexedTitles, setIndexedTitles] = useState<Title[]>()
   const localTitles = indexedTitles ?? EMPTY_TITLES
   localTitlesRef.current = localTitles
+  useEffect(() => {
+    applyPebblyProgress(latestPebblyProgress.current)
+  }, [localTitles, serverTitles, applyPebblyProgress])
   const localCatalogLoading = Boolean(libraryRoots.length && !indexedTitles)
   useEffect(() => {
     const iterator = iterateScannedTitles(libraryRoots, matches)
@@ -1980,6 +2009,7 @@ export function AppProvider({ children }: PropsWithChildren) {
               pebblyProgressQueueRef.current = remaining
               writeJson(KEYS.pebblyProgressQueue, remaining)
             }
+            latestPebblyProgress.current = synced
             applyPebblyProgress(synced)
           } catch (progressError) {
             if (!(progressError instanceof PebblyResponseError && progressError.status === 404)) {
@@ -2019,6 +2049,10 @@ export function AppProvider({ children }: PropsWithChildren) {
       // Never pair a new token with a previous account's pending edits, including across restarts.
       pebblyProgressQueueRef.current = []
       pebblyProgressAtRef.current = {}
+      latestPebblyProgress.current = []
+      setProgressState((current) => Object.fromEntries(
+        Object.entries(current).filter(([id]) => !parseOnlineId(id)),
+      ))
       removeValue(KEYS.pebblyProgressQueue)
       storePebblyWatchlist(emptyPebblyWatchlist)
       writeJson(KEYS.pebbly, next)

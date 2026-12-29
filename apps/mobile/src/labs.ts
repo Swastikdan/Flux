@@ -34,7 +34,7 @@ const STORAGE_KEY = 'flux.labs.v1'
 const validLabs = new Set(Object.keys(labNames))
 const validSections = new Set(defaultOrder)
 
-const defaults: Preferences = { enabled: {}, order: defaultOrder, hidden: [], people: [] }
+const defaults: Preferences = { enabled: { handoff: true }, order: defaultOrder, hidden: [], people: [] }
 
 function normalizeOrder(value: unknown): Section[] {
   if (!Array.isArray(value)) return defaultOrder
@@ -54,7 +54,7 @@ function normalizeOrder(value: unknown): Section[] {
 
 function normalizePreferences(value: unknown): Preferences {
   if (!isRecord(value)) return defaults
-  const enabled: Partial<Record<Lab, boolean>> = {}
+  const enabled: Partial<Record<Lab, boolean>> = { handoff: true }
   if (isRecord(value.enabled)) {
     for (const [key, flag] of Object.entries(value.enabled)) {
       if (validLabs.has(key) && typeof flag === 'boolean') enabled[key as Lab] = flag

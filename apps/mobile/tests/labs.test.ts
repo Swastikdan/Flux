@@ -18,13 +18,13 @@ mock.module('app-fluxstorage', () => ({
 const { defaultOrder, homeSections, labEnabled, labNames, moveSection, updateLabs } =
   await import('@/labs')
 
-test('only opt-in settings remain and handoff stays off until enabled', () => {
+test('handoff defaults on and honors an explicit opt-out', () => {
   expect(Object.keys(labNames).sort()).toEqual(['downloads', 'handoff', 'spoilers'])
-  for (const key of Object.keys(labNames) as Lab[]) expect(labEnabled(key)).toBe(false)
-  updateLabs({ enabled: { handoff: true } })
-  expect(labEnabled('handoff')).toBe(true)
+  for (const key of Object.keys(labNames) as Lab[]) expect(labEnabled(key)).toBe(key === 'handoff')
+  updateLabs({ enabled: { handoff: false } })
+  expect(labEnabled('handoff')).toBe(false)
   expect(labEnabled('downloads')).toBe(false)
-  expect(JSON.parse(stored.get('flux.labs.v1') ?? '{}').enabled).toEqual({ handoff: true })
+  expect(JSON.parse(stored.get('flux.labs.v1') ?? '{}').enabled).toEqual({ handoff: false })
   updateLabs({ enabled: {} })
 })
 
