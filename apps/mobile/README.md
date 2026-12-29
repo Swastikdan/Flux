@@ -17,6 +17,25 @@ Choose **Discover titles** without connecting a library. Search shows trending t
 
 Android tries available device decoders for local files, including MKV. A paired server can also prepare or convert incompatible tracks. Direct playback previews nearby keyframes while dragging and seeks precisely on release. Live conversions restart at the chosen position on release.
 
+## Android phone updates
+
+Release through the usual main → release PR. The first release installs the
+loader via APK. The Android job compares native inputs, the compiled NitroUI
+framework and packaged assets against the last published phone manifest.
+Matching builds ship only Hermes bytecode for phones. A changed native input
+or missing baseline produces a full APK. To force a native release, change a
+tracked Android build input. Keep persisted data readable by the prior build
+so startup recovery remains safe.
+
+GitHub Releases hosts versioned files and the signed `android-latest/phone.txt`
+pointer. Signing uses the existing Android keystore. The manifest binds the APK
+build, update build and SHA-256 digest. Phones check after startup, stage a
+compatible update in private storage and activate on the next cold start.
+If React fails to confirm startup, the next launch uses the last confirmed
+bundle or embedded APK. Publish a revert with a higher build number to roll
+back a confirmed update. Settings → Automatic UI updates controls background
+checks. The separate APK installer remains available for native updates.
+
 ## Android transition
 
 Flux Android releases ship as `Flux-Android-<version>.apk` on GitHub. The

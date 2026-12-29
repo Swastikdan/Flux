@@ -21,6 +21,15 @@ class SignUpdate {
     };
     var signature = Signature.getInstance(algorithm);
     byte[] message = Files.readAllBytes(Path.of(args[0]));
+    Path previous = Path.of(".build/previous.txt");
+    if (Files.exists(previous)) {
+      var lines = Files.readAllLines(previous);
+      signature.initVerify(cert);
+      signature.update((lines.get(0) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      if (lines.size() != 2 || !signature.verify(Base64.getDecoder().decode(lines.get(1)))) {
+        throw new SignatureException("Invalid previous Android manifest");
+      }
+    }
     signature.initSign(key);
     signature.update(message);
     byte[] signed = signature.sign();
