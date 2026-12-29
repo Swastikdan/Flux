@@ -70,7 +70,13 @@ jobs:
             android-e2e-cxx-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**') }}-
             android-e2e-cxx-${{ runner.os }}-${{ runner.arch }}-
 
+      - uses: actions/cache/restore@v5
+        id: apk
+        with:
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          key: ota-smoke-13a489e-v1
       - name: Build isolated test app with a loopback-only fixture source
+        if: steps.apk.outputs.cache-hit != 'true'
         env:
           FLUX_ANDROID_TEST_SIGNING: "1"
           FLUX_ANDROID_ABI: x86_64
@@ -99,11 +105,21 @@ jobs:
           PY
           cd ../..
           bun run build:mobile
+      - uses: actions/cache/save@v5
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          key: ota-smoke-13a489e-v1
       - name: Prepare test-signed manifests
         run: |
           apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           mkdir -p /tmp/fixture/download/android-latest
-          export FLUX_ANDROID_KEYSTORE="$HOME/.android/debug.keystore" FLUX_ANDROID_STORE_PASSWORD=android FLUX_ANDROID_KEY_ALIAS=androiddebugkey FLUX_ANDROID_KEY_PASSWORD=android
+          export FLUX_ANDROID_KEYSTORE="/tmp/fixture-key.p12" FLUX_ANDROID_STORE_PASSWORD=android FLUX_ANDROID_KEY_ALIAS=androiddebugkey FLUX_ANDROID_KEY_PASSWORD=android
+          keytool -genkeypair -keystore "$FLUX_ANDROID_KEYSTORE" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -dname CN=Fixture -validity 2
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" sign --ks "$FLUX_ANDROID_KEYSTORE" --ks-pass pass:android --out /tmp/phone-test.apk "$apk"
+          "$tools/apksigner" verify --print-certs /tmp/phone-test.apk
+          "$tools/aapt" dump badging /tmp/phone-test.apk | grep -E '^(package|launchable-activity):'
           export FLUX_ANDROID_CERT_SHA256="$(keytool -exportcert -keystore "$FLUX_ANDROID_KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)"
           for i in 1 2 3; do
             dir=/tmp/fixture/download/v1.0.$i-build.$i
@@ -120,7 +136,7 @@ jobs:
           trap 'cat /tmp/requests; adb logcat -d -s OtaSmoke:I Flux:W AndroidRuntime:E | tail -120' EXIT
           python3 -u -m http.server 8901 --directory /tmp/fixture --bind 127.0.0.1 >/tmp/requests 2>&1 &
           adb reverse tcp:8901 tcp:8901
-          adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          adb install -r /tmp/phone-test.apk
           app=app.flux.local.test
           launch() { adb shell am start -W -n "$app/com.example.fluxnitro.MainActivity"; }
           waitlog() {
@@ -152,6 +168,11 @@ jobs:
           launch
           waitlog 'Restored UI build 2'
           SH
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - name: Run OTA smoke test
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
