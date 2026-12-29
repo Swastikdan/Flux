@@ -52,7 +52,7 @@ let authEpoch = 0;
 
 /** The authenticated device for this browser/app, or null. */
 export async function getAuthDevice(): Promise<AuthDevice | null> {
-  const epoch = authEpoch;
+  const epoch = ++authEpoch;
   try {
     const res = await fetch(apiUrl("/api/auth/me"), {
       credentials: "include",
@@ -73,7 +73,8 @@ export async function getAuthDevice(): Promise<AuthDevice | null> {
     currentUser = body?.user ?? null;
     return body?.authenticated && body.device ? body.device : null;
   } catch {
-    // Transient network failure leaves auth status unknown; do not clear offline data.
+    // Invalidate stale privileges while retaining intentionally offline data.
+    if (epoch === authEpoch) currentUser = null;
     return null;
   }
 }
@@ -109,6 +110,8 @@ export async function logout(): Promise<{ ok: boolean }> {
   } catch {
     ok = false;
   }
+  authEpoch += 1;
+  currentUser = null;
   await Promise.allSettled([
     import("@/lib/library-cache").then((m) => m.clearLibraryCache()),
     import("@/lib/asset-prefetch").then((m) => m.clearPrefetchCache()),

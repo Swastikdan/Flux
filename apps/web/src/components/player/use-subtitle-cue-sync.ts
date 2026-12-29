@@ -4,6 +4,24 @@
 import { useCallback, useEffect, type RefObject } from "react";
 import type { SubtitleTrack } from "@/client";
 
+// TextTrack objects may survive a source change while their cues are replaced.
+const offsets = new WeakMap<TextTrackCue, number>();
+
+function alignCues(track: TextTrack, offset: number) {
+  if ((track.kind !== "subtitles" && track.kind !== "captions") || !track.cues) return;
+  // Changing timestamps can reorder a live TextTrackCueList.
+  for (const cue of Array.from(track.cues)) {
+    const shift = offset - (offsets.get(cue) ?? 0);
+    if (Math.abs(shift) < 0.001) continue;
+    const start = cue.startTime + shift;
+    const end = cue.endTime + shift;
+    if (shift > 0) cue.endTime = end;
+    cue.startTime = start;
+    if (shift < 0) cue.endTime = end;
+    offsets.set(cue, offset);
+  }
+}
+
 export function useSubtitleCueSync({
   videoRef,
   appliedCueOffsetRef,
@@ -37,56 +55,16 @@ export function useSubtitleCueSync({
   // user's Sync Offset nudges cues on top of that.
   const desiredCueOffset = subtitleOffset - (usesLiveConversion ? streamStart : 0);
 
-  // Reconcile every loaded cue list with `desiredCueOffset`. Tracks flagged
-  // `__flux_offset_applied` already sit at `appliedCueOffsetRef` and only
-  // need the incremental diff; unflagged tracks carry untouched
-  // source-absolute cues and jump straight to the current value. Every loaded
-  // cue list therefore always sits exactly at the applied value.
   useEffect(() => {
+    appliedCueOffsetRef.current = desiredCueOffset;
     const video = videoRef.current;
     if (!video?.textTracks) return;
+    for (const track of Array.from(video.textTracks)) alignCues(track, desiredCueOffset);
+  }, [appliedCueOffsetRef, desiredCueOffset, videoRef]);
 
-    const diff = desiredCueOffset - appliedCueOffsetRef.current;
-    appliedCueOffsetRef.current = desiredCueOffset;
-
-    for (let t = 0; t < video.textTracks.length; t++) {
-      const track = video.textTracks[t];
-      // Cue shifting applies to subtitle/captions tracks only (preserve
-      // metadata tracks like trickplay).
-      if ((track.kind !== "subtitles" && track.kind !== "captions") || !track.cues) continue;
-      const tracked = track as TextTrack & { __flux_offset_applied?: boolean };
-      const fresh = !tracked.__flux_offset_applied;
-      if (fresh && track.cues.length === 0) continue; // VTT not parsed yet; the load handler below picks it up
-      if (fresh) tracked.__flux_offset_applied = true;
-      const shift = fresh ? desiredCueOffset : diff;
-      if (Math.abs(shift) < 0.001) continue;
-      for (let c = 0; c < track.cues.length; c++) {
-        const cue = track.cues[c];
-        cue.startTime += shift;
-        cue.endTime += shift;
-      }
-    }
-  }, [desiredCueOffset]);
-
-  // Catch VTTs that finish parsing after the reconciliation effect above has
-  // run (subtitles enabled long after playback started): a track with no cues
-  // yet was skipped un-flagged, so when its cues first appear they are still
-  // source-absolute and need the full jump to the applied value. The initial
-  // sweep covers tracks whose cues arrived before listeners could attach.
   const applyFreshTrackCues = useCallback((element: HTMLTrackElement | null) => {
-    const track = element?.track;
-    if (!track || (track.kind !== "subtitles" && track.kind !== "captions")) return;
-    const tracked = track as TextTrack & { __flux_offset_applied?: boolean };
-    if (tracked.__flux_offset_applied || !track.cues || track.cues.length === 0) return;
-    tracked.__flux_offset_applied = true;
-    const shift = appliedCueOffsetRef.current;
-    if (Math.abs(shift) < 0.001) return; // cues already sit at the applied value
-    for (let c = 0; c < track.cues.length; c++) {
-      const cue = track.cues[c];
-      cue.startTime += shift;
-      cue.endTime += shift;
-    }
-  }, []);
+    if (element?.track) alignCues(element.track, appliedCueOffsetRef.current);
+  }, [appliedCueOffsetRef]);
 
   useEffect(() => {
     const video = videoRef.current;

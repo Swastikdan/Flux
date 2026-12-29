@@ -233,6 +233,10 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
             }
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    enteredSegment = null
+                    position = newPosition.positionMs
+                }
                 if (Flux.prefs.handoff && reason == Player.DISCONTINUITY_REASON_SEEK && !player.playWhenReady) {
                     report(paused = true)
                 }
@@ -311,7 +315,6 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
     LaunchedEffect(controls, panel) {
         if (panel == null) runCatching { (if (controls) seekFocus else rootFocus).requestFocus() }
     }
-    LaunchedEffect(panel) { if (panel != null) runCatching { panelFocus.requestFocus() } }
 
     BackHandler {
         when {

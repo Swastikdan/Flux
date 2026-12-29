@@ -2028,12 +2028,23 @@ export function AppProvider({ children }: PropsWithChildren) {
       retries.set(raw, state)
       writeText(PEBBLY_LINK_KEY, raw)
       clearTimeout(timer)
-      timer = setTimeout(consume, Math.min(15_000, 1500 * state.count))
+      timer = setTimeout(() => {
+        timer = undefined
+        consume()
+      }, Math.min(15_000, 1500 * state.count))
     }
     const consume = () => {
       if (!active || inFlight || !isForeground()) return
       const raw = readText(PEBBLY_LINK_KEY)
       if (!raw) return
+      clearTimeout(timer)
+      timer = undefined
+      const retry = retries.get(raw)
+      if (retry && Date.now() - retry.firstAt > MAX_RETRY_WINDOW_MS) {
+        retries.delete(raw)
+        removeValue(PEBBLY_LINK_KEY)
+        return
+      }
       const link = parsePebblyLink(raw)
       removeValue(PEBBLY_LINK_KEY)
       if (!link) {
@@ -2086,7 +2097,10 @@ export function AppProvider({ children }: PropsWithChildren) {
       void finish.finally(() => {
         inFlight = false
         if (active && readText(PEBBLY_LINK_KEY) && !timer) {
-          timer = setTimeout(consume, 1500)
+          timer = setTimeout(() => {
+            timer = undefined
+            consume()
+          }, 1500)
         }
       })
     }

@@ -1,5 +1,5 @@
 import { Platform } from 'nitro-ui-core'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { getTitle, nextLibraryEpisode } from '@/data/catalog'
 import { labEnabled } from '@/labs'
 import { nativeLibrary } from '@/local-library'
@@ -28,6 +28,10 @@ export function useSmartDownloads(active: boolean) {
     libraryTitles,
   } = useApp()
   const { progress, isEpisodeWatched } = usePlaybackProgress()
+  const downloads = useRef(offlineDownloads)
+  useEffect(() => {
+    downloads.current = offlineDownloads
+  }, [offlineDownloads])
   const candidateId = Object.keys(progress)
     .reverse()
     .find((key) => progress[key]?.episode && progress[key]!.position > 0 && getTitle(key)?.server)
@@ -88,7 +92,7 @@ export function useSmartDownloads(active: boolean) {
     let live = true
     const valid = () =>
       live && isForeground() && labEnabled('downloads') && getServerSession() === serverSession
-    const existingKeys = new Set(offlineDownloads.map((file) => file.key))
+
 
     async function run() {
       if (!serverSession || !valid() || !nativeLibrary().isWifi()) return
@@ -106,7 +110,11 @@ export function useSmartDownloads(active: boolean) {
       )
         return
       inFlightChecks.add(eligibilityKey)
-      lastCheckedByKey.set(eligibilityKey, Date.now())
+      const now = Date.now()
+      for (const [key, at] of lastCheckedByKey) {
+        if (now - at >= RECHECK_INTERVAL_MS) lastCheckedByKey.delete(key)
+      }
+      lastCheckedByKey.set(eligibilityKey, now)
       try {
         const detail = await loadServerDetail(serverSession, title)
         const next = nextLibraryEpisode(detail, candidateEntry.season, candidateEntry.episode)
@@ -118,7 +126,13 @@ export function useSmartDownloads(active: boolean) {
         )
           return
         const key = JSON.stringify([serverSession.serverId, serverSession.user.id, next.fileId])
-        if (existingKeys.has(key) || automatic.has(key)) return
+        if (
+          downloads.current.some((file) => file.key === key) ||
+          automatic.has(key) ||
+          !nativeLibrary().isWifi() ||
+          isHidden(candidateId) ||
+          !isFamilyAllowed(title)
+        ) return
         const { season, episode } = next
         const transfer = await queueServerDownload(
           serverSession,

@@ -25,7 +25,7 @@ import org.json.JSONObject
  * which asks the viewer to confirm.
  */
 object Updater {
-    data class Release(val version: String, val code: Int, val url: String, val sha256: String? = null)
+    data class Release(val version: String, val code: Int, val url: String, val sha256: String)
 
     sealed interface State {
         data object Idle : State
@@ -41,6 +41,7 @@ object Updater {
 
     val ready get() = state as? State.Ready
 
+    private val client by lazy { Http.client.newBuilder().followSslRedirects(false).build() }
     private const val MANIFEST = "https://github.com/Swastikdan/Flux/releases/download/tv-latest/tv-update.json"
     private const val INTERVAL = 6 * 60 * 60_000L
     private const val ACTION = "app.flux.tv.INSTALL_STATUS"
@@ -82,7 +83,7 @@ object Updater {
 
     private suspend fun latest(): Release? = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(MANIFEST).header("Cache-Control", "no-cache").build()
-        Http.client.newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             if (response.code == 404) return@withContext null
             if (!response.isSuccessful) throw IllegalStateException("Update check failed (HTTP ${response.code}).")
             val json = JSONObject(response.body.string())
@@ -94,24 +95,25 @@ object Updater {
                 version = version,
                 code = json.getInt("versionCode"),
                 url = url,
-                sha256 = json.optString("sha256").trim().lowercase().ifEmpty { null },
+                sha256 = json.optString("sha256").trim().lowercase(),
             )
         }
     }
 
     private suspend fun download(context: Context, release: Release): State = withContext(Dispatchers.IO) {
         require(release.url.startsWith("https://")) { "Update URL must use HTTPS." }
+        require(release.sha256.matches(Regex("[0-9a-f]{64}"))) { "Missing or invalid APK checksum." }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val apk = File(dir, "flux-tv-${release.code}.apk")
         dir.listFiles()?.filter { it != apk }?.forEach { it.delete() }
         if (apk.isFile && apk.length() > 0) {
-            if (release.sha256 == null || sha256(apk) == release.sha256) {
+            if (sha256(apk) == release.sha256) {
                 return@withContext State.Ready(release, apk)
             }
             apk.delete()
         }
         val partial = File(dir, "${apk.name}.part")
-        Http.client.newCall(Request.Builder().url(release.url).build()).execute().use { response ->
+        client.newCall(Request.Builder().url(release.url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("Update download failed (HTTP ${response.code}).")
             if (!response.request.url.isHttps) throw IllegalStateException("Update redirect must use HTTPS.")
             val body = response.body
@@ -135,7 +137,7 @@ object Updater {
                 }
             }
         }
-        if (release.sha256 != null && sha256(partial) != release.sha256) {
+        if (sha256(partial) != release.sha256) {
             partial.delete()
             throw IllegalStateException("Update checksum verification failed.")
         }
@@ -149,6 +151,7 @@ object Updater {
         val app = context.applicationContext
         Thread {
             runCatching {
+                check(sha256(ready.apk) == ready.release.sha256) { "The cached APK has changed." }
                 val installer = app.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                     .apply { setAppPackageName(app.packageName) }

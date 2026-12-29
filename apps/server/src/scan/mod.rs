@@ -31,6 +31,7 @@ pub use items::{attach_local_artwork, series_dir};
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub scan_id: i64,
+    pub revision: u64,
     pub status: String,
     pub library_id: Option<i64>,
     pub library_name: Option<String>,
@@ -54,8 +55,11 @@ pub static CURRENT: Lazy<Mutex<Option<Progress>>> = Lazy::new(Default::default);
 pub static EVENTS: Lazy<broadcast::Sender<Progress>> = Lazy::new(|| broadcast::channel(256).0);
 
 fn publish(p: &Progress) {
-    *CURRENT.lock() = Some(p.clone());
-    let _ = EVENTS.send(p.clone());
+    let mut current = CURRENT.lock();
+    let mut next = p.clone();
+    next.revision = current.as_ref().map_or(1, |last| last.revision + 1);
+    *current = Some(next.clone());
+    let _ = EVENTS.send(next);
 }
 
 /// Every library id, for full rescans.
@@ -71,8 +75,10 @@ struct RunningGuard;
 
 impl Drop for RunningGuard {
     fn drop(&mut self) {
+        let start_lock = START.lock();
         RUNNING.store(false, Ordering::SeqCst);
         let next: Vec<i64> = QUEUED.lock().drain().collect();
+        drop(start_lock);
         if !next.is_empty() {
             start(next);
         }
@@ -89,10 +95,15 @@ fn insert_scan(conn: &rusqlite::Connection, library_ids: &[i64], started_at: &st
 
 /// Start scanning; queues the libraries when a scan is already running.
 pub fn start(library_ids: Vec<i64>) -> Option<i64> {
+    schedule(library_ids).ok().flatten()
+}
+
+/// A queued request does not own the currently running scan's ID.
+pub fn schedule(library_ids: Vec<i64>) -> Result<Option<i64>, ()> {
     let _start = START.lock();
     if RUNNING.swap(true, Ordering::SeqCst) {
         QUEUED.lock().extend(library_ids);
-        return CURRENT.lock().as_ref().map(|p| p.scan_id);
+        return Ok(None);
     }
     let started_at = logger::now_iso();
     let scan_id = {
@@ -106,15 +117,32 @@ pub fn start(library_ids: Vec<i64>) -> Option<i64> {
                     format!("could not create scan record: {e}"),
                     json!({ "libraryIds": library_ids })
                 );
-                return None;
+                return Err(());
             }
         }
     };
+    let initial = Progress {
+        scan_id,
+        revision: 0,
+        status: "running".into(),
+        library_id: None,
+        library_name: None,
+        files_seen: 0,
+        files_updated: 0,
+        issues: 0,
+        current_file: None,
+        started_at,
+        finished_at: None,
+        error: None,
+    };
+    publish(&initial);
+    let guard = RunningGuard;
+    drop(_start);
     tokio::spawn(async move {
-        let _guard = RunningGuard;
-        run::run(scan_id, started_at, library_ids).await;
+        let _guard = guard;
+        run::run(initial, library_ids).await;
     });
-    Some(scan_id)
+    Ok(Some(scan_id))
 }
 
 pub fn is_running() -> bool {

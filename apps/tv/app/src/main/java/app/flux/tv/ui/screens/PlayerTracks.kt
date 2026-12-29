@@ -1,6 +1,9 @@
 package app.flux.tv.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,7 +77,19 @@ internal fun TrackPanel(title: String, options: List<TrackOption>, focus: FocusR
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             val initial = options.indexOfFirst { it.selected }.coerceAtLeast(0)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val list = rememberLazyListState()
+            LaunchedEffect(title, initial, options.size) {
+                if (options.isNotEmpty()) {
+                    list.scrollToItem(initial)
+                    androidx.compose.runtime.withFrameNanos { }
+                    focus.requestFocus()
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.focusGroup(),
+                state = list,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 items(options.size) { i ->
                     val option = options[i]
                     Surface(

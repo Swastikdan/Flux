@@ -10,6 +10,8 @@ use serde_json::json;
 
 use crate::{config::Config, discovery, http, logger, runtime, tls};
 
+/// FLUX_LOCAL_ONLY is a presence flag. Even an empty value or "0" keeps
+/// listeners local. Unset it to allow the configured LAN bind address.
 pub fn lan_enabled(cfg: &Config) -> bool {
     std::env::var("FLUX_LOCAL_ONLY").is_err() && cfg.bind_address == "0.0.0.0"
 }

@@ -12,7 +12,6 @@ import {
 import type { useNavigate } from "@tanstack/react-router";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import {
-  AUTO_SKIP_COUNTDOWN_SECONDS,
   type LearnedSkipKind,
   type SkipBehaviorAction,
   type SkipBehaviorMap,
@@ -31,10 +30,8 @@ import {
 export interface AutoSkipCountdown {
   kind: LearnedSkipKind;
   end: number;
-  remainingMs: number;
 }
 
-const COUNTDOWN_MS = AUTO_SKIP_COUNTDOWN_SECONDS * 1000;
 
 export function useEpisodeNavigation({
   videoRef,
@@ -262,7 +259,7 @@ export function useEpisodeNavigation({
               ? prev.end === marker.end
                 ? prev
                 : { ...prev, end: marker.end }
-              : { kind: skipKind, end: marker.end, remainingMs: COUNTDOWN_MS },
+              : { kind: skipKind, end: marker.end },
           );
           return;
         }
@@ -317,39 +314,6 @@ export function useEpisodeNavigation({
     if (!video) return;
     evaluateSegmentAt(video.currentTime, video.paused);
   }, [evaluateSegmentAt, skipSegmentsQuery.data]);
-
-  const activeAutoSkipKind = autoSkipCountdown?.kind ?? null;
-  const activeAutoSkipRemainingRef = useRef<number>(0);
-  useEffect(() => {
-    if (!activeAutoSkipKind) return;
-    activeAutoSkipRemainingRef.current = autoSkipCountdown?.remainingMs ?? 0;
-    let last = performance.now();
-    let fired = false;
-    const timer = window.setInterval(() => {
-      if (fired) return;
-      const now = performance.now();
-      const delta = now - last;
-      last = now;
-      const video = videoRef.current;
-      if (!video || video.paused || video.seeking || video.readyState < 2) return;
-      const nextRemaining = activeAutoSkipRemainingRef.current - delta;
-      activeAutoSkipRemainingRef.current = nextRemaining;
-      if (nextRemaining <= 0) {
-        fired = true;
-        window.clearInterval(timer);
-        setAutoSkipCountdown(null);
-        skipSegment(activeAutoSkipKind);
-        return;
-      }
-      setAutoSkipCountdown((prev) =>
-        prev && prev.kind === activeAutoSkipKind ? { ...prev, remainingMs: nextRemaining } : prev,
-      );
-    }, 50);
-    return () => {
-      fired = true;
-      window.clearInterval(timer);
-    };
-  }, [activeAutoSkipKind, skipSegment, videoRef]);
 
   return {
     handleEnded,

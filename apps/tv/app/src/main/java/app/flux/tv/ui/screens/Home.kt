@@ -89,6 +89,8 @@ fun HomeScreen(catalog: Catalog, nav: Nav, onBrowse: () -> Unit) {
             Flux.homeCache = fresh
             Flux.homeStale = false
             home = fresh
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             if (home == null) error = failure.message ?: "Could not load Home."
         }
@@ -103,7 +105,7 @@ fun HomeScreen(catalog: Catalog, nav: Nav, onBrowse: () -> Unit) {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 resume = servers.map { server ->
                     async {
-                        runCatching { server.handoff() }.getOrNull()?.copy(
+                        runCatching { server.handoff() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()?.copy(
                             source = server.session.name.takeIf { servers.size > 1 },
                         )
                     }
@@ -220,7 +222,7 @@ private fun HomeContent(catalog: Catalog, home: Home, nav: Nav) {
 
 private suspend fun enrich(catalog: Catalog, card: Card): Card {
     if (card.logo != null && card.overview != null) return card
-    val full = runCatching { catalog.detail(card).card }.getOrNull() ?: return card
+    val full = runCatching { catalog.detail(card).card }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: return card
     return card.copy(
         logo = card.logo ?: full.logo,
         overview = card.overview ?: full.overview,

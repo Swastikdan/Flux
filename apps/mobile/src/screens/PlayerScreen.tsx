@@ -516,7 +516,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [autoSkipCountdown, setAutoSkipCountdown] = useState<{
     kind: LearnedSkipKind
     end: number
-    remainingMs: number
   } | null>(null)
   const checkedMarkers = useMemo(
     () => validatedSkipMarkers(skipMarkers, mediaReady ? duration : null),
@@ -1240,8 +1239,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     },
     [checkedMarkers, recordSkipAction, seek],
   )
-  const skipSegmentRef = useRef(skipSegment)
-  skipSegmentRef.current = skipSegment
 
   const watchSegment = useCallback(
     (kind: LearnedSkipKind) => {
@@ -1291,7 +1288,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         ? prev.end === marker.end
           ? prev
           : { ...prev, end: marker.end }
-        : { kind: activeSkip, end: marker.end, remainingMs: AUTO_SKIP_COUNTDOWN_SECONDS * 1000 },
+        : { kind: activeSkip, end: marker.end },
     )
   }, [
     activeSkip,
@@ -1306,37 +1303,6 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     skipBehavior,
     skipSegment,
   ])
-
-  const activeAutoKind = autoSkipCountdown?.kind ?? null
-  const activeAutoRemainingRef = useRef(0)
-  useEffect(() => {
-    if (!activeAutoKind || !playing || locked || drawer || scrubbing || ended) return
-    activeAutoRemainingRef.current = autoSkipCountdown?.remainingMs ?? 0
-    let last = Date.now()
-    let fired = false
-    const timer = setInterval(() => {
-      if (fired) return
-      const now = Date.now()
-      const delta = now - last
-      last = now
-      const nextRemaining = activeAutoRemainingRef.current - delta
-      activeAutoRemainingRef.current = nextRemaining
-      if (nextRemaining <= 0) {
-        fired = true
-        clearInterval(timer)
-        setAutoSkipCountdown(null)
-        skipSegmentRef.current(activeAutoKind)
-        return
-      }
-      setAutoSkipCountdown((prev) =>
-        prev && prev.kind === activeAutoKind ? { ...prev, remainingMs: nextRemaining } : prev,
-      )
-    }, 50)
-    return () => {
-      fired = true
-      clearInterval(timer)
-    }
-  }, [activeAutoKind, drawer, ended, locked, playing, scrubbing])
 
   const seekWithFeedback = useCallback(
     (delta: number) => {
@@ -2387,7 +2353,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
               />
               <CountdownSkipButton
                 kind={autoSkipCountdown.kind}
-                remainingMs={autoSkipCountdown.remainingMs}
+                key={JSON.stringify([markerFileId, season, episode, autoSkipCountdown.kind, autoSkipCountdown.end])}
+                playing={playing}
+                positionRef={positionRef}
+                end={autoSkipCountdown.end}
                 onPress={() => skipSegment(autoSkipCountdown.kind)}
               />
             </View>
@@ -2432,20 +2401,58 @@ function WatchSkipButton({ kind, onPress }: { kind: LearnedSkipKind; onPress: ()
 
 function CountdownSkipButton({
   kind,
-  remainingMs,
+  playing,
+  positionRef,
+  end,
   onPress,
 }: {
   kind: LearnedSkipKind
-  remainingMs: number
+  playing: boolean
+  positionRef: { current: number }
+  end: number
   onPress: () => void
 }) {
   const baseLabel = { intro: 'Skip intro', recap: 'Skip recap' }[kind]
   const totalMs = AUTO_SKIP_COUNTDOWN_SECONDS * 1000
+  const [remainingMs, setRemainingMs] = useState(totalMs)
+  const remaining = useRef(totalMs)
+  const skip = useRef(onPress)
+  useLayoutEffect(() => {
+    skip.current = onPress
+  }, [onPress])
+  const finish = useCallback(() => {
+    if (remaining.current <= 0) return
+    remaining.current = 0
+    skip.current()
+  }, [])
+  useLayoutEffect(() => {
+    if (!playing) return
+    let previous = positionRef.current
+    let last = Date.now()
+    const timer = setInterval(() => {
+      const position = positionRef.current
+      if (position === previous) return
+      const now = Date.now()
+      // Count only observed playback, excluding stalls and large seeks.
+      const elapsed = Math.min(now - last, (position - previous) * 1000)
+      previous = position
+      last = now
+      if (elapsed <= 0 || position >= end) return
+      if (remaining.current <= elapsed) {
+        clearInterval(timer)
+        finish()
+      } else {
+        remaining.current -= elapsed
+        setRemainingMs(remaining.current)
+      }
+    }, 50)
+    return () => clearInterval(timer)
+  }, [playing, end, positionRef, finish])
   const fillFraction = Math.max(0, Math.min(1, 1 - remainingMs / totalMs))
   const seconds = Math.max(1, Math.ceil(remainingMs / 1000))
   return (
     <Pressable
-      onPress={onPress}
+      onPress={finish}
       haptic="light"
       layout={{
         minHeight: 44,

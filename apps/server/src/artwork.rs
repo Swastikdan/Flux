@@ -96,13 +96,16 @@ pub fn cached(url: &str) -> Option<Meta> {
 
 struct FlightGuard {
     key: String,
-    lock: std::sync::Arc<tokio::sync::Mutex<()>>,
+    lock: Option<Arc<AsyncMutex<()>>>,
 }
 
 impl Drop for FlightGuard {
     fn drop(&mut self) {
         let mut flights = FLIGHTS.lock();
-        if std::sync::Arc::strong_count(&self.lock) <= 2 {
+        // Release our reference under the map lock so concurrent drops cannot
+        // both see a waiter and leave an unused entry behind.
+        drop(self.lock.take());
+        if flights.get(&self.key).is_some_and(|lock| Arc::strong_count(lock) == 1) {
             flights.remove(&self.key);
         }
     }
@@ -115,11 +118,11 @@ pub async fn cache_original(url: &str) -> Option<Meta> {
     }
     let (canonical, original) = normalize(url);
     let lock = FLIGHTS.lock().entry(canonical.clone()).or_default().clone();
-    let _cleanup = FlightGuard {
+    let flight = FlightGuard {
         key: canonical.clone(),
-        lock: lock.clone(),
+        lock: Some(lock),
     };
-    let _guard = lock.lock().await;
+    let _guard = flight.lock.as_ref()?.lock().await;
     if let Some(m) = cached(url) {
         return Some(m);
     }

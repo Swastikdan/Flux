@@ -159,7 +159,7 @@ export interface FluxClient {
       patch: { name: string; type: LibraryType; paths: string[]; language?: string },
     ): Promise<{ ok: true }>;
     deleteLibrary(id: number): Promise<{ ok: boolean }>;
-    scanLibrary(id: number): Promise<{ scanId: number | null }>;
+    scanLibrary(id: number): Promise<{ scanId: number | null; queued?: boolean }>;
     deleteTitle(itemId: number): Promise<{ ok: boolean }>;
   };
   watch: {
@@ -440,7 +440,7 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
       send<{ id: number }>("/api/libraries", "POST", { name, type, paths, language }),
     updateLibrary: (id, patch) => send<{ ok: true }>(`/api/libraries/${id}`, "PATCH", patch),
     deleteLibrary: (id) => send<{ ok: boolean }>(`/api/libraries/${id}`, "DELETE"),
-    scanLibrary: (id) => send<{ scanId: number | null }>(`/api/libraries/${id}/scan`, "POST"),
+    scanLibrary: (id) => send<{ scanId: number | null; queued?: boolean }>(`/api/libraries/${id}/scan`, "POST"),
     deleteTitle: (itemId) => send<{ ok: boolean }>(`${routes.items}/${itemId}`, "DELETE"),
   };
 

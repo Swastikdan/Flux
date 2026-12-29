@@ -331,7 +331,10 @@ pub(super) async fn scan_library(ctx: Ctx, Path(id): Path<i64>) -> Response {
     if !ctx.is_admin() {
         return admin_required();
     }
-    ok(json!({ "scanId": scan::start(vec![id]) }))
+    match scan::schedule(vec![id]) {
+        Ok(scan_id) => ok(json!({ "scanId": scan_id, "queued": scan_id.is_none() })),
+        Err(()) => api_error("Could not start library scan", 500),
+    }
 }
 
 pub(super) async fn scan_events(Path(id): Path<i64>) -> Response {
@@ -339,12 +342,13 @@ pub(super) async fn scan_events(Path(id): Path<i64>) -> Response {
     use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
     let rx = tokio_stream::wrappers::BroadcastStream::new(scan::EVENTS.subscribe());
     let current = scan::CURRENT.lock().clone().filter(|p| p.scan_id == id);
-    let already_done = current.as_ref().is_some_and(|p| p.status != "running");
+    let revision = current.as_ref().map_or(0, |p| p.revision);
+    let already_done = current.as_ref().is_none_or(|p| p.status != "running");
     let first = futures_util::stream::iter(current);
     let stream = if already_done {
         first.boxed()
     } else {
-        let updates = futures_util::stream::unfold((rx, false), move |(mut rx, done)| async move {
+        let updates = futures_util::stream::unfold((rx, false, revision), move |(mut rx, done, revision)| async move {
             if done {
                 return None;
             }
@@ -355,13 +359,17 @@ pub(super) async fn scan_events(Path(id): Path<i64>) -> Response {
                     Err(BroadcastStreamRecvError::Lagged(_)) => {
                         match scan::CURRENT.lock().clone().filter(|p| p.scan_id == id) {
                             Some(p) => p,
-                            None => continue,
+                            None => return None,
                         }
                     }
                     _ => continue,
                 };
+                if progress.revision <= revision {
+                    continue;
+                }
                 let finished = progress.status != "running";
-                return Some((progress, (rx, finished)));
+                let revision = progress.revision;
+                return Some((progress, (rx, finished, revision)));
             }
         });
         first.chain(updates).boxed()

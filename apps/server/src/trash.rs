@@ -21,7 +21,23 @@ fn is_prepared_artifact(path: &Path) -> bool {
                 .and_then(|g| g.file_name())
                 .is_some_and(|n| n == MEDIA_DIR)
     });
-    in_media || path.starts_with(paths::optimized_dir())
+    if path.components().any(|c| c == std::path::Component::ParentDir)
+        || !path.symlink_metadata().is_ok_and(|m| m.is_file())
+    {
+        return false;
+    }
+    let Ok(real) = path.canonicalize() else { return false };
+    let root = paths::optimized_dir();
+    if path.starts_with(&root) {
+        return root.canonicalize().is_ok_and(|dir| real.starts_with(dir));
+    }
+    if !in_media {
+        return false;
+    }
+    // A library-local cache must resolve to the same two directories under
+    // the actual media folder, even if the library itself is symlinked.
+    path.ancestors().nth(3).and_then(|base| base.canonicalize().ok())
+        .is_some_and(|base| real.parent() == Some(base.join(MEDIA_DIR).join("optimized").as_path()))
 }
 
 /// Delete a Flux-generated file; never touches anything else.
@@ -246,6 +262,23 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("flux-trash-test-{name}-{nanos}"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn prepared_cleanup_rejects_redirected_cache() {
+        let root = temp_root("redirect");
+        let cache = root.join(MEDIA_DIR).join("optimized");
+        std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&root, &cache).unwrap();
+        std::fs::write(root.join("movie.mp4"), b"original").unwrap();
+        assert!(!remove_prepared(&cache.join("movie.mp4")));
+        assert!(root.join("movie.mp4").exists());
+        std::fs::remove_file(&cache).unwrap();
+        std::fs::create_dir(&cache).unwrap();
+        std::fs::write(cache.join("movie.mp4"), b"cache").unwrap();
+        assert!(remove_prepared(&cache.join("movie.mp4")));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test]

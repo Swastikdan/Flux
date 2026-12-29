@@ -1,5 +1,5 @@
 /// Watch-progress reporting for the browser player.
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { useQueryClient } from "@tanstack/react-query";
 import { api, type Playability } from "@/client";
 import { getApiBase } from "@/server-config";
@@ -26,11 +26,13 @@ export function ProgressReporter({
   const parentItemId = bridge.play?.parentItemId ?? null;
   const fileId = bridge.fileId;
   const durationRef = useRef(bridge.duration);
-  durationRef.current = bridge.duration;
+  useLayoutEffect(() => {
+    durationRef.current = bridge.duration;
+  }, [bridge.duration]);
   const videoRef = bridge.videoRef;
   const queryClient = bridge.queryClient;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!itemId) return;
 
     let active = true;
@@ -60,6 +62,7 @@ export function ProgressReporter({
       paused = false,
       keepalive = false,
     ) => {
+      const origin = currentEl();
       const req = keepalive
         ? fetch(`${getApiBase()}/api/progress`, {
             method: "POST",
@@ -80,8 +83,8 @@ export function ProgressReporter({
 
       void req.then((result) => {
         if (!result) return;
-        if (result.stop && active) {
-          currentEl()?.pause();
+        if (result.stop && active && !leaveReported && origin && currentEl() === origin) {
+          origin.pause();
           window.dispatchEvent(new CustomEvent("flux:playback-stopped"));
         }
         invalidate();
@@ -106,14 +109,14 @@ export function ProgressReporter({
 
     const interval = setInterval(() => {
       const el = currentEl();
-      if (!el || !el.isConnected || el.paused) return;
+      if (leaveReported || !el || !el.isConnected || el.paused) return;
       report(false);
     }, 10_000);
 
     // Pause events do not bubble; capture on document but ignore unrelated elements.
     const onPause = (event: Event) => {
       const el = currentEl();
-      if (!el || event.target !== el) return;
+      if (leaveReported || !el || event.target !== el) return;
       const sample = liveRead() ?? lastLive;
       if (!sample || !(sample.position > 5)) return;
       const played = sample.duration != null && sample.position > sample.duration * 0.9;
@@ -131,11 +134,18 @@ export function ProgressReporter({
       invalidate();
     };
 
-    const onPageHide = () => leave(true);
+    const onTimeUpdate = (event: Event) => {
+      if (!leaveReported && event.target === currentEl()) liveRead();
+    };
+    const onPageHide = () => {
+      if (!leaveReported) liveRead();
+      leave(true);
+    };
     const onPageShow = () => {
       leaveReported = false;
     };
 
+    document.addEventListener("timeupdate", onTimeUpdate, true);
     document.addEventListener("pause", onPause, true);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("pageshow", onPageShow);
@@ -143,6 +153,7 @@ export function ProgressReporter({
     return () => {
       active = false;
       clearInterval(interval);
+      document.removeEventListener("timeupdate", onTimeUpdate, true);
       document.removeEventListener("pause", onPause, true);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);

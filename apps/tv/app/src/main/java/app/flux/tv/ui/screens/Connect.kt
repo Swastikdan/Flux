@@ -84,6 +84,8 @@ fun ConnectScreen(onConnected: () -> Unit, onBack: () -> Unit) {
             } catch (untrusted: UntrustedServer) {
                 fingerprint = untrusted.fingerprint
                 step = Step.TRUST
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 error = failure.message ?: "Could not reach the server."
             } finally {

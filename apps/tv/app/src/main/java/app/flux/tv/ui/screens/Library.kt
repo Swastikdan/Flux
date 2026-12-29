@@ -51,7 +51,7 @@ fun LibraryScreen(catalog: Catalog, nav: Nav) {
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            if (items.isEmpty()) error = failure.message ?: "Could not load the library."
+            error = failure.message ?: "Could not load the library."
         } finally {
             loading = false
         }
@@ -71,7 +71,7 @@ fun LibraryScreen(catalog: Catalog, nav: Nav) {
                     items = items,
                     state = gridState,
                     onClick = nav::open,
-                    onNearEnd = { if (!loading && !end) page++ },
+                    onNearEnd = { if (!loading && !end && error == null) { loading = true; page++ } },
                 )
             }
         }
