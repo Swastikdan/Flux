@@ -1,5 +1,6 @@
 export type SettingsPage =
   | 'labs'
+  | 'homeLayout'
   | 'playback'
   | 'family'
   | 'hidden'

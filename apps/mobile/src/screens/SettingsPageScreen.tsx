@@ -1,4 +1,4 @@
-import { LabsSettings } from '@/screens/LabsSettings'
+import { HomeLayoutSettings, LabsSettings } from '@/screens/LabsSettings'
 import { metrics } from '@/layout-metrics'
 import { openWebURL } from '@/links'
 import { Platform } from 'nitro-ui-core'
@@ -64,6 +64,7 @@ type Stack = StackNavigationProp<RootStackParamList>
 
 const titles: Record<SettingsPage, string> = {
   labs: 'Labs',
+  homeLayout: 'Customize Home',
   playback: 'Playback',
   family: 'Kids & family',
   hidden: 'Hidden titles',
@@ -654,7 +655,11 @@ function PageBody({ page }: { page: SettingsPage }) {
       applyFamilyChange(change)
     }
   }
-  if (page === 'labs') return <LabsSettings />
+  if (page === 'labs')
+    return (
+      <LabsSettings onCustomize={() => navigation.push('SettingsPage', { page: 'homeLayout' })} />
+    )
+  if (page === 'homeLayout') return <HomeLayoutSettings />
   if (page === 'playback') return <PlaybackSettings />
 
   if (page === 'family') {

@@ -3,9 +3,9 @@ import { useSyncExternalStore } from 'react'
 export const labNames = {
   spoilers: 'Spoiler protection',
   artwork: 'Artwork customization',
-  home: 'Personalized home screen',
+  home: 'Customize Home',
   handoff: 'Cross-device playback handoff',
-  releases: 'Release notifications',
+  releases: 'New on your watchlist',
   follow: 'Follow actors and directors',
   collections: 'Smart collections',
   recommend: 'What should I watch?',
@@ -18,6 +18,8 @@ export const sections = {
   local: 'Local Movies & Shows',
   next: 'Next Up',
   watchlist: 'Watchlist',
+  updates: 'Watchlist & following updates',
+  suggestions: 'Picks & smart collections',
   discover: 'Discover',
   server: 'Server shelves',
 }
@@ -54,14 +56,25 @@ export function useLabs() {
   return useSyncExternalStore(subscribe, () => current)
 }
 
-export function homeSections({ enabled, order, hidden }: Preferences) {
-  return enabled.home ? order.filter((key) => !hidden.includes(key)) : defaultOrder
+export function availableSections({ enabled, order }: Preferences) {
+  return order.filter((key) => {
+    if (key === 'updates') return enabled.releases || enabled.follow
+    if (key === 'suggestions') return enabled.collections || enabled.recommend
+    return true
+  })
 }
 
-export function moveSection(order: Section[], index: number, by: number) {
+export function homeSections(labs: Preferences) {
+  const custom = labs.enabled.home
+  const available = availableSections(custom ? labs : { ...labs, order: defaultOrder })
+  return custom ? available.filter((key) => !labs.hidden.includes(key)) : available
+}
+
+export function moveSection(order: Section[], index: number, by: number, available = order) {
   const next = [...order]
-  if (index < 0 || index >= order.length || index + by < 0 || index + by >= order.length)
-    return next
-  next.splice(index + by, 0, ...next.splice(index, 1))
+  const from = order.indexOf(available[index])
+  const to = order.indexOf(available[index + by])
+  if (from < 0 || to < 0) return next
+  next.splice(to, 0, ...next.splice(from, 1))
   return next
 }

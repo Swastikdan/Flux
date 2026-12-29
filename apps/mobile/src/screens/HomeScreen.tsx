@@ -48,7 +48,7 @@ import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { Icon } from '@/components/Icon'
 import { HomeSkeleton } from '@/components/Skeleton'
 import { HeroCarousel } from '@/components/HeroCarousel'
-import { PrimaryButton } from '@/components/Buttons'
+import { Button, PrimaryButton } from '@/components/Buttons'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
 import { TopFade } from '@/components/TopFade'
@@ -458,6 +458,10 @@ export function HomeScreen() {
     ) : undefined
 
   const homeRows = {
+    updates: <ReleaseRows open={open} active={active} />,
+    suggestions: (
+      <DiscoveryLabs open={open} suggestions={fullHome ? home.data?.featured : trending.data} />
+    ),
     resume: continueItems.length ? (
       <CatalogRow
         title="Continue Watching"
@@ -554,20 +558,8 @@ export function HomeScreen() {
               <View layout={{ height: insets.top + 24 }} />
             )}
 
-            {!awaitingCatalog || cachedWatchlist ? (
-              <>
-                {enabled.releases || enabled.follow ? (
-                  <ReleaseRows open={open} active={active} />
-                ) : null}
-                <DiscoveryLabs
-                  open={open}
-                  suggestions={fullHome ? home.data?.featured : trending.data}
-                />
-                {homeOrder.map((key) => (
-                  <Fragment key={key}>{homeRows[key]}</Fragment>
-                ))}
-              </>
-            ) : null}
+            {(!awaitingCatalog || cachedWatchlist) &&
+              homeOrder.map((key) => <Fragment key={key}>{homeRows[key]}</Fragment>)}
 
             {remoteFailure && !awaitingCatalog ? (
               <View layout={{ padding: 24, gap: 12 }}>
@@ -617,6 +609,16 @@ export function HomeScreen() {
                     }}
                   />
                 </View>
+              </View>
+            ) : null}
+            {enabled.home && !awaitingCatalog ? (
+              <View layout={{ alignSelf: 'center', marginTop: 16 }}>
+                <Button
+                  label="Customize Home"
+                  variant="tonal"
+                  size="compact"
+                  onPress={() => navigation.push('SettingsPage', { page: 'homeLayout' })}
+                />
               </View>
             ) : null}
             <View layout={{ height: insets.bottom + tabBarHeight + 32 }} />
