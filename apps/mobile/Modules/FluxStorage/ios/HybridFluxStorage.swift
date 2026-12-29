@@ -8,6 +8,12 @@ internal import UIKit
 #endif
 
 final class HybridFluxStorage: HybridFluxStorageSpec {
+  // Signed UI bundle updates are specific to the Android phone runtime.
+  static func checkUiUpdate() {}
+  static func restartForUpdate() {}
+  static func confirmUiUpdate() {}
+  static func setUiUpdateListener(listener: (any Callback<String, Void>)?) {}
+
   static func openWebURL(url: String) throws {
     guard let target = URL(string: url), ["http", "https"].contains(target.scheme ?? ""),
       target.host?.isEmpty == false else { throw URLError(.badURL) }

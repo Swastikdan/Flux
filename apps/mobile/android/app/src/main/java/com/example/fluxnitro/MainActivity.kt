@@ -74,12 +74,21 @@ class MainActivity : NitroActivity(), PlaybackHost {
 
   override fun verifiedBundlePath(): String? = PhoneUpdates.start(this)
 
+  fun restartForUpdate() {
+    HybridFluxStorage.setActivityListener(null)
+    HybridFluxStorage.setMotionListener(null)
+    HybridFluxStorage.setUiUpdateListener(null)
+    reloadBundle()
+  }
+
   override fun onStart() {
     HybridFluxStorage.activityVisible = true
     super.onStart()
+    PhoneUpdates.foreground(this)
   }
 
   override fun onStop() {
+    PhoneUpdates.background(this)
     HybridFluxStorage.activityVisible = false
     super.onStop()
   }

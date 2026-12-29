@@ -29,12 +29,15 @@ so startup recovery remains safe.
 
 GitHub Releases hosts versioned files and the signed `android-latest/phone.txt`
 pointer. Signing uses the existing Android keystore. The manifest binds the APK
-build, update build and SHA-256 digest. Phones check after startup, stage a
-compatible update in private storage and activate on the next cold start.
+build, update build and SHA-256 digest. Phones check immediately at launch and again on foreground entry after a
+60-second cooldown. Check in Settings requests both UI and APK updates and
+bypasses the cooldown. Concurrent UI checks share the in-flight request.
+Compatible updates stage in private storage. Restart to update reloads the
+verified UI on request. Otherwise it activates at the next cold start.
 If React fails to confirm startup, the next launch uses the last confirmed
 bundle or embedded APK. Publish a revert with a higher build number to roll
-back a confirmed update. Settings → Automatic UI updates controls background
-checks. The separate APK installer remains available for native updates.
+back a confirmed update. Automatic UI checks are independent of the
+APK check preference. Native changes still use the Android installer.
 
 ## Android transition
 

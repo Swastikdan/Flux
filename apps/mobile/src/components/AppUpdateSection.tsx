@@ -1,12 +1,12 @@
 import { Platform } from 'nitro-ui-core'
 import { View } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import downloadIcon from '@/assets/icons/download.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import { getInstalledAppVersionLabel, nativeLibrary } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
-import { readText } from '@/storage'
+import { FluxStorage } from 'app-fluxstorage'
 import { useApp } from '@/state'
 import {
   FluxMark,
@@ -26,6 +26,31 @@ import { Icon } from '@/components/Icon'
 type Stack = StackNavigationProp<RootStackParamList>
 
 const RELEASE_API = 'https://api.github.com/repos/Swastikdan/Flux/releases'
+
+type UiUpdate = {
+  build?: number
+  status?: string
+  checking?: boolean
+  ready?: boolean
+}
+
+// Settings and About can both be mounted. Share the one native subscription.
+let uiUpdate: UiUpdate = {}
+const subscribers = new Set<() => void>()
+function subscribeUiUpdate(notify: () => void) {
+  if (Platform.OS !== 'android') return () => {}
+  subscribers.add(notify)
+  if (subscribers.size === 1) {
+    FluxStorage.setUiUpdateListener((snapshot) => {
+      uiUpdate = JSON.parse(snapshot) as UiUpdate
+      for (const listener of subscribers) listener()
+    })
+  }
+  return () => {
+    subscribers.delete(notify)
+    if (subscribers.size === 0) FluxStorage.setUiUpdateListener(undefined)
+  }
+}
 
 type AndroidRelease = {
   tag_name: string
@@ -62,6 +87,7 @@ export function AppUpdateSection({
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const { preferences, setPreference } = useApp()
+  const ui = useSyncExternalStore(subscribeUiUpdate, () => uiUpdate)
   const [update, setUpdate] = useState<{
     status: string
     apk?: { url: string; digest: string }
@@ -80,7 +106,10 @@ export function AppUpdateSection({
 
   const checkUpdate = useCallback(async (silent = false) => {
     if (installingRef.current) return
-    if (!silent) setMessage('')
+    if (!silent) {
+      setMessage('')
+      if (Platform.OS === 'android') FluxStorage.checkUiUpdate()
+    }
     setChecking(true)
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 8000)
@@ -163,7 +192,7 @@ export function AppUpdateSection({
   const openLicenses =
     onShowLicenses ?? (() => navigation.push('SettingsPage', { page: 'licenses' }))
   const versionLabel = getInstalledAppVersionLabel()
-  const uiBuild = !showSectionLabel && Platform.OS === 'android' ? readText('flux.ota.status') : ''
+  const status = [ui.status, update?.status].filter(Boolean).join(' · ')
 
   return (
     <View layout={{ gap: 10 }}>
@@ -192,13 +221,13 @@ export function AppUpdateSection({
             {versionLabel ? (
               <Text weight="regular" fontSize={12} color={colors.muted}>
                 {versionLabel}
-                {uiBuild ? ` · UI ${uiBuild}` : ''}
+                {!showSectionLabel && ui.build ? ` · UI build ${ui.build}` : ''}
               </Text>
             ) : null}
           </View>
           <Icon source={chevronRight} size={20} color={colors.muted} />
         </Pressable>
-        <SettingsRow title="Auto-check for APK updates" icon={refreshIcon}>
+        <SettingsRow title="Automatically check for app updates" icon={refreshIcon}>
           <Toggle
             value={preferences.autoUpdate}
             onValueChange={(next) => {
@@ -213,13 +242,22 @@ export function AppUpdateSection({
           layout={{ overflow: 'hidden' }}
           style={{ background: colors.surface, cornerRadius: 6 }}
         >
-          <SettingsRow title="App update" icon={downloadIcon} subtitle={update?.status}>
+          <SettingsRow title="App update" icon={downloadIcon} subtitle={status || undefined}>
             <SecondaryButton
               label={checking ? 'Checking…' : 'Check'}
               disabled={checking || installing}
               onPress={() => void checkUpdate(false)}
             />
           </SettingsRow>
+          {ui.ready ? (
+            <View layout={{ paddingHorizontal: 16, paddingBottom: 14 }}>
+              <SecondaryButton
+                label="Restart to update"
+                disabled={checking || installing || ui.checking === true}
+                onPress={() => FluxStorage.restartForUpdate()}
+              />
+            </View>
+          ) : null}
           {update?.apk ? (
             <View layout={{ paddingHorizontal: 16, paddingBottom: 14 }}>
               <SecondaryButton

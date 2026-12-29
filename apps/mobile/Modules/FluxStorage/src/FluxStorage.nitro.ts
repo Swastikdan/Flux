@@ -8,6 +8,10 @@ export * from '#nitro/FluxStorage'
 export declare class FluxStorage extends HybridObject {
   static openWebURL(url: string): void
   static isForeground(): boolean
+  static checkUiUpdate(): void
+  static restartForUpdate(): void
+  static confirmUiUpdate(): void
+  static setUiUpdateListener(listener?: (snapshot: string) => void): void
   static setActivityListener(listener?: (visible: boolean) => void): void
   static setMotionListener(listener?: (enabled: boolean) => void): void
   static read(key: string): string

@@ -70,7 +70,8 @@ index a7b16bd..8fe52b2 100644
      container.doOnLayout {
        AndroidHost.attach(this, ::reload)
        val window = session.window
-@@ -63,9 +79,13 @@ open class NitroActivity : AppCompatActivity() {
+@@ -63,9 +79,14 @@ open class NitroActivity : AppCompatActivity() {
++  protected fun reloadBundle() = reload()
 +  protected open fun verifiedBundlePath(): String? = null
 +
    private fun startBundled() {
@@ -85,7 +86,7 @@ index a7b16bd..8fe52b2 100644
      session.window = window
      window.makeKeyAndVisible()
    }
-@@ -88,8 +108,11 @@ open class NitroActivity : AppCompatActivity() {
+@@ -88,8 +109,11 @@ open class NitroActivity : AppCompatActivity() {
    }
  
    override fun onDestroy() {
