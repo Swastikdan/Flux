@@ -20,7 +20,7 @@ export function usePreferredSubtitle({
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
   const tracksKey = tracks
-    .map((track) => `${track.id}:${track.language ?? ""}:${track.isDefault ? 1 : 0}`)
+    .map((track) => `${track.track}:${track.language ?? ""}:${track.isDefault ? 1 : 0}`)
     .join("|");
 
   useEffect(() => {
