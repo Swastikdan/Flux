@@ -41,6 +41,8 @@ fun SearchScreen(catalog: Catalog, nav: Nav) {
         val text = query.trim()
         if (text.length < 2) {
             results = null
+            error = null
+            loading = false
             return@LaunchedEffect
         }
         delay(400)
@@ -48,6 +50,8 @@ fun SearchScreen(catalog: Catalog, nav: Nav) {
         error = null
         try {
             results = catalog.search(text)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             error = failure.message ?: "Search failed."
         } finally {

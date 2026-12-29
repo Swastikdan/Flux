@@ -99,8 +99,11 @@ FluxPreview *flux_preview_create(const char *libmpvPath, const char *path, char 
 /// scrubbing wants) as BGR0 into `pixels` (`stride * height` bytes). Returns 0
 /// on success. Blocking; call it off the UI thread.
 int flux_preview_frame(FluxPreview *preview, double seconds, int width, int height, int stride, void *pixels) {
-  if (!preview || !pixels || width <= 0 || height <= 0) return MPV_ERROR_INVALID_PARAMETER;
+  if (!preview || !pixels || width <= 0 || height <= 0 || stride < width * 4 || !std::isfinite(seconds)) {
+    return MPV_ERROR_INVALID_PARAMETER;
+  }
   std::lock_guard<std::mutex> lock(preview->mutex);
+  if (!preview->mpv || !preview->render) return MPV_ERROR_UNINITIALIZED;
   if (!preview->loaded) {
     if (!preview->waitFor(MPV_EVENT_FILE_LOADED, 10.0)) return MPV_ERROR_LOADING_FAILED;
     preview->loaded = true;
@@ -112,11 +115,16 @@ int flux_preview_frame(FluxPreview *preview, double seconds, int width, int heig
   if (!preview->waitFor(MPV_EVENT_PLAYBACK_RESTART, 4.0)) return MPV_ERROR_GENERIC;
 
   // The decoded frame reaches the render context shortly after the restart.
+  bool frameReady = false;
   for (int attempt = 0; attempt < 200; attempt++) {
     uint64_t flags = gApi.mpv_render_context_update(preview->render);
-    if (flags & MPV_RENDER_UPDATE_FRAME) break;
+    if (flags & MPV_RENDER_UPDATE_FRAME) {
+      frameReady = true;
+      break;
+    }
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
+  if (!frameReady) return MPV_ERROR_GENERIC;
   int size[2] = {width, height};
   size_t strideValue = (size_t)stride;
   mpv_render_param params[] = {
@@ -131,6 +139,8 @@ int flux_preview_frame(FluxPreview *preview, double seconds, int width, int heig
 
 char *flux_preview_get_property(FluxPreview *preview, const char *name) {
   if (!preview || !name) return nullptr;
+  std::lock_guard<std::mutex> lock(preview->mutex);
+  if (!preview->mpv) return nullptr;
   return gApi.mpv_get_property_string(preview->mpv, name);
 }
 

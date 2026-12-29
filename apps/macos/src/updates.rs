@@ -121,7 +121,14 @@ fn feed_status(feed: &str, current: [u64; 3]) -> anyhow::Result<UpdateStatus> {
     let text = if let Some(path) = local_path(feed) {
         std::fs::read_to_string(path)?
     } else {
-        ureq::get(feed)
+        anyhow::ensure!(
+            feed.starts_with("https://"),
+            "The update feed must use HTTPS."
+        );
+        ureq::AgentBuilder::new()
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .get(feed)
             .set("User-Agent", crate::variant::current().user_agent())
             .call()?
             .into_string()?
@@ -219,11 +226,22 @@ new_app="$1"
 target="$2"
 pid="$3"
 tmp="$(dirname "$0")"
-while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+waited=0
+while kill -0 "$pid" 2>/dev/null; do
+  sleep 0.2
+  waited=$((waited + 1))
+  if [ "$waited" -ge 150 ]; then
+    exit 1
+  fi
+done
 previous="$target.previous"
 rm -rf "$previous"
 mv "$target" "$previous"
-ditto "$new_app" "$target"
+if ! ditto "$new_app" "$target"; then
+  rm -rf "$target"
+  mv "$previous" "$target"
+  exit 1
+fi
 xattr -dr com.apple.quarantine "$target" >/dev/null 2>&1 || true
 open "$target"
 rm -rf "$previous" "$tmp"
@@ -274,13 +292,28 @@ pub fn install_with_progress<F>(download: &str, mut on_progress: F) -> anyhow::R
 where
     F: FnMut(UpdateProgress),
 {
+    if local_path(download).is_none() && !download.starts_with("https://") {
+        anyhow::bail!("Updates must be downloaded over HTTPS.");
+    }
     let app =
         app_bundle().ok_or_else(|| anyhow::anyhow!("The app bundle could not be located."))?;
     if app.to_string_lossy().starts_with("/Volumes/") {
         anyhow::bail!("Move Flux to Applications before updating.");
     }
     let app_name = crate::variant::current().name();
-    let temp = std::env::temp_dir().join(format!("flux-update-{}", std::process::id()));
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let temp = std::env::temp_dir().join(format!("flux-update-{}-{nanos}", std::process::id()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&temp)?;
+    }
+    #[cfg(not(unix))]
     std::fs::create_dir_all(&temp)?;
     let dmg = temp.join("update.dmg");
     download_release_with_progress(download, &dmg, &mut |downloaded, total| {

@@ -48,9 +48,10 @@ fun LibraryScreen(catalog: Catalog, nav: Nav) {
             val known = items.mapTo(HashSet()) { it.key }
             items += next.filter { known.add(it.key) }
             if (next.isEmpty()) end = true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             if (items.isEmpty()) error = failure.message ?: "Could not load the library."
-            end = true
         } finally {
             loading = false
         }

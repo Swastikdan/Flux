@@ -106,18 +106,27 @@ impl PlayerView {
         self.state.error = None;
         self.poke();
         cx.notify();
+        let expected_path = path.clone();
         let work =
             cx.background_spawn(async move { client.play(file_id).map(|play| (client, play)) });
         cx.spawn_in(window, async move |view, cx| {
             let result = work.await;
-            view.update_in(cx, |this, window, cx| match result {
-                Ok((client, play)) => {
-                    this.start_remote_playback(client, play, path, start, window, cx)
+            view.update_in(cx, |this, window, cx| {
+                if this.media.as_ref() != Some(&expected_path)
+                    || !this.state.buffering
+                    || this.remote_playback.is_some()
+                {
+                    return;
                 }
-                Err(error) => {
-                    this.state.buffering = false;
-                    this.state.error = Some(error.message);
-                    cx.notify();
+                match result {
+                    Ok((client, play)) => {
+                        this.start_remote_playback(client, play, path, start, window, cx)
+                    }
+                    Err(error) => {
+                        this.state.buffering = false;
+                        this.state.error = Some(error.message);
+                        cx.notify();
+                    }
                 }
             })
             .ok();

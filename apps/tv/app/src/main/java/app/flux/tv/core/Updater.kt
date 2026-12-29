@@ -25,7 +25,7 @@ import org.json.JSONObject
  * which asks the viewer to confirm.
  */
 object Updater {
-    data class Release(val version: String, val code: Int, val url: String)
+    data class Release(val version: String, val code: Int, val url: String, val sha256: String? = null)
 
     sealed interface State {
         data object Idle : State
@@ -54,12 +54,30 @@ object Updater {
     suspend fun check(context: Context, prefs: Prefs) {
         if (state is State.Checking || state is State.Downloading) return
         state = State.Checking
-        state = runCatching {
+        state = try {
             val release = latest()
             prefs.lastUpdateCheck = System.currentTimeMillis()
             if (release == null || release.code <= BuildConfig.VERSION_CODE) State.UpToDate
             else download(context, release)
-        }.getOrElse { State.Failed(it.message ?: "Could not check for updates.") }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            state = State.Idle
+            throw cancelled
+        } catch (failure: Exception) {
+            State.Failed(failure.message ?: "Could not check for updates.")
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                digest.update(buf, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private suspend fun latest(): Release? = withContext(Dispatchers.IO) {
@@ -70,22 +88,32 @@ object Updater {
             val json = JSONObject(response.body.string())
             val version = json.getString("latestVersion")
             val apk = json.optString("apkName").ifEmpty { "Flux-tv-$version.apk" }
+            val url = json.optString("url").ifEmpty { "https://github.com/Swastikdan/Flux/releases/download/tv-v$version/$apk" }
+            require(url.startsWith("https://")) { "Update URL must use HTTPS." }
             Release(
                 version = version,
                 code = json.getInt("versionCode"),
-                url = json.optString("url").ifEmpty { "https://github.com/Swastikdan/Flux/releases/download/tv-v$version/$apk" },
+                url = url,
+                sha256 = json.optString("sha256").trim().lowercase().ifEmpty { null },
             )
         }
     }
 
     private suspend fun download(context: Context, release: Release): State = withContext(Dispatchers.IO) {
+        require(release.url.startsWith("https://")) { "Update URL must use HTTPS." }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val apk = File(dir, "flux-tv-${release.code}.apk")
         dir.listFiles()?.filter { it != apk }?.forEach { it.delete() }
-        if (apk.isFile && apk.length() > 0) return@withContext State.Ready(release, apk)
+        if (apk.isFile && apk.length() > 0) {
+            if (release.sha256 == null || sha256(apk) == release.sha256) {
+                return@withContext State.Ready(release, apk)
+            }
+            apk.delete()
+        }
         val partial = File(dir, "${apk.name}.part")
         Http.client.newCall(Request.Builder().url(release.url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("Update download failed (HTTP ${response.code}).")
+            if (!response.request.url.isHttps) throw IllegalStateException("Update redirect must use HTTPS.")
             val body = response.body
             val total = body.contentLength()
             body.byteStream().use { input ->
@@ -99,38 +127,51 @@ object Updater {
                         output.write(buffer, 0, read)
                         done += read
                         val percent = if (total > 0) (done * 100 / total).toInt() else 0
-                        if (percent != shown) { shown = percent; state = State.Downloading(release, percent) }
+                        if (percent != shown) {
+                            shown = percent
+                            withContext(Dispatchers.Main) { state = State.Downloading(release, percent) }
+                        }
                     }
                 }
             }
         }
-        partial.renameTo(apk)
+        if (release.sha256 != null && sha256(partial) != release.sha256) {
+            partial.delete()
+            throw IllegalStateException("Update checksum verification failed.")
+        }
+        check(partial.renameTo(apk)) { "Could not save the downloaded update." }
         State.Ready(release, apk)
     }
 
-    /** Streams the APK into a PackageInstaller session; the system then shows its confirm screen. */
+    /** Streams the APK into a PackageInstaller session off the main thread. */
     fun install(context: Context) {
         val ready = ready ?: return
         val app = context.applicationContext
-        runCatching {
-            val installer = app.packageManager.packageInstaller
-            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-                .apply { setAppPackageName(app.packageName) }
-            val id = installer.createSession(params)
-            installer.openSession(id).use { session ->
-                ready.apk.inputStream().use { input ->
-                    session.openWrite("flux-tv.apk", 0, ready.apk.length()).use { output ->
-                        input.copyTo(output)
-                        session.fsync(output)
+        Thread {
+            runCatching {
+                val installer = app.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                    .apply { setAppPackageName(app.packageName) }
+                val id = installer.createSession(params)
+                installer.openSession(id).use { session ->
+                    ready.apk.inputStream().use { input ->
+                        session.openWrite("flux-tv.apk", 0, ready.apk.length()).use { output ->
+                            input.copyTo(output)
+                            session.fsync(output)
+                        }
                     }
+                    listen(app)
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                    val intent = PendingIntent.getBroadcast(app, id, Intent(ACTION).setPackage(app.packageName), flags)
+                    session.commit(intent.intentSender)
                 }
-                listen(app)
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                    (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                val intent = PendingIntent.getBroadcast(app, id, Intent(ACTION).setPackage(app.packageName), flags)
-                session.commit(intent.intentSender)
+            }.onFailure { error ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    state = State.Failed(error.message ?: "Could not start the installer.")
+                }
             }
-        }.onFailure { state = State.Failed(it.message ?: "Could not start the installer.") }
+        }.start()
     }
 
     private var listening = false

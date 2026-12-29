@@ -169,7 +169,9 @@ struct FluxPlayer {
                forLayerTime:(CFTimeInterval)t
                 displayTime:(const CVTimeStamp *)ts {
   FluxPlayer *owner = self.owner;
-  return owner && owner->render != nullptr;
+  if (!owner) return NO;
+  std::lock_guard<std::mutex> lock(owner->renderMutex);
+  return owner->render != nullptr;
 }
 
 - (void)drawInCGLContext:(CGLContextObj)ctx
@@ -178,6 +180,7 @@ struct FluxPlayer {
              displayTime:(const CVTimeStamp *)ts {
   FluxPlayer *owner = self.owner;
   if (!owner) return;
+  std::lock_guard<std::mutex> lock(owner->renderMutex);
   mpv_render_context *render = owner->render;
   if (!render) return;
 
