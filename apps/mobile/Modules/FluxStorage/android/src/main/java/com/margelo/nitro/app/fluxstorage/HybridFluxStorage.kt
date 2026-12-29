@@ -47,6 +47,27 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     }
     override fun isForeground(): Boolean = activityVisible
 
+    var onCheckUiUpdate: (() -> Unit)? = null
+    var onRestartForUpdate: (() -> Unit)? = null
+    var onConfirmUiUpdate: (() -> Unit)? = null
+    private var updateListener: Callback<(String) -> Unit>? = null
+    private var updateSnapshot = "{}"
+
+    override fun checkUiUpdate() { onCheckUiUpdate?.invoke() }
+    override fun restartForUpdate() { onRestartForUpdate?.invoke() }
+    override fun confirmUiUpdate() { onConfirmUiUpdate?.invoke() }
+    override fun setUiUpdateListener(listener: Callback<(String) -> Unit>?) {
+      updateListener = listener
+      listener?.callOnUI(updateSnapshot)
+    }
+
+    fun publishUiUpdate(build: Int, status: String, checking: Boolean, ready: Boolean) {
+      updateSnapshot = JSONObject()
+        .put("build", build).put("status", status)
+        .put("checking", checking).put("ready", ready).toString()
+      updateListener?.callOnUI(updateSnapshot)
+    }
+
     private var activityListener: Callback<(Boolean) -> Unit>? = null
 
     override fun setActivityListener(listener: Callback<(Boolean) -> Unit>?) {
