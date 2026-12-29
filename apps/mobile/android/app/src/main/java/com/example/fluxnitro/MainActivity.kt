@@ -12,7 +12,6 @@ import com.margelo.nitro.app.fluxstorage.HybridFluxStorage
 import com.margelo.nitro.app.fluxlibrary.HybridFluxLibrary
 import com.margelo.nitro.app.fluxvideo.PlaybackHost
 import com.margelo.nitroui.runtime.NitroActivity
-import java.io.File
 
 class MainActivity : NitroActivity(), PlaybackHost {
   override var onPlaybackUserLeaveHint: (() -> Unit)? = null
@@ -61,10 +60,6 @@ class MainActivity : NitroActivity(), PlaybackHost {
   override fun onCreate(savedInstanceState: Bundle?) {
     // A dismissed player task may leave a landscape request behind.
     requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-    // Local builds keep the same versionCode, so a JS bundle cached by a prior
-    // install can outlive the native libraries it expects and stall the splash.
-    // Copying the 1.2 MB release bundle again is cheaper than a broken launch.
-    File(codeCacheDir, bundleAsset).delete()
     HybridFluxLibrary.installLan(applicationContext)
     super.onCreate(savedInstanceState)
     capturePebblyLink(intent)
@@ -76,6 +71,8 @@ class MainActivity : NitroActivity(), PlaybackHost {
       }
     }
   }
+
+  override fun verifiedBundlePath(): String? = PhoneUpdates.start(this)
 
   override fun onStart() {
     HybridFluxStorage.activityVisible = true

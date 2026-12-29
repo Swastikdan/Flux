@@ -139,6 +139,7 @@ export type Preferences = {
   metadataEnabled: boolean
   artworkFetching: boolean
   autoUpdate: boolean
+  uiUpdates: boolean
   hapticsEnabled: boolean
   hapticStrength: HapticStrength
   hapticFrequency: HapticFrequency
@@ -288,6 +289,7 @@ const defaultPreferences: Preferences = {
   metadataEnabled: true,
   artworkFetching: true,
   autoUpdate: false,
+  uiUpdates: true,
   hapticsEnabled: true,
   hapticStrength: 'standard',
   hapticFrequency: 'standard',

@@ -6,6 +6,7 @@ import downloadIcon from '@/assets/icons/download.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import { getInstalledAppVersionLabel, nativeLibrary } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
+import { readText } from '@/storage'
 import { useApp } from '@/state'
 import {
   FluxMark,
@@ -94,7 +95,7 @@ export function AppUpdateSection({
       const current = Platform.OS === 'android' ? nativeLibrary().installedBuild() : 0
       setUpdate({
         status:
-          build <= current ? 'Flux is up to date' : `Latest Android release ${release.tag_name}`,
+          build <= current ? 'APK is up to date' : `Latest Android release ${release.tag_name}`,
         apk:
           Platform.OS === 'android' && build > current && digest
             ? { url: asset.browser_download_url, digest }
@@ -195,6 +196,11 @@ export function AppUpdateSection({
           </View>
           <Icon source={chevronRight} size={20} color={colors.muted} />
         </Pressable>
+        {Platform.OS === 'android' ? (
+          <SettingsRow title="Automatic UI updates" icon={refreshIcon} subtitle={readText('flux.ota.status') || undefined}>
+            <Toggle value={preferences.uiUpdates} onValueChange={(next) => setPreference('uiUpdates', next)} />
+          </SettingsRow>
+        ) : null}
         <SettingsRow title="Auto update" icon={refreshIcon}>
           <Toggle
             value={preferences.autoUpdate}

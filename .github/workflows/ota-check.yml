@@ -1,29 +1,72 @@
-name: Inspect Android bundle contract
+name: Verify Android OTA integration
 on:
   push:
     branches: [feat/android-signed-ota]
 permissions:
   contents: read
+env:
+  BUN_VERSION: "1.4.4"
 jobs:
   check:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
-      - run: SKIP_FFMPEG=true bun install --frozen-lockfile
-      - working-directory: apps/mobile
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Only trusted merges populate the release branch cache.
+          cache-read-only: true
+      - name: Cache Bun packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock', 'apps/mobile/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+      # CMake build directories retain timestamps from another checkout.
+      # Cache compiler results by content instead, including across JS edits.
+      - name: Enable native compiler cache
+        id: native
         run: |
-          bun install --frozen-lockfile
-          for n in 1 2; do
-            mkdir -p .build
-            bun run nitro-ui bundle --output .build/main.js --platform android --release --android-assets-dir .build/android-assets --static-framework-output .build/framework.cpp --sourcemap-output .build/main.js.map
-            file .build/main.js
-            sha256sum .build/main.js .build/framework.cpp
-            head -c 300 .build/framework.cpp
-            echo
-            echo 'console.log("test");' >> src/App.tsx
-          done
+          if command -v ccache >/dev/null || sudo apt-get install -y --no-install-recommends ccache; then
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_DIR=$RUNNER_TEMP/flux-ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Compiler cache unavailable. Building normally."
+          fi
+      - name: Cache Android compiler results
+        if: steps.native.outputs.enabled == 'true'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/flux-ccache
+          key: flux-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**', 'apps/mobile/Modules/**', 'apps/mobile/android/**/*.gradle*') }}
+          restore-keys: flux-ccache-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Reset compiler counters
+        if: steps.native.outputs.enabled == 'true'
+        run: ccache --zero-stats
+      - name: Install workspace tooling
+        run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - name: Install Nitro dependencies
+        working-directory: apps/mobile
+        run: bun install --frozen-lockfile
+      - run: bun run test:mobile
+      - run: bun run build:mobile
+        env:
+          FLUX_ANDROID_TEST_SIGNING: "1"
