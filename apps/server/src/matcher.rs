@@ -289,6 +289,14 @@ fn store_candidates(item_id: i64, candidates: &[Candidate]) {
 static MATCHING: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashSet<i64>>> =
     once_cell::sync::Lazy::new(Default::default);
 
+struct MatchGuard(i64);
+
+impl Drop for MatchGuard {
+    fn drop(&mut self) {
+        MATCHING.lock().remove(&self.0);
+    }
+}
+
 /// Match one movie or series item from the scanner and persist the decision.
 pub async fn match_item(
     item_id: i64,
@@ -300,8 +308,8 @@ pub async fn match_item(
     if !MATCHING.lock().insert(item_id) {
         return;
     }
+    let _guard = MatchGuard(item_id);
     match_once(item_id, kind, parsed, path, nfo_id).await;
-    MATCHING.lock().remove(&item_id);
 }
 
 async fn match_once(item_id: i64, kind: &str, parsed: &Parsed, path: &Path, nfo_id: Option<i64>) {

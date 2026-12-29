@@ -94,6 +94,20 @@ pub fn cached(url: &str) -> Option<Meta> {
     })
 }
 
+struct FlightGuard {
+    key: String,
+    lock: std::sync::Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Drop for FlightGuard {
+    fn drop(&mut self) {
+        let mut flights = FLIGHTS.lock();
+        if std::sync::Arc::strong_count(&self.lock) <= 2 {
+            flights.remove(&self.key);
+        }
+    }
+}
+
 /// Download and keep the original; `None` when offline or rejected.
 pub async fn cache_original(url: &str) -> Option<Meta> {
     if let Some(m) = cached(url) {
@@ -101,44 +115,60 @@ pub async fn cache_original(url: &str) -> Option<Meta> {
     }
     let (canonical, original) = normalize(url);
     let lock = FLIGHTS.lock().entry(canonical.clone()).or_default().clone();
+    let _cleanup = FlightGuard {
+        key: canonical.clone(),
+        lock: lock.clone(),
+    };
     let _guard = lock.lock().await;
     if let Some(m) = cached(url) {
         return Some(m);
     }
-    let result = download(&canonical, &original).await;
-    FLIGHTS.lock().remove(&canonical);
-    result
+    download(&canonical, &original).await
 }
 
 async fn download(canonical: &str, original: &str) -> Option<Meta> {
-    let res = endpoints::client()
+    let mut res = endpoints::client()
         .get(canonical)
         .timeout(endpoints::ARTWORK_TIMEOUT)
         .send()
         .await
         .ok()
         .filter(|r| r.status().is_success())?;
+    if !matches!(res.url().scheme(), "http" | "https") {
+        return None;
+    }
     if res
         .headers()
         .get("content-type")
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|c| !c.starts_with("image/"))
+        .is_some_and(|c| !c.to_ascii_lowercase().starts_with("image/"))
     {
         return None;
     }
-    let bytes = res.bytes().await.ok()?;
-    if bytes.is_empty() || bytes.len() > MAX_BYTES {
+    if res.content_length().unwrap_or(0) > MAX_BYTES as u64 {
         return None;
     }
-    let data = bytes.to_vec();
-    let (format, width, height) = tokio::task::spawn_blocking({
-        let data = data.clone();
-        move || {
-            let fmt = image::guess_format(&data).ok()?;
-            let img = image::load_from_memory_with_format(&data, fmt).ok()?;
-            let (w, h) = img.dimensions();
-            Some((fmt, w, h))
+    let mut data = Vec::new();
+    while let Some(chunk) = res.chunk().await.ok()? {
+        if data.len().saturating_add(chunk.len()) > MAX_BYTES {
+            return None;
         }
+        data.extend_from_slice(&chunk);
+    }
+    if data.is_empty() {
+        return None;
+    }
+    let (data, format, width, height) = tokio::task::spawn_blocking(move || {
+        let fmt = image::guess_format(&data).ok()?;
+        let (w, h) = image::ImageReader::with_format(std::io::Cursor::new(&data), fmt)
+            .into_dimensions()
+            .ok()?;
+        if w as u64 * h as u64 > MAX_PIXELS {
+            return None;
+        }
+        let img = image::load_from_memory_with_format(&data, fmt).ok()?;
+        let (w, h) = img.dimensions();
+        Some((data, fmt, w, h))
     })
     .await
     .ok()??;
@@ -154,7 +184,15 @@ async fn download(canonical: &str, original: &str) -> Option<Meta> {
     let _ = tokio::fs::create_dir_all(originals_dir()).await;
     let path = originals_dir().join(format!("{hash}.{ext}"));
     if !path.is_file() {
-        tokio::fs::write(&path, &data).await.ok()?;
+        let tmp = originals_dir().join(format!("{hash}.{}.tmp", uuid::Uuid::new_v4().simple()));
+        if tokio::fs::write(&tmp, &data).await.is_ok() {
+            if tokio::fs::rename(&tmp, &path).await.is_err() {
+                let _ = tokio::fs::remove_file(&tmp).await;
+                return None;
+            }
+        } else {
+            return None;
+        }
     }
     {
         let conn = db::conn();
@@ -207,14 +245,22 @@ pub async fn derivative(original: &Path, width: u32, variant: Option<&str>) -> P
         let resized = img.resize_exact(width, height, FilterType::CatmullRom);
         std::fs::create_dir_all(derived_dir()).ok()?;
         let alpha = resized.color().has_alpha();
-        let path = derived_dir().join(format!("{stem}.{}", if alpha { "png" } else { "jpg" }));
-        if alpha {
-            resized.save_with_format(&path, ImageFormat::Png).ok()?;
+        let ext = if alpha { "png" } else { "jpg" };
+        let path = derived_dir().join(format!("{stem}.{ext}"));
+        let tmp = derived_dir().join(format!("{stem}.{}.tmp.{ext}", uuid::Uuid::new_v4().simple()));
+        let saved = if alpha {
+            resized.save_with_format(&tmp, ImageFormat::Png).is_ok()
         } else {
-            let mut file = std::io::BufWriter::new(std::fs::File::create(&path).ok()?);
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 86)
-                .encode_image(&resized.to_rgb8())
-                .ok()?;
+            std::fs::File::create(&tmp).ok().is_some_and(|file| {
+                let mut writer = std::io::BufWriter::new(file);
+                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 86)
+                    .encode_image(&resized.to_rgb8())
+                    .is_ok()
+            })
+        };
+        if !saved || std::fs::rename(&tmp, &path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+            return None;
         }
         Some(path)
     })

@@ -27,7 +27,7 @@ pub(super) fn expand(raw: &str) -> PathBuf {
         return home();
     }
     if let Some(rest) = raw.strip_prefix("~/") {
-        return home().join(rest);
+        return normalize(&home().join(rest));
     }
     let p = PathBuf::from(raw);
     if p.is_absolute() {
@@ -336,22 +336,35 @@ pub(super) async fn scan_library(ctx: Ctx, Path(id): Path<i64>) -> Response {
 
 pub(super) async fn scan_events(Path(id): Path<i64>) -> Response {
     use futures_util::StreamExt;
-    let current = scan::CURRENT.lock().clone().filter(|p| p.scan_id == id);
+    use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
     let rx = tokio_stream::wrappers::BroadcastStream::new(scan::EVENTS.subscribe());
-    let live = current.as_ref().is_some_and(|p| p.status == "running");
-    let updates = rx
-        .filter_map(move |msg| async move { msg.ok().filter(|p| p.scan_id == id) })
-        .take_while(|_| async { true })
-        .scan(false, |ended, p| {
-            let out = if *ended { None } else { Some(p.clone()) };
-            *ended = p.status != "running";
-            async move { out }
-        });
+    let current = scan::CURRENT.lock().clone().filter(|p| p.scan_id == id);
+    let already_done = current.as_ref().is_some_and(|p| p.status != "running");
     let first = futures_util::stream::iter(current);
-    let stream = if live {
-        first.chain(updates).boxed()
-    } else {
+    let stream = if already_done {
         first.boxed()
+    } else {
+        let updates = futures_util::stream::unfold((rx, false), move |(mut rx, done)| async move {
+            if done {
+                return None;
+            }
+            loop {
+                let msg = rx.next().await?;
+                let progress = match msg {
+                    Ok(p) if p.scan_id == id => p,
+                    Err(BroadcastStreamRecvError::Lagged(_)) => {
+                        match scan::CURRENT.lock().clone().filter(|p| p.scan_id == id) {
+                            Some(p) => p,
+                            None => continue,
+                        }
+                    }
+                    _ => continue,
+                };
+                let finished = progress.status != "running";
+                return Some((progress, (rx, finished)));
+            }
+        });
+        first.chain(updates).boxed()
     };
     let events = stream.map(|p| {
         Ok::<_, Infallible>(Event::default().data(serde_json::to_string(&p).unwrap_or_default()))

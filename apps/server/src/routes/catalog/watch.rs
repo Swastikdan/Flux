@@ -152,8 +152,16 @@ pub(super) async fn progress(ctx: Ctx, Json(body): Json<ProgressBody>) -> Respon
     else {
         return api_error("itemId must be a positive number", 400);
     };
-    let position = number(&body.position).unwrap_or(0.0).max(0.0);
-    let duration = body.duration.as_ref().and_then(number);
+    let Some(position) = number(&body.position).filter(|n| n.is_finite() && *n >= 0.0) else {
+        return api_error("position must be a finite non-negative number", 400);
+    };
+    let duration = match body.duration.as_ref() {
+        Some(v) => match number(v).filter(|n| n.is_finite() && *n > 0.0) {
+            Some(d) => Some(d),
+            None => return api_error("duration must be a finite positive number", 400),
+        },
+        None => None,
+    };
     {
         let conn = db::conn();
         if !access::can_access_item(&conn, user.as_ref(), item_id) {

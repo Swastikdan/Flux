@@ -226,11 +226,12 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
     let user = ctx.user();
     let conn = db::read();
     search::ensure(&conn);
-    let limit = q.limit.unwrap_or(60).clamp(1, 120);
-    let offset = q.offset.unwrap_or(0).max(0);
-    let mut ids = search::search_ids(&conn, &text, limit * 3, offset);
+    let limit = q.limit.unwrap_or(60).clamp(1, 120) as usize;
+    let offset = q.offset.unwrap_or(0).max(0) as usize;
+    let fetch_cap = 500;
+    let mut ids = search::search_ids(&conn, &text, fetch_cap, 0);
     if ids.is_empty() {
-        ids = search::fallback_ids(&conn, &text, limit * 3, offset);
+        ids = search::fallback_ids(&conn, &text, fetch_cap, 0);
     }
     if ids.is_empty() {
         return empty(search_people(&conn, &text));
@@ -261,19 +262,20 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
             .collect()
         })
         .unwrap_or_default();
-    let visible: Vec<Value> = ids
+    let visible_all: Vec<Value> = ids
         .iter()
         .filter_map(|id| by_id.get(id).cloned())
         .filter(|c| {
             c["hidden"] != json!(true)
                 && !c["parentId"].as_i64().is_some_and(|p| hidden.contains(&p))
         })
-        .take(limit as usize)
         .collect();
+    let total = visible_all.len();
+    let visible: Vec<Value> = visible_all.into_iter().skip(offset).take(limit).collect();
     let (episodes, titles): (Vec<Value>, Vec<Value>) =
         visible.into_iter().partition(|c| c["kind"] == "episode");
     let all: Vec<Value> = titles.iter().chain(episodes.iter()).cloned().collect();
     ok(
-        json!({ "titles": titles, "episodes": episodes, "people": search_people(&conn, &text), "total": all.len(), "query": text, "items": all }),
+        json!({ "titles": titles, "episodes": episodes, "people": search_people(&conn, &text), "total": total, "hasMore": offset + all.len() < total, "query": text, "items": all }),
     )
 }

@@ -237,16 +237,40 @@ pub fn get() -> Config {
     init().unwrap_or_default()
 }
 
+static SAVE_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 fn write(cfg: &Config) -> anyhow::Result<()> {
     let path = file();
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, serde_json::to_string_pretty(cfg)?)?;
-    fs::rename(tmp, path)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension(format!("json.{}.tmp", uuid::Uuid::new_v4().simple()));
+    let content = serde_json::to_string_pretty(cfg)?;
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&tmp)?;
+        f.write_all(content.as_bytes())?;
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(&tmp, content)?;
+    }
+    if let Err(e) = fs::rename(&tmp, &path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.into());
+    }
     Ok(())
 }
 
 /// Merge a JSON patch (camelCase keys) and persist it.
 pub fn save(patch: &Value) -> anyhow::Result<Config> {
+    let _guard = SAVE_LOCK.lock();
     let mut merged = serde_json::to_value(get())?;
     if let (Some(base), Some(patch)) = (merged.as_object_mut(), patch.as_object()) {
         for (k, v) in patch {

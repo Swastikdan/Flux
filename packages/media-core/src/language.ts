@@ -25,7 +25,8 @@ export function languageTag(value: string | null | undefined): string | undefine
 const byName = new Map<string, string>();
 for (const [code, name] of Object.entries(languageNames)) {
   const key = name.toLowerCase();
-  if (!byName.has(key)) byName.set(key, code);
+  const existing = byName.get(key);
+  if (!existing || code.length < existing.length) byName.set(key, code);
 }
 
 /** Recognize both language tags and demuxers' human-readable language names. */
