@@ -41,6 +41,7 @@ import {
 } from '@/local-library'
 import {
   downloadedTitleIds,
+  filterDownloadsForOwner,
   forgetOfflineMeta,
   parseOfflineKey,
   pruneOfflineMeta,
@@ -2375,11 +2376,25 @@ export function AppProvider({ children }: PropsWithChildren) {
     return () => clearTimeout(timer)
   }, [online, homeHydrationKey, hydrateOnlineTitles])
 
-  const downloadedIds = useMemo(() => downloadedTitleIds(offlineDownloads), [offlineDownloads])
+  const downloadOwner = useMemo(
+    () =>
+      serverSession
+        ? { serverId: serverSession.serverId, userId: serverSession.user.id }
+        : null,
+    [serverSession],
+  )
+  const visibleOfflineDownloads = useMemo(
+    () => filterDownloadsForOwner(offlineDownloads, downloadOwner),
+    [offlineDownloads, downloadOwner],
+  )
+  const downloadedIds = useMemo(
+    () => downloadedTitleIds(visibleOfflineDownloads, downloadOwner),
+    [visibleOfflineDownloads, downloadOwner],
+  )
   const downloadedIdsKey = downloadedIds.join(',')
   const downloadedCompletedCount = useMemo(
-    () => offlineDownloads.filter((item) => item.status === 'completed' && item.uri).length,
-    [offlineDownloads],
+    () => visibleOfflineDownloads.filter((item) => item.status === 'completed' && item.uri).length,
+    [visibleOfflineDownloads],
   )
 
   const libraryCatalog = useMemo(() => {
@@ -2847,7 +2862,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       localCatalogLoading,
       libraryTitles,
       libraryCatalog,
-      offlineDownloads,
+      offlineDownloads: visibleOfflineDownloads,
       offlineDownloadsLoaded,
       refreshDownloads,
       pauseDownload,
@@ -2926,7 +2941,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       localCatalogLoading,
       libraryTitles,
       libraryCatalog,
-      offlineDownloads,
+      visibleOfflineDownloads,
       offlineDownloadsLoaded,
       refreshDownloads,
       pauseDownload,

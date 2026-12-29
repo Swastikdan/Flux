@@ -23,9 +23,9 @@ fn write_artwork(
     kind: &str,
     path: Option<&str>,
     img: &ImageConfig,
-) {
+) -> rusqlite::Result<()> {
     let Some(path) = path.filter(|p| !p.is_empty()) else {
-        return;
+        return Ok(());
     };
     let size = match kind {
         "backdrop" => &img.backdrop_size,
@@ -33,11 +33,9 @@ fn write_artwork(
         "logo" => &img.logo_size,
         _ => &img.poster_size,
     };
-    db::exec(
-        conn,
-        "INSERT INTO artwork (item_id, kind, source, url) VALUES (?,?,'tmdb',?)",
-        (item_id, kind, format!("{}{}{}", img.base_url, size, path)),
-    );
+    conn.prepare_cached("INSERT INTO artwork (item_id, kind, source, url) VALUES (?,?,'tmdb',?)")?
+        .execute((item_id, kind, format!("{}{}{}", img.base_url, size, path)))?;
+    Ok(())
 }
 
 fn write_episode_artwork(
@@ -45,15 +43,14 @@ fn write_episode_artwork(
     ep_id: i64,
     still: Option<&str>,
     img: &ImageConfig,
-) {
+) -> rusqlite::Result<()> {
     let Some(still) = still.filter(|s| !s.is_empty()) else {
-        return;
+        return Ok(());
     };
-    db::exec(
-        conn,
+    conn.prepare_cached(
         "DELETE FROM artwork WHERE item_id = ? AND kind IN ('thumb', 'poster', 'backdrop')",
-        [ep_id],
-    );
+    )?
+    .execute([ep_id])?;
     let thumb = format!("{}{}{}", img.base_url, img.still_size, still);
     let original = format!("{}original{}", img.base_url, still);
     for (kind, url) in [
@@ -61,12 +58,12 @@ fn write_episode_artwork(
         ("poster", &original),
         ("backdrop", &original),
     ] {
-        db::exec(
-            conn,
+        conn.prepare_cached(
             "INSERT INTO artwork (item_id, kind, source, url) VALUES (?,?,'tmdb',?)",
-            (ep_id, kind, url),
-        );
+        )?
+        .execute((ep_id, kind, url))?;
     }
+    Ok(())
 }
 
 fn upsert_person(
@@ -78,19 +75,17 @@ fn upsert_person(
     character: Option<&str>,
     department: &str,
     ord: i64,
-) {
-    db::exec(
-        conn,
-        "INSERT INTO people (tmdb_id, name, profile_path) VALUES (?,?,?) ON CONFLICT(tmdb_id) DO UPDATE SET name=excluded.name, profile_path=excluded.profile_path",
-        (tmdb_id, name, profile),
-    );
-    if let Some(person) = db::one(conn, "SELECT id FROM people WHERE tmdb_id = ?", [tmdb_id]) {
-        db::exec(
-            conn,
-            "INSERT OR IGNORE INTO item_people (item_id, person_id, character_name, department, ord) VALUES (?,?,?,?,?)",
-            (item_id, person.id(), character, department, ord),
-        );
-    }
+) -> rusqlite::Result<()> {
+    let person_id: i64 = conn
+        .prepare_cached(
+            "INSERT INTO people (tmdb_id, name, profile_path) VALUES (?,?,?) ON CONFLICT(tmdb_id) DO UPDATE SET name=excluded.name, profile_path=excluded.profile_path RETURNING id",
+        )?
+        .query_row((tmdb_id, name, profile), |row| row.get(0))?;
+    conn.prepare_cached(
+        "INSERT OR IGNORE INTO item_people (item_id, person_id, character_name, department, ord) VALUES (?,?,?,?,?)",
+    )?
+    .execute((item_id, person_id, character, department, ord))?;
+    Ok(())
 }
 
 fn episode_name(season: i64, number: i64, title: Option<&str>) -> String {
@@ -134,8 +129,136 @@ fn store_episode(
            poster_path = excluded.poster_path, backdrop_path = excluded.backdrop_path, updated_at = excluded.updated_at",
         rusqlite::params![ep_id, ep["overview"].as_str(), ep["runtime"].as_i64(), ep["vote_average"].as_f64(), still, still, now],
     );
-    write_episode_artwork(conn, ep_id, still, img);
+    if let Err(e) = write_episode_artwork(conn, ep_id, still, img) {
+        crate::log_error!(
+            "db",
+            format!("episode artwork write failed: {e}"),
+            json!({ "episodeId": ep_id })
+        );
+    }
     search::index_item(conn, ep_id);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn persist_item_metadata(
+    conn: &mut rusqlite::Connection,
+    item_id: i64,
+    full: &Value,
+    img: &ImageConfig,
+    logo: Option<&str>,
+    certification: Option<&str>,
+    title: &str,
+    now: &str,
+) -> rusqlite::Result<()> {
+    let genres: Vec<&str> = full["genres"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|g| g["name"].as_str())
+        .collect();
+    let collection = &full["belongs_to_collection"];
+    let tx = conn.transaction()?;
+    tx.prepare_cached(
+        "INSERT INTO item_metadata (item_id, overview, tagline, runtime, rating, certification, genres, poster_path, backdrop_path, popularity,
+           collection_id, collection_name, collection_checked_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(item_id) DO UPDATE SET overview=excluded.overview, tagline=excluded.tagline, runtime=excluded.runtime, rating=excluded.rating,
+           certification=excluded.certification, genres=excluded.genres, poster_path=excluded.poster_path, backdrop_path=excluded.backdrop_path,
+           popularity=excluded.popularity, collection_id=excluded.collection_id, collection_name=excluded.collection_name,
+           collection_checked_at=excluded.collection_checked_at, updated_at=excluded.updated_at",
+    )?
+    .execute(rusqlite::params![
+        item_id,
+        full["overview"].as_str(),
+        full["tagline"].as_str(),
+        full["runtime"].as_i64(),
+        full["vote_average"].as_f64(),
+        certification,
+        json!(genres).to_string(),
+        full["poster_path"].as_str(),
+        full["backdrop_path"].as_str(),
+        full["popularity"].as_f64(),
+        collection["id"].as_i64(),
+        collection["name"].as_str().map(str::trim).filter(|n| !n.is_empty()),
+        now,
+        now
+    ])?;
+    tx.prepare_cached("UPDATE items SET year=COALESCE(year, ?) WHERE id=?")?
+        .execute((tmdb::year_of(full), item_id))?;
+    tx.prepare_cached("DELETE FROM artwork WHERE item_id=?")?
+        .execute([item_id])?;
+    write_artwork(&tx, item_id, "poster", full["poster_path"].as_str(), img)?;
+    write_artwork(&tx, item_id, "backdrop", full["backdrop_path"].as_str(), img)?;
+    write_artwork(&tx, item_id, "logo", logo, img)?;
+    tx.prepare_cached("DELETE FROM videos WHERE item_id=?")?
+        .execute([item_id])?;
+    for v in full["videos"]["results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|v| v["site"] == "YouTube")
+        .take(16)
+    {
+        tx.prepare_cached(
+            "INSERT INTO videos (item_id, provider, key, name, type, official, published_at) VALUES (?,'youtube',?,?,?,?,?)",
+        )?
+        .execute(rusqlite::params![
+            item_id,
+            v["key"].as_str(),
+            v["name"].as_str(),
+            v["type"].as_str(),
+            v["official"].as_bool().unwrap_or(false) as i64,
+            v["published_at"].as_str()
+        ])?;
+    }
+    tx.prepare_cached("DELETE FROM item_people WHERE item_id=?")?
+        .execute([item_id])?;
+    for m in full["credits"]["cast"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(12)
+    {
+        if let (Some(id), Some(name)) = (m["id"].as_i64(), m["name"].as_str()) {
+            upsert_person(
+                &tx,
+                item_id,
+                id,
+                name,
+                m["profile_path"].as_str(),
+                m["character"].as_str(),
+                "cast",
+                m["order"].as_i64().unwrap_or(0),
+            )?;
+        }
+    }
+    for m in full["credits"]["crew"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| {
+            matches!(
+                c["job"].as_str(),
+                Some("Director" | "Creator" | "Screenplay")
+            )
+        })
+        .take(3)
+    {
+        if let (Some(id), Some(name)) = (m["id"].as_i64(), m["name"].as_str()) {
+            upsert_person(
+                &tx,
+                item_id,
+                id,
+                name,
+                None,
+                Some(m["job"].as_str().unwrap_or("crew")),
+                "crew",
+                0,
+            )?;
+        }
+    }
+    tx.prepare_cached("UPDATE items SET name=COALESCE(NULLIF(?, ''), name), refreshed_at=? WHERE id=?")?
+        .execute((title, now, item_id))?;
+    tx.commit()
 }
 
 /// Fetch and persist one movie or series.
@@ -148,128 +271,18 @@ pub async fn item(item_id: i64, kind: &str, tmdb_id: i64) -> anyhow::Result<()> 
     let certification = tmdb::certification(&full, kind, &config::get().metadata_region);
     let title = tmdb::title_of(&full);
     let now = logger::now_iso();
-    let genres: Vec<&str> = full["genres"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|g| g["name"].as_str())
-        .collect();
-    let collection = &full["belongs_to_collection"];
     {
         let mut conn = db::conn();
-        let tx = conn.transaction()?;
-        db::exec(
-            &tx,
-            "INSERT INTO item_metadata (item_id, overview, tagline, runtime, rating, certification, genres, poster_path, backdrop_path, popularity,
-               collection_id, collection_name, collection_checked_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-             ON CONFLICT(item_id) DO UPDATE SET overview=excluded.overview, tagline=excluded.tagline, runtime=excluded.runtime, rating=excluded.rating,
-               certification=excluded.certification, genres=excluded.genres, poster_path=excluded.poster_path, backdrop_path=excluded.backdrop_path,
-               popularity=excluded.popularity, collection_id=excluded.collection_id, collection_name=excluded.collection_name,
-               collection_checked_at=excluded.collection_checked_at, updated_at=excluded.updated_at",
-            rusqlite::params![
-                item_id,
-                full["overview"].as_str(),
-                full["tagline"].as_str(),
-                full["runtime"].as_i64(),
-                full["vote_average"].as_f64(),
-                certification,
-                json!(genres).to_string(),
-                full["poster_path"].as_str(),
-                full["backdrop_path"].as_str(),
-                full["popularity"].as_f64(),
-                collection["id"].as_i64(),
-                collection["name"].as_str().map(str::trim).filter(|n| !n.is_empty()),
-                now,
-                now
-            ],
-        );
-        db::exec(
-            &tx,
-            "UPDATE items SET year=COALESCE(year, ?) WHERE id=?",
-            (tmdb::year_of(&full), item_id),
-        );
-        db::exec(&tx, "DELETE FROM artwork WHERE item_id=?", [item_id]);
-        write_artwork(&tx, item_id, "poster", full["poster_path"].as_str(), &img);
-        write_artwork(
-            &tx,
+        persist_item_metadata(
+            &mut conn,
             item_id,
-            "backdrop",
-            full["backdrop_path"].as_str(),
+            &full,
             &img,
-        );
-        write_artwork(&tx, item_id, "logo", logo.as_deref(), &img);
-        db::exec(&tx, "DELETE FROM videos WHERE item_id=?", [item_id]);
-        for v in full["videos"]["results"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|v| v["site"] == "YouTube")
-            .take(16)
-        {
-            db::exec(
-                &tx,
-                "INSERT INTO videos (item_id, provider, key, name, type, official, published_at) VALUES (?,'youtube',?,?,?,?,?)",
-                rusqlite::params![
-                    item_id,
-                    v["key"].as_str(),
-                    v["name"].as_str(),
-                    v["type"].as_str(),
-                    v["official"].as_bool().unwrap_or(false) as i64,
-                    v["published_at"].as_str()
-                ],
-            );
-        }
-        db::exec(&tx, "DELETE FROM item_people WHERE item_id=?", [item_id]);
-        for m in full["credits"]["cast"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .take(12)
-        {
-            if let (Some(id), Some(name)) = (m["id"].as_i64(), m["name"].as_str()) {
-                upsert_person(
-                    &tx,
-                    item_id,
-                    id,
-                    name,
-                    m["profile_path"].as_str(),
-                    m["character"].as_str(),
-                    "cast",
-                    m["order"].as_i64().unwrap_or(0),
-                );
-            }
-        }
-        for m in full["credits"]["crew"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|c| {
-                matches!(
-                    c["job"].as_str(),
-                    Some("Director" | "Creator" | "Screenplay")
-                )
-            })
-            .take(3)
-        {
-            if let (Some(id), Some(name)) = (m["id"].as_i64(), m["name"].as_str()) {
-                upsert_person(
-                    &tx,
-                    item_id,
-                    id,
-                    name,
-                    None,
-                    Some(m["job"].as_str().unwrap_or("crew")),
-                    "crew",
-                    0,
-                );
-            }
-        }
-        db::exec(
-            &tx,
-            "UPDATE items SET name=COALESCE(NULLIF(?, ''), name), refreshed_at=? WHERE id=?",
-            (&title, &now, item_id),
-        );
-        tx.commit()?;
+            logo.as_deref(),
+            certification.as_deref(),
+            &title,
+            &now,
+        )?;
     }
     if kind == "tv" {
         episodes(item_id, tmdb_id, &title, Some(&full), lang).await;
@@ -325,7 +338,13 @@ pub async fn episodes(
                         "DELETE FROM artwork WHERE item_id = ? AND kind = 'poster'",
                         [row.id()],
                     );
-                    write_artwork(&conn, row.id(), "poster", Some(poster), &img);
+                    if let Err(e) = write_artwork(&conn, row.id(), "poster", Some(poster), &img) {
+                        crate::log_error!(
+                            "db",
+                            format!("season artwork write failed: {e}"),
+                            json!({ "seasonId": row.id() })
+                        );
+                    }
                 }
             }
         }
@@ -495,7 +514,15 @@ pub async fn backfill() {
         )
         .await
         {
-            Ok(Some(path)) => write_artwork(&db::conn(), r.id(), "logo", Some(&path), &img),
+            Ok(Some(path)) => {
+                if let Err(e) = write_artwork(&db::conn(), r.id(), "logo", Some(&path), &img) {
+                    crate::log_error!(
+                        "db",
+                        format!("logo artwork write failed: {e}"),
+                        json!({ "itemId": r.id() })
+                    );
+                }
+            }
             Ok(None) => {}
             Err(_) => break,
         }
@@ -519,5 +546,78 @@ pub async fn backfill() {
                 (r.id(), c, logger::now_iso()),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persist_item_metadata_rolls_back_artwork_on_midway_failure() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, year INTEGER, name TEXT, refreshed_at TEXT);
+             CREATE TABLE item_metadata (
+                item_id INTEGER PRIMARY KEY, overview TEXT, tagline TEXT, runtime INTEGER, rating REAL,
+                certification TEXT, genres TEXT, poster_path TEXT, backdrop_path TEXT, popularity REAL,
+                collection_id INTEGER, collection_name TEXT, collection_checked_at TEXT, updated_at TEXT
+             );
+             CREATE TABLE artwork (
+                id INTEGER PRIMARY KEY, item_id INTEGER, kind TEXT, source TEXT,
+                url TEXT CHECK (url NOT LIKE '%/boom%')
+             );
+             CREATE TABLE videos (
+                id INTEGER PRIMARY KEY, item_id INTEGER, provider TEXT, key TEXT, name TEXT,
+                type TEXT, official INTEGER, published_at TEXT
+             );
+             CREATE TABLE people (id INTEGER PRIMARY KEY, tmdb_id INTEGER UNIQUE, name TEXT, profile_path TEXT);
+             CREATE TABLE item_people (item_id INTEGER, person_id INTEGER, character_name TEXT, department TEXT, ord INTEGER);
+             INSERT INTO items VALUES (1, 2020, 'Original', NULL);
+             INSERT INTO artwork VALUES (1, 1, 'poster', 'tmdb', 'https://img/old.jpg');",
+        )
+        .unwrap();
+
+        let img = ImageConfig {
+            base_url: "https://img/".into(),
+            poster_size: "w500".into(),
+            backdrop_size: "w780".into(),
+            still_size: "w300".into(),
+            logo_size: "w300".into(),
+            profile_size: "w185".into(),
+        };
+        let full = json!({
+            "overview": "Updated",
+            "poster_path": "/ok.jpg",
+            "backdrop_path": "/boom.jpg",
+            "genres": [],
+            "videos": { "results": [] },
+            "credits": { "cast": [], "crew": [] }
+        });
+
+        let result = persist_item_metadata(
+            &mut conn,
+            1,
+            &full,
+            &img,
+            None,
+            None,
+            "New Title",
+            "2026-12-29T00:00:00Z",
+        );
+        assert!(result.is_err());
+
+        let urls: Vec<String> = {
+            let mut stmt = conn.prepare("SELECT url FROM artwork WHERE item_id=1").unwrap();
+            stmt.query_map([], |r| r.get(0))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect()
+        };
+        assert_eq!(urls, vec!["https://img/old.jpg"]);
+        let name: String = conn
+            .query_row("SELECT name FROM items WHERE id=1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(name, "Original");
     }
 }

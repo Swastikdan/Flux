@@ -171,15 +171,19 @@ async fn create(ctx: Ctx, Json(body): Json<CreateBody>) -> Response {
         return api_error("Enter a collection name.", 400);
     }
     let conn = db::conn();
-    if !db::exec(
-        &conn,
-        "INSERT INTO collections (name,description,created_by) VALUES (?,?,?)",
+    let created_id: i64 = match conn.query_row(
+        "INSERT INTO collections (name,description,created_by) VALUES (?,?,?) RETURNING id",
         (name, description, user.id),
+        |row| row.get(0),
     ) {
-        return api_error("Could not create the collection.", 500);
-    }
+        Ok(id) => id,
+        Err(e) => {
+            crate::log_error!("db", format!("collection create failed: {e}"), json!({}));
+            return api_error("Could not create the collection.", 500);
+        }
+    };
     let entry = Collection {
-        id: conn.last_insert_rowid(),
+        id: created_id,
         name: name.into(),
         description: description.map(String::from),
         members: Vec::new(),
@@ -193,21 +197,59 @@ struct AddBody {
     item_id: i64,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum ManageError {
+    ReadOnly,
+    NotFound,
+    Forbidden,
+}
+
+fn check_manage(conn: &Connection, user: &User, id: i64) -> rusqlite::Result<Result<(), ManageError>> {
+    if id < 0 {
+        return Ok(Err(ManageError::ReadOnly));
+    }
+    if id == 0 {
+        return Ok(Err(ManageError::NotFound));
+    }
+    use rusqlite::OptionalExtension;
+    let owner: Option<Option<i64>> = conn
+        .query_row("SELECT created_by FROM collections WHERE id=?", [id], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    let Some(created_by) = owner else {
+        return Ok(Err(ManageError::NotFound));
+    };
+    if user.role == "admin" || created_by == Some(user.id) {
+        Ok(Ok(()))
+    } else {
+        Ok(Err(ManageError::Forbidden))
+    }
+}
+
+fn manage_error_response(err: ManageError) -> Response {
+    match err {
+        ManageError::ReadOnly => api_error("Generated collections are read-only.", 403),
+        ManageError::NotFound => api_error("Collection not found.", 404),
+        ManageError::Forbidden => api_error("Only the collection owner or an admin can edit it.", 403),
+    }
+}
+
 async fn add(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<AddBody>) -> Response {
     let Some(user) = ctx.user() else {
         return api_error("Sign in required.", 401);
     };
     let mut conn = db::conn();
-    if db::one(&conn, "SELECT id FROM collections WHERE id=?", [id]).is_none() {
-        return api_error("Collection not found.", 404);
-    }
-    if !access::can_access_item(&conn, Some(&user), body.item_id)
-        || db::one(&conn, "SELECT id FROM items WHERE id=?", [body.item_id]).is_none()
-    {
-        return api_error("Title not found.", 404);
-    }
-    let result = (|| -> rusqlite::Result<()> {
+    let result = (|| -> rusqlite::Result<Result<(), Response>> {
         let tx = conn.transaction()?;
+        if let Err(err) = check_manage(&tx, &user, id)? {
+            return Ok(Err(manage_error_response(err)));
+        }
+        if !access::can_access_item(&tx, Some(&user), body.item_id)
+            || db::one(&tx, "SELECT id FROM items WHERE id=?", [body.item_id]).is_none()
+        {
+            return Ok(Err(api_error("Title not found.", 404)));
+        }
         tx.execute("INSERT OR IGNORE INTO collection_items (collection_id,item_id,position)
             VALUES (?1,?2,(SELECT COALESCE(MAX(position),-1)+1 FROM collection_items WHERE collection_id=?1))",
             (id, body.item_id))?;
@@ -215,12 +257,17 @@ async fn add(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<AddBody>) -> Respon
             "UPDATE collections SET updated_at=datetime('now') WHERE id=?",
             [id],
         )?;
-        tx.commit()
+        tx.commit()?;
+        Ok(Ok(()))
     })();
-    if result.is_err() {
-        return api_error("Could not update the collection.", 500);
+    match result {
+        Ok(Ok(())) => ok(json!({ "ok": true })),
+        Ok(Err(resp)) => resp,
+        Err(e) => {
+            crate::log_error!("db", format!("collection add failed: {e}"), json!({ "collectionId": id }));
+            api_error("Could not update the collection.", 500)
+        }
     }
-    ok(json!({ "ok": true }))
 }
 
 async fn remove_item(ctx: Ctx, Path((id, item)): Path<(i64, i64)>) -> Response {
@@ -228,11 +275,14 @@ async fn remove_item(ctx: Ctx, Path((id, item)): Path<(i64, i64)>) -> Response {
         return api_error("Sign in required.", 401);
     };
     let mut conn = db::conn();
-    if !access::can_access_item(&conn, Some(&user), item) {
-        return api_error("Title not found.", 404);
-    }
-    let result = (|| -> rusqlite::Result<()> {
+    let result = (|| -> rusqlite::Result<Result<(), Response>> {
         let tx = conn.transaction()?;
+        if let Err(err) = check_manage(&tx, &user, id)? {
+            return Ok(Err(manage_error_response(err)));
+        }
+        if !access::can_access_item(&tx, Some(&user), item) {
+            return Ok(Err(api_error("Title not found.", 404)));
+        }
         tx.execute(
             "DELETE FROM collection_items WHERE collection_id=? AND item_id=?",
             (id, item),
@@ -241,20 +291,107 @@ async fn remove_item(ctx: Ctx, Path((id, item)): Path<(i64, i64)>) -> Response {
             "UPDATE collections SET updated_at=datetime('now') WHERE id=?",
             [id],
         )?;
-        tx.commit()
+        tx.commit()?;
+        Ok(Ok(()))
     })();
-    if result.is_err() {
-        return api_error("Could not update the collection.", 500);
+    match result {
+        Ok(Ok(())) => ok(json!({ "ok": true })),
+        Ok(Err(resp)) => resp,
+        Err(e) => {
+            crate::log_error!("db", format!("collection remove item failed: {e}"), json!({ "collectionId": id }));
+            api_error("Could not update the collection.", 500)
+        }
     }
-    ok(json!({ "ok": true }))
 }
 
 async fn remove(ctx: Ctx, Path(id): Path<i64>) -> Response {
-    if ctx.user().is_none() {
+    let Some(user) = ctx.user() else {
         return api_error("Sign in required.", 401);
+    };
+    let mut conn = db::conn();
+    let result = (|| -> rusqlite::Result<Result<(), Response>> {
+        let tx = conn.transaction()?;
+        if let Err(err) = check_manage(&tx, &user, id)? {
+            return Ok(Err(manage_error_response(err)));
+        }
+        tx.execute("DELETE FROM collections WHERE id=?", [id])?;
+        tx.commit()?;
+        Ok(Ok(()))
+    })();
+    match result {
+        Ok(Ok(())) => ok(json!({ "ok": true })),
+        Ok(Err(resp)) => resp,
+        Err(e) => {
+            crate::log_error!("db", format!("collection delete failed: {e}"), json!({ "collectionId": id }));
+            api_error("Could not delete the collection.", 500)
+        }
     }
-    if !db::exec(&db::conn(), "DELETE FROM collections WHERE id=?", [id]) {
-        return api_error("Could not delete the collection.", 500);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_user(id: i64, role: &str) -> User {
+        User {
+            id,
+            username: format!("u{id}"),
+            role: role.into(),
+            disabled: false,
+            max_age: None,
+            block_unrated: false,
+            avatar: None,
+        }
     }
-    ok(json!({ "ok": true }))
+
+    #[test]
+    fn check_manage_enforces_owner_admin_and_readonly_rules() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute(
+            "CREATE TABLE collections (id INTEGER PRIMARY KEY, created_by INTEGER)",
+            [],
+        )
+        .unwrap();
+        conn.execute("INSERT INTO collections VALUES (1, 10)", [])
+            .unwrap();
+        conn.execute("INSERT INTO collections VALUES (2, NULL)", [])
+            .unwrap();
+
+        let owner = test_user(10, "user");
+        let other = test_user(20, "user");
+        let admin = test_user(1, "admin");
+
+        assert_eq!(check_manage(&conn, &owner, 1).unwrap(), Ok(()));
+        assert_eq!(
+            check_manage(&conn, &other, 1).unwrap(),
+            Err(ManageError::Forbidden)
+        );
+        assert_eq!(check_manage(&conn, &admin, 1).unwrap(), Ok(()));
+
+        // Ownerless collections are admin-only.
+        assert_eq!(
+            check_manage(&conn, &owner, 2).unwrap(),
+            Err(ManageError::Forbidden)
+        );
+        assert_eq!(check_manage(&conn, &admin, 2).unwrap(), Ok(()));
+
+        // Generated TMDB collections are always read-only, even for admins.
+        assert_eq!(
+            check_manage(&conn, &owner, -5).unwrap(),
+            Err(ManageError::ReadOnly)
+        );
+        assert_eq!(
+            check_manage(&conn, &admin, -5).unwrap(),
+            Err(ManageError::ReadOnly)
+        );
+
+        assert_eq!(
+            check_manage(&conn, &admin, 0).unwrap(),
+            Err(ManageError::NotFound)
+        );
+        assert_eq!(
+            check_manage(&conn, &admin, 99).unwrap(),
+            Err(ManageError::NotFound)
+        );
+    }
 }

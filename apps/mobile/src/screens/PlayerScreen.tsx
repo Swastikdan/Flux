@@ -669,7 +669,10 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     return () => clearTimeout(timer)
   }, [restartPrompt, mediaReady, sourceError, ended])
 
-  const offlineUri = offlineUriFor(offlineDownloads, title, season, episode)
+  const downloadOwner = serverSession
+    ? { serverId: serverSession.serverId, userId: serverSession.user.id }
+    : null
+  const offlineUri = offlineUriFor(offlineDownloads, title, season, episode, downloadOwner)
 
   const inputTitle = useRef(title).current
   useEffect(() => {

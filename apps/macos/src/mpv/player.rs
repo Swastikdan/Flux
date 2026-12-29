@@ -137,6 +137,8 @@ impl Player {
         let path = local_media_path(path)?;
         let native = self.native()?;
         let _ = self.command(&["set", "http-header-fields", ""]);
+        let _ = self.command(&["set", "tls-ca-file", ""]);
+        let _ = self.command(&["set", "tls-verify", "yes"]);
         let _ = self.command(&["set", "cache", "no"]);
         native.reset_for_load();
         let path = cstring(&path.to_string_lossy());
@@ -146,7 +148,9 @@ impl Player {
     /// Loads an authenticated HTTP stream (Flux Server playback). libmpv
     /// receives the token in `http-header-fields`; the URL itself never
     /// contains credentials. With `ca_file` (a server certificate the user
-    /// trusted), mpv verifies the server against it before sending the token.
+    /// trusted), mpv verifies the server against it; otherwise system roots
+    /// are used. Verification is never disabled and configuration errors abort
+    /// before loading.
     pub fn load_url(
         &self,
         url: &str,
@@ -161,18 +165,11 @@ impl Player {
             .map(|(name, value)| format!("{name}: {value}"))
             .collect::<Vec<_>>()
             .join(",");
-        let _ = self.command(&["set", "http-header-fields", &fields]);
-        match ca_file {
-            Some(path) => {
-                let _ = self.command(&["set", "tls-ca-file", &path.to_string_lossy()]);
-                let _ = self.command(&["set", "tls-verify", "yes"]);
-            }
-            None => {
-                let _ = self.command(&["set", "tls-ca-file", ""]);
-                let _ = self.command(&["set", "tls-verify", "no"]);
-            }
+        self.command(&["set", "http-header-fields", &fields])?;
+        for (option, value) in tls_options(ca_file) {
+            self.command(&["set", option, &value])?;
         }
-        let _ = self.command(&["set", "cache", "yes"]);
+        self.command(&["set", "cache", "yes"])?;
         let url = cstring(url);
         check(unsafe { flux_player_load(native.raw, url.as_ptr(), start) })
     }
@@ -378,5 +375,40 @@ impl Drop for NativePlayer {
             flux_player_destroy(self.raw);
             drop(Arc::from_raw(self.context));
         }
+    }
+}
+
+fn tls_options(ca_file: Option<&Path>) -> [(&'static str, String); 2] {
+    let ca = ca_file
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    [("tls-ca-file", ca), ("tls-verify", "yes".into())]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tls_options_keeps_verification_enabled_for_public_https() {
+        assert_eq!(
+            tls_options(None),
+            [
+                ("tls-ca-file", String::new()),
+                ("tls-verify", "yes".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn tls_options_uses_pinned_ca_with_verification_enabled() {
+        let ca = Path::new("/tmp/private-server.pem");
+        assert_eq!(
+            tls_options(Some(ca)),
+            [
+                ("tls-ca-file", "/tmp/private-server.pem".into()),
+                ("tls-verify", "yes".into()),
+            ]
+        );
     }
 }
