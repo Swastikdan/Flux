@@ -18,10 +18,6 @@ jobs:
       - working-directory: apps/mobile
         run: |
           bun install --frozen-lockfile
-          grep -rnE 'bundleAsset|codeCacheDir|main\.js|loadBundle' node_modules/.bun --include='*.kt' | head -80 || true
-          find . -name NitroActivity.kt -exec cat {} \;
-          bun run bundle
-          find .build/android-assets -type f | head || true
-          file .build/app.js
-          du -sh .build/android-assets || true
-          head -c 40 .build/app.js | od -t x1
+          find node_modules/.bun -name JSRuntime.kt -exec cat {} \;
+          find node_modules/.bun -name NitroUIAppPlugin.kt -exec sed -n '90,160p' {} \;
+          grep -rn 'runtime.evaluate' node_modules/.bun/nitro-ui-runtime*/node_modules/nitro-ui-runtime/android/src --include='*.kt'
