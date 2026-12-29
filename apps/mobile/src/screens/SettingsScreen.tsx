@@ -544,7 +544,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                 ) : null}
                 <SettingsRow
                   title={labNames.handoff}
-                  subtitle="Resume across devices via Flux Server, including matched local files."
+                  subtitle="Resume across devices via Flux Server and Pebbly, including matched local files."
                   icon={refreshIcon}
                 >
                   <Toggle

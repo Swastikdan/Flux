@@ -369,3 +369,59 @@ export async function loadPebblyCollections(
   if (!Array.isArray(body.collections)) throw new Error('Pebbly returned invalid collections.')
   return body.collections
 }
+
+export type PebblyPlaybackProgress = {
+  tmdbId: number
+  mediaType: PebblyMediaType
+  season: number | null
+  episode: number | null
+  position: number
+  duration: number
+  played: boolean
+  title: string | null
+  image: string | null
+  releaseDate: string | null
+  updatedAt: number
+}
+
+export type PebblyPlaybackProgressPush = {
+  tmdbId: number
+  mediaType: PebblyMediaType
+  season?: number | null
+  episode?: number | null
+  position: number
+  duration: number
+  played?: boolean
+  clear?: boolean
+  title?: string
+  image?: string
+  releaseDate?: string
+  updatedAt?: number
+}
+
+export async function loadPebblyProgress(
+  baseUrl: string,
+  token: string,
+): Promise<PebblyPlaybackProgress[]> {
+  const response = await request(`${pebblyBaseUrl(baseUrl)}/api/flux/progress`, token, {
+    method: 'GET',
+  })
+  const body = (await response.json()) as { items?: PebblyPlaybackProgress[] }
+  if (!Array.isArray(body.items)) throw new Error('Pebbly returned invalid playback progress.')
+  return body.items
+}
+
+export async function pushPebblyProgress(
+  baseUrl: string,
+  token: string,
+  items: PebblyPlaybackProgressPush[],
+): Promise<PebblyPlaybackProgress[]> {
+  if (!items.length) return []
+  const response = await request(`${pebblyBaseUrl(baseUrl)}/api/flux/progress`, token, {
+    method: 'PATCH',
+    body: JSON.stringify({ items }),
+  })
+  const body = (await response.json()) as { items?: PebblyPlaybackProgress[] }
+  if (!Array.isArray(body.items)) throw new Error('Pebbly returned invalid playback progress.')
+  return body.items
+}
