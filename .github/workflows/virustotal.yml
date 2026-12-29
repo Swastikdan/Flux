@@ -21,7 +21,7 @@ jobs:
        github.event.workflow_run.head_repository.full_name == github.repository &&
        startsWith(github.event.workflow_run.display_title, 'Publish '))
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       # Release uses GITHUB_TOKEN, so a release.published trigger would not fire.
       # Never check out or execute code from the triggering run.
@@ -75,6 +75,30 @@ jobs:
           vt() {
             curl --silent --show-error --fail --max-time 180 -H "x-apikey: $VT_KEY" "$@"
           }
+          report_url="https://www.virustotal.com/gui/file/$HASH"
+          check_verdict() {
+            local file="$1" path="$2"
+            jq -r "$path | \"Malicious: \\(.malicious), suspicious: \\(.suspicious), undetected: \\(.undetected)\"" "$file" | tee -a "$GITHUB_STEP_SUMMARY"
+            jq -e "$path | .malicious == 0 and .suspicious == 0" "$file" >/dev/null
+          }
+          existing_status=$(curl --silent --show-error --max-time 60 -H "x-apikey: $VT_KEY" \
+            -o file.json -w '%{http_code}' "$api/files/$HASH")
+          if [[ "$existing_status" == 200 ]]; then
+            if jq -e --arg hash "$HASH" '
+              .data.id == $hash and
+              (.data.attributes.last_analysis_date | type == "number") and
+              (.data.attributes.last_analysis_stats | type == "object") and
+              ((.data.attributes.last_analysis_stats | (.malicious // 0) + (.suspicious // 0) + (.undetected // 0) + (.harmless // 0)) > 0)
+            ' file.json >/dev/null; then
+              echo "Using existing VirusTotal report for $HASH."
+              echo "[VirusTotal report]($report_url)" >> "$GITHUB_STEP_SUMMARY"
+              check_verdict file.json '.data.attributes.last_analysis_stats'
+              exit 0
+            fi
+          elif [[ "$existing_status" != 404 ]]; then
+            echo "::error::VirusTotal file lookup returned HTTP $existing_status."
+            exit 1
+          fi
           # Try the standard endpoint up to 32 MiB. Some gateways enforce a
           # lower request limit, including multipart overhead.
           status=413
@@ -101,16 +125,23 @@ jobs:
             echo "::error::VirusTotal did not return an analysis ID."
             exit 1
           fi
-          echo "[VirusTotal report](https://www.virustotal.com/gui/file/$HASH)" >> "$GITHUB_STEP_SUMMARY"
-          for attempt in {1..20}; do
-            sleep 30
+          echo "[VirusTotal report]($report_url)" >> "$GITHUB_STEP_SUMMARY"
+          max_attempts=35
+          scan_status="unknown"
+          for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+            if (( attempt <= 10 )); then
+              sleep 30
+            else
+              sleep 60
+            fi
             vt "$api/analyses/$analysis" > analysis.json
-            if jq -e '.data.attributes.status == "completed"' analysis.json >/dev/null; then
+            scan_status=$(jq -r '.data.attributes.status // "unknown"' analysis.json)
+            echo "Poll $attempt/$max_attempts: status=$scan_status"
+            if [[ "$scan_status" == "completed" ]]; then
               jq -e --arg hash "$HASH" '.meta.file_info.sha256 == $hash' analysis.json >/dev/null
-              jq -r '.data.attributes.stats | "Malicious: \(.malicious), suspicious: \(.suspicious), undetected: \(.undetected)"' analysis.json | tee -a "$GITHUB_STEP_SUMMARY"
-              jq -e '.data.attributes.stats | .malicious == 0 and .suspicious == 0' analysis.json >/dev/null
+              check_verdict analysis.json '.data.attributes.stats'
               exit 0
             fi
           done
-          echo "::error::VirusTotal accepted the APK. Analysis is still pending."
+          echo "::error::VirusTotal accepted the APK. Analysis is still pending (last status: $scan_status)."
           exit 1
