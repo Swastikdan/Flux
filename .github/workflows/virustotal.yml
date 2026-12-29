@@ -75,12 +75,32 @@ jobs:
           vt() {
             curl --silent --show-error --fail --max-time 180 -H "x-apikey: $VT_KEY" "$@"
           }
-          url="$api/files"
-          if (( $(stat -c %s Flux.apk) > 32000000 )); then
-            url=$(vt "$api/files/upload_url" | jq -er .data)
-            [[ "$url" == https://www.virustotal.com/* ]]
+          # Try the standard endpoint up to 32 MiB. Some gateways enforce a
+          # lower request limit, including multipart overhead.
+          status=413
+          if (( $(stat -c %s Flux.apk) <= 32 * 1024 * 1024 )); then
+            status=$(curl --silent --show-error --max-time 180 -H "x-apikey: $VT_KEY" \
+              -F 'file=@Flux.apk' -o submission.json -w '%{http_code}' "$api/files")
           fi
-          analysis=$(vt -F 'file=@Flux.apk' "$url" | jq -er .data.id)
+          if [[ "$status" == 413 ]]; then
+            echo "Requesting a one-time VirusTotal upload URL."
+            url=$(vt "$api/files/upload_url" | jq -er '.data | strings | select(length > 0)')
+            # Upgrade legacy HTTP URLs from the API. Never send the key to
+            # another origin or expose the single-use URL in the logs.
+            url=${url/#http:\/\//https://}
+            case "$url" in
+              https://www.virustotal.com/*|https://virustotal.com/*|https://uploads.virustotal.com/*) ;;
+              *) echo "::error::VirusTotal returned an unexpected upload host. Upload stopped."; exit 1 ;;
+            esac
+            vt -F 'file=@Flux.apk' "$url" > submission.json
+          elif [[ "$status" != 2?? ]]; then
+            echo "::error::VirusTotal APK submission returned HTTP $status."
+            exit 1
+          fi
+          if ! analysis=$(jq -er '.data.id | strings | select(length > 0)' submission.json); then
+            echo "::error::VirusTotal did not return an analysis ID."
+            exit 1
+          fi
           echo "[VirusTotal report](https://www.virustotal.com/gui/file/$HASH)" >> "$GITHUB_STEP_SUMMARY"
           for attempt in {1..20}; do
             sleep 30
