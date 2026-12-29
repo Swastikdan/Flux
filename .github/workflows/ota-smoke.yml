@@ -1,0 +1,163 @@
+name: Phone OTA lifecycle smoke
+
+on:
+  push:
+    branches: [test/phone-ota-lifecycle]
+
+concurrency:
+  group: android-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: "1.4.4"
+  NODE_VERSION: "22"
+
+jobs:
+  maestro:
+    name: Exercise test-signed UI reload
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
+
+      - name: Cache Bun packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock', 'apps/mobile/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+
+      - run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+
+      - name: Cache Gradle dependencies and task outputs
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Cache Nitro CMake/NDK builds
+        uses: actions/cache@v5
+        with:
+          path: |
+            apps/mobile/.nitro/android/cxx
+            apps/mobile/.nitro/android/runtime-build
+          key: android-e2e-cxx-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**', 'apps/mobile/Modules/**', 'apps/mobile/android/**/*.gradle*') }}
+          restore-keys: |
+            android-e2e-cxx-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/patches/**') }}-
+            android-e2e-cxx-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build isolated test app with a loopback-only fixture source
+        env:
+          FLUX_ANDROID_TEST_SIGNING: "1"
+          FLUX_ANDROID_ABI: x86_64
+          FLUX_NITRO_VERSION_CODE: "1"
+        run: |
+          cd apps/mobile
+          bun install --frozen-lockfile
+          python3 - <<'PY'
+          from pathlib import Path
+          p = next(Path('android').rglob('PhoneUpdates.kt'))
+          s = p.read_text().replace('app.flux.local"', 'app.flux.local.test"').replace('https://github.com/Swastikdan/Flux/releases','http://127.0.0.1:8901')
+          s = s.replace('javax.net.ssl.HttpsURLConnection','java.net.HttpURLConnection').replace('HttpsURLConnection','HttpURLConnection')
+          s = s.replace('HybridFluxStorage.publishUiUpdate', 'Log.i("OtaSmoke", "active=$current status=$status ready=${canRestart()}")\\n      HybridFluxStorage.publishUiUpdate')
+          s = s.replace('confirmed = true','Log.i("OtaSmoke", "confirmed=$current")\\n      confirmed = true')
+          p.write_text(s)
+          p=Path('src/App.tsx')
+          s=p.read_text().replace('    // Confirm only', '''    let build = 0
+              FluxStorage.setUiUpdateListener((snapshot) => {
+                const data = JSON.parse(snapshot)
+                build = data.build
+                if (data.ready && build === 1) setTimeout(() => FluxStorage.restartForUpdate(), 600)
+              })
+              setTimeout(() => { if (build === 1) FluxStorage.checkUiUpdate() }, 8500)
+              // Confirm only''').replace('() => FluxStorage.confirmUiUpdate()', '() => { if (build !== 3) FluxStorage.confirmUiUpdate() }')
+          p.write_text(s)
+          PY
+          cd ../..
+          bun run build:mobile
+      - name: Prepare test-signed manifests
+        run: |
+          apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          mkdir -p /tmp/fixture/download/android-latest
+          export FLUX_ANDROID_KEYSTORE="$HOME/.android/debug.keystore" FLUX_ANDROID_STORE_PASSWORD=android FLUX_ANDROID_KEY_ALIAS=androiddebugkey FLUX_ANDROID_KEY_PASSWORD=android
+          export FLUX_ANDROID_CERT_SHA256="$(keytool -exportcert -keystore "$FLUX_ANDROID_KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)"
+          for i in 1 2 3; do
+            dir=/tmp/fixture/download/v1.0.$i-build.$i
+            mkdir -p "$dir"
+            unzip -p "$apk" assets/main.js > "$dir/Flux-Android.js"
+            digest=$(sha256sum "$dir/Flux-Android.js" | cut -d' ' -f1)
+            echo "flux-android-v1|1|1.0.1|$i|1.0.$i|test|$digest" > /tmp/msg
+            java apps/mobile/scripts/SignUpdate.java /tmp/msg /tmp/sig
+            cat /tmp/msg /tmp/sig >/tmp/phone$i
+          done
+          cp /tmp/phone1 /tmp/fixture/download/android-latest/phone.txt
+          cat > /tmp/ota.sh <<'SH'
+          set -euo pipefail
+          trap 'cat /tmp/requests; adb logcat -d -s OtaSmoke:I Flux:W AndroidRuntime:E | tail -120' EXIT
+          python3 -u -m http.server 8901 --directory /tmp/fixture --bind 127.0.0.1 >/tmp/requests 2>&1 &
+          adb reverse tcp:8901 tcp:8901
+          adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          app=app.flux.local.test
+          launch() { adb shell am start -W -n "$app/com.example.fluxnitro.MainActivity"; }
+          waitlog() {
+            for i in $(seq 1 40); do
+              if adb logcat -d -s OtaSmoke:I | grep -F "$1"; then return; fi
+              sleep 1
+            done
+            return 1
+          }
+          launch
+          waitlog 'confirmed=1'
+          cp /tmp/phone2 /tmp/fixture/download/android-latest/phone.txt
+          waitlog 'confirmed=2'
+          adb shell input keyevent KEYCODE_HOME
+          sleep 2
+          launch
+          sleep 3
+          test "$(grep -c phone.txt /tmp/requests)" = 2
+          cp /tmp/phone3 /tmp/fixture/download/android-latest/phone.txt
+          adb shell input keyevent KEYCODE_HOME
+          sleep 61
+          launch
+          waitlog 'UI build 3 ready'
+          adb shell am force-stop "$app"
+          launch
+          waitlog 'active=3'
+          sleep 7
+          adb shell am force-stop "$app"
+          launch
+          waitlog 'Restored UI build 2'
+          SH
+      - name: Run OTA smoke test
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash /tmp/ota.sh
