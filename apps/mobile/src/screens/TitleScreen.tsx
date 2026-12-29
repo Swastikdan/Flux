@@ -2030,6 +2030,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   const releaseLabel = formatReleaseDate(title.releaseDate, title.year)
 
+  // Each name already has a 48-point touch target, including the row's vertical padding.
+  const isPeopleRow = (label: string) =>
+    directors.length > 0 && (label === 'Creator' || label === 'Director')
   const detailRows: Array<{ label: string; value: string; rating?: number }> = [
     title.director || directors.length
       ? { label: title.kind === 'series' ? 'Creator' : 'Director', value: title.director }
@@ -2144,7 +2147,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       alignItems: 'flex-start',
                       gap: 12,
                       paddingHorizontal: 16,
-                      paddingVertical: 14,
+                      paddingVertical: isPeopleRow(row.label) ? 0 : 14,
                     }}
                     style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
                   >
@@ -2152,7 +2155,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       weight="medium"
                       fontSize={13}
                       color={colors.muted}
-                      layout={{ width: 86, paddingTop: 2 }}
+                      layout={{ width: 86, paddingTop: isPeopleRow(row.label) ? 16 : 2 }}
                     >
                       {row.label}
                     </Text>
@@ -2166,7 +2169,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       }}
                     >
                       {row.rating != null ? <StarRating rating={row.rating} /> : null}
-                      {(row.label === 'Creator' || row.label === 'Director') && directors.length ? (
+                      {isPeopleRow(row.label) ? (
                         <View
                           layout={{
                             flexDirection: 'row',
@@ -2178,6 +2181,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                           {directors.map(({ id, name }, index) => (
                             <Pressable
                               key={id ?? name}
+                              layout={{ justifyContent: 'center', flexShrink: 1 }}
                               onPress={() =>
                                 setSelectedPerson({ id, name, character: '', profile: null })
                               }
