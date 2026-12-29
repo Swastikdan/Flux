@@ -1,8 +1,8 @@
 import { useLabs } from '@/labs'
 
 export function usePreferredArtwork(id?: string) {
-  const { enabled, artwork } = useLabs()
-  return (enabled.artwork && id && artwork?.[id]) || {}
+  const { artwork } = useLabs()
+  return (id && artwork?.[id]) || {}
 }
 
 type Artwork = NonNullable<ReturnType<typeof useLabs>['artwork']>

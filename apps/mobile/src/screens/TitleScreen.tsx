@@ -706,7 +706,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       getTitle(route.params.id),
   )
   const protect = useLabEnabled('spoilers')
-  const followEnabled = useLabEnabled('follow')
   const preferred = usePreferredArtwork(title?.id)
   const {
     isPoster: hasPosterHero,
@@ -1292,7 +1291,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         title.tagline ?? '',
         posters.join(','),
         backdrops.join(','),
-        followEnabled,
         directors.map((person) => person.id ?? person.name).join(','),
         title.director,
         title.releaseDate ?? '',
@@ -2033,7 +2031,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const releaseLabel = formatReleaseDate(title.releaseDate, title.year)
 
   const detailRows: Array<{ label: string; value: string; rating?: number }> = [
-    title.director || (followEnabled && directors.length)
+    title.director || directors.length
       ? { label: title.kind === 'series' ? 'Creator' : 'Director', value: title.director }
       : null,
     releaseLabel
@@ -2168,9 +2166,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       }}
                     >
                       {row.rating != null ? <StarRating rating={row.rating} /> : null}
-                      {followEnabled &&
-                      (row.label === 'Creator' || row.label === 'Director') &&
-                      directors.length ? (
+                      {(row.label === 'Creator' || row.label === 'Director') && directors.length ? (
                         <View
                           layout={{
                             flexDirection: 'row',
@@ -3172,7 +3168,6 @@ function PersonDetailSheet({
       </View>
     )
   }
-  const followEnabled = useLabEnabled('follow')
   const personId = person.id ?? details?.id
   const profile = details?.profilePath ?? person.profile
   const initials = person.name
@@ -3240,7 +3235,7 @@ function PersonDetailSheet({
         </View>
       </View>
 
-      {followEnabled && personId ? <FollowButton id={personId} name={person.name} /> : null}
+      {personId ? <FollowButton id={personId} name={person.name} /> : null}
       {loading && !details ? (
         <View layout={{ gap: 8 }}>
           <SkeletonBlock width="100%" height={13} radius={4} />
@@ -4025,7 +4020,7 @@ function ArtworkViewer({
   onClose: () => void
 }) {
   const { kind } = selection
-  const { artwork, enabled } = useLabs()
+  const { artwork } = useLabs()
   const preferred = artwork?.[titleId] ?? {}
   const field = kind === 'Posters' ? 'posterPath' : 'backdropPath'
   const [path, setPath] = useState(selection.path)
@@ -4056,21 +4051,19 @@ function ArtworkViewer({
           />
         </View>
       </View>
-      {enabled.artwork ? (
-        <View layout={{ position: 'absolute', top: insets.top + 12, left: insets.left + 16 }}>
-          <SecondaryButton
-            outlined={false}
-            label={
-              preferred[field] === path
-                ? 'Restore default'
-                : kind === 'Posters'
-                  ? 'Set poster'
-                  : 'Set backdrop'
-            }
-            onPress={() => updateLabs({ artwork: toggleArtwork(artwork, titleId, field, path) })}
-          />
-        </View>
-      ) : null}
+      <View layout={{ position: 'absolute', top: insets.top + 12, left: insets.left + 16 }}>
+        <SecondaryButton
+          outlined={false}
+          label={
+            preferred[field] === path
+              ? 'Restore default'
+              : kind === 'Posters'
+                ? 'Set poster'
+                : 'Set backdrop'
+          }
+          onPress={() => updateLabs({ artwork: toggleArtwork(artwork, titleId, field, path) })}
+        />
+      </View>
       <View layout={{ position: 'absolute', top: insets.top + 12, right: insets.right + 16 }}>
         <CircleButton icon={closeIcon} onPress={onClose} />
       </View>
