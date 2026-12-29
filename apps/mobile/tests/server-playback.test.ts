@@ -50,6 +50,7 @@ const {
   loadServerHome,
   loadServerHandoff,
   loadServerTitles,
+  loadServerWatch,
   reportServerProgress,
   setServerWatched,
 } = await import('@/server/catalog')
@@ -273,6 +274,51 @@ test('server handoff preserves fractional timestamps and uses the parent ID for 
   })
   jsonResponder = () => ({ items: [{ kind: 'episode', watch }] })
   expect(await loadServerHandoff(session)).toBeNull()
+})
+
+test('loadServerWatch returns read-only movie and episode resume checkpoints', async () => {
+  requests.length = 0
+  jsonResponder = () => ({
+    item: {
+      id: 10,
+      publicId: 'film',
+      kind: 'movie',
+      name: 'Heat',
+      playWatch: { position: 420.5, duration: 10200, played: false },
+    },
+  })
+  expect(
+    await loadServerWatch(session, {
+      id: 'server-film',
+      kind: 'movie',
+      server: { publicId: 'film', itemId: 10, fileId: 1, playFileId: 1, parentId: null },
+    } as never),
+  ).toEqual({ itemId: 10, position: 420.5, duration: 10200, played: false })
+  expect(requests).toEqual([{ path: '/api/items/film', method: undefined, body: undefined }])
+
+  jsonResponder = () => ({
+    item: { id: 20, publicId: 'show', kind: 'series', name: 'Show' },
+    episodes: [
+      {
+        id: 21,
+        seasonNumber: 1,
+        episodeNumber: 3,
+        watch: { position: 150, duration: 2400, played: true },
+      },
+    ],
+  })
+  expect(
+    await loadServerWatch(
+      session,
+      {
+        id: 'server-show',
+        kind: 'series',
+        server: { publicId: 'show', itemId: 20, fileId: null, playFileId: null, parentId: null },
+      } as never,
+      1,
+      3,
+    ),
+  ).toEqual({ itemId: 21, position: 2400, duration: 2400, played: true })
 })
 
 test('queued server progress follows the account across token changes only', async () => {

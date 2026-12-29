@@ -219,6 +219,40 @@ export async function loadServerHandoff(session: ServerSession) {
   }
 }
 
+/** Read-only watch lookup for handoff without starting a server playback session. */
+export async function loadServerWatch(
+  session: ServerSession,
+  title: Title,
+  season?: number,
+  episode?: number,
+): Promise<{ itemId?: number; position: number; duration: number; played: boolean } | null> {
+  const publicId = title.server?.publicId ?? title.id.replace(/^server-/, '')
+  const raw = await serverJson<ApiDetail>(session, `${routes.items}/${encodeURIComponent(publicId)}`)
+  if (title.kind === 'series' && season != null && episode != null) {
+    const match = (raw.episodes ?? []).find(
+      (card) => card.seasonNumber === season && card.episodeNumber === episode,
+    )
+    const watch = match?.watch
+    if (!watch || !Number.isFinite(watch.position) || watch.position < 0) return null
+    const duration = watch.duration ?? 0
+    return {
+      itemId: match?.id,
+      position: watch.played ? duration : watch.position,
+      duration,
+      played: Boolean(watch.played),
+    }
+  }
+  const watch = raw.item.watch ?? raw.item.playWatch
+  if (!watch || !Number.isFinite(watch.position) || watch.position < 0) return null
+  const duration = watch.duration ?? 0
+  return {
+    itemId: raw.item.id,
+    position: watch.played ? duration : watch.position,
+    duration,
+    played: Boolean(watch.played),
+  }
+}
+
 export async function loadServerHome(session: ServerSession): Promise<ServerHome> {
   const payload = await serverJson<{
     featured: ApiCard | null

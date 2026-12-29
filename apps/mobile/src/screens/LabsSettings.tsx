@@ -7,7 +7,6 @@ import { Toggle } from '@/components/Toggle'
 import {
   availableSections,
   defaultOrder,
-  type Lab,
   labNames,
   moveSection,
   sections,
@@ -16,30 +15,9 @@ import {
 } from '@/labs'
 import { metrics } from '@/layout-metrics'
 
-const descriptions: Record<Exclude<Lab, 'home'>, string> = {
-  handoff:
-    'Pause, then resume on a device using the same Flux Server account. Local files stay separate.',
-  spoilers: 'Hide episode details until watched.',
-  artwork: 'Choose posters and backdrops in the gallery.',
-  collections: 'Group your library on Home by genre, runtime, rating, language or watch status.',
-  recommend: 'Pick a mood on Home to get suggestions.',
-  releases: 'See recent watchlist releases on Home.',
-  follow: 'Follow people from their profiles to see upcoming releases.',
-  downloads: 'Save the next episode over Wi-Fi and remove watched automatic downloads.',
-}
-export function LabsSettings({ onCustomize }: { onCustomize: () => void }) {
-  const { enabled, people } = useLabs()
+export function LabsSettings() {
+  const { enabled } = useLabs()
   const insets = useSafeAreaInsets()
-  function experiment(key: Exclude<Lab, 'home'>) {
-    return (
-      <SettingsRow title={labNames[key]} subtitle={descriptions[key]}>
-        <Toggle
-          value={enabled[key] === true}
-          onValueChange={(value) => updateLabs({ enabled: { ...enabled, [key]: value } })}
-        />
-      </SettingsRow>
-    )
-  }
   return (
     <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
       <ScrollViewContent
@@ -49,42 +27,22 @@ export function LabsSettings({ onCustomize }: { onCustomize: () => void }) {
           gap: metrics.sectionGap,
         }}
       >
-        <SettingsSectionLabel>Home · This session</SettingsSectionLabel>
-        <SettingsGroup>
-          <SettingsRow
-            title={labNames.home}
-            subtitle="Reorder or hide sections."
-            value={enabled.home ? 'On' : 'Off'}
-            navigation
-            onPress={onCustomize}
-          />
-          {experiment('recommend')}
-          {experiment('collections')}
-          {experiment('releases')}
-          {experiment('follow')}
-        </SettingsGroup>
-        {enabled.follow && people.length ? (
-          <>
-            <SettingsSectionLabel>Following</SettingsSectionLabel>
-            <SettingsGroup>
-              {people.map((person) => (
-                <SettingsRow
-                  key={person.id}
-                  title={person.name}
-                  value="Unfollow"
-                  onPress={() => updateLabs({ people: people.filter((p) => p.id !== person.id) })}
-                />
-              ))}
-            </SettingsGroup>
-          </>
+        {Platform.OS === 'android' ? (
+          <SettingsGroup>
+            <SettingsRow
+              title={labNames.downloads}
+              subtitle="Save the next episode over Wi-Fi and remove watched automatic downloads."
+              last
+            >
+              <Toggle
+                value={enabled.downloads === true}
+                onValueChange={(value) =>
+                  updateLabs({ enabled: { ...enabled, downloads: value } })
+                }
+              />
+            </SettingsRow>
+          </SettingsGroup>
         ) : null}
-        <SettingsSectionLabel>Viewing · This session</SettingsSectionLabel>
-        <SettingsGroup>
-          {experiment('spoilers')}
-          {experiment('artwork')}
-          {experiment('handoff')}
-          {Platform.OS === 'android' ? experiment('downloads') : null}
-        </SettingsGroup>
       </ScrollViewContent>
     </ScrollView>
   )
@@ -107,11 +65,11 @@ export function HomeLayoutSettings() {
           gap: metrics.sectionGap,
         }}
       >
-        <SettingsSectionLabel>This session</SettingsSectionLabel>
         <SettingsGroup>
           <SettingsRow
             title="Custom layout"
             subtitle="Reorder or hide sections below the featured titles."
+            last
           >
             <Toggle
               value={!!enabled.home}
@@ -159,6 +117,7 @@ export function HomeLayoutSettings() {
               <SettingsRow
                 title="Reset home sections"
                 onPress={() => updateLabs({ order: defaultOrder, hidden: [] })}
+                last
               />
             </SettingsGroup>
           </>

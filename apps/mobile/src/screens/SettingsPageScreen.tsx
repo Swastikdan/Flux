@@ -655,10 +655,7 @@ function PageBody({ page }: { page: SettingsPage }) {
       applyFamilyChange(change)
     }
   }
-  if (page === 'labs')
-    return (
-      <LabsSettings onCustomize={() => navigation.push('SettingsPage', { page: 'homeLayout' })} />
-    )
+  if (page === 'labs') return <LabsSettings />
   if (page === 'homeLayout') return <HomeLayoutSettings />
   if (page === 'playback') return <PlaybackSettings />
 

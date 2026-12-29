@@ -1,5 +1,15 @@
-import { expect, test } from 'bun:test'
-import { toggleArtwork } from '@/artwork-preferences'
+import { expect, mock, test } from 'bun:test'
+
+mock.module('app-fluxstorage', () => ({
+  FluxStorage: {
+    read: () => '',
+    write: () => {},
+    remove: () => {},
+    isForeground: () => true,
+  },
+}))
+
+const { toggleArtwork } = await import('@/artwork-preferences')
 
 test('gallery changes preserve the other artwork and other titles when replacing and restoring defaults', () => {
   const initial = { a: { posterPath: '/1', backdropPath: '/2' }, b: { posterPath: '/3' } }

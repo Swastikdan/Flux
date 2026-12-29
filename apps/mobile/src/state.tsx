@@ -56,6 +56,7 @@ import {
 import {
   cancelPebblyLinkRequest,
   loadPebblyCollections,
+  loadPebblyProgress,
   loadPebblyWatchlist,
   PEBBLY_LINK_KEY,
   PEBBLY_URL,
@@ -63,6 +64,8 @@ import {
   type PebblyCollectionChange,
   type PebblyItem,
   type PebblyLinkChallenge,
+  type PebblyPlaybackProgress,
+  type PebblyPlaybackProgressPush,
   type PebblyPushItem,
   PebblyResponseError,
   type PebblyTitle,
@@ -72,6 +75,7 @@ import {
   pebblyWatchlistView,
   pebblyPlaybackStatus,
   pollPebblyLink,
+  pushPebblyProgress,
   pushPebblyWatchlist,
   queuePebblyEdit,
   startPebblyLink,
@@ -223,6 +227,7 @@ type AppState = {
   disconnectServer: () => Promise<void>
   refreshServer: () => Promise<void>
   syncServerTitleDetail: (title: Title) => void
+  resolveServerTitle: (id: string) => Title | undefined
   syncServerProgress: (id: string, next: Progress, itemIdOverride?: number) => void
   syncServerTitleWatched: (id: string, watched: boolean) => void
   clearServerTitleWatch: (id: string) => void
@@ -308,6 +313,7 @@ const KEYS = {
   matches: 'flux.matches.v1',
   library: 'flux.library.v1',
   pebblyChallenge: 'flux.pebbly.challenge.v1',
+  pebblyProgressQueue: 'flux.pebbly.progress-queue.v1',
 } as const
 
 type ServerWatchOp =
@@ -330,6 +336,16 @@ type PlaybackProgress = {
 
 function episodeWatchKey(season: number, episode: number) {
   return `s${season}e${episode}`
+}
+
+function titlesMatch(a: Title, b: Title): boolean {
+  return (
+    a.kind === b.kind &&
+    (a.tmdbId && b.tmdbId
+      ? a.tmdbId === b.tmdbId
+      : a.name.toLowerCase() === b.name.toLowerCase() &&
+        (!a.year || !b.year || a.year === b.year))
+  )
 }
 
 const PlaybackProgressContext = createContext<PlaybackProgress | null>(null)
@@ -804,6 +820,10 @@ export function AppProvider({ children }: PropsWithChildren) {
   )
   const pebblyWatchlistRef = useRef(pebblyWatchlist)
   const pebblySync = useRef<Promise<void> | null>(null)
+  const pebblyProgressQueueRef = useRef<PebblyPlaybackProgressPush[]>(
+    readJson<PebblyPlaybackProgressPush[]>(KEYS.pebblyProgressQueue, []),
+  )
+  const pebblyProgressAtRef = useRef<Record<string, number>>({})
   const pebblyPollPromise = useRef<Promise<'approved' | 'pending' | 'terminal'> | null>(null)
   const pebblyGeneration = useRef(0)
   const pebblyLinkAttempt = useRef(0)
@@ -898,6 +918,7 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const serverTitlesRef = useRef(serverTitles)
   serverTitlesRef.current = serverTitles
+  const localTitlesRef = useRef<Title[]>(EMPTY_TITLES)
   const serverSessionRef = useRef(serverSession)
   serverSessionRef.current = serverSession
   // Never replay an unscoped legacy outbox: there is no reliable owner on those entries.
@@ -1057,22 +1078,37 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
   }, [])
 
-  const syncServerHome = useCallback((home: ServerHome) => {
-    setServerHome(home)
-    serverEpisodeProgress.current = home.episodeProgress
-    const pendingIds = new Set(serverWatchOutboxRef.current.map((entry) => entry.itemId))
-    const resume = Object.entries(home.episodeProgress).filter(
-      ([, episode]) => !pendingIds.has(episode.itemId),
-    )
-    if (!resume.length) return
-    setProgressState((current) => {
-      const next = { ...current }
-      for (const [id, { season, episode, position, duration }] of resume) {
-        next[id] = { season, episode, position, duration }
-      }
-      return next
-    })
+  const matchingLocalIds = useCallback((serverTitleId: string): string[] => {
+    if (!labEnabled('handoff')) return []
+    const serverTitle =
+      getTitle(serverTitleId) ?? serverTitlesRef.current.find((item) => item.id === serverTitleId)
+    if (!serverTitle) return []
+    return localTitlesRef.current
+      .filter((local) => titlesMatch(serverTitle, local))
+      .map((local) => local.id)
   }, [])
+
+  const syncServerHome = useCallback(
+    (home: ServerHome) => {
+      setServerHome(home)
+      serverEpisodeProgress.current = home.episodeProgress
+      const pendingIds = new Set(serverWatchOutboxRef.current.map((entry) => entry.itemId))
+      const resume = Object.entries(home.episodeProgress).filter(
+        ([, episode]) => !pendingIds.has(episode.itemId),
+      )
+      if (!resume.length) return
+      setProgressState((current) => {
+        const next = { ...current }
+        for (const [id, { season, episode, position, duration }] of resume) {
+          const entry = { season, episode, position, duration }
+          next[id] = entry
+          for (const localId of matchingLocalIds(id)) next[localId] = entry
+        }
+        return next
+      })
+    },
+    [matchingLocalIds],
+  )
 
   const applyServer = useCallback(
     async (session: ServerSession) => {
@@ -1093,9 +1129,15 @@ export function AppProvider({ children }: PropsWithChildren) {
           const watch = title.serverWatch
           if (watch && (watch.played || (watch.position > 0 && watch.duration > 0))) {
             const duration = watch.duration > 0 ? watch.duration : Math.max(title.runtime, 1) * 60
-            seeded[title.id] = {
+            const entry = {
               position: watch.played ? Math.max(watch.position, duration) : watch.position,
               duration,
+            }
+            seeded[title.id] = entry
+            if (labEnabled('handoff')) {
+              for (const local of localTitlesRef.current) {
+                if (titlesMatch(title, local)) seeded[local.id] = entry
+              }
             }
           } else if (authoritative && title.kind === 'movie' && !watch) {
             cleared.add(title.id)
@@ -1272,20 +1314,26 @@ export function AppProvider({ children }: PropsWithChildren) {
         )
           return
         const { id, progress } = latest
+        const localIds = matchingLocalIds(id)
+        const targetIds = [id, ...localIds]
         setProgressState((current) => {
-          const old = current[id]
-          if (
-            old &&
-            old.position === progress.position &&
-            old.duration === progress.duration &&
-            old.season === progress.season &&
-            old.episode === progress.episode
-          )
-            return current
+          const same = targetIds.every((targetId) => {
+            const old = current[targetId]
+            return (
+              old &&
+              old.position === progress.position &&
+              old.duration === progress.duration &&
+              old.season === progress.season &&
+              old.episode === progress.episode
+            )
+          })
+          if (same) return current
           // Home reads insertion order, newest last. Receiving does not enqueue another write.
           const next = { ...current }
-          delete next[id]
-          next[id] = progress
+          for (const targetId of targetIds) {
+            delete next[targetId]
+            next[targetId] = progress
+          }
           return next
         })
       } catch {
@@ -1307,6 +1355,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     serverCatalogEnabled,
     serverStatus,
     flushServerWatchOutbox,
+    matchingLocalIds,
   ])
 
   const wasForeground = useRef(foreground)
@@ -1373,16 +1422,9 @@ export function AppProvider({ children }: PropsWithChildren) {
   const resolveServerTitle = useCallback((id: string): Title | undefined => {
     const direct = getTitle(id)
     if (direct?.source === 'server') return direct
-    // Matching a TMDB ID alone cannot prove both accounts belong to the same user.
-    if (!direct || pebblyRef.current.token || labEnabled('handoff')) return undefined
-    return serverTitlesRef.current.find(
-      (candidate) =>
-        candidate.kind === direct.kind &&
-        (direct.tmdbId && candidate.tmdbId
-          ? candidate.tmdbId === direct.tmdbId
-          : candidate.name.toLowerCase() === direct.name.toLowerCase() &&
-            (!direct.year || !candidate.year || candidate.year === direct.year)),
-    )
+    // When handoff is enabled, Flux Server is the source of truth for matched local titles too.
+    if (!direct || (!labEnabled('handoff') && pebblyRef.current.token)) return undefined
+    return serverTitlesRef.current.find((candidate) => titlesMatch(direct, candidate))
   }, [])
 
   const storePebblyWatchlist = useCallback((next: PebblyWatchlist) => {
@@ -1414,6 +1456,89 @@ export function AppProvider({ children }: PropsWithChildren) {
     },
     [storePebblyWatchlist],
   )
+
+  const queuePebblyProgress = useCallback(
+    (id: string, next: Progress, played: boolean, clear = false) => {
+      if (!labEnabled('handoff') || !pebblyRef.current.token) return
+      const identity = pebblyIdentity(id)
+      if (!identity) return
+      const key = pebblyKey(identity)
+      const now = Date.now()
+      pebblyProgressAtRef.current[key] = now
+      const title = getTitle(id)
+      const entry: PebblyPlaybackProgressPush = {
+        tmdbId: identity.tmdbId,
+        mediaType: identity.mediaType,
+        season: identity.mediaType === 'tv' ? (next.season ?? null) : null,
+        episode: identity.mediaType === 'tv' ? (next.episode ?? null) : null,
+        position: Math.max(0, next.position),
+        duration: Math.max(0, next.duration),
+        played,
+        ...(clear ? { clear: true } : {}),
+        ...(title?.name ? { title: title.name } : {}),
+        ...(title?.posterPath ? { image: title.posterPath } : {}),
+        ...(title?.releaseDate ? { releaseDate: title.releaseDate } : {}),
+        updatedAt: now,
+      }
+      const nextQueue = [
+        ...pebblyProgressQueueRef.current.filter((item) => pebblyKey(item) !== key),
+        entry,
+      ].slice(-100)
+      pebblyProgressQueueRef.current = nextQueue
+      writeJson(KEYS.pebblyProgressQueue, nextQueue)
+    },
+    [],
+  )
+
+  const applyPebblyProgress = useCallback((items: PebblyPlaybackProgress[]) => {
+    if (!items.length || !labEnabled('handoff')) return
+    const ordered = [...items].sort((a, b) => a.updatedAt - b.updatedAt)
+    const updates: Array<{ ids: string[]; progress: Progress }> = []
+    for (const item of ordered) {
+      const key = pebblyKey(item)
+      const seenAt = pebblyProgressAtRef.current[key] ?? 0
+      if (item.updatedAt <= seenAt || item.duration <= 0) continue
+      const kind = item.mediaType === 'tv' ? 'series' : 'movie'
+      const ids = [...localTitlesRef.current, ...serverTitlesRef.current]
+        .filter((title) => title.kind === kind && title.tmdbId === item.tmdbId)
+        .map((title) => title.id)
+      if (!ids.length) continue
+      pebblyProgressAtRef.current[key] = item.updatedAt
+      const position = item.played ? item.duration : Math.min(item.duration, item.position)
+      updates.push({
+        ids: [...new Set(ids)],
+        progress: {
+          position,
+          duration: item.duration,
+          ...(item.mediaType === 'tv' && item.season != null && item.episode != null
+            ? { season: item.season, episode: item.episode }
+            : {}),
+        },
+      })
+    }
+    if (!updates.length) return
+    setProgressState((current) => {
+      let next: Record<string, Progress> | null = null
+      for (const { ids, progress } of updates) {
+        for (const id of ids) {
+          const old = (next ?? current)[id]
+          if (
+            old &&
+            old.position === progress.position &&
+            old.duration === progress.duration &&
+            old.season === progress.season &&
+            old.episode === progress.episode
+          )
+            continue
+          if (!next) next = { ...current }
+          // Home reads insertion order, newest last.
+          delete next[id]
+          next[id] = progress
+        }
+      }
+      return next ?? current
+    })
+  }, [])
 
   const syncServerProgress = useCallback(
     (id: string, next: Progress, itemIdOverride?: number) => {
@@ -1464,8 +1589,9 @@ export function AppProvider({ children }: PropsWithChildren) {
               )
             : false
       pushPebblyWatchState(id, next.position >= 30 || played, done)
+      queuePebblyProgress(id, next, played)
     },
-    [dispatchServerWatch, pushPebblyWatchState, resolveServerTitle],
+    [dispatchServerWatch, pushPebblyWatchState, queuePebblyProgress, resolveServerTitle],
   )
 
   const syncServerTitleWatched = useCallback(
@@ -1492,8 +1618,9 @@ export function AppProvider({ children }: PropsWithChildren) {
           itemId: serverTitle.server.itemId,
         })
       }
+      queuePebblyProgress(id, { position: 0, duration: 0 }, false, true)
     },
-    [dispatchServerWatch, resolveServerTitle],
+    [dispatchServerWatch, queuePebblyProgress, resolveServerTitle],
   )
 
   const setProgress = useCallback((id: string, next: Progress) => {
@@ -1689,6 +1816,7 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   const [indexedTitles, setIndexedTitles] = useState<Title[]>()
   const localTitles = indexedTitles ?? EMPTY_TITLES
+  localTitlesRef.current = localTitles
   const localCatalogLoading = Boolean(libraryRoots.length && !indexedTitles)
   useEffect(() => {
     const iterator = iterateScannedTitles(libraryRoots, matches)
@@ -1839,6 +1967,26 @@ export function AppProvider({ children }: PropsWithChildren) {
           if (!current.pending.length && !current.collectionQueue?.some((item) => item !== change))
             break
         }
+        if (labEnabled('handoff')) {
+          try {
+            const progressBatch = pebblyProgressQueueRef.current.slice(0, 100)
+            const synced = progressBatch.length
+              ? await pushPebblyProgress(url, token, progressBatch)
+              : await loadPebblyProgress(url, token)
+            if (!isCurrent()) return
+            if (progressBatch.length) {
+              const sent = new Set(progressBatch)
+              const remaining = pebblyProgressQueueRef.current.filter((item) => !sent.has(item))
+              pebblyProgressQueueRef.current = remaining
+              writeJson(KEYS.pebblyProgressQueue, remaining)
+            }
+            applyPebblyProgress(synced)
+          } catch (progressError) {
+            if (!(progressError instanceof PebblyResponseError && progressError.status === 404)) {
+              throw progressError
+            }
+          }
+        }
         if (!isCurrent()) return
         setPebbly((current) => ({ ...current, lastSyncAt: Date.now() }))
         setPebblyPhase('connected')
@@ -1856,7 +2004,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     } finally {
       if (pebblySync.current === operation) pebblySync.current = null
     }
-  }, [storePebblyWatchlist])
+  }, [applyPebblyProgress, storePebblyWatchlist])
 
   const switchPebblyAccount = useCallback(
     (next: PebblyConnection) => {
@@ -1869,6 +2017,9 @@ export function AppProvider({ children }: PropsWithChildren) {
       removeValue(PEBBLY_LINK_KEY)
       setPebblyChallenge(null)
       // Never pair a new token with a previous account's pending edits, including across restarts.
+      pebblyProgressQueueRef.current = []
+      pebblyProgressAtRef.current = {}
+      removeValue(KEYS.pebblyProgressQueue)
       storePebblyWatchlist(emptyPebblyWatchlist)
       writeJson(KEYS.pebbly, next)
       pebblyRef.current = next
@@ -2967,6 +3118,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       disconnectServer,
       refreshServer,
       syncServerTitleDetail,
+      resolveServerTitle,
       syncServerProgress,
       syncServerTitleWatched,
       clearServerTitleWatch,
@@ -3046,6 +3198,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       disconnectServer,
       refreshServer,
       syncServerTitleDetail,
+      resolveServerTitle,
       syncServerProgress,
       syncServerTitleWatched,
       clearServerTitleWatch,

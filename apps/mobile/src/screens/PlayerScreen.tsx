@@ -102,7 +102,12 @@ import {
 } from '@/player-tracks'
 import { usePlayerLayout } from '@/player-layout'
 import { posterUrl } from '@/remote-image'
-import { loadServerDetail, loadServerPlayback, type ServerPlayback } from '@/server/catalog'
+import {
+  loadServerDetail,
+  loadServerPlayback,
+  loadServerWatch,
+  type ServerPlayback,
+} from '@/server/catalog'
 import {
   mobileFallbackQuality,
   playbackClock,
@@ -323,6 +328,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     offlineDownloadsLoaded,
     syncServerProgress,
     syncServerTitleDetail,
+    resolveServerTitle,
   } = useApp()
   const { progressFor, setProgress, isEpisodeWatched } = usePlaybackProgress()
   const protect = useLabEnabled('spoilers')
@@ -695,11 +701,54 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     }
     if (title.source !== 'server') {
       const url = playbackSource(title, season, episode)
-      setStream(
-        url ? { kind: 'local', url, headers: {}, startAt: startAt.current ?? 0 } : undefined,
+      if (!url) {
+        setStream(undefined)
+        setSourceError('This video file is unavailable.')
+        return
+      }
+      const matched =
+        labEnabled('handoff') &&
+        firstServerLoad.current &&
+        serverSession &&
+        serverSession === playbackOwner.current.serverSession
+          ? resolveServerTitle(title.id)
+          : undefined
+      if (!matched || !serverSession) {
+        setStream({ kind: 'local', url, headers: {}, startAt: startAt.current ?? 0 })
+        setSourceError('')
+        return
+      }
+      let live = true
+      let timer: ReturnType<typeof setTimeout> | undefined
+      firstServerLoad.current = false
+      const finish = () => {
+        if (!live) return
+        live = false
+        clearTimeout(timer)
+        setStream({ kind: 'local', url, headers: {}, startAt: startAt.current ?? 0 })
+        setSourceError('')
+      }
+      timer = setTimeout(finish, 2_000)
+      void loadServerWatch(
+        serverSession,
+        matched,
+        title.kind === 'series' ? season : undefined,
+        title.kind === 'series' ? episode : undefined,
       )
-      setSourceError(url ? '' : 'This video file is unavailable.')
-      return
+        .then((watch) => {
+          if (!live) return
+          if (watch && watch.duration > 0) {
+            const resumeAt = watch.played ? 0 : Math.min(watch.duration, watch.position)
+            startAt.current = resumeAt
+            setRestartPrompt(resumeAt > 15)
+          }
+          finish()
+        })
+        .catch(finish)
+      return () => {
+        live = false
+        clearTimeout(timer)
+      }
     }
     if (!serverSession || serverSession !== playbackOwner.current.serverSession) {
       setSourceError('Connect to Flux Server to play this title.')
@@ -783,6 +832,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     sourceAttempt,
     offlineUri,
     offlineDownloadsLoaded,
+    resolveServerTitle,
   ])
 
   useEffect(() => {

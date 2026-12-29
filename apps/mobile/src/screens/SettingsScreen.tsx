@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import { metrics } from '@/layout-metrics'
 import { SettingsDetail } from '@/screens/SettingsPageScreen'
 import { useViewSize } from '@/responsive'
@@ -25,6 +26,7 @@ import speedIcon from '@/assets/icons/speed.svg'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
 import { familyLevelLabels } from '@/family'
 import { triggerHaptic } from '@/haptics'
+import { labNames, updateLabs, useLabs } from '@/labs'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { useApp } from '@/state'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
@@ -82,6 +84,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
   const { showTab } = useTabSwitcher()
   const { preferences, setPreference, localTitles, hidden, refreshLibrary, serverStatus, pebbly } =
     useApp()
+  const { enabled: labFlags, people } = useLabs()
   const [query, setQuery] = useState('')
   const [scanning, setScanning] = useState(false)
   const [message, setMessage] = useState('')
@@ -125,13 +128,62 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
   const searchEntries = useMemo<SearchEntry[]>(
     () => [
       {
-        id: 'labs',
-        title: 'Labs',
+        id: 'homeLayout',
+        title: labNames.home,
         section: 'App preferences',
-        keywords: 'experimental spoiler artwork home sync handoff releases follow collections recommend together downloads',
+        value: labFlags.home ? 'On' : 'Off',
+        keywords: 'home layout reorder hide sections customize',
         icon: slidersIcon,
-        onPress: () => push('labs'),
+        onPress: () => push('homeLayout'),
       },
+      {
+        id: 'spoilers',
+        title: labNames.spoilers,
+        section: 'App preferences',
+        value: labFlags.spoilers ? 'On' : 'Off',
+        keywords: 'spoiler protection hide episode details watched',
+        icon: eyeOffIcon,
+        onPress: () => updateLabs({ enabled: { ...labFlags, spoilers: !labFlags.spoilers } }),
+      },
+      {
+        id: 'artwork',
+        title: labNames.artwork,
+        section: 'App preferences',
+        value: labFlags.artwork ? 'On' : 'Off',
+        keywords: 'artwork posters backdrops gallery customization',
+        icon: filmIcon,
+        onPress: () => updateLabs({ enabled: { ...labFlags, artwork: !labFlags.artwork } }),
+      },
+      {
+        id: 'follow',
+        title: labNames.follow,
+        section: 'App preferences',
+        value: labFlags.follow ? 'On' : 'Off',
+        keywords: 'follow actors directors people upcoming releases',
+        icon: refreshIcon,
+        onPress: () => updateLabs({ enabled: { ...labFlags, follow: !labFlags.follow } }),
+      },
+      {
+        id: 'handoff',
+        title: labNames.handoff,
+        section: 'Playback & sources',
+        value: labFlags.handoff ? 'On' : 'Off',
+        keywords: 'handoff sync resume continue watching multi device local server pebbly',
+        icon: refreshIcon,
+        onPress: () => updateLabs({ enabled: { ...labFlags, handoff: !labFlags.handoff } }),
+      },
+      ...(Platform.OS === 'android'
+        ? [
+            {
+              id: 'labs',
+              title: 'Labs',
+              section: 'Playback & sources',
+              keywords: 'experimental smart downloads wifi next episode',
+              icon: slidersIcon,
+              onPress: () => push('labs'),
+            },
+          ]
+        : []),
       {
         id: 'about',
         title: 'About & App update',
@@ -267,6 +319,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
     [
       select,
       hidden.length,
+      labFlags,
       navigation,
       pebbly.token,
       preferences.familyLevel,
@@ -351,9 +404,58 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                   value={preferences.hapticsEnabled ? 'On' : 'Off'}
                   navigation
                   onPress={() => setHapticsSheet(true)}
-                  last
                 />
+                <SettingsRow
+                  title={labNames.home}
+                  icon={slidersIcon}
+                  value={labFlags.home ? 'On' : 'Off'}
+                  navigation
+                  onPress={() => push('homeLayout')}
+                />
+                <SettingsRow title={labNames.spoilers} icon={eyeOffIcon}>
+                  <Toggle
+                    value={labFlags.spoilers === true}
+                    onValueChange={(value) =>
+                      updateLabs({ enabled: { ...labFlags, spoilers: value } })
+                    }
+                  />
+                </SettingsRow>
+                <SettingsRow title={labNames.artwork} icon={filmIcon}>
+                  <Toggle
+                    value={labFlags.artwork === true}
+                    onValueChange={(value) =>
+                      updateLabs({ enabled: { ...labFlags, artwork: value } })
+                    }
+                  />
+                </SettingsRow>
+                <SettingsRow title={labNames.follow} icon={refreshIcon} last>
+                  <Toggle
+                    value={labFlags.follow === true}
+                    onValueChange={(value) =>
+                      updateLabs({ enabled: { ...labFlags, follow: value } })
+                    }
+                  />
+                </SettingsRow>
               </SettingsGroup>
+
+              {labFlags.follow && people.length ? (
+                <>
+                  <SettingsSectionLabel>Following</SettingsSectionLabel>
+                  <SettingsGroup>
+                    {people.map((person, index) => (
+                      <SettingsRow
+                        key={person.id}
+                        title={person.name}
+                        value="Unfollow"
+                        onPress={() =>
+                          updateLabs({ people: people.filter((entry) => entry.id !== person.id) })
+                        }
+                        last={index === people.length - 1}
+                      />
+                    ))}
+                  </SettingsGroup>
+                </>
+              ) : null}
 
               <SettingsSectionLabel>Media on this device</SettingsSectionLabel>
               <SettingsGroup>
@@ -441,11 +543,25 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                   />
                 ) : null}
                 <SettingsRow
-                  title="Labs"
-                  icon={slidersIcon}
-                  navigation
-                  onPress={() => push('labs')}
-                />
+                  title={labNames.handoff}
+                  subtitle="Resume across devices via Flux Server and Pebbly, including matched local files."
+                  icon={refreshIcon}
+                >
+                  <Toggle
+                    value={labFlags.handoff === true}
+                    onValueChange={(value) =>
+                      updateLabs({ enabled: { ...labFlags, handoff: value } })
+                    }
+                  />
+                </SettingsRow>
+                {Platform.OS === 'android' ? (
+                  <SettingsRow
+                    title="Labs"
+                    icon={slidersIcon}
+                    navigation
+                    onPress={() => push('labs')}
+                  />
+                ) : null}
                 <SettingsRow
                   title="Playback settings"
                   icon={speedIcon}

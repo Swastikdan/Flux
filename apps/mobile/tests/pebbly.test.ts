@@ -116,3 +116,49 @@ test('cached watchlist remains visible until replaced, with local edits overlaid
   expect(pebblyWatchlistView(true, [], []).size).toBe(0)
   expect(pebblyWatchlistView(false, [cached], pending).size).toBe(0)
 })
+
+test('playback progress sync uses /api/flux/progress with bearer auth', async () => {
+  const { loadPebblyProgress, pushPebblyProgress } = await import('@/pebbly')
+  const calls: Array<{ url: string; method?: string; auth?: string; body?: unknown }> = []
+  const item = {
+    tmdbId: 550,
+    mediaType: 'movie' as const,
+    season: null,
+    episode: null,
+    position: 2052,
+    duration: 8340,
+    played: false,
+    title: 'Fight Club',
+    image: '/poster.jpg',
+    releaseDate: '1999-10-15',
+    updatedAt: 1000,
+  }
+  globalThis.fetch = mock(async (url: string, init?: RequestInit) => {
+    const headers = init?.headers as Record<string, string> | undefined
+    calls.push({
+      url,
+      method: init?.method,
+      auth: headers?.Authorization,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    })
+    return Response.json({ items: [item] })
+  }) as unknown as typeof fetch
+
+  expect(await loadPebblyProgress(PEBBLY_URL, 'flux_test')).toEqual([item])
+  expect(
+    await pushPebblyProgress(PEBBLY_URL, 'flux_test', [
+      { tmdbId: 550, mediaType: 'movie', position: 2052, duration: 8340, updatedAt: 1000 },
+    ]),
+  ).toEqual([item])
+  expect(calls).toEqual([
+    { url: `${PEBBLY_URL}/api/flux/progress`, method: 'GET', auth: 'Bearer flux_test', body: undefined },
+    {
+      url: `${PEBBLY_URL}/api/flux/progress`,
+      method: 'PATCH',
+      auth: 'Bearer flux_test',
+      body: {
+        items: [{ tmdbId: 550, mediaType: 'movie', position: 2052, duration: 8340, updatedAt: 1000 }],
+      },
+    },
+  ])
+})
