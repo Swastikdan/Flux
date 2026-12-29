@@ -120,11 +120,16 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     override fun read(key: String): String {
       val value = preferences.getString(key, "") ?: ""
       if (key !in secureKeys || value.isEmpty()) return value
-      val (iv, payload) = value.split('.', limit = 2)
-      val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-        init(Cipher.DECRYPT_MODE, syncKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
-      }
-      return cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)).toString(Charsets.UTF_8)
+      val dot = value.indexOf('.')
+      if (dot <= 0 || dot >= value.length - 1) return ""
+      val iv = value.substring(0, dot)
+      val payload = value.substring(dot + 1)
+      return runCatching {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+          init(Cipher.DECRYPT_MODE, syncKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+        }
+        cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)).toString(Charsets.UTF_8)
+      }.getOrElse { "" }
     }
 
     override fun write(key: String, value: String) {

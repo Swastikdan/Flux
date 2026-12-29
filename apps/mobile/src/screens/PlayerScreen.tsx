@@ -1308,24 +1308,34 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   ])
 
   const activeAutoKind = autoSkipCountdown?.kind ?? null
+  const activeAutoRemainingRef = useRef(0)
   useEffect(() => {
     if (!activeAutoKind || !playing || locked || drawer || scrubbing || ended) return
+    activeAutoRemainingRef.current = autoSkipCountdown?.remainingMs ?? 0
     let last = Date.now()
+    let fired = false
     const timer = setInterval(() => {
+      if (fired) return
       const now = Date.now()
       const delta = now - last
       last = now
-      setAutoSkipCountdown((prev) => {
-        if (!prev || prev.kind !== activeAutoKind) return prev
-        const nextRemaining = prev.remainingMs - delta
-        if (nextRemaining <= 0) {
-          setTimeout(() => skipSegmentRef.current(activeAutoKind), 0)
-          return null
-        }
-        return { ...prev, remainingMs: nextRemaining }
-      })
+      const nextRemaining = activeAutoRemainingRef.current - delta
+      activeAutoRemainingRef.current = nextRemaining
+      if (nextRemaining <= 0) {
+        fired = true
+        clearInterval(timer)
+        setAutoSkipCountdown(null)
+        skipSegmentRef.current(activeAutoKind)
+        return
+      }
+      setAutoSkipCountdown((prev) =>
+        prev && prev.kind === activeAutoKind ? { ...prev, remainingMs: nextRemaining } : prev,
+      )
     }, 50)
-    return () => clearInterval(timer)
+    return () => {
+      fired = true
+      clearInterval(timer)
+    }
   }, [activeAutoKind, drawer, ended, locked, playing, scrubbing])
 
   const seekWithFeedback = useCallback(
