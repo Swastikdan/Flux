@@ -83,8 +83,8 @@ jobs:
           p = next(Path('android').rglob('PhoneUpdates.kt'))
           s = p.read_text().replace('app.flux.local"', 'app.flux.local.test"').replace('https://github.com/Swastikdan/Flux/releases','http://127.0.0.1:8901')
           s = s.replace('javax.net.ssl.HttpsURLConnection','java.net.HttpURLConnection').replace('HttpsURLConnection','HttpURLConnection')
-          s = s.replace('HybridFluxStorage.publishUiUpdate', 'Log.i("OtaSmoke", "active=$current status=$status ready=${canRestart()}")\\n      HybridFluxStorage.publishUiUpdate')
-          s = s.replace('confirmed = true','Log.i("OtaSmoke", "confirmed=$current")\\n      confirmed = true')
+          s = s.replace('HybridFluxStorage.publishUiUpdate', 'Log.i("OtaSmoke", "active=$current status=$status ready=${canRestart()}")\n      HybridFluxStorage.publishUiUpdate')
+          s = s.replace('confirmed = true','Log.i("OtaSmoke", "confirmed=$current")\n      confirmed = true')
           p.write_text(s)
           p=Path('src/App.tsx')
           s=p.read_text().replace('    // Confirm only', '''    let build = 0
