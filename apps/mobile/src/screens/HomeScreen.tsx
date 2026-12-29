@@ -611,7 +611,7 @@ export function HomeScreen() {
                 </View>
               </View>
             ) : null}
-            {enabled.home && !awaitingCatalog ? (
+            {!awaitingCatalog ? (
               <View layout={{ alignSelf: 'center', marginTop: 16 }}>
                 <Button
                   label="Customize Home"

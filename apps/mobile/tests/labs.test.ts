@@ -15,81 +15,33 @@ mock.module('app-fluxstorage', () => ({
   },
 }))
 
-const {
-  availableSections,
-  defaultOrder,
-  homeSections,
-  labEnabled,
-  labNames,
-  moveSection,
-  updateLabs,
-} = await import('@/labs')
+const { defaultOrder, homeSections, labEnabled, labNames, moveSection, updateLabs } =
+  await import('@/labs')
 
-test('settings are independent, off by default, and persisted across updates', () => {
+test('only opt-in settings remain and handoff stays off until enabled', () => {
+  expect(Object.keys(labNames).sort()).toEqual(['downloads', 'handoff', 'spoilers'])
   for (const key of Object.keys(labNames) as Lab[]) expect(labEnabled(key)).toBe(false)
-  expect(Object.keys(labNames).sort()).toEqual([
-    'artwork',
-    'downloads',
-    'follow',
-    'handoff',
-    'home',
-    'spoilers',
-  ])
-  updateLabs({ enabled: { home: true, handoff: true } })
-  expect(labEnabled('home')).toBe(true)
+  updateLabs({ enabled: { handoff: true } })
   expect(labEnabled('handoff')).toBe(true)
   expect(labEnabled('downloads')).toBe(false)
-  const saved = JSON.parse(stored.get('flux.labs.v1') ?? '{}') as {
-    enabled?: Record<string, boolean>
-  }
-  expect(saved.enabled).toEqual({ home: true, handoff: true })
+  expect(JSON.parse(stored.get('flux.labs.v1') ?? '{}').enabled).toEqual({ handoff: true })
   updateLabs({ enabled: {} })
 })
 
-test('turning off home customization restores the default layout without losing edits', () => {
+test('Home honors saved order and visibility without enabling any features', () => {
   const order = moveSection(defaultOrder, 1, -1)
-  expect(order[0]).toBe('local')
+  const custom = { order, hidden: ['next' as const], people: [], enabled: {} }
+  expect(homeSections(custom)).toEqual(['local', 'resume', 'watchlist', 'updates', 'discover', 'server'])
+  expect(homeSections({ ...custom, order: defaultOrder, hidden: [] })).toEqual(defaultOrder)
   expect(defaultOrder[0]).toBe('resume')
-  const custom = { order, hidden: ['next' as const], people: [], enabled: { home: true } }
-  expect(homeSections(custom)).toEqual(['local', 'resume', 'watchlist', 'discover', 'server'])
-  expect(homeSections({ ...custom, enabled: {} })).toEqual([
-    'resume',
-    'local',
-    'next',
-    'watchlist',
-    'discover',
-    'server',
-  ])
   expect(moveSection(order, 0, -1)).toEqual(order)
+  expect(moveSection(order, order.length - 1, 1)).toEqual(order)
+  expect(moveSection(order, 0, 1)).toEqual(defaultOrder)
 })
 
-test('following updates row follows the watchlist and respects custom placement and visibility', () => {
-  const labs = {
-    enabled: { follow: true },
-    order: defaultOrder,
-    hidden: [],
-    people: [],
-  }
-  expect(homeSections(labs)).toEqual([
-    'resume',
-    'local',
-    'next',
-    'watchlist',
-    'updates',
-    'discover',
-    'server',
-  ])
+test('following updates can be moved or hidden even before following someone', () => {
   const order = moveSection(defaultOrder, defaultOrder.indexOf('updates'), -4)
-  const custom = { ...labs, order, enabled: { home: true, follow: true } }
+  const custom = { order, hidden: [], people: [], enabled: {} }
   expect(homeSections(custom)[0]).toBe('updates')
   expect(homeSections({ ...custom, hidden: ['updates'] })).not.toContain('updates')
-  expect(homeSections({ ...custom, enabled: { home: true } })).not.toContain('updates')
-})
-
-test('one move skips inactive sections without losing them from the layout', () => {
-  const labs = { enabled: { home: true }, order: defaultOrder, hidden: [], people: [] }
-  const available = availableSections(labs)
-  const order = moveSection(defaultOrder, available.indexOf('discover'), -1, available)
-  expect(homeSections({ ...labs, order }).slice(-3)).toEqual(['discover', 'watchlist', 'server'])
-  expect(order).toContain('updates')
 })

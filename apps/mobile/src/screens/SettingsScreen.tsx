@@ -129,9 +129,8 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
     () => [
       {
         id: 'homeLayout',
-        title: labNames.home,
+        title: 'Customize Home',
         section: 'App preferences',
-        value: labFlags.home ? 'On' : 'Off',
         keywords: 'home layout reorder hide sections customize',
         icon: slidersIcon,
         onPress: () => push('homeLayout'),
@@ -144,24 +143,6 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         keywords: 'spoiler protection hide episode details watched',
         icon: eyeOffIcon,
         onPress: () => updateLabs({ enabled: { ...labFlags, spoilers: !labFlags.spoilers } }),
-      },
-      {
-        id: 'artwork',
-        title: labNames.artwork,
-        section: 'App preferences',
-        value: labFlags.artwork ? 'On' : 'Off',
-        keywords: 'artwork posters backdrops gallery customization',
-        icon: filmIcon,
-        onPress: () => updateLabs({ enabled: { ...labFlags, artwork: !labFlags.artwork } }),
-      },
-      {
-        id: 'follow',
-        title: labNames.follow,
-        section: 'App preferences',
-        value: labFlags.follow ? 'On' : 'Off',
-        keywords: 'follow actors directors people upcoming releases',
-        icon: refreshIcon,
-        onPress: () => updateLabs({ enabled: { ...labFlags, follow: !labFlags.follow } }),
       },
       {
         id: 'handoff',
@@ -406,13 +387,12 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                   onPress={() => setHapticsSheet(true)}
                 />
                 <SettingsRow
-                  title={labNames.home}
+                  title="Customize Home"
                   icon={slidersIcon}
-                  value={labFlags.home ? 'On' : 'Off'}
                   navigation
                   onPress={() => push('homeLayout')}
                 />
-                <SettingsRow title={labNames.spoilers} icon={eyeOffIcon}>
+                <SettingsRow title={labNames.spoilers} icon={eyeOffIcon} last>
                   <Toggle
                     value={labFlags.spoilers === true}
                     onValueChange={(value) =>
@@ -420,25 +400,9 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                     }
                   />
                 </SettingsRow>
-                <SettingsRow title={labNames.artwork} icon={filmIcon}>
-                  <Toggle
-                    value={labFlags.artwork === true}
-                    onValueChange={(value) =>
-                      updateLabs({ enabled: { ...labFlags, artwork: value } })
-                    }
-                  />
-                </SettingsRow>
-                <SettingsRow title={labNames.follow} icon={refreshIcon} last>
-                  <Toggle
-                    value={labFlags.follow === true}
-                    onValueChange={(value) =>
-                      updateLabs({ enabled: { ...labFlags, follow: value } })
-                    }
-                  />
-                </SettingsRow>
               </SettingsGroup>
 
-              {labFlags.follow && people.length ? (
+              {people.length ? (
                 <>
                   <SettingsSectionLabel>Following</SettingsSectionLabel>
                   <SettingsGroup>

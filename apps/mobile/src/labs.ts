@@ -3,10 +3,7 @@ import { isRecord, readJson, writeJson } from '@/storage'
 
 export const labNames = {
   spoilers: 'Spoiler protection',
-  artwork: 'Artwork customization',
-  home: 'Customize Home',
   handoff: 'Cross-device playback handoff',
-  follow: 'Follow actors and directors',
   downloads: 'Smart downloads',
 }
 export type Lab = keyof typeof labNames
@@ -119,24 +116,14 @@ export function useLabs() {
   return useSyncExternalStore(subscribe, () => current)
 }
 
-export function availableSections({ enabled, order }: Preferences) {
-  return order.filter((key) => {
-    if (key === 'updates') return enabled.follow
-    return true
-  })
+export function homeSections({ order, hidden }: Preferences) {
+  return order.filter((key) => !hidden.includes(key))
 }
 
-export function homeSections(labs: Preferences) {
-  const custom = labs.enabled.home
-  const available = availableSections(custom ? labs : { ...labs, order: defaultOrder })
-  return custom ? available.filter((key) => !labs.hidden.includes(key)) : available
-}
-
-export function moveSection(order: Section[], index: number, by: number, available = order) {
+export function moveSection(order: Section[], index: number, by: number) {
+  const to = index + by
+  if (index < 0 || index >= order.length || to < 0 || to >= order.length) return order
   const next = [...order]
-  const from = order.indexOf(available[index])
-  const to = order.indexOf(available[index + by])
-  if (from < 0 || to < 0) return next
-  next.splice(to, 0, ...next.splice(from, 1))
+  next.splice(to, 0, ...next.splice(index, 1))
   return next
 }

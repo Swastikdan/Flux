@@ -6,13 +6,13 @@ import { loadPersonDetails } from '@/online'
 import { useApp } from '@/state'
 
 export function ReleaseRows({ open, active }: { open: (title: Title) => void; active: boolean }) {
-  const { enabled, people } = useLabs()
+  const { people } = useLabs()
   const { online, isHidden, isFamilyAllowed, preferences } = useApp()
   const available = active && online && preferences.metadataEnabled
   const scope = [preferences.metadataLanguage, preferences.familyRegion, dateFromOffset(0)]
   const upcoming = useQuery({
     queryKey: ['following', ...scope, people],
-    enabled: available && !!enabled.follow && people.length > 0,
+    enabled: available && people.length > 0,
     staleTime: 60 * 60_000,
     queryFn: async ({ signal }) => {
       const titles = new Map<string, RailItem>()
@@ -28,7 +28,7 @@ export function ReleaseRows({ open, active }: { open: (title: Title) => void; ac
     },
   })
   const visible = ({ title }: RailItem) => !isHidden(title.id) && isFamilyAllowed(title)
-  const next = enabled.follow ? upcoming.data?.filter(visible) : undefined
+  const next = upcoming.data?.filter(visible)
   if (!preferences.metadataEnabled || !next?.length) return null
   return (
     <CatalogRow

@@ -163,6 +163,7 @@ export function AppUpdateSection({
   const openLicenses =
     onShowLicenses ?? (() => navigation.push('SettingsPage', { page: 'licenses' }))
   const versionLabel = getInstalledAppVersionLabel()
+  const uiBuild = !showSectionLabel && Platform.OS === 'android' ? readText('flux.ota.status') : ''
 
   return (
     <View layout={{ gap: 10 }}>
@@ -191,17 +192,13 @@ export function AppUpdateSection({
             {versionLabel ? (
               <Text weight="regular" fontSize={12} color={colors.muted}>
                 {versionLabel}
+                {uiBuild ? ` · UI ${uiBuild}` : ''}
               </Text>
             ) : null}
           </View>
           <Icon source={chevronRight} size={20} color={colors.muted} />
         </Pressable>
-        {Platform.OS === 'android' ? (
-          <SettingsRow title="Automatic UI updates" icon={refreshIcon} subtitle={readText('flux.ota.status') || undefined}>
-            <Toggle value={preferences.uiUpdates} onValueChange={(next) => setPreference('uiUpdates', next)} />
-          </SettingsRow>
-        ) : null}
-        <SettingsRow title="Auto update" icon={refreshIcon}>
+        <SettingsRow title="Auto-check for APK updates" icon={refreshIcon}>
           <Toggle
             value={preferences.autoUpdate}
             onValueChange={(next) => {

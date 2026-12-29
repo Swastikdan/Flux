@@ -5,7 +5,6 @@ import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/S
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
 import {
-  availableSections,
   defaultOrder,
   labNames,
   moveSection,
@@ -49,12 +48,10 @@ export function LabsSettings() {
 }
 
 export function HomeLayoutSettings() {
-  const labs = useLabs()
-  const { enabled, order, hidden } = labs
-  const available = availableSections(labs)
+  const { order, hidden } = useLabs()
   const insets = useSafeAreaInsets()
   function move(index: number, by: number) {
-    updateLabs({ order: moveSection(order, index, by, available) })
+    updateLabs({ order: moveSection(order, index, by) })
   }
   return (
     <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
@@ -65,63 +62,49 @@ export function HomeLayoutSettings() {
           gap: metrics.sectionGap,
         }}
       >
+        <SettingsSectionLabel>Home sections</SettingsSectionLabel>
         <SettingsGroup>
+          {order.map((key, index) => (
+            <SettingsRow key={key} title={sections[key]}>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                {[-1, 1].map((by) => {
+                  const disabled = index + by < 0 || index + by >= order.length
+                  return (
+                    <Pressable
+                      key={by}
+                      disabled={disabled}
+                      style={{ opacity: disabled ? 0.25 : 1 }}
+                      layout={{
+                        width: 56,
+                        height: 56,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                      onPress={() => move(index, by)}
+                    >
+                      <Text weight="medium" fontSize={26}>
+                        {by < 0 ? '↑' : '↓'}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+                <Toggle
+                  value={!hidden.includes(key)}
+                  onValueChange={(show) =>
+                    updateLabs({
+                      hidden: show ? hidden.filter((k) => k !== key) : [...hidden, key],
+                    })
+                  }
+                />
+              </View>
+            </SettingsRow>
+          ))}
           <SettingsRow
-            title="Custom layout"
-            subtitle="Reorder or hide sections below the featured titles."
+            title="Reset home sections"
+            onPress={() => updateLabs({ order: defaultOrder, hidden: [] })}
             last
-          >
-            <Toggle
-              value={!!enabled.home}
-              onValueChange={(home) => updateLabs({ enabled: { ...enabled, home } })}
-            />
-          </SettingsRow>
+          />
         </SettingsGroup>
-        {enabled.home ? (
-          <>
-            <SettingsSectionLabel>Home sections</SettingsSectionLabel>
-            <SettingsGroup>
-              {available.map((key, index) => (
-                <SettingsRow key={key} title={sections[key]}>
-                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                    {[-1, 1].map((by) => {
-                      const disabled = index + by < 0 || index + by >= available.length
-                      return (
-                        <Pressable
-                          key={by}
-                          disabled={disabled}
-                          style={{ opacity: disabled ? 0.25 : 1 }}
-                          layout={{
-                            width: 48,
-                            height: 48,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                          onPress={() => move(index, by)}
-                        >
-                          <Text fontSize={13}>{by < 0 ? 'Up' : 'Down'}</Text>
-                        </Pressable>
-                      )
-                    })}
-                    <Toggle
-                      value={!hidden.includes(key)}
-                      onValueChange={(show) =>
-                        updateLabs({
-                          hidden: show ? hidden.filter((k) => k !== key) : [...hidden, key],
-                        })
-                      }
-                    />
-                  </View>
-                </SettingsRow>
-              ))}
-              <SettingsRow
-                title="Reset home sections"
-                onPress={() => updateLabs({ order: defaultOrder, hidden: [] })}
-                last
-              />
-            </SettingsGroup>
-          </>
-        ) : null}
       </ScrollViewContent>
     </ScrollView>
   )
