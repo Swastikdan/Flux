@@ -1,5 +1,12 @@
 import { usePosterGrid } from '@/responsive'
-import { List, View, ListDataSource, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
+import {
+  List,
+  View,
+  ListDataSource,
+  type ScrollEvent,
+  type ListItem,
+  type ListRenderers,
+} from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { Title } from '@/data/catalog'
 import {
@@ -106,6 +113,7 @@ export function PosterGridList({
   onPress,
   onLongPress,
   resetKey,
+  onScroll,
   onVisibleItemsChange,
   topPadding = 12,
   bottomPadding = 28,
@@ -117,6 +125,7 @@ export function PosterGridList({
   onPress: (title: Title) => void
   onLongPress?: (title: Title) => void
   resetKey?: string
+  onScroll?: (event: ScrollEvent) => void
   onVisibleItemsChange?: (items: PosterGridItem[]) => void
   topPadding?: number
   bottomPadding?: number
@@ -191,6 +200,7 @@ export function PosterGridList({
 
   const list = (
     <List
+      onScroll={onScroll}
       layout={{ flex: 1 }}
       estimatedItemSize={rows[0]?.height}
       dataSource={source}

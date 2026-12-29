@@ -36,7 +36,7 @@ import { triggerHaptic } from '@/haptics'
 import { tmdbCollections } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { useApp, usePlaybackProgress } from '@/state'
-import { tabBarHeight, useTabSwitcher } from '@/tab-context'
+import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
 
 type LibraryTab = 'all' | 'movies' | 'shows' | 'local' | 'collections'
@@ -205,6 +205,7 @@ export function LibrariesScreen() {
   )
 
   const gridResetKey = `${tab}:${sort}:${genre ?? ''}:${maxRuntime ?? ''}:${unwatchedOnly ? '1' : '0'}`
+  const onDockScroll = useDockScroll('libraries', gridItems.length ? gridResetKey : tab + ':empty')
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = [syncPebbly()]
     if (preferences.source !== 'server') {
@@ -311,6 +312,7 @@ export function LibrariesScreen() {
               indicatorTop={8}
             >
               <ScrollView
+                onScroll={onDockScroll}
                 layout={{ flex: 1 }}
                 contentInsetAdjustmentBehavior="never"
                 showsVerticalScrollIndicator={false}
@@ -436,6 +438,7 @@ export function LibrariesScreen() {
             </PullToRefresh>
           ) : gridItems.length ? (
             <PosterGridList
+              onScroll={onDockScroll}
               items={gridItems}
               resetKey={gridResetKey}
               onVisibleItemsChange={handleVisibleItems}

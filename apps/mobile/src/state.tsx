@@ -67,6 +67,8 @@ import {
   type PebblyTitle,
   parsePebblyLink,
   pebblyBaseUrl,
+  pebblyKey,
+  pebblyWatchlistView,
   pebblyPlaybackStatus,
   pollPebblyLink,
   pushPebblyWatchlist,
@@ -494,25 +496,32 @@ function pebblyIdentity(id: string): Pick<PebblyItem, 'tmdbId' | 'mediaType'> | 
   return parsed ? { tmdbId: parsed.tmdbId, mediaType: parsed.kind } : null
 }
 
-function pebblyKey(item: Pick<PebblyItem, 'tmdbId' | 'mediaType'>) {
-  return `${item.mediaType}:${item.tmdbId}`
-}
+// A full title loaded from TMDB should never be downgraded to a Pebbly summary.
+const pebblySummaries = new WeakMap<Title, 'watchlist' | 'collection'>()
 
 function rememberPebblyTitle(item: PebblyItem | PebblyTitle) {
   const id = onlineId(item.mediaType, item.tmdbId)
-  if (getTitle(id)) return
-  const date = item.releaseDate
-  registerOnlineTitle({
+  const previous = getTitle(id)
+  const source = 'updatedAt' in item ? 'watchlist' : 'collection'
+  if (previous) {
+    const origin = pebblySummaries.get(previous)
+    if (!origin || (origin === 'watchlist' && source === 'collection')) return
+  }
+  const date = item.releaseDate ?? previous?.releaseDate
+  const summary: Title = {
     id,
     tmdbId: item.tmdbId,
     source: 'online',
     kind: item.mediaType === 'tv' ? 'series' : 'movie',
-    name: item.title || `${item.mediaType === 'tv' ? 'TV show' : 'Movie'} #${item.tmdbId}`,
-    posterPath: item.image ?? '',
+    name:
+      item.title ||
+      previous?.name ||
+      `${item.mediaType === 'tv' ? 'TV show' : 'Movie'} #${item.tmdbId}`,
+    posterPath: item.image ?? previous?.posterPath ?? '',
     year: Number(date?.slice(0, 4)) || 0,
     releaseDate: date ?? undefined,
-    rating: item.rating ?? 0,
-    overview: item.overview ?? '',
+    rating: item.rating ?? previous?.rating ?? 0,
+    overview: item.overview ?? previous?.overview ?? '',
     certification: '',
     runtime: 0,
     genres: [],
@@ -520,8 +529,19 @@ function rememberPebblyTitle(item: PebblyItem | PebblyTitle) {
     cast: [],
     country: '',
     collectionIds: [],
-    addedAt: 'updatedAt' in item ? item.updatedAt : Date.now(),
-  })
+    addedAt: previous?.addedAt ?? ('updatedAt' in item ? item.updatedAt : Date.now()),
+  }
+  if (
+    previous &&
+    pebblySummaries.get(previous) === source &&
+    previous.name === summary.name &&
+    previous.posterPath === summary.posterPath &&
+    previous.releaseDate === summary.releaseDate &&
+    previous.rating === summary.rating &&
+    previous.overview === summary.overview
+  )
+    return
+  pebblySummaries.set(registerOnlineTitle(summary), source)
 }
 
 function pebblyPushItem(
@@ -612,7 +632,10 @@ function pebblyWatchlistEqual(a: PebblyWatchlist, b: PebblyWatchlist): boolean {
       x.reaction !== y.reaction ||
       x.updatedAt !== y.updatedAt ||
       x.title !== y.title ||
-      x.image !== y.image
+      x.image !== y.image ||
+      x.rating !== y.rating ||
+      x.releaseDate !== y.releaseDate ||
+      x.overview !== y.overview
     ) {
       return false
     }
@@ -770,8 +793,14 @@ export function AppProvider({ children }: PropsWithChildren) {
   const pebblyChallengeRef = useRef(pebblyChallenge)
   pebblyChallengeRef.current = pebblyChallenge
   const [pebblyWatchlist, setPebblyWatchlist] = useState(readPebblyWatchlist)
-  const [watchlistReady, setWatchlistReady] = useState(!pebbly.token || !online)
-  const watchlistLoading = Boolean(pebbly.token && online && !watchlistReady)
+  const [watchlistReady, setWatchlistReady] = useState(pebbly.lastSyncAt != null)
+  const watchlistLoading = Boolean(
+    pebbly.token &&
+      online &&
+      !watchlistReady &&
+      !pebblyWatchlist.items.length &&
+      !pebblyWatchlist.pending.length,
+  )
   const pebblyWatchlistRef = useRef(pebblyWatchlist)
   const pebblySync = useRef<Promise<void> | null>(null)
   const pebblyPollPromise = useRef<Promise<'approved' | 'pending' | 'terminal'> | null>(null)
@@ -2082,19 +2111,14 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [foreground, hasPendingPebblyWatch, online, pebbly.token, syncPebbly])
 
   const pebblyItems = useMemo(() => {
-    const byKey = new Map<string, PebblyItem | PebblyPushItem>()
-    if (!pebbly.token) return byKey
-    for (const item of watchlistLoading ? [] : pebblyWatchlist.items) {
-      rememberPebblyTitle(item)
-      byKey.set(pebblyKey(item), item)
-    }
-    for (const item of pebblyWatchlist.pending) {
-      rememberPebblyTitle(item)
-      const key = pebblyKey(item)
-      byKey.set(key, { reaction: byKey.get(key)?.reaction, ...item })
-    }
+    const byKey = pebblyWatchlistView(
+      Boolean(pebbly.token),
+      pebblyWatchlist.items,
+      pebblyWatchlist.pending,
+    )
+    for (const item of byKey.values()) rememberPebblyTitle(item)
     return byKey
-  }, [pebbly.token, pebblyWatchlist, watchlistLoading])
+  }, [pebbly.token, pebblyWatchlist.items, pebblyWatchlist.pending])
 
   const { watchlist, watchStatuses } = useMemo(() => {
     if (!pebbly.token) return { watchlist: deviceWatchlist, watchStatuses: deviceWatchStatuses }

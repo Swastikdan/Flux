@@ -41,7 +41,7 @@ import {
 } from '@/remote-image'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { useApp, usePlaybackProgress } from '@/state'
-import { tabBarHeight, useTabSwitcher } from '@/tab-context'
+import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
 import filmIcon from '@/assets/icons/film.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
@@ -76,6 +76,7 @@ export function HomeScreen() {
       blur()
     }
   }, [navigation])
+  const onDockScroll = useDockScroll('home')
   const active = activeTab === 'home' && focused
   useSmartDownloads(active && !!enabled.downloads)
   const {
@@ -376,6 +377,9 @@ export function HomeScreen() {
     serverShelves?.some((row) => row.items.length)
   const awaitingCatalog =
     initialCatalogPending || heroWarming || (!hasContent && discover && discovery.isLoading)
+  const cachedWatchlist = watchlistItems.length > 0 && homeOrder.includes('watchlist')
+  const waitingForHero =
+    awaitingCatalog || (cachedWatchlist && discover && discovery.isLoading && !firstHero)
   const remoteFailure =
     serverSelected && !serverHome && serverStatus === 'error'
       ? {
@@ -526,13 +530,14 @@ export function HomeScreen() {
         heroArtRef={heroArtRef}
       >
         <ScrollView
+          onScroll={onDockScroll}
           layout={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent layout={{ paddingBottom: 28 }}>
-            {awaitingCatalog ? (
-              <HomeSkeleton top={insets.top} />
+            {waitingForHero ? (
+              <HomeSkeleton top={insets.top} heroOnly={cachedWatchlist} />
             ) : heroItems.length ? (
               <HeroCarousel
                 items={heroItems}
@@ -549,7 +554,7 @@ export function HomeScreen() {
               <View layout={{ height: insets.top + 24 }} />
             )}
 
-            {!awaitingCatalog ? (
+            {!awaitingCatalog || cachedWatchlist ? (
               <>
                 {enabled.releases || enabled.follow ? (
                   <ReleaseRows open={open} active={active} />

@@ -222,7 +222,19 @@ export function WatchlistScreen() {
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader title="Watchlist" onBack={() => navigation.goBack()} />
+      <PageHeader
+        title="Watchlist"
+        onBack={() => navigation.goBack()}
+        right={
+          pebblyPhase === 'error' && items.length ? (
+            <Pressable onPress={() => void handleRefresh()} layout={{ paddingVertical: 8 }}>
+              <Text fontSize={13} color={colors.muted}>
+                Retry sync
+              </Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
 
       <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 12 }}>
         <SearchField
@@ -263,12 +275,12 @@ export function WatchlistScreen() {
           />
         </View>
 
-        {pebblyPhase === 'error' && pebblyError ? (
+        {pebblyPhase === 'error' && pebblyError && !items.length ? (
           <Text fontSize={13} color={colors.muted}>
             {pebblyError}
           </Text>
         ) : null}
-        {watchlistLoading ? (
+        {watchlistLoading && !items.length ? (
           <Text color={colors.ink}>Loading watchlist…</Text>
         ) : items.length === 0 ? (
           <PullToRefresh onRefresh={handleRefresh} enabled={!sheet} indicatorTop={8}>

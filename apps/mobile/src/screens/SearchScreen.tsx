@@ -43,7 +43,7 @@ import type { RootStackParamList } from '@/navigation'
 import { searchServer } from '@/server/catalog'
 import { useLabEnabled } from '@/labs'
 import { useApp, usePlaybackProgress } from '@/state'
-import { tabBarHeight, useTabSwitcher } from '@/tab-context'
+import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
 import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -482,7 +482,11 @@ export function SearchScreen() {
     setQuery(text)
   }
 
-  const searching = query.trim().length > 0
+  const searching = term.length > 0
+  const onDockScroll = useDockScroll(
+    'search',
+    searching && !searchListItems.length ? 'empty' : 'query:' + term,
+  )
   const finding = discover && (term !== debouncedQuery || catalog.isFetching)
   const goHome = () => showTab('home')
   const handleRefresh = useCallback(async () => {
@@ -515,6 +519,7 @@ export function SearchScreen() {
       {searching ? (
         searchListItems.length ? (
           <List
+            onScroll={onDockScroll}
             layout={{ flex: 1 }}
             estimatedItemSize={114}
             dataSource={searchSource}
@@ -548,6 +553,7 @@ export function SearchScreen() {
       ) : (
         <PullToRefresh onRefresh={handleRefresh} enabled={!contextTarget} indicatorTop={8}>
           <ScrollView
+            onScroll={onDockScroll}
             layout={{ flex: 1 }}
             contentInsetAdjustmentBehavior="never"
             showsVerticalScrollIndicator={false}
