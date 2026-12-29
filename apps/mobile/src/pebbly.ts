@@ -425,3 +425,28 @@ export async function pushPebblyProgress(
   if (!Array.isArray(body.items)) throw new Error('Pebbly returned invalid playback progress.')
   return body.items
 }
+
+export async function canPreview(base: string, token: string) {
+  if (!token || !isPebblyHost(base)) return false
+  const response = await request(`${pebblyBaseUrl(base)}/api/flux/playback`, token, { method: 'GET' })
+  return ((await response.json()) as { allowed?: boolean }).allowed === true
+}
+
+export async function previewUrl(
+  base: string,
+  token: string,
+  target: PebblyPlaybackProgressPush,
+) {
+  if (!token || !isPebblyHost(base)) throw new Error('Link Pebbly to play online.')
+  const response = await request(`${pebblyBaseUrl(base)}/api/flux/playback`, token, {
+    method: 'POST',
+    body: JSON.stringify(target),
+  })
+  const { url } = (await response.json()) as { url?: string }
+  const path = target.mediaType === 'movie'
+    ? `movie/${target.tmdbId}`
+    : `tv/${target.tmdbId}/${target.season}/${target.episode}`
+  if (typeof url !== 'string' || !url.startsWith(`https://www.vidy.st/${path}?`) ||
+      !/^[a-zA-Z0-9:/?&=._-]+$/.test(url)) throw new Error('Invalid player address.')
+  return url
+}

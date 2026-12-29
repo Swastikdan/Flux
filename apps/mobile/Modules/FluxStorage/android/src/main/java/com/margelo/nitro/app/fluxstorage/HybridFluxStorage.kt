@@ -39,6 +39,71 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         notifyMotionListener()
         activityListener?.callOnUI(value)
       }
+    var previewHost: java.lang.ref.WeakReference<android.app.Activity>? = null
+    var closePreview: (() -> Unit)? = null
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    override fun openPreview(html: String, listener: Callback<(String) -> Unit>) {
+      Handler(Looper.getMainLooper()).post {
+        val host = previewHost?.get()
+        if (host == null || host.isFinishing || host.isDestroyed || closePreview != null) {
+          listener.callOnUI("error")
+          return@post
+        }
+        val dialog = android.app.Dialog(host, android.R.style.Theme_Material_NoActionBar)
+        val root = android.widget.FrameLayout(host)
+        val web = runCatching { android.webkit.WebView(host) }.getOrNull()
+        if (web == null) {
+          listener.callOnUI("error")
+          return@post
+        }
+        val previousOrientation = host.requestedOrientation
+        web.setBackgroundColor(android.graphics.Color.BLACK)
+        web.settings.apply {
+          javaScriptEnabled = true
+          domStorageEnabled = true
+          allowFileAccess = false
+          allowContentAccess = false
+          mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+          mediaPlaybackRequiresUserGesture = false
+          setSupportMultipleWindows(true)
+        }
+        web.webViewClient = object : android.webkit.WebViewClient() {
+          override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest) =
+            request.isForMainFrame || request.url.scheme != "https"
+        }
+        // The trusted top document publishes validated checkpoints, never expose a JS interface.
+        web.webChromeClient = object : android.webkit.WebChromeClient() {
+          override fun onReceivedTitle(view: android.webkit.WebView, title: String?) {
+            if (title != null && title.startsWith("flux:") && title.length < 256)
+              listener.callOnUI(title.substring(5))
+          }
+        }
+        root.addView(web)
+        val close = android.widget.ImageButton(host).apply {
+          setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+          contentDescription = "Close player"
+          setBackgroundColor(0x77000000)
+          setOnClickListener { dialog.dismiss() }
+        }
+        val size = (48 * host.resources.displayMetrics.density).toInt()
+        root.addView(close, android.widget.FrameLayout.LayoutParams(size, size, android.view.Gravity.END or android.view.Gravity.TOP))
+        dialog.setContentView(root)
+        dialog.setOnDismissListener {
+          closePreview = null
+          host.requestedOrientation = previousOrientation
+          web.stopLoading()
+          root.removeView(web)
+          web.destroy()
+          listener.callOnUI("closed")
+        }
+        closePreview = { dialog.dismiss() }
+        dialog.show()
+        host.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        web.loadDataWithBaseURL("https://flux.invalid/", html, "text/html", "UTF-8", null)
+      }
+    }
+
     override fun openWebURL(url: String) {
       val uri = android.net.Uri.parse(url)
       require(uri.scheme in listOf("https", "http") && !uri.host.isNullOrBlank())

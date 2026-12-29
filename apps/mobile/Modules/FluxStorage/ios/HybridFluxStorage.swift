@@ -5,6 +5,7 @@ internal import Security
 internal import AppKit
 #else
 internal import UIKit
+internal import WebKit
 #endif
 
 final class HybridFluxStorage: HybridFluxStorageSpec {
@@ -13,6 +14,32 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
   static func restartForUpdate() {}
   static func confirmUiUpdate() {}
   static func setUiUpdateListener(listener: (any Callback<String, Void>)?) {}
+
+  static func openPreview(html: String, listener: any Callback<String, Void>) {
+    DispatchQueue.main.async {
+      #if os(macOS)
+      _ = try? listener.callSync("error")
+      #else
+      guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+        .first(where: { $0.activationState == .foregroundActive }),
+        var host = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+          _ = try? listener.callSync("error")
+          return
+      }
+      while let presented = host.presentedViewController { host = presented }
+      guard !(host is FluxPreviewController) else {
+        _ = try? listener.callSync("error")
+        return
+      }
+      let player = FluxPreviewController()
+      player.modalPresentationStyle = .fullScreen
+      player.report = { event in _ = try? listener.callSync(event) }
+      host.present(player, animated: true)
+      player.loadViewIfNeeded()
+      player.web.loadHTMLString(html, baseURL: URL(string: "https://flux.invalid/"))
+      #endif
+    }
+  }
 
   static func openWebURL(url: String) throws {
     guard let target = URL(string: url), ["http", "https"].contains(target.scheme ?? ""),
@@ -134,3 +161,68 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
     if status != errSecItemNotFound { try check(status) }
   }
 }
+
+#if os(iOS)
+private final class FluxPreviewController: UIViewController, WKNavigationDelegate {
+  var report: ((String) -> Void)?
+  private var observation: NSKeyValueObservation?
+  let web: WKWebView = {
+    let config = WKWebViewConfiguration()
+    config.websiteDataStore = .nonPersistent()
+    config.allowsInlineMediaPlayback = true
+    config.mediaTypesRequiringUserActionForPlayback = []
+    return WKWebView(frame: .zero, configuration: config)
+  }()
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = .black
+    web.navigationDelegate = self
+    web.isOpaque = false
+    web.scrollView.isScrollEnabled = false
+    web.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(web)
+    let close = UIButton(type: .system)
+    close.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+    close.tintColor = .white
+    close.accessibilityLabel = "Close player"
+    close.addTarget(self, action: #selector(stopPreview), for: .touchUpInside)
+    close.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(close)
+    let guide = view.safeAreaLayoutGuide
+    NSLayoutConstraint.activate([
+      web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      web.topAnchor.constraint(equalTo: guide.topAnchor),
+      web.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+      close.topAnchor.constraint(equalTo: guide.topAnchor),
+      close.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+      close.widthAnchor.constraint(equalToConstant: 48),
+      close.heightAnchor.constraint(equalToConstant: 48)
+    ])
+    observation = web.observe(\.title, options: [.new]) { [weak self] web, _ in
+      guard let value = web.title, value.hasPrefix("flux:"), value.count < 256 else { return }
+      self?.report?(String(value.dropFirst(5)))
+    }
+    NotificationCenter.default.addObserver(self, selector: #selector(stopPreview),
+      name: UIApplication.didEnterBackgroundNotification, object: nil)
+  }
+
+  @objc private func stopPreview() {
+    observation = nil
+    web.stopLoading()
+    web.removeFromSuperview()
+    report?("closed")
+    report = nil
+    dismiss(animated: true)
+  }
+
+  func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+               decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    let allowed = action.targetFrame?.isMainFrame == false
+      ? action.request.url?.scheme == "https"
+      : action.targetFrame != nil && webView.url == nil && action.navigationType == .other
+    decisionHandler(allowed ? .allow : .cancel)
+  }
+}
+#endif

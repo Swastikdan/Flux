@@ -82,6 +82,7 @@ export function HomeScreen() {
     preferences,
     online,
     syncPebbly,
+    pebbly,
     isHidden,
     isFamilyAllowed,
     familyRatingsLoading,
@@ -174,7 +175,7 @@ export function HomeScreen() {
       if (
         !title ||
         !visibleTitle(title) ||
-        !libraryIds.has(id) ||
+        (!libraryIds.has(id) && !(online && pebbly.token && title.source === 'online')) ||
         !entry ||
         entry.position <= 0 ||
         entry.duration <= 0 ||
@@ -197,6 +198,8 @@ export function HomeScreen() {
     progress,
     onlineCatalogRevision,
     libraryIds,
+    online,
+    pebbly.token,
     visibleTitle,
     enabled.spoilers,
     isEpisodeWatched,

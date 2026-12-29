@@ -127,6 +127,8 @@ import {
   parseOnlineId,
   type PersonDetails,
 } from '@/online'
+import { canPreview, previewUrl } from '@/pebbly'
+import { openPreview } from '@/preview'
 import { openTrailer } from '@/trailer'
 import { queryClient, queryKeys } from '@/query'
 import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
@@ -671,6 +673,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     preferences,
     online,
     syncPebbly,
+    syncServerProgress,
+    pebbly,
     matches,
     setWatchStatus,
     removeWatchlist,
@@ -696,6 +700,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   } = useApp()
   const {
     progressFor,
+    setProgress,
     isEpisodeWatched: isEpisodeWatchedSaved,
     setEpisodeWatched,
     setEpisodesWatched,
@@ -1315,6 +1320,26 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       : title
     : undefined
   const fileAllowed = Boolean(localPlaybackTitle)
+  const [previewAccount, setPreviewAccount] = useState<string | null>(null)
+  const openingPreview = useRef(false)
+  const previewOwner = useRef(pebbly)
+  previewOwner.current = pebbly
+  const previewEligible = Boolean(
+    online && !blockedMessage && title?.tmdbId && pebbly.token &&
+    (Platform.OS === 'android' || Platform.OS === 'ios') &&
+    (title.kind === 'series' || !localPlaybackTitle || !titleHasFile(localPlaybackTitle)),
+  )
+  useEffect(() => {
+    let active = true
+    setPreviewAccount(null)
+    if (previewEligible) {
+      void canPreview(pebbly.url, pebbly.token).then((allowed) => {
+        if (active && allowed) setPreviewAccount(pebbly.token)
+      }).catch(() => {})
+    }
+    return () => { active = false }
+  }, [previewEligible, pebbly.url, pebbly.token, title?.id])
+  const previewAllowed = previewEligible && previewAccount === pebbly.token
   const listItems = useMemo<ListItem<TitleCellTypes>[]>(() => {
     if (!title) return []
     const rows: ListItem<TitleCellTypes>[] = [
@@ -1370,7 +1395,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             onRowPress:
               selecting ||
               (!blockedMessage &&
-                (epHasOffline ||
+                (previewAllowed || epHasOffline ||
                   (fileAllowed &&
                     localPlaybackTitle &&
                     titleHasFile(localPlaybackTitle, episode.season, episode.episode))))
@@ -1497,6 +1522,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     fileAllowed,
     localPlaybackTitle,
     blockedMessage,
+    previewAllowed,
     offlineDownloads,
   ])
 
@@ -1613,7 +1639,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const localAt = (seasonNumber: number, episodeNumber: number) =>
     Boolean(localFileAt(seasonNumber, episodeNumber) || offlineAt(seasonNumber, episodeNumber))
   const fallbackEpisode =
-    title.kind === 'series' && !localAt(resumeSeason, resumeEpisode)
+    title.kind === 'series' && !previewAllowed && !localAt(resumeSeason, resumeEpisode)
       ? title.source === 'local'
         ? episodes.find((episode) => localAt(season, episode.episode))
         : (Object.values(title.onlineEpisodes ?? {})
@@ -1629,7 +1655,43 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       : undefined
   const playSeason = fallbackEpisode ? fallbackEpisode.season : resumeSeason
   const playEpisodeNumber = fallbackEpisode ? fallbackEpisode.episode : resumeEpisode
-  const canPlay = localAt(playSeason, playEpisodeNumber)
+  const playLocally = localAt(playSeason, playEpisodeNumber)
+  const canPlay = playLocally || previewAllowed
+
+  const playOnline = async (seasonNumber: number, episodeNumber: number) => {
+    if (!previewAllowed || !title.tmdbId || openingPreview.current) return
+    openingPreview.current = true
+    setDownloadMessage('')
+    const sameAccount = () => previewOwner.current.token === pebbly.token &&
+      previewOwner.current.url === pebbly.url
+    const tv = title.kind === 'series'
+    const episodeInfo = tv ? { season: seasonNumber, episode: episodeNumber } : {}
+    const resume = !tv || (entry?.season === seasonNumber && entry.episode === episodeNumber)
+    try {
+      const url = await previewUrl(pebbly.url, pebbly.token, {
+        tmdbId: title.tmdbId, mediaType: tv ? 'tv' : 'movie', ...episodeInfo,
+        position: resume ? entry?.position ?? 0 : 0,
+        duration: resume ? entry?.duration ?? 0 : 0,
+      })
+      if (!sameAccount()) {
+        openingPreview.current = false
+        return
+      }
+      openPreview(url, (position, duration, sync) => {
+        if (!sameAccount()) return
+        const next = { position, duration, ...episodeInfo }
+        setProgress(title.id, next)
+        if (sync) syncServerProgress(title.id, next)
+      }, (failed) => {
+        openingPreview.current = false
+        if (failed) setDownloadMessage('Could not open the online player.')
+        if (sameAccount()) void syncPebbly().catch(() => {})
+      })
+    } catch {
+      openingPreview.current = false
+      setDownloadMessage('Online playback unavailable. Check your Pebbly access.')
+    }
+  }
 
   const playEpisode = (seasonNumber: number, episodeNumber: number) => {
     if (blockedMessage) return
@@ -1645,6 +1707,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         season: title.kind === 'series' ? seasonNumber : undefined,
         episode: title.kind === 'series' ? episodeNumber : undefined,
       })
+    } else if (previewAllowed) {
+      void playOnline(seasonNumber, episodeNumber)
     }
   }
 
@@ -2764,7 +2828,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 joined
                 full
                 icon={playIcon}
-                label={playLabel}
+                label={playLocally ? playLabel : resuming && started ? 'Resume online' : 'Play online'}
                 onPress={() => playEpisode(playSeason, playEpisodeNumber)}
               />
             ) : null}
