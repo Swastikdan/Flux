@@ -121,10 +121,11 @@ fn feed_status(feed: &str, current: [u64; 3]) -> anyhow::Result<UpdateStatus> {
     let text = if let Some(path) = local_path(feed) {
         std::fs::read_to_string(path)?
     } else {
-        ureq::get(feed)
-            .set("User-Agent", crate::variant::current().user_agent())
-            .call()?
-            .into_string()?
+        anyhow::ensure!(
+            feed.starts_with("https://"),
+            "The update feed must use HTTPS."
+        );
+        update_response(feed)?.into_string()?
     };
     let value: Value = serde_json::from_str(&text)?;
     let version = value["version"]
@@ -133,6 +134,7 @@ fn feed_status(feed: &str, current: [u64; 3]) -> anyhow::Result<UpdateStatus> {
     let download = value["download"]
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("The update feed has no download URL."))?;
+    anyhow::ensure!(local_path(feed).is_some() || download.starts_with("https://"), "Remote feeds require HTTPS downloads.");
     let number = version_number(version)
         .ok_or_else(|| anyhow::anyhow!("The update feed has an invalid version."))?;
     if number <= current {
@@ -219,11 +221,22 @@ new_app="$1"
 target="$2"
 pid="$3"
 tmp="$(dirname "$0")"
-while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+waited=0
+while kill -0 "$pid" 2>/dev/null; do
+  sleep 0.2
+  waited=$((waited + 1))
+  if [ "$waited" -ge 150 ]; then
+    exit 1
+  fi
+done
 previous="$target.previous"
 rm -rf "$previous"
 mv "$target" "$previous"
-ditto "$new_app" "$target"
+if ! ditto "$new_app" "$target"; then
+  rm -rf "$target"
+  mv "$previous" "$target"
+  exit 1
+fi
 xattr -dr com.apple.quarantine "$target" >/dev/null 2>&1 || true
 open "$target"
 rm -rf "$previous" "$tmp"
@@ -274,13 +287,28 @@ pub fn install_with_progress<F>(download: &str, mut on_progress: F) -> anyhow::R
 where
     F: FnMut(UpdateProgress),
 {
+    if local_path(download).is_none() && !download.starts_with("https://") {
+        anyhow::bail!("Updates must be downloaded over HTTPS.");
+    }
     let app =
         app_bundle().ok_or_else(|| anyhow::anyhow!("The app bundle could not be located."))?;
     if app.to_string_lossy().starts_with("/Volumes/") {
         anyhow::bail!("Move Flux to Applications before updating.");
     }
     let app_name = crate::variant::current().name();
-    let temp = std::env::temp_dir().join(format!("flux-update-{}", std::process::id()));
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let temp = std::env::temp_dir().join(format!("flux-update-{}-{nanos}", std::process::id()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&temp)?;
+    }
+    #[cfg(not(unix))]
     std::fs::create_dir_all(&temp)?;
     let dmg = temp.join("update.dmg");
     download_release_with_progress(download, &dmg, &mut |downloaded, total| {
@@ -300,6 +328,34 @@ where
     Ok(script)
 }
 
+/// Check each redirect before sending the next request. Release asset redirects
+/// use absolute HTTPS URLs. Reject relative redirects and downgrade attempts.
+fn update_response(source: &str) -> anyhow::Result<ureq::Response> {
+    let agent = ureq::AgentBuilder::new()
+        .redirects(0)
+        .timeout_connect(std::time::Duration::from_secs(10))
+        .timeout_read(std::time::Duration::from_secs(120))
+        .build();
+    let mut url = source.to_owned();
+    for _ in 0..=5 {
+        anyhow::ensure!(url.starts_with("https://"), "Updates require HTTPS.");
+        let response = agent.get(&url).set("User-Agent", crate::variant::current().user_agent()).call()?;
+        if response.status() == 200 {
+            return Ok(response);
+        }
+        anyhow::ensure!(matches!(response.status(), 301 | 302 | 303 | 307 | 308), "Unexpected update response.");
+        url = response.header("Location").ok_or_else(|| anyhow::anyhow!("Missing update location."))?.to_owned();
+    }
+    anyhow::bail!("Too many update redirects.")
+}
+
+fn checksum_for(sums: &str, name: &str) -> Option<String> {
+    sums.lines().filter_map(|line| line.split_once("  ")).find_map(|(sum, asset)| {
+        (asset == name && sum.len() == 64 && sum.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| sum.to_ascii_lowercase())
+    })
+}
+
 fn download_release_with_progress<F>(
     source: &str,
     destination: &Path,
@@ -311,68 +367,47 @@ where
     let mirror = option_env!("FLUX_ITCH_DOWNLOAD_ORIGIN")
         .unwrap_or("")
         .trim_end_matches('/');
-    if let Some((tag, expected)) = mirrored_release(source, mirror) {
-        let matches_checksum = |path: &Path| {
-            Command::new("/usr/bin/shasum")
-                .args(["-a", "256"])
-                .arg(path)
-                .output()
-                .is_ok_and(|output| {
-                    output.status.success()
-                        && String::from_utf8_lossy(&output.stdout)
-                            .split_whitespace()
-                            .next()
-                            == Some(expected.as_str())
-                })
-        };
-        if download_to_with_progress(
-            &format!("{mirror}/mac-arm64/{tag}"),
-            destination,
-            on_progress,
-        )
-        .is_ok()
+    if local_path(source).is_some() {
+        return download_to_with_progress(source, destination, on_progress);
+    }
+    let (base, name) = source.rsplit_once('/').ok_or_else(|| anyhow::anyhow!("Missing update filename."))?;
+    anyhow::ensure!(name.ends_with(".dmg"), "Expected a release DMG.");
+    let sums = update_response(&format!("{base}/SHA256SUMS"))?.into_string()?;
+    let expected = checksum_for(&sums, name).ok_or_else(|| anyhow::anyhow!("Missing update checksum."))?;
+    let matches_checksum = |path: &Path| {
+        Command::new("/usr/bin/shasum")
+            .args(["-a", "256"])
+            .arg(path)
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).split_whitespace().next()
+                        == Some(expected.as_str())
+            })
+    };
+    if let Some(tag) = mirrored_release(source, mirror) {
+        if download_to_with_progress(&format!("{mirror}/mac-arm64/{tag}"), destination, on_progress).is_ok()
             && matches_checksum(destination)
         {
             return Ok(());
         }
         on_progress(0, None);
-        download_to_with_progress(source, destination, on_progress)?;
-        anyhow::ensure!(
-            matches_checksum(destination),
-            "Update checksum did not match the GitHub release."
-        );
-        return Ok(());
     }
-    download_to_with_progress(source, destination, on_progress)
+    download_to_with_progress(source, destination, on_progress)?;
+    anyhow::ensure!(matches_checksum(destination), "Update checksum did not match the release.");
+    Ok(())
 }
 
-/// Returns the itch.io mirror details for a GitHub DMG URL plus the checksum
-/// published beside it. Unknown or incomplete releases stay GitHub-only.
-fn mirrored_release<'a>(source: &'a str, mirror: &str) -> Option<(&'a str, String)> {
+fn mirrored_release<'a>(source: &'a str, mirror: &str) -> Option<&'a str> {
     if !mirror.starts_with("https://") {
         return None;
     }
     let downloads = endpoints::releases_downloads();
-    let (tag, name) = source
-        .strip_prefix(&format!("{downloads}/"))?
-        .split_once('/')?;
+    let (tag, name) = source.strip_prefix(&format!("{downloads}/"))?.split_once('/')?;
     let (version, build) = tag.strip_prefix('v')?.split_once("-build.")?;
-    if build.parse::<u64>().is_err() || version_number(version).is_none() {
-        return None;
-    }
-    if name != format!("Flux-{version}-mac-arm64.dmg") {
-        return None;
-    }
-    let response = endpoints::standard_agent()
-        .get(&format!("{downloads}/{tag}/SHA256SUMS"))
-        .call()
-        .ok()?;
-    let sums = response.into_string().ok()?;
-    let expected = sums
-        .lines()
-        .filter_map(|line| line.split_once("  "))
-        .find_map(|(sum, asset)| (asset == name && sum.len() == 64).then(|| sum.to_string()))?;
-    Some((tag, expected))
+    build.parse::<u64>().ok()?;
+    version_number(version)?;
+    (name == format!("Flux-{version}-mac-arm64.dmg")).then_some(tag)
 }
 
 fn download_to_with_progress<F>(
@@ -390,14 +425,7 @@ where
         on_progress(copied, total.or(Some(copied)));
         return Ok(());
     }
-    if !source.starts_with("http://") && !source.starts_with("https://") {
-        anyhow::bail!("The update URL is not a file or HTTP address.");
-    }
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(10))
-        .timeout_read(std::time::Duration::from_secs(120))
-        .build();
-    let response = agent.get(source).call()?;
+    let response = update_response(source)?;
     let total = response
         .header("Content-Length")
         .and_then(|value| value.parse::<u64>().ok())
@@ -429,6 +457,16 @@ mod tests {
         assert_eq!(version_number("1.2"), None);
         assert_eq!(version_number("1.2.3.4"), None);
         assert!(version_number("1.2.3") > version_number("1.1.9"));
+    }
+
+    #[test]
+    fn release_checksum_requires_an_exact_asset_and_hex_digest() {
+        let hash = "a".repeat(64);
+        let sums = format!("{hash}  Flux.dmg");
+        assert_eq!(checksum_for(&sums, "Flux.dmg"), Some(hash));
+        assert!(checksum_for(&sums, "Other.dmg").is_none());
+        assert!(checksum_for(&format!("{}  Flux.dmg", "x".repeat(64)), "Flux.dmg").is_none());
+        assert!(update_response("http://example.invalid/Flux.dmg").is_err());
     }
 
     #[test]

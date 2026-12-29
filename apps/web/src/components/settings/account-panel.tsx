@@ -2,7 +2,7 @@
 /// sign-out. Never assumes administrator access.
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "@keyline-icons/react";
 import { Button, buttonVariants } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";
@@ -23,6 +23,7 @@ export interface MeResponse {
 }
 
 export function AccountPanel({ admin }: { admin: boolean }) {
+  const queryClient = useQueryClient();
   const me = useQuery<MeResponse>({
     queryKey: ["account"],
     queryFn: () => accountRequest<MeResponse>("/me"),
@@ -139,7 +140,13 @@ export function AccountPanel({ admin }: { admin: boolean }) {
               size="sm"
               variant="secondary"
               onPress={() => {
-                void logout().then(() => window.location.assign("/"));
+                void logout().then((result) => {
+                  queryClient.clear();
+                  if (!result.ok) {
+                    setError("Could not reach the server to revoke this session.");
+                  }
+                  window.location.assign("/");
+                });
               }}
             >
               <LogOut size={14} />

@@ -121,6 +121,7 @@ impl NativePlayer {
         let mut state = self.state.lock();
         *state = PlaybackState {
             revision: state.revision + 1,
+            load_generation: state.load_generation.wrapping_add(1),
             paused: false,
             volume: state.volume,
             muted: state.muted,
@@ -137,6 +138,8 @@ impl Player {
         let path = local_media_path(path)?;
         let native = self.native()?;
         let _ = self.command(&["set", "http-header-fields", ""]);
+        let _ = self.command(&["set", "tls-ca-file", ""]);
+        let _ = self.command(&["set", "tls-verify", "yes"]);
         let _ = self.command(&["set", "cache", "no"]);
         native.reset_for_load();
         let path = cstring(&path.to_string_lossy());
@@ -146,7 +149,9 @@ impl Player {
     /// Loads an authenticated HTTP stream (Flux Server playback). libmpv
     /// receives the token in `http-header-fields`; the URL itself never
     /// contains credentials. With `ca_file` (a server certificate the user
-    /// trusted), mpv verifies the server against it before sending the token.
+    /// trusted), mpv verifies the server against it; otherwise system roots
+    /// are used. Verification is never disabled and configuration errors abort
+    /// before loading.
     pub fn load_url(
         &self,
         url: &str,
@@ -161,18 +166,11 @@ impl Player {
             .map(|(name, value)| format!("{name}: {value}"))
             .collect::<Vec<_>>()
             .join(",");
-        let _ = self.command(&["set", "http-header-fields", &fields]);
-        match ca_file {
-            Some(path) => {
-                let _ = self.command(&["set", "tls-ca-file", &path.to_string_lossy()]);
-                let _ = self.command(&["set", "tls-verify", "yes"]);
-            }
-            None => {
-                let _ = self.command(&["set", "tls-ca-file", ""]);
-                let _ = self.command(&["set", "tls-verify", "no"]);
-            }
+        self.command(&["set", "http-header-fields", &fields])?;
+        for (option, value) in tls_options(ca_file) {
+            self.command(&["set", option, &value])?;
         }
-        let _ = self.command(&["set", "cache", "yes"]);
+        self.command(&["set", "cache", "yes"])?;
         let url = cstring(url);
         check(unsafe { flux_player_load(native.raw, url.as_ptr(), start) })
     }
@@ -183,9 +181,10 @@ impl Player {
         let Some(native) = self.native.get() else {
             return PlaybackState::default();
         };
-        let (tracks_dirty, chapters_dirty) = {
+        let (generation, tracks_dirty, chapters_dirty) = {
             let mut state = native.state.lock();
             (
+                state.load_generation,
                 std::mem::take(&mut state.tracks_dirty),
                 std::mem::take(&mut state.chapters_dirty),
             )
@@ -193,14 +192,18 @@ impl Player {
         if tracks_dirty {
             let tracks = self.read_tracks();
             let mut state = native.state.lock();
-            state.tracks = tracks.into();
-            state.revision += 1;
+            if state.load_generation == generation && !state.tracks_dirty {
+                state.tracks = tracks.into();
+                state.revision += 1;
+            }
         }
         if chapters_dirty {
             let chapters = self.read_chapters();
             let mut state = native.state.lock();
-            state.chapters = chapters.into();
-            state.revision += 1;
+            if state.load_generation == generation && !state.chapters_dirty {
+                state.chapters = chapters.into();
+                state.revision += 1;
+            }
         }
         native.state.lock().clone()
     }
@@ -378,5 +381,40 @@ impl Drop for NativePlayer {
             flux_player_destroy(self.raw);
             drop(Arc::from_raw(self.context));
         }
+    }
+}
+
+fn tls_options(ca_file: Option<&Path>) -> [(&'static str, String); 2] {
+    let ca = ca_file
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    [("tls-ca-file", ca), ("tls-verify", "yes".into())]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tls_options_keeps_verification_enabled_for_public_https() {
+        assert_eq!(
+            tls_options(None),
+            [
+                ("tls-ca-file", String::new()),
+                ("tls-verify", "yes".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn tls_options_uses_pinned_ca_with_verification_enabled() {
+        let ca = Path::new("/tmp/private-server.pem");
+        assert_eq!(
+            tls_options(Some(ca)),
+            [
+                ("tls-ca-file", "/tmp/private-server.pem".into()),
+                ("tls-verify", "yes".into()),
+            ]
+        );
     }
 }

@@ -27,7 +27,7 @@ pub(super) fn expand(raw: &str) -> PathBuf {
         return home();
     }
     if let Some(rest) = raw.strip_prefix("~/") {
-        return home().join(rest);
+        return normalize(&home().join(rest));
     }
     let p = PathBuf::from(raw);
     if p.is_absolute() {
@@ -160,6 +160,52 @@ fn bad_library(body: &LibraryBody) -> bool {
         || body.paths.iter().any(String::is_empty)
 }
 
+fn insert_library_tx(
+    conn: &mut rusqlite::Connection,
+    name: &str,
+    kind: &str,
+    language: &str,
+    roots: &[String],
+) -> rusqlite::Result<i64> {
+    let tx = conn.transaction()?;
+    let id: i64 = tx.query_row(
+        "INSERT INTO libraries (name, type, language) VALUES (?,?,?) RETURNING id",
+        (name, kind, language),
+        |row| row.get(0),
+    )?;
+    for root in roots {
+        tx.execute(
+            "INSERT INTO library_paths (library_id, path) VALUES (?,?)",
+            (id, root),
+        )?;
+    }
+    tx.commit()?;
+    Ok(id)
+}
+
+fn update_library_tx(
+    conn: &mut rusqlite::Connection,
+    id: i64,
+    name: &str,
+    kind: &str,
+    language: &str,
+    roots: &[String],
+) -> rusqlite::Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute(
+        "UPDATE libraries SET name = ?, type = ?, language = ? WHERE id = ?",
+        (name, kind, language, id),
+    )?;
+    tx.execute("DELETE FROM library_paths WHERE library_id = ?", [id])?;
+    for root in roots {
+        tx.execute(
+            "INSERT INTO library_paths (library_id, path) VALUES (?, ?)",
+            (id, root),
+        )?;
+    }
+    tx.commit()
+}
+
 pub(super) async fn create_library(ctx: Ctx, Json(body): Json<LibraryBody>) -> Response {
     if !ctx.is_admin() {
         return admin_required();
@@ -168,7 +214,7 @@ pub(super) async fn create_library(ctx: Ctx, Json(body): Json<LibraryBody>) -> R
         return api_error("Invalid request.", 422);
     }
     let id = {
-        let conn = db::conn();
+        let mut conn = db::conn();
         let mut existing: Vec<String> = db::all(&conn, "SELECT path FROM library_paths", [])
             .iter()
             .filter_map(|r| r.str("path"))
@@ -177,23 +223,23 @@ pub(super) async fn create_library(ctx: Ctx, Json(body): Json<LibraryBody>) -> R
             Ok(r) => r,
             Err(e) => return e,
         };
-        db::exec(
-            &conn,
-            "INSERT INTO libraries (name, type, language) VALUES (?,?,?)",
-            (
-                body.name.trim(),
-                &body.kind,
-                body.language.as_deref().unwrap_or("en-US"),
-            ),
-        );
-        let id = conn.last_insert_rowid();
-        for root in &roots {
-            db::exec(
-                &conn,
-                "INSERT INTO library_paths (library_id, path) VALUES (?,?)",
-                (id, root),
-            );
-        }
+        let id = match insert_library_tx(
+            &mut conn,
+            body.name.trim(),
+            &body.kind,
+            body.language.as_deref().unwrap_or("en-US"),
+            &roots,
+        ) {
+            Ok(id) => id,
+            Err(e) => {
+                crate::log_error!(
+                    "db",
+                    format!("library create failed: {e}"),
+                    json!({ "name": body.name })
+                );
+                return api_error("Could not create the library.", 500);
+            }
+        };
         logger::write(
             "info",
             "scanner",
@@ -217,8 +263,8 @@ pub(super) async fn update_library(
     if bad_library(&body) {
         return api_error("Invalid request.", 422);
     }
-    {
-        let conn = db::conn();
+    let language_changed = {
+        let mut conn = db::conn();
         let Some(lib) = db::one(
             &conn,
             "SELECT id, language FROM libraries WHERE id = ?",
@@ -248,26 +294,19 @@ pub(super) async fn update_library(
             Ok(r) => r,
             Err(e) => return e,
         };
-        db::exec(
-            &conn,
-            "UPDATE libraries SET name = ?, type = ?, language = ? WHERE id = ?",
-            (body.name.trim(), &body.kind, &language, id),
-        );
-        if lib.str("language").as_deref() != Some(language.as_str()) {
-            tokio::spawn(crate::hydrate::refresh_library(id));
-        }
-        db::exec(
-            &conn,
-            "DELETE FROM library_paths WHERE library_id = ?",
-            [id],
-        );
-        for root in &roots {
-            db::exec(
-                &conn,
-                "INSERT INTO library_paths (library_id, path) VALUES (?, ?)",
-                (id, root),
+        if let Err(e) = update_library_tx(&mut conn, id, body.name.trim(), &body.kind, &language, &roots)
+        {
+            crate::log_error!(
+                "db",
+                format!("library update failed: {e}"),
+                json!({ "libraryId": id })
             );
+            return api_error("Could not update the library.", 500);
         }
+        lib.str("language").as_deref() != Some(language.as_str())
+    };
+    if language_changed {
+        tokio::spawn(crate::hydrate::refresh_library(id));
     }
     scan::start(vec![id]);
     ok(json!({ "ok": true }))
@@ -292,27 +331,48 @@ pub(super) async fn scan_library(ctx: Ctx, Path(id): Path<i64>) -> Response {
     if !ctx.is_admin() {
         return admin_required();
     }
-    ok(json!({ "scanId": scan::start(vec![id]) }))
+    match scan::schedule(vec![id]) {
+        Ok(scan_id) => ok(json!({ "scanId": scan_id, "queued": scan_id.is_none() })),
+        Err(()) => api_error("Could not start library scan", 500),
+    }
 }
 
 pub(super) async fn scan_events(Path(id): Path<i64>) -> Response {
     use futures_util::StreamExt;
-    let current = scan::CURRENT.lock().clone().filter(|p| p.scan_id == id);
+    use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
     let rx = tokio_stream::wrappers::BroadcastStream::new(scan::EVENTS.subscribe());
-    let live = current.as_ref().is_some_and(|p| p.status == "running");
-    let updates = rx
-        .filter_map(move |msg| async move { msg.ok().filter(|p| p.scan_id == id) })
-        .take_while(|_| async { true })
-        .scan(false, |ended, p| {
-            let out = if *ended { None } else { Some(p.clone()) };
-            *ended = p.status != "running";
-            async move { out }
-        });
+    let current = scan::CURRENT.lock().clone().filter(|p| p.scan_id == id);
+    let revision = current.as_ref().map_or(0, |p| p.revision);
+    let already_done = current.as_ref().is_none_or(|p| p.status != "running");
     let first = futures_util::stream::iter(current);
-    let stream = if live {
-        first.chain(updates).boxed()
-    } else {
+    let stream = if already_done {
         first.boxed()
+    } else {
+        let updates = futures_util::stream::unfold((rx, false, revision), move |(mut rx, done, revision)| async move {
+            if done {
+                return None;
+            }
+            loop {
+                let msg = rx.next().await?;
+                let progress = match msg {
+                    Ok(p) if p.scan_id == id => p,
+                    Err(BroadcastStreamRecvError::Lagged(_)) => {
+                        match scan::CURRENT.lock().clone().filter(|p| p.scan_id == id) {
+                            Some(p) => p,
+                            None => return None,
+                        }
+                    }
+                    _ => continue,
+                };
+                if progress.revision <= revision {
+                    continue;
+                }
+                let finished = progress.status != "running";
+                let revision = progress.revision;
+                return Some((progress, (rx, finished, revision)));
+            }
+        });
+        first.chain(updates).boxed()
     };
     let events = stream.map(|p| {
         Ok::<_, Infallible>(Event::default().data(serde_json::to_string(&p).unwrap_or_default()))
@@ -320,4 +380,45 @@ pub(super) async fn scan_events(Path(id): Path<i64>) -> Response {
     Sse::new(events)
         .keep_alive(KeepAlive::default())
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn library_create_and_update_roll_back_on_root_failure() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE libraries (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, language TEXT);
+             CREATE TABLE library_paths (id INTEGER PRIMARY KEY AUTOINCREMENT, library_id INTEGER, path TEXT CHECK (path != '/bad'));",
+        )
+        .unwrap();
+
+        // Failing root insert rolls back the library row too.
+        assert!(insert_library_tx(&mut conn, "Movies", "movie", "en-US", &["/ok".into(), "/bad".into()]).is_err());
+        let lib_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM libraries", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(lib_count, 0);
+
+        // Successful create returns the inserted ID and paths.
+        let id = insert_library_tx(&mut conn, "Movies", "movie", "en-US", &["/ok".into()]).unwrap();
+        assert!(id > 0);
+
+        // Failing root replacement rolls back DELETE and UPDATE.
+        assert!(update_library_tx(&mut conn, id, "Renamed", "movie", "fr-FR", &["/bad".into()]).is_err());
+        let (name, paths): (String, i64) = (
+            conn.query_row("SELECT name FROM libraries WHERE id=?", [id], |r| r.get(0))
+                .unwrap(),
+            conn.query_row(
+                "SELECT COUNT(*) FROM library_paths WHERE library_id=? AND path='/ok'",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap(),
+        );
+        assert_eq!(name, "Movies");
+        assert_eq!(paths, 1);
+    }
 }

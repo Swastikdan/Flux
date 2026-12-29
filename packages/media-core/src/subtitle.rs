@@ -50,8 +50,10 @@ pub fn parse_results(
         .and_then(Value::as_array)
         .ok_or("Unexpected response from OpenSubtitles.")?;
     let wanted = language
-        .map(base_language)
-        .filter(|language| !language.is_empty());
+        .and_then(|value| crate::language::language_identity(value).or_else(|| {
+            let base = base_language(value);
+            (!base.is_empty()).then_some(base)
+        }));
     let limit = if limit == 0 { usize::MAX } else { limit };
     let mut seen = HashSet::new();
     let mut results = Vec::new();
@@ -66,11 +68,11 @@ pub fn parse_results(
         if !url_ok(url) {
             continue;
         }
-        if wanted
-            .as_ref()
-            .is_some_and(|wanted| !lang.to_lowercase().starts_with(wanted.as_str()))
-        {
-            continue;
+        if let Some(wanted) = wanted.as_deref() {
+            let entry_lang = crate::language::language_identity(lang).unwrap_or_else(|| base_language(lang));
+            if entry_lang != wanted {
+                continue;
+            }
         }
         if !seen.insert(id.to_string()) {
             continue;

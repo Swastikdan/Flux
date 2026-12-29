@@ -4,12 +4,13 @@ import { Check, Download } from "@keyline-icons/react";
 import { Button, Modal } from "@heroui/react";
 import type { TitleDetail } from "@/client";
 import { cx } from "@/lib/cx";
+import { getApiBase } from "@/server-config";
 
 type Episode = NonNullable<TitleDetail["episodes"]>[number];
 
 export function triggerFileDownload(fileId: number) {
   const anchor = document.createElement("a");
-  anchor.href = `/api/download/${fileId}`;
+  anchor.href = `${getApiBase()}/api/download/${fileId}`;
   anchor.download = "";
   document.body.appendChild(anchor);
   anchor.click();

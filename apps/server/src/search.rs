@@ -72,7 +72,7 @@ pub fn search_ids(conn: &Connection, query: &str, limit: i64, offset: i64) -> Ve
     let Some(fts) = fts_query(query) else {
         return vec![];
     };
-    db::all(conn, "SELECT item_id FROM item_search WHERE item_search MATCH ? ORDER BY bm25(item_search) LIMIT ? OFFSET ?", (fts, limit, offset))
+    db::all(conn, "SELECT item_id FROM item_search WHERE item_search MATCH ? ORDER BY bm25(item_search), item_id LIMIT ? OFFSET ?", (fts, limit, offset))
         .iter()
         .filter_map(|r| r.i64("item_id"))
         .collect()
@@ -88,7 +88,7 @@ pub fn fallback_ids(conn: &Connection, query: &str, limit: i64, offset: i64) -> 
         "SELECT i.id AS item_id FROM items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN item_metadata m ON m.item_id = i.id
          WHERE i.name LIKE ?1 OR p.name LIKE ?1 OR COALESCE(m.genres, '') LIKE ?1
             OR EXISTS (SELECT 1 FROM item_people ip JOIN people pp ON pp.id = ip.person_id WHERE ip.item_id = i.id AND pp.name LIKE ?1)
-         ORDER BY CASE WHEN i.name LIKE ?1 THEN 0 WHEN p.name LIKE ?1 THEN 1 ELSE 2 END, i.sort_title
+         ORDER BY CASE WHEN i.name LIKE ?1 THEN 0 WHEN p.name LIKE ?1 THEN 1 ELSE 2 END, i.sort_title, i.id
          LIMIT ?2 OFFSET ?3",
         (&like, limit, offset),
     )

@@ -402,6 +402,14 @@ mod tests {
     }
 
     #[test]
+    fn preserves_title_starting_with_e() {
+        for marker in ["S01E01", "S01E01E02", "S01E01-E02"] {
+            let parsed = parse_segments(&[format!("Show {marker} End.mkv")], MediaKind::Tv, None);
+            assert_eq!(parsed.episode_title.as_deref(), Some("End"), "{marker}");
+        }
+    }
+
+    #[test]
     fn parses_relative_paths() {
         let segments = [
             "Show".to_string(),

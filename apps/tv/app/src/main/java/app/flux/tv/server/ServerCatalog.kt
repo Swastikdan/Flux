@@ -93,7 +93,7 @@ class ServerCatalog(val session: ServerSession) : Catalog {
         )
         val itemRef = item.ref as Ref.Server
         val episodes = body.optJSONArray("episodes").mapObjects(::card)
-        episodeCache[item.key] = episodes
+        synchronized(episodeCache) { episodeCache[item.key] = episodes }
         val seasons = body.optJSONArray("seasons").mapObjects { season ->
             season.int("number")?.let { Season(it, season.str("name") ?: "Season $it") }
         }
@@ -128,7 +128,8 @@ class ServerCatalog(val session: ServerSession) : Catalog {
     }
 
     override suspend fun episodes(detail: Detail, season: Int): List<Card> =
-        episodeCache[detail.card.key].orEmpty().filter { it.season == season }
+        synchronized(episodeCache) { episodeCache[detail.card.key].orEmpty() }
+            .filter { it.season == season }
 
     override fun playTarget(card: Card): PlayTarget? =
         (card.ref as? Ref.Server)?.fileId?.takeIf { card.kind == Kind.EPISODE }?.let { PlayTarget.Server(session.serverId, it) }

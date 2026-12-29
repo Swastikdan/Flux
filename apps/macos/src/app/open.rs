@@ -50,6 +50,8 @@ impl PlayerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_generation = self.open_generation.wrapping_add(1);
+        let generation = self.open_generation;
         let Some(file_id) = remote.file_id else {
             self.state.error = Some("This server title has no playable file.".into());
             cx.notify();
@@ -106,18 +108,28 @@ impl PlayerView {
         self.state.error = None;
         self.poke();
         cx.notify();
+        let expected_path = path.clone();
         let work =
             cx.background_spawn(async move { client.play(file_id).map(|play| (client, play)) });
         cx.spawn_in(window, async move |view, cx| {
             let result = work.await;
-            view.update_in(cx, |this, window, cx| match result {
-                Ok((client, play)) => {
-                    this.start_remote_playback(client, play, path, start, window, cx)
+            view.update_in(cx, |this, window, cx| {
+                if this.open_generation != generation
+                    || this.media.as_ref() != Some(&expected_path)
+                    || !this.state.buffering
+                    || this.remote_playback.is_some()
+                {
+                    return;
                 }
-                Err(error) => {
-                    this.state.buffering = false;
-                    this.state.error = Some(error.message);
-                    cx.notify();
+                match result {
+                    Ok((client, play)) => {
+                        this.start_remote_playback(client, play, path, start, window, cx)
+                    }
+                    Err(error) => {
+                        this.state.buffering = false;
+                        this.state.error = Some(error.message);
+                        cx.notify();
+                    }
                 }
             })
             .ok();
@@ -136,10 +148,20 @@ impl PlayerView {
     ) {
         let url = client.stream_url(play.file_id);
         let headers = client.stream_headers();
-        let ca_file = client
-            .session
-            .trusted_certificate()
-            .and_then(|certificate| crate::server_trust::ca_file(&certificate).ok());
+        let ca_file = match client.session.trusted_certificate() {
+            Some(certificate) => match crate::server_trust::ca_file(&certificate) {
+                Ok(path) => Some(path),
+                Err(error) => {
+                    self.state.buffering = false;
+                    self.state.error = Some(format!(
+                        "Could not prepare the trusted server certificate: {error}"
+                    ));
+                    cx.notify();
+                    return;
+                }
+            },
+            None => None,
+        };
         let pref = |key: &str| self.catalog.setting(key).filter(|value| !value.is_empty());
         let _ = self.player.set(
             "alang",
@@ -250,7 +272,10 @@ impl PlayerView {
                     self.flash(Icon::Play, format!("Resuming from {}", format_time(resume)));
                 }
             }
-            Err(error) => self.state.error = Some(error.to_string()),
+            Err(error) => {
+                self.state.buffering = false;
+                self.state.error = Some(error.to_string());
+            }
         }
         cx.notify();
     }
@@ -278,6 +303,7 @@ impl PlayerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_generation = self.open_generation.wrapping_add(1);
         if self.media.is_none() {
             self.fullscreen_before_play = window.is_fullscreen();
         }

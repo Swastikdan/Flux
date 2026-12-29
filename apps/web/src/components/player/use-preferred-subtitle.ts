@@ -1,6 +1,6 @@
 /// Turns on the viewer's preferred subtitle language (or the file's default
 /// track) once the media element has loaded its text tracks.
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { SubtitleTrack } from "@/client";
 import type { PlaybackPreferences } from "@/lib/playback-preferences";
 
@@ -15,11 +15,21 @@ export function usePreferredSubtitle({
   streamUrl: string | null;
   tracks: (SubtitleTrack & { isDefault?: boolean })[];
 }) {
+  const manualStreamRef = useRef<string | null>(null);
+  const applyingRef = useRef(false);
+  const tracksRef = useRef(tracks);
+  tracksRef.current = tracks;
+  const tracksKey = tracks
+    .map((track) => `${track.id}:${track.language ?? ""}:${track.isDefault ? 1 : 0}`)
+    .join("|");
+
   useEffect(() => {
     if (!playbackPreferences.autoSubtitles || !streamUrl) return;
     const video = videoRef.current;
     if (!video) return;
+
     const applyPreferredSubtitle = () => {
+      if (manualStreamRef.current === streamUrl) return;
       const textTracks = video.textTracks;
       if (!textTracks?.length) return;
       const preferred = playbackPreferences.subtitleLanguage.toLowerCase().split(/[-_]/, 1)[0];
@@ -34,7 +44,7 @@ export function usePreferredSubtitle({
             "track[kind='subtitles'], track[kind='captions']",
           ),
         ].find((element) =>
-          tracks.some(
+          tracksRef.current.some(
             (track) =>
               track.isDefault &&
               (track.title === element.label || track.language === element.srclang),
@@ -43,18 +53,36 @@ export function usePreferredSubtitle({
         if (defaultElement) selected = Array.from(textTracks).indexOf(defaultElement.track);
       }
       if (selected < 0) return;
-      for (let i = 0; i < textTracks.length; i++) {
-        if (textTracks[i]?.kind === "subtitles" || textTracks[i]?.kind === "captions") {
-          textTracks[i]!.mode = i === selected ? "showing" : "disabled";
+      applyingRef.current = true;
+      try {
+        for (let i = 0; i < textTracks.length; i++) {
+          if (textTracks[i]?.kind === "subtitles" || textTracks[i]?.kind === "captions") {
+            textTracks[i]!.mode = i === selected ? "showing" : "disabled";
+          }
         }
+      } finally {
+        applyingRef.current = false;
       }
     };
+
+    const onTrackChange = () => {
+      if (!applyingRef.current) manualStreamRef.current = streamUrl;
+    };
+
+    video.textTracks?.addEventListener?.("change", onTrackChange);
     video.addEventListener("loadedmetadata", applyPreferredSubtitle);
     video.addEventListener("loadeddata", applyPreferredSubtitle);
     applyPreferredSubtitle();
     return () => {
+      video.textTracks?.removeEventListener?.("change", onTrackChange);
       video.removeEventListener("loadedmetadata", applyPreferredSubtitle);
       video.removeEventListener("loadeddata", applyPreferredSubtitle);
     };
-  }, [playbackPreferences, streamUrl, tracks]);
+  }, [
+    playbackPreferences.autoSubtitles,
+    playbackPreferences.subtitleLanguage,
+    streamUrl,
+    tracksKey,
+    videoRef,
+  ]);
 }

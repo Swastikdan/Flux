@@ -80,13 +80,13 @@ object Playback {
             val autoSkip = behavior?.optJSONObject(kind)?.optBoolean("autoSkip") ?: false
             Segment(kind, start, end, autoSkip)
         }
-    }.getOrDefault(emptyList())
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
 
     suspend fun reportSkipBehavior(session: ServerSession, fileId: Int, kind: String, action: String) {
         runCatching {
             val body = JSONObject().put("kind", kind).put("action", action)
             ServerApi.send(session, "POST", "/api/skip-segments/$fileId/behavior", body)
-        }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
 
     /** Returns true when the server owner stopped this session. */

@@ -136,6 +136,8 @@ pub async fn load(hostname: &str, ips: &[Ipv4Addr]) -> Result<RustlsConfig> {
 /// Swap the running listener to whatever certificate is configured now.
 /// A no-op when the HTTPS listener is off.
 pub async fn apply() -> Result<()> {
+    static RELOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = RELOAD.lock().await;
     let Some(listener) = LISTENER.get() else {
         return Ok(());
     };

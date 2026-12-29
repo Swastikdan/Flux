@@ -197,15 +197,25 @@ async fn download(Path(file_id): Path<i64>, Json(body): Json<DownloadBody>) -> R
         .send()
         .await
     {
-        Ok(r)
+        Ok(mut r)
             if r.status().is_success()
+                && flux_media_core::subtitle::url_ok(r.url().as_str())
                 && r.content_length().unwrap_or(0) <= endpoints::SUBTITLE_MAX_BYTES as u64 =>
         {
-            match r.text().await {
-                Ok(t) if t.len() <= endpoints::SUBTITLE_MAX_BYTES => t,
-                Ok(_) => return api_error("Subtitle is too large.", 413),
+            let mut buf = Vec::new();
+            while let Ok(Some(chunk)) = r.chunk().await {
+                if buf.len().saturating_add(chunk.len()) > endpoints::SUBTITLE_MAX_BYTES {
+                    return api_error("Subtitle is too large.", 413);
+                }
+                buf.extend_from_slice(&chunk);
+            }
+            match String::from_utf8(buf) {
+                Ok(t) => t,
                 Err(_) => return api_error("Could not download this subtitle.", 502),
             }
+        }
+        Ok(r) if r.content_length().unwrap_or(0) > endpoints::SUBTITLE_MAX_BYTES as u64 => {
+            return api_error("Subtitle is too large.", 413);
         }
         _ => return api_error("Could not download this subtitle.", 502),
     };

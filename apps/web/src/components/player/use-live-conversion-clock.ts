@@ -11,7 +11,7 @@ import {
 } from "react";
 import type { PlayPath } from "@flux/api-client";
 
-type SeekTarget = { fileId: number; seconds: number };
+type SeekTarget = { fileId: number; seconds: number; seq?: number };
 
 export function useLiveConversionClock({
   videoRef,
@@ -127,14 +127,16 @@ export function useLiveConversionClock({
         ? pendingRestartRef.current.seconds
         : null;
 
+    let localSeq = pendingRestartRef.current?.seq ?? 0;
+
     const restart = (target: number, delay: number) => {
       restartPlaybackRef.current = !video.paused;
-      const next = { fileId: Number(fileId), seconds: target };
+      const next = { fileId: Number(fileId), seconds: target, seq: ++localSeq };
       pendingRestartRef.current = next;
       if (restartDebounceRef.current) clearTimeout(restartDebounceRef.current);
       restartDebounceRef.current = setTimeout(() => {
         restartDebounceRef.current = null;
-        if (pendingRestartRef.current === next) commitLiveSeek(next);
+        if (pendingRestartRef.current?.seq === next.seq) commitLiveSeek(next);
       }, delay);
     };
 
@@ -155,7 +157,11 @@ export function useLiveConversionClock({
           // While dragging, only the released position matters. Restarting
           // FFmpeg for every pointer move would stutter, so just remember it.
           if (scrubbingConversionRef.current) {
-            pendingRestartRef.current = { fileId: Number(fileId), seconds: target };
+            pendingRestartRef.current = {
+              fileId: Number(fileId),
+              seconds: target,
+              seq: ++localSeq,
+            };
             return;
           }
           // Rapid clicks: keep the newest target and coalesce the restarts.

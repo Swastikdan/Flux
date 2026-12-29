@@ -4,7 +4,7 @@
 /// This component owns playback state; the `use-*` hooks beside it hold the
 /// self-contained effects (live seek clock, subtitle cue sync, media
 /// recovery, skip markers, keyboard), called in their original order.
-import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import type { CSSProperties } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -71,7 +71,11 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     const timer = window.setInterval(() => setPlaybackStatsTick((tick) => tick + 1), 1000);
     return () => window.clearInterval(timer);
   }, [showPlaybackStats]);
-  const [restartAt, setRestartAt] = useState<{ fileId: number; seconds: number } | null>(null);
+  const [restartAt, setRestartAt] = useState<{
+    fileId: number;
+    seconds: number;
+    seq?: number;
+  } | null>(null);
   const [initialPosition, setInitialPosition] = useState<{
     fileId: string;
     seconds: number;
@@ -83,7 +87,8 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     return () => window.removeEventListener("flux:playback-stopped", onStopped);
   }, [fileId]);
   const restartPlaybackRef = useRef(true);
-  const pendingRestartRef = useRef<{ fileId: number; seconds: number } | null>(null);
+  const restartSeqRef = useRef(0);
+  const pendingRestartRef = useRef<{ fileId: number; seconds: number; seq?: number } | null>(null);
   const restartDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Only live conversions need the seek transaction below; direct and HLS
   // playback use Video.js' own scrubbing untouched.
@@ -377,7 +382,9 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
       restartPlaybackRef.current = !video?.paused;
       setSelectedAudioIndex(index);
       setAudioChoice(index);
-      setRestartAt({ fileId: Number(fileId), seconds: currentPos });
+      const next = { fileId: Number(fileId), seconds: currentPos, seq: ++restartSeqRef.current };
+      pendingRestartRef.current = next;
+      setRestartAt(next);
     },
     [fileId, selectedAudioIndex, streamStart],
   );
@@ -392,7 +399,9 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
       restartPlaybackRef.current = !video?.paused;
       setQualityChoice(quality);
       savePlaybackPreferences({ quality });
-      setRestartAt({ fileId: Number(fileId), seconds: currentPos });
+      const next = { fileId: Number(fileId), seconds: currentPos, seq: ++restartSeqRef.current };
+      pendingRestartRef.current = next;
+      setRestartAt(next);
     },
     [fileId, streamQuality, streamStart],
   );
@@ -583,18 +592,12 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
                       className="relative inline-flex h-11 items-center gap-2 overflow-hidden rounded-full bg-white px-5 text-sm font-bold text-black shadow-xl transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                       aria-label={skipLabel(autoSkipCountdown.kind)}
                     >
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-y-0 left-0 bg-black/15 transition-[width] duration-75"
-                        style={{
-                          width: `${Math.min(100, Math.max(0, (1 - autoSkipCountdown.remainingMs / (AUTO_SKIP_COUNTDOWN_SECONDS * 1000)) * 100))}%`,
-                        }}
+                      <SkipTimer
+                        key={JSON.stringify([fileId, autoSkipCountdown.kind, autoSkipCountdown.end])}
+                        kind={autoSkipCountdown.kind}
+                        videoRef={videoRef}
+                        onExpire={skipCurrentSegment}
                       />
-                      <span className="relative inline-flex items-center gap-2">
-                        <SkipForward size={17} />
-                        {skipLabel(autoSkipCountdown.kind)} ·{" "}
-                        {Math.max(1, Math.ceil(autoSkipCountdown.remainingMs / 1000))}s
-                      </span>
                     </button>
                   </div>
                 ) : (
@@ -678,5 +681,53 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
         }}
       />
     </div>
+  );
+}
+
+
+function SkipTimer({ kind, videoRef, onExpire }: {
+  kind: SkipSegmentKind;
+  videoRef: { current: HTMLVideoElement | null };
+  onExpire: () => void;
+}) {
+  const [remainingMs, setRemainingMs] = useState(AUTO_SKIP_COUNTDOWN_SECONDS * 1000);
+  const expire = useRef(onExpire);
+  useLayoutEffect(() => {
+    expire.current = onExpire;
+  }, [onExpire]);
+  useLayoutEffect(() => {
+    let remaining = AUTO_SKIP_COUNTDOWN_SECONDS * 1000;
+    let last = performance.now();
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      const delta = now - last;
+      last = now;
+      const video = videoRef.current;
+      if (!video || video.paused || video.seeking || video.readyState < 3) return;
+      remaining -= delta;
+      if (remaining <= 0) {
+        window.clearInterval(timer);
+        expire.current();
+      } else {
+        setRemainingMs(remaining);
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [videoRef]);
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-0 left-0 bg-black/15 transition-[width] duration-75"
+        style={{
+          width: `${Math.min(100, Math.max(0, (1 - remainingMs / (AUTO_SKIP_COUNTDOWN_SECONDS * 1000)) * 100))}%`,
+        }}
+      />
+      <span className="relative inline-flex items-center gap-2">
+        <SkipForward size={17} />
+        {skipLabel(kind)} ·{" "}
+        {Math.max(1, Math.ceil(remainingMs / 1000))}s
+      </span>
+    </>
   );
 }

@@ -135,7 +135,12 @@ export interface FluxClient {
         hidden?: boolean;
         rating?: number | null;
       },
-    ): Promise<{ ok: true }>;
+    ): Promise<{
+      watchlist: boolean;
+      favorite: boolean;
+      hidden: boolean;
+      rating: number | null;
+    }>;
     collections(itemId?: number): Promise<{ collections: CollectionSummary[] }>;
     collection(id: number): Promise<CollectionDetail>;
     createCollection(name: string): Promise<{ collection: CollectionSummary }>;
@@ -154,7 +159,7 @@ export interface FluxClient {
       patch: { name: string; type: LibraryType; paths: string[]; language?: string },
     ): Promise<{ ok: true }>;
     deleteLibrary(id: number): Promise<{ ok: boolean }>;
-    scanLibrary(id: number): Promise<{ id: number }>;
+    scanLibrary(id: number): Promise<{ scanId: number | null; queued?: boolean }>;
     deleteTitle(itemId: number): Promise<{ ok: boolean }>;
   };
   watch: {
@@ -200,7 +205,10 @@ export interface FluxClient {
     updateSettings(patch: Record<string, unknown>): Promise<{ settings: unknown }>;
     clearTmdbCache(): Promise<{ removed: number }>;
     refreshSkipSegments(): Promise<{ checked: number; found: number }>;
-    backfillCertifications(limit?: number): Promise<{ checked: number; updated: number }>;
+    /** Starts an asynchronous certification backfill on the server. */
+    backfillCertifications(
+      limit?: number,
+    ): Promise<{ checked: number; updated: number; started?: boolean }>;
     resetLocalData(): Promise<{ ok: true; libraries: number; files: number; titles: number }>;
     testTmdb(): Promise<{ ok: boolean; message: string }>;
     checkReachability(): Promise<ReachabilityResult>;
@@ -432,7 +440,7 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
       send<{ id: number }>("/api/libraries", "POST", { name, type, paths, language }),
     updateLibrary: (id, patch) => send<{ ok: true }>(`/api/libraries/${id}`, "PATCH", patch),
     deleteLibrary: (id) => send<{ ok: boolean }>(`/api/libraries/${id}`, "DELETE"),
-    scanLibrary: (id) => send<{ id: number }>(`/api/libraries/${id}/scan`, "POST"),
+    scanLibrary: (id) => send<{ scanId: number | null; queued?: boolean }>(`/api/libraries/${id}/scan`, "POST"),
     deleteTitle: (itemId) => send<{ ok: boolean }>(`${routes.items}/${itemId}`, "DELETE"),
   };
 
@@ -488,9 +496,13 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
     refreshSkipSegments: () =>
       send<{ checked: number; found: number }>("/api/skip-segments/refresh", "POST"),
     backfillCertifications: (limit = 100) =>
-      send<{ checked: number; updated: number }>("/api/metadata/certifications/backfill", "POST", {
-        limit,
-      }),
+      send<{ checked: number; updated: number; started?: boolean }>(
+        "/api/metadata/certifications/backfill",
+        "POST",
+        {
+          limit,
+        },
+      ),
     resetLocalData: () =>
       send<{ ok: true; libraries: number; files: number; titles: number }>(
         "/api/database/reset",

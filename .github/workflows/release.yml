@@ -336,7 +336,8 @@ jobs:
           mkdir -p ../../.build/tv
           cp app/build/outputs/apk/release/app-release.apk "../../.build/tv/$apk"
           jq -n --arg v "$FLUX_TV_VERSION" --argjson c "$FLUX_TV_VERSION_CODE" --arg a "$apk" \
-            '{latestVersion: $v, versionCode: $c, apkName: $a}' > ../../.build/tv/tv-update.json
+            --arg sha "$(sha256sum "../../.build/tv/$apk" | cut -d ' ' -f1)" \
+            '{latestVersion: $v, versionCode: $c, apkName: $a, sha256: $sha}' > ../../.build/tv/tv-update.json
       - uses: actions/upload-artifact@v7
         with:
           name: tv

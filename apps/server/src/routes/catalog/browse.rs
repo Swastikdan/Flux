@@ -217,7 +217,7 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
     let text = q.q.trim().to_string();
     let empty = |people: Vec<Value>| {
         ok(
-            json!({ "titles": [], "episodes": [], "people": people, "total": 0, "query": text, "items": [] }),
+            json!({ "titles": [], "episodes": [], "people": people, "total": 0, "hasMore": false, "query": text, "items": [] }),
         )
     };
     if text.is_empty() {
@@ -226,54 +226,58 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
     let user = ctx.user();
     let conn = db::read();
     search::ensure(&conn);
-    let limit = q.limit.unwrap_or(60).clamp(1, 120);
-    let offset = q.offset.unwrap_or(0).max(0);
-    let mut ids = search::search_ids(&conn, &text, limit * 3, offset);
+    let limit = q.limit.unwrap_or(60).clamp(1, 120) as usize;
+    let offset = q.offset.unwrap_or(0).max(0) as usize;
+    // Only accumulate ranked IDs. Resolve visibility in bounded batches and
+    // load expensive file, image and watch metadata for the requested page.
+    let mut ids = search::search_ids(&conn, &text, -1, 0);
     if ids.is_empty() {
-        ids = search::fallback_ids(&conn, &text, limit * 3, offset);
+        ids = search::fallback_ids(&conn, &text, -1, 0);
     }
-    if ids.is_empty() {
-        return empty(search_people(&conn, &text));
+    let Some(viewer) = user.as_ref() else { return empty(vec![]) };
+    let mut total = 0usize;
+    let mut page = Vec::with_capacity(limit);
+    for batch in ids.chunks(400) {
+        let rows = db::all(
+            &conn,
+            &format!(
+                "SELECT i.id FROM items i WHERE i.id IN ({})
+                 AND NOT EXISTS (SELECT 1 FROM user_item_flags f WHERE f.user_id = {}
+                     AND f.hidden = 1 AND f.item_id IN (i.id, i.parent_id))",
+                placeholders(batch.len()), viewer.id
+            ),
+            rusqlite::params_from_iter(batch.iter()),
+        );
+        let allowed: HashSet<i64> = access::filter_accessible_items(&conn, Some(viewer), rows)
+            .iter().map(|row| row.id()).collect();
+        for &id in batch {
+            if !allowed.contains(&id) {
+                continue;
+            }
+            if total >= offset && page.len() < limit {
+                page.push(id);
+            }
+            total += 1;
+        }
     }
-    let rows = db::all(
-        &conn,
-        &format!(
-            "SELECT * FROM items WHERE id IN ({})",
-            placeholders(ids.len())
-        ),
-        rusqlite::params_from_iter(ids.iter()),
-    );
-    let cards = attach_art(&conn, rows, user.as_ref());
-    let by_id: HashMap<i64, Value> = cards
-        .into_iter()
-        .map(|c| (c["id"].as_i64().unwrap_or(0), c))
-        .collect();
-    let hidden: HashSet<i64> = user
-        .as_ref()
-        .map(|u| {
-            db::all(
-                &conn,
-                "SELECT item_id FROM user_item_flags WHERE user_id = ? AND hidden = 1",
-                [u.id],
-            )
-            .iter()
-            .filter_map(|r| r.i64("item_id"))
-            .collect()
-        })
-        .unwrap_or_default();
-    let visible: Vec<Value> = ids
-        .iter()
-        .filter_map(|id| by_id.get(id).cloned())
-        .filter(|c| {
-            c["hidden"] != json!(true)
-                && !c["parentId"].as_i64().is_some_and(|p| hidden.contains(&p))
-        })
-        .take(limit as usize)
-        .collect();
+    let mut by_id = HashMap::new();
+    if !page.is_empty() {
+        let rows = db::all(
+            &conn,
+            &format!("SELECT * FROM items WHERE id IN ({})", placeholders(page.len())),
+            rusqlite::params_from_iter(page.iter()),
+        );
+        for card in attach_art(&conn, rows, Some(viewer)) {
+            if let Some(id) = card["id"].as_i64() {
+                by_id.insert(id, card);
+            }
+        }
+    }
+    let visible: Vec<Value> = page.iter().filter_map(|id| by_id.remove(id)).collect();
     let (episodes, titles): (Vec<Value>, Vec<Value>) =
         visible.into_iter().partition(|c| c["kind"] == "episode");
     let all: Vec<Value> = titles.iter().chain(episodes.iter()).cloned().collect();
     ok(
-        json!({ "titles": titles, "episodes": episodes, "people": search_people(&conn, &text), "total": all.len(), "query": text, "items": all }),
+        json!({ "titles": titles, "episodes": episodes, "people": search_people(&conn, &text), "total": total, "hasMore": offset + all.len() < total, "query": text, "items": all }),
     )
 }

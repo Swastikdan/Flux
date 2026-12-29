@@ -29,6 +29,19 @@ static HTTP_CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
         .timeout(ARTWORK_TIMEOUT)
         .user_agent(format!("Flux/{}", crate::APP_VERSION))
         .pool_max_idle_per_host(6)
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            let url = attempt.url();
+            let downgrade = url.scheme() == "http"
+                && attempt.previous().iter().any(|previous| previous.scheme() == "https");
+            if attempt.previous().len() >= 5 || downgrade
+                || !matches!(url.scheme(), "http" | "https")
+                || !url.username().is_empty() || url.password().is_some()
+            {
+                attempt.error("Rejected external redirect")
+            } else {
+                attempt.follow()
+            }
+        }))
         .build()
         .expect("shared reqwest http client")
 });

@@ -157,6 +157,47 @@
           "name": "B.srt"
         }
       ]
+    },
+    {
+      "name": "keeps es and est distinct when filtering by canonical language identity",
+      "language": "es",
+      "limit": 60,
+      "payload": {
+        "subtitles": [
+          {
+            "id": "1",
+            "url": "https://subs5.strem.io/es",
+            "lang": "es-MX",
+            "subtitleFileName": "Spanish MX.srt"
+          },
+          {
+            "id": "2",
+            "url": "https://subs5.strem.io/spa",
+            "lang": "spa",
+            "subtitleFileName": "Spanish.srt"
+          },
+          {
+            "id": "3",
+            "url": "https://subs5.strem.io/est",
+            "lang": "est",
+            "subtitleFileName": "Estonian.srt"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "1",
+          "url": "https://subs5.strem.io/es",
+          "language": "es-MX",
+          "name": "Spanish MX.srt"
+        },
+        {
+          "id": "2",
+          "url": "https://subs5.strem.io/spa",
+          "language": "spa",
+          "name": "Spanish.srt"
+        }
+      ]
     }
   ]
 }

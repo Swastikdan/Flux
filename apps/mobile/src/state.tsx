@@ -41,6 +41,7 @@ import {
 } from '@/local-library'
 import {
   downloadedTitleIds,
+  filterDownloadsForOwner,
   forgetOfflineMeta,
   parseOfflineKey,
   pruneOfflineMeta,
@@ -2039,26 +2040,68 @@ export function AppProvider({ children }: PropsWithChildren) {
     let inFlight = false
     let active = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    const retries = new Map<string, { count: number; firstAt: number }>()
+    const MAX_RETRIES = 5
+    const MAX_RETRY_WINDOW_MS = 2 * 60_000
+    const isPermanent = (error: unknown) =>
+      error instanceof PebblyResponseError && error.status >= 400 && error.status < 500
+    const scheduleRetry = (raw: string) => {
+      if (!active || readText(PEBBLY_LINK_KEY)) return
+      const now = Date.now()
+      const state = retries.get(raw) ?? { count: 0, firstAt: now }
+      state.count += 1
+      if (state.count > MAX_RETRIES || now - state.firstAt > MAX_RETRY_WINDOW_MS) {
+        retries.delete(raw)
+        return
+      }
+      retries.set(raw, state)
+      writeText(PEBBLY_LINK_KEY, raw)
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = undefined
+        consume()
+      }, Math.min(15_000, 1500 * state.count))
+    }
     const consume = () => {
       if (!active || inFlight || !isForeground()) return
       const raw = readText(PEBBLY_LINK_KEY)
       if (!raw) return
+      clearTimeout(timer)
+      timer = undefined
+      const retry = retries.get(raw)
+      if (retry && Date.now() - retry.firstAt > MAX_RETRY_WINDOW_MS) {
+        retries.delete(raw)
+        removeValue(PEBBLY_LINK_KEY)
+        return
+      }
       const link = parsePebblyLink(raw)
       removeValue(PEBBLY_LINK_KEY)
       if (!link) {
+        retries.delete(raw)
         setPebblyPhase('error')
         setPebblyError('The link from Pebbly was invalid. Try connecting again.')
         return
       }
       if (!('token' in link)) {
-        if (pebblyRef.current.token || !pebblyChallengeRef.current) return
+        if (pebblyRef.current.token || !pebblyChallengeRef.current) {
+          retries.delete(raw)
+          return
+        }
       }
       inFlight = true
       const finish =
         'token' in link
-          ? connectPebbly(link.url, link.token).catch(() => {
-              if (!pebblyRef.current.token) writeText(PEBBLY_LINK_KEY, raw)
-            })
+          ? connectPebbly(link.url, link.token)
+              .then(() => {
+                retries.delete(raw)
+              })
+              .catch((error) => {
+                if (isPermanent(error)) {
+                  retries.delete(raw)
+                  return
+                }
+                if (!pebblyRef.current.token) scheduleRetry(raw)
+              })
           : pollPebblyDeviceLink()
               .then((status) => {
                 if (
@@ -2066,19 +2109,27 @@ export function AppProvider({ children }: PropsWithChildren) {
                   !pebblyRef.current.token &&
                   pebblyChallengeRef.current
                 ) {
-                  writeText(PEBBLY_LINK_KEY, raw)
+                  scheduleRetry(raw)
+                } else {
+                  retries.delete(raw)
                 }
               })
-              .catch(() => {
+              .catch((error) => {
+                if (isPermanent(error)) {
+                  retries.delete(raw)
+                  return
+                }
                 if (!pebblyRef.current.token && pebblyChallengeRef.current) {
-                  writeText(PEBBLY_LINK_KEY, raw)
+                  scheduleRetry(raw)
                 }
               })
       void finish.finally(() => {
         inFlight = false
-        if (active) {
-          clearTimeout(timer)
-          timer = setTimeout(consume, 1500)
+        if (active && readText(PEBBLY_LINK_KEY) && !timer) {
+          timer = setTimeout(() => {
+            timer = undefined
+            consume()
+          }, 1500)
         }
       })
     }
@@ -2399,11 +2450,25 @@ export function AppProvider({ children }: PropsWithChildren) {
     return () => clearTimeout(timer)
   }, [online, homeHydrationKey, hydrateOnlineTitles])
 
-  const downloadedIds = useMemo(() => downloadedTitleIds(offlineDownloads), [offlineDownloads])
+  const downloadOwner = useMemo(
+    () =>
+      serverSession
+        ? { serverId: serverSession.serverId, userId: serverSession.user.id }
+        : null,
+    [serverSession],
+  )
+  const visibleOfflineDownloads = useMemo(
+    () => filterDownloadsForOwner(offlineDownloads, downloadOwner),
+    [offlineDownloads, downloadOwner],
+  )
+  const downloadedIds = useMemo(
+    () => downloadedTitleIds(visibleOfflineDownloads, downloadOwner),
+    [visibleOfflineDownloads, downloadOwner],
+  )
   const downloadedIdsKey = downloadedIds.join(',')
   const downloadedCompletedCount = useMemo(
-    () => offlineDownloads.filter((item) => item.status === 'completed' && item.uri).length,
-    [offlineDownloads],
+    () => visibleOfflineDownloads.filter((item) => item.status === 'completed' && item.uri).length,
+    [visibleOfflineDownloads],
   )
 
   const libraryCatalog = useMemo(() => {
@@ -2592,15 +2657,16 @@ export function AppProvider({ children }: PropsWithChildren) {
   ])
 
   const disconnectPebbly = useCallback(() => {
+    const fallbackWatchlist = pebblyWatchlistRef.current.items.map((item) => item.id)
     const next = { ...pebblyRef.current, token: '', lastSyncAt: null }
     switchPebblyAccount(next)
-    setWatchlist((current) => [...new Set([...watchlist, ...current])])
+    setWatchlist((current) => [...new Set([...watchlist, ...fallbackWatchlist, ...current])])
     setWatchStatuses((current) => ({ ...current, ...watchStatuses }))
     const reactions = Object.fromEntries(watchlist.map((id) => [id, moodFor(id)]))
     setMoods((current) => ({ ...current, ...reactions }))
     setCustomCollections((current) => {
       const merged = new Map(current.map((entry) => [entry.id, entry]))
-      for (const { readonly: _, ...entry } of customCollections) merged.set(entry.id, entry)
+      for (const entry of customCollections) merged.set(entry.id, entry)
       return [...merged.values()]
     })
     setPebblyPhase('off')
@@ -2871,7 +2937,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       localCatalogLoading,
       libraryTitles,
       libraryCatalog,
-      offlineDownloads,
+      offlineDownloads: visibleOfflineDownloads,
       offlineDownloadsLoaded,
       refreshDownloads,
       pauseDownload,
@@ -2950,7 +3016,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       localCatalogLoading,
       libraryTitles,
       libraryCatalog,
-      offlineDownloads,
+      visibleOfflineDownloads,
       offlineDownloadsLoaded,
       refreshDownloads,
       pauseDownload,

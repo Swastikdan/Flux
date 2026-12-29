@@ -2,6 +2,8 @@
 /// for the server proxy, macOS panel and mobile sheet, so URL validation,
 /// name fallbacks, deduplication, language filtering and limits live here.
 
+import { languageIdentity } from "./language";
+
 export interface SubtitleSearchResult {
   id: string;
   url: string;
@@ -27,7 +29,9 @@ export function parseSubtitleResults(
 ): SubtitleSearchResult[] {
   const list = (payload as { subtitles?: unknown })?.subtitles;
   if (!Array.isArray(list)) throw new Error("Unexpected response from OpenSubtitles.");
-  const wanted = options.language ? baseLanguage(options.language) : "";
+  const wanted = options.language
+    ? (languageIdentity(options.language) ?? baseLanguage(options.language))
+    : "";
   const limit =
     options.limit === 0 ? Number.POSITIVE_INFINITY : (options.limit ?? DEFAULT_SUBTITLE_LIMIT);
   const seen = new Set<string>();
@@ -40,7 +44,10 @@ export function parseSubtitleResults(
     )
       continue;
     if (!subtitleUrlOk(entry.url)) continue;
-    if (wanted && !entry.lang.toLowerCase().startsWith(wanted)) continue;
+    if (wanted) {
+      const entryLang = languageIdentity(entry.lang) ?? baseLanguage(entry.lang);
+      if (entryLang !== wanted) continue;
+    }
     if (seen.has(entry.id)) continue;
     seen.add(entry.id);
     const name =

@@ -70,7 +70,7 @@ pub fn can_access_item(conn: &Connection, user: Option<&User>, item_id: i64) -> 
 
 /// Filter a batch of item IDs while loading `access_rules` only once per user.
 pub fn filter_accessible_items(conn: &Connection, user: Option<&User>, rows: Vec<Row>) -> Vec<Row> {
-    let Some(user) = user else { return rows };
+    let Some(user) = user else { return Vec::new() };
     if user.disabled {
         return Vec::new();
     }
@@ -191,9 +191,9 @@ pub fn can_access_file(conn: &Connection, user: Option<&User>, file_id: i64) -> 
 /// SQL predicate restricting `column` to titles the user may see.
 pub fn access_sql(conn: &Connection, user: Option<&User>, column: &str) -> String {
     match user {
-        None => "1=1".into(),
-        Some(u) if u.role == "admin" => "1=1".into(),
+        None => "0=1".into(),
         Some(u) if u.disabled => "0=1".into(),
+        Some(u) if u.role == "admin" => "1=1".into(),
         Some(u) => {
             let rules = db::all(
                 conn,
@@ -235,13 +235,28 @@ static SUBTITLE_DOWNLOAD: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^/api/subtitles/\d+/download$").unwrap());
 static SKIP_BEHAVIOR: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^/api/skip-segments/\d+/behavior$").unwrap());
-static COLLECTIONS: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"^/api/collections(?:/-?\d+)?(?:/items/\d+)?$").unwrap());
+static COLLECTIONS_DETAIL: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^/api/collections/-?\d+$").unwrap());
+static COLLECTIONS_CUSTOM: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^/api/collections/\d+$").unwrap());
+static COLLECTIONS_ITEMS: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^/api/collections/\d+/items$").unwrap());
+static COLLECTIONS_ITEM: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^/api/collections/\d+/items/\d+$").unwrap());
 
 pub enum Denied {
     SignIn,
     Admin,
     NotFound,
+}
+
+fn is_collection_viewer_route(method: &str, path: &str) -> bool {
+    match method {
+        "GET" | "HEAD" => path == "/api/collections" || COLLECTIONS_DETAIL.is_match(path),
+        "POST" => path == "/api/collections" || COLLECTIONS_ITEMS.is_match(path),
+        "DELETE" => COLLECTIONS_CUSTOM.is_match(path) || COLLECTIONS_ITEM.is_match(path),
+        _ => false,
+    }
 }
 
 /// Viewer endpoints are listed explicitly; everything else is admin-only.
@@ -259,6 +274,9 @@ pub fn guard(method: &str, path: &str, user: Option<&User>) -> Result<(), Denied
     let Some(user) = user else {
         return Err(Denied::SignIn);
     };
+    if user.disabled {
+        return Err(Denied::SignIn);
+    }
     if user.role == "admin" {
         return Ok(());
     }
@@ -270,7 +288,7 @@ pub fn guard(method: &str, path: &str, user: Option<&User>) -> Result<(), Denied
     let flags = is("PUT") && FLAGS.is_match(path);
     let subtitle = is("POST") && SUBTITLE_DOWNLOAD.is_match(path);
     let skip_behavior = is("POST") && SKIP_BEHAVIOR.is_match(path);
-    let collections = COLLECTIONS.is_match(path);
+    let collections = is_collection_viewer_route(method, path);
     if !(viewer
         || progress
         || clear_watch
@@ -337,4 +355,94 @@ pub fn guard(method: &str, path: &str, user: Option<&User>) -> Result<(), Denied
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_user(id: i64, role: &str, disabled: bool) -> User {
+        User {
+            id,
+            username: format!("u{id}"),
+            role: role.into(),
+            disabled,
+            max_age: None,
+            block_unrated: false,
+            avatar: None,
+        }
+    }
+
+    fn setup_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, parent_id INTEGER, library_id INTEGER, public_id TEXT, kind TEXT);
+             CREATE TABLE item_metadata (item_id INTEGER PRIMARY KEY, certification TEXT);
+             CREATE TABLE media_files (id INTEGER PRIMARY KEY, item_id INTEGER, library_id INTEGER, path TEXT);
+             CREATE TABLE access_rules (user_id INTEGER, scope TEXT, target TEXT, allowed INTEGER);
+             INSERT INTO items VALUES (1, NULL, 10, 'pub-1', 'movie');
+             INSERT INTO items VALUES (2, NULL, 20, 'pub-2', 'movie');
+             INSERT INTO access_rules VALUES (2, 'library', '10', 1);",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn access_helpers_agree_across_identities_including_disabled_admin() {
+        let conn = setup_db();
+        let rows = db::all(&conn, "SELECT id FROM items ORDER BY id", []);
+        let viewer = test_user(2, "user", false);
+        let disabled_viewer = test_user(2, "user", true);
+        let admin = test_user(1, "admin", false);
+        let disabled_admin = test_user(1, "admin", true);
+
+        // Signed-out fails closed everywhere.
+        assert!(!can_access_item(&conn, None, 1));
+        assert!(filter_accessible_items(&conn, None, rows.clone()).is_empty());
+        assert_eq!(access_sql(&conn, None, "i.id"), "0=1");
+        assert!(matches!(guard("GET", "/api/home", None), Err(Denied::SignIn)));
+
+        // Disabled admin fails closed everywhere (including access_sql and guard).
+        assert!(!can_access_item(&conn, Some(&disabled_admin), 1));
+        assert!(filter_accessible_items(&conn, Some(&disabled_admin), rows.clone()).is_empty());
+        assert_eq!(access_sql(&conn, Some(&disabled_admin), "i.id"), "0=1");
+        assert!(matches!(
+            guard("GET", "/api/home", Some(&disabled_admin)),
+            Err(Denied::SignIn)
+        ));
+
+        // Disabled viewer fails closed.
+        assert!(!can_access_item(&conn, Some(&disabled_viewer), 1));
+        assert!(filter_accessible_items(&conn, Some(&disabled_viewer), rows.clone()).is_empty());
+        assert_eq!(access_sql(&conn, Some(&disabled_viewer), "i.id"), "0=1");
+
+        // Restricted viewer sees only library 10 (item 1).
+        assert!(can_access_item(&conn, Some(&viewer), 1));
+        assert!(!can_access_item(&conn, Some(&viewer), 2));
+        let filtered = filter_accessible_items(&conn, Some(&viewer), rows.clone());
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].id(), 1);
+        assert_eq!(access_sql(&conn, Some(&viewer), "i.id"), "i.id IN (1)");
+
+        // Active admin sees everything.
+        assert!(can_access_item(&conn, Some(&admin), 2));
+        assert_eq!(filter_accessible_items(&conn, Some(&admin), rows).len(), 2);
+        assert_eq!(access_sql(&conn, Some(&admin), "i.id"), "1=1");
+    }
+
+    #[test]
+    fn collection_route_guard_allows_add_and_blocks_wrong_methods() {
+        assert!(is_collection_viewer_route("GET", "/api/collections"));
+        assert!(is_collection_viewer_route("GET", "/api/collections/-42"));
+        assert!(is_collection_viewer_route("POST", "/api/collections"));
+        assert!(is_collection_viewer_route("POST", "/api/collections/7/items"));
+        assert!(is_collection_viewer_route("DELETE", "/api/collections/7"));
+        assert!(is_collection_viewer_route("DELETE", "/api/collections/7/items/9"));
+
+        assert!(!is_collection_viewer_route("POST", "/api/collections/-42/items"));
+        assert!(!is_collection_viewer_route("DELETE", "/api/collections/-42"));
+        assert!(!is_collection_viewer_route("DELETE", "/api/collections"));
+        assert!(!is_collection_viewer_route("PUT", "/api/collections/7/items"));
+    }
 }

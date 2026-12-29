@@ -16,6 +16,7 @@ mock.module('app-fluxstorage', () => ({
 const {
   downloadedTitleIds,
   downloadPercent,
+  filterDownloadsForOwner,
   forgetOfflineMeta,
   offlineDownloadFor,
   offlineDownloadsForTitle,
@@ -96,17 +97,19 @@ test('matches server downloads by fileId and persisted metadata and prunes remov
     },
   ]
 
-  expect(offlineUriFor(downloads, serverSeries, 1, 1)).toBe('file:///offline/srv-ep1.mkv')
-  expect(titleHasOfflineDownload(downloads, serverSeries)).toBe(true)
-  expect(downloadedTitleIds(downloads)).toEqual(['server-tv-99'])
+  const owner = { serverId: 'srv-1', userId: 1 }
+  expect(offlineUriFor(downloads, serverSeries, 1, 1, owner)).toBe('file:///offline/srv-ep1.mkv')
+  expect(titleHasOfflineDownload(downloads, serverSeries, owner)).toBe(true)
+  expect(downloadedTitleIds(downloads, owner)).toEqual(['server-tv-99'])
 
   pruneOfflineMeta([])
   forgetOfflineMeta(key)
   // Still matches serverSeries by fileId even without metadata
-  expect(offlineUriFor(downloads, serverSeries, 1, 1)).toBe('file:///offline/srv-ep1.mkv')
+  expect(offlineUriFor(downloads, serverSeries, 1, 1, owner)).toBe('file:///offline/srv-ep1.mkv')
 })
 
 test('prefers completed download over failed attempt for the same server file', () => {
+  const owner = { serverId: 'srv-1', userId: 1 }
   const key = JSON.stringify(['srv-1', 1, 401])
   const downloads: OfflineDownload[] = [
     {
@@ -124,11 +127,12 @@ test('prefers completed download over failed attempt for the same server file', 
       uri: 'file:///offline/srv-ep1.mkv',
     },
   ]
-  expect(offlineUriFor(downloads, serverSeries, 1, 1)).toBe('file:///offline/srv-ep1.mkv')
-  expect(offlineDownloadFor(downloads, serverSeries, 1, 1)?.status).toBe('completed')
+  expect(offlineUriFor(downloads, serverSeries, 1, 1, owner)).toBe('file:///offline/srv-ep1.mkv')
+  expect(offlineDownloadFor(downloads, serverSeries, 1, 1, owner)?.status).toBe('completed')
 })
 
 test('computes percent for paused downloads and lists server title downloads', () => {
+  const owner = { serverId: 'srv-1', userId: 1 }
   const paused: OfflineDownload = {
     key: JSON.stringify(['srv-1', 1, 402]),
     name: 'Breaking Bad · S1 E2',
@@ -146,5 +150,61 @@ test('computes percent for paused downloads and lists server title downloads', (
     total: 100,
   }
   expect(downloadPercent(paused)).toBe(55)
-  expect(offlineDownloadsForTitle([paused, other], serverSeries)).toEqual([paused])
+  expect(offlineDownloadsForTitle([paused, other], serverSeries, owner)).toEqual([paused])
+})
+
+test('isolates server downloads across accounts and servers with identical title and file IDs', () => {
+  const accountA = { serverId: 'srv-1', userId: 1 }
+  const accountB = { serverId: 'srv-1', userId: 2 }
+  const serverB = { serverId: 'srv-2', userId: 1 }
+  const keyA = JSON.stringify(['srv-1', 1, 401])
+  rememberOfflineMeta(keyA, {
+    titleId: 'server-tv-99',
+    kind: 'series',
+    tmdbId: 1396,
+    season: 1,
+    episode: 1,
+    fileId: 401,
+  })
+  const downloadA: OfflineDownload = {
+    key: keyA,
+    name: 'Breaking Bad · S1 E1 · Pilot',
+    certification: 'TV-MA',
+    status: 'completed',
+    uri: 'file:///offline/account-a-ep1.mkv',
+  }
+  const localOnly: OfflineDownload = {
+    key: 'local-file-1',
+    name: 'Home Video',
+    certification: '',
+    status: 'completed',
+    uri: 'file:///offline/local-1.mp4',
+  }
+  rememberOfflineMeta('local-file-1', {
+    titleId: 'server-tv-99',
+    kind: 'series',
+    tmdbId: 1396,
+    season: 1,
+    episode: 1,
+  })
+  const localSeries: Title = { ...serverSeries, id: 'local-tv-99', source: 'local' }
+
+  // Account A sees its own server download and local-only downloads.
+  expect(filterDownloadsForOwner([downloadA, localOnly], accountA)).toEqual([downloadA, localOnly])
+  expect(offlineUriFor([downloadA, localOnly], serverSeries, 1, 1, accountA)).toBe(
+    'file:///offline/account-a-ep1.mkv',
+  )
+
+  // Account B, another server, and signed-out state never see or play Account A's download.
+  for (const other of [accountB, serverB, null]) {
+    expect(filterDownloadsForOwner([downloadA, localOnly], other)).toEqual([localOnly])
+    expect(offlineUriFor([downloadA, localOnly], serverSeries, 1, 1, other)).toBeUndefined()
+    expect(titleHasOfflineDownload([downloadA, localOnly], serverSeries, other)).toBe(false)
+    expect(offlineDownloadsForTitle([downloadA, localOnly], serverSeries, other)).toEqual([])
+    expect(downloadedTitleIds([downloadA], other)).toEqual([])
+  }
+
+  // Local-only downloads stay isolated from server titles and match local titles.
+  expect(offlineUriFor([localOnly], serverSeries, 1, 1, accountA)).toBeUndefined()
+  expect(offlineUriFor([localOnly], localSeries, 1, 1, null)).toBe('file:///offline/local-1.mp4')
 })
