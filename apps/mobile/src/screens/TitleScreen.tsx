@@ -2168,16 +2168,35 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       }}
                     >
                       {row.rating != null ? <StarRating rating={row.rating} /> : null}
-                      {followEnabled && (row.label === 'Creator' || row.label === 'Director') ? (
-                        directors.map(({ id, name }) => (
-                          <Chip
-                            key={id ?? name}
-                            label={name}
-                            onPress={() =>
-                              setSelectedPerson({ id, name, character: '', profile: null })
-                            }
-                          />
-                        ))
+                      {followEnabled &&
+                      (row.label === 'Creator' || row.label === 'Director') &&
+                      directors.length ? (
+                        <View
+                          layout={{
+                            flexDirection: 'row',
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            flexShrink: 1,
+                          }}
+                        >
+                          {directors.map(({ id, name }, index) => (
+                            <Pressable
+                              key={id ?? name}
+                              onPress={() =>
+                                setSelectedPerson({ id, name, character: '', profile: null })
+                              }
+                            >
+                              <Text
+                                weight="bold"
+                                fontSize={14.5}
+                                lineHeight={20}
+                                color={colors.ink}
+                              >
+                                {index < directors.length - 1 ? `${name}, ` : name}
+                              </Text>
+                            </Pressable>
+                          ))}
+                        </View>
                       ) : (
                         <Text
                           weight="bold"
