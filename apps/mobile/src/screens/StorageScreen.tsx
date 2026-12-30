@@ -1,7 +1,7 @@
 import { metrics } from '@/layout-metrics'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import filmIcon from '@/assets/icons/film.svg'
 import hardDriveIcon from '@/assets/icons/hard-drive.svg'
 import { BottomSheet } from '@/components/BottomSheet'
@@ -10,7 +10,7 @@ import { Notice } from '@/components/Notice'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
-import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import { SettingsGroup, SettingsSectionLabel } from '@/components/Settings'
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
 import { scannedTitleId } from '@/local-library'
@@ -33,8 +33,25 @@ export function StorageScreen() {
   const [selected, setSelected] = useState<{ root: string; uri: string; name: string }>()
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
-  const { libraryRoots, deleteLibraryFile } = useApp()
-  const { progressFor } = usePlaybackProgress()
+  const { libraryRoots, localTitles, deleteLibraryFile } = useApp()
+  const { progressFor, isEpisodeWatched } = usePlaybackProgress()
+
+  // TV folders group multiple files under one title. Use the scanner's episode
+  // assignments, including manual matches, instead of parsing filenames again.
+  const episodes = useMemo(() => {
+    const index = new Map<string, { id: string; season: number; episode: number }>()
+    for (const title of localTitles) {
+      if (title.kind !== 'series') continue
+      for (const season of Object.values(title.onlineEpisodes ?? {})) {
+        for (const ep of season) {
+          if (ep.filePath) {
+            index.set(ep.filePath, { id: title.id, season: ep.season, episode: ep.episode })
+          }
+        }
+      }
+    }
+    return index
+  }, [localTitles])
 
   const remove = async () => {
     if (!selected || deleting) return
@@ -49,33 +66,27 @@ export function StorageScreen() {
       setDeleting(false)
     }
   }
-  const seen = new Set<string>()
-  const folders = libraryRoots.map((root) => ({
-    ...root,
-    files: root.files.filter((file) => {
-      if (seen.has(file.uri)) return false
-      seen.add(file.uri)
-      return true
-    }),
-  }))
-  const total = folders.reduce(
-    (sum, folder) => sum + folder.files.reduce((bytes, file) => bytes + (file.size || 0), 0),
-    0,
-  )
-
-  const visibleFolders = folders
-    .map((folder) => ({
-      ...folder,
-      files: watchedOnly
-        ? folder.files.filter((file) => {
-            const progress = progressFor(scannedTitleId(file.uri))
-            return Boolean(
-              progress && progress.duration > 0 && progress.position >= progress.duration * 0.95,
-            )
-          })
-        : folder.files,
-    }))
-    .filter((folder) => folder.files.length)
+  const visibleFolders = useMemo(() => {
+    const seen = new Set<string>()
+    return libraryRoots.map((root) => {
+      let bytes = 0
+      const files = root.files.flatMap((file) => {
+        if (seen.has(file.uri)) return []
+        seen.add(file.uri)
+        const ep = episodes.get(file.uri)
+        const id = ep?.id ?? scannedTitleId(file.uri)
+        const progress = ep ? undefined : progressFor(id)
+        const watched = ep
+          ? isEpisodeWatched(id, ep.season, ep.episode)
+          : Boolean(progress && progress.duration > 0 && progress.position >= progress.duration * 0.95)
+        if (watchedOnly && !watched) return []
+        bytes += file.size || 0
+        return [{ file, id, watched }]
+      })
+      return { ...root, files, bytes }
+    }).filter((folder) => folder.files.length)
+  }, [libraryRoots, episodes, progressFor, isEpisodeWatched, watchedOnly])
+  const total = visibleFolders.reduce((sum, folder) => sum + folder.bytes, 0)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -104,13 +115,22 @@ export function StorageScreen() {
                   {formatSize(total)}
                 </Text>
                 <Text weight="regular" fontSize={13} color={colors.muted}>
-                  Library video storage
+                  {watchedOnly ? 'Watched video storage' : 'Library video storage'}
                 </Text>
               </View>
             </View>
-            <SettingsRow title="Watched videos only" last>
+            <View
+              layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: metrics.rowInset }}
+              style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
+            >
+              <Pressable
+                layout={{ flex: 1, minHeight: 66, justifyContent: 'center' }}
+                onPress={() => setWatchedOnly((value) => !value)}
+              >
+                <Text weight="medium" fontSize={15} color={colors.ink}>Watched videos only</Text>
+              </Pressable>
               <Toggle value={watchedOnly} onValueChange={setWatchedOnly} />
-            </SettingsRow>
+            </View>
           </SettingsGroup>
 
           {visibleFolders.map((folder) => {
@@ -127,42 +147,62 @@ export function StorageScreen() {
                 >
                   <SettingsSectionLabel>{folder.name}</SettingsSectionLabel>
                   <Text weight="medium" fontSize={12} color={colors.muted}>
-                    {formatSize(files.reduce((sum, file) => sum + (file.size || 0), 0))}
+                    {formatSize(folder.bytes)}
                   </Text>
                 </View>
                 <SettingsGroup>
-                  {files.map((file, index) => {
-                    const progress = progressFor(scannedTitleId(file.uri))
-                    const watched = Boolean(
-                      progress &&
-                        progress.duration > 0 &&
-                        progress.position >= progress.duration * 0.95,
-                    )
+                  {files.map(({ file, id, watched }) => {
                     return (
-                      <SettingsRow
+                      <View
                         key={file.uri}
-                        title={file.name}
-                        subtitle={`${formatSize(file.size || 0)}${watched ? ' · Watched' : ''}`}
-                        icon={filmIcon}
-                        onPress={() =>
-                          navigation.navigate('Title', { id: scannedTitleId(file.uri) })
-                        }
-                        last={index === files.length - 1}
+                        layout={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          paddingHorizontal: metrics.rowInset,
+                          gap: 12,
+                        }}
+                        style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
                       >
+                        <Pressable
+                          layout={{
+                            flex: 1,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 12,
+                            paddingVertical: metrics.rowPadding,
+                          }}
+                          onPress={() => navigation.navigate('Title', { id })}
+                        >
+                          <Icon source={filmIcon} size={20} color={colors.muted} />
+                          <View layout={{ flex: 1, gap: 4 }}>
+                            <Text weight="medium" fontSize={15} color={colors.ink} numberOfLines={2}>
+                              {file.name}
+                            </Text>
+                            <Text fontSize={12} lineHeight={18} color={colors.muted}>
+                              {formatSize(file.size || 0)}{watched ? ' · Watched' : ''}
+                            </Text>
+                          </View>
+                        </Pressable>
                         <Pressable
                           onPress={() => {
                             setError('')
                             setSelected({ root: folder.uri, uri: file.uri, name: file.name })
                           }}
                           haptic="light"
-                          layout={{ paddingHorizontal: 12, paddingVertical: 8 }}
+                          layout={{
+                            minWidth: 76,
+                            minHeight: 48,
+                            paddingHorizontal: 12,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
                           style={{ background: colors.elevated, cornerRadius: 999 }}
                         >
-                          <Text weight="bold" fontSize={12} color={colors.danger}>
+                          <Text weight="bold" fontSize={13} lineHeight={18} color={colors.danger} numberOfLines={1}>
                             Delete
                           </Text>
                         </Pressable>
-                      </SettingsRow>
+                      </View>
                     )
                   })}
                 </SettingsGroup>
