@@ -1,1 +1,1 @@
-Restored original colors on title logos in light mode, stopped the flashing when switching themes, and updated light mode accents to blue.
+Replaced the blue light mode accent with a softer neutral dark gray, and updated the splash and update screens to use the full-color blue Flux icon.

@@ -141,8 +141,13 @@ class MainActivity : NitroActivity(), PlaybackHost {
     }
     val markSize = (80 * d).toInt()
     val mark = android.widget.ImageView(this).apply {
-      setImageResource(R.mipmap.ic_launcher_foreground)
+      setImageResource(R.mipmap.ic_launcher)
       scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+      background = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = markSize * 0.25f
+        setColor(this@MainActivity.getColor(R.color.flux_beta_icon_bg))
+      }
+      clipToOutline = true
     }
     content.addView(mark, android.widget.LinearLayout.LayoutParams(markSize, markSize))
 
