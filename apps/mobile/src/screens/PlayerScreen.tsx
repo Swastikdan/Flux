@@ -497,9 +497,11 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const firstServerLoad = useRef(true)
   const firstTarget = useRef(!entry?.season && !entry?.episode)
   const video = useMemo(() => new FluxVideo(), [])
+  const mediaTitle = title?.kind === 'series' ? `${title.name} · S${season} E${episode}` : title?.name
   useEffect(() => {
     if (Platform.OS !== 'android') return
-    video.configureBackgroundPlayback(preferences.backgroundPlay, pipControls, (event) => {
+    const options = JSON.stringify({ ...JSON.parse(pipControls), mediaTitle })
+    video.configureBackgroundPlayback(preferences.backgroundPlay, options, (event) => {
       if (event === 'playing') {
         setEnded(false)
         setPlaying(true)
@@ -519,7 +521,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         setControlsVisible(false)
       }
     })
-  }, [video, preferences.backgroundPlay])
+  }, [video, preferences.backgroundPlay, mediaTitle])
   const backFromAudio = useCallback(() => {
     if (editingPosition) setEditingPosition(false)
     else setAudioPanel(false)
