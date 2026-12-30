@@ -249,6 +249,12 @@ internal fun VideoPlayer(
                 if (size.width > 0 && size.height > 0) videoAspect = size.width * size.pixelWidthHeightRatio / size.height
             }
 
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_CUES, Player.EVENT_TRACKS_CHANGED)) {
+                    renderers.syncMirror(player, selector.secondary)
+                }
+            }
+
             override fun onCues(group: CueGroup) {
                 cues = group.cues.joinToString("\n") { it.text?.toString().orEmpty() }.trim()
             }
@@ -576,23 +582,28 @@ internal fun VideoPlayer(
                         panel = Panel.SECONDARY
                         return@select
                     }
-                    if (current == Panel.SECONDARY) {
-                        selector.select(true, option.group?.let { SubtitleSelector.Track(it.mediaTrackGroup, option.index) })
-                        panel = null
-                        return@select
-                    }
-                    val type = if (current == Panel.AUDIO) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
+                    val group = option.group
+                    val language = group?.getTrackFormat(option.index)?.language
                     val builder = player.trackSelectionParameters.buildUpon()
-                    if (option.group == null) {
-                        builder.setTrackTypeDisabled(type, true)
+                    if (current == Panel.AUDIO) {
+                        if (group != null) {
+                            builder.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.index))
+                            language?.let { Flux.prefs.audioLanguage = it }
+                        }
                     } else {
-                        builder.setTrackTypeDisabled(type, false)
-                            .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
+                        // Media3 overrides disable all other renderers of the same type.
+                        // Let the dual selector assign the two subtitle streams independently.
+                        selector.select(current == Panel.SECONDARY, group?.let {
+                            SubtitleSelector.Track(it.mediaTrackGroup, option.index)
+                        })
+                        renderers.syncMirror(player, selector.secondary)
+                        builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        if (current == Panel.SUBTITLES) {
+                            Flux.prefs.subtitleLanguage = if (group == null) "" else language ?: Flux.prefs.subtitleLanguage
+                        }
                     }
                     player.trackSelectionParameters = builder.build()
-                    val language = option.group?.getTrackFormat(option.index)?.language
-                    if (current == Panel.AUDIO) language?.let { Flux.prefs.audioLanguage = it }
-                    else Flux.prefs.subtitleLanguage = if (option.group == null) "" else language ?: Flux.prefs.subtitleLanguage
                     panel = null
                 },
             )
