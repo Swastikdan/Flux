@@ -7,6 +7,12 @@ export * from '#nitro/FluxLibrary'
 @Android({ language: 'kotlin', implementation: { className: 'HybridFluxLibrary' } })
 export declare class FluxLibrary extends HybridObject {
   public constructor()
+  /** Android only. Prompts on user action and returns full, partial or denied. */
+  requestVideoAccess(): Promise<string>
+  /** Returns a complete video snapshot or omits files when the supplied token is current. */
+  deviceVideos(token: string): Promise<string>
+  /** Save or restore using a user-selected local document. Empty on cancellation. */
+  libraryBackup(action: string, data: string): Promise<string>
   /** Opens the system folder picker. Resolves with an empty string when cancelled. */
   pickFolder(): Promise<string>
   /**

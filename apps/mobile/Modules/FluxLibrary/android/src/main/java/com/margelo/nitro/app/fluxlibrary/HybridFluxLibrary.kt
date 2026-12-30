@@ -15,6 +15,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class HybridFluxLibrary : HybridFluxLibrarySpec() {
+  override fun requestVideoAccess() = DeviceLibrary.requestAccess()
+
+  override fun deviceVideos(token: String): Promise<String> = Promise.parallel {
+    DeviceLibrary.snapshot(token)
+  }
+
+  override fun libraryBackup(action: String, data: String) = DeviceLibrary.backup(action, data)
+
   override fun pickFolder(): Promise<String> {
     val activity = AndroidHost.activity
     val promise = Promise<String>()
@@ -354,9 +362,15 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
 
     override fun constructor(): HybridFluxLibrary = HybridFluxLibrary()
 
+    fun videoAccessResult() = DeviceLibrary.accessResult()
+
     /** Called by MainActivity after the system folder picker returns. */
     @JvmStatic
     fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+      if (requestCode == DeviceLibrary.REQUEST_BACKUP) {
+        DeviceLibrary.backupResult(resultCode, data)
+        return
+      }
       if (requestCode != REQUEST_FOLDER) return
       val promise = synchronized(Pending) {
         val current = Pending.promise

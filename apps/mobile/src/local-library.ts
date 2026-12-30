@@ -13,6 +13,8 @@ import {
 export type LibraryFolderKind = 'movies' | 'tv'
 
 export type LibraryFile = {
+  originalPath?: string
+  volume?: string
   uri: string
   name: string
   relativePath: string
@@ -479,6 +481,7 @@ export function matchFrom(
 export async function matchScannedRoots(
   roots: LibraryRoot[],
   existing: Record<string, LocalMatch>,
+  active = () => true,
 ) {
   const { certificationRegion } = getMetadataPreferences()
   const pending: Title[] = []
@@ -492,6 +495,7 @@ export async function matchScannedRoots(
   }
   let deadline = Date.now() + 4
   for (const title of iterateScannedTitles(roots, {}, needsMatch)) {
+    if (!active()) return {}
     if (title) pending.push(title)
     if (Date.now() >= deadline) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
@@ -509,7 +513,7 @@ export async function matchScannedRoots(
     ]),
   )
   const matched: Record<string, LocalMatch> = {}
-  for (let offset = 0; offset < pending.length; offset += 4) {
+  for (let offset = 0; active() && offset < pending.length; offset += 4) {
     const results = await Promise.allSettled(
       pending.slice(offset, offset + 4).map(async (title) => {
         const saved = existing[title.id]

@@ -7,13 +7,21 @@ import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import androidx.activity.result.contract.ActivityResultContracts
+import com.margelo.nitro.app.fluxlibrary.VideoAccessHost
 import androidx.appcompat.app.AppCompatDelegate
 import com.margelo.nitro.app.fluxstorage.HybridFluxStorage
 import com.margelo.nitro.app.fluxlibrary.HybridFluxLibrary
 import com.margelo.nitro.app.fluxvideo.PlaybackHost
 import com.margelo.nitroui.runtime.NitroActivity
 
-class MainActivity : NitroActivity(), PlaybackHost {
+class MainActivity : NitroActivity(), PlaybackHost, VideoAccessHost {
+  private val videoAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    HybridFluxLibrary.videoAccessResult()
+  }
+
+  override fun requestVideoPermissions(permissions: Array<String>) = videoAccess.launch(permissions)
+
   override var activeVideoViews = 0
   override var onPlaybackUserLeaveHint: (() -> Unit)? = null
 

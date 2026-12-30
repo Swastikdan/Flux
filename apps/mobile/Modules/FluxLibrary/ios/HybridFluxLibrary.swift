@@ -20,6 +20,18 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     }
   }
 
+  func requestVideoAccess() throws -> any Promise<String> {
+    throw RuntimeError("Video discovery is available on Android only.")
+  }
+
+  func deviceVideos(token: String) throws -> any Promise<String> {
+    throw RuntimeError("Video discovery is available on Android only.")
+  }
+
+  func libraryBackup(action: String, data: String) throws -> any Promise<String> {
+    throw RuntimeError("Library backup is available on Android only.")
+  }
+
   func pickFolder() throws -> any Promise<String> {
     guard Self.pendingPick == nil else {
       throw RuntimeError("Another folder picker is already open.")
