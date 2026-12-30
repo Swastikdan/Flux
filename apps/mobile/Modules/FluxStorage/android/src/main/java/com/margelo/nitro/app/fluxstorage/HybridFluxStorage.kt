@@ -68,7 +68,22 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           mediaPlaybackRequiresUserGesture = false
           setSupportMultipleWindows(true)
         }
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+        val blockedDomains = listOf(
+          "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+          "google-analytics.com", "googletagmanager.com", "adservice.google.com",
+          "connect.facebook.net", "adsrvr.org", "popads.net",
+          "popcash.net", "adsterra.com", "exoclick.com"
+        )
         web.webViewClient = object : android.webkit.WebViewClient() {
+          override fun shouldInterceptRequest(
+            view: android.webkit.WebView, request: android.webkit.WebResourceRequest
+          ): android.webkit.WebResourceResponse? {
+            val domain = request.url.host?.trimEnd('.')?.lowercase() ?: return null
+            if (blockedDomains.none { domain == it || domain.endsWith(".$it") }) return null
+            return android.webkit.WebResourceResponse("text/plain", "UTF-8", byteArrayOf().inputStream())
+          }
+
           override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest) =
             request.isForMainFrame || request.url.scheme != "https"
         }
@@ -80,14 +95,21 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           }
         }
         root.addView(web)
-        val close = android.widget.ImageButton(host).apply {
-          setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
-          contentDescription = "Close player"
-          setBackgroundColor(0x77000000)
+        val close = android.widget.Button(host).apply {
+          text = "←"
+          textSize = 26f
+          contentDescription = "Back"
+          setTextColor(android.graphics.Color.WHITE)
+          setPadding(0, 0, 0, 0)
+          gravity = android.view.Gravity.CENTER
+          background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(0x99000000.toInt())
+          }
           setOnClickListener { dialog.dismiss() }
         }
         val size = (48 * host.resources.displayMetrics.density).toInt()
-        root.addView(close, android.widget.FrameLayout.LayoutParams(size, size, android.view.Gravity.END or android.view.Gravity.TOP))
+        root.addView(close, android.widget.FrameLayout.LayoutParams(size, size, android.view.Gravity.START or android.view.Gravity.TOP))
         dialog.setContentView(root)
         dialog.setOnDismissListener {
           closePreview = null

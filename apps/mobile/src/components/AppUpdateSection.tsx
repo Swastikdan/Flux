@@ -124,7 +124,7 @@ export function AppUpdateSection({
       const current = Platform.OS === 'android' ? nativeLibrary().installedBuild() : 0
       setUpdate({
         status:
-          build <= current ? 'APK is up to date' : `Latest Android release ${release.tag_name}`,
+          build <= current ? 'APK is up to date' : `Version ${release.tag_name.replace(/^v/, '').split('-build.')[0]} available`,
         apk:
           Platform.OS === 'android' && build > current && digest
             ? { url: asset.browser_download_url, digest }
@@ -192,7 +192,7 @@ export function AppUpdateSection({
   const openLicenses =
     onShowLicenses ?? (() => navigation.push('SettingsPage', { page: 'licenses' }))
   const versionLabel = getInstalledAppVersionLabel()
-  const status = [ui.status, update?.status].filter(Boolean).join(' · ')
+  const status = ui.ready ? 'Ready to restart' : update?.status ?? ui.status
 
   return (
     <View layout={{ gap: 10 }}>
@@ -242,12 +242,14 @@ export function AppUpdateSection({
           layout={{ overflow: 'hidden' }}
           style={{ background: colors.surface, cornerRadius: 6 }}
         >
-          <SettingsRow title="App update" icon={downloadIcon} subtitle={status || undefined}>
-            <SecondaryButton
-              label={checking ? 'Checking…' : 'Check'}
-              disabled={checking || installing}
-              onPress={() => void checkUpdate(false)}
-            />
+          <SettingsRow title="App update" icon={downloadIcon} subtitle={checking ? undefined : status || undefined}>
+            {!update?.apk && !ui.ready ? (
+              <SecondaryButton
+                label={checking ? 'Checking…' : 'Check'}
+                disabled={checking || installing}
+                onPress={() => void checkUpdate(false)}
+              />
+            ) : null}
           </SettingsRow>
           {ui.ready ? (
             <View layout={{ paddingHorizontal: 16, paddingBottom: 14 }}>

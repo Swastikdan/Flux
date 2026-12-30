@@ -36,7 +36,7 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
       player.report = { event in _ = try? listener.callSync(event) }
       host.present(player, animated: true)
       player.loadViewIfNeeded()
-      player.web.loadHTMLString(html, baseURL: URL(string: "https://flux.invalid/"))
+      player.loadPreview(html)
       #endif
     }
   }
@@ -169,10 +169,33 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
   let web: WKWebView = {
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .nonPersistent()
+    config.preferences.javaScriptCanOpenWindowsAutomatically = false
     config.allowsInlineMediaPlayback = true
     config.mediaTypesRequiringUserActionForPlayback = []
     return WKWebView(frame: .zero, configuration: config)
   }()
+
+  func loadPreview(_ html: String) {
+    let domains = [
+      "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+      "google-analytics.com", "googletagmanager.com", "adservice.google.com",
+      "connect.facebook.net", "adsrvr.org", "popads.net",
+      "popcash.net", "adsterra.com", "exoclick.com"
+    ]
+    let rules = domains.map { domain in
+      ["trigger": ["url-filter": ".*", "if-domain": ["*" + domain]] as [String: Any],
+       "action": ["type": "block"]] as [String: Any]
+    }
+    let data = try? JSONSerialization.data(withJSONObject: rules)
+    WKContentRuleListStore.default().compileContentRuleList(
+      forIdentifier: "FluxPreviewPrivacy",
+      encodedContentRuleList: data.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    ) { [weak self] list, _ in
+      guard let self, self.report != nil else { return }
+      if let list { self.web.configuration.userContentController.add(list) }
+      self.web.loadHTMLString(html, baseURL: URL(string: "https://flux.invalid/"))
+    }
+  }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -183,9 +206,10 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
     web.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(web)
     let close = UIButton(type: .system)
-    close.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+    close.setImage(UIImage(systemName: "chevron.backward.circle.fill"), for: .normal)
+    close.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 30), forImageIn: .normal)
     close.tintColor = .white
-    close.accessibilityLabel = "Close player"
+    close.accessibilityLabel = "Back"
     close.addTarget(self, action: #selector(stopPreview), for: .touchUpInside)
     close.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(close)
@@ -196,7 +220,7 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
       web.topAnchor.constraint(equalTo: guide.topAnchor),
       web.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
       close.topAnchor.constraint(equalTo: guide.topAnchor),
-      close.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+      close.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
       close.widthAnchor.constraint(equalToConstant: 48),
       close.heightAnchor.constraint(equalToConstant: 48)
     ])
