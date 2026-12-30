@@ -73,7 +73,7 @@ export function AppUpdateSection({
           </View>
           <Icon source={chevronRight} size={20} color={colors.muted} />
         </Pressable>
-        <SettingsRow title="Show available updates in Settings" icon={refreshIcon}>
+        <SettingsRow title="Auto update" icon={refreshIcon}>
           <Toggle
             value={preferences.autoUpdate}
             onValueChange={(next) => {
