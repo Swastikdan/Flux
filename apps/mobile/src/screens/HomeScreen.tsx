@@ -8,12 +8,15 @@ import { useQuery } from '@tanstack/react-query'
 import {
   ScrollView,
   ScrollViewContent,
+  TextInput,
   View,
   useSafeAreaInsets,
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { directPlayerParams, parseDirectVideoUrl } from '@/direct-video'
+import { metrics } from '@/layout-metrics'
 import { previewUrl } from '@/pebbly'
 import { openPreview } from '@/preview'
 import {
@@ -48,6 +51,7 @@ import filmIcon from '@/assets/icons/film.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { Icon } from '@/components/Icon'
+import { Notice } from '@/components/Notice'
 import { HomeSkeleton } from '@/components/Skeleton'
 import { HeroCarousel } from '@/components/HeroCarousel'
 import { Button, PrimaryButton } from '@/components/Buttons'
@@ -118,6 +122,20 @@ export function HomeScreen() {
   const pebblyRef = useRef(pebbly)
   pebblyRef.current = pebbly
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
+  const [urlInput, setUrlInput] = useState('')
+  const [urlError, setUrlError] = useState('')
+  const [urlKey, setUrlKey] = useState(0)
+  const submitUrl = () => {
+    const valid = parseDirectVideoUrl(urlInput)
+    if (!valid) {
+      setUrlError('Enter a valid http:// or https:// video URL.')
+      return
+    }
+    setUrlError('')
+    setUrlInput('')
+    setUrlKey((value) => value + 1)
+    navigation.navigate('Player', directPlayerParams(valid))
+  }
 
   const open = (title: Title) => {
     warmTitleArt(title)
@@ -606,6 +624,34 @@ export function HomeScreen() {
         onLongPress={(item) => openContext(item)}
       />
     )),
+    playUrl: (
+      <View layout={{ marginBottom: 20, gap: 10, paddingHorizontal: metrics.gutter }}>
+        <View layout={{ minHeight: 40, justifyContent: 'center' }}>
+          <Text weight="bold" fontSize={16} color={colors.ink}>
+            Play from URL
+          </Text>
+        </View>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View
+            layout={{ flex: 1, minHeight: 48, justifyContent: 'center', paddingHorizontal: 14 }}
+            style={{ background: colors.surface, cornerRadius: 14 }}
+          >
+            <TextInput
+              key={urlKey}
+              defaultValue={urlInput}
+              placeholder="https://example.com/video.mp4"
+              onTextChanged={(change) => {
+                setUrlInput(change.text)
+                if (urlError) setUrlError('')
+              }}
+              layout={{ minHeight: 48 }}
+            />
+          </View>
+          <Button label="Play" size="compact" onPress={submitUrl} />
+        </View>
+        {urlError ? <Notice message={urlError} /> : null}
+      </View>
+    ),
   }
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>

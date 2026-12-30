@@ -16,6 +16,7 @@ export const sections = {
   updates: 'Following updates',
   discover: 'Discover',
   server: 'Server shelves',
+  playUrl: 'Play from URL',
 }
 export type Section = keyof typeof sections
 export const defaultOrder = Object.keys(sections) as Section[]

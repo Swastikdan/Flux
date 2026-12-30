@@ -5,7 +5,6 @@ import { useViewSize } from '@/responsive'
 import {
   ScrollView,
   ScrollViewContent,
-  TextInput,
   View,
   useSafeAreaInsets,
   type TextInputRef,
@@ -18,7 +17,6 @@ import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
 import hardDriveIcon from '@/assets/icons/hard-drive.svg'
 import libraryIcon from '@/assets/icons/library.svg'
-import linkIcon from '@/assets/icons/link.svg'
 import lockIcon from '@/assets/icons/lock.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import searchIcon from '@/assets/icons/search.svg'
@@ -26,7 +24,6 @@ import serverIcon from '@/assets/icons/server-stack.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
 import speedIcon from '@/assets/icons/speed.svg'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
-import { directPlayerParams, parseDirectVideoUrl } from '@/direct-video'
 import { familyLevelLabels } from '@/family'
 import { triggerHaptic } from '@/haptics'
 import { labNames, updateLabs, useLabs } from '@/labs'
@@ -37,7 +34,6 @@ import {
   BottomSheet,
   EmptyState,
   Notice,
-  PrimaryButton,
   SearchField,
   SegmentedControl,
   SettingsGroup,
@@ -94,25 +90,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
   const [message, setMessage] = useState('')
   const [sourceSheet, setSourceSheet] = useState(false)
   const [hapticsSheet, setHapticsSheet] = useState(false)
-  const [urlSheet, setUrlSheet] = useState(false)
-  const [urlInput, setUrlInput] = useState('')
-  const [urlError, setUrlError] = useState('')
-  const [urlKey, setUrlKey] = useState(0)
   const inputRef = useRef<TextInputRef>(null)
-
-  const submitUrl = () => {
-    const valid = parseDirectVideoUrl(urlInput)
-    if (!valid) {
-      setUrlError('Enter a valid http:// or https:// video URL.')
-      return
-    }
-    triggerHaptic('selection')
-    setUrlError('')
-    setUrlSheet(false)
-    setUrlInput('')
-    setUrlKey((value) => value + 1)
-    navigation.navigate('Player', directPlayerParams(valid))
-  }
 
   const reviewCount = localTitles.filter(
     (title) => !title.tmdbId && !hidden.includes(title.id),
@@ -165,17 +143,6 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         keywords: 'spoiler protection hide episode details watched',
         icon: eyeOffIcon,
         onPress: () => updateLabs({ enabled: { ...labFlags, spoilers: !labFlags.spoilers } }),
-      },
-      {
-        id: 'playUrl',
-        title: 'Play from URL',
-        section: 'Playback & sources',
-        keywords: 'url link stream http https m3u8 hls dash video direct play open',
-        icon: linkIcon,
-        onPress: () => {
-          setUrlError('')
-          setUrlSheet(true)
-        },
       },
       {
         id: 'handoff',
@@ -524,15 +491,6 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
               <SettingsSectionLabel>Playback & sources</SettingsSectionLabel>
               <SettingsGroup>
                 <SettingsRow
-                  title="Play from URL"
-                  icon={linkIcon}
-                  navigation
-                  onPress={() => {
-                    setUrlError('')
-                    setUrlSheet(true)
-                  }}
-                />
-                <SettingsRow
                   title="Flux Server"
                   icon={serverIcon}
                   value={serverValue}
@@ -613,34 +571,6 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
             />
           </View>
         ) : null}
-      </BottomSheet>
-      <BottomSheet
-        open={urlSheet}
-        title="Play from URL"
-        onClose={() => {
-          setUrlError('')
-          setUrlSheet(false)
-        }}
-      >
-        <View layout={{ gap: 12, paddingHorizontal: 4, paddingBottom: 12 }}>
-          <View
-            layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }}
-            style={{ background: colors.surface, cornerRadius: 14 }}
-          >
-            <TextInput
-              key={urlKey}
-              defaultValue={urlInput}
-              placeholder="https://example.com/video.mp4"
-              onTextChanged={(change) => {
-                setUrlInput(change.text)
-                if (urlError) setUrlError('')
-              }}
-              layout={{ minHeight: 52 }}
-            />
-          </View>
-          {urlError ? <Notice message={urlError} /> : null}
-          <PrimaryButton label="Play" onPress={submitUrl} />
-        </View>
       </BottomSheet>
       <BottomSheet
         open={showLibrarySource && sourceSheet}
