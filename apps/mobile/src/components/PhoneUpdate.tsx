@@ -4,7 +4,7 @@ import { ScrollView, ScrollViewContent, useSafeAreaInsets, View } from 'nitro-ui
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { nativeLibrary } from '@/local-library'
 import { actionLabel, apkTarget, type UiUpdate } from '@/update-status'
-import { FluxMark, metrics, Pressable, SecondaryButton, shadows, Text, useColors } from '@/ui'
+import { FluxMark, metrics, Pressable, SecondaryButton, Text, useColors } from '@/ui'
 
 const android = Platform.OS === 'android'
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -150,7 +150,7 @@ function UpdateModal() {
         paddingBottom: Math.max(insets.bottom, 16) + 16,
       }}
     >
-      <View layout={fill} style={{ background: 'rgba(0,0,0,0.66)' }}>
+      <View layout={fill} style={{ background: colors.scrim }}>
         <Pressable onPress={() => {}} layout={fill} pressScale={1} pressOpacity={1} />
       </View>
       <View
@@ -167,7 +167,7 @@ function UpdateModal() {
           background: colors.surface,
           borderColor: colors.line,
           cornerRadius: 24,
-          boxShadow: shadows.menuShadow,
+          boxShadow: colors.shadows.menuShadow,
         }}
       >
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

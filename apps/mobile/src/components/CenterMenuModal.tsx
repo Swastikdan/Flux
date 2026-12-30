@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { BackButton } from '@/components/Buttons'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
-import { useColors, shadows } from '@/theme'
+import { useColors } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -110,7 +110,7 @@ export function CenterMenuModal({
     <View
       layout={{ ...fill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}
     >
-      <View ref={scrim} layout={fill} style={{ background: 'rgba(0,0,0,0.58)', opacity: 0 }}>
+      <View ref={scrim} layout={fill} style={{ background: colors.scrim, opacity: 0 }}>
         <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
       </View>
       <View
@@ -126,7 +126,7 @@ export function CenterMenuModal({
           background: colors.surface,
           borderColor: colors.line,
           cornerRadius: 28,
-          boxShadow: shadows.menuShadow,
+          boxShadow: colors.shadows.menuShadow,
           opacity: 0,
         }}
       >

@@ -26,12 +26,10 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     private val secureKeys = setOf(SYNC_SESSION_KEY, "flux.download-account.v1")
     private const val PIN_KEY = "flux.family-pin.v1"
     private const val LOCKED_PIN = "!keystore-unavailable!"
+    private const val LABS_KEY = "flux.labs.v1"
     private const val APPEARANCE_KEY = "flux.preferences.v1"
     private const val PENDING_PEBBLY_LINK_KEY = "flux.pebbly.link.v1"
     private const val PENDING_VIDEO_LINK_KEY = "flux.video.link.v1"
-
-    private fun theme(raw: String): String =
-      runCatching { JSONObject(raw).optString("theme") }.getOrDefault("")
 
     var activityVisible = false
       set(value) {
@@ -312,7 +310,16 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
       }
     }
 
-    fun savedTheme(): String = theme(preferences.getString(APPEARANCE_KEY, "").orEmpty())
+    // Resolve the same effective mode as AppProvider before the JS bundle starts.
+    fun savedTheme(): String = runCatching {
+      val labs = JSONObject(preferences.getString(LABS_KEY, "{}").orEmpty())
+      if (labs.optJSONObject("enabled")?.opt("lightMode") != true) return@runCatching "dark"
+      when (JSONObject(preferences.getString(APPEARANCE_KEY, "{}").orEmpty()).optString("theme")) {
+        "light" -> "light"
+        "system" -> "system"
+        else -> "dark"
+      }
+    }.getOrDefault("dark")
 
     /** Hand-off from Pebbly's /connect-flux page; JS consumes and clears it. */
     fun savePendingPebblyLink(link: String) {
@@ -405,7 +412,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         check(preferences.edit().putString(key, encrypt(value, key)).commit()) { "Could not save the sync session." }
         return
       }
-      val previousTheme = if (key == APPEARANCE_KEY) savedTheme() else null
+      val previousTheme = if (key == APPEARANCE_KEY || key == LABS_KEY) savedTheme() else null
       if (key == APPEARANCE_KEY) {
         val settings = JSONObject(value)
         val pin = settings.optString("familyPin")
@@ -426,7 +433,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         preferences.edit().putString(key, value).apply()
       }
       if (previousTheme != null) {
-        val nextTheme = theme(value)
+        val nextTheme = savedTheme()
         if (nextTheme != previousTheme) syncSystemTheme(nextTheme)
       }
     }
@@ -435,12 +442,14 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     override fun remove(key: String) {
       if (key == APPEARANCE_KEY) {
         check(preferences.edit().remove(key).remove(PIN_KEY).commit())
+        syncSystemTheme("dark")
         return
       }
       if (key in secureKeys) {
         check(preferences.edit().remove(key).commit()) { "Could not remove the sync session." }
       } else {
         preferences.edit().remove(key).apply()
+        if (key == LABS_KEY) syncSystemTheme("dark")
       }
     }
   }

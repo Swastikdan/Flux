@@ -37,7 +37,7 @@ import {
 } from '@/remote-image'
 import { useApp } from '@/state'
 import { usePreferredArtwork } from '@/artwork-preferences'
-import { artworkFadeToCanvas, alphaColor, gradient, minutesLabel, rgba, useColors } from '@/theme'
+import { artworkFadeToCanvas, alphaColor, gradient, minutesLabel, palettes, rgba, useColors } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { FactBar } from '@/components/FactBar'
 import { Icon } from '@/components/Icon'
@@ -484,6 +484,20 @@ export function HeroCarousel({
             gap: 10,
           }}
         >
+          {colors === palettes.light ? (
+            <View
+              isUserInteractionEnabled={false}
+              layout={{ position: 'absolute', top: -88, left: 0, right: 0, bottom: -12 }}
+              style={{
+                background: gradient(
+                  [rgba(colors.canvas, 0), rgba(colors.canvas, 0.82), rgba(colors.canvas, 0)],
+                  { x: 0, y: 0 },
+                  { x: 0, y: 1 },
+                  [0, 0.4, 1],
+                ),
+              }}
+            />
+          ) : null}
           <TitleLogo
             path={current.logoPath}
             name={current.name}

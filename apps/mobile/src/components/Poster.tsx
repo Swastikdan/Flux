@@ -164,11 +164,11 @@ export function Poster({
       {progress !== undefined && progress > 0 ? (
         <View
           layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 }}
-          style={{ background: 'rgba(0,0,0,0.4)' }}
+          style={{ background: 'rgba(0,0,0,0.65)' }}
         >
           <View
             layout={{ height: 4, width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
-            style={{ background: colors.brand }}
+            style={{ background: '#FFFFFF' }}
           />
         </View>
       ) : null}
