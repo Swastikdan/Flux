@@ -17,6 +17,23 @@ import androidx.media3.common.Player
 class BackgroundAudioService : Service() {
   private lateinit var session: MediaSession
 
+  private var observed: Player? = null
+  private val stateListener = object : Player.Listener {
+    override fun onEvents(player: Player, events: Player.Events) {
+      if (player !== current) return
+      if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_POSITION_DISCONTINUITY,
+          Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) publishState(player)
+    }
+  }
+
+  private fun publishState(player: Player) {
+    session.setPlaybackState(PlaybackState.Builder()
+      .setActions(PlaybackState.ACTION_STOP or PlaybackState.ACTION_PAUSE)
+      .setState(if (player.isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_BUFFERING,
+        player.currentPosition, if (player.isPlaying) player.playbackParameters.speed else 0f)
+      .build())
+  }
+
   override fun onBind(intent: Intent?) = null
 
   override fun onCreate() {
@@ -26,14 +43,16 @@ class BackgroundAudioService : Service() {
       override fun onStop() = stopPlayback()
       override fun onPause() = stopPlayback()
     })
-    val title = current?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() } ?: "Flux"
-    session.setMetadata(MediaMetadata.Builder()
-      .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-      .build())
-    session.setPlaybackState(PlaybackState.Builder()
-      .setActions(PlaybackState.ACTION_STOP or PlaybackState.ACTION_PAUSE)
-      .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
-      .build())
+    val player = current
+    val title = player?.currentMediaItem?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() } ?: "Flux"
+    val metadata = MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
+    if (player != null) {
+      if (player.duration > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, player.duration)
+      publishState(player)
+      player.addListener(stateListener)
+      observed = player
+    }
+    session.setMetadata(metadata.build())
     session.isActive = true
     val channel = "background_audio"
     getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -64,6 +83,8 @@ class BackgroundAudioService : Service() {
   }
 
   override fun onDestroy() {
+    observed?.removeListener(stateListener)
+    observed = null
     session.release()
     super.onDestroy()
   }

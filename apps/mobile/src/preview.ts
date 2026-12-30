@@ -1,7 +1,7 @@
 import { FluxStorage } from 'app-fluxstorage'
 
 // Keep player policy in the OTA bundle. Android owns the WebView and its security settings.
-const previewOptions = JSON.stringify({
+const previewOptions = {
   orientation: 'landscape',
   backIcon: '←',
   backLabel: 'Back',
@@ -19,7 +19,7 @@ const previewOptions = JSON.stringify({
     'connect.facebook.net', 'adsrvr.org', 'popads.net',
     'popcash.net', 'adsterra.com', 'exoclick.com',
   ],
-})
+}
 
 // Only the trusted top document can change its title. Do not expose a native
 // scripting bridge, Pebbly credentials or the user's local library to frames.
@@ -63,10 +63,10 @@ window.addEventListener('message', e => {
 }
 
 export function openPreview(url: string, save: (position: number, duration: number, sync: boolean) => void,
-  close: (failed: boolean) => void) {
+  close: (failed: boolean) => void, mediaTitle = 'Flux') {
   let synced = 0
   let pending: { position: number; duration: number } | undefined
-  FluxStorage.openPreview(previewDocument(url), previewOptions, (raw) => {
+  FluxStorage.openPreview(previewDocument(url), JSON.stringify({ ...previewOptions, mediaTitle }), (raw) => {
     if (raw === 'error' || raw === 'closed') {
       if (pending) save(pending.position, pending.duration, true)
       close(raw === 'error')

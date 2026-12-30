@@ -47,7 +47,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
       val blockedDomains: List<String>, val backIcon: String, val backLabel: String,
       val backSize: Int, val backInset: Int, val orientation: String,
       val backIconSize: Int, val backBackground: Int, val backBorder: Int,
-      val backForeground: Int, val backIconPath: String
+      val backForeground: Int, val backIconPath: String, val mediaTitle: String
     )
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -75,7 +75,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
             colorOr(json, "backBackground", 0xFF2C2C2E.toInt()),
             colorOr(json, "backBorder", 0xFF3C3C3F.toInt()),
             colorOr(json, "backForeground", 0xFFFCFCFC.toInt()),
-            json.optString("backIconPath"),
+            json.optString("backIconPath"), json.optString("mediaTitle").take(200).ifBlank { "Flux" },
           )
         }.getOrNull()
         if (policy == null) {
@@ -113,11 +113,15 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest) =
             request.isForMainFrame || request.url.scheme != "https"
         }
+        val playback = PreviewPlayback(host, policy.mediaTitle) { dialog.dismiss() }
         // The trusted top document publishes validated checkpoints, never expose a JS interface.
         web.webChromeClient = object : android.webkit.WebChromeClient() {
           override fun onReceivedTitle(view: android.webkit.WebView, title: String?) {
-            if (title != null && title.startsWith("flux:") && title.length < 256)
-              listener.callOnUI(title.substring(5))
+            if (dialog.isShowing && title != null && title.startsWith("flux:") && title.length < 256) {
+              val event = title.substring(5)
+              playback.update(event)
+              listener.callOnUI(event)
+            }
           }
         }
         root.setBackgroundColor(android.graphics.Color.BLACK)
@@ -213,6 +217,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         }
         dialog.setContentView(root)
         dialog.setOnDismissListener {
+          playback.clear()
           closePreview = null
           host.requestedOrientation = previousOrientation
           web.stopLoading()

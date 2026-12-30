@@ -230,6 +230,9 @@ export function HomeScreen() {
               if (failed) open(title)
               if (sameAccount()) void syncPebbly().catch(() => {})
             },
+            tv && targetSeason != null && targetEpisode != null
+              ? `${title.name} · S${targetSeason} E${targetEpisode}`
+              : title.name,
           )
         })
         .catch(() => {

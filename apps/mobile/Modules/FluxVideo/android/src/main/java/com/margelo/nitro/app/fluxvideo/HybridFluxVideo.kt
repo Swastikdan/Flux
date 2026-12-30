@@ -279,7 +279,11 @@ private constructor(
       .clearOverridesOfType(C.TRACK_TYPE_TEXT)
       .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
       .build()
-    player.setMediaItem(MediaItem.fromUri(uri), (startAt.coerceAtLeast(0.0) * 1000).toLong())
+    val metadata = androidx.media3.common.MediaMetadata.Builder()
+      .setTitle(controls?.optString("mediaTitle")?.takeIf { it.isNotBlank() } ?: "Flux")
+      .build()
+    val item = MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
+    player.setMediaItem(item, (startAt.coerceAtLeast(0.0) * 1000).toLong())
     sourceListener = object : Player.Listener {
       override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
         if (sourceListener === this) onState.callOnUI("tracks")
