@@ -9,7 +9,7 @@ export function previewDocument(url: string) {
   return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://www.vidy.st; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
 <style>body{margin:0;background:black}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
-<iframe sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer" src="${url.replace(/&/g, '&amp;')}"></iframe>
+<iframe allowfullscreen allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer" src="${url.replace(/&/g, '&amp;')}"></iframe>
 <script>
 const frame = document.querySelector('iframe');
 let last = -Infinity;

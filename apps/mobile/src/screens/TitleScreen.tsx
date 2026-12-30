@@ -1320,7 +1320,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       : title
     : undefined
   const fileAllowed = Boolean(localPlaybackTitle)
-  const [previewAccount, setPreviewAccount] = useState<string | null>(null)
+  const [previewAccess, setPreviewAccess] = useState<{
+    token: string
+    url: string
+    titleId: string
+    allowed: boolean
+  } | null>(null)
   const openingPreview = useRef(false)
   const previewOwner = useRef(pebbly)
   previewOwner.current = pebbly
@@ -1331,15 +1336,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   )
   useEffect(() => {
     let active = true
-    setPreviewAccount(null)
-    if (previewEligible) {
-      void canPreview(pebbly.url, pebbly.token).then((allowed) => {
-        if (active && allowed) setPreviewAccount(pebbly.token)
-      }).catch(() => {})
+    setPreviewAccess(null)
+    const titleId = title?.id
+    if (previewEligible && titleId) {
+      void canPreview(pebbly.url, pebbly.token).catch(() => false).then((allowed) => {
+        if (active) setPreviewAccess({ token: pebbly.token, url: pebbly.url, titleId, allowed })
+      })
     }
     return () => { active = false }
   }, [previewEligible, pebbly.url, pebbly.token, title?.id])
-  const previewAllowed = previewEligible && previewAccount === pebbly.token
+  const accessResolved = previewAccess?.token === pebbly.token &&
+    previewAccess?.url === pebbly.url && previewAccess?.titleId === title?.id
+  const previewAllowed = previewEligible && accessResolved && previewAccess?.allowed === true
   const listItems = useMemo<ListItem<TitleCellTypes>[]>(() => {
     if (!title) return []
     const rows: ListItem<TitleCellTypes>[] = [
@@ -1657,6 +1665,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const playEpisodeNumber = fallbackEpisode ? fallbackEpisode.episode : resumeEpisode
   const playLocally = localAt(playSeason, playEpisodeNumber)
   const canPlay = playLocally || previewAllowed
+  const actionsPending = !playLocally && (detailsPending || (previewEligible && !accessResolved))
 
   const playOnline = async (seasonNumber: number, episodeNumber: number) => {
     if (!previewAllowed || !title.tmdbId || openingPreview.current) return
@@ -2805,7 +2814,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             }
           />
         </View>
-      ) : canPlay || trailer ? (
+      ) : actionsPending || canPlay || trailer ? (
         <View
           layout={{
             position: 'absolute',
@@ -2822,32 +2831,36 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             boxShadow: shadows.dockShadow,
           }}
         >
-          <ButtonGroup>
-            {canPlay ? (
-              <Button
-                joined
-                full
-                icon={playIcon}
-                label={playLocally ? playLabel : resuming && started ? 'Resume online' : 'Play online'}
-                onPress={() => playEpisode(playSeason, playEpisodeNumber)}
-              />
-            ) : null}
-            {trailer ? (
-              <Button
-                joined
-                full={!canPlay}
-                icon={filmIcon}
-                label="Trailer"
-                variant={canPlay ? 'tonal' : 'primary'}
-                background={canPlay ? palette.elevated : undefined}
-                onPress={() => {
-                  void openTrailer(trailer).catch(() =>
-                    setDownloadMessage('Could not open the trailer.'),
-                  )
-                }}
-              />
-            ) : null}
-          </ButtonGroup>
+          {actionsPending ? (
+            <SkeletonBlock width="100%" height={48} radius={24} />
+          ) : (
+            <ButtonGroup>
+              {canPlay ? (
+                <Button
+                  joined
+                  full
+                  icon={playIcon}
+                  label={playLocally ? playLabel : resuming && started ? 'Resume online' : 'Play online'}
+                  onPress={() => playEpisode(playSeason, playEpisodeNumber)}
+                />
+              ) : null}
+              {trailer ? (
+                <Button
+                  joined
+                  full={!canPlay}
+                  icon={filmIcon}
+                  label="Trailer"
+                  variant={canPlay ? 'tonal' : 'primary'}
+                  background={canPlay ? palette.elevated : undefined}
+                  onPress={() => {
+                    void openTrailer(trailer).catch(() =>
+                      setDownloadMessage('Could not open the trailer.'),
+                    )
+                  }}
+                />
+              ) : null}
+            </ButtonGroup>
+          )}
         </View>
       ) : null}
       <CenterMenuModal
