@@ -38,6 +38,7 @@ export function LabsSettings() {
         {Platform.OS === 'android' ? (
           <SettingsGroup>
             <DeviceLabs />
+            {typeof nativeLibrary().tvShare === 'function' ? <TvSharing /> : null}
             <SettingsRow title={labNames.lightMode}>
               <Toggle
                 value={enabled.lightMode === true}
@@ -60,6 +61,65 @@ export function LabsSettings() {
         ) : null}
       </ScrollViewContent>
     </ScrollView>
+  )
+}
+
+function TvSharing() {
+  const { device } = useApp()
+  const [state, setState] = useState({ enabled: false, count: 0, paired: 0, error: '', code: '' })
+  const generation = useRef(0)
+  async function command(action: string, data = '') {
+    const id = ++generation.current
+    try {
+      const result = await nativeLibrary().tvShare(action, data)
+      if (id === generation.current) setState(JSON.parse(result))
+    } catch (error) {
+      if (id === generation.current)
+        setState((old) => ({ ...old, error: error instanceof Error ? error.message : 'Sharing unavailable.' }))
+    }
+  }
+  useEffect(() => {
+    void command('status')
+    const timer = setInterval(() => void command('status'), 2000)
+    return () => {
+      generation.current++
+      clearInterval(timer)
+    }
+  }, [])
+  return (
+    <>
+      <SettingsRow
+        title="Share with TV"
+        subtitle={state.error || (state.enabled
+          ? `Sharing ${state.count} videos. Open Nearby phones on your TV. Keep this page open to pair.`
+          : 'Share your movie and show folders with approved TVs on Wi-Fi. Stops when Wi-Fi disconnects.')}
+      >
+        <Toggle
+          value={state.enabled}
+          onValueChange={(value) => {
+            if (!value) return void command('stop')
+            const files = device.catalog.flatMap((root) =>
+              root.files.map(({ uri, name }) => ({ uri, name })),
+            )
+            void command('start', JSON.stringify(files))
+          }}
+        />
+      </SettingsRow>
+      {state.code ? (
+        <SettingsRow
+          title={`Approve TV · ${state.code}`}
+          subtitle="Tap only if the same code appears on your TV."
+          onPress={() => void command('approve', state.code)}
+        />
+      ) : null}
+      {state.paired > 0 ? (
+        <SettingsRow
+          title={`Forget paired TVs (${state.paired})`}
+          subtitle="Stop sharing and require approval again."
+          onPress={() => void command('forget')}
+        />
+      ) : null}
+    </>
   )
 }
 

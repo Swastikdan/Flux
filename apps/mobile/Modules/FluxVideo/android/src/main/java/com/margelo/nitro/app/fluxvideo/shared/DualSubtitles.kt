@@ -17,6 +17,7 @@ import androidx.media3.ui.SubtitleView
 
 // Both text renderers consume the same media period and playback clock. Media3 maps
 // equally supported groups to the first renderer, so borrow its groups for the second.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context) {
   data class Track(val group: TrackGroup, val index: Int)
   private data class Choice(val automatic: Boolean = true, val primary: Track? = null, val secondary: Track? = null)
@@ -25,24 +26,25 @@ internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context
 
   fun reset() {
     choice = Choice()
-    invalidate()
+    invalidate(null)
   }
 
   fun select(second: Boolean, track: Track?) {
     choice = if (second) choice.copy(secondary = track)
       else choice.copy(automatic = false, primary = track)
-    invalidate()
+    invalidate(null)
   }
 
   override fun selectAllTracks(
+    definitions: Array<ExoTrackSelection.Definition?>,
     info: MappedTrackInfo,
     supports: Array<Array<IntArray>>,
     mixed: IntArray,
     params: Parameters,
-  ): Array<ExoTrackSelection.Definition?> {
-    val definitions = super.selectAllTracks(info, supports, mixed, params)
+  ) {
+    super.selectAllTracks(definitions, info, supports, mixed, params)
     val text = (0 until info.rendererCount).filter { info.getRendererType(it) == C.TRACK_TYPE_TEXT }
-    if (text.size != 2) return definitions
+    if (text.size != 2) return
     val (first, second) = text
     val groups = info.getTrackGroups(first)
     fun definition(track: Track?): ExoTrackSelection.Definition? {
@@ -53,10 +55,11 @@ internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context
     if (!current.automatic) definitions[first] = definition(current.primary)
     // Progressive sources cannot supply two sample streams for the same group.
     definitions[second] = definition(current.secondary)?.takeUnless { it.group == definitions[first]?.group }
-    return definitions
+
   }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class OffsetTextRenderer(
   private val delegate: Renderer,
   private val delayUs: () -> Long,
@@ -70,11 +73,12 @@ internal class OffsetTextRenderer(
     delegate.render(shift(positionUs), elapsedRealtimeUs)
   }
 
-  override fun resetPosition(positionUs: Long) {
-    delegate.resetPosition(shift(positionUs))
+  override fun resetPosition(positionUs: Long, sampleStreamIsResetToKeyFrame: Boolean) {
+    delegate.resetPosition(shift(positionUs), sampleStreamIsResetToKeyFrame)
   }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class SubtitleRenderers(context: Context) : DefaultRenderersFactory(context) {
   val secondary = SubtitleView(context)
   @Volatile var delayUs: Long = 0L

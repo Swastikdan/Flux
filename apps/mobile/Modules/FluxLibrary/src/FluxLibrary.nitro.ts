@@ -39,6 +39,7 @@ export declare class FluxLibrary extends HybridObject {
   removeDownload(key: string): Promise<string>
   startCast(uri: string, title: string, seconds: number): Promise<string>
   castStatus(): Promise<string>
+  tvShare(action: string, data: string): Promise<string>
   castCommand(command: string, seconds: number): Promise<string>
   isOnline(): boolean
   isWifi(): boolean

@@ -35,6 +35,11 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(nav: Nav) {
+    var phones by remember { mutableStateOf(false) }
+    if (phones) {
+        NearbyPhones { phones = false }
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
@@ -52,6 +57,7 @@ fun SettingsScreen(nav: Nav) {
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
 
+        PillButton(null, "Nearby phones", { phones = true })
         Section("Source")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AppMode.entries.forEachIndexed { index, option ->

@@ -20,7 +20,7 @@ data class FoundServer(val name: String, val address: String, val serverId: Stri
  * Browses the local network with the platform's NSD service, so no multicast
  * lock or extra permission is needed. Discovery stops when the collector leaves.
  */
-fun discoverServers(context: Context): Flow<List<FoundServer>> = callbackFlow {
+fun discoverServers(context: Context, serviceType: String = SERVICE_TYPE): Flow<List<FoundServer>> = callbackFlow {
     val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
     val found = LinkedHashMap<String, FoundServer>()
     // Runs NSD callbacks on NSD's own thread; nothing to shut down, so late callbacks are safe.
@@ -101,7 +101,7 @@ fun discoverServers(context: Context): Flow<List<FoundServer>> = callbackFlow {
     }
 
     publish()
-    nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+    nsd.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
     awaitClose {
         val registered = synchronized(found) {
             closed = true

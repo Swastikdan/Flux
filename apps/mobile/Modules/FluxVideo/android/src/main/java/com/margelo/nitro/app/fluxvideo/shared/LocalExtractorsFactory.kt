@@ -12,6 +12,7 @@ import androidx.media3.extractor.mkv.MatroskaExtractor
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class LocalExtractorsFactory(
   private val resolver: ContentResolver,
   private val defaults: DefaultExtractorsFactory = DefaultExtractorsFactory(),
@@ -52,6 +53,7 @@ internal class LocalExtractorsFactory(
 }
 
 // Walk EBML element headers only. Jump over block payloads using each cluster's declared size.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class MatroskaIndex(private val file: FileChannel, private val length: Long) {
   private val buffer = ByteBuffer.allocate(128).apply { limit(0) }
   private var base = 0L
