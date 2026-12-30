@@ -6,9 +6,9 @@ export function previewDocument(url: string) {
   if (!/^https:\/\/www\.vidy\.st\/(movie\/\d+|tv\/\d+\/\d+\/\d+)\?[a-zA-Z0-9&=._-]+$/.test(url)) {
     throw new Error('Unexpected playback provider.')
   }
-  return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://www.vidy.st; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
-<style>body{margin:0;background:black}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
+<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
 <iframe allowfullscreen allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer" src="${url.replace(/&/g, '&amp;')}"></iframe>
 <script>
 const frame = document.querySelector('iframe');

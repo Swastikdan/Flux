@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import { useSmartDownloads } from '@/smart-downloads'
 import { Fragment } from 'react'
 import { useLabs, homeSections } from '@/labs'
@@ -13,6 +14,8 @@ import {
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { previewUrl } from '@/pebbly'
+import { openPreview } from '@/preview'
 import {
   episodeName,
   episodesFor,
@@ -82,6 +85,7 @@ export function HomeScreen() {
     preferences,
     online,
     syncPebbly,
+    syncServerProgress,
     pebbly,
     isHidden,
     isFamilyAllowed,
@@ -99,7 +103,7 @@ export function HomeScreen() {
     offlineDownloads,
     onlineCatalogRevision,
   } = useApp()
-  const { progress, progressFor, isEpisodeWatched } = usePlaybackProgress()
+  const { progress, progressFor, setProgress, isEpisodeWatched } = usePlaybackProgress()
   const localEnabled = preferences.source !== 'server'
   const serverSelected = ['all', 'server'].includes(preferences.source)
   const serverEnabled = serverSelected && Boolean(serverHome)
@@ -110,6 +114,9 @@ export function HomeScreen() {
     palette: ArtworkPalette
   } | null>(null)
   const heroArtRef = useRef<ViewRef>(null)
+  const openingPreview = useRef(false)
+  const pebblyRef = useRef(pebbly)
+  pebblyRef.current = pebbly
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
 
   const open = (title: Title) => {
@@ -143,6 +150,55 @@ export function HomeScreen() {
       })
     } else if (title.source !== 'online' && titleHasFile(title)) {
       navigation.navigate('Player', params)
+    } else if (
+      online &&
+      pebbly.token &&
+      title.tmdbId &&
+      (Platform.OS === 'android' || Platform.OS === 'ios')
+    ) {
+      if (openingPreview.current) return
+      openingPreview.current = true
+      const ownerToken = pebbly.token
+      const ownerUrl = pebbly.url
+      const sameAccount = () =>
+        pebblyRef.current.token === ownerToken && pebblyRef.current.url === ownerUrl
+      const tv = title.kind === 'series'
+      const episodeInfo =
+        tv && targetSeason != null && targetEpisode != null
+          ? { season: targetSeason, episode: targetEpisode }
+          : {}
+      const resume = !tv || (entry?.season === targetSeason && entry?.episode === targetEpisode)
+      void previewUrl(ownerUrl, ownerToken, {
+        tmdbId: title.tmdbId,
+        mediaType: tv ? 'tv' : 'movie',
+        ...episodeInfo,
+        position: resume ? (entry?.position ?? 0) : 0,
+        duration: resume ? (entry?.duration ?? 0) : 0,
+      })
+        .then((url) => {
+          if (!sameAccount()) {
+            openingPreview.current = false
+            return
+          }
+          openPreview(
+            url,
+            (position, duration, sync) => {
+              if (!sameAccount()) return
+              const next = { position, duration, ...episodeInfo }
+              setProgress(title.id, next)
+              if (sync) syncServerProgress(title.id, next)
+            },
+            (failed) => {
+              openingPreview.current = false
+              if (failed) open(title)
+              if (sameAccount()) void syncPebbly().catch(() => {})
+            },
+          )
+        })
+        .catch(() => {
+          openingPreview.current = false
+          open(title)
+        })
     } else {
       open(title)
     }
@@ -191,7 +247,14 @@ export function HomeScreen() {
           : title.year
             ? `Movie · ${title.year}`
             : 'Movie'
-      items.push({ title, label, progress: entry.position / entry.duration, action: 'play' })
+      items.push({
+        title,
+        label,
+        progress: entry.position / entry.duration,
+        action: 'play',
+        season: entry.season,
+        episode: entry.episode,
+      })
     }
     return items
   }, [
