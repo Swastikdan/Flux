@@ -35,11 +35,11 @@ export function AppUpdateSection({
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const { preferences, setPreference } = useApp()
-  const { ui, message } = usePhoneUpdate()
+  const { ui, message, offer } = usePhoneUpdate()
   const openLicenses =
     onShowLicenses ?? (() => navigation.push('SettingsPage', { page: 'licenses' }))
   const versionLabel = getInstalledAppVersionLabel()
-  const status = Platform.OS !== 'android' ? message : ui.ready && ui.version ? `UI ${ui.version} ready` : updateStatus(ui)
+  const status = Platform.OS !== 'android' ? message : updateStatus(ui, offer !== undefined || preferences.autoUpdate)
 
   return (
     <View layout={{ gap: 10 }}>
@@ -68,13 +68,12 @@ export function AppUpdateSection({
             {versionLabel ? (
               <Text weight="regular" fontSize={12} color={colors.muted}>
                 {versionLabel}
-                {!showSectionLabel && ui.build ? ` · UI build ${ui.build}` : ''}
               </Text>
             ) : null}
           </View>
           <Icon source={chevronRight} size={20} color={colors.muted} />
         </Pressable>
-        <SettingsRow title="Automatically check for app updates" icon={refreshIcon}>
+        <SettingsRow title="Show available updates in Settings" icon={refreshIcon}>
           <Toggle
             value={preferences.autoUpdate}
             onValueChange={(next) => {

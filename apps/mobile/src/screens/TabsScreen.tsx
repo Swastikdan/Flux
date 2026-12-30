@@ -1,4 +1,3 @@
-import { HomeUpdate } from '@/components/PhoneUpdate'
 import { desktop, DesktopSidebar, useDesktopMenu } from '@/desktop'
 import { SidebarWidth, useViewSize } from '@/responsive'
 import {
@@ -481,7 +480,6 @@ export function TabsScreen() {
               onSelect={showTab}
             />
           ) : null}
-          {focused && tab === 'home' && !openSheets ? <HomeUpdate /> : null}
         </View>
       </TabSwitcherContext.Provider>
     </SheetDockContext.Provider>

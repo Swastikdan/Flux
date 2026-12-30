@@ -2421,6 +2421,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       </View>
     ) : undefined
 
+  const dockClearance = selecting || blockedMessage || actionsPending || canPlay || trailer ? 76 : 0
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
       <View layout={{ flex: 1 }}>
@@ -2482,9 +2483,150 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         </View>
       </View>
 
+      {selecting ? (
+        <View
+          layout={{
+            position: 'absolute',
+            left: 16,
+            right: 16,
+            bottom: Math.max(insets.bottom, 12),
+            padding: 8,
+            flexDirection: 'row',
+            gap: 10,
+            borderWidth: metrics.hairline,
+          }}
+          style={{
+            background: palette.surface,
+            borderColor: palette.border,
+            cornerRadius: 999,
+            boxShadow: shadows.dockShadow,
+          }}
+        >
+          <View layout={{ flex: 1 }}>
+            <SecondaryButton label="Clear" onPress={clearSelection} />
+          </View>
+          <View layout={{ flex: 1 }}>
+            <PrimaryButton
+              label="Mark as finished"
+              onPress={finishSelected}
+              disabled={!selectedEpisodes.length}
+              haptic="success"
+            />
+          </View>
+        </View>
+      ) : blockedMessage ? (
+        <View
+          layout={{
+            position: 'absolute',
+            left: 16,
+            right: 16,
+            bottom: Math.max(insets.bottom, 12),
+            padding: 8,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            borderWidth: metrics.hairline,
+          }}
+          style={{
+            background: palette.surface,
+            borderColor: palette.border,
+            cornerRadius: 999,
+            boxShadow: shadows.dockShadow,
+          }}
+        >
+          <View
+            layout={{
+              flex: 1,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              paddingLeft: 12,
+              paddingRight: 4,
+            }}
+          >
+            <Icon
+              source={blockedReason === 'family' ? lockIcon : eyeOffIcon}
+              size={16}
+              color={colors.muted}
+            />
+            <Text
+              weight="bold"
+              fontSize={14}
+              lineHeight={18}
+              color={colors.ink}
+              numberOfLines={1}
+              layout={{ flex: 1 }}
+            >
+              {blockedMessage}
+            </Text>
+          </View>
+          <Button
+            label="Settings"
+            variant="tonal"
+            background={palette.elevated}
+            onPress={() =>
+              navigation.navigate('SettingsPage', {
+                page: blockedReason === 'family' ? 'family' : 'hidden',
+              })
+            }
+          />
+        </View>
+      ) : actionsPending || canPlay || trailer ? (
+        <View
+          layout={{
+            position: 'absolute',
+            left: 16,
+            right: 16,
+            bottom: Math.max(insets.bottom, 12),
+            padding: 8,
+            borderWidth: metrics.hairline,
+          }}
+          style={{
+            background: palette.surface,
+            borderColor: palette.border,
+            cornerRadius: 999,
+            boxShadow: shadows.dockShadow,
+          }}
+        >
+          {actionsPending ? (
+            <SkeletonBlock width="100%" height={48} radius={24} />
+          ) : (
+            <ButtonGroup>
+              {canPlay ? (
+                <Button
+                  joined
+                  full
+                  icon={playIcon}
+                  label={playLocally ? playLabel : resuming && started ? 'Resume online' : 'Play online'}
+                  onPress={() => playEpisode(playSeason, playEpisodeNumber)}
+                />
+              ) : null}
+              {trailer ? (
+                <Button
+                  joined
+                  full={!canPlay}
+                  icon={filmIcon}
+                  label="Trailer"
+                  variant={canPlay ? 'tonal' : 'primary'}
+                  background={canPlay ? palette.elevated : undefined}
+                  onPress={() => {
+                    void openTrailer(trailer).catch(() =>
+                      setDownloadMessage('Could not open the trailer.'),
+                    )
+                  }}
+                />
+              ) : null}
+            </ButtonGroup>
+          )}
+        </View>
+      ) : null}
+
       {seasonMenu?.kind === 'season' ? (
         <FloatingMenu
+          height={seasonOptions.length * (48 + metrics.groupGap) - metrics.groupGap}
+          persistentScrollBar
           anchor={seasonMenu.anchor}
+          bottomClearance={dockClearance}
           width={244}
           surface={palette.surface}
           borderColor={palette.border}
@@ -2509,6 +2651,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       {seasonMenu?.kind === 'sort' ? (
         <FloatingMenu
           anchor={seasonMenu.anchor}
+          bottomClearance={dockClearance}
           align="end"
           width={184}
           surface={palette.surface}
@@ -2533,6 +2676,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       {seasonMenu?.kind === 'actions' ? (
         <FloatingMenu
           anchor={seasonMenu.anchor}
+          bottomClearance={dockClearance}
           align="end"
           width={244}
           surface={palette.surface}
@@ -2811,143 +2955,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         </FloatingMenu>
       ) : null}
 
-      {selecting ? (
-        <View
-          layout={{
-            position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: Math.max(insets.bottom, 12),
-            padding: 8,
-            flexDirection: 'row',
-            gap: 10,
-            borderWidth: metrics.hairline,
-          }}
-          style={{
-            background: palette.surface,
-            borderColor: palette.border,
-            cornerRadius: 999,
-            boxShadow: shadows.dockShadow,
-          }}
-        >
-          <View layout={{ flex: 1 }}>
-            <SecondaryButton label="Clear" onPress={clearSelection} />
-          </View>
-          <View layout={{ flex: 1 }}>
-            <PrimaryButton
-              label="Mark as finished"
-              onPress={finishSelected}
-              disabled={!selectedEpisodes.length}
-              haptic="success"
-            />
-          </View>
-        </View>
-      ) : blockedMessage ? (
-        <View
-          layout={{
-            position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: Math.max(insets.bottom, 12),
-            padding: 8,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            borderWidth: metrics.hairline,
-          }}
-          style={{
-            background: palette.surface,
-            borderColor: palette.border,
-            cornerRadius: 999,
-            boxShadow: shadows.dockShadow,
-          }}
-        >
-          <View
-            layout={{
-              flex: 1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 8,
-              paddingLeft: 12,
-              paddingRight: 4,
-            }}
-          >
-            <Icon
-              source={blockedReason === 'family' ? lockIcon : eyeOffIcon}
-              size={16}
-              color={colors.muted}
-            />
-            <Text
-              weight="bold"
-              fontSize={14}
-              lineHeight={18}
-              color={colors.ink}
-              numberOfLines={1}
-              layout={{ flex: 1 }}
-            >
-              {blockedMessage}
-            </Text>
-          </View>
-          <Button
-            label="Settings"
-            variant="tonal"
-            background={palette.elevated}
-            onPress={() =>
-              navigation.navigate('SettingsPage', {
-                page: blockedReason === 'family' ? 'family' : 'hidden',
-              })
-            }
-          />
-        </View>
-      ) : actionsPending || canPlay || trailer ? (
-        <View
-          layout={{
-            position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: Math.max(insets.bottom, 12),
-            padding: 8,
-            borderWidth: metrics.hairline,
-          }}
-          style={{
-            background: palette.surface,
-            borderColor: palette.border,
-            cornerRadius: 999,
-            boxShadow: shadows.dockShadow,
-          }}
-        >
-          {actionsPending ? (
-            <SkeletonBlock width="100%" height={48} radius={24} />
-          ) : (
-            <ButtonGroup>
-              {canPlay ? (
-                <Button
-                  joined
-                  full
-                  icon={playIcon}
-                  label={playLocally ? playLabel : resuming && started ? 'Resume online' : 'Play online'}
-                  onPress={() => playEpisode(playSeason, playEpisodeNumber)}
-                />
-              ) : null}
-              {trailer ? (
-                <Button
-                  joined
-                  full={!canPlay}
-                  icon={filmIcon}
-                  label="Trailer"
-                  variant={canPlay ? 'tonal' : 'primary'}
-                  background={canPlay ? palette.elevated : undefined}
-                  onPress={() => {
-                    void openTrailer(trailer).catch(() =>
-                      setDownloadMessage('Could not open the trailer.'),
-                    )
-                  }}
-                />
-              ) : null}
-            </ButtonGroup>
-          )}
-        </View>
-      ) : null}
       <CenterMenuModal
         open={Boolean(episodeContext)}
         title={

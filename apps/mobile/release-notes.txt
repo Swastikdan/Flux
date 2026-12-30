@@ -1,1 +1,1 @@
-Upcoming episodes now show their air date or “Date to be announced”. Flux hides unavailable Play buttons and empty 0:00 badges. Update popups now show what changed, including after an automatic update.
+The season picker stays clear of playback controls and shows a scrollbar for longer lists. Automatic updates stay quiet. Check for updates to review release notes before installing.
