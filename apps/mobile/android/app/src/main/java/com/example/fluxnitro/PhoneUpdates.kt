@@ -104,9 +104,22 @@ internal object PhoneUpdates {
     }
   }
 
-  fun foreground(activity: MainActivity) {
+  fun foreground(activity: MainActivity, reopened: Boolean = false) {
     screen = WeakReference(activity)
-    session?.refresh()
+    val updater = session
+    if (reopened && updater != null && updater.canRestart()) {
+      val blocked =
+        HybridFluxStorage.closePreview != null ||
+          activity.activeVideoViews > 0 ||
+          activity.isInPictureInPictureMode ||
+          activity.isFinishing ||
+          activity.isDestroyed
+      if (!blocked) {
+        activity.restartForUpdate()
+        return
+      }
+    }
+    updater?.refresh()
   }
 
   fun background(activity: MainActivity) {
@@ -127,7 +140,8 @@ internal object PhoneUpdates {
             val host = screen.get() ?: return@post
             if (host.hasWindowFocus() && !host.isFinishing && !host.isDestroyed &&
                 HybridFluxStorage.closePreview == null && host.activeVideoViews == 0 &&
-                (!automatic || host.idleForUpdate()) && updater.canRestart()) {
+                !host.isInPictureInPictureMode && (!automatic || host.idleForUpdate()) &&
+                updater.canRestart()) {
               host.restartForUpdate()
             }
           }
