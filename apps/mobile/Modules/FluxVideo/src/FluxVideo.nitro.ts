@@ -24,7 +24,7 @@ export declare class FluxVideo extends View {
   /** Locks the host window to landscape while the player is open, then restores it. */
   setFullscreen(landscape: boolean): void
   /** Continue audio when Android dismisses PiP during playback. */
-  configureBackgroundPlayback(enabled: boolean, onEvent: (event: string) => void): void
+  configureBackgroundPlayback(enabled: boolean, options: string, onEvent: (event: string) => void): void
   releasePlayback(): void
   getTracks(): string
   selectTrack(kind: string, index: number): void

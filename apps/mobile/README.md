@@ -191,3 +191,11 @@ Distribution signing and notarization remain separate.
   preview still need implementation or validation on Apple platforms.
 - Run native Android and iOS regression tests. Compare launch time, memory,
   playback CPU and image size with the existing player before release changes.
+
+### Android updates
+
+Update `apps/mobile/release-notes.txt` with each mobile change. The signed channel carries up to 768 bytes of notes for the APK and the latest UI. Set the repository variable `FLUX_MIN_ANDROID_BUILD` to the lowest supported APK build code to require an upgrade on compatible clients. Leave it unset for optional updates. Publish again to change the policy. The minimum cannot exceed the published native build.
+
+The normal release uses `android-latest`. For beta builds set `FLUX_ANDROID_CHANNEL=beta` in repository variables before verification and keep it unchanged through publication. This selects a separate signed `android-beta` pointer and marks the GitHub release as a prerelease. Reset to stable for normal publication. Install the matching APK to change channels.
+
+For new small UI assets use `bun apps/mobile/scripts/ota-asset.ts icon.svg > apps/mobile/src/assets/star.ts` and import the generated module. SVG input needs Inkscape and is rasterized at 4x. Images and fonts travel with signed JavaScript. Keep existing native resources for unchanged artwork. Replacing packaged Android drawables, launcher icons or native fonts requires an APK.

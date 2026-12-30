@@ -1,3 +1,4 @@
+import { androidCaption, pipControls } from '@/android-playback'
 import { labEnabled, useLabEnabled } from '@/labs'
 import { desktop, useDesktopMenu, usePlayerPointer } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
@@ -86,6 +87,7 @@ import { PlayerTimeline, type PlayerTimelineHandle } from '@/components/PlayerTi
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { episodeName, episodesFor, getTitle, nextLibraryEpisode, type Title } from '@/data/catalog'
+import { directVideoName, parseDirectVideoUrl } from '@/direct-video'
 import type { RootStackParamList } from '@/navigation'
 import { playbackSource } from '@/media-source'
 import { triggerHaptic } from '@/haptics'
@@ -293,13 +295,16 @@ function createDrawerSource() {
 }
 
 export function PlayerScreen({ route }: { route: { params: RootStackParamList['Player'] } }) {
+  const isDirect = Boolean(route.params.direct)
   const [title, setTitle] = useState<Title | undefined>(() => {
-    const { id, offline } = route.params
-    if (!offline) return getTitle(id)
+    const { id, offline, direct } = route.params
+    if (!offline && !direct) return getTitle(id)
+    const name = direct ? direct.name?.trim() || directVideoName(direct.url) : offline!.name
+    const filePath = direct ? direct.url : offline!.uri
     return {
       id,
-      name: offline.name,
-      filePath: offline.uri,
+      name,
+      filePath,
       source: 'local',
       kind: 'movie',
       tmdbId: 0,
@@ -334,7 +339,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const { progressFor, setProgress, isEpisodeWatched } = usePlaybackProgress()
   const protect = useLabEnabled('spoilers')
   const playbackOwner = useRef({ serverSession, token: pebbly.token, url: pebbly.url })
-  const entry = title ? progressFor(title.id) : undefined
+  const entry = !isDirect && title ? progressFor(title.id) : undefined
   const initialSeason = route.params.season ?? entry?.season ?? title?.seasons?.[0]?.number ?? 1
   const initialEp =
     route.params.episode ??
@@ -398,7 +403,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   )
   const [editingSecondary, setEditingSecondary] = useState(false)
   const [editingPosition, setEditingPosition] = useState(false)
-  const subtitleDelayKey = title
+  const subtitleDelayKey = !isDirect && title
     ? title.kind === 'series'
       ? `${title.id}:s${season}:e${episode}`
       : title.id
@@ -494,7 +499,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const video = useMemo(() => new FluxVideo(), [])
   useEffect(() => {
     if (Platform.OS !== 'android') return
-    video.configureBackgroundPlayback(preferences.backgroundPlay, (event) => {
+    video.configureBackgroundPlayback(preferences.backgroundPlay, pipControls, (event) => {
       if (event === 'playing') {
         setEnded(false)
         setPlaying(true)
@@ -724,6 +729,16 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
       return
     }
     if (!inputTitle) setTitle(title)
+    if (route.params.direct) {
+      const valid = parseDirectVideoUrl(route.params.direct.url, true)
+      if (!valid) {
+        setSourceError('This video link is invalid.')
+        return
+      }
+      setStream({ kind: 'direct', url: valid, headers: {}, startAt: startAt.current ?? 0 })
+      setSourceError('')
+      return
+    }
     if (offlineUri) {
       setStream({ kind: 'local', url: offlineUri, headers: {}, startAt: startAt.current ?? 0 })
       setSourceError('')
@@ -859,6 +874,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     route.params.id,
     route.params.season,
     route.params.episode,
+    route.params.direct,
     season,
     episode,
     serverSession,
@@ -1128,12 +1144,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   }, [video, subtitleDelay, stream])
 
   useEffect(() => {
-    if (Platform.OS === 'android') video.setSubtitleStyle(subtitleStyle, subtitleSize)
+    if (Platform.OS === 'android') video.setSubtitleStyle(androidCaption(subtitleStyle), subtitleSize)
   }, [video, subtitleStyle, subtitleSize])
 
   useEffect(() => {
     if (Platform.OS === 'android')
-      video.setSecondarySubtitleStyle(secondaryPosition, secondaryStyle, secondarySize)
+      video.setSecondarySubtitleStyle(secondaryPosition, androidCaption(secondaryStyle), secondarySize)
   }, [video, secondaryPosition, secondaryStyle, secondarySize])
 
   const zoomEnabled =
@@ -1146,6 +1162,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
 
   const saveProgress = (sync = true) => {
     if (
+      isDirect ||
       !title ||
       !activeStream.current ||
       activeStream.current !== stream ||

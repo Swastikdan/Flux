@@ -28,7 +28,13 @@ export type RootStackParamList = {
   Onboarding: undefined
   Tabs: undefined
   Title: { id: string }
-  Player: { id: string; season?: number; episode?: number; offline?: { uri: string; name: string } }
+  Player: {
+    id: string
+    season?: number
+    episode?: number
+    offline?: { uri: string; name: string }
+    direct?: { url: string; name?: string }
+  }
   Downloads: undefined
   Collections: undefined
   Collection: { id: string }

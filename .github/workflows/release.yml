@@ -30,6 +30,8 @@ concurrency:
 
 env:
   BUN_VERSION: "1.4.4"
+  FLUX_ANDROID_CHANNEL: ${{ vars.FLUX_ANDROID_CHANNEL == 'beta' && 'beta' || 'stable' }}
+  PHONE_TAG: ${{ vars.FLUX_ANDROID_CHANNEL == 'beta' && 'android-beta' || 'android-latest' }}
   NODE_VERSION: "22"
 
 jobs:
@@ -396,8 +398,8 @@ jobs:
           FLUX_NITRO_VERSION_CODE: ${{ needs.plan.outputs.build_number }}
         run: |
           mkdir -p .build
-          if gh release view android-latest >/dev/null 2>&1; then
-            gh release download android-latest -p phone.txt -O .build/previous.txt
+          if gh release view "$PHONE_TAG" >/dev/null 2>&1; then
+            gh release download "$PHONE_TAG" -p phone.txt -O .build/previous.txt
           fi
           bash apps/mobile/scripts/plan-update.sh
       - uses: android-actions/setup-android@v4
@@ -449,6 +451,7 @@ jobs:
           FLUX_ANDROID_STORE_PASSWORD: ${{ secrets.FLUX_ANDROID_STORE_PASSWORD }}
           FLUX_ANDROID_KEY_ALIAS: ${{ secrets.FLUX_ANDROID_KEY_ALIAS }}
           FLUX_ANDROID_KEY_PASSWORD: ${{ secrets.FLUX_ANDROID_KEY_PASSWORD }}
+          FLUX_MIN_ANDROID_BUILD: ${{ vars.FLUX_MIN_ANDROID_BUILD }}
           FLUX_ANDROID_CERT_SHA256: ${{ vars.FLUX_ANDROID_CERT_SHA256 }}
         run: |
           set -euo pipefail
@@ -460,9 +463,10 @@ jobs:
           trap 'rm -f "$FLUX_ANDROID_KEYSTORE"' EXIT
           printf '%s' "$FLUX_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$FLUX_ANDROID_KEYSTORE"
           unset FLUX_ANDROID_KEYSTORE_BASE64 FLUX_ANDROID_TEST_SIGNING
-          java apps/mobile/scripts/SignUpdate.java .build/message .build/signature
-          cat .build/message .build/signature > .build/android/phone.txt
-          if [[ "${{ steps.phone.outputs.mode }}" == ota ]]; then exit 0; fi
+          if [[ "${{ steps.phone.outputs.mode }}" == ota ]]; then
+            bash apps/mobile/scripts/sign-phone.sh
+            exit 0
+          fi
           bun run build:mobile
           apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" |
@@ -472,6 +476,7 @@ jobs:
           mkdir -p .build/android
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
             ".build/android/Flux-Android-${FLUX_RELEASE_VERSION}.apk"
+          bash apps/mobile/scripts/sign-phone.sh
       - name: Report native compiler hits
         if: always() && steps.native.outputs.enabled == 'true'
         continue-on-error: true
@@ -678,11 +683,11 @@ jobs:
       - name: Point phones at the published signed release
         if: needs.plan.outputs.mobile == 'true'
         run: |
-          if ! gh release view android-latest >/dev/null 2>&1; then
-            gh release create android-latest release/phone.txt --target "$RELEASE_SHA" --latest=false \
+          if ! gh release view "$PHONE_TAG" >/dev/null 2>&1; then
+            gh release create "$PHONE_TAG" release/phone.txt --target "$RELEASE_SHA" --latest=false \
               --title "Flux Android update channel" --notes "Signed phone update metadata."
           else
-            gh release upload android-latest release/phone.txt --clobber
+            gh release upload "$PHONE_TAG" release/phone.txt --clobber
           fi
       - name: Upload itch.io copies
         env:

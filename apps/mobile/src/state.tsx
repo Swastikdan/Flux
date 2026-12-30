@@ -22,6 +22,7 @@ import {
   setScannedTitles,
   type Title,
 } from '@/data/catalog'
+import { PENDING_VIDEO_LINK_KEY, parseDirectVideoUrl } from '@/direct-video'
 import { labEnabled, useLabEnabled } from '@/labs'
 import { type FamilyLevel, familyAllows } from '@/family'
 import { configureHaptics, type HapticFrequency, type HapticStrength } from '@/haptics'
@@ -189,6 +190,8 @@ export type PebblyPhase = 'off' | 'connecting' | 'syncing' | 'connected' | 'erro
 type AppState = {
   preferences: Preferences
   online: boolean
+  pendingVideoUrl: string | null
+  clearPendingVideoUrl: () => void
   watchlist: string[]
   watchStatuses: Record<string, WatchStatus>
   moods: Record<string, WatchMood | null>
@@ -687,14 +690,27 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency])
   const [foreground, setForeground] = useState(isForeground)
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
+  const readPendingVideoUrl = useCallback((): string | null => {
+    if (Platform.OS !== 'android') return null
+    const raw = FluxStorage.read(PENDING_VIDEO_LINK_KEY)
+    if (!raw) return null
+    FluxStorage.remove(PENDING_VIDEO_LINK_KEY)
+    return parseDirectVideoUrl(raw, true)
+  }, [])
+  const [pendingVideoUrl, setPendingVideoUrl] = useState<string | null>(readPendingVideoUrl)
+  const clearPendingVideoUrl = useCallback(() => setPendingVideoUrl(null), [])
   const handlePebblyLink = useRef<(() => void) | undefined>(undefined)
   useEffect(() => {
     FluxStorage.setActivityListener((visible) => {
       setForeground(visible)
-      if (visible) handlePebblyLink.current?.()
+      if (visible) {
+        handlePebblyLink.current?.()
+        const videoUrl = readPendingVideoUrl()
+        if (videoUrl) setPendingVideoUrl(videoUrl)
+      }
     })
     return () => FluxStorage.setActivityListener()
-  }, [])
+  }, [readPendingVideoUrl])
 
   const [offlineDownloads, setOfflineDownloads] = useState<OfflineDownload[]>([])
   const [offlineDownloadsLoaded, setOfflineDownloadsLoaded] = useState(
@@ -3122,6 +3138,8 @@ export function AppProvider({ children }: PropsWithChildren) {
     () => ({
       preferences,
       online,
+      pendingVideoUrl,
+      clearPendingVideoUrl,
       watchlist,
       watchStatuses,
       moods,
@@ -3203,6 +3221,8 @@ export function AppProvider({ children }: PropsWithChildren) {
     [
       preferences,
       online,
+      pendingVideoUrl,
+      clearPendingVideoUrl,
       watchlist,
       watchStatuses,
       moods,

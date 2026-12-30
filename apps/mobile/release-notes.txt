@@ -1,0 +1,1 @@
+Play videos from a URL in Settings or open video files and stream links directly with Flux on Android, with HLS and DASH playback support.

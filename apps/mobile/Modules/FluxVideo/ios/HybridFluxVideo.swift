@@ -160,7 +160,7 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     }
   }
 
-  func configureBackgroundPlayback(enabled: Bool, onEvent: any Callback<(String), Void>) throws {}
+  func configureBackgroundPlayback(enabled: Bool, options: String, onEvent: any Callback<(String), Void>) throws {}
 
   func getTracks() throws -> String {
     guard let item = player.currentItem, item.status == .readyToPlay else { return "{}" }

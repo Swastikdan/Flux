@@ -1,0 +1,53 @@
+import { expect, mock, test } from 'bun:test'
+import { updateStatus } from '@/update-status'
+
+test('update messages preserve APK and restart priority', () => {
+  expect(updateStatus({})).toBeUndefined()
+  expect(updateStatus({ build: 11, ready: true }, 'Up to date')).toBe('Ready to restart')
+  expect(updateStatus({ build: 11 }, 'Install APK')).toBe('Install APK')
+  expect(updateStatus({ build: 11, apkVersion: '1.0.2', pending: 12 })).toBe('Update 1.0.2 available')
+  expect(updateStatus({ build: 11, pending: 12 })).toBe('UI build 12 ready')
+  expect(updateStatus({ build: 11, restored: true })).toBe('Restored UI build 11')
+  expect(updateStatus({ build: 11, notice: 'failed' })).toBe('Could not check UI updates')
+})
+
+test('preview sends app policy separately from untrusted player content', async () => {
+  const show = mock((_html: string, _options: string, _listener: (raw: string) => void) => {})
+  mock.module('app-fluxstorage', () => ({ FluxStorage: { openPreview: show } }))
+  const { openPreview } = await import('@/preview')
+  const save = mock(() => {})
+  const close = mock(() => {})
+  expect(() => openPreview('https://untrusted.invalid/', save, close)).toThrow()
+  expect(show).not.toHaveBeenCalled()
+  openPreview('https://www.vidy.st/movie/1?play=1', save, close)
+  const [html, options, onEvent] = show.mock.calls[0]!
+  const policy = JSON.parse(options)
+  expect(policy.orientation).toBe('landscape')
+  expect(policy.backSize).toBeGreaterThanOrEqual(48)
+  expect(policy.blockedDomains).toContain('doubleclick.net')
+  expect(html).not.toContain('doubleclick.net')
+  onEvent('{"position":22,"duration":60,"event":"pause"}')
+  expect(save).toHaveBeenCalledWith(22, 60, true)
+  onEvent('closed')
+  expect(close).toHaveBeenCalledWith(false)
+})
+
+test('compact action shows a bounded percent and targets the signed APK across later OTAs', async () => {
+  const { actionLabel, apkTarget } = await import('@/update-status')
+  const update = { apkVersion: '1.2.0', apkBuild: 21, version: '1.2.1', apkHash: 'a'.repeat(64) }
+  expect(actionLabel({}, null)).toBe('Check')
+  expect(actionLabel(update, null)).toBe('Install')
+  expect(actionLabel({ ready: true }, null)).toBe('Install')
+  expect(actionLabel(update, 34.8)).toBe('35%')
+  expect(actionLabel(update, 101)).toBe('100%')
+  expect(apkTarget(update)?.url).toEndWith('/v1.2.0-build.21/Flux-Android-1.2.0.apk')
+  expect(apkTarget({ apkVersion: '1.2.0' })).toBeUndefined()
+})
+
+test('Android playback keeps the same caption colors and ten second PiP steps', async () => {
+  const { androidCaption, pipControls } = await import('@/android-playback')
+  expect(JSON.parse(androidCaption('white-transparent'))).toEqual([0xffffffff, 0, 2, 0xff000000])
+  expect(JSON.parse(androidCaption('black-transparent'))).toEqual([0xff000000, 0, 1, 0xccffffff])
+  expect(JSON.parse(androidCaption('default'))).toEqual([])
+  expect(JSON.parse(pipControls).seconds).toBe(10)
+})

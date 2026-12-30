@@ -28,6 +28,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     private const val LOCKED_PIN = "!keystore-unavailable!"
     private const val APPEARANCE_KEY = "flux.preferences.v1"
     private const val PENDING_PEBBLY_LINK_KEY = "flux.pebbly.link.v1"
+    private const val PENDING_VIDEO_LINK_KEY = "flux.video.link.v1"
 
     private fun theme(raw: String): String =
       runCatching { JSONObject(raw).optString("theme") }.getOrDefault("")
@@ -42,11 +43,31 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     var previewHost: java.lang.ref.WeakReference<android.app.Activity>? = null
     var closePreview: (() -> Unit)? = null
 
+    private data class PreviewPolicy(
+      val blockedDomains: List<String>, val backIcon: String, val backLabel: String,
+      val backSize: Int, val backInset: Int, val orientation: String
+    )
+
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    override fun openPreview(html: String, listener: Callback<(String) -> Unit>) {
+    override fun openPreview(html: String, options: String, listener: Callback<(String) -> Unit>) {
       Handler(Looper.getMainLooper()).post {
         val host = previewHost?.get()
         if (host == null || host.isFinishing || host.isDestroyed || closePreview != null) {
+          listener.callOnUI("error")
+          return@post
+        }
+        // Only the signed app bundle supplies these values. Parse before allocating the WebView.
+        val policy = runCatching {
+          val json = JSONObject(options)
+          val domains = json.getJSONArray("blockedDomains")
+          PreviewPolicy(
+            List(domains.length()) { domains.getString(it).lowercase() },
+            json.getString("backIcon"), json.getString("backLabel"),
+            json.getInt("backSize").coerceIn(48, 80), json.getInt("backInset").coerceIn(0, 48),
+            json.optString("orientation")
+          )
+        }.getOrNull()
+        if (policy == null) {
           listener.callOnUI("error")
           return@post
         }
@@ -69,18 +90,12 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           setSupportMultipleWindows(true)
         }
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
-        val blockedDomains = listOf(
-          "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-          "google-analytics.com", "googletagmanager.com", "adservice.google.com",
-          "connect.facebook.net", "adsrvr.org", "popads.net",
-          "popcash.net", "adsterra.com", "exoclick.com"
-        )
         web.webViewClient = object : android.webkit.WebViewClient() {
           override fun shouldInterceptRequest(
             view: android.webkit.WebView, request: android.webkit.WebResourceRequest
           ): android.webkit.WebResourceResponse? {
             val domain = request.url.host?.trimEnd('.')?.lowercase() ?: return null
-            if (blockedDomains.none { domain == it || domain.endsWith(".$it") }) return null
+            if (policy.blockedDomains.none { domain == it || domain.endsWith(".$it") }) return null
             return android.webkit.WebResourceResponse("text/plain", "UTF-8", byteArrayOf().inputStream())
           }
 
@@ -100,9 +115,9 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ))
         val close = android.widget.Button(host).apply {
-          text = "←"
+          text = policy.backIcon
           textSize = 26f
-          contentDescription = "Back"
+          contentDescription = policy.backLabel
           setTextColor(android.graphics.Color.WHITE)
           setPadding(0, 0, 0, 0)
           gravity = android.view.Gravity.CENTER
@@ -112,8 +127,8 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           }
           setOnClickListener { dialog.dismiss() }
         }
-        val size = (48 * host.resources.displayMetrics.density).toInt()
-        val gap = (8 * host.resources.displayMetrics.density).toInt()
+        val size = (policy.backSize * host.resources.displayMetrics.density).toInt()
+        val gap = (policy.backInset * host.resources.displayMetrics.density).toInt()
         root.addView(close, android.widget.FrameLayout.LayoutParams(
           size, size, android.view.Gravity.START or android.view.Gravity.TOP
         ).apply {
@@ -172,7 +187,11 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         }
         androidx.core.view.ViewCompat.requestApplyInsets(root)
-        host.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        host.requestedOrientation = when (policy.orientation) {
+          "sensorLandscape" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+          "system" -> previousOrientation
+          else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
         web.loadDataWithBaseURL("https://flux.invalid/", html, "text/html", "UTF-8", null)
       }
     }
@@ -186,22 +205,26 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     override fun isForeground(): Boolean = activityVisible
 
     var onCheckUiUpdate: (() -> Unit)? = null
-    var onRestartForUpdate: (() -> Unit)? = null
+    var onRestartForUpdate: ((Boolean) -> Unit)? = null
     var onConfirmUiUpdate: (() -> Unit)? = null
     private var updateListener: Callback<(String) -> Unit>? = null
     private var updateSnapshot = "{}"
 
     override fun checkUiUpdate() { onCheckUiUpdate?.invoke() }
-    override fun restartForUpdate() { onRestartForUpdate?.invoke() }
+    override fun restartForUpdate(automatic: Boolean) { onRestartForUpdate?.invoke(automatic) }
     override fun confirmUiUpdate() { onConfirmUiUpdate?.invoke() }
     override fun setUiUpdateListener(listener: Callback<(String) -> Unit>?) {
       updateListener = listener
       listener?.callOnUI(updateSnapshot)
     }
 
-    fun publishUiUpdate(build: Int, status: String, checking: Boolean, ready: Boolean) {
-      updateSnapshot = JSONObject()
-        .put("build", build).put("status", status)
+    fun publishUiUpdate(
+      build: Int, checking: Boolean, ready: Boolean, apkVersion: String?,
+      pending: Int, notice: String, restored: Boolean, details: JSONObject
+    ) {
+      updateSnapshot = details
+        .put("build", build).put("apkVersion", apkVersion).put("pending", pending)
+        .put("notice", notice).put("restored", restored)
         .put("checking", checking).put("ready", ready).toString()
       updateListener?.callOnUI(updateSnapshot)
     }
@@ -241,6 +264,12 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     /** Hand-off from Pebbly's /connect-flux page; JS consumes and clears it. */
     fun savePendingPebblyLink(link: String) {
       write(PENDING_PEBBLY_LINK_KEY, link)
+      if (activityVisible) activityListener?.callOnUI(true)
+    }
+
+    /** Hand-off from Android ACTION_VIEW video intents; JS consumes and clears it. */
+    fun savePendingVideoLink(link: String) {
+      write(PENDING_VIDEO_LINK_KEY, link)
       if (activityVisible) activityListener?.callOnUI(true)
     }
 

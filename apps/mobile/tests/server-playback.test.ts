@@ -356,6 +356,19 @@ test('device playback accepts files and rejects remote sources', () => {
     expect(() => local(uri)).toThrow()
 })
 
+test('direct playback accepts http(s) and device video URIs and rejects unsafe schemes', () => {
+  const direct = (url: string) => playbackRequest({ kind: 'direct', url, headers: {}, startAt: 12 })
+  expect(direct('https://example.org/video.mp4')).toEqual({
+    url: 'https://example.org/video.mp4',
+    startAt: 12,
+  })
+  expect(direct('content://media/external/video/media/1').url).toBe(
+    'content://media/external/video/media/1',
+  )
+  for (const uri of ['', 'javascript:alert(1)', 'data:video/mp4,', 'https://'])
+    expect(() => direct(uri)).toThrow()
+})
+
 test('smart transfers require Wi-Fi and recheck ownership after fetching file metadata', async () => {
   const calls: unknown[][] = []
   mock.module('@/local-library', () => ({
