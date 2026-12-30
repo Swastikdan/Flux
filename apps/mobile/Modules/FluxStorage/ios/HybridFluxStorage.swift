@@ -197,6 +197,16 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
     }
   }
 
+  override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscapeRight }
+  override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .landscapeRight }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    if #available(iOS 16.0, *) {
+      view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+    }
+  }
+
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .black
@@ -215,12 +225,12 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
     view.addSubview(close)
     let guide = view.safeAreaLayoutGuide
     NSLayoutConstraint.activate([
-      web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      web.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+      web.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
       web.topAnchor.constraint(equalTo: guide.topAnchor),
       web.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
-      close.topAnchor.constraint(equalTo: guide.topAnchor),
-      close.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+      close.topAnchor.constraint(equalTo: guide.topAnchor, constant: 8),
+      close.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 8),
       close.widthAnchor.constraint(equalToConstant: 48),
       close.heightAnchor.constraint(equalToConstant: 48)
     ])
