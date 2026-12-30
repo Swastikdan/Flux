@@ -1,7 +1,7 @@
 import { metrics } from '@/layout-metrics'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
-import { artworkFadeToCanvas, gradient, rgba, useColors, shadows } from '@/theme'
+import { artworkFadeToCanvas, gradient, rgba, useColors } from '@/theme'
 import { artworkPalette, type ArtworkPalette } from '@/remote-image'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { BackButton } from '@/components/Buttons'
@@ -98,7 +98,7 @@ export function TitleSkeleton({
             )}
             <View
               layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
-              style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+              style={{ background: gradient([rgba(colors.backdrop, 0.4), rgba(colors.backdrop, 0)]) }}
             />
             <View
               layout={{
@@ -257,7 +257,7 @@ export function TitleSkeleton({
           background: palette.surface,
           borderColor: palette.border,
           cornerRadius: 999,
-          boxShadow: shadows.dockShadow,
+          boxShadow: colors.shadows.dockShadow,
         }}
       >
         <View

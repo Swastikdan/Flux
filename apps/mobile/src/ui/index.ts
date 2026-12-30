@@ -18,7 +18,6 @@ export {
   mixHex,
   motion,
   rgba,
-  shadows,
   timeLabel,
   useColors,
   type AppColors,

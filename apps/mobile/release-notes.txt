@@ -1,1 +1,1 @@
-Turn on Light mode in Settings → Labs to choose Light, Dark, or System in Settings. Turning it off restores Dark.
+Light mode now matches the Android splash screen, status bar, artwork viewer and update screen. Title logos and episode times are easier to read, with softer menu and navigation shadows.

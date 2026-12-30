@@ -16,7 +16,7 @@ import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
-import { alphaColor, useColors, shadows } from '@/theme'
+import { alphaColor, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -317,7 +317,7 @@ export function BottomSheet({
           : fill
       }
     >
-      <View ref={scrim} layout={fill} style={{ background: 'rgba(0,0,0,0.66)', opacity: 0 }}>
+      <View ref={scrim} layout={fill} style={{ background: colors.scrim, opacity: 0 }}>
         <Pressable onPress={closeSheet} layout={fill} pressScale={1} pressOpacity={1} />
       </View>
       <View
@@ -364,7 +364,7 @@ export function BottomSheet({
           maskedCorners: floating
             ? ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
             : ['topLeft', 'topRight'],
-          boxShadow: floating ? shadows.menuShadow : shadows.sheetShadow,
+          boxShadow: floating ? colors.shadows.menuShadow : colors.shadows.sheetShadow,
           opacity: 0,
         }}
       >

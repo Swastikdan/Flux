@@ -160,7 +160,6 @@ import {
   minutesLabel,
   rgba,
   useColors,
-  shadows,
 } from '@/theme'
 import {
   noMoodIcon,
@@ -480,15 +479,15 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
                   paddingHorizontal: 6,
                   paddingVertical: 2,
                 }}
-                style={{ background: colors.surfaceLow, cornerRadius: 5 }}
+                style={{ background: colors.brand, cornerRadius: 5 }}
               >
-                <Text weight="medium" fontSize={10} color="#FFFFFF">{`${episode.runtime}:00`}</Text>
+                <Text weight="bold" fontSize={10} color={colors.onBrand}>{`${episode.runtime}:00`}</Text>
               </View>
             ) : null}
             {progressValue > 0 || isWatched ? (
               <View
                 layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 }}
-                style={{ background: 'rgba(255,255,255,0.18)' }}
+                style={{ background: 'rgba(0,0,0,0.65)' }}
               >
                 <View
                   layout={{ height: 3, width: `${isWatched ? 100 : progressValue * 100}%` }}
@@ -1932,7 +1931,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           ) : null}
           <View
             layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
-            style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+            style={{ background: gradient([rgba(colors.backdrop, 0.4), rgba(colors.backdrop, 0)]) }}
           />
         </View>
         <View
@@ -2416,7 +2415,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         <View layout={fill} style={{ background: heroFade }} />
         <View
           layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56 }}
-          style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+          style={{ background: gradient([rgba(colors.backdrop, 0.4), rgba(colors.backdrop, 0)]) }}
         />
       </View>
     ) : undefined
@@ -2499,7 +2498,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             background: palette.surface,
             borderColor: palette.border,
             cornerRadius: 999,
-            boxShadow: shadows.dockShadow,
+            boxShadow: colors.shadows.dockShadow,
           }}
         >
           <View layout={{ flex: 1 }}>
@@ -2531,7 +2530,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             background: palette.surface,
             borderColor: palette.border,
             cornerRadius: 999,
-            boxShadow: shadows.dockShadow,
+            boxShadow: colors.shadows.dockShadow,
           }}
         >
           <View
@@ -2585,7 +2584,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             background: palette.surface,
             borderColor: palette.border,
             cornerRadius: 999,
-            boxShadow: shadows.dockShadow,
+            boxShadow: colors.shadows.dockShadow,
           }}
         >
           {actionsPending ? (
@@ -2768,7 +2767,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               background: palette.surface,
               borderColor: palette.border,
               cornerRadius: 22,
-              boxShadow: shadows.menuShadow,
+              boxShadow: colors.shadows.menuShadow,
             }}
           >
             <View
@@ -4283,7 +4282,7 @@ function FullscreenArtwork({
       {image ? (
         <Image image={image} resizeMode="contain" layout={fill} />
       ) : failed ? (
-        <Text fontSize={15} color="#ffffff">
+        <Text fontSize={15}>
           Image unavailable
         </Text>
       ) : (
@@ -4306,6 +4305,7 @@ function ArtworkViewer({
   available: string[]
   onClose: () => void
 }) {
+  const colors = useColors()
   const { kind } = selection
   const { artwork } = useLabs()
   const preferred = artwork?.[titleId] ?? {}
@@ -4327,7 +4327,7 @@ function ArtworkViewer({
   const preview = posterUrl(path, kind === 'Posters' ? 'w342' : 'w780')
   const url = kind === 'Posters' ? posterUrl(path, 'w780') : backdropUrl(path)
   return (
-    <View layout={fill} style={{ background: '#000000' }}>
+    <View layout={fill} style={{ background: colors.backdrop }}>
       <View layout={fill} gestureRecognizers={viewerGestures}>
         <View ref={contentRef} layout={fill}>
           <FullscreenArtwork
@@ -4364,7 +4364,7 @@ function ArtworkViewer({
           gap: 12,
           padding: 4,
         }}
-        style={{ background: 'rgba(0,0,0,0.7)', cornerRadius: 32 }}
+        style={{ background: colors.elevated, cornerRadius: 32 }}
       >
         {paths.length > 1 ? (
           <CircleButton
@@ -4376,7 +4376,7 @@ function ArtworkViewer({
         <Text
           weight="medium"
           fontSize={14}
-          color="#ffffff"
+          color={colors.ink}
         >{`${kind}  ${index + 1} / ${paths.length}`}</Text>
         {paths.length > 1 ? (
           <CircleButton

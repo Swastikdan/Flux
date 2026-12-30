@@ -8,7 +8,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { triggerHaptic } from '@/haptics'
-import { useColors, shadows } from '@/theme'
+import { useColors } from '@/theme'
 
 const TRIGGER_PULL = 68
 const MAX_PULL = 112
@@ -509,7 +509,7 @@ export function PullToRefresh({
             background: capsuleColor ?? colors.tonal,
             borderColor: capsuleBorder ?? colors.line,
             cornerRadius: 999,
-            boxShadow: shadows.pillShadow,
+            boxShadow: colors.shadows.pillShadow,
             opacity: 0,
           }}
         >
