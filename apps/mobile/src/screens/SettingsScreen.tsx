@@ -23,6 +23,7 @@ import searchIcon from '@/assets/icons/search.svg'
 import serverIcon from '@/assets/icons/server-stack.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
 import speedIcon from '@/assets/icons/speed.svg'
+import { ModePicker } from '@/components/ModePicker'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
 import { familyLevelLabels } from '@/family'
 import { triggerHaptic } from '@/haptics'
@@ -159,7 +160,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
               id: 'labs',
               title: 'Labs',
               section: 'Playback & sources',
-              keywords: 'experimental smart downloads wifi next episode',
+              keywords: 'experimental smart downloads wifi next episode light mode theme appearance',
               icon: slidersIcon,
               onPress: () => push('labs'),
             },
@@ -314,6 +315,10 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
   )
 
   const trimmed = query.trim().toLowerCase()
+  const matchesMode =
+    labFlags.lightMode === true &&
+    trimmed.length > 0 &&
+    'appearance theme mode light mode dark mode system'.includes(trimmed)
   const onDockScroll = useDockScroll('settings', trimmed)
   const filteredEntries = useMemo(() => {
     if (!trimmed) return []
@@ -350,6 +355,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
             clearable={query.length > 0}
           />
 
+          {matchesMode ? <ModePicker /> : null}
           {trimmed ? (
             filteredEntries.length ? (
               <SettingsGroup>
@@ -366,7 +372,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                   />
                 ))}
               </SettingsGroup>
-            ) : (
+            ) : matchesMode ? null : (
               <EmptyState
                 icon={searchIcon}
                 title="No matching settings"
@@ -376,6 +382,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
           ) : (
             <>
               <AppUpdateSection />
+              {labFlags.lightMode ? <ModePicker /> : null}
 
               <SettingsSectionLabel>App preferences</SettingsSectionLabel>
               <SettingsGroup>

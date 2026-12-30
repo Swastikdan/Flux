@@ -149,7 +149,10 @@ export function HeroCarousel({
     () => [rgba(colors.backdrop, 0), rgba(colors.backdrop, 1)],
     [colors.backdrop],
   )
-  const topFeather = useMemo(() => [rgba('#000000', 0.4), rgba('#000000', 0)], [])
+  const topFeather = useMemo(
+    () => [rgba(colors.backdrop, 0.4), rgba(colors.backdrop, 0)],
+    [colors.backdrop],
+  )
 
   useEffect(() => {
     if (!active) return

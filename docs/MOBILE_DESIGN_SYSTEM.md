@@ -8,9 +8,9 @@ Authoritative guide for **Flux Android / NitroUI** (`apps/mobile`). Future agent
 
 ---
 
-## 1. Color Palette (Neutral Dark Grey)
+## 1. Color Palette
 
-Flux Mobile is **dark-only**. Always read colors from `useColors()` (exported from `@/ui` / `@/theme`) instead of hardcoding hex values. Never reintroduce blue/purple-tinted greys.
+Flux Mobile defaults to Dark. Enable Light mode in Android Labs to show Settings → Mode with Light and System. The player retains dark controls over video. The table below describes the dark palette. Always read colors from `useColors()` (exported from `@/ui` / `@/theme`) instead of hardcoding hex values. Never reintroduce blue/purple-tinted greys.
 
 | Token | Hex | Android Resource | Role |
 | --- | --- | --- | --- |

@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import regular from '@/assets/fonts/GoogleSans_400Regular.ttf'
 import medium from '@/assets/fonts/GoogleSans_500Medium.ttf'
 import bold from '@/assets/fonts/GoogleSans_600SemiBold.ttf'
@@ -46,9 +47,32 @@ const dark: AppColors = {
   backdrop: '#000000',
 }
 
-/** Flux is dark-only; every screen and native window shares this palette. */
+const light: AppColors = {
+  canvas: '#F5F5F6',
+  surface: '#FFFFFF',
+  elevated: '#EFEFF0',
+  hover: '#DEDEE0',
+  surfaceLow: '#EBEBEC',
+  tonal: '#EAEAEC',
+  onTonal: '#222225',
+  ink: '#18181A',
+  muted: '#59595E',
+  quiet: '#626267',
+  line: '#CFCFD2',
+  brand: '#18181A',
+  onBrand: '#FFFFFF',
+  danger: '#B5222C',
+  success: '#08743A',
+  amber: '#895500',
+  backdrop: '#F5F5F6',
+}
+
+export type ThemeMode = 'light' | 'dark' | 'system'
+export const palettes = { light, dark }
+export const ColorContext = createContext(dark)
+
 export function useColors(): AppColors {
-  return dark
+  return useContext(ColorContext)
 }
 
 export const shadows = {
