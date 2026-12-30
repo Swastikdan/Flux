@@ -36,7 +36,6 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -586,13 +585,7 @@ private constructor(
       val httpFactory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
       val selector = SubtitleSelector(context)
       val renderers = SubtitleRenderers(context)
-      val player = ExoPlayer.Builder(context, renderers.setEnableDecoderFallback(true))
-        .setTrackSelector(selector)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(
-          DefaultDataSource.Factory(context, httpFactory),
-          LocalExtractorsFactory(context.contentResolver),
-        ))
-        .build()
+      val player = playbackEngine(context, DefaultDataSource.Factory(context, httpFactory), selector, renderers).build()
       val view = PlayerView(context)
       view.useController = false
       view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM

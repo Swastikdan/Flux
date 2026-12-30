@@ -60,7 +60,7 @@ internal fun subtitleOptions(tracks: Tracks, player: Player): List<TrackOption> 
     val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.flatMap { group ->
         (0 until group.length).mapNotNull { i ->
             val format = group.getTrackFormat(i)
-            if (format.id?.contains("flux:") != true) return@mapNotNull null
+            if (!group.isTrackSupported(i)) return@mapNotNull null
             TrackOption(format.label ?: format.language ?: "Subtitles", group, i, group.isTrackSelected(i))
         }
     }

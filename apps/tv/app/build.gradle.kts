@@ -20,6 +20,7 @@ val tmdbToken = listOf("TMDB_TOKEN", "TMDB_ACCESS_TOKEN", "VITE_PUBLIC_TMDB_ACCE
 val previewKeystore = File(rootDir, "preview.keystore")
 
 android {
+    sourceSets.getByName("main").java.srcDir("../../mobile/Modules/FluxVideo/android/src/main/java/com/margelo/nitro/app/fluxvideo/shared")
     namespace = "app.flux.tv"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
@@ -78,6 +79,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
 
     implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")

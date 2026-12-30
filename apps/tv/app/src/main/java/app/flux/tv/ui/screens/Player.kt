@@ -62,10 +62,9 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.margelo.nitro.app.fluxvideo.SubtitleRenderers
+import com.margelo.nitro.app.fluxvideo.SubtitleSelector
+import com.margelo.nitro.app.fluxvideo.playbackEngine
 import androidx.tv.material3.Text
 import app.flux.tv.Flux
 import app.flux.tv.core.Device
@@ -112,25 +111,20 @@ fun PlayerScreen(serverId: String, fileId: Int, onClose: () -> Unit, onPlay: (In
     }
 }
 
-private enum class Panel { AUDIO, SUBTITLES }
+private enum class Panel { AUDIO, SUBTITLES, SECONDARY }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Unit) {
+internal fun VideoPlayer(
+    session: ServerSession?, info: PlayInfo, onClose: () -> Unit, onPlay: (Int) -> Unit,
+    client: okhttp3.OkHttpClient = Http.client,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val selector = remember(info.fileId) { SubtitleSelector(context) }
+    val renderers = remember(info.fileId) { SubtitleRenderers(context) }
     val player = remember(info.fileId) {
-        val load = if (Device.lowRam) {
-            // ~30 s or 48 MB ahead, nothing behind: keeps 4K remuxes from exhausting 1 GB sticks.
-            DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, 30_000, 1_500, 3_000)
-                .setTargetBufferBytes(48 * 1024 * 1024)
-                .setPrioritizeTimeOverSizeThresholds(false)
-                .build()
-        } else {
-            DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 60_000, 2_000, 4_000).build()
-        }
         val subtitles = info.subtitles.map { track ->
             MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(track.url))
                 .setId(track.id)
@@ -140,10 +134,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
                 .setSelectionFlags(if (track.isDefault) C.SELECTION_FLAG_DEFAULT else 0)
                 .build()
         }
-        ExoPlayer.Builder(context)
-            .setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(Http.client)))
-            .setLoadControl(load)
+        playbackEngine(context, OkHttpDataSource.Factory(client), selector, renderers, Device.lowRam)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .setHandleAudioBecomingNoisy(true)
@@ -195,6 +186,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
     val savedPause = remember(player) { java.util.concurrent.atomic.AtomicReference<Double?>(null) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     fun report(paused: Boolean) {
+        if (session == null) return
         val itemId = info.itemId ?: return
         val pos = player.currentPosition / 1000.0
         val dur = player.duration.takeIf { it > 0 }?.div(1000.0)
@@ -277,7 +269,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
             val pos = player.currentPosition / 1000.0
             val dur = player.duration.takeIf { it > 0 }?.div(1000.0)
             player.release()
-            if (itemId != null) {
+            if (session != null && itemId != null) {
                 CoroutineScope(Dispatchers.IO + NonCancellable).launch {
                     reportLock.withLock {
                         if (!Flux.prefs.handoff || savedPause.get() != pos) {
@@ -335,7 +327,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
         player.seekTo((target.end * 1000).toLong())
         position = player.currentPosition
         scope.launch(Dispatchers.IO) {
-            Playback.reportSkipBehavior(session, info.fileId, target.kind, "skip")
+            if (session != null) Playback.reportSkipBehavior(session, info.fileId, target.kind, "skip")
         }
     }
 
@@ -344,7 +336,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
         autoSkipKind = null
         enteredSegment = null
         scope.launch(Dispatchers.IO) {
-            Playback.reportSkipBehavior(session, info.fileId, target.kind, "watch")
+            if (session != null) Playback.reportSkipBehavior(session, info.fileId, target.kind, "watch")
         }
     }
 
@@ -362,7 +354,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
                 val def = info.segments.firstOrNull { it.kind == entered.first }
                 if (def != null && !def.autoSkip && def.kind !in dismissedKinds && posSec - entered.second >= 3.0) {
                     scope.launch(Dispatchers.IO) {
-                        Playback.reportSkipBehavior(session, info.fileId, def.kind, "watch")
+                        if (session != null) Playback.reportSkipBehavior(session, info.fileId, def.kind, "watch")
                     }
                 }
             }
@@ -451,6 +443,7 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
             )
         }
 
+        AndroidView(factory = { renderers.secondary }, modifier = Modifier.fillMaxSize())
         if (cues.isNotEmpty()) {
             Text(
                 cues,
@@ -565,12 +558,29 @@ private fun VideoPlayer(session: ServerSession, info: PlayInfo, onClose: () -> U
         }
 
         panel?.let { current ->
-            val options = if (current == Panel.AUDIO) audioOptions(tracks) else subtitleOptions(tracks, player)
+            val secondary = selector.secondary
+            val options = when (current) {
+                Panel.AUDIO -> audioOptions(tracks)
+                Panel.SUBTITLES -> subtitleOptions(tracks, player) + TrackOption("Second subtitles…", null, -1, false)
+                Panel.SECONDARY -> subtitleOptions(tracks, player).map {
+                    it.copy(selected = if (it.group == null) secondary == null else
+                        it.group.mediaTrackGroup == secondary?.group && it.index == secondary?.index)
+                }
+            }
             TrackPanel(
-                title = if (current == Panel.AUDIO) "Audio" else "Subtitles",
+                title = when (current) { Panel.AUDIO -> "Audio"; Panel.SUBTITLES -> "Subtitles"; Panel.SECONDARY -> "Second subtitles" },
                 options = options,
                 focus = panelFocus,
-                onSelect = { option ->
+                onSelect = select@ { option ->
+                    if (option.index == -1) {
+                        panel = Panel.SECONDARY
+                        return@select
+                    }
+                    if (current == Panel.SECONDARY) {
+                        selector.select(true, option.group?.let { SubtitleSelector.Track(it.mediaTrackGroup, option.index) })
+                        panel = null
+                        return@select
+                    }
                     val type = if (current == Panel.AUDIO) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
                     val builder = player.trackSelectionParameters.buildUpon()
                     if (option.group == null) {
