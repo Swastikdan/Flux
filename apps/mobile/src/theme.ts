@@ -76,7 +76,7 @@ const light: AppColors = {
   muted: '#59595E',
   quiet: '#626267',
   line: '#BCBCC1',
-  brand: '#18181A',
+  brand: '#006CCB',
   onBrand: '#FFFFFF',
   danger: '#B5222C',
   success: '#08743A',
