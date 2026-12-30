@@ -194,17 +194,8 @@ function UpdateModal() {
   )
 }
 
-// Mounted only on focused Home with no open sheets. Android also verifies idle input,
-// foreground focus, playback, PiP and WebView state immediately before reloading.
+// Kept mounted for compatibility with TabsScreen. Pending OTA bundles are downloaded
+// silently and applied smoothly on the next app open (outside Player/PiP/WebView).
 export function HomeUpdate() {
-  const { ui, percent } = usePhoneUpdate()
-  useEffect(() => {
-    if (!ui.ready || percent !== null) return
-    const apply = () => {
-      if (FluxStorage.isForeground()) FluxStorage.restartForUpdate(true)
-    }
-    const timer = setInterval(apply, 5000)
-    return () => clearInterval(timer)
-  }, [ui.ready, percent])
   return null
 }

@@ -37,9 +37,18 @@ import { triggerHaptic } from '@/haptics'
 import { SheetDockContext } from '@/sheet-dock'
 import { tabBarHeight, tabBarScale, TabSwitcherContext, type AppTab } from '@/tab-context'
 import { useColors, shadows } from '@/theme'
+import { FluxStorage } from 'app-fluxstorage'
+import { Platform } from 'nitro-ui-core'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { directPlayerParams } from '@/direct-video'
-import type { RootStackParamList } from '@/navigation'
+import type { RootStackParamList, SettingsPage } from '@/navigation'
+import {
+  OTA_RELOADING_KEY,
+  parseResumeRoute,
+  parseResumeTab,
+  RESUME_ROUTE_KEY,
+  RESUME_TAB_KEY,
+} from '@/resume-state'
 import { useApp } from '@/state'
 import { HomeScreen } from '@/screens/HomeScreen'
 import { LibrariesScreen } from '@/screens/LibrariesScreen'
@@ -284,12 +293,44 @@ export function TabsScreen() {
     clearPendingVideoUrl()
     navigation.push('Player', directPlayerParams(pendingVideoUrl))
   }, [pendingVideoUrl, clearPendingVideoUrl, navigation])
+  const [resumeState] = useState(() => {
+    if (Platform.OS !== 'android') return { tab: 'home' as Tab, route: null }
+    const reloading = FluxStorage.read(OTA_RELOADING_KEY) === '1'
+    if (!reloading) return { tab: 'home' as Tab, route: null }
+    FluxStorage.remove(OTA_RELOADING_KEY)
+    const tab = parseResumeTab(FluxStorage.read(RESUME_TAB_KEY)) ?? 'home'
+    const route = parseResumeRoute(FluxStorage.read(RESUME_ROUTE_KEY))
+    FluxStorage.remove(RESUME_ROUTE_KEY)
+    return { tab, route }
+  })
+  const skipClearFocusRef = useRef(Boolean(resumeState.route))
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    if (skipClearFocusRef.current && resumeState.route) {
+      const target = resumeState.route
+      if (target.name === 'SettingsPage') {
+        navigation.push('SettingsPage', {
+          page: target.params.page as SettingsPage,
+          returnOnSync: target.params.returnOnSync,
+        })
+      } else {
+        navigation.push('Title', target.params)
+      }
+    }
+    return navigation.addListener('focus', () => {
+      if (skipClearFocusRef.current) {
+        skipClearFocusRef.current = false
+        return
+      }
+      FluxStorage.remove(RESUME_ROUTE_KEY)
+    })
+  }, [navigation, resumeState.route])
   const focused = useShimmerScreenFocus()
-  const [tab, setTab] = useState<Tab>('home')
-  const [loaded, setLoaded] = useState<Tab[]>([tab])
+  const [tab, setTab] = useState<Tab>(resumeState.tab)
+  const [loaded, setLoaded] = useState<Tab[]>([resumeState.tab])
   const [scrollHidden, setScrollHidden] = useState(false)
   const [openSheets, setOpenSheets] = useState(0)
-  const selectedTab = useRef<Tab>(tab)
+  const selectedTab = useRef<Tab>(resumeState.tab)
   const pages = useRef<Partial<Record<Tab, ViewRef>>>({})
   const animators = useRef<Partial<Record<Tab, Animator>>>({})
   const step = useRef(0)
@@ -299,6 +340,7 @@ export function TabsScreen() {
     const previous = selectedTab.current
     if (next === previous) return
     selectedTab.current = next
+    if (Platform.OS === 'android') FluxStorage.write(RESUME_TAB_KEY, next)
     triggerHaptic('selection')
     void Keyboard.dismiss().catch(() => {})
     const order = tabs.map((entry) => entry.key)

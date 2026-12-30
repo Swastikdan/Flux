@@ -127,7 +127,9 @@ import {
   parseOnlineId,
   type PersonDetails,
 } from '@/online'
+import { FluxStorage } from 'app-fluxstorage'
 import { canPreview, previewUrl } from '@/pebbly'
+import { RESUME_ROUTE_KEY } from '@/resume-state'
 import { openPreview } from '@/preview'
 import { openTrailer } from '@/trailer'
 import { queryClient, queryKeys } from '@/query'
@@ -670,6 +672,11 @@ function MoreStatusRow({ data }: { data: TitleCellTypes['moreStatus'] }) {
 
 export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const navigation = useNavigation<Stack>()
+  const titleId = route.params.id
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    FluxStorage.write(RESUME_ROUTE_KEY, JSON.stringify({ name: 'Title', params: { id: titleId } }))
+  }, [titleId])
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const wideTitle = useViewSize().layout !== 'compact'

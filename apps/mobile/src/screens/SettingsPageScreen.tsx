@@ -1,4 +1,6 @@
+import { FluxStorage } from 'app-fluxstorage'
 import { HomeLayoutSettings, LabsSettings } from '@/screens/LabsSettings'
+import { RESUME_ROUTE_KEY } from '@/resume-state'
 import { metrics } from '@/layout-metrics'
 import { openWebURL } from '@/links'
 import { Platform } from 'nitro-ui-core'
@@ -119,8 +121,16 @@ export function SettingsPageScreen({
   route: { params: { page: SettingsPage; returnOnSync?: boolean } }
 }) {
   const page = route.params.page
+  const returnOnSync = route.params.returnOnSync
   const navigation = useNavigation<Stack>()
   const colors = useColors()
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    FluxStorage.write(
+      RESUME_ROUTE_KEY,
+      JSON.stringify({ name: 'SettingsPage', params: { page, returnOnSync } }),
+    )
+  }, [page, returnOnSync])
   if (page === 'pebbly') return <PebblyScreen returnOnSync={route.params.returnOnSync} />
   if (page === 'report') return <ReportPage />
   if (page === 'folders') return <FoldersPage />

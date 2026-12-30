@@ -253,6 +253,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     var onCheckUiUpdate: (() -> Unit)? = null
     var onRestartForUpdate: ((Boolean) -> Unit)? = null
     var onConfirmUiUpdate: (() -> Unit)? = null
+    var onUiReady: (() -> Unit)? = null
     private var updateListener: Callback<(String) -> Unit>? = null
     private var updateSnapshot = "{}"
 
@@ -262,6 +263,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     override fun setUiUpdateListener(listener: Callback<(String) -> Unit>?) {
       updateListener = listener
       listener?.callOnUI(updateSnapshot)
+      if (listener != null) onUiReady?.invoke()
     }
 
     fun publishUiUpdate(

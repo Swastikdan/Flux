@@ -88,26 +88,181 @@ class MainActivity : NitroActivity(), PlaybackHost {
 
   override fun verifiedBundlePath(): String? = PhoneUpdates.start(this)
 
+  private var wasBackgrounded = false
+  private var updateOverlay: android.view.View? = null
+  private var updateAnimators: List<android.animation.Animator> = emptyList()
+  private var updateStartedAt = 0L
+  private var updateDismissing = false
+  private val updateHandler = android.os.Handler(android.os.Looper.getMainLooper())
+  private val updateWatchdog = Runnable { dismissUpdateOverlay() }
+
+  private fun dismissUpdateOverlay() {
+    val overlay = updateOverlay ?: return
+    if (updateDismissing) return
+    updateDismissing = true
+    updateHandler.removeCallbacks(updateWatchdog)
+    HybridFluxStorage.onUiReady = null
+    updateAnimators.forEach { it.cancel() }
+    updateAnimators = emptyList()
+    overlay.animate()
+      .alpha(0f)
+      .setDuration(260L)
+      .setInterpolator(android.view.animation.DecelerateInterpolator())
+      .withEndAction {
+        (overlay.parent as? android.view.ViewGroup)?.removeView(overlay)
+        if (updateOverlay === overlay) updateOverlay = null
+        updateDismissing = false
+      }
+      .start()
+  }
+
+  private fun showUpdateOverlay(onReady: () -> Unit) {
+    val decor = window?.decorView as? android.view.ViewGroup ?: run {
+      onReady()
+      return
+    }
+    if (updateOverlay != null) return
+    val d = resources.displayMetrics.density
+    val root = android.widget.FrameLayout(this).apply {
+      setBackgroundColor(0xFF060606.toInt())
+      alpha = 0f
+      isClickable = true
+      isFocusable = true
+      elevation = 100f * d
+    }
+    val content = android.widget.LinearLayout(this).apply {
+      orientation = android.widget.LinearLayout.VERTICAL
+      gravity = android.view.Gravity.CENTER_HORIZONTAL
+    }
+    val markSize = (80 * d).toInt()
+    val mark = android.widget.ImageView(this).apply {
+      setImageResource(R.mipmap.ic_launcher_foreground)
+      scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+    }
+    content.addView(mark, android.widget.LinearLayout.LayoutParams(markSize, markSize))
+
+    val trackWidth = (112 * d).toInt()
+    val trackHeight = maxOf(2, (3 * d).toInt())
+    val thumbWidth = (40 * d).toInt()
+    val track = android.widget.FrameLayout(this).apply {
+      background = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = trackHeight / 2f
+        setColor(0xFF2C2C2E.toInt())
+      }
+      clipToOutline = true
+    }
+    val thumb = android.view.View(this).apply {
+      background = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = trackHeight / 2f
+        setColor(0xFFFCFCFC.toInt())
+      }
+    }
+    track.addView(thumb, android.widget.FrameLayout.LayoutParams(thumbWidth, trackHeight))
+    content.addView(track, android.widget.LinearLayout.LayoutParams(trackWidth, trackHeight).apply {
+      topMargin = (20 * d).toInt()
+    })
+
+    val label = android.widget.TextView(this).apply {
+      text = "Updating Flux"
+      textSize = 13f
+      letterSpacing = 0.02f
+      setTextColor(0xFFA6A6A8.toInt())
+    }
+    content.addView(label, android.widget.LinearLayout.LayoutParams(
+      android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+      android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+    ).apply {
+      topMargin = (14 * d).toInt()
+    })
+
+    root.addView(content, android.widget.FrameLayout.LayoutParams(
+      android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+      android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+      android.view.Gravity.CENTER,
+    ))
+    decor.addView(root, android.view.ViewGroup.LayoutParams(
+      android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+      android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+    ))
+    updateOverlay = root
+    updateDismissing = false
+    updateStartedAt = android.os.SystemClock.elapsedRealtime()
+
+    val pulseX = android.animation.ObjectAnimator.ofFloat(mark, android.view.View.SCALE_X, 0.94f, 1.04f).apply {
+      duration = 950L
+      repeatCount = android.animation.ValueAnimator.INFINITE
+      repeatMode = android.animation.ValueAnimator.REVERSE
+      interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+    }
+    val pulseY = android.animation.ObjectAnimator.ofFloat(mark, android.view.View.SCALE_Y, 0.94f, 1.04f).apply {
+      duration = 950L
+      repeatCount = android.animation.ValueAnimator.INFINITE
+      repeatMode = android.animation.ValueAnimator.REVERSE
+      interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+    }
+    val travel = (trackWidth - thumbWidth).toFloat()
+    val slide = android.animation.ValueAnimator.ofFloat(-thumbWidth * 0.4f, travel + thumbWidth * 0.4f).apply {
+      duration = 900L
+      repeatCount = android.animation.ValueAnimator.INFINITE
+      interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+      addUpdateListener { thumb.translationX = it.animatedValue as Float }
+    }
+    updateAnimators = listOf(pulseX, pulseY, slide)
+    updateAnimators.forEach { it.start() }
+
+    root.animate()
+      .alpha(1f)
+      .setDuration(180L)
+      .setInterpolator(android.view.animation.DecelerateInterpolator())
+      .withEndAction { onReady() }
+      .start()
+  }
+
   fun restartForUpdate() {
-    HybridFluxStorage.setActivityListener(null)
-    HybridFluxStorage.setMotionListener(null)
-    HybridFluxStorage.setUiUpdateListener(null)
-    reloadBundle()
+    if (updateOverlay != null || isFinishing || isDestroyed) return
+    showUpdateOverlay {
+      HybridFluxStorage.write("flux.ota.reloading.v1", "1")
+      HybridFluxStorage.onUiReady = {
+        updateHandler.post {
+          val elapsed = android.os.SystemClock.elapsedRealtime() - updateStartedAt
+          val wait = maxOf(140L, 680L - elapsed)
+          updateHandler.postDelayed({ dismissUpdateOverlay() }, wait)
+        }
+      }
+      updateHandler.postDelayed(updateWatchdog, 2600L)
+      HybridFluxStorage.setActivityListener(null)
+      HybridFluxStorage.setMotionListener(null)
+      HybridFluxStorage.setUiUpdateListener(null)
+      reloadBundle()
+    }
   }
 
   override fun onStart() {
     HybridFluxStorage.previewHost = java.lang.ref.WeakReference<android.app.Activity>(this)
     HybridFluxStorage.activityVisible = true
     super.onStart()
-    PhoneUpdates.foreground(this)
+    val reopened = wasBackgrounded
+    wasBackgrounded = false
+    PhoneUpdates.foreground(this, reopened)
   }
 
   override fun onStop() {
+    wasBackgrounded = true
     HybridFluxStorage.closePreview?.invoke()
     HybridFluxStorage.previewHost = null
     PhoneUpdates.background(this)
     HybridFluxStorage.activityVisible = false
     super.onStop()
+  }
+
+  override fun onDestroy() {
+    updateHandler.removeCallbacksAndMessages(null)
+    HybridFluxStorage.onUiReady = null
+    updateAnimators.forEach { it.cancel() }
+    updateAnimators = emptyList()
+    updateOverlay?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+    updateOverlay = null
+    super.onDestroy()
   }
 
   override fun onNewIntent(intent: Intent) {
