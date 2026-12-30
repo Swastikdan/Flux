@@ -17,6 +17,7 @@ import androidx.media3.ui.SubtitleView
 
 // Both text renderers consume the same media period and playback clock. Media3 maps
 // equally supported groups to the first renderer, so borrow its groups for the second.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context) {
   data class Track(val group: TrackGroup, val index: Int)
   private data class Choice(val automatic: Boolean = true, val primary: Track? = null, val secondary: Track? = null)
@@ -25,13 +26,13 @@ internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context
 
   fun reset() {
     choice = Choice()
-    invalidate()
+    invalidate(null)
   }
 
   fun select(second: Boolean, track: Track?) {
     choice = if (second) choice.copy(secondary = track)
       else choice.copy(automatic = false, primary = track)
-    invalidate()
+    invalidate(null)
   }
 
   override fun selectAllTracks(
@@ -58,6 +59,7 @@ internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context
   }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class OffsetTextRenderer(
   private val delegate: Renderer,
   private val delayUs: () -> Long,
@@ -76,6 +78,7 @@ internal class OffsetTextRenderer(
   }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class SubtitleRenderers(context: Context) : DefaultRenderersFactory(context) {
   val secondary = SubtitleView(context)
   @Volatile var delayUs: Long = 0L

@@ -12,6 +12,7 @@ import androidx.media3.extractor.mkv.MatroskaExtractor
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class LocalExtractorsFactory(
   private val resolver: ContentResolver,
   private val defaults: DefaultExtractorsFactory = DefaultExtractorsFactory(),
