@@ -647,7 +647,9 @@ export function HomeScreen() {
               layout={{ minHeight: 48 }}
             />
           </View>
-          <Button label="Play" size="compact" onPress={submitUrl} />
+          <View layout={{ minWidth: 88 }}>
+            <Button full label="Play" size="compact" onPress={submitUrl} />
+          </View>
         </View>
         {urlError ? <Notice message={urlError} /> : null}
       </View>
