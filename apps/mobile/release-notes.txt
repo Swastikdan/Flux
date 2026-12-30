@@ -1,1 +1,1 @@
-Iframe preview now matches the app back button and shows a loading spinner while loading. Play from URL is now a customizable Home screen section at the bottom with an inline input and Play button.
+App updates now appear as a popup modal over any screen instead of inline in Settings, with a fixed-width update button. Widened the Play button in the Home Play from URL section, and added drag-and-drop reordering in Customize Home.

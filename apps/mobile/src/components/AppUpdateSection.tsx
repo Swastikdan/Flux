@@ -86,11 +86,6 @@ export function AppUpdateSection({
         <SettingsRow title="App update" icon={downloadIcon} subtitle={status}>
           <UpdateAction />
         </SettingsRow>
-        {ui.notes && (ui.apkVersion || ui.ready) ? (
-          <View layout={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-            <Text fontSize={14} color={colors.muted}>{ui.notes}</Text>
-          </View>
-        ) : null}
         <SettingsRow title="Open Source Licenses" navigation onPress={openLicenses} last />
       </SettingsGroup>
       {message && Platform.OS === 'android' ? <Notice message={message} /> : null}
