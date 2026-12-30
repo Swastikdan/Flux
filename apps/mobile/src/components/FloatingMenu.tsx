@@ -34,6 +34,8 @@ export function FloatingMenu({
   width,
   height = 0,
   placement = 'auto',
+  bottomClearance = 0,
+  persistentScrollBar = false,
   surface,
   borderColor,
   onClose,
@@ -44,6 +46,8 @@ export function FloatingMenu({
   width: number
   /** Optional height hint before layout measurement completes. */
   height?: number
+  bottomClearance?: number
+  persistentScrollBar?: boolean
   placement?: 'auto' | 'below' | 'above'
   surface?: string
   borderColor?: string
@@ -53,6 +57,7 @@ export function FloatingMenu({
   const insets = useSafeAreaInsets()
   const colors = useColors()
   const controller = useContext(ViewControllerContext)
+  const [scrollY, setScrollY] = useState(0)
   const overlayRef = useRef<ViewRef>(null)
   const contentRef = useRef<ViewRef>(null)
   const [measured, setMeasured] = useState<{ vw: number; vh: number; contentHeight: number }>(
@@ -103,11 +108,13 @@ export function FloatingMenu({
   const topLimit = Math.max(insets.top + 8, EDGE_MARGIN)
   const bottomLimit = Math.max(
     topLimit + MIN_MENU_HEIGHT,
-    vh - Math.max(insets.bottom + 8, EDGE_MARGIN),
+    vh - Math.max(insets.bottom + 8, EDGE_MARGIN) - bottomClearance,
   )
   const spaceBelow = Math.max(0, bottomLimit - (anchor.y + anchor.height + MENU_GAP))
-  const spaceAbove = Math.max(0, anchor.y - MENU_GAP - topLimit)
-  const needed = measured.contentHeight > 0 ? measured.contentHeight : height
+  const aboveEdge = Math.min(anchor.y - MENU_GAP, bottomLimit)
+  const spaceAbove = Math.max(0, aboveEdge - topLimit)
+  const padding = 12 + 2 * metrics.hairline
+  const needed = measured.contentHeight > 0 ? measured.contentHeight + padding : 0
 
   let side: 'below' | 'above'
   if (placement === 'above' || placement === 'below') {
@@ -124,8 +131,12 @@ export function FloatingMenu({
     MIN_MENU_HEIGHT,
     Math.min(side === 'below' ? spaceBelow : spaceAbove, MAX_MENU_HEIGHT),
   )
-  const resolvedHeight =
-    measured.contentHeight > 0 ? Math.min(measured.contentHeight, maxAvailable) : undefined
+  const viewport = maxAvailable - padding
+  const resolvedHeight = needed ? Math.min(measured.contentHeight, viewport) : undefined
+  const overflow = measured.contentHeight - viewport
+  const showBar = persistentScrollBar && overflow > 1
+  const track = viewport - 16
+  const thumb = showBar ? Math.max(22, track * viewport / measured.contentHeight) : 0
 
   const rawLeft = align === 'start' ? anchor.x : anchor.x + anchor.width - width
   const left = Math.max(
@@ -135,7 +146,7 @@ export function FloatingMenu({
   const verticalPosition =
     side === 'below'
       ? { top: Math.max(topLimit, anchor.y + anchor.height + MENU_GAP) }
-      : { bottom: Math.max(EDGE_MARGIN, vh - (anchor.y - MENU_GAP)) }
+      : { bottom: Math.max(EDGE_MARGIN, vh - aboveEdge) }
 
   return (
     <View ref={overlayRef} layout={fill}>
@@ -163,10 +174,11 @@ export function FloatingMenu({
             flex: 0,
             width: '100%',
             height: resolvedHeight,
-            maxHeight: maxAvailable - 12,
+            maxHeight: viewport,
           }}
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator={false}
+          onScroll={showBar ? event => setScrollY(Math.round(event.contentOffset.y)) : undefined}
         >
           <ScrollViewContent layout={{ width: '100%' }}>
             <View
@@ -178,6 +190,21 @@ export function FloatingMenu({
             </View>
           </ScrollViewContent>
         </ScrollView>
+        {showBar ? (
+          <View
+            isUserInteractionEnabled={false}
+            layout={{ position: 'absolute', right: 2, top: 14, width: 3, height: track }}
+            style={{ background: colors.line, cornerRadius: 2 }}
+          >
+            <View
+              layout={{
+                height: thumb,
+                top: (track - thumb) * Math.min(1, Math.max(0, scrollY / overflow)),
+              }}
+              style={{ background: colors.muted, cornerRadius: 2 }}
+            />
+          </View>
+        ) : null}
       </View>
     </View>
   )

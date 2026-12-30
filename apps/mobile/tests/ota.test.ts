@@ -1,14 +1,15 @@
 import { expect, mock, test } from 'bun:test'
 import { updateStatus } from '@/update-status'
 
-test('update messages preserve APK and restart priority', () => {
+test('show available updates without exposing internal or completed UI builds', () => {
   expect(updateStatus({})).toBeUndefined()
-  expect(updateStatus({ build: 11, ready: true }, 'Up to date')).toBe('Ready to restart')
-  expect(updateStatus({ build: 11 }, 'Install APK')).toBe('Install APK')
-  expect(updateStatus({ build: 11, apkVersion: '1.0.2', pending: 12 })).toBe('Update 1.0.2 available')
-  expect(updateStatus({ build: 11, pending: 12 })).toBe('UI build 12 ready')
-  expect(updateStatus({ build: 11, restored: true })).toBe('Restored UI build 11')
-  expect(updateStatus({ build: 11, notice: 'failed' })).toBe('Could not check UI updates')
+  expect(updateStatus({ build: 11, restored: true })).toBeUndefined()
+  expect(updateStatus({ build: 11, pending: 12 })).toBeUndefined()
+  expect(updateStatus({ build: 11, notice: 'current' })).toBe('Up to date')
+  expect(updateStatus({ notice: 'failed' })).toBe('Could not check for updates')
+  expect(updateStatus({ apkVersion: '1.0.2' }, false)).toBeUndefined()
+  expect(updateStatus({ apkVersion: '1.0.2' })).toBe('Update 1.0.2 available')
+  expect(updateStatus({ ready: true, version: '1.0.3' })).toBe('Update 1.0.3 available')
 })
 
 test('preview sends app policy separately from untrusted player content', async () => {
@@ -43,8 +44,10 @@ test('compact action shows a bounded percent and targets the signed APK across l
   const { actionLabel, apkTarget } = await import('@/update-status')
   const update = { apkVersion: '1.2.0', apkBuild: 21, version: '1.2.1', apkHash: 'a'.repeat(64) }
   expect(actionLabel({}, null)).toBe('Check')
-  expect(actionLabel(update, null)).toBe('Install')
-  expect(actionLabel({ ready: true }, null)).toBe('Install')
+  expect(actionLabel(update, null)).toBe('Check')
+  expect(actionLabel(update, null, true)).toBe('Install')
+  expect(actionLabel({ ready: true }, null)).toBe('Check')
+  expect(actionLabel({ ready: true }, null, true)).toBe('Install')
   expect(actionLabel(update, 34.8)).toBe('35%')
   expect(actionLabel(update, 101)).toBe('100%')
   expect(apkTarget(update)?.url).toEndWith('/v1.2.0-build.21/Flux-Android-1.2.0.apk')
