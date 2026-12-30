@@ -10,7 +10,7 @@ import java.util.UUID
 internal class CastFileServer(
   private val host: String,
   private val resolver: ContentResolver,
-  private val source: Uri
+  private val source: Uri,
   private val mime: String = "video/mp4",
 ) : NanoHTTPD(host, 0) {
   private val path = "/${UUID.randomUUID()}/video.mp4"

@@ -35,14 +35,15 @@ internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context
   }
 
   override fun selectAllTracks(
+    definitions: Array<ExoTrackSelection.Definition?>,
     info: MappedTrackInfo,
     supports: Array<Array<IntArray>>,
     mixed: IntArray,
     params: Parameters,
-  ): Array<ExoTrackSelection.Definition?> {
-    val definitions = super.selectAllTracks(info, supports, mixed, params)
+  ) {
+    super.selectAllTracks(definitions, info, supports, mixed, params)
     val text = (0 until info.rendererCount).filter { info.getRendererType(it) == C.TRACK_TYPE_TEXT }
-    if (text.size != 2) return definitions
+    if (text.size != 2) return
     val (first, second) = text
     val groups = info.getTrackGroups(first)
     fun definition(track: Track?): ExoTrackSelection.Definition? {
@@ -53,7 +54,7 @@ internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context
     if (!current.automatic) definitions[first] = definition(current.primary)
     // Progressive sources cannot supply two sample streams for the same group.
     definitions[second] = definition(current.secondary)?.takeUnless { it.group == definitions[first]?.group }
-    return definitions
+
   }
 }
 
@@ -70,8 +71,8 @@ internal class OffsetTextRenderer(
     delegate.render(shift(positionUs), elapsedRealtimeUs)
   }
 
-  override fun resetPosition(positionUs: Long) {
-    delegate.resetPosition(shift(positionUs))
+  override fun resetPosition(positionUs: Long, sampleStreamIsResetToKeyFrame: Boolean) {
+    delegate.resetPosition(shift(positionUs), sampleStreamIsResetToKeyFrame)
   }
 }
 
