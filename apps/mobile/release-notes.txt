@@ -1,1 +1,1 @@
-The season picker stays clear of playback controls and shows a scrollbar for longer lists. Automatic updates stay quiet. Check for updates to review release notes before installing.
+Android now shows what’s playing in the notification shade for native videos and supported online players. The season picker stays above playback buttons. Optional update prompts appear only when you check for updates.

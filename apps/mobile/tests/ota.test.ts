@@ -20,9 +20,11 @@ test('preview sends app policy separately from untrusted player content', async 
   const close = mock(() => {})
   expect(() => openPreview('https://untrusted.invalid/', save, close)).toThrow()
   expect(show).not.toHaveBeenCalled()
-  openPreview('https://www.vidy.st/movie/1?play=1', save, close)
+  openPreview('https://www.vidy.st/movie/1?play=1', save, close, 'Flux test title')
   const [html, options, onEvent] = show.mock.calls[0]!
   const policy = JSON.parse(options)
+  expect(policy.mediaTitle).toBe('Flux test title')
+  expect(html).not.toContain('Flux test title')
   expect(policy.orientation).toBe('landscape')
   expect(policy.backSize).toBeGreaterThanOrEqual(48)
   expect(policy.backBackground).toBe('#2C2C2E')

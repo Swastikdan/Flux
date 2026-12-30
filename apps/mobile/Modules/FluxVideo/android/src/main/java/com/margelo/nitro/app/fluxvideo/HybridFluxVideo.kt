@@ -115,13 +115,19 @@ private constructor(
       runCatching { activity.enterPictureInPictureMode(pictureInPictureParams()) }
     }
   }
+  private fun showPlaybackNotification() {
+    if (!released && canPlayNow()) {
+      BackgroundAudioService.start(activity, player) { playbackEvent?.callOnUI("paused") }
+    }
+  }
+
   private val playbackLifecycle = object : DefaultLifecycleObserver {
     override fun onPause(owner: LifecycleOwner) {
-      if (backgroundPlay) BackgroundAudioService.start(activity, player)
+      if (backgroundPlay) showPlaybackNotification()
     }
 
     override fun onResume(owner: LifecycleOwner) {
-      BackgroundAudioService.stop(activity, player)
+      if (player.isPlaying) showPlaybackNotification()
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
@@ -214,9 +220,13 @@ private constructor(
       )) updatePictureInPicture()
     }
 
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+      if (isPlaying) showPlaybackNotification()
+    }
+
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
       if (backgroundPlay && !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-        if (playWhenReady) BackgroundAudioService.start(activity, player)
+        if (playWhenReady) showPlaybackNotification()
         else playbackEvent?.callOnUI("paused")
       }
     }
@@ -269,7 +279,11 @@ private constructor(
       .clearOverridesOfType(C.TRACK_TYPE_TEXT)
       .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
       .build()
-    player.setMediaItem(MediaItem.fromUri(uri), (startAt.coerceAtLeast(0.0) * 1000).toLong())
+    val metadata = androidx.media3.common.MediaMetadata.Builder()
+      .setTitle(controls?.optString("mediaTitle")?.takeIf { it.isNotBlank() } ?: "Flux")
+      .build()
+    val item = MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
+    player.setMediaItem(item, (startAt.coerceAtLeast(0.0) * 1000).toLong())
     sourceListener = object : Player.Listener {
       override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
         if (sourceListener === this) onState.callOnUI("tracks")

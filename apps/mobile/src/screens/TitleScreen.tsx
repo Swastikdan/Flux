@@ -1745,7 +1745,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         openingPreview.current = false
         if (failed) setDownloadMessage('Could not open the online player.')
         if (sameAccount()) void syncPebbly().catch(() => {})
-      })
+      }, tv ? `${title.name} · S${seasonNumber} E${episodeNumber}` : title.name)
     } catch {
       openingPreview.current = false
       setDownloadMessage('Online playback unavailable. Check your Pebbly access.')
