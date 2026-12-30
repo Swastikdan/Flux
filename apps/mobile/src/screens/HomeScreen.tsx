@@ -1,3 +1,4 @@
+import { DeviceVideoRow } from '@/components/DeviceVideoRow'
 import { Platform } from 'nitro-ui-core'
 import { useSmartDownloads } from '@/smart-downloads'
 import { Fragment } from 'react'
@@ -96,6 +97,7 @@ export function HomeScreen() {
     familyRatingsLoading,
     watchlist,
     moodFor,
+    device,
     localTitles,
     localCatalogLoading,
     serverHome,
@@ -476,7 +478,9 @@ export function HomeScreen() {
       warmedHeroId !== firstHero.id,
   )
 
+  const showVideos = localEnabled && preferences.familyLevel === 'off' && device.videos.length > 0
   const hasContent =
+    showVideos ||
     heroItems.length ||
     continueItems.length ||
     nextItems.length ||
@@ -696,6 +700,8 @@ export function HomeScreen() {
 
             {(!awaitingCatalog || cachedWatchlist) &&
               homeOrder.map((key) => <Fragment key={key}>{homeRows[key]}</Fragment>)}
+
+            {showVideos ? <DeviceVideoRow videos={device.videos} /> : null}
 
             {remoteFailure && !awaitingCatalog ? (
               <View layout={{ padding: 24, gap: 12 }}>

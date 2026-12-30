@@ -19,7 +19,7 @@ const { defaultOrder, homeSections, labEnabled, labNames, moveSection, updateLab
   await import('@/labs')
 
 test('handoff defaults on and honors an explicit opt-out', () => {
-  expect(Object.keys(labNames).sort()).toEqual(['downloads', 'handoff', 'lightMode', 'spoilers'])
+  expect(Object.keys(labNames).sort()).toEqual(['backup', 'clips', 'discovery', 'downloads', 'handoff', 'lightMode', 'spoilers'])
   for (const key of Object.keys(labNames) as Lab[]) expect(labEnabled(key)).toBe(key === 'handoff')
   updateLabs({ enabled: { handoff: false } })
   expect(labEnabled('handoff')).toBe(false)

@@ -13,15 +13,11 @@ import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/S
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
 import { triggerHaptic } from '@/haptics'
-import {
-  defaultOrder,
-  labNames,
-  sections,
-  updateLabs,
-  useLabs,
-  type Section,
-} from '@/labs'
+import { defaultOrder, labNames, type Section, sections, setLab, updateLabs, useLabs } from '@/labs'
 import { metrics } from '@/layout-metrics'
+import { serializeLibraryBackup } from '@/library-backup'
+import { nativeLibrary } from '@/local-library'
+import { useApp } from '@/state'
 import { useColors } from '@/theme'
 
 const ROW_HEIGHT = 64
@@ -41,12 +37,11 @@ export function LabsSettings() {
       >
         {Platform.OS === 'android' ? (
           <SettingsGroup>
+            <DeviceLabs />
             <SettingsRow title={labNames.lightMode}>
               <Toggle
                 value={enabled.lightMode === true}
-                onValueChange={(value) =>
-                  updateLabs({ enabled: { ...enabled, lightMode: value } })
-                }
+                onValueChange={(value) => updateLabs({ enabled: { ...enabled, lightMode: value } })}
               />
             </SettingsRow>
             <SettingsRow
@@ -65,6 +60,130 @@ export function LabsSettings() {
         ) : null}
       </ScrollViewContent>
     </ScrollView>
+  )
+}
+
+function DeviceLabs() {
+  const { enabled } = useLabs()
+  const { device, libraryRoots, matches, addLibraryFolder, importBackup, preferences } = useApp()
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function run(task: () => Promise<string>) {
+    if (busy) return
+    setBusy(true)
+    setMessage('')
+    try {
+      setMessage(await task())
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not complete this action.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  function access(key?: 'discovery' | 'clips') {
+    void run(async () => {
+      const grant = await nativeLibrary().requestVideoAccess()
+      if (grant === 'denied') return 'Allow video access in Android settings to continue.'
+      if (key) setLab(key, true)
+      if (enabled.discovery || enabled.clips) await device.refresh()
+      return ''
+    })
+  }
+  const pending = device.backup?.folders.filter(
+    (folder) => !libraryRoots.some((root) => root.uri === folder.uri),
+  )
+  return (
+    <>
+      {(['discovery', 'clips'] as const).map((key) => (
+        <SettingsRow
+          key={key}
+          title={labNames[key]}
+          subtitle={
+            key === 'discovery'
+              ? 'Group videos by file and folder names. Online matching follows your metadata setting.'
+              : 'Show other videos, including personal clips, on Home.'
+          }
+        >
+          <Toggle
+            value={enabled[key] === true}
+            onValueChange={(value) => (value ? access(key) : setLab(key, false))}
+          />
+        </SettingsRow>
+      ))}
+      {device.status ? (
+        <SettingsRow title="Video access" subtitle={device.status} onPress={() => access()} />
+      ) : null}
+      {(enabled.discovery || enabled.clips) && preferences.source === 'server' ? (
+        <SettingsRow
+          title="Device library paused"
+          subtitle="Select a source that includes this device."
+        />
+      ) : null}
+      <SettingsRow
+        title={labNames.backup}
+        subtitle="Save locations and metadata to a file on your phone. Videos are excluded."
+      >
+        <Toggle
+          value={enabled.backup === true}
+          onValueChange={(value) => {
+            setLab('backup', value)
+            setMessage('')
+          }}
+        />
+      </SettingsRow>
+      {enabled.backup ? (
+        <>
+          <SettingsRow
+            title="Save backup"
+            subtitle="Choose a private location. The file is unencrypted."
+            onPress={() =>
+              void run(async () => {
+                if (!device.catalog.length)
+                  return 'Add a folder or discover movies and shows first.'
+                const result = await nativeLibrary().libraryBackup(
+                  'save',
+                  serializeLibraryBackup(device.catalog, matches),
+                )
+                return result ? 'Backup saved.' : ''
+              })
+            }
+          />
+          <SettingsRow
+            title="Restore backup"
+            subtitle="Only matching files will receive saved metadata."
+            onPress={() =>
+              void run(async () => {
+                const raw = await nativeLibrary().libraryBackup('restore', '')
+                if (!raw) return ''
+                await importBackup(raw)
+                return 'Backup loaded. Existing matches are kept.'
+              })
+            }
+          />
+          {device.backup?.device && !enabled.discovery ? (
+            <SettingsRow
+              title="Restore device titles"
+              subtitle="Turn on Find movies and shows to validate saved locations."
+              onPress={() => access('discovery')}
+            />
+          ) : null}
+          {pending?.map((folder) => (
+            <SettingsRow
+              key={folder.uri}
+              title={'Reconnect ' + folder.name}
+              subtitle="Choose the original folder to validate files."
+              onPress={() =>
+                void run(async () => {
+                  const ok = await addLibraryFolder(folder.kind, undefined, folder.uri)
+                  return ok ? 'Folder validated.' : ''
+                })
+              }
+            />
+          ))}
+        </>
+      ) : null}
+      {busy || message ? <SettingsRow title={busy ? 'Working…' : message} /> : null}
+    </>
   )
 }
 

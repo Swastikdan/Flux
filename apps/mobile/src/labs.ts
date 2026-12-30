@@ -2,6 +2,9 @@ import { useSyncExternalStore } from 'react'
 import { isRecord, readJson, writeJson } from '@/storage'
 
 export const labNames = {
+  discovery: 'Find movies and shows',
+  clips: 'Local videos on Home',
+  backup: 'Local library backup',
   spoilers: 'Spoiler protection',
   handoff: 'Cross-device playback handoff',
   downloads: 'Smart downloads',
@@ -128,4 +131,8 @@ export function moveSection(order: Section[], index: number, by: number) {
   const next = [...order]
   next.splice(to, 0, ...next.splice(index, 1))
   return next
+}
+
+export function setLab(key: Lab, value: boolean) {
+  updateLabs({ enabled: { ...current.enabled, [key]: value } })
 }

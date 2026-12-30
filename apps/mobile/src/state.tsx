@@ -26,9 +26,10 @@ import {
   type Title,
 } from '@/data/catalog'
 import { PENDING_VIDEO_LINK_KEY, parseDirectVideoUrl } from '@/direct-video'
-import { labEnabled, useLabEnabled } from '@/labs'
 import { type FamilyLevel, familyAllows } from '@/family'
 import { configureHaptics, type HapticFrequency, type HapticStrength } from '@/haptics'
+import { labEnabled, useLabEnabled } from '@/labs'
+import { parseLibraryBackup, restoreLibraryMatches } from '@/library-backup'
 import {
   hasLibraryFolderChanged,
   iterateScannedTitles,
@@ -119,6 +120,7 @@ import {
   writeJson,
   writeText,
 } from '@/storage'
+import { useDeviceLibrary } from '@/use-device-library'
 import { isWatchMood, isWatchStatus, type WatchMood, type WatchStatus } from '@/watchlist'
 
 export type LibrarySource = 'all' | 'device' | 'server'
@@ -210,6 +212,8 @@ type AppState = {
   recentSearches: string[]
   customCollections: CustomCollection[]
   matches: Record<string, LocalMatch>
+  importBackup: (raw: string) => Promise<number>
+  device: ReturnType<typeof useDeviceLibrary>
   libraryRoots: LibraryRoot[]
   localTitles: Title[]
   localCatalogLoading: boolean
@@ -263,7 +267,11 @@ type AppState = {
   addToCollection: (id: string, titleId: string) => void
   removeFromCollection: (id: string, titleId: string) => void
   moveCollectionTitle: (id: string, titleId: string, direction: -1 | 1) => void
-  addLibraryFolder: (kind?: LibraryFolderKind, replaceUri?: string) => Promise<boolean>
+  addLibraryFolder: (
+    kind?: LibraryFolderKind,
+    replaceUri?: string,
+    expectedUri?: string,
+  ) => Promise<boolean>
   refreshLibrary: (
     uri?: string,
   ) => Promise<{ scanned: number; videos: number; unavailable: string[]; missing: number }>
@@ -887,6 +895,14 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [matches, setMatches] = useState(readLocalMatches)
   const [localCatalogRevision, setLocalCatalogRevision] = useState(0)
   const [libraryRoots, setLibraryRoots] = useState(readLibraryRoots)
+  const device = useDeviceLibrary(
+    libraryRoots,
+    foreground && preferences.source !== 'server',
+    preferences.metadataEnabled,
+    matches,
+    setMatches,
+  )
+  const catalogRoots = device.catalog
   const [serverSession, setServerSessionState] = useState<ServerSession | null>(() =>
     getServerSession(),
   )
@@ -1883,9 +1899,9 @@ export function AppProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     applyPebblyProgress(latestPebblyProgress.current)
   }, [localTitles, serverTitles, applyPebblyProgress])
-  const localCatalogLoading = Boolean(libraryRoots.length && !indexedTitles)
+  const localCatalogLoading = Boolean(catalogRoots.length && !indexedTitles)
   useEffect(() => {
-    const iterator = iterateScannedTitles(libraryRoots, matches)
+    const iterator = iterateScannedTitles(catalogRoots, matches)
     const titles: Title[] = []
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -1913,7 +1929,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       clearTimeout(timer)
       iterator.return(undefined)
     }
-  }, [libraryRoots, matches])
+  }, [catalogRoots, matches])
   useMemo(() => setCatalogServerTitles(serverTitles), [serverTitles])
 
   const libraryTitles = useMemo(
@@ -2915,24 +2931,54 @@ export function AppProvider({ children }: PropsWithChildren) {
   const autoScanLastAtRef = useRef(0)
   const autoScanBootedRef = useRef(false)
 
+  const importBackup = useCallback(
+    async (raw: string) => {
+      const backup = parseLibraryBackup(raw)
+      const verified: LibraryRoot[] = []
+      for (const root of libraryRoots) {
+        if (!backup.folders.some((folder) => folder.uri === root.uri)) continue
+        const fresh = await refreshLibraryFolder(root)
+        if (fresh) verified.push(fresh)
+      }
+      if (!labEnabled('backup')) return 0
+      const restored = restoreLibraryMatches(backup, verified)
+      if (verified.length) {
+        setLibraryRoots((current) =>
+          current.map((root) => verified.find((item) => item.uri === root.uri) ?? root),
+        )
+        setMatches((current) => ({ ...restored, ...current }))
+      }
+      if (backup.device) await device.refresh()
+      if (labEnabled('backup')) device.setBackup(backup)
+      return Object.keys(restored).length
+    },
+    [libraryRoots, device],
+  )
+
   const addLibraryFolder = useCallback(
-    async (kind: LibraryFolderKind = 'movies', replaceUri?: string) => {
+    async (kind: LibraryFolderKind = 'movies', replaceUri?: string, expectedUri?: string) => {
       const root = await pickLibraryFolder(kind)
       if (!root) return false
+      if (expectedUri && root.uri !== expectedUri) throw new Error('Choose the original folder.')
       autoScanLastAtRef.current = Date.now()
       setLibraryRoots((current) => [
         ...current.filter((entry) => entry.uri !== root.uri && entry.uri !== replaceUri),
         root,
       ])
-      const identified = preferences.metadataEnabled ? await matchScannedRoots([root], matches) : {}
+      const restored = device.backup ? restoreLibraryMatches(device.backup, [root]) : {}
+      if (Object.keys(restored).length) setMatches((current) => ({ ...restored, ...current }))
+      const identified = preferences.metadataEnabled
+        ? await matchScannedRoots([root], { ...restored, ...matches })
+        : {}
       setMatches((current) => mergeScannedMatches(current, identified))
       return true
     },
-    [matches, preferences.metadataEnabled],
+    [matches, preferences.metadataEnabled, device.backup],
   )
 
   const refreshLibrary = useCallback(
     async (uri?: string) => {
+      if (!uri) await device.refresh()
       const targets = uri ? libraryRoots.filter((entry) => entry.uri === uri) : libraryRoots
       const scanned = new Map<LibraryRoot, LibraryRoot>()
       for (let start = 0; start < targets.length; start += 2) {
@@ -2970,7 +3016,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         }, 0),
       }
     },
-    [libraryRoots, matches, preferences.metadataEnabled],
+    [libraryRoots, matches, preferences.metadataEnabled, device.refresh],
   )
 
   // Lightweight folder check once on launch and whenever returning to foreground;
@@ -3173,6 +3219,8 @@ export function AppProvider({ children }: PropsWithChildren) {
       recentSearches,
       customCollections,
       matches,
+      device,
+      importBackup,
       libraryRoots,
       localTitles,
       localCatalogLoading,
@@ -3256,6 +3304,8 @@ export function AppProvider({ children }: PropsWithChildren) {
       recentSearches,
       customCollections,
       matches,
+      device,
+      importBackup,
       libraryRoots,
       localTitles,
       localCatalogLoading,
