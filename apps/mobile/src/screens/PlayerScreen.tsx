@@ -1,5 +1,5 @@
 import { labEnabled, useLabEnabled } from '@/labs'
-import { useDesktopMenu, usePlayerPointer } from '@/desktop'
+import { desktop, useDesktopMenu, usePlayerPointer } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
 import {
   AUTO_SKIP_COUNTDOWN_SECONDS,
@@ -398,6 +398,38 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   )
   const [editingSecondary, setEditingSecondary] = useState(false)
   const [editingPosition, setEditingPosition] = useState(false)
+  const subtitleDelayKey = title
+    ? title.kind === 'series'
+      ? `${title.id}:s${season}:e${episode}`
+      : title.id
+    : ''
+  const [subtitleDelay, setSubtitleDelay] = useState(0)
+  useEffect(() => {
+    if (!subtitleDelayKey) {
+      setSubtitleDelay(0)
+      return
+    }
+    const saved = readJson<Record<string, number>>('player.subtitleDelay.v1', {})
+    const value = saved[subtitleDelayKey]
+    setSubtitleDelay(
+      typeof value === 'number' && Number.isFinite(value)
+        ? Math.max(-60, Math.min(60, Math.round(value * 10) / 10))
+        : 0,
+    )
+  }, [subtitleDelayKey])
+  const updateSubtitleDelay = useCallback(
+    (seconds: number) => {
+      const clamped = Math.max(-60, Math.min(60, Math.round(seconds * 10) / 10))
+      const normalized = Object.is(clamped, -0) ? 0 : clamped
+      setSubtitleDelay(normalized)
+      if (!subtitleDelayKey) return
+      const saved = readJson<Record<string, number>>('player.subtitleDelay.v1', {})
+      if (normalized === 0) delete saved[subtitleDelayKey]
+      else saved[subtitleDelayKey] = normalized
+      writeJson('player.subtitleDelay.v1', saved)
+    },
+    [subtitleDelayKey],
+  )
   const unseekable = useRef(false)
   const [audioPanel, setAudioPanel] = useState(false)
 
@@ -1088,6 +1120,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   useEffect(() => {
     if (Platform.OS === 'android') video.setSubtitlePosition(subtitlePosition)
   }, [video, subtitlePosition])
+
+  useEffect(() => {
+    if (Platform.OS === 'android' || desktop) {
+      video.setSubtitleDelay(subtitleDelay)
+    }
+  }, [video, subtitleDelay, stream])
 
   useEffect(() => {
     if (Platform.OS === 'android') video.setSubtitleStyle(subtitleStyle, subtitleSize)
@@ -2242,6 +2280,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
                   : subtitlePosition
                 : undefined
             }
+            subtitleDelay={subtitleDelay}
             subtitleStyle={editingSecondary ? secondaryStyle : subtitleStyle}
             subtitleSize={editingSecondary ? secondarySize : subtitleSize}
             editingPosition={editingPosition}
@@ -2254,6 +2293,9 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
               else setSubtitlePosition(value)
               writeJson(editingSecondary ? 'player.secondaryTopPercent' : subtitleKey, value)
             }}
+            onDelayChange={
+              Platform.OS === 'android' || desktop ? updateSubtitleDelay : undefined
+            }
             onStyleChange={(preset) => {
               if (editingSecondary) setSecondaryStyle(preset)
               else setSubtitleStyle(preset)

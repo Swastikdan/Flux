@@ -195,6 +195,7 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   func setSecondarySubtitleStyle(topPercent: Double, preset: String, sizePercent: Double) throws {}
   func setSubtitlePreview(enabled: Bool) throws {}
   func setSubtitlePosition(percent: Double) throws {}
+  func setSubtitleDelay(seconds: Double) throws {}
   func setSubtitleStyle(preset: String, sizePercent: Double) throws {}
 
   func setResizeMode(mode: String) throws {

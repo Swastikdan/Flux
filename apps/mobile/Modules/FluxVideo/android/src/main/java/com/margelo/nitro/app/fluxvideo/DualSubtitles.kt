@@ -57,8 +57,27 @@ internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context
   }
 }
 
+internal class OffsetTextRenderer(
+  private val delegate: Renderer,
+  private val delayUs: () -> Long,
+) : Renderer by delegate {
+  private fun shift(positionUs: Long): Long {
+    val offset = delayUs()
+    return if (offset == 0L) positionUs else (positionUs - offset).coerceAtLeast(0L)
+  }
+
+  override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+    delegate.render(shift(positionUs), elapsedRealtimeUs)
+  }
+
+  override fun resetPosition(positionUs: Long) {
+    delegate.resetPosition(shift(positionUs))
+  }
+}
+
 internal class SubtitleRenderers(context: Context) : DefaultRenderersFactory(context) {
   val secondary = SubtitleView(context)
+  @Volatile var delayUs: Long = 0L
   private var cues = emptyList<Cue>()
   private var mirrored: List<Cue>? = null
 
@@ -88,10 +107,14 @@ internal class SubtitleRenderers(context: Context) : DefaultRenderersFactory(con
     context: Context, output: TextOutput, outputLooper: Looper,
     extensionRendererMode: Int, out: ArrayList<Renderer>,
   ) {
+    val start = out.size
     super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
     out.add(TextRenderer({ group: CueGroup ->
       cues = group.cues
       render()
     }, outputLooper))
+    for (index in start until out.size) {
+      out[index] = OffsetTextRenderer(out[index]) { delayUs }
+    }
   }
 }

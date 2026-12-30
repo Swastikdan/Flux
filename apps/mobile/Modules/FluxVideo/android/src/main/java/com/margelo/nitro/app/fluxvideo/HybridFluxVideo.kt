@@ -51,6 +51,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 interface PlaybackHost {
   var onVideoScale: ((Float) -> Unit)?
@@ -253,6 +254,8 @@ private constructor(
     }.getOrDefault(emptyMap())
     sourceListener?.let(player::removeListener)
     selector.reset()
+    handler.removeCallbacks(subtitleDelayRefresh)
+    renderers.delayUs = 0L
     httpFactory.setDefaultRequestProperties(headers)
     player.setSeekParameters(SeekParameters.EXACT)
     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -435,6 +438,7 @@ private constructor(
       if (!activity.isFinishing && !activity.isDestroyed) activity.setPictureInPictureParams(params.build())
     }
     handler.removeCallbacks(tick)
+    handler.removeCallbacks(subtitleDelayRefresh)
     progressListeners.clear()
     endedListeners.clear()
     sourceListener?.let(player::removeListener)
@@ -446,6 +450,13 @@ private constructor(
       BackgroundAudioService.detach(player)) return
     BackgroundAudioService.stop(activity, player)
     player.release()
+  }
+
+  private val subtitleDelayRefresh = Runnable {
+    if (!released && player.playbackState == Player.STATE_READY && player.isCurrentMediaItemSeekable) {
+      player.setSeekParameters(SeekParameters.EXACT)
+      player.seekTo(player.currentPosition)
+    }
   }
 
   private fun trackType(kind: String) = if (kind == "audio") C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
@@ -481,6 +492,17 @@ private constructor(
 
   override fun setSubtitlePosition(percent: Double) {
     playerView.subtitleView?.setBottomPaddingFraction(percent.coerceIn(0.0, 90.0).toFloat() / 100f)
+  }
+
+  override fun setSubtitleDelay(seconds: Double) {
+    val clamped = if (seconds.isFinite()) seconds.coerceIn(-60.0, 60.0) else 0.0
+    val next = (clamped * 1_000_000.0).roundToLong()
+    if (renderers.delayUs == next) return
+    renderers.delayUs = next
+    handler.removeCallbacks(subtitleDelayRefresh)
+    if (player.playbackState == Player.STATE_READY && player.isCurrentMediaItemSeekable) {
+      handler.postDelayed(subtitleDelayRefresh, 350L)
+    }
   }
 
   override fun setSubtitleStyle(preset: String, sizePercent: Double) {
