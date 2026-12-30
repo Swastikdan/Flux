@@ -1,1 +1,1 @@
-Fixed a blank What’s new section in the update dialog. Longer release notes can be scrolled without moving the install button.
+Turn on Light mode in Settings → Labs to choose Light, Dark, or System in Settings. Turning it off restores Dark.
