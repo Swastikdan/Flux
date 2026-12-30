@@ -13,17 +13,13 @@ export type UiUpdate = {
   restored?: boolean
 }
 
-export function updateStatus(ui: UiUpdate, apkStatus?: string) {
-  if (ui.ready) return 'Ready to restart'
-  if (apkStatus) return apkStatus
-  if (ui.checking) return 'Checking UI updates…'
-  if (ui.apkVersion) return `Update ${ui.apkVersion} available`
-  if (ui.notice === 'failed') return 'Could not check UI updates'
-  if (!ui.build) return undefined
-  if (ui.pending && ui.pending > ui.build) return `UI build ${ui.pending} ready`
-  if (ui.notice === 'current') return 'UI is up to date'
-  if (ui.restored) return `Restored UI build ${ui.build}`
-  return `UI build ${ui.build}`
+export function updateStatus(ui: UiUpdate, showAvailable = true) {
+  if (ui.checking) return 'Checking for updates…'
+  if (showAvailable && ui.apkVersion) return `Update ${ui.apkVersion} available`
+  if (showAvailable && ui.ready && ui.version) return `Update ${ui.version} available`
+  if (ui.notice === 'failed') return 'Could not check for updates'
+  if (ui.notice === 'current') return 'Up to date'
+  return undefined
 }
 
 export function apkTarget(ui: UiUpdate) {
@@ -35,8 +31,8 @@ export function apkTarget(ui: UiUpdate) {
   }
 }
 
-export function actionLabel(ui: UiUpdate, percent: number | null) {
+export function actionLabel(ui: UiUpdate, percent: number | null, install = false) {
   if (percent !== null) return `${Math.min(100, Math.max(0, Math.round(percent)))}%`
-  if (ui.apkVersion || ui.ready) return 'Install'
+  if (install && (ui.apkVersion || ui.ready)) return 'Install'
   return ui.checking ? 'Checking…' : 'Check'
 }

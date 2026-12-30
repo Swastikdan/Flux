@@ -3,11 +3,9 @@ import { Platform } from 'nitro-ui-core'
 import { ScrollView, ScrollViewContent, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { nativeLibrary } from '@/local-library'
-import { useApp } from '@/state'
 import { actionLabel, apkTarget, type UiUpdate } from '@/update-status'
 import { FluxMark, metrics, Pressable, SecondaryButton, shadows, Text, useColors } from '@/ui'
 
-const ignoredKey = 'flux.ignored-apk'
 const android = Platform.OS === 'android'
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -15,11 +13,19 @@ function useController() {
   const [ui, setUi] = useState<UiUpdate>({})
   const [percent, setPercent] = useState<number | null>(null)
   const [message, setMessage] = useState('')
-  const [ignored, setIgnored] = useState(() => android ? FluxStorage.read(ignoredKey) : '')
+  const requested = useRef(false)
+  const [offer, setOffer] = useState<number>()
   const busy = useRef(false)
   useEffect(() => {
     if (!android) return
-    FluxStorage.setUiUpdateListener((snapshot) => setUi(JSON.parse(snapshot)))
+    FluxStorage.setUiUpdateListener((snapshot) => {
+      const next: UiUpdate = JSON.parse(snapshot)
+      setUi(next)
+      if (!next.checking && requested.current) {
+        requested.current = false
+        if (next.notice !== 'failed') setOffer(next.apkBuild ?? (next.ready ? next.pending : undefined))
+      }
+    })
     // Foreground transitions check immediately in Android. Cover long running sessions too.
     const timer = setInterval(() => {
       if (FluxStorage.isForeground() && !busy.current) FluxStorage.checkUiUpdate()
@@ -30,14 +36,7 @@ function useController() {
     }
   }, [])
 
-  function ignore() {
-    if (ui.required || !ui.apkBuild) return
-    const id = String(ui.apkBuild)
-    FluxStorage.write(ignoredKey, id)
-    setIgnored(id)
-  }
-
-  async function act() {
+  async function act(install: boolean) {
     if (busy.current || ui.checking) return
     setMessage('')
     if (!android) {
@@ -65,10 +64,15 @@ function useController() {
       }
       return
     }
+    if (!install) {
+      requested.current = true
+      setOffer(undefined)
+      FluxStorage.checkUiUpdate()
+      return
+    }
     const apk = apkTarget(ui)
     if (!apk) {
       if (ui.ready) FluxStorage.restartForUpdate(false)
-      else FluxStorage.checkUiUpdate()
       return
     }
     busy.current = true
@@ -90,7 +94,9 @@ function useController() {
       setPercent(null)
     }
   }
-  return { ui, percent, message, ignored, ignore, act }
+  const showModal = ui.required || (offer !== undefined &&
+    (offer === ui.apkBuild || (ui.ready && offer === ui.pending)))
+  return { ui, percent, message, offer, showModal, ignore: () => setOffer(undefined), act }
 }
 
 const Context = createContext<ReturnType<typeof useController> | null>(null)
@@ -102,37 +108,31 @@ export function usePhoneUpdate() {
 
 export function PhoneUpdateProvider({ children }: PropsWithChildren) {
   const controller = useController()
-  const { preferences } = useApp()
-  const showModal =
-    controller.ui.required ||
-    (preferences.autoUpdate &&
-      Boolean(controller.ui.apkBuild) &&
-      controller.ignored !== String(controller.ui.apkBuild))
   return (
     <Context.Provider value={controller}>
       <View layout={{ flex: 1 }}>
         {children}
-        {showModal ? <UpdateModal /> : null}
+        {controller.showModal ? <UpdateModal /> : null}
       </View>
     </Context.Provider>
   )
 }
 
-export function UpdateAction() {
+export function UpdateAction({ install = false }: { install?: boolean } = {}) {
   const { ui, percent, act } = usePhoneUpdate()
   return (
     <View layout={{ minWidth: 112 }}>
       <SecondaryButton
         full
-        label={actionLabel(ui, percent)}
+        label={actionLabel(ui, percent, install)}
         disabled={!!ui.checking || percent !== null}
-        onPress={() => void act()}
+        onPress={() => void act(install)}
       />
     </View>
   )
 }
 
-function UpdateModal({ onDismiss }: { onDismiss?: () => void }) {
+function UpdateModal() {
   const { ui, percent, ignore, message } = usePhoneUpdate()
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -173,7 +173,7 @@ function UpdateModal({ onDismiss }: { onDismiss?: () => void }) {
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <FluxMark size={22} />
           <Text weight="bold" fontSize={18} color={colors.ink}>
-            {onDismiss ? `Flux ${ui.version} updated` : `Flux ${ui.apkVersion} ${ui.required ? 'required' : 'available'}`}
+            {`Flux ${ui.apkVersion ?? ui.version} ${ui.required ? 'required' : 'available'}`}
           </Text>
         </View>
         <Text weight="medium" fontSize={15} color={colors.ink}>What’s new</Text>
@@ -187,30 +187,14 @@ function UpdateModal({ onDismiss }: { onDismiss?: () => void }) {
             </Text>
           </ScrollViewContent>
         </ScrollView>
-        {!onDismiss && message ? <Text fontSize={13} color={colors.muted}>{message}</Text> : null}
+        {message ? <Text fontSize={13} color={colors.muted}>{message}</Text> : null}
         <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingTop: 4 }}>
-          {!onDismiss && !ui.required ? (
-            <SecondaryButton label="Ignore" disabled={percent !== null} onPress={ignore} />
+          {!ui.required ? (
+            <SecondaryButton label="Later" disabled={percent !== null} onPress={ignore} />
           ) : null}
-          {onDismiss ? <SecondaryButton label="Done" onPress={onDismiss} /> : <UpdateAction />}
+          <UpdateAction install />
         </View>
       </View>
     </View>
-  )
-}
-
-// TabsScreen mounts this only on focused Home with no open sheets.
-const seenNotesKey = 'flux.seen-update-notes'
-export function HomeUpdate() {
-  const { ui } = usePhoneUpdate()
-  const [seen, setSeen] = useState(() => android ? FluxStorage.read(seenNotesKey) : '')
-  if (!android || !ui.build || !ui.version || !ui.notes?.trim() ||
-      ui.apkBuild || ui.pending || ui.ready || ui.restored || seen === String(ui.build)) return null
-  return (
-    <UpdateModal onDismiss={() => {
-      const build = String(ui.build)
-      FluxStorage.write(seenNotesKey, build)
-      setSeen(build)
-    }} />
   )
 }
