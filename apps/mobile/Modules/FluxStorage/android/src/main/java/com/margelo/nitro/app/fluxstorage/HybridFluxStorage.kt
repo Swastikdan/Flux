@@ -28,6 +28,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     private const val LOCKED_PIN = "!keystore-unavailable!"
     private const val APPEARANCE_KEY = "flux.preferences.v1"
     private const val PENDING_PEBBLY_LINK_KEY = "flux.pebbly.link.v1"
+    private const val PENDING_VIDEO_LINK_KEY = "flux.video.link.v1"
 
     private fun theme(raw: String): String =
       runCatching { JSONObject(raw).optString("theme") }.getOrDefault("")
@@ -263,6 +264,12 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     /** Hand-off from Pebbly's /connect-flux page; JS consumes and clears it. */
     fun savePendingPebblyLink(link: String) {
       write(PENDING_PEBBLY_LINK_KEY, link)
+      if (activityVisible) activityListener?.callOnUI(true)
+    }
+
+    /** Hand-off from Android ACTION_VIEW video intents; JS consumes and clears it. */
+    fun savePendingVideoLink(link: String) {
+      write(PENDING_VIDEO_LINK_KEY, link)
       if (activityVisible) activityListener?.callOnUI(true)
     }
 

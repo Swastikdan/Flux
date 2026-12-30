@@ -1,4 +1,6 @@
-type DirectSource = { kind: 'local' | 'original' | 'prepared'; url: string }
+import { parseDirectVideoUrl } from '@/direct-video'
+
+type DirectSource = { kind: 'local' | 'original' | 'prepared' | 'direct'; url: string }
 type LiveSource = { kind: 'live'; url: string; quality?: string }
 
 export type PlaybackSource = (DirectSource | LiveSource) & {
@@ -13,6 +15,11 @@ export function mobileFallbackQuality(qualities: readonly string[]) {
 export function playbackRequest(source: PlaybackSource) {
   if (source.kind === 'local' && !/^(?:file:\/|content:\/\/|\/(?!\/))/i.test(source.url)) {
     throw new Error('Expected a device file.')
+  }
+  if (source.kind === 'direct') {
+    const valid = parseDirectVideoUrl(source.url, true)
+    if (!valid) throw new Error('Expected a valid video URL.')
+    return { url: valid, startAt: source.startAt }
   }
   if (source.kind !== 'live') return { url: source.url, startAt: source.startAt }
   const params = [

@@ -13,6 +13,7 @@ import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/S
 import { FluxLogo } from '@/components/Brand'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
+import { directPlayerParams } from '@/direct-video'
 import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
 import type { LibraryFolderKind } from '@/local-library'
@@ -21,6 +22,13 @@ import { useColors } from '@/theme'
 type Stack = StackNavigationProp<RootStackParamList>
 
 export function OnboardingScreen() {
+  const navigation = useNavigation<Stack>()
+  const { pendingVideoUrl, clearPendingVideoUrl } = useApp()
+  useEffect(() => {
+    if (!pendingVideoUrl) return
+    clearPendingVideoUrl()
+    navigation.push('Player', directPlayerParams(pendingVideoUrl))
+  }, [pendingVideoUrl, clearPendingVideoUrl, navigation])
   return <WatchingModeFlow />
 }
 

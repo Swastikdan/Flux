@@ -37,6 +37,10 @@ import { triggerHaptic } from '@/haptics'
 import { SheetDockContext } from '@/sheet-dock'
 import { tabBarHeight, tabBarScale, TabSwitcherContext, type AppTab } from '@/tab-context'
 import { useColors, shadows } from '@/theme'
+import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
+import { directPlayerParams } from '@/direct-video'
+import type { RootStackParamList } from '@/navigation'
+import { useApp } from '@/state'
 import { HomeScreen } from '@/screens/HomeScreen'
 import { LibrariesScreen } from '@/screens/LibrariesScreen'
 import { SearchScreen } from '@/screens/SearchScreen'
@@ -273,6 +277,13 @@ const TabPage = memo(function TabPage({ tab }: { tab: Tab }) {
 
 /** The four primary tabs with expanding active icon+label pill transitions. */
 export function TabsScreen() {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const { pendingVideoUrl, clearPendingVideoUrl } = useApp()
+  useEffect(() => {
+    if (!pendingVideoUrl) return
+    clearPendingVideoUrl()
+    navigation.push('Player', directPlayerParams(pendingVideoUrl))
+  }, [pendingVideoUrl, clearPendingVideoUrl, navigation])
   const focused = useShimmerScreenFocus()
   const [tab, setTab] = useState<Tab>('home')
   const [loaded, setLoaded] = useState<Tab[]>([tab])

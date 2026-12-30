@@ -2,11 +2,13 @@ diff --git a/android/build.gradle.kts b/android/build.gradle.kts
 index a110381..a8bb9d8 100644
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
-@@ -165,6 +165,10 @@ dependencies {
+@@ -165,6 +165,12 @@ dependencies {
    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
    compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
    implementation("org.chromium.net:cronet-embedded:143.7445.0")
 +  implementation("androidx.media3:media3-exoplayer:1.4.1")
++  implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
++  implementation("androidx.media3:media3-exoplayer-dash:1.4.1")
 +  implementation("androidx.media3:media3-ui:1.4.1")
 +  implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
 +  implementation("org.nanohttpd:nanohttpd:2.3.1")

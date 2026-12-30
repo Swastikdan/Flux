@@ -76,7 +76,7 @@ class MainActivity : NitroActivity(), PlaybackHost {
     requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     HybridFluxLibrary.installLan(applicationContext)
     super.onCreate(savedInstanceState)
-    capturePebblyLink(intent)
+    if (savedInstanceState == null) captureIncomingIntent(intent)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       splashScreen.setOnExitAnimationListener { splash ->
         splash.iconView?.animate()?.cancel()
@@ -113,14 +113,30 @@ class MainActivity : NitroActivity(), PlaybackHost {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    capturePebblyLink(intent)
+    captureIncomingIntent(intent)
   }
 
-  /** `flux://pebbly?token=…` is left in storage for the JS hand-off poller. */
-  private fun capturePebblyLink(intent: Intent?) {
+  /** Hand off `flux://pebbly` links and external `ACTION_VIEW` video URIs to JS. */
+  private fun captureIncomingIntent(intent: Intent?) {
     val uri = intent?.data ?: return
-    if (uri.scheme != "flux" || uri.host != "pebbly") return
-    HybridFluxStorage.savePendingPebblyLink(uri.toString())
+    val scheme = uri.scheme?.lowercase() ?: return
+    if (scheme == "flux" && uri.host == "pebbly") {
+      HybridFluxStorage.savePendingPebblyLink(uri.toString())
+      return
+    }
+    if (intent.action != Intent.ACTION_VIEW) return
+    val valid = when (scheme) {
+      "content", "file" -> true
+      "http", "https" -> !uri.host.isNullOrBlank()
+      else -> false
+    }
+    if (!valid) return
+    if (scheme == "content") {
+      runCatching {
+        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+    }
+    HybridFluxStorage.savePendingVideoLink(uri.toString())
   }
 
   @Deprecated("Deprecated in Android")
