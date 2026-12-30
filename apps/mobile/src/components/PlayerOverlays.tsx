@@ -312,6 +312,8 @@ export function PlayFromStartPrompt({
   )
 }
 
+export const AUTO_NEXT_COUNTDOWN_SECONDS = 5
+
 export function PlaybackEndActions({
   insets,
   hasNextEpisode,
@@ -329,7 +331,9 @@ export function PlaybackEndActions({
   onCancelAutoNext: () => void
   onNext: () => void
 }) {
-  const fillFraction = autoNextArmed ? Math.max(0, Math.min(1, 1 - countdown / 10)) : 0
+  const fillFraction = autoNextArmed
+    ? Math.max(0, Math.min(1, 1 - countdown / AUTO_NEXT_COUNTDOWN_SECONDS))
+    : 0
   const colors = useColors()
   return (
     <View

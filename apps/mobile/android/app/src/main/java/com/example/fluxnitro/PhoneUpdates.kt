@@ -1,10 +1,7 @@
 package com.example.fluxnitro
 
-import android.app.AlertDialog
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -134,7 +131,6 @@ internal object PhoneUpdates {
     private var lastCheck: Long? = null
     private var notice = ""
     private var newerApk: Update? = null
-    private var confirmed = false
 
     private fun bundle(id: Int) = File(dir, "$id.js")
     private fun manifest(id: Int) = File(dir, "$id.txt")
@@ -149,7 +145,7 @@ internal object PhoneUpdates {
     private fun publish() {
       val status = when {
         checking -> "Checking UI updates…"
-        newerApk != null -> "APK ${newerApk?.apkVersion} available"
+        newerApk != null -> "Update ${newerApk?.apkVersion} available"
         pending() > current -> "UI build ${pending()} ready"
         notice.isNotEmpty() -> notice
         state.getInt("attempt", 0) > current -> "Restored UI build $current"
@@ -162,7 +158,6 @@ internal object PhoneUpdates {
       // A newly created runtime consumes a trial before evaluation. A resume never calls begin().
       val active = state.getInt("active", native)
       val next = pending()
-      confirmed = false
       val usable = next > active && valid(next)
       if (next != 0 && !usable) state.edit().remove("pending").commit()
       trial = usable &&
@@ -179,14 +174,11 @@ internal object PhoneUpdates {
         trial = false
         publish()
       }
-      confirmed = true
-      newerApk?.let { prompt(it) }
     }
 
     fun refresh(manual: Boolean = false) {
       val now = SystemClock.elapsedRealtime()
       if (checking || (!manual && lastCheck?.let { now - it < 60_000L } == true)) return
-      val initial = lastCheck == null
       lastCheck = now
       checking = true
       notice = ""
@@ -216,7 +208,6 @@ internal object PhoneUpdates {
           checking = false
           result.onSuccess { update ->
             newerApk = update.takeIf { it.native > native }
-            if (initial && confirmed && update.native > native) prompt(update)
             if (manual && update.native == native && update.build == current) notice = "UI is up to date"
           }.onFailure {
             Log.w("Flux", "Update deferred", it)
@@ -225,20 +216,6 @@ internal object PhoneUpdates {
           publish()
         }
       }
-    }
-
-    private fun prompt(update: Update) {
-      val host = screen.get() ?: return
-      if (host.isFinishing || host.isDestroyed || !host.hasWindowFocus() ||
-          state.getInt("prompt", 0) >= update.native) return
-      AlertDialog.Builder(host).setTitle("Update Flux to ${update.apkVersion}?")
-        .setMessage("This version needs a new Android app install.")
-        .setNegativeButton("Later", null)
-        .setPositiveButton("Download APK") { _, _ ->
-          val url = "$releases/download/v${update.apkVersion}-build.${update.native}/Flux-Android-${update.apkVersion}.apk"
-          runCatching { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        }.show()
-      state.edit().putInt("prompt", update.native).apply()
     }
   }
 }

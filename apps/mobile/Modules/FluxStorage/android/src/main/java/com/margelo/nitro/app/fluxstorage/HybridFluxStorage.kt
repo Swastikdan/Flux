@@ -50,7 +50,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           listener.callOnUI("error")
           return@post
         }
-        val dialog = android.app.Dialog(host, android.R.style.Theme_Material_NoActionBar)
+        val dialog = android.app.Dialog(host, android.R.style.Theme_Material_NoActionBar_Fullscreen)
         val root = android.widget.FrameLayout(host)
         val web = runCatching { android.webkit.WebView(host) }.getOrNull()
         if (web == null) {
@@ -94,7 +94,11 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
               listener.callOnUI(title.substring(5))
           }
         }
-        root.addView(web)
+        root.setBackgroundColor(android.graphics.Color.BLACK)
+        root.addView(web, android.widget.FrameLayout.LayoutParams(
+          android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+          android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         val close = android.widget.Button(host).apply {
           text = "←"
           textSize = 26f
@@ -110,26 +114,41 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         }
         val size = (48 * host.resources.displayMetrics.density).toInt()
         val gap = (8 * host.resources.displayMetrics.density).toInt()
-        root.setBackgroundColor(android.graphics.Color.BLACK)
         root.addView(close, android.widget.FrameLayout.LayoutParams(
           size, size, android.view.Gravity.START or android.view.Gravity.TOP
         ).apply {
           marginStart = gap
           topMargin = gap
         })
-        // The dialog has its own window. Recalculate on rotation and keep both
-        // the player controls and the native Back target clear of system UI.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          dialog.window?.setDecorFitsSystemWindows(false)
-          root.setOnApplyWindowInsetsListener { view, insets ->
-            val safe = insets.getInsetsIgnoringVisibility(
-              android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
-            )
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
-            insets
+        // Keep the WebView edge-to-edge full screen and only offset the native Back button clear of cutouts.
+        dialog.window?.let { window ->
+          window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+          androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+              layoutInDisplayCutoutMode =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                  android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else
+                  android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
           }
-        } else {
-          root.fitsSystemWindows = true
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+          }
+          @Suppress("DEPRECATION")
+          window.statusBarColor = android.graphics.Color.TRANSPARENT
+          @Suppress("DEPRECATION")
+          window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+          val cutout = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+          val params = close.layoutParams as android.widget.FrameLayout.LayoutParams
+          params.marginStart = maxOf(cutout.left, gap)
+          params.topMargin = maxOf(cutout.top, gap)
+          close.layoutParams = params
+          insets
         }
         dialog.setContentView(root)
         dialog.setOnDismissListener {
@@ -142,7 +161,17 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         }
         closePreview = { dialog.dismiss() }
         dialog.show()
-        root.requestApplyInsets()
+        dialog.window?.let { window ->
+          window.setLayout(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+          )
+          val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+          controller.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+          controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(root)
         host.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         web.loadDataWithBaseURL("https://flux.invalid/", html, "text/html", "UTF-8", null)
       }
