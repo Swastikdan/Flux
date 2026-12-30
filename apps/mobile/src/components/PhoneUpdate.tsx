@@ -5,10 +5,11 @@ import { createContext, useContext, useEffect, useRef, useState, type PropsWithC
 import { nativeLibrary } from '@/local-library'
 import { useApp } from '@/state'
 import { actionLabel, apkTarget, type UiUpdate } from '@/update-status'
-import { SecondaryButton, Text, useColors } from '@/ui'
+import { FluxMark, metrics, Pressable, SecondaryButton, shadows, Text, useColors } from '@/ui'
 
 const ignoredKey = 'flux.ignored-apk'
 const android = Platform.OS === 'android'
+const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
 function useController() {
   const [ui, setUi] = useState<UiUpdate>({})
@@ -101,37 +102,94 @@ export function usePhoneUpdate() {
 
 export function PhoneUpdateProvider({ children }: PropsWithChildren) {
   const controller = useController()
+  const { preferences } = useApp()
+  const showModal =
+    controller.ui.required ||
+    (preferences.autoUpdate &&
+      Boolean(controller.ui.apkBuild) &&
+      controller.ignored !== String(controller.ui.apkBuild))
   return (
     <Context.Provider value={controller}>
-      {controller.ui.required ? <UpdatePrompt /> : children}
+      <View layout={{ flex: 1 }}>
+        {children}
+        {showModal ? <UpdateModal /> : null}
+      </View>
     </Context.Provider>
   )
 }
 
 export function UpdateAction() {
   const { ui, percent, act } = usePhoneUpdate()
-  return <SecondaryButton label={actionLabel(ui, percent)} disabled={!!ui.checking || percent !== null}
-    onPress={() => void act()} />
+  return (
+    <View layout={{ minWidth: 112 }}>
+      <SecondaryButton
+        full
+        label={actionLabel(ui, percent)}
+        disabled={!!ui.checking || percent !== null}
+        onPress={() => void act()}
+      />
+    </View>
+  )
 }
 
-function UpdatePrompt() {
+function UpdateModal() {
   const { ui, percent, ignore, message } = usePhoneUpdate()
   const colors = useColors()
   const insets = useSafeAreaInsets()
   return (
-    <View layout={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom }}
-      style={{ background: colors.canvas }}>
-      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-        <ScrollViewContent layout={{ padding: 24, gap: 16 }}>
-          <Text weight="bold" fontSize={22}>{`Flux ${ui.apkVersion} ${ui.required ? "required" : "available"}`}</Text>
-          {ui.notes ? <Text fontSize={15}>{ui.notes}</Text> : null}
-          {message ? <Text fontSize={14}>{message}</Text> : null}
-          <View layout={{ flexDirection: 'row', gap: 12 }}>
-            <UpdateAction />
-            {!ui.required ? <SecondaryButton label="Ignore" disabled={percent !== null} onPress={ignore} /> : null}
-          </View>
-        </ScrollViewContent>
-      </ScrollView>
+    <View
+      layout={{
+        ...fill,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: metrics.gutter,
+        paddingTop: insets.top + 16,
+        paddingBottom: Math.max(insets.bottom, 16) + 16,
+      }}
+    >
+      <View layout={fill} style={{ background: 'rgba(0,0,0,0.66)' }}>
+        <Pressable onPress={() => {}} layout={fill} pressScale={1} pressOpacity={1} />
+      </View>
+      <View
+        layout={{
+          width: '100%',
+          maxWidth: 420,
+          maxHeight: '80%',
+          padding: 20,
+          gap: 14,
+          borderWidth: metrics.hairline,
+          overflow: 'hidden',
+        }}
+        style={{
+          background: colors.surface,
+          borderColor: colors.line,
+          cornerRadius: 24,
+          boxShadow: shadows.menuShadow,
+        }}
+      >
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <FluxMark size={22} />
+          <Text weight="bold" fontSize={18} color={colors.ink}>
+            {`Flux ${ui.apkVersion} ${ui.required ? 'required' : 'available'}`}
+          </Text>
+        </View>
+        {ui.notes ? (
+          <ScrollView layout={{ maxHeight: 240 }} contentInsetAdjustmentBehavior="never">
+            <ScrollViewContent layout={{ paddingVertical: 2 }}>
+              <Text fontSize={14} lineHeight={21} color={colors.muted}>
+                {ui.notes}
+              </Text>
+            </ScrollViewContent>
+          </ScrollView>
+        ) : null}
+        {message ? <Text fontSize={13} color={colors.muted}>{message}</Text> : null}
+        <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingTop: 4 }}>
+          {!ui.required ? (
+            <SecondaryButton label="Ignore" disabled={percent !== null} onPress={ignore} />
+          ) : null}
+          <UpdateAction />
+        </View>
+      </View>
     </View>
   )
 }
@@ -139,8 +197,7 @@ function UpdatePrompt() {
 // Mounted only on focused Home with no open sheets. Android also verifies idle input,
 // foreground focus, playback, PiP and WebView state immediately before reloading.
 export function HomeUpdate() {
-  const { ui, percent, ignored } = usePhoneUpdate()
-  const { preferences } = useApp()
+  const { ui, percent } = usePhoneUpdate()
   useEffect(() => {
     if (!ui.ready || percent !== null) return
     const apply = () => {
@@ -149,10 +206,5 @@ export function HomeUpdate() {
     const timer = setInterval(apply, 5000)
     return () => clearInterval(timer)
   }, [ui.ready, percent])
-  if (!preferences.autoUpdate || !ui.apkBuild || ignored === String(ui.apkBuild)) return null
-  return (
-    <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-      <UpdatePrompt />
-    </View>
-  )
+  return null
 }
