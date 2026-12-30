@@ -100,6 +100,7 @@ import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleCon
 import { TopFade } from '@/components/TopFade'
 import { EpisodeRowSkeleton, TitleSkeleton } from '@/components/TitleSkeleton'
 import {
+  dateFromOffset,
   episodesFor,
   mergeHybridEpisodes,
   mergeHybridSeasons,
@@ -176,7 +177,23 @@ const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left:
 type Stack = StackNavigationProp<RootStackParamList>
 type DetailTab = 'episodes' | 'collection' | 'more' | 'details'
 
+function upcomingLabel(title: Title, season: number, number: number, episode: EpisodeSummary | undefined, today: string) {
+  const next = title.nextEpisode
+  const date = episode?.airDate
+  if (date) return date > today ? `Airs ${formatReleaseDate(date)}` : ''
+  if (next && next.date > today && season > 0) {
+    if (season === next.season && number === next.episode) return `Airs ${formatReleaseDate(next.date)}`
+    if (season > next.season || (season === next.season && number > next.episode)) return 'Coming soon'
+  }
+  if (title.releaseDate && title.releaseDate > today) return 'Coming soon'
+  // Undated online placeholders have neither a synopsis nor a running time.
+  return episode && title.source === 'online' && !episode.runtime && !episode.overview
+    ? 'Date to be announced'
+    : ''
+}
+
 type EpisodeSummary = {
+  airDate?: string
   id: string
   season: number
   episode: number
@@ -190,6 +207,7 @@ type TitleCellTypes = {
   header: { version: string; render: () => React.ReactNode }
   episode: {
     episode: EpisodeSummary
+    availability: string
     progressValue: number
     isWatched: boolean
     selecting: boolean
@@ -258,6 +276,7 @@ function createTitleDataSource() {
         const x = a.data
         const y = b.data
         return (
+          x.availability === y.availability &&
           x.episode.id === y.episode.id &&
           x.episode.name === y.episode.name &&
           x.episode.overview === y.episode.overview &&
@@ -306,6 +325,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
   const colors = useColors()
   const {
     episode,
+    availability,
     progressValue,
     isWatched,
     selecting,
@@ -451,7 +471,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
               >
                 {isSelected ? <Icon source={checkIcon} size={14} color={colors.onBrand} /> : null}
               </View>
-            ) : (
+            ) : !availability && episode.runtime > 0 ? (
               <View
                 layout={{
                   position: 'absolute',
@@ -464,7 +484,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
               >
                 <Text weight="medium" fontSize={10} color="#FFFFFF">{`${episode.runtime}:00`}</Text>
               </View>
-            )}
+            ) : null}
             {progressValue > 0 || isWatched ? (
               <View
                 layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 }}
@@ -488,9 +508,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
               numberOfLines={2}
               color={colors.muted}
             >
-              {protectedEpisode
-                ? 'Description hidden'
-                : episode.overview || 'No description available.'}
+              {availability || (protectedEpisode ? 'Description hidden' : episode.overview || 'No description available.')}
             </Text>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {!protectedEpisode ? (
@@ -1369,6 +1387,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const accessResolved = previewAccess?.token === pebbly.token &&
     previewAccess?.url === pebbly.url && previewAccess?.titleId === title?.id
   const previewAllowed = previewEligible && accessResolved && previewAccess?.allowed === true
+  const today = dateFromOffset(0)
   const listItems = useMemo<ListItem<TitleCellTypes>[]>(() => {
     if (!title) return []
     const rows: ListItem<TitleCellTypes>[] = [
@@ -1395,11 +1414,15 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           episode.episode,
         )
         const epHasOffline = epDownload?.status === 'completed' && Boolean(epDownload.uri)
+        const hasFile = epHasOffline || (fileAllowed && localPlaybackTitle &&
+          titleHasFile(localPlaybackTitle, episode.season, episode.episode))
+        const availability = hasFile ? '' : upcomingLabel(title, episode.season, episode.episode, episode, today)
         rows.push({
           key: episode.id,
           type: 'episode',
           data: {
             episode,
+            availability,
             progressValue,
             isWatched,
             selecting,
@@ -1423,11 +1446,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 : undefined,
             onRowPress:
               selecting ||
-              (!blockedMessage &&
-                (previewAllowed || epHasOffline ||
-                  (fileAllowed &&
-                    localPlaybackTitle &&
-                    titleHasFile(localPlaybackTitle, episode.season, episode.episode))))
+              (!blockedMessage && !availability && (previewAllowed || hasFile))
                 ? () => {
                     if (selecting) episodeActionsRef.current.toggleSelected(episode.id)
                     else episodeActionsRef.current.playEpisode(episode.season, episode.episode)
@@ -1552,6 +1571,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     localPlaybackTitle,
     blockedMessage,
     previewAllowed,
+    today,
     offlineDownloads,
   ])
 
@@ -1685,11 +1705,20 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const playSeason = fallbackEpisode ? fallbackEpisode.season : resumeSeason
   const playEpisodeNumber = fallbackEpisode ? fallbackEpisode.episode : resumeEpisode
   const playLocally = localAt(playSeason, playEpisodeNumber)
-  const canPlay = playLocally || previewAllowed
+  const canStream = (s: number, ep: number) => {
+    if (!previewAllowed) return false
+    if (title.kind !== 'series') return !title.releaseDate || title.releaseDate <= today
+    const items = s === season ? episodes : episodesFor(title, s)
+    return !upcomingLabel(title, s, ep, items.find(item => item.episode === ep), today)
+  }
+  const seasonUpcoming = title.kind === 'series' && episodes.length > 0 &&
+    episodes.every(item => upcomingLabel(title, season, item.episode, item, today))
+  const canPlay = (playSeason === season || !seasonUpcoming) &&
+    (playLocally || (!seasonUpcoming && canStream(playSeason, playEpisodeNumber)))
   const actionsPending = !playLocally && (detailsPending || (previewEligible && !accessResolved))
 
   const playOnline = async (seasonNumber: number, episodeNumber: number) => {
-    if (!previewAllowed || !title.tmdbId || openingPreview.current) return
+    if (!canStream(seasonNumber, episodeNumber) || !title.tmdbId || openingPreview.current) return
     openingPreview.current = true
     setDownloadMessage('')
     const sameAccount = () => previewOwner.current.token === pebbly.token &&

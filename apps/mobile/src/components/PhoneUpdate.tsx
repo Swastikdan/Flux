@@ -132,10 +132,13 @@ export function UpdateAction() {
   )
 }
 
-function UpdateModal() {
+function UpdateModal({ onDismiss }: { onDismiss?: () => void }) {
   const { ui, percent, ignore, message } = usePhoneUpdate()
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const notes = ui.notes?.trim() || (ui.required
+    ? 'Install this Android update to continue using Flux.'
+    : 'An Android app update is available. Release notes were not provided.')
   return (
     <View
       layout={{
@@ -170,32 +173,44 @@ function UpdateModal() {
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <FluxMark size={22} />
           <Text weight="bold" fontSize={18} color={colors.ink}>
-            {`Flux ${ui.apkVersion} ${ui.required ? 'required' : 'available'}`}
+            {onDismiss ? `Flux ${ui.version} updated` : `Flux ${ui.apkVersion} ${ui.required ? 'required' : 'available'}`}
           </Text>
         </View>
-        {ui.notes ? (
-          <ScrollView layout={{ maxHeight: 240 }} contentInsetAdjustmentBehavior="never">
-            <ScrollViewContent layout={{ paddingVertical: 2 }}>
-              <Text fontSize={14} lineHeight={21} color={colors.muted}>
-                {ui.notes}
-              </Text>
-            </ScrollViewContent>
-          </ScrollView>
-        ) : null}
-        {message ? <Text fontSize={13} color={colors.muted}>{message}</Text> : null}
+        <Text weight="medium" fontSize={15} color={colors.ink}>What’s new</Text>
+        <ScrollView
+          layout={{ height: 120, flexShrink: 1 }}
+          contentInsetAdjustmentBehavior="never"
+        >
+          <ScrollViewContent layout={{ paddingVertical: 2 }}>
+            <Text fontSize={14} lineHeight={21} color={colors.muted}>
+              {notes}
+            </Text>
+          </ScrollViewContent>
+        </ScrollView>
+        {!onDismiss && message ? <Text fontSize={13} color={colors.muted}>{message}</Text> : null}
         <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingTop: 4 }}>
-          {!ui.required ? (
+          {!onDismiss && !ui.required ? (
             <SecondaryButton label="Ignore" disabled={percent !== null} onPress={ignore} />
           ) : null}
-          <UpdateAction />
+          {onDismiss ? <SecondaryButton label="Done" onPress={onDismiss} /> : <UpdateAction />}
         </View>
       </View>
     </View>
   )
 }
 
-// Kept mounted for compatibility with TabsScreen. Pending OTA bundles are downloaded
-// silently and applied smoothly on the next app open (outside Player/PiP/WebView).
+// TabsScreen mounts this only on focused Home with no open sheets.
+const seenNotesKey = 'flux.seen-update-notes'
 export function HomeUpdate() {
-  return null
+  const { ui } = usePhoneUpdate()
+  const [seen, setSeen] = useState(() => android ? FluxStorage.read(seenNotesKey) : '')
+  if (!android || !ui.build || !ui.version || !ui.notes?.trim() ||
+      ui.apkBuild || ui.pending || ui.ready || ui.restored || seen === String(ui.build)) return null
+  return (
+    <UpdateModal onDismiss={() => {
+      const build = String(ui.build)
+      FluxStorage.write(seenNotesKey, build)
+      setSeen(build)
+    }} />
+  )
 }
