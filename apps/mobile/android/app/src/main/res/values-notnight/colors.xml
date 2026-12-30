@@ -4,6 +4,7 @@
   <color name="flux_ink">#18181A</color>
   <color name="flux_muted">#59595E</color>
   <color name="flux_line">#BCBCC1</color>
+  <color name="flux_accent">#006CCB</color>
   <color name="flux_on_accent">#FFFFFF</color>
   <color name="flux_tonal">#DFDFE2</color>
 </resources>

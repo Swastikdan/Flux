@@ -286,9 +286,9 @@ export function LibrariesScreen() {
                         justifyContent: 'center',
                         paddingHorizontal: 4,
                       }}
-                      style={{ background: colors.ink, cornerRadius: 999 }}
+                      style={{ background: colors.brand, cornerRadius: 999 }}
                     >
-                      <Text weight="bold" fontSize={11} color={colors.canvas}>
+                      <Text weight="bold" fontSize={11} color={colors.onBrand}>
                         {String(filterCount)}
                       </Text>
                     </View>
