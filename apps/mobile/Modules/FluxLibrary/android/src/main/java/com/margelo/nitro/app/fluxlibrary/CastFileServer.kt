@@ -11,6 +11,7 @@ internal class CastFileServer(
   private val host: String,
   private val resolver: ContentResolver,
   private val source: Uri
+  private val mime: String = "video/mp4",
 ) : NanoHTTPD(host, 0) {
   private val path = "/${UUID.randomUUID()}/video.mp4"
   private val size = resolver.openAssetFileDescriptor(source, "r")?.use { it.length } ?: -1L
@@ -26,6 +27,10 @@ internal class CastFileServer(
       return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "")
     }
     if (session.method == Method.OPTIONS) return headers(newFixedLengthResponse(Response.Status.OK, MIME_PLAINTEXT, ""))
+    return stream(session)
+  }
+
+  fun stream(session: IHTTPSession): Response {
     val range = session.headers["range"]
     val bytes = if (range == null) 0L..(size - 1) else parseRange(range)
     if (bytes == null) {
@@ -39,7 +44,7 @@ internal class CastFileServer(
       return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "")
     }
     val status = if (range == null) Response.Status.OK else Response.Status.PARTIAL_CONTENT
-    return headers(newFixedLengthResponse(status, "video/mp4", input, length)).apply {
+    return headers(newFixedLengthResponse(status, mime, input, length)).apply {
       if (range != null) addHeader("Content-Range", "bytes ${bytes.first}-${bytes.last}/$size")
     }
   }

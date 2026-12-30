@@ -155,6 +155,10 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
   }
 
 
+  override fun tvShare(action: String, data: String): Promise<String> = Promise.parallel {
+    PhoneShare.command(AndroidHost.context.applicationContext, action, data)
+  }
+
   override fun startCast(uri: String, title: String, seconds: Double) = FluxCast.start(uri, title, seconds)
   override fun castStatus() = FluxCast.status()
   override fun castCommand(command: String, seconds: Double) = FluxCast.command(command, seconds)

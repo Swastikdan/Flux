@@ -231,6 +231,10 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     throw RuntimeError("Google Cast is available on Android.")
   }
 
+  func tvShare(action: String, data: String) throws -> any Promise<String> {
+    throw RuntimeError("TV sharing is available on Android.")
+  }
+
   func castCommand(command: String, seconds: Double) throws -> any Promise<String> {
     throw RuntimeError("Google Cast is available on Android.")
   }

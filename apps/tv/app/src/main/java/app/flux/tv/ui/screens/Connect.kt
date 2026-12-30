@@ -55,6 +55,11 @@ private enum class Step { ADDRESS, TRUST, SIGN_IN }
 
 @Composable
 fun ConnectScreen(onConnected: () -> Unit, onBack: () -> Unit) {
+    var phones by remember { mutableStateOf(false) }
+    if (phones) {
+        NearbyPhones { phones = false }
+        return
+    }
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf(Step.ADDRESS) }
     var address by rememberSaveable { mutableStateOf("") }
@@ -113,6 +118,7 @@ fun ConnectScreen(onConnected: () -> Unit, onBack: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (step) {
                 Step.ADDRESS -> {
+                    PillButton(null, "Nearby phones", { phones = true })
                     if (found.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.reveal()) {
                             found.forEachIndexed { index, server ->
