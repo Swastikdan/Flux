@@ -31,9 +31,10 @@ test('handoff defaults on and honors an explicit opt-out', () => {
 test('Home honors saved order and visibility without enabling any features', () => {
   const order = moveSection(defaultOrder, 1, -1)
   const custom = { order, hidden: ['next' as const], people: [], enabled: {} }
-  expect(homeSections(custom)).toEqual(['local', 'resume', 'watchlist', 'updates', 'discover', 'server'])
+  expect(homeSections(custom)).toEqual(['local', 'resume', 'watchlist', 'updates', 'discover', 'server', 'playUrl'])
   expect(homeSections({ ...custom, order: defaultOrder, hidden: [] })).toEqual(defaultOrder)
   expect(defaultOrder[0]).toBe('resume')
+  expect(defaultOrder[defaultOrder.length - 1]).toBe('playUrl')
   expect(moveSection(order, 0, -1)).toEqual(order)
   expect(moveSection(order, order.length - 1, 1)).toEqual(order)
   expect(moveSection(order, 0, 1)).toEqual(defaultOrder)

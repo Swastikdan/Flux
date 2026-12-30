@@ -45,7 +45,9 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
 
     private data class PreviewPolicy(
       val blockedDomains: List<String>, val backIcon: String, val backLabel: String,
-      val backSize: Int, val backInset: Int, val orientation: String
+      val backSize: Int, val backInset: Int, val orientation: String,
+      val backIconSize: Int, val backBackground: Int, val backBorder: Int,
+      val backForeground: Int, val backIconPath: String
     )
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -56,6 +58,10 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           listener.callOnUI("error")
           return@post
         }
+        fun colorOr(json: JSONObject, key: String, fallback: Int): Int =
+          json.optString(key).takeIf { it.isNotBlank() }
+            ?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() }
+            ?: fallback
         // Only the signed app bundle supplies these values. Parse before allocating the WebView.
         val policy = runCatching {
           val json = JSONObject(options)
@@ -64,7 +70,12 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
             List(domains.length()) { domains.getString(it).lowercase() },
             json.getString("backIcon"), json.getString("backLabel"),
             json.getInt("backSize").coerceIn(48, 80), json.getInt("backInset").coerceIn(0, 48),
-            json.optString("orientation")
+            json.optString("orientation"),
+            json.optInt("backIconSize", 22).coerceIn(16, 36),
+            colorOr(json, "backBackground", 0xFF2C2C2E.toInt()),
+            colorOr(json, "backBorder", 0xFF3C3C3F.toInt()),
+            colorOr(json, "backForeground", 0xFFFCFCFC.toInt()),
+            json.optString("backIconPath"),
           )
         }.getOrNull()
         if (policy == null) {
@@ -114,21 +125,56 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           android.view.ViewGroup.LayoutParams.MATCH_PARENT,
           android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        val close = android.widget.Button(host).apply {
-          text = policy.backIcon
-          textSize = 26f
-          contentDescription = policy.backLabel
-          setTextColor(android.graphics.Color.WHITE)
-          setPadding(0, 0, 0, 0)
-          gravity = android.view.Gravity.CENTER
-          background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(0x99000000.toInt())
-          }
-          setOnClickListener { dialog.dismiss() }
+        val density = host.resources.displayMetrics.density
+        val size = (policy.backSize * density).toInt()
+        val gap = (policy.backInset * density).toInt()
+        val iconPx = (policy.backIconSize * density).toInt()
+        val circle = android.graphics.drawable.GradientDrawable().apply {
+          shape = android.graphics.drawable.GradientDrawable.OVAL
+          setColor(policy.backBackground)
+          setStroke(maxOf(1, (0.5f * density).toInt()), policy.backBorder)
         }
-        val size = (policy.backSize * host.resources.displayMetrics.density).toInt()
-        val gap = (policy.backInset * host.resources.displayMetrics.density).toInt()
+        val arrowBitmap = policy.backIconPath.takeIf { it.isNotBlank() }?.let { data ->
+          runCatching {
+            val path = requireNotNull(androidx.core.graphics.PathParser.createPathFromPathData(data))
+            val matrix = android.graphics.Matrix().apply {
+              setScale(iconPx / 24f, iconPx / 24f)
+            }
+            path.transform(matrix)
+            android.graphics.Bitmap.createBitmap(
+              iconPx, iconPx, android.graphics.Bitmap.Config.ARGB_8888
+            ).also { bmp ->
+              val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = policy.backForeground
+                style = android.graphics.Paint.Style.FILL
+              }
+              android.graphics.Canvas(bmp).drawPath(path, paint)
+            }
+          }.getOrNull()
+        }
+        val close: android.view.View = if (arrowBitmap != null) {
+          android.widget.ImageButton(host).apply {
+            setImageBitmap(arrowBitmap)
+            scaleType = android.widget.ImageView.ScaleType.CENTER
+            contentDescription = policy.backLabel
+            setPadding(0, 0, 0, 0)
+            background = circle
+            elevation = 0f
+            setOnClickListener { dialog.dismiss() }
+          }
+        } else {
+          android.widget.Button(host).apply {
+            text = policy.backIcon
+            textSize = 22f
+            contentDescription = policy.backLabel
+            setTextColor(policy.backForeground)
+            setPadding(0, 0, 0, 0)
+            gravity = android.view.Gravity.CENTER
+            background = circle
+            elevation = 0f
+            setOnClickListener { dialog.dismiss() }
+          }
+        }
         root.addView(close, android.widget.FrameLayout.LayoutParams(
           size, size, android.view.Gravity.START or android.view.Gravity.TOP
         ).apply {
