@@ -1,1 +1,1 @@
-OTA updates now download silently and apply smoothly on the next app open with a sleek transition animation while keeping your current screen. Active video playback is never interrupted.
+Upcoming episodes now show their air date or “Date to be announced”. Flux hides unavailable Play buttons and empty 0:00 badges. Update popups now show what changed, including after an automatic update.
