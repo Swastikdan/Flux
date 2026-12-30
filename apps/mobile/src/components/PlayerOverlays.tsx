@@ -832,11 +832,13 @@ export function AudioPanel({
   secondaryTracks,
   editingSecondary,
   subtitlePosition,
+  subtitleDelay,
   subtitleStyle = 'default',
   subtitleSize = 100,
   editingPosition,
   onEditPosition,
   onPositionChange,
+  onDelayChange,
   onStyleChange,
   onSizeChange,
   onClose,
@@ -849,11 +851,13 @@ export function AudioPanel({
   secondaryTracks?: TrackOption[]
   editingSecondary: boolean
   subtitlePosition?: number
+  subtitleDelay?: number
   subtitleStyle?: SubtitleStylePreset
   subtitleSize?: number
   editingPosition: boolean
   onEditPosition: (editing: boolean, secondary?: boolean) => void
   onPositionChange: (value: number) => void
+  onDelayChange?: (seconds: number) => void
   onStyleChange: (preset: SubtitleStylePreset) => void
   onSizeChange: (size: number) => void
   onClose: () => void
@@ -919,6 +923,13 @@ export function AudioPanel({
       ))}
     </View>
   )
+  const delayValue = subtitleDelay ?? 0
+  const delayLabel = `${delayValue > 0 ? '+' : delayValue < 0 ? '−' : ''}${Math.abs(delayValue).toFixed(1)}s`
+  const nudgeDelay = (delta: number) => {
+    if (!onDelayChange) return
+    const next = Math.max(-60, Math.min(60, Math.round((delayValue + delta) * 10) / 10))
+    onDelayChange(Object.is(next, -0) ? 0 : next)
+  }
   return (
     <PlayerOptionsPanel title="Audio & Subtitles" onClose={onClose}>
       <Text
@@ -938,6 +949,86 @@ export function AudioPanel({
       )}
       {section(subtitleTracks, false)}
       {secondaryTracks?.length ? section(secondaryTracks, true) : null}
+      {onDelayChange && subtitleTracks.length > 0 ? (
+        <View layout={{ paddingTop: 6, paddingBottom: 6, gap: 6 }}>
+          <View
+            layout={{
+              paddingHorizontal: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <Text weight="bold" fontSize={11} color={colors.muted}>
+              SUBTITLE SYNC
+            </Text>
+            {delayValue !== 0 ? (
+              <Pressable onPress={() => onDelayChange(0)} haptic="selection">
+                <Text weight="bold" fontSize={12} color={colors.brand}>
+                  Reset
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View
+            layout={{
+              paddingHorizontal: 10,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+            }}
+          >
+            {([-0.5, -0.1] as const).map((step) => (
+              <Pressable
+                key={step}
+                onPress={() => nudgeDelay(step)}
+                haptic="selection"
+                layout={{
+                  minWidth: 48,
+                  height: 38,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 8,
+                }}
+                style={{ background: colors.tonal, cornerRadius: 999 }}
+              >
+                <Text weight="bold" fontSize={12} color={colors.ink}>
+                  {`−${Math.abs(step).toFixed(1)}`}
+                </Text>
+              </Pressable>
+            ))}
+            <Text
+              weight="bold"
+              fontSize={13}
+              color={colors.ink}
+              textAlign="center"
+              layout={{ flex: 1, minWidth: 52 }}
+            >
+              {delayLabel}
+            </Text>
+            {([0.1, 0.5] as const).map((step) => (
+              <Pressable
+                key={step}
+                onPress={() => nudgeDelay(step)}
+                haptic="selection"
+                layout={{
+                  minWidth: 48,
+                  height: 38,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 8,
+                }}
+                style={{ background: colors.tonal, cornerRadius: 999 }}
+              >
+                <Text weight="bold" fontSize={12} color={colors.ink}>
+                  {`+${step.toFixed(1)}`}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
     </PlayerOptionsPanel>
   )
 }

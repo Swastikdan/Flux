@@ -236,6 +236,7 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   }
 
   func setSubtitlePosition(percent: Double) { set("sub-pos", String(100 - min(100, max(0, percent)))) }
+  func setSubtitleDelay(seconds: Double) { set("sub-delay", String(format: "%.3f", min(60, max(-60, seconds)))) }
 
   private func style(_ prefix: String, _ preset: String, _ size: Double) {
     let black = preset.hasPrefix("black-")

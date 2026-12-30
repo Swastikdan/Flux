@@ -136,21 +136,40 @@ export function HomeScreen() {
           (targetSeason != null ? episodesFor(title, targetSeason)[0]?.episode : undefined) ??
           1)
         : undefined
-    const params = {
-      id: title.id,
-      season: season ?? entry?.season,
-      episode: episode ?? entry?.episode,
-    }
-    const hasOffline = Boolean(offlineUriFor(offlineDownloads, title, targetSeason, targetEpisode))
-    if (hasOffline) {
+    const key = mediaKey(title)
+    const matches =
+      title.source === 'online'
+        ? libraryTitles
+            .filter((item) => mediaKey(item) === key)
+            .sort((a, b) => (a.source === 'local' ? -1 : b.source === 'local' ? 1 : 0))
+        : [title]
+    const playableMatch = matches.find(
+      (candidate) =>
+        Boolean(offlineUriFor(offlineDownloads, candidate, targetSeason, targetEpisode)) ||
+        titleHasFile(candidate, targetSeason, targetEpisode),
+    )
+    if (playableMatch) {
+      if (playableMatch.id !== title.id && entry && entry.position > 0 && entry.duration > 0) {
+        const matchEntry = progressFor(playableMatch.id)
+        const sameTarget =
+          title.kind !== 'series' ||
+          (matchEntry?.season === targetSeason && matchEntry?.episode === targetEpisode)
+        if (!matchEntry || !sameTarget || entry.position > matchEntry.position) {
+          setProgress(playableMatch.id, {
+            position: entry.position,
+            duration: entry.duration,
+            ...(title.kind === 'series' ? { season: targetSeason, episode: targetEpisode } : {}),
+          })
+        }
+      }
       navigation.navigate('Player', {
-        id: title.id,
+        id: playableMatch.id,
         season: targetSeason,
         episode: targetEpisode,
       })
-    } else if (title.source !== 'online' && titleHasFile(title)) {
-      navigation.navigate('Player', params)
-    } else if (
+      return
+    }
+    if (
       online &&
       pebbly.token &&
       title.tmdbId &&
