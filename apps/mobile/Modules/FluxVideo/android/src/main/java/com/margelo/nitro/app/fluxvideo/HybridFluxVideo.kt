@@ -115,13 +115,19 @@ private constructor(
       runCatching { activity.enterPictureInPictureMode(pictureInPictureParams()) }
     }
   }
+  private fun showPlaybackNotification() {
+    if (!released && canPlayNow()) {
+      BackgroundAudioService.start(activity, player) { playbackEvent?.callOnUI("paused") }
+    }
+  }
+
   private val playbackLifecycle = object : DefaultLifecycleObserver {
     override fun onPause(owner: LifecycleOwner) {
-      if (backgroundPlay) BackgroundAudioService.start(activity, player)
+      if (backgroundPlay) showPlaybackNotification()
     }
 
     override fun onResume(owner: LifecycleOwner) {
-      BackgroundAudioService.stop(activity, player)
+      if (player.isPlaying) showPlaybackNotification()
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
@@ -214,9 +220,13 @@ private constructor(
       )) updatePictureInPicture()
     }
 
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+      if (isPlaying) showPlaybackNotification()
+    }
+
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
       if (backgroundPlay && !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-        if (playWhenReady) BackgroundAudioService.start(activity, player)
+        if (playWhenReady) showPlaybackNotification()
         else playbackEvent?.callOnUI("paused")
       }
     }

@@ -7,11 +7,13 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
+import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import androidx.media3.common.Player
 
-/** Keep the same decoder and position when Android removes the PiP activity. */
+/** One media session follows the active player across fullscreen, PiP and background audio. */
 class BackgroundAudioService : Service() {
   private lateinit var session: MediaSession
 
@@ -24,6 +26,10 @@ class BackgroundAudioService : Service() {
       override fun onStop() = stopPlayback()
       override fun onPause() = stopPlayback()
     })
+    val title = current?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() } ?: "Flux"
+    session.setMetadata(MediaMetadata.Builder()
+      .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+      .build())
     session.setPlaybackState(PlaybackState.Builder()
       .setActions(PlaybackState.ACTION_STOP or PlaybackState.ACTION_PAUSE)
       .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
@@ -31,22 +37,24 @@ class BackgroundAudioService : Service() {
     session.isActive = true
     val channel = "background_audio"
     getSystemService(NotificationManager::class.java).createNotificationChannel(
-      NotificationChannel(channel, "Background audio", NotificationManager.IMPORTANCE_LOW)
+      NotificationChannel(channel, "Media playback", NotificationManager.IMPORTANCE_LOW)
     )
     val stop = PendingIntent.getService(this, 0,
       Intent(this, BackgroundAudioService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
     startForeground(4201, Notification.Builder(this, channel)
       .setSmallIcon(android.R.drawable.ic_media_play)
-      .setContentTitle("Flux")
-      .setContentText("Playing in background")
+      .setContentTitle(title)
+      .setContentText("Now playing")
       .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0))
-      .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+      .addAction(Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_media_pause), "Pause", stop).build())
       .setOngoing(true)
       .build())
   }
 
   private fun stopPlayback() {
+    val notify = onUserPause
     current?.pause()
+    notify?.invoke()
     stopSelf()
   }
 
@@ -63,10 +71,11 @@ class BackgroundAudioService : Service() {
   companion object {
     private const val STOP = "app.flux.STOP_AUDIO"
     private var current: Player? = null
+    private var onUserPause: (() -> Unit)? = null
     private var detached = false
     private var listener: Player.Listener? = null
 
-    fun start(context: Context, player: Player) {
+    fun start(context: Context, player: Player, onPause: () -> Unit) {
       if (current === player || !player.playWhenReady || player.playbackState == Player.STATE_ENDED) return
       current?.let { stop(context, it) }
       val app = context.applicationContext
@@ -74,6 +83,7 @@ class BackgroundAudioService : Service() {
       // Android may deny foreground service starts during a transition.
       if (runCatching { app.startForegroundService(intent) }.getOrNull() == null) return
       current = player
+      onUserPause = onPause
       listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
           if (!player.playWhenReady || player.playbackState == Player.STATE_ENDED ||
@@ -84,6 +94,7 @@ class BackgroundAudioService : Service() {
 
     fun detach(player: Player): Boolean {
       if (current !== player) return false
+      onUserPause = null
       detached = true
       return true
     }
@@ -91,6 +102,7 @@ class BackgroundAudioService : Service() {
     fun stop(context: Context, player: Player) {
       if (current !== player) return
       current = null
+      onUserPause = null
       listener?.let(player::removeListener)
       listener = null
       if (detached) player.release()
