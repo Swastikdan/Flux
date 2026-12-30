@@ -1,1 +1,1 @@
-App updates now appear as a popup modal over any screen instead of inline in Settings. The update button now keeps a fixed minimum width across Check, Checking, Install, and progress percentages.
+App updates now appear as a popup modal over any screen instead of inline in Settings, with a fixed-width update button. Widened the Play button in the Home Play from URL section, and added drag-and-drop reordering in Customize Home.
