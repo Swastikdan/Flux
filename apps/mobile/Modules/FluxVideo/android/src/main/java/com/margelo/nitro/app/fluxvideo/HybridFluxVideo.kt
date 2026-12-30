@@ -54,6 +54,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 interface PlaybackHost {
+  var activeVideoViews: Int
   var onVideoScale: ((Float) -> Unit)?
   var onPlaybackUserLeaveHint: (() -> Unit)?
 }
@@ -92,8 +93,8 @@ private constructor(
           pause()
           playbackEvent?.callOnUI("paused")
         }
-        REWIND -> seekTo(player.currentPosition / 1000.0 - 10)
-        FORWARD -> seekTo(player.currentPosition / 1000.0 + 10)
+        REWIND -> seekTo(player.currentPosition / 1000.0 - skipSeconds)
+        FORWARD -> seekTo(player.currentPosition / 1000.0 + skipSeconds)
       }
     }
   }
@@ -149,13 +150,13 @@ private constructor(
     val ended = player.playbackState == Player.STATE_ENDED
     val seekable = !ended && player.isCurrentMediaItemSeekable
     builder.setActions(buildList {
-      if (seekable) add(pipControl(REWIND, android.R.drawable.ic_media_rew, "Back 10 seconds"))
+      if (seekable) add(pipControl(REWIND, android.R.drawable.ic_media_rew, (controls?.optString("rewind") ?: "Back 10 seconds")))
       if (player.playWhenReady && !ended) {
-        add(pipControl(PAUSE, android.R.drawable.ic_media_pause, "Pause"))
+        add(pipControl(PAUSE, android.R.drawable.ic_media_pause, (controls?.optString("pause") ?: "Pause")))
       } else {
-        add(pipControl(PLAY, android.R.drawable.ic_media_play, if (ended) "Replay" else "Play"))
+        add(pipControl(PLAY, android.R.drawable.ic_media_play, if (ended) (controls?.optString("replay") ?: "Replay") else (controls?.optString("play") ?: "Play")))
       }
-      if (seekable) add(pipControl(FORWARD, android.R.drawable.ic_media_ff, "Forward 10 seconds"))
+      if (seekable) add(pipControl(FORWARD, android.R.drawable.ic_media_ff, (controls?.optString("forward") ?: "Forward 10 seconds")))
     })
     val size = player.videoSize
     if (size.height > 0 && size.width > 0) {
@@ -178,7 +179,11 @@ private constructor(
     }
   }
 
-  override fun configureBackgroundPlayback(enabled: Boolean, onEvent: Callback<(String) -> Unit>) {
+  private var controls: JSONObject? = null
+  private val skipSeconds get() = controls?.optInt("seconds")?.coerceIn(1, 600) ?: 10
+
+  override fun configureBackgroundPlayback(enabled: Boolean, options: String, onEvent: Callback<(String) -> Unit>) {
+    controls = JSONObject(options)
     backgroundPlay = enabled
     playbackEvent = onEvent
     updatePictureInPicture()
@@ -225,6 +230,7 @@ private constructor(
 
   init {
     nativeState.bind(this)
+    (activity as? PlaybackHost)?.let { it.activeVideoViews++ }
     player.addListener(playerListener)
     activity.lifecycle.addObserver(playbackLifecycle)
     if (supportsPip) {
@@ -425,6 +431,7 @@ private constructor(
   override fun releasePlayback() {
     if (released) return
     released = true
+    (activity as? PlaybackHost)?.let { it.activeVideoViews-- }
     setZoomEnabled(false)
     activity.lifecycle.removeObserver(playbackLifecycle)
     playbackEvent = null
@@ -515,29 +522,11 @@ private constructor(
   }
 
   private fun applyStyle(view: SubtitleView, preset: String, sizePercent: Double) {
-    val style = when (preset) {
-      "white-transparent" -> CaptionStyleCompat(
-        Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT,
-        CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null
-      )
-      "black-transparent" -> CaptionStyleCompat(
-        Color.BLACK, Color.TRANSPARENT, Color.TRANSPARENT,
-        CaptionStyleCompat.EDGE_TYPE_OUTLINE, 0xCCFFFFFF.toInt(), null
-      )
-      "white-box" -> CaptionStyleCompat(
-        Color.WHITE, 0xCC000000.toInt(), Color.TRANSPARENT,
-        CaptionStyleCompat.EDGE_TYPE_NONE, Color.TRANSPARENT, null
-      )
-      "black-white" -> CaptionStyleCompat(
-        Color.BLACK, 0xE6FFFFFF.toInt(), Color.TRANSPARENT,
-        CaptionStyleCompat.EDGE_TYPE_NONE, Color.TRANSPARENT, null
-      )
-      "yellow-transparent" -> CaptionStyleCompat(
-        0xFFFFD54F.toInt(), Color.TRANSPARENT, Color.TRANSPARENT,
-        CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null
-      )
-      else -> null
-    }
+    val colors = org.json.JSONArray(preset)
+    val style = if (colors.length() == 4) CaptionStyleCompat(
+      colors.getLong(0).toInt(), colors.getLong(1).toInt(), Color.TRANSPARENT,
+      colors.getInt(2), colors.getLong(3).toInt(), null
+    ) else null
     if (style == null) {
       view.setApplyEmbeddedStyles(true)
       view.setUserDefaultStyle()

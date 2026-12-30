@@ -46,7 +46,7 @@ section 'Android' 'Flux-Android-*.apk' apps/mobile packages/media-core
 if [[ -s "$artifacts/Flux-Android.js" ]]; then
   section 'Android UI update' 'Flux-Android.js' apps/mobile packages/media-core packages/api-client
   IFS='|' read -r _ native apk_version _ < "$artifacts/phone.txt"
-  printf 'Flux applies this update automatically on the next cold start after download. For a new install, [download the compatible APK](https://github.com/%s/releases/download/v%s-build.%s/Flux-Android-%s.apk).\n\n' \
+  printf 'Flux applies this update automatically on a safe return to Home or the next cold start. For a new install, [download the compatible APK](https://github.com/%s/releases/download/v%s-build.%s/Flux-Android-%s.apk).\n\n' \
     "$GITHUB_REPOSITORY" "$apk_version" "$native" "$apk_version"
 fi
 section 'macOS player' 'Flux-[0-9]*-mac-arm64.dmg' apps/macos scripts/package-player-macos.ts

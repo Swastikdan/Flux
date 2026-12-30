@@ -196,7 +196,7 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     window.toggleFullScreen(nil)
   }
 
-  func configureBackgroundPlayback(enabled: Bool, onEvent: any Callback<(String), Void>) {}
+  func configureBackgroundPlayback(enabled: Bool, options: String, onEvent: any Callback<(String), Void>) {}
   func setZoomEnabled(enabled: Bool) {}
   func setSubtitlePreview(enabled: Bool) {}
 

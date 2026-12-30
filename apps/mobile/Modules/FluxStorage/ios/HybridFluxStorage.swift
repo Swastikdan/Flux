@@ -11,11 +11,11 @@ internal import WebKit
 final class HybridFluxStorage: HybridFluxStorageSpec {
   // Signed UI bundle updates are specific to the Android phone runtime.
   static func checkUiUpdate() {}
-  static func restartForUpdate() {}
+  static func restartForUpdate(automatic: Bool) {}
   static func confirmUiUpdate() {}
   static func setUiUpdateListener(listener: (any Callback<String, Void>)?) {}
 
-  static func openPreview(html: String, listener: any Callback<String, Void>) {
+  static func openPreview(html: String, options: String, listener: any Callback<String, Void>) {
     DispatchQueue.main.async {
       #if os(macOS)
       _ = try? listener.callSync("error")

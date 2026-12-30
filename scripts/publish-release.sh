@@ -12,7 +12,7 @@ version="${FLUX_RELEASE_VERSION:?Missing release version}"
 tag="v${version}-build.${FLUX_BUILD_NUMBER:?Missing reserved Flux build number}"
 flags=()
 title="Flux ${tag}"
-if [[ "$version" == *-beta.* ]]; then
+if [[ "$version" == *-beta.* || "${FLUX_ANDROID_CHANNEL:-stable}" == beta ]]; then
   flags+=(--prerelease)
 else
   flags+=(--latest)

@@ -14,6 +14,7 @@ import com.margelo.nitro.app.fluxvideo.PlaybackHost
 import com.margelo.nitroui.runtime.NitroActivity
 
 class MainActivity : NitroActivity(), PlaybackHost {
+  override var activeVideoViews = 0
   override var onPlaybackUserLeaveHint: (() -> Unit)? = null
 
   override var onVideoScale: ((Float) -> Unit)? = null
@@ -30,7 +31,20 @@ class MainActivity : NitroActivity(), PlaybackHost {
     }
   }
 
+  private var lastInput = android.os.SystemClock.elapsedRealtime()
+  private var touching = false
+
+  override fun onUserInteraction() {
+    super.onUserInteraction()
+    lastInput = android.os.SystemClock.elapsedRealtime()
+  }
+
+  fun idleForUpdate() = !touching && !isInPictureInPictureMode &&
+    android.os.SystemClock.elapsedRealtime() - lastInput >= 15_000L
+
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    touching = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
+    lastInput = android.os.SystemClock.elapsedRealtime()
     if (event.actionMasked == MotionEvent.ACTION_DOWN) pinching = false
     if (onVideoScale == null && !pinching) return super.dispatchTouchEvent(event)
     pinchDetector.onTouchEvent(event)

@@ -6,11 +6,11 @@ export * from '#nitro/FluxStorage'
 @iOS({ language: 'swift', implementation: { className: 'HybridFluxStorage' } })
 @Android({ language: 'kotlin', implementation: { className: 'HybridFluxStorage' } })
 export declare class FluxStorage extends HybridObject {
-  static openPreview(html: string, listener: (event: string) => void): void
+  static openPreview(html: string, options: string, listener: (event: string) => void): void
   static openWebURL(url: string): void
   static isForeground(): boolean
   static checkUiUpdate(): void
-  static restartForUpdate(): void
+  static restartForUpdate(automatic: boolean): void
   static confirmUiUpdate(): void
   static setUiUpdateListener(listener?: (snapshot: string) => void): void
   static setActivityListener(listener?: (visible: boolean) => void): void

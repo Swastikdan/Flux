@@ -4,14 +4,22 @@ set -euo pipefail
 assets=apps/mobile/.build/android-assets
 test -s apps/mobile/.build/app.js
 test -d "$assets"
+test -s apps/mobile/.build/framework.cpp
+# Mobile installs from its own frozen lockfile. Hash its native inputs, including
+# Nitro specs and patches. The bundle step fingerprints packaged assets below.
 runtime=$(
   {
     git ls-files -s -z -- apps/mobile packages/api-client packages/media-core packages/media-text \
-      bun.lock package.json turbo.json 'tsconfig*.json' packages/tsconfig \
+      ':(exclude,glob)apps/mobile/Modules/*/ios/**' ':(exclude,glob)apps/mobile/Modules/*/macos/**' \
+      ':(exclude,glob)apps/mobile/Modules/*/Package.swift' ':!apps/mobile/.maestro' \
+      ':(exclude,glob)apps/mobile/src/assets/icons/*.svg' \
+      ':!packages/api-client/tests' ':!packages/media-core/tests' ':!packages/media-text/tests' \
+      ':!packages/api-client/src/contracts/routes.json' \
       ':(exclude,glob)apps/mobile/src/**/*.ts' ':(exclude,glob)apps/mobile/src/**/*.tsx' \
       ':(exclude,glob)packages/api-client/src/**/*.ts' ':(exclude,glob)packages/media-core/src/**/*.ts' \
       ':(exclude,glob)packages/media-text/src/**/*.ts' \
-      ':!apps/mobile/tests' ':!apps/mobile/README.md' ':!apps/mobile/macos' ':!apps/mobile/ios'
+      ':!apps/mobile/release-notes.txt' ':!apps/mobile/tests' ':!apps/mobile/README.md' ':!apps/mobile/macos' ':!apps/mobile/ios'
+    echo "${FLUX_ANDROID_CHANNEL:-stable}"
     sha256sum apps/mobile/.build/framework.cpp
     find "$assets" -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum
   } | sha256sum | cut -d' ' -f1
@@ -20,6 +28,7 @@ mkdir -p .build/android
 mode=apk
 if [[ -s .build/previous.txt ]]; then
   IFS='|' read -r schema native apkVersion build version previous digest < .build/previous.txt
+  previous=${previous%%:*}
   [[ "$schema" == flux-android-v1 && "$native" =~ ^[1-9][0-9]*$ && "$apkVersion" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   [[ "$build" =~ ^[1-9][0-9]*$ && "$previous" =~ ^[a-f0-9]{64}$ ]]
   if [[ "$previous" == "$runtime" ]]; then mode=ota; fi

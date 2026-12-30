@@ -1,3 +1,4 @@
+import { PhoneUpdateProvider } from '@/components/PhoneUpdate'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import { View } from 'nitro-ui-renderer'
@@ -131,7 +132,7 @@ export function App() {
       <StartupBoundary>
         <MotionProvider>
           <AppProvider>
-            <Root />
+            <PhoneUpdateProvider><Root /></PhoneUpdateProvider>
           </AppProvider>
         </MotionProvider>
       </StartupBoundary>

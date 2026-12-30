@@ -16,7 +16,9 @@ android {
   namespace = "com.example.fluxnitro"
   compileSdk = 36
   ndkVersion = "29.0.14206865"
+  buildFeatures { buildConfig = true }
   defaultConfig {
+    buildConfigField("boolean", "BETA_UPDATES", (System.getenv("FLUX_ANDROID_CHANNEL") == "beta").toString())
     applicationId = "app.flux.local"
     minSdk = 26
     targetSdk = 36

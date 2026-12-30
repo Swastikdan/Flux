@@ -1,3 +1,4 @@
+import { androidCaption, pipControls } from '@/android-playback'
 import { labEnabled, useLabEnabled } from '@/labs'
 import { desktop, useDesktopMenu, usePlayerPointer } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
@@ -494,7 +495,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const video = useMemo(() => new FluxVideo(), [])
   useEffect(() => {
     if (Platform.OS !== 'android') return
-    video.configureBackgroundPlayback(preferences.backgroundPlay, (event) => {
+    video.configureBackgroundPlayback(preferences.backgroundPlay, pipControls, (event) => {
       if (event === 'playing') {
         setEnded(false)
         setPlaying(true)
@@ -1128,12 +1129,12 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   }, [video, subtitleDelay, stream])
 
   useEffect(() => {
-    if (Platform.OS === 'android') video.setSubtitleStyle(subtitleStyle, subtitleSize)
+    if (Platform.OS === 'android') video.setSubtitleStyle(androidCaption(subtitleStyle), subtitleSize)
   }, [video, subtitleStyle, subtitleSize])
 
   useEffect(() => {
     if (Platform.OS === 'android')
-      video.setSecondarySubtitleStyle(secondaryPosition, secondaryStyle, secondarySize)
+      video.setSecondarySubtitleStyle(secondaryPosition, androidCaption(secondaryStyle), secondarySize)
   }, [video, secondaryPosition, secondaryStyle, secondarySize])
 
   const zoomEnabled =
