@@ -35,7 +35,7 @@ import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import { SheetDockContext } from '@/sheet-dock'
 import { tabBarHeight, tabBarScale, TabSwitcherContext, type AppTab } from '@/tab-context'
-import { palettes, useColors, shadows } from '@/theme'
+import { palettes, useColors } from '@/theme'
 import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
@@ -219,7 +219,7 @@ const BottomTabDock = memo(function BottomTabDock({
       style={{
         background: dockColors.surface,
         cornerRadius: 999,
-        boxShadow: shadows.dockShadow,
+        boxShadow: colors.shadows.dockShadow,
       }}
     >
       <View

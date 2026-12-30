@@ -65,10 +65,15 @@ class MainActivity : NitroActivity(), PlaybackHost {
   }
 
   override fun attachBaseContext(base: Context) {
-    // Flux is dark-only; never follow the system light theme.
-    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+    val themeMode = HybridFluxStorage.savedTheme()
+    val nightMode = when (themeMode) {
+      "light" -> AppCompatDelegate.MODE_NIGHT_NO
+      "system" -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+      else -> AppCompatDelegate.MODE_NIGHT_YES
+    }
+    AppCompatDelegate.setDefaultNightMode(nightMode)
     super.attachBaseContext(base)
-    HybridFluxStorage.syncSystemTheme("dark")
+    HybridFluxStorage.syncSystemTheme(themeMode)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,7 +129,7 @@ class MainActivity : NitroActivity(), PlaybackHost {
     if (updateOverlay != null) return
     val d = resources.displayMetrics.density
     val root = android.widget.FrameLayout(this).apply {
-      setBackgroundColor(0xFF060606.toInt())
+      setBackgroundColor(this@MainActivity.getColor(R.color.flux_canvas))
       alpha = 0f
       isClickable = true
       isFocusable = true
@@ -147,14 +152,14 @@ class MainActivity : NitroActivity(), PlaybackHost {
     val track = android.widget.FrameLayout(this).apply {
       background = android.graphics.drawable.GradientDrawable().apply {
         cornerRadius = trackHeight / 2f
-        setColor(0xFF2C2C2E.toInt())
+        setColor(this@MainActivity.getColor(R.color.flux_tonal))
       }
       clipToOutline = true
     }
     val thumb = android.view.View(this).apply {
       background = android.graphics.drawable.GradientDrawable().apply {
         cornerRadius = trackHeight / 2f
-        setColor(0xFFFCFCFC.toInt())
+        setColor(this@MainActivity.getColor(R.color.flux_ink))
       }
     }
     track.addView(thumb, android.widget.FrameLayout.LayoutParams(thumbWidth, trackHeight))
@@ -166,7 +171,7 @@ class MainActivity : NitroActivity(), PlaybackHost {
       text = "Updating Flux"
       textSize = 13f
       letterSpacing = 0.02f
-      setTextColor(0xFFA6A6A8.toInt())
+      setTextColor(this@MainActivity.getColor(R.color.flux_muted))
     }
     content.addView(label, android.widget.LinearLayout.LayoutParams(
       android.view.ViewGroup.LayoutParams.WRAP_CONTENT,

@@ -9,7 +9,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
-import { useColors, shadows } from '@/theme'
+import { useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -166,7 +166,7 @@ export function FloatingMenu({
           background: surface ?? colors.surface,
           borderColor: borderColor ?? colors.line,
           cornerRadius: 22,
-          boxShadow: shadows.menuShadow,
+          boxShadow: colors.shadows.menuShadow,
         }}
       >
         <ScrollView

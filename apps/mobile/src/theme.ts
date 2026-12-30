@@ -6,7 +6,20 @@ import black from '@/assets/fonts/GoogleSans_700Bold.ttf'
 
 export const fonts = { regular, medium, bold, black }
 
+function makeShadows(lightMode: boolean) {
+  const shadow = (offsetY: number, blurRadius: number, spreadDistance: number, opacity: number) =>
+    [{ offsetX: 0, offsetY, blurRadius, spreadDistance, color: alphaColor('#000000', opacity) }] as const
+  return {
+    dockShadow: shadow(10, 28, -4, lightMode ? 0.18 : 0.56),
+    menuShadow: shadow(8, 24, -2, lightMode ? 0.16 : 0.52),
+    sheetShadow: shadow(-8, 28, 0, lightMode ? 0.14 : 0.58),
+    pillShadow: shadow(4, 14, -2, lightMode ? 0.12 : 0.36),
+  } as const
+}
+
 export type AppColors = {
+  shadows: ReturnType<typeof makeShadows>
+  scrim: string
   canvas: string
   surface: string
   elevated: string
@@ -28,6 +41,8 @@ export type AppColors = {
 
 // Neutral dark grey tonal ladder matching the reference screenshots and Android colors.xml.
 const dark: AppColors = {
+  shadows: makeShadows(false),
+  scrim: 'rgba(0,0,0,0.66)',
   canvas: '#060606',
   surface: '#18181A',
   elevated: '#232325',
@@ -48,17 +63,19 @@ const dark: AppColors = {
 }
 
 const light: AppColors = {
+  shadows: makeShadows(true),
+  scrim: 'rgba(0,0,0,0.36)',
   canvas: '#F5F5F6',
   surface: '#FFFFFF',
-  elevated: '#EFEFF0',
+  elevated: '#E9E9EB',
   hover: '#DEDEE0',
   surfaceLow: '#EBEBEC',
-  tonal: '#EAEAEC',
+  tonal: '#DFDFE2',
   onTonal: '#222225',
   ink: '#18181A',
   muted: '#59595E',
   quiet: '#626267',
-  line: '#CFCFD2',
+  line: '#BCBCC1',
   brand: '#18181A',
   onBrand: '#FFFFFF',
   danger: '#B5222C',
@@ -74,21 +91,6 @@ export const ColorContext = createContext(dark)
 export function useColors(): AppColors {
   return useContext(ColorContext)
 }
-
-export const shadows = {
-  dockShadow: [
-    { offsetX: 0, offsetY: 10, blurRadius: 28, spreadDistance: -4, color: 'rgba(0, 0, 0, 0.56)' },
-  ] as const,
-  menuShadow: [
-    { offsetX: 0, offsetY: 8, blurRadius: 24, spreadDistance: -2, color: 'rgba(0, 0, 0, 0.52)' },
-  ] as const,
-  sheetShadow: [
-    { offsetX: 0, offsetY: -8, blurRadius: 28, spreadDistance: 0, color: 'rgba(0, 0, 0, 0.58)' },
-  ] as const,
-  pillShadow: [
-    { offsetX: 0, offsetY: 4, blurRadius: 14, spreadDistance: -2, color: 'rgba(0, 0, 0, 0.36)' },
-  ] as const,
-} as const
 
 export const brandBlue = '#0485F7'
 
