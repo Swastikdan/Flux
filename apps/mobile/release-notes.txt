@@ -1,1 +1,1 @@
-Light mode now matches the Android splash screen, status bar, artwork viewer and update screen. Title logos and episode times are easier to read, with softer menu and navigation shadows.
+Restored original colors on title logos in light mode, stopped the flashing when switching themes, and updated light mode accents to blue.

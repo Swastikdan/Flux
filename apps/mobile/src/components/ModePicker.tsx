@@ -3,10 +3,10 @@ import { Pressable } from '@/components/Pressable'
 import { SettingsSectionLabel } from '@/components/Settings'
 import { Text } from '@/components/Text'
 import { useApp } from '@/state'
-import { useColors, type ThemeMode } from '@/theme'
+import { palettes, useColors, type ThemeMode } from '@/theme'
 
 const modes = { light: 'Light', dark: 'Dark', system: 'System' } as const
-const blue = '#006CCB'
+const blue = palettes.light.brand
 
 function Phone({ dark }: { dark: boolean }) {
   const ink = dark ? '#F4F4F4' : '#222224'

@@ -5,7 +5,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { queryClient, queryKeys } from '@/query'
 import { fetchArtwork, imageLoader, isArtworkCached, posterUrl } from '@/remote-image'
 import { ShimmerBlock } from '@/components/Shimmer'
-import { palettes, useColors } from '@/theme'
 import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -160,7 +159,6 @@ export function TitleLogo({
   /** Wait for title detail check before falling back to text so title logos never pop in over text. */
   detailsPending?: boolean
 }) {
-  const colors = useColors()
   const url = path ? posterUrl(path, 'w500') : undefined
   const { image, failed } = useDecodedArtwork(url)
   const fade = useRef<ViewRef>(null)
@@ -194,7 +192,6 @@ export function TitleLogo({
             resizeMode="contain"
             recyclingKey={url}
             layout={fill}
-            style={colors === palettes.light ? { tintColor: colors.ink } : undefined}
           />
         </View>
       ) : waiting ? (

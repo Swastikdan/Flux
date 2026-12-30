@@ -333,8 +333,13 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
       if (activityVisible) activityListener?.callOnUI(true)
     }
 
+    @Volatile
+    private var syncedTheme: String? = null
+
     fun syncSystemTheme(theme: String) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+      if (syncedTheme == theme) return
+      syncedTheme = theme
       val mode = when (theme) {
         "dark" -> UiModeManager.MODE_NIGHT_YES
         "light" -> UiModeManager.MODE_NIGHT_NO
