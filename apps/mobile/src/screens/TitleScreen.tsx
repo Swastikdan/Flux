@@ -144,7 +144,12 @@ import {
 } from '@/remote-image'
 import { useApp, usePlaybackProgress } from '@/state'
 import { triggerHaptic } from '@/haptics'
-import { localTitleDeleteTargets, nativeLibrary } from '@/local-library'
+import {
+  localEpisodeDeleteTargets,
+  localTitleDeleteTargets,
+  nativeLibrary,
+  type LocalTitleDeleteTargets,
+} from '@/local-library'
 import {
   alphaColor,
   artworkFadeToCanvas,
@@ -694,6 +699,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     pauseDownload,
     resumeDownload,
     cancelDownload,
+    deleteLocalFiles,
     localCatalogRevision,
     refreshLibrary,
     syncServerTitleDetail,
@@ -742,6 +748,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     anchor: MenuAnchor
   } | null>(null)
   const [episodeContext, setEpisodeContext] = useState<EpisodeSummary | null>(null)
+  const [localDeleteConfirm, setLocalDeleteConfirm] = useState<{
+    label: string
+    message: string
+    targets: LocalTitleDeleteTargets
+    closesTitle: boolean
+  } | null>(null)
+  const [localDeleting, setLocalDeleting] = useState(false)
+  const [localDeleteError, setLocalDeleteError] = useState('')
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const seasonTrigger = useRef<ViewRef>(null)
   const sortTrigger = useRef<ViewRef>(null)
@@ -2515,6 +2529,41 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               startSelection()
             }}
           />
+          {localPlaybackTitle && localPlaybackTitle.source === 'local' ? (() => {
+            const seasonTargets = localEpisodeDeleteTargets(
+              localPlaybackTitle,
+              libraryRoots,
+              episodesFor(localPlaybackTitle, season).map((ep) => ({
+                season: ep.season,
+                episode: ep.episode,
+              })),
+            )
+            if (!seasonTargets?.fileUris.length) return null
+            const totalFiles = localTitleDeleteTargets(localPlaybackTitle, libraryRoots)?.fileUris.length ?? 0
+            return (
+              <FloatingMenuItem
+                label={`Delete Season ${season}`}
+                icon={trashIcon}
+                danger
+                background={palette.elevated}
+                onPress={() => {
+                  setSeasonMenu(null)
+                  setLocalDeleteError('')
+                  setLocalDeleteConfirm({
+                    label: `Delete Season ${season}?`,
+                    message:
+                      seasonTargets.fileUris.length === 1
+                        ? 'This permanently deletes 1 episode file from your device.'
+                        : `This permanently deletes all ${seasonTargets.fileUris.length} episode files in Season ${season} from your device.`,
+                    targets: seasonTargets,
+                    closesTitle:
+                      localPlaybackTitle.id === title.id &&
+                      seasonTargets.fileUris.length >= totalFiles,
+                  })
+                }}
+              />
+            )
+          })() : null}
         </FloatingMenu>
       ) : null}
 
@@ -3096,10 +3145,124 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       Select
                     </Text>
                   </Pressable>
+                  {localPlaybackTitle && localPlaybackTitle.source === 'local' ? (() => {
+                    const epTargets = localEpisodeDeleteTargets(localPlaybackTitle, libraryRoots, [
+                      { season: episodeContext.season, episode: episodeContext.episode },
+                    ])
+                    if (!epTargets?.fileUris.length) return null
+                    const totalFiles =
+                      localTitleDeleteTargets(localPlaybackTitle, libraryRoots)?.fileUris.length ?? 0
+                    return (
+                      <Pressable
+                        onPress={() => {
+                          const ep = episodeContext
+                          setEpisodeContext(null)
+                          setLocalDeleteError('')
+                          setLocalDeleteConfirm({
+                            label: `Delete S${ep.season} E${ep.episode}?`,
+                            message: 'This permanently deletes this episode file from your device.',
+                            targets: epTargets,
+                            closesTitle:
+                              localPlaybackTitle.id === title.id &&
+                              epTargets.fileUris.length >= totalFiles,
+                          })
+                        }}
+                        haptic="medium"
+                        layout={{
+                          minHeight: 48,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                          paddingHorizontal: 14,
+                        }}
+                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
+                      >
+                        <Icon source={trashIcon} size={18} color={colors.danger} />
+                        <Text weight="medium" fontSize={14.5} color={colors.danger}>
+                          Delete from device
+                        </Text>
+                      </Pressable>
+                    )
+                  })() : null}
                 </View>
               )
             })()
           : null}
+      </CenterMenuModal>
+      <CenterMenuModal
+        open={Boolean(localDeleteConfirm)}
+        title={localDeleteConfirm?.label}
+        onClose={() => {
+          if (!localDeleting) setLocalDeleteConfirm(null)
+        }}
+      >
+        {localDeleteConfirm ? (
+          <View layout={{ paddingHorizontal: 4, gap: 6 }}>
+            <Text
+              weight="regular"
+              fontSize={13}
+              lineHeight={19}
+              color={colors.muted}
+              layout={{ paddingHorizontal: 10, paddingBottom: 4 }}
+            >
+              {localDeleteConfirm.message}
+            </Text>
+            {localDeleteError ? <Notice message={localDeleteError} tone="danger" /> : null}
+            <Pressable
+              disabled={localDeleting}
+              onPress={() => {
+                if (localDeleting) return
+                const confirm = localDeleteConfirm
+                setLocalDeleting(true)
+                setLocalDeleteError('')
+                void deleteLocalFiles(confirm.targets)
+                  .then(() => {
+                    triggerHaptic('success')
+                    setLocalDeleteConfirm(null)
+                    if (confirm.closesTitle) navigation.goBack()
+                  })
+                  .catch((error) => {
+                    setLocalDeleteError(
+                      error instanceof Error ? error.message : 'Could not delete the file.',
+                    )
+                  })
+                  .finally(() => setLocalDeleting(false))
+              }}
+              haptic="medium"
+              layout={{
+                minHeight: 48,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                paddingHorizontal: 14,
+              }}
+              style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
+            >
+              <Icon source={trashIcon} size={18} color={colors.danger} />
+              <Text weight="medium" fontSize={14.5} color={colors.danger}>
+                {localDeleting ? 'Deleting…' : 'Delete permanently'}
+              </Text>
+            </Pressable>
+            <Pressable
+              disabled={localDeleting}
+              onPress={() => setLocalDeleteConfirm(null)}
+              haptic="light"
+              layout={{
+                minHeight: 48,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                paddingHorizontal: 14,
+              }}
+              style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
+            >
+              <Icon source={closeIcon} size={18} color={colors.ink} />
+              <Text weight="medium" fontSize={14.5} color={colors.ink}>
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
       </CenterMenuModal>
       <BottomSheet
         open={downloadSheetOpen && canDownloadSeries}

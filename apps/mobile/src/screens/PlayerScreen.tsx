@@ -67,6 +67,7 @@ import { Chip, BackButton, CircleButton, PrimaryButton } from '@/components/Butt
 import { Icon } from '@/components/Icon'
 import { FluxSpinner } from '@/components/PullToRefresh'
 import {
+  AUTO_NEXT_COUNTDOWN_SECONDS,
   AudioPanel,
   BoostBadge,
   FitToast,
@@ -421,7 +422,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
   const [ended, setEnded] = useState(false)
   const endedRef = useRef(ended)
   endedRef.current = ended
-  const [countdown, setCountdown] = useState(10)
+  const [countdown, setCountdown] = useState(AUTO_NEXT_COUNTDOWN_SECONDS)
   const [autoNextCancelled, setAutoNextCancelled] = useState(false)
   const [sleepChoice, setSleepChoice] = useState<SleepChoice>('off')
   const [noticeMessage, setNoticeMessage] = useState('')
@@ -850,7 +851,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
     setEnded(false)
     setRestartPrompt(false)
     setAutoNextCancelled(false)
-    setCountdown(10)
+    setCountdown(AUTO_NEXT_COUNTDOWN_SECONDS)
     handledTracks.current.clear()
     const applyDefaults = () => {
       const loaded = playerTracks(video.getTracks())
@@ -1031,7 +1032,7 @@ export function PlayerScreen({ route }: { route: { params: RootStackParamList['P
         showStatusNotice('Sleep timer ended.')
         return
       }
-      setCountdown(10)
+      setCountdown(AUTO_NEXT_COUNTDOWN_SECONDS)
       setEnded(true)
     })
     return () => {

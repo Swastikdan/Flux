@@ -187,17 +187,19 @@ export function FloatingMenuItem({
   label,
   icon,
   selected = false,
+  danger = false,
   background,
   onPress,
 }: {
   label: string
   icon?: Parameters<typeof Icon>[0]['source']
   selected?: boolean
+  danger?: boolean
   background?: string
   onPress: () => void
 }) {
   const colors = useColors()
-  const contentColor = selected ? colors.onBrand : colors.ink
+  const contentColor = selected ? colors.onBrand : danger ? colors.danger : colors.ink
   return (
     <Pressable
       onPress={onPress}

@@ -199,6 +199,8 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
 
   override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscapeRight }
   override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .landscapeRight }
+  override var prefersStatusBarHidden: Bool { true }
+  override var prefersHomeIndicatorAutoHidden: Bool { true }
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
@@ -225,10 +227,10 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
     view.addSubview(close)
     let guide = view.safeAreaLayoutGuide
     NSLayoutConstraint.activate([
-      web.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-      web.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-      web.topAnchor.constraint(equalTo: guide.topAnchor),
-      web.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+      web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      web.topAnchor.constraint(equalTo: view.topAnchor),
+      web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       close.topAnchor.constraint(equalTo: guide.topAnchor, constant: 8),
       close.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 8),
       close.widthAnchor.constraint(equalToConstant: 48),

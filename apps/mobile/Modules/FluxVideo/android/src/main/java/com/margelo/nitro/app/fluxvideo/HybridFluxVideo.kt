@@ -338,6 +338,16 @@ private constructor(
     } else {
       ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      activity.window.attributes = activity.window.attributes.apply {
+        layoutInDisplayCutoutMode = when {
+          !landscape -> android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+          Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+          else -> android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+      }
+    }
     val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
     if (landscape) {
       controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

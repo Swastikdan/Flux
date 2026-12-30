@@ -630,6 +630,28 @@ export type LocalTitleDeleteTargets = {
   seriesFolders: string[]
 }
 
+function collectSeriesFolders(
+  rootUri: string,
+  fileUris: string[],
+  roots: LibraryRoot[],
+): string[] {
+  const root = roots.find((entry) => entry.uri === rootUri)
+  const fileByUri = new Map((root?.files ?? []).map((file) => [file.uri, file]))
+  const folderSet = new Set<string>()
+  for (const fileUri of fileUris) {
+    const relativePath = fileByUri.get(fileUri)?.relativePath
+    if (!relativePath) continue
+    const parts = relativePath.split(/[\\/]+/).filter(Boolean).slice(0, -1)
+    for (let index = 1; index <= parts.length; index += 1) {
+      folderSet.add(parts.slice(0, index).join('/'))
+    }
+  }
+  return Array.from(folderSet).sort((a, b) => {
+    const depthDiff = b.split('/').length - a.split('/').length
+    return depthDiff !== 0 ? depthDiff : a.localeCompare(b)
+  })
+}
+
 /** Collects video files (and ancestor relative folders for series) owned by a local title. */
 export function localTitleDeleteTargets(
   title: Title,
@@ -653,20 +675,27 @@ export function localTitleDeleteTargets(
   }
   push(title.filePath)
   if (!fileUris.length) return null
-  const root = roots.find((entry) => entry.uri === rootUri)
-  const fileByUri = new Map((root?.files ?? []).map((file) => [file.uri, file]))
-  const folderSet = new Set<string>()
-  for (const fileUri of fileUris) {
-    const relativePath = fileByUri.get(fileUri)?.relativePath
-    if (!relativePath) continue
-    const parts = relativePath.split(/[\\/]+/).filter(Boolean).slice(0, -1)
-    for (let index = 1; index <= parts.length; index += 1) {
-      folderSet.add(parts.slice(0, index).join('/'))
-    }
+  return { rootUri, fileUris, seriesFolders: collectSeriesFolders(rootUri, fileUris, roots) }
+}
+
+/** Collects local video files (and candidate empty ancestor folders) for specific series episodes. */
+export function localEpisodeDeleteTargets(
+  title: Title,
+  roots: LibraryRoot[],
+  episodes: Array<{ season: number; episode: number }>,
+): LocalTitleDeleteTargets | null {
+  if (title.source !== 'local' || title.kind !== 'series' || !episodes.length) return null
+  const rootUri = title.localFolder?.rootUri
+  if (!rootUri) return null
+  const wanted = new Set(episodes.map((entry) => `${entry.season}:${entry.episode}`))
+  const seen = new Set<string>()
+  const fileUris: string[] = []
+  for (const episode of Object.values(title.onlineEpisodes ?? {}).flat()) {
+    if (!episode.filePath || !wanted.has(`${episode.season}:${episode.episode}`)) continue
+    if (seen.has(episode.filePath)) continue
+    seen.add(episode.filePath)
+    fileUris.push(episode.filePath)
   }
-  const seriesFolders = Array.from(folderSet).sort((a, b) => {
-    const depthDiff = b.split('/').length - a.split('/').length
-    return depthDiff !== 0 ? depthDiff : a.localeCompare(b)
-  })
-  return { rootUri, fileUris, seriesFolders }
+  if (!fileUris.length) return null
+  return { rootUri, fileUris, seriesFolders: collectSeriesFolders(rootUri, fileUris, roots) }
 }

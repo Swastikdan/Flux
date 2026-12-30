@@ -21,6 +21,7 @@ const {
   rootFilesFingerprint,
   hasLibraryFolderChanged,
   localTitleDeleteTargets,
+  localEpisodeDeleteTargets,
 } = await import('@/local-library')
 
 const first = {
@@ -216,4 +217,54 @@ test('localTitleDeleteTargets keeps movies file-only and collects deepest-first 
     fileUris: [ep1.uri, ep2.uri],
     seriesFolders: ['Show A/Season 1', 'Show A/Season 2', 'Show A'],
   })
+})
+
+test('localEpisodeDeleteTargets targets only requested local series episodes and candidate folders', () => {
+  const ep1 = {
+    uri: 'content://ep1',
+    name: 'S01E01.mkv',
+    relativePath: 'Show A/Season 1/S01E01.mkv',
+    size: 100,
+    modifiedAt: 200,
+  }
+  const ep2 = {
+    uri: 'content://ep2',
+    name: 'S01E02.mkv',
+    relativePath: 'Show A/Season 1/S01E02.mkv',
+    size: 110,
+    modifiedAt: 250,
+  }
+  const ep3 = {
+    uri: 'content://ep3',
+    name: 'S02E01.mkv',
+    relativePath: 'Show A/Season 2/S02E01.mkv',
+    size: 120,
+    modifiedAt: 300,
+  }
+  const tvRoot: LibraryRoot = {
+    uri: 'content://tv',
+    name: 'TV',
+    kind: 'tv',
+    files: [ep1, ep2, ep3],
+  }
+  const series = Array.from(iterateScannedTitles([tvRoot], {})).find(Boolean)!
+  expect(localEpisodeDeleteTargets(series, [tvRoot], [{ season: 1, episode: 1 }])).toEqual({
+    rootUri: tvRoot.uri,
+    fileUris: [ep1.uri],
+    seriesFolders: ['Show A/Season 1', 'Show A'],
+  })
+  expect(
+    localEpisodeDeleteTargets(series, [tvRoot], [
+      { season: 1, episode: 1 },
+      { season: 1, episode: 2 },
+    ]),
+  ).toEqual({
+    rootUri: tvRoot.uri,
+    fileUris: [ep1.uri, ep2.uri],
+    seriesFolders: ['Show A/Season 1', 'Show A'],
+  })
+  expect(localEpisodeDeleteTargets(series, [tvRoot], [{ season: 9, episode: 9 }])).toBeNull()
+  expect(
+    localEpisodeDeleteTargets({ ...series, source: 'online' }, [tvRoot], [{ season: 1, episode: 1 }]),
+  ).toBeNull()
 })
