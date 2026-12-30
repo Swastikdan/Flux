@@ -109,7 +109,28 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
           setOnClickListener { dialog.dismiss() }
         }
         val size = (48 * host.resources.displayMetrics.density).toInt()
-        root.addView(close, android.widget.FrameLayout.LayoutParams(size, size, android.view.Gravity.START or android.view.Gravity.TOP))
+        val gap = (8 * host.resources.displayMetrics.density).toInt()
+        root.setBackgroundColor(android.graphics.Color.BLACK)
+        root.addView(close, android.widget.FrameLayout.LayoutParams(
+          size, size, android.view.Gravity.START or android.view.Gravity.TOP
+        ).apply {
+          marginStart = gap
+          topMargin = gap
+        })
+        // The dialog has its own window. Recalculate on rotation and keep both
+        // the player controls and the native Back target clear of system UI.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          dialog.window?.setDecorFitsSystemWindows(false)
+          root.setOnApplyWindowInsetsListener { view, insets ->
+            val safe = insets.getInsetsIgnoringVisibility(
+              android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
+            )
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+          }
+        } else {
+          root.fitsSystemWindows = true
+        }
         dialog.setContentView(root)
         dialog.setOnDismissListener {
           closePreview = null
@@ -121,7 +142,8 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         }
         closePreview = { dialog.dismiss() }
         dialog.show()
-        host.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        root.requestApplyInsets()
+        host.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         web.loadDataWithBaseURL("https://flux.invalid/", html, "text/html", "UTF-8", null)
       }
     }
