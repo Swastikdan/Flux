@@ -561,7 +561,7 @@ export function HomeScreen() {
         <View
           isUserInteractionEnabled={false}
           layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 48 }}
-          style={{ background: gradient([rgba('#000000', 0.4), rgba('#000000', 0)]) }}
+          style={{ background: gradient([rgba(colors.backdrop, 0.4), rgba(colors.backdrop, 0)]) }}
         />
       </View>
     ) : undefined

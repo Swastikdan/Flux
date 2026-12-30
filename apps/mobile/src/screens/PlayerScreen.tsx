@@ -119,7 +119,7 @@ import {
 } from '@/server/playback-source'
 import { useApp, usePlaybackProgress } from '@/state'
 import { readJson, writeJson } from '@/storage'
-import { gradient, rgba, timeLabel, useColors } from '@/theme'
+import { ColorContext, gradient, palettes, rgba, timeLabel, useColors } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const elevated = '#232325'
@@ -294,7 +294,17 @@ function createDrawerSource() {
   })
 }
 
-export function PlayerScreen({ route }: { route: { params: RootStackParamList['Player'] } }) {
+type PlayerProps = { route: { params: RootStackParamList['Player'] } }
+
+export function PlayerScreen(props: PlayerProps) {
+  return (
+    <ColorContext.Provider value={palettes.dark}>
+      <PlayerContent {...props} />
+    </ColorContext.Provider>
+  )
+}
+
+function PlayerContent({ route }: PlayerProps) {
   const isDirect = Boolean(route.params.direct)
   const [title, setTitle] = useState<Title | undefined>(() => {
     const { id, offline, direct } = route.params

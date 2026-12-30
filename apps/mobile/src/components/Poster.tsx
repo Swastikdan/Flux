@@ -143,7 +143,7 @@ export function Poster({
             borderWidth: metrics.hairline,
           }}
           style={{
-            background: 'rgba(20, 20, 20, 0.88)',
+            background: colors.surface,
             borderColor: colors.line,
             cornerRadius: 6,
           }}

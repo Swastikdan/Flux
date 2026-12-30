@@ -41,6 +41,14 @@ export function LabsSettings() {
       >
         {Platform.OS === 'android' ? (
           <SettingsGroup>
+            <SettingsRow title={labNames.lightMode}>
+              <Toggle
+                value={enabled.lightMode === true}
+                onValueChange={(value) =>
+                  updateLabs({ enabled: { ...enabled, lightMode: value } })
+                }
+              />
+            </SettingsRow>
             <SettingsRow
               title={labNames.downloads}
               subtitle="Save the next episode over Wi-Fi and remove watched automatic downloads."

@@ -35,7 +35,7 @@ import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import { SheetDockContext } from '@/sheet-dock'
 import { tabBarHeight, tabBarScale, TabSwitcherContext, type AppTab } from '@/tab-context'
-import { useColors, shadows } from '@/theme'
+import { palettes, useColors, shadows } from '@/theme'
 import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
@@ -71,7 +71,7 @@ const ACTIVE_TAB_WEIGHT = 2
 const BASE_DOCK_WIDTH = 316
 const MAX_DOCK_WIDTH = Math.round(BASE_DOCK_WIDTH * tabBarScale)
 const PILL_WIDTH = Math.round(122 * tabBarScale)
-const dockColors = { surface: '#272727', pill: '#F4F4F4', ink: '#141414', muted: '#BCBCBC' }
+const darkDock = { surface: '#272727', pill: '#F4F4F4', ink: '#141414', muted: '#BCBCBC' }
 
 const BottomTabDock = memo(function BottomTabDock({
   activeTab,
@@ -84,6 +84,10 @@ const BottomTabDock = memo(function BottomTabDock({
   bottomInset: number
   onSelect: (tab: Tab) => void
 }) {
+  const colors = useColors()
+  const dockColors = colors === palettes.light
+    ? { surface: colors.surface, pill: colors.brand, ink: colors.onBrand, muted: colors.muted }
+    : darkDock
   // Keep targets mounted through pill animations. A native tap doesn't reject a
   // release just because the receiving view moved during a transition.
   const tabGestures = useMemo(
