@@ -177,16 +177,16 @@ function UpdateModal() {
           </Text>
         </View>
         <Text weight="medium" fontSize={15} color={colors.ink}>What’s new</Text>
-        <ScrollView
-          layout={{ height: 120, flexShrink: 1 }}
-          contentInsetAdjustmentBehavior="never"
-        >
-          <ScrollViewContent layout={{ paddingVertical: 2 }}>
-            <Text fontSize={14} lineHeight={21} color={colors.muted}>
-              {notes}
-            </Text>
-          </ScrollViewContent>
-        </ScrollView>
+        {/* Nitro ScrollView defaults to flex: 1 and collapses inside a content-sized dialog. */}
+        <View layout={{ width: '100%', height: 130, minHeight: 46, flexShrink: 1 }}>
+          <ScrollView layout={{ flex: 1, width: '100%' }} contentInsetAdjustmentBehavior="never">
+            <ScrollViewContent layout={{ width: '100%', paddingVertical: 2, paddingRight: 6 }}>
+              <Text fontSize={14} lineHeight={21} color={colors.muted}>
+                {notes}
+              </Text>
+            </ScrollViewContent>
+          </ScrollView>
+        </View>
         {message ? <Text fontSize={13} color={colors.muted}>{message}</Text> : null}
         <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingTop: 4 }}>
           {!ui.required ? (
