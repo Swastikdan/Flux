@@ -1,4 +1,4 @@
-import { Appearance, useColorScheme } from 'nitro-ui-renderer'
+import { Appearance } from 'nitro-ui-renderer'
 import { ColorContext, palettes, type ThemeMode } from '@/theme'
 import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
@@ -13,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import {
   getTitle,
@@ -682,6 +683,12 @@ function mergeTitlesById(current: Title[], incoming: Title[]): Title[] {
   return Array.from(byId.values())
 }
 
+// Use the Appearance API already shipped in the Android framework so this stays OTA-compatible.
+function subscribeToAppearance(onChange: () => void) {
+  const subscription = Appearance.addOnColorSchemeChangedListener(onChange)
+  return () => subscription.remove()
+}
+
 export function AppProvider({ children }: PropsWithChildren) {
   const [preferences, setPreferences] = useState<Preferences>(() =>
     normalizePreferences(readJson<Partial<Preferences>>(KEYS.preferences, {})),
@@ -694,7 +701,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     )
   }, [preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency])
   const [foreground, setForeground] = useState(isForeground)
-  const scheme = useColorScheme()
+  const scheme = useSyncExternalStore(subscribeToAppearance, Appearance.getColorScheme)
   const mode = useLabEnabled('lightMode') ? preferences.theme : 'dark'
   const palette = palettes[mode === 'system' ? scheme : mode]
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
