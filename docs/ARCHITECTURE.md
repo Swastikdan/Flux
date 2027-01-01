@@ -9,7 +9,8 @@ How Flux's processes, data, auth, and playback fit together. For the HTTP contra
 | Browser playback | The [watch route](../apps/web/src/routes/watch/$fileId.tsx) mounts the [browser player](../apps/web/src/components/player/browser-watch-player.tsx). Neighboring hooks handle live seeking, media recovery, subtitle cues, and episode navigation. |
 | Web offline cache | [Asset prefetch](../apps/web/src/lib/asset-prefetch.ts) owns the fetch queue and cache budget. The [metadata index](../apps/web/src/lib/asset-prefetch-index.ts) stores asset sizes, access times, and the reconciliation timestamp. |
 | Mobile playback | The [player screen](../apps/mobile/src/screens/PlayerScreen.tsx) coordinates native playback, source changes, and progress. [FluxVideo](../apps/mobile/Modules/FluxVideo/) bridges the platform players. |
-| Mac player | [PlayerView](../apps/macos/src/app/mod.rs) holds app state. Playback, window rendering, setup, and the UI update loop live beside it. The [native bridge](../apps/macos/native/) contains separate playback and preview cores. [Shell pages](../apps/macos/src/shell_ui/mod.rs) and [settings pages](../apps/macos/src/settings_ui/mod.rs) are grouped by screen. |
+| Mac player | The Mac app is the NitroUI app in `apps/mobile`, with its [window](../apps/mobile/macos/Sources/FluxNitro/main.swift) and [libmpv player](../apps/mobile/Modules/FluxVideo/macos/). |
+| Previous Mac player | [PlayerView](../apps/macos/src/app/mod.rs) holds app state. Playback, window rendering, setup, and the UI update loop live beside it. The [native bridge](../apps/macos/native/) contains separate playback and preview cores. [Shell pages](../apps/macos/src/shell_ui/mod.rs) and [settings pages](../apps/macos/src/settings_ui/mod.rs) are grouped by screen. |
 | TV player | The [player screen](../apps/tv/app/src/main/java/app/flux/tv/ui/screens/Player.kt) owns the Media3 session and remote focus. [Controls](../apps/tv/app/src/main/java/app/flux/tv/ui/screens/PlayerControls.kt) render the transport and timeline. [Tracks](../apps/tv/app/src/main/java/app/flux/tv/ui/screens/PlayerTracks.kt) build and render audio and subtitle choices. |
 | Server HTTP | [Route composition](../apps/server/src/routes/mod.rs) applies shared guards. The auth, admin, catalog, media, and sync modules register their endpoints. The [TLS listener](../apps/server/src/tls.rs) delegates certificate loading to its [certificate module](../apps/server/src/tls/certificate.rs). |
 | Server background work | The [scanner](../apps/server/src/scan/mod.rs) schedules catalog scans. The [optimizer](../apps/server/src/optimize/mod.rs) prepares media for playback, and [trickplay](../apps/server/src/trickplay/mod.rs) generates scrub-preview sprites. |
@@ -24,7 +25,7 @@ How Flux's processes, data, auth, and playback fit together. For the HTTP contra
 │ folders     │     │  (Rust/tokio process +       │     │                │
 │             │     │   FFmpeg child processes)    │     │  web UI (SPA)  │
 │ .mkv/.mp4/  │────▶│                              │────▶│  Mac app       │
-│ .avi …      │     │  scanner → SQLite catalog    │     │  (Rust + mpv)  │
+│ .avi …      │     │  scanner → SQLite catalog    │     │  (Nitro + mpv) │
 └─────────────┘     │  TMDB matcher + hydration    │     │  LAN browser   │
                     │  optimizer (remux/transcode) │     └────────────────┘
                     │  trickplay generator         │
@@ -37,8 +38,7 @@ How Flux's processes, data, auth, and playback fit together. For the HTTP contra
 
 - The **server** (`apps/server`) is one Rust process (axum + tokio + SQLite) serving the API and the built web UI. Media probing runs `ffprobe`/`ffmpeg` as child processes so HTTP stays responsive.
 - The **web UI** (`apps/web`) is a static single-file build embedded into (and served by) the server. In development, Vite serves the web UI and proxies `/api/*` to the server.
-- The **Mac app** (`apps/macos`) is a native Rust app (GPUI + libmpv) that plays local folders directly and can also connect to a Flux server as a client.
-- The **mobile app** (`apps/mobile`) persists its on-device library and preferences through native storage and can also connect to a Flux Server.
+- The **Mac and mobile app** (`apps/mobile`) plays local folders directly (through libmpv on the Mac). It persists its on-device library and preferences through native storage and can also connect to a Flux Server.
 
 ## Process model (server)
 

@@ -1,4 +1,4 @@
-import { desktop, pageGutter, useDesktopInteraction, useSecondaryClick } from '@/desktop'
+import { desktop, pageGutter, tv, useDesktopInteraction, useSecondaryClick } from '@/desktop'
 import { pressAnchor } from '@/press-anchor'
 import { useDesktopHeader } from '@/desktop-header'
 import { toggleArtwork, usePreferredArtwork } from '@/artwork-preferences'
@@ -87,6 +87,7 @@ import {
   GRID_PADDING,
   GridCard,
   useGridCardWidth,
+  useHoverArtwork,
   warmTitleArt,
 } from '@/components/MediaCard'
 import { Notice } from '@/components/Notice'
@@ -176,6 +177,7 @@ import {
   artworkFadeToCanvas,
   gradient,
   minutesLabel,
+  palettes,
   rgba,
   useColors,
 } from '@/theme'
@@ -369,49 +371,12 @@ function DesktopEpisode({ data, width }: { data: TitleCellTypes['episode']; widt
   const colors = useColors()
   const [hovered, setHovered] = useState(false)
   const thumbRef = useRef<ViewRef>(null)
-  const artRef = useRef<ViewRef>(null)
-  const playRef = useRef<ViewRef>(null)
-  const artAnimRef = useRef<Animator | null>(null)
-  const playAnimRef = useRef<Animator | null>(null)
   useDesktopInteraction(thumbRef, {
     cursor: 'pointer',
     onHoverChange: (next) => setHovered(next),
   })
   const { episode, isWatched, progressValue, availability, onRowPress, onRowLongPress } = data
-  useLayoutEffect(() => {
-    const play = playRef.current
-    if (!play) return
-    play.opacity = hovered && !data.selecting ? 1 : 0
-  }, [])
-
-  useEffect(() => {
-    const art = artRef.current
-    if (art) {
-      artAnimRef.current?.stopAnimation(true)
-      const scale = hovered ? 1.045 : 1
-      const anim = art.animate(0.2, AnimationCurve.EaseOut, () => {
-        art.setScale(scale, scale, 1)
-      })
-      artAnimRef.current = anim
-      anim.startAnimation()
-    }
-    const play = playRef.current
-    if (play) {
-      playAnimRef.current?.stopAnimation(true)
-      const show = hovered && !data.selecting
-      const pScale = show ? 1 : 0.86
-      const anim = play.animate(0.18, AnimationCurve.EaseOut, () => {
-        play.opacity = show ? 1 : 0
-        play.setScale(pScale, pScale, 1)
-      })
-      playAnimRef.current = anim
-      anim.startAnimation()
-    }
-    return () => {
-      artAnimRef.current?.stopAnimation(true)
-      playAnimRef.current?.stopAnimation(true)
-    }
-  }, [hovered, data.selecting])
+  const { artRef, playRef } = useHoverArtwork(hovered, hovered && !data.selecting)
   const hidden = useLabEnabled('spoilers') && !isWatched
   const fraction = isWatched ? 1 : Math.max(0, Math.min(1, progressValue))
   const badge = data.selecting
@@ -523,7 +488,15 @@ function DesktopEpisode({ data, width }: { data: TitleCellTypes['episode']; widt
             availability,
             episode.runtime ? episode.runtime + ' min' : '',
             episode.airDate && formatReleaseDate(episode.airDate),
-            data.downloadStatus,
+                  data.downloadStatus
+                    ? {
+                        queued: 'Queued',
+                        downloading: 'Downloading',
+                        paused: 'Paused',
+                        completed: 'Downloaded',
+                        failed: 'Failed',
+                      }[data.downloadStatus]
+                    : '',
           ]
             .filter(Boolean)
             .join('  ·  ')}
@@ -2249,6 +2222,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             lineHeight={43}
             detailsPending={detailsPending}
             align="start"
+            onLight={!tv && colors === palettes.light}
           />
           <Text weight="medium" fontSize={13.5} color={alphaColor(colors.ink, 0.86)} numberOfLines={1} textAlign="start">
             {[...facts, ...genres].filter(Boolean).join('  ·  ')}
@@ -2343,7 +2317,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             </View>
           </View>
           {downloadCard}
-          {downloadMessage ? <Notice message={downloadMessage} tone="danger" /> : null}
+          {downloadMessage ? (
+            <View layout={{ width: '60%', maxWidth: 560 }}>
+              <Notice message={downloadMessage} tone="danger" />
+            </View>
+          ) : null}
         </View>
       ) : <>
       <View
@@ -2468,7 +2446,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       <View layout={{ width: '100%', paddingHorizontal: pageGutter, paddingTop: desktop ? 10 : 18 }}>
         <TabSwipeArea controller={tabSwipeController}>
           <View layout={{ gap: 18 }}>
-            {(desktop || tab === 'episodes') && title.kind === 'series' ? (
+            <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} />
+            {tab === 'episodes' && title.kind === 'series' ? (
               <View
                 layout={{
                   flexDirection: 'row',
@@ -2551,8 +2530,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 </View>
               </View>
             ) : null}
-            <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} />
-
           </View>
         </TabSwipeArea>
       </View>
@@ -3582,8 +3559,12 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                     />
                   ) : null}
                   <ActionRow
-                    label="Select"
-                    icon={plusIcon}
+                    label={
+                      isEpisodeWatched(episodeContext.season, episodeContext.episode)
+                        ? 'Mark as unwatched'
+                        : 'Mark as watched'
+                    }
+                    icon={checkIcon}
                     onPress={() => {
                       markEpisode(episodeContext)
                       setEpisodeContext(null)
@@ -5127,7 +5108,7 @@ function SeriesDownloadSheet({
       ) : (
         <>
           <PrimaryButton
-            label={busy ? 'Queueing…' : `Download full Season ${dlSeason} (${targets.length})`}
+            label={busy ? 'Queueing…' : `Download Season ${dlSeason}`}
             icon={downloadIcon}
             disabled={busy}
             onPress={() => startDownload(targets)}

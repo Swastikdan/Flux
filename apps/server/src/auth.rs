@@ -109,23 +109,87 @@ fn active_device(conn: &rusqlite::Connection, token: &str) -> Option<Row> {
 
 /// Current device for a token without touching `last_seen`.
 pub fn peek(token: &str) -> Option<Device> {
-    active_device(&db::conn(), token).as_ref().map(device)
+    active_device(&db::read(), token).as_ref().map(device)
+}
+
+/// A verified token and the account behind it.
+#[derive(Clone)]
+pub struct Session {
+    pub device: Device,
+    pub user: Option<User>,
+}
+
+struct CachedSession {
+    session: Session,
+    versions: db::Versions,
+    checked: Instant,
+}
+
+/// Verified sessions by token hash. Any change to a device or account drops
+/// them at once; the age limit keeps `last_seen` and expiry current.
+static SESSIONS: Lazy<Mutex<HashMap<String, CachedSession>>> = Lazy::new(Default::default);
+const SESSION_AGE: Duration = Duration::from_secs(30);
+
+/// The session for a token that was verified moments ago, without SQLite.
+pub fn recent_session(token: &str, remote_ip: Option<&str>) -> Option<Session> {
+    let sessions = SESSIONS.lock();
+    let cached = sessions.get(&hash(token.trim()))?;
+    let current = cached.checked.elapsed() < SESSION_AGE
+        && db::same(
+            &cached.versions,
+            &db::versions(),
+            &[db::Area::Devices, db::Area::Accounts],
+        )
+        && (remote_ip.is_none() || remote_ip == cached.session.device.last_ip.as_deref());
+    current.then(|| cached.session.clone())
+}
+
+/// Resolve a token to its device and account, recording activity.
+pub fn session(token: &str, remote_ip: Option<&str>) -> Option<Session> {
+    if let Some(session) = recent_session(token, remote_ip) {
+        return Some(session);
+    }
+    let mut device = verify(token, remote_ip)?;
+    if let Some(ip) = remote_ip {
+        device.last_ip = Some(ip.to_string());
+    }
+    // Recording activity moved the version, so read it afterwards and look the
+    // token up again: a revocation in between must not be cached as valid.
+    let versions = db::versions();
+    peek(token)?;
+    let session = Session {
+        user: accounts::get(device.user_id),
+        device,
+    };
+    let mut sessions = SESSIONS.lock();
+    if sessions.len() >= 1024 {
+        sessions.retain(|_, s| s.checked.elapsed() < SESSION_AGE);
+    }
+    sessions.insert(
+        hash(token.trim()),
+        CachedSession {
+            session: session.clone(),
+            versions,
+            checked: Instant::now(),
+        },
+    );
+    Some(session)
 }
 
 /// Resolve a token and record activity at most once a minute.
-pub fn verify(token: &str, remote_ip: Option<&str>) -> Option<Device> {
-    let conn = db::conn();
-    let row = active_device(&conn, token)?;
+fn verify(token: &str, remote_ip: Option<&str>) -> Option<Device> {
+    // Almost every call only reads, so leave the writer alone until needed.
+    let row = active_device(&db::read(), token)?;
     let device = device(&row);
     if row.truthy("touch_due") {
         db::exec(
-            &conn,
+            &db::conn(),
             "UPDATE auth_devices SET last_seen = datetime('now'), last_ip = COALESCE(?, last_ip), expires_at = datetime('now', '+30 days') WHERE id = ?",
             (remote_ip, device.id),
         );
     } else if let Some(ip) = remote_ip.filter(|ip| Some(*ip) != device.last_ip.as_deref()) {
         db::exec(
-            &conn,
+            &db::conn(),
             "UPDATE auth_devices SET last_ip = ? WHERE id = ?",
             (ip, device.id),
         );
@@ -329,10 +393,6 @@ fn percent_decode(s: &str) -> String {
 pub fn request_user(headers: &HeaderMap) -> Option<User> {
     let device = peek(&token_from_headers(headers)?)?;
     accounts::get(device.user_id)
-}
-
-pub fn request_device(headers: &HeaderMap) -> Option<Device> {
-    peek(&token_from_headers(headers)?)
 }
 
 /// `SameSite=None; Secure` only for a cross-site HTTPS client.

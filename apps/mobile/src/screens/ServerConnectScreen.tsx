@@ -85,7 +85,7 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
   }, [connected, searchRound])
 
   const confirmServer = async (normalized: string, reconnect: boolean) => {
-    if (Platform.OS !== 'android' || !normalized.startsWith('https://')) return true
+    if ((Platform.OS !== 'android' && !desktop) || !normalized.startsWith('https://')) return true
     try {
       await probeServer(normalized)
       return true
@@ -147,9 +147,7 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
       {embedded ? null : (
   <PageHeader
           title="Flux Server"
-          subtitle={desktop
-            ? 'Connect to Flux Server on your Mac or Linux machine.'
-            : 'Connect this phone to the server running on your Mac or Linux machine.'}
+          subtitle="Connect to Flux Server on your Mac or Linux computer."
           onBack={() => navigation.goBack()}
         />
       )}
@@ -189,14 +187,14 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
               style={{ background: colors.surface, cornerRadius: 6 }}
             >
               <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
-                Hybrid mode combines this server with folders on this device. The device copy is
-                shown when a title exists in both places.
+                Combines this server with folders on this device. Uses the device copy when a title
+                is in both.
               </Text>
               <View layout={{ flexDirection: 'row', gap: 8 }}>
                 {serverStatus !== 'connected' ? (
                   <View layout={{ flex: 1 }}>
                     <SecondaryButton
-                      label={serverStatus === 'loading' ? 'Checking…' : 'Retry'}
+                      label={serverStatus === 'loading' ? 'Checking…' : 'Retry connection'}
                       disabled={busy || serverStatus === 'loading'}
                       onPress={() => void retryServer()}
                     />

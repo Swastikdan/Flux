@@ -17,6 +17,7 @@ mod hydrate;
 mod identity;
 mod library_settings;
 mod listeners;
+mod live_runs;
 mod logger;
 mod matcher;
 mod media;
@@ -123,6 +124,10 @@ async fn main() -> anyhow::Result<()> {
     let port = listeners.port;
 
     scan::start_periodic();
+    db::watch_other_writers();
+    live_runs::clear();
+    // Find the hardware encoder now, so the first viewer does not wait for it.
+    std::thread::spawn(encoder::Encoder::current);
     optimize::start();
     pebbly::start();
     let worker_shutdown = tokio_util::sync::CancellationToken::new();

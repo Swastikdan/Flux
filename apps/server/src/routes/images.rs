@@ -1,20 +1,25 @@
 //! `/api/images/:id` and people photos, served from the local artwork cache
 //! with a small TMDB preview or a placeholder while originals download.
 
+use std::collections::HashMap;
 use std::path::{Path as FsPath, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query};
-use axum::http::header;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::artwork;
 use crate::db::{self, RowExt};
-use crate::http::{Ctx, admin_required, api_error, ok};
+use crate::http::{Ctx, admin_required, api_error, not_modified, ok};
 
 pub fn routes() -> Router {
     Router::new()
@@ -33,19 +38,93 @@ pub fn routes() -> Router {
         .route("/api/admin/artwork/cache-all", post(cache_all))
 }
 
-const IMMUTABLE: &str = "public, max-age=31536000, immutable";
+// Access rules decide who sees a title, so only the viewer's own device may
+// keep its artwork, never a shared proxy.
+const IMMUTABLE: &str = "private, max-age=31536000, immutable";
+const DAY: &str = "private, max-age=86400";
 
-async fn file_response(path: &FsPath, cache: &str) -> Response {
-    match tokio::fs::read(path).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, artwork::mime_for(path).to_string()),
-                (header::CACHE_CONTROL, cache.to_string()),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => api_error("Not found", 404),
+/// An image file ready to send.
+struct Picture {
+    bytes: Bytes,
+    mime: &'static str,
+    etag: String,
+    cache: &'static str,
+}
+
+impl Picture {
+    async fn read(path: &FsPath, cache: &'static str) -> Option<Self> {
+        let bytes = tokio::fs::read(path).await.ok()?;
+        let modified = tokio::fs::metadata(path)
+            .await
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis());
+        Some(Picture {
+            etag: format!("\"{:x}-{modified:x}\"", bytes.len()),
+            bytes: bytes.into(),
+            mime: artwork::mime_for(path),
+            cache,
+        })
+    }
+
+    fn respond(&self, headers: &HeaderMap) -> Response {
+        let response = Response::builder()
+            .header(header::ETAG, &self.etag)
+            .header(header::CACHE_CONTROL, self.cache);
+        if not_modified(headers, &self.etag) {
+            return response
+                .status(StatusCode::NOT_MODIFIED)
+                .body(Body::empty())
+                .unwrap();
+        }
+        response
+            .header(header::CONTENT_TYPE, self.mime)
+            .body(Body::from(self.bytes.clone()))
+            .unwrap()
+    }
+}
+
+async fn file_response(headers: &HeaderMap, path: &FsPath, cache: &'static str) -> Response {
+    match Picture::read(path, cache).await {
+        Some(picture) => picture.respond(headers),
+        None => api_error("Not found", 404),
+    }
+}
+
+/// Recently served cached artwork, so a grid costs no SQLite or disk work.
+/// Entries stop being used when the library changes.
+#[derive(Default)]
+struct Hot {
+    pictures: HashMap<(i64, Option<u32>), (db::Versions, Arc<Picture>)>,
+    bytes: usize,
+}
+
+static HOT: Lazy<Mutex<Hot>> = Lazy::new(Default::default);
+const HOT_BYTES: usize = 32 * 1024 * 1024;
+const HOT_PICTURE: usize = 1024 * 1024;
+
+impl Hot {
+    fn get(key: (i64, Option<u32>), versions: &db::Versions) -> Option<Arc<Picture>> {
+        let hot = HOT.lock();
+        let (built, picture) = hot.pictures.get(&key)?;
+        db::same(built, versions, &[db::Area::Library]).then(|| picture.clone())
+    }
+
+    fn put(key: (i64, Option<u32>), versions: db::Versions, picture: Arc<Picture>) {
+        let size = picture.bytes.len();
+        if size > HOT_PICTURE {
+            return;
+        }
+        let mut hot = HOT.lock();
+        if hot.bytes + size > HOT_BYTES {
+            hot.pictures.clear();
+            hot.bytes = 0;
+        }
+        hot.bytes += size;
+        if let Some((_, old)) = hot.pictures.insert(key, (versions, picture)) {
+            hot.bytes -= old.bytes.len();
+        }
     }
 }
 
@@ -73,7 +152,7 @@ fn placeholder(kind: &str, width: Option<u32>) -> Response {
     (
         [
             (header::CONTENT_TYPE, "image/svg+xml"),
-            (header::CACHE_CONTROL, "public, max-age=60"),
+            (header::CACHE_CONTROL, "private, max-age=60"),
         ],
         svg,
     )
@@ -123,16 +202,13 @@ async fn fetch_preview(url: &str, cache: &str) -> Option<Response> {
     )
 }
 
-async fn serve_cached(meta: &artwork::Meta, width: Option<u32>) -> Response {
+async fn cached_picture(meta: &artwork::Meta, width: Option<u32>) -> Option<Picture> {
     match width {
         Some(w) if w < meta.width => {
-            file_response(
-                &artwork::derivative(&meta.original_path, w, None).await,
-                IMMUTABLE,
-            )
-            .await
+            let path = artwork::derivative(&meta.original_path, w, None).await;
+            Picture::read(&path, IMMUTABLE).await
         }
-        _ => file_response(&meta.original_path, IMMUTABLE).await,
+        _ => Picture::read(&meta.original_path, IMMUTABLE).await,
     }
 }
 
@@ -142,9 +218,15 @@ struct ImageQuery {
     preview: Option<String>,
 }
 
-async fn image(Path(id): Path<i64>, Query(q): Query<ImageQuery>) -> Response {
+async fn image(Path(id): Path<i64>, Query(q): Query<ImageQuery>, headers: HeaderMap) -> Response {
+    let preview = matches!(q.preview.as_deref(), Some("1") | Some("true"));
+    let hot = (id, parse_width(q.w.as_deref(), None));
+    let versions = db::versions();
+    if !preview && let Some(picture) = Hot::get(hot, &versions) {
+        return picture.respond(&headers);
+    }
     let row = {
-        let conn = db::conn();
+        let conn = db::read();
         db::one(
             &conn,
             "SELECT id, kind, source, url FROM artwork WHERE id = ?",
@@ -156,7 +238,6 @@ async fn image(Path(id): Path<i64>, Query(q): Query<ImageQuery>) -> Response {
     };
     let kind = row.str("kind").unwrap_or_default();
     let url = row.str("url").unwrap_or_default();
-    let preview = matches!(q.preview.as_deref(), Some("1") | Some("true"));
     let width = parse_width(
         q.w.as_deref(),
         if preview {
@@ -175,33 +256,47 @@ async fn image(Path(id): Path<i64>, Query(q): Query<ImageQuery>) -> Response {
             return api_error("Not found", 404);
         }
         return match width {
-            None => file_response(&path, "public, max-age=86400").await,
+            None => file_response(&headers, &path, DAY).await,
             Some(w) => {
                 let mtime = meta
                     .modified()
                     .ok()
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_millis().to_string());
-                file_response(
-                    &artwork::derivative(&path, w, mtime.as_deref()).await,
-                    "public, max-age=86400",
-                )
-                .await
+                    .map_or(0, |d| d.as_millis())
+                    .to_string();
+                let path = artwork::derivative(&path, w, Some(&mtime)).await;
+                file_response(&headers, &path, DAY).await
             }
         };
     }
-    if let Some(meta) = artwork::cached(&url) {
-        return serve_cached(&meta, width).await;
+    let stored = match artwork::cached(&url) {
+        Some(meta) => Some(meta),
+        None if preview => {
+            return fetch_preview(&artwork::preview_url(&url, &kind), DAY)
+                .await
+                .unwrap_or_else(|| placeholder(&kind, width));
+        }
+        None => {
+            // Answer with TMDB's own small copy and store the original after.
+            if let Some(small) = width.and_then(|w| artwork::sized_url(&url, w))
+                && let Some(response) = fetch_preview(&small, DAY).await
+            {
+                artwork::prepare_later(url, kind);
+                return response;
+            }
+            artwork::cache_original(&url).await
+        }
+    };
+    if let Some(meta) = stored {
+        let Some(picture) = cached_picture(&meta, width).await.map(Arc::new) else {
+            return api_error("Not found", 404);
+        };
+        if !preview {
+            Hot::put(hot, versions, picture.clone());
+        }
+        return picture.respond(&headers);
     }
-    if preview {
-        return fetch_preview(&artwork::preview_url(&url, &kind), "public, max-age=86400")
-            .await
-            .unwrap_or_else(|| placeholder(&kind, width));
-    }
-    if let Some(meta) = artwork::cache_original(&url).await {
-        return serve_cached(&meta, width).await;
-    }
-    fetch_preview(&artwork::preview_url(&url, &kind), "public, max-age=300")
+    fetch_preview(&artwork::preview_url(&url, &kind), "private, max-age=300")
         .await
         .unwrap_or_else(|| placeholder(&kind, width))
 }
@@ -211,9 +306,13 @@ struct PhotoQuery {
     w: Option<String>,
 }
 
-async fn person_photo(Path(id): Path<i64>, Query(q): Query<PhotoQuery>) -> Response {
+async fn person_photo(
+    Path(id): Path<i64>,
+    Query(q): Query<PhotoQuery>,
+    headers: HeaderMap,
+) -> Response {
     let person = {
-        let conn = db::conn();
+        let conn = db::read();
         db::one(
             &conn,
             "SELECT id, name, profile_path FROM people WHERE id = ?",
@@ -231,11 +330,8 @@ async fn person_photo(Path(id): Path<i64>, Query(q): Query<PhotoQuery>) -> Respo
             .filter(|w| *w > 50 && *w <= 1000)
             .unwrap_or(300);
     if let Some(meta) = artwork::cache_original(&profile).await {
-        return file_response(
-            &artwork::derivative(&meta.original_path, width, None).await,
-            IMMUTABLE,
-        )
-        .await;
+        let path = artwork::derivative(&meta.original_path, width, None).await;
+        return file_response(&headers, &path, IMMUTABLE).await;
     }
     let initial = person
         .str("name")
@@ -252,7 +348,7 @@ async fn person_photo(Path(id): Path<i64>, Query(q): Query<PhotoQuery>) -> Respo
     (
         [
             (header::CONTENT_TYPE, "image/svg+xml"),
-            (header::CACHE_CONTROL, "public, max-age=300"),
+            (header::CACHE_CONTROL, "private, max-age=300"),
         ],
         svg,
     )

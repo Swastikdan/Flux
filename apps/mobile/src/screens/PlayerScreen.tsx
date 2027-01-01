@@ -121,6 +121,7 @@ import {
   mobileFallbackQuality,
   playbackClock,
   playbackRequest,
+  sharedStart,
   type PlaybackSource,
 } from '@/server/playback-source'
 import { useApp, usePlaybackProgress } from '@/state'
@@ -990,7 +991,11 @@ function PlayerContent({ route }: PlayerProps) {
       live = false
       clearTimeout(timeout)
       if (fallback) {
-        setStream({ ...fallback, headers: stream.headers, startAt: positionRef.current })
+        setStream({
+          ...fallback,
+          headers: stream.headers,
+          startAt: sharedStart(fallback.kind, positionRef.current),
+        })
         return
       }
       video.pause()
@@ -1018,13 +1023,13 @@ function PlayerContent({ route }: PlayerProps) {
           if (state === 'fullscreen' || state === 'windowed') {
             fullscreenRef.current = state === 'fullscreen'
           } else if (state === 'unsupported' && fallback) {
-            fail('This device cannot decode one of the media tracks.')
+            fail('This device can’t play one of the audio or video tracks.')
           } else if (state === 'unseekable' && fallback) {
             fail('Seeking is unavailable for this video.')
           } else if (state === 'ready' || state === 'unseekable' || state === 'unsupported') {
             unseekable.current = state === 'unseekable' && stream.kind !== 'live'
             if (!ready && state === 'unsupported')
-              showStatusNotice('This device cannot decode one of the media tracks.')
+              showStatusNotice('This device can’t play one of the audio or video tracks.')
             clearTimeout(timeout)
             if (!ready) applyDefaults()
             ready = true
@@ -1034,12 +1039,12 @@ function PlayerContent({ route }: PlayerProps) {
             clearTimeout(timeout)
             timeout = setTimeout(() => fail('Playback stalled.'), 8_000)
           } else if (state === 'error') {
-            fail('This video could not be played.')
+            fail('Couldn’t play this video. The file may be missing or unsupported.')
           }
         },
       )
     } catch {
-      fail('This video could not be played.')
+      fail('Couldn’t play this video. The file may be missing or unsupported.')
     }
     return () => {
       live = false
@@ -1375,7 +1380,7 @@ function PlayerContent({ route }: PlayerProps) {
   )
 
   const seek = useCallback(
-    (value: number) => {
+    (value: number, exact = false) => {
       const total = durationRef.current
       if (unseekable.current && value > 0) {
         timelineRef.current?.syncPosition(positionRef.current, total)
@@ -1383,7 +1388,8 @@ function PlayerContent({ route }: PlayerProps) {
         return false
       }
       const max = stream?.kind === 'live' ? Math.max(0, total - 0.25) : total
-      const next = Math.min(max, Math.max(0, value))
+      const target = Math.min(max, Math.max(0, value))
+      const next = stream && !exact ? sharedStart(stream.kind, target) : target
       positionRef.current = next
       timelineRef.current?.syncPosition(next, total)
       setEnded(false)
@@ -1407,7 +1413,7 @@ function PlayerContent({ route }: PlayerProps) {
       setAutoSkipCountdown(null)
       setActiveSkip(null)
       if (marker && positionRef.current >= marker.start && positionRef.current < marker.end) {
-        seek(marker.end)
+        seek(marker.end, true)
       }
     },
     [checkedMarkers, recordSkipAction, seek],
@@ -2019,7 +2025,12 @@ function PlayerContent({ route }: PlayerProps) {
     ]
   }
   const switchStream = (next: StreamChoice) => {
-    if (stream) setStream({ ...next, headers: stream.headers, startAt: positionRef.current })
+    if (stream)
+      setStream({
+        ...next,
+        headers: stream.headers,
+        startAt: sharedStart(next.kind, positionRef.current),
+      })
   }
   const compatible =
     stream?.kind === 'prepared' || (stream?.kind === 'live' && !stream.quality)
@@ -2513,7 +2524,7 @@ function PlayerContent({ route }: PlayerProps) {
                     }}
                   />
                   {nextEpisode ? (
-                    <ToolButton icon={skipForwardIcon} label="Next Ep." onPress={advance} />
+                    <ToolButton icon={skipForwardIcon} label="Next episode" onPress={advance} />
                   ) : null}
                 </View>
               ) : null}

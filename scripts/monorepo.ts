@@ -25,6 +25,7 @@ export type RequirementKey =
   | "mpv"
   | "swift"
   | "metal"
+  | "xcode"
   | "java"
   | "androidSdk"
   | "adbDevice";
@@ -94,8 +95,8 @@ export const MONOREPO_MAP: FolderEntry[] = [
   {
     path: "apps/macos",
     workspace: "@flux/macos",
-    role: "Native macOS player (Rust + GPUI + libmpv)",
-    interact: "bun run dev macos  |  bun run build macos",
+    role: "Previous macOS player (Rust + GPUI + libmpv), being retired",
+    interact: "bun run dev macos:rust  |  bun run build macos:rust",
   },
   {
     path: "apps/server-macos",
@@ -106,8 +107,8 @@ export const MONOREPO_MAP: FolderEntry[] = [
   {
     path: "apps/mobile",
     workspace: "flux-mobile (standalone)",
-    role: "Android phone app (NitroUI, standalone bun.lock)",
-    interact: "bun run dev mobile  |  bun run build mobile",
+    role: "Mac, Android phone and iOS app (NitroUI, standalone bun.lock)",
+    interact: "bun run dev macos  |  bun run dev mobile  |  bun run build macos",
   },
   {
     path: "apps/tv",
@@ -164,11 +165,19 @@ export const DEV_TARGETS: TargetChoice[] = [
   },
   {
     id: "macos",
-    label: "Flux for Mac (Native Player)",
-    description: "Run the native macOS desktop app (Rust GPUI + libmpv) for local/server playback",
+    label: "Flux for Mac (NitroUI)",
+    description: "Build and open Flux Dev, the NitroUI Mac app, with its dev server (apps/mobile)",
+    platforms: ["darwin"],
+    requires: ["rootDeps", "mobileDeps", "mpv", "xcode"],
+    aliases: ["mac", "player", "nitro:mac"],
+  },
+  {
+    id: "macos:rust",
+    label: "Flux for Mac (Rust, retiring)",
+    description: "Run the previous Rust GPUI Mac app (apps/macos)",
     platforms: ["darwin"],
     requires: ["rootDeps", "rust", "mpv", "metal"],
-    aliases: ["mac", "player"],
+    aliases: ["mac:rust"],
   },
   {
     id: "mobile",
@@ -249,17 +258,24 @@ export const BUILD_TARGETS: TargetChoice[] = [
   {
     id: "macos",
     label: "Flux.app + DMG (Stable)",
-    description:
-      "Stable release DMG for the native Mac desktop player (bundled with libmpv dylibs)",
+    description: "Release DMG for the NitroUI Mac app (bundled with libmpv dylibs)",
+    platforms: ["darwin"],
+    requires: ["rootDeps", "mobileDeps", "mpv", "xcode"],
+    aliases: ["mac", "player"],
+  },
+  {
+    id: "macos:rust",
+    label: "Flux.app + DMG (Rust, retiring)",
+    description: "The previous Rust Mac app, kept for going back",
     platforms: ["darwin"],
     requires: ["rootDeps", "rust", "mpv", "metal"],
-    aliases: ["mac", "player"],
+    aliases: ["mac:rust"],
   },
   {
     id: "macos:beta",
     label: "Flux Beta.app + DMG",
     description:
-      "Beta test DMG for the native Mac player (com.flux.beta, separate app & data folder)",
+      "Beta test DMG for the Rust Mac player (com.flux.beta, separate app & data folder)",
     platforms: ["darwin"],
     requires: ["rootDeps", "rust", "mpv", "metal"],
     aliases: ["mac:beta"],
@@ -269,7 +285,7 @@ export const BUILD_TARGETS: TargetChoice[] = [
     label: "All macOS Apps",
     description: "Package Flux.app, Flux Server CLI bundle, and Flux Server.app menu bar DMG",
     platforms: ["darwin"],
-    requires: ["rootDeps", "rust", "ffmpeg", "mpv", "metal", "swift"],
+    requires: ["rootDeps", "mobileDeps", "rust", "ffmpeg", "mpv", "swift", "xcode"],
   },
   {
     id: "mobile",
@@ -342,19 +358,19 @@ export const CHECK_TARGETS: TargetChoice[] = [
     requires: ["rootDeps", "rust"],
   },
   {
-    id: "macos",
-    label: "Flux Mac Check & Tests",
+    id: "macos:rust",
+    label: "Flux Mac (Rust) Check & Tests",
     description: "cargo check + cargo test --release for @flux/macos",
     platforms: ["darwin"],
     requires: ["rootDeps", "rust", "mpv", "metal"],
-    aliases: ["mac"],
+    aliases: ["mac:rust"],
   },
   {
     id: "mobile",
-    label: "Flux Android Check",
+    label: "Flux Mac & Phone Check",
     description: "NitroUI typecheck, unit tests, and Android JS bundle",
     requires: ["mobileDeps"],
-    aliases: ["nitro", "android"],
+    aliases: ["nitro", "android", "macos", "mac"],
   },
   {
     id: "tv",
@@ -397,19 +413,19 @@ export const TEST_TARGETS: TargetChoice[] = [
     requires: ["rootDeps", "rust"],
   },
   {
-    id: "macos",
-    label: "Flux Mac Tests",
+    id: "macos:rust",
+    label: "Flux Mac (Rust) Tests",
     description: "Rust unit tests in apps/macos",
     platforms: ["darwin"],
     requires: ["rootDeps", "rust", "mpv", "metal"],
-    aliases: ["mac"],
+    aliases: ["mac:rust"],
   },
   {
     id: "mobile",
-    label: "Flux Android Tests",
+    label: "Flux Mac & Phone Tests",
     description: "NitroUI unit tests in apps/mobile",
     requires: ["mobileDeps"],
-    aliases: ["nitro", "android"],
+    aliases: ["nitro", "android", "macos", "mac"],
   },
   {
     id: "tv",
@@ -652,6 +668,25 @@ export async function probeEnvironment(
 
   const mpvPath = platform === "darwin" ? resolveMpvLib(mergedEnv) : null;
   const swiftPath = platform === "darwin" ? Bun.which("swiftc") : null;
+  // NitroUI needs all of Xcode. Use the installed one when only the command line tools are selected.
+  const xcode = "/Applications/Xcode.app/Contents/Developer";
+  const developerDir =
+    platform === "darwin" &&
+    !baseEnv.DEVELOPER_DIR &&
+    existsSync(xcode) &&
+    captureFirstLine("xcode-select", ["-p"]) === "/Library/Developer/CommandLineTools"
+      ? xcode
+      : undefined;
+  const xcodeEnv = developerDir ? { DEVELOPER_DIR: developerDir } : undefined;
+  const hasXcode =
+    platform === "darwin" && captureFirstLine("xcrun", ["--find", "actool"], xcodeEnv) !== null;
+  // Swift 6.4 ships with Xcode 27.
+  const swiftVersion =
+    platform === "darwin"
+      ? captureFirstLine("xcrun", ["swift", "--version"], xcodeEnv)?.match(
+          /Swift version (\d+\.\d+)/,
+        )?.[1]
+      : undefined;
   const metalVersion =
     platform === "darwin"
       ? captureFirstLine("xcrun", ["-sdk", "macosx", "metal", "--version"])
@@ -686,6 +721,7 @@ export async function probeEnvironment(
   if (!mergedEnv.FLUX_FFMPEG && !pathFfmpeg && bundledFfmpeg) {
     envOverrides.FLUX_FFMPEG = bundledFfmpeg;
   }
+  if (developerDir) envOverrides.DEVELOPER_DIR = developerDir;
   if (androidSdk && !baseEnv.ANDROID_HOME) envOverrides.ANDROID_HOME = androidSdk;
   if (androidSdk && !baseEnv.ANDROID_SDK_ROOT) envOverrides.ANDROID_SDK_ROOT = androidSdk;
   if (javaHome && !baseEnv.JAVA_HOME) envOverrides.JAVA_HOME = javaHome;
@@ -761,6 +797,18 @@ export async function probeEnvironment(
                 ok: false,
                 detail: "swiftc not found",
                 fix: "Install Xcode / Command Line Tools (`xcode-select --install`)",
+              },
+      xcode:
+        platform !== "darwin"
+          ? { ok: false, detail: "macOS only", fix: "Switch to a macOS host for apps/mobile/macos" }
+          : hasXcode && swiftVersion && Number(swiftVersion) >= 6.4
+            ? { ok: true, detail: `Swift ${swiftVersion}` }
+            : {
+                ok: false,
+                detail: hasXcode
+                  ? `Xcode 27 required, found Swift ${swiftVersion}`
+                  : "Xcode not found",
+                fix: "Install Xcode 27, then run `sudo xcode-select -s /Applications/Xcode.app`",
               },
       metal:
         platform !== "darwin"
@@ -972,6 +1020,7 @@ export function planRemediation(target: TargetChoice, env: EnvironmentReport): R
         }
         break;
       case "swift":
+      case "xcode":
       case "androidSdk":
       case "adbDevice":
         manualOnly.push({
@@ -1013,12 +1062,12 @@ export function buildPlan(
           "--filter=@flux/server",
           "--filter=@flux/web",
           "--filter=@flux/landing",
-          ...(includeMac ? ["--filter=@flux/macos"] : []),
+          ...(includeMac ? ["--filter=//"] : []),
         ];
         return [
           {
             label: `Starting all workspace dev servers${includeMac ? " (including Flux for Mac)" : ""} via Turborepo`,
-            cmd: ["turbo", "run", "dev", ...filters, ...extra],
+            cmd: ["turbo", "run", "dev", ...(includeMac ? ["dev:mac"] : []), ...filters, ...extra],
             loadRepoEnv: true,
             env: options.admin ? { FLUX_DEV_ADMIN: "1" } : undefined,
           },
@@ -1061,7 +1110,15 @@ export function buildPlan(
       case "macos":
         return [
           {
-            label: "Starting Flux for Mac via Turborepo",
+            label: "Starting Flux Dev for Mac",
+            cmd: ["bun", "run", "dev:mac", ...extra],
+            loadRepoEnv: true,
+          },
+        ];
+      case "macos:rust":
+        return [
+          {
+            label: "Starting the Rust Mac app via Turborepo",
             cmd: ["turbo", "run", "dev", "--filter=@flux/macos", ...extra],
             loadRepoEnv: true,
           },
@@ -1126,9 +1183,11 @@ export function buildPlan(
           },
         ];
       case "macos":
+        return [{ label: "Packaging Flux.app", cmd: ["bun", "run", "build:mac", ...extra] }];
+      case "macos:rust":
         return [
           {
-            label: "Packaging Flux.app (stable) via Turborepo",
+            label: "Packaging the Rust Flux.app via Turborepo",
             cmd: ["turbo", "run", "build", "--filter=@flux/macos", ...extra],
           },
         ];
@@ -1142,16 +1201,10 @@ export function buildPlan(
       case "mac-apps":
         return [
           {
-            label: "Packaging Flux.app + Flux Server + Flux Server.app via Turborepo",
-            cmd: [
-              "turbo",
-              "run",
-              "build",
-              "--filter=@flux/macos",
-              "--filter=@flux/server-macos",
-              ...extra,
-            ],
+            label: "Packaging Flux Server + Flux Server.app via Turborepo",
+            cmd: ["turbo", "run", "build", "--filter=@flux/server-macos", ...extra],
           },
+          { label: "Packaging Flux.app", cmd: ["bun", "run", "build:mac"] },
         ];
       case "mobile":
         return [
@@ -1207,8 +1260,16 @@ export function buildPlan(
               "typecheck:scripts",
               "test",
               "test:scripts",
+              "--filter=!@flux/server",
               ...crossPlatformTurboExcludes,
             ],
+          },
+          {
+            // The tests and the smoke build compile every target, so a
+            // separate `cargo check` would only repeat that work.
+            label: "Running Flux Server tests",
+            cmd: ["cargo", "test", "--release"],
+            cwd: "apps/server",
           },
           {
             label: "Running end-to-end playback smoke test",
@@ -1263,7 +1324,7 @@ export function buildPlan(
             cmd: ["turbo", "run", "typecheck", "test", "--filter=@flux/server", ...extra],
           },
         ];
-      case "macos":
+      case "macos:rust":
         return [
           {
             label: "Checking & testing @flux/macos via Turborepo",
@@ -1325,7 +1386,7 @@ export function buildPlan(
             cmd: ["turbo", "run", "test", "--filter=@flux/server", ...extra],
           },
         ];
-      case "macos":
+      case "macos:rust":
         return [
           {
             label: "Running @flux/macos tests via Turborepo",
@@ -1512,7 +1573,7 @@ function formatDoctorLines(env: EnvironmentReport): string[] {
   ];
   const groups: Array<{ title: string; keys: RequirementKey[] }> = [
     { title: "Core & Web", keys: ["rootDeps", "ffmpeg", "ffmpegLibx264"] },
-    { title: "Rust & macOS", keys: ["rust", "mpv", "swift", "metal"] },
+    { title: "Rust & macOS", keys: ["rust", "mpv", "swift", "xcode", "metal"] },
     { title: "Mobile & TV", keys: ["mobileDeps", "java", "androidSdk", "adbDevice"] },
   ];
   for (const group of groups) {
@@ -1576,7 +1637,7 @@ Examples:
   bun run dev                      Ask which dev server to run (TTY) or run Flux Server + Web UI
   bun run dev -- server --admin    Flux Server (/tmp/flux-dev, dev-admin) + Vite Web UI
   bun run dev -- server --no-admin Flux Server + Vite Web UI with normal /setup login flow
-  bun run dev -- macos             Start native macOS player after checking Rust/mpv/Metal
+  bun run dev -- macos             Build and open Flux Dev, the NitroUI Mac app
   bun run dev -- all               Run Flux Server + Web UI + Landing (+ Flux for Mac on macOS)
   bun run build -- server:mac      Build web -> server -> Flux Server.app via Turborepo
   bun run check -- quick           Fast check without Rust release tests or playback smoke
@@ -2157,6 +2218,9 @@ async function runInteractiveFlow(
   }
 }
 
+const macosDevReady = ({ checks }: EnvironmentReport) =>
+  checks.mobileDeps.ok && checks.mpv.ok && checks.xcode.ok;
+
 async function main(): Promise<void> {
   const rootDir = resolve(import.meta.dir, "..");
   const parsed = parseCli(process.argv.slice(2));
@@ -2185,8 +2249,7 @@ async function main(): Promise<void> {
     const picked = await runInteractiveFlow(rootDir, parsed, env);
     if (!picked) return;
 
-    const includeMacosDev =
-      picked.env.platform === "darwin" && picked.env.checks.mpv.ok && picked.env.checks.metal.ok;
+    const includeMacosDev = picked.env.platform === "darwin" && macosDevReady(picked.env);
     if (picked.mode === "dev" && picked.target.id === "all" && picked.env.checks.mobileDeps.ok) {
       console.log(
         paint.dim(
@@ -2243,7 +2306,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const includeMacosDev = env.platform === "darwin" && env.checks.mpv.ok && env.checks.metal.ok;
+  const includeMacosDev = env.platform === "darwin" && macosDevReady(env);
   if (actionMode === "dev" && selected.id === "all" && env.checks.mobileDeps.ok) {
     console.log(
       paint.dim(

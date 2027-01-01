@@ -27,7 +27,7 @@ pub(super) async fn play(
     Query(q): Query<PlayQuery>,
 ) -> Response {
     let row = {
-        let conn = db::conn();
+        let conn = db::read();
         get_file(&conn, file_id)
     };
     let Some(row) = row else {
@@ -104,7 +104,7 @@ pub(super) async fn play(
     } else if prepared.is_none() && (path == "remux" || path == "transcode") {
         optimize::enqueue(row.id());
         let state = {
-            let conn = db::conn();
+            let conn = db::read();
             get_file(&conn, row.id()).and_then(|r| r.str("optimized_status"))
         };
         path = "unsupported".into();
@@ -133,7 +133,7 @@ pub(super) async fn play(
             t
         })
         .collect();
-    let conn = db::conn();
+    let conn = db::read();
     let item_id = row.i64("item_id");
     let watch = watch_for(&conn, item_id, user.as_ref().map(|u| u.id).unwrap_or(0));
     let context = item_context(&conn, &row);
@@ -156,6 +156,17 @@ pub(super) async fn play(
         })
         .collect();
     drop(conn);
+    if !native && path == "transcode" {
+        super::live::warm(
+            &row,
+            tier,
+            selected,
+            watch["position"]
+                .as_f64()
+                .filter(|_| watch["played"] != true)
+                .unwrap_or(0.0),
+        );
+    }
     sessions::begin(
         &ctx,
         Some(row.id()),
@@ -164,7 +175,7 @@ pub(super) async fn play(
         context["duration"].as_f64(),
     );
     let fresh = {
-        let conn = db::conn();
+        let conn = db::read();
         get_file(&conn, row.id())
     }
     .unwrap_or_else(|| row.clone());
@@ -220,7 +231,7 @@ pub(super) async fn playability(
     Query(q): Query<CapsQuery>,
 ) -> Response {
     let row = {
-        let conn = db::conn();
+        let conn = db::read();
         get_file(&conn, file_id)
     };
     let Some(row) = row else {
@@ -240,7 +251,7 @@ pub(super) async fn playability(
         reason = "Flux will prepare this file when playback is requested.".into();
     }
     let user_id = ctx.user().map(|user| user.id).unwrap_or(0);
-    let watch = watch_for(&db::conn(), row.i64("item_id"), user_id);
+    let watch = watch_for(&db::read(), row.i64("item_id"), user_id);
     ok(json!({
         "path": path, "reason": reason, "fileId": row.id(), "itemId": row.i64("item_id"),
         "watch": watch, "trickplay": trickplay::view(&row),
@@ -256,7 +267,7 @@ pub(super) async fn skip_markers(ctx: Ctx, Path(id): Path<i64>) -> Response {
         "recap": flux_media_core::markers::SkipBehaviorState::default(),
     });
     let item_info = {
-        let conn = db::conn();
+        let conn = db::read();
         let row = get_file(&conn, id);
         if let Some(row) = row
             && let Some(item_id) = row.i64("item_id")
@@ -326,7 +337,7 @@ pub(super) async fn report_skip_behavior(
 }
 
 pub(super) async fn trickplay_track(Path(id): Path<i64>) -> Response {
-    let row = get_file(&db::conn(), id);
+    let row = get_file(&db::read(), id);
     let track = match row {
         Some(row) => trickplay::track(&row).await,
         None => "WEBVTT\n\n".into(),
@@ -345,7 +356,7 @@ pub(super) async fn trickplay_sprite(Path((id, filename)): Path<(i64, String)>) 
     if !trickplay::valid_filename(&filename) {
         return api_error("Bad frame", 400);
     }
-    let Some(row) = get_file(&db::conn(), id) else {
+    let Some(row) = get_file(&db::read(), id) else {
         return api_error("Not found", 404);
     };
     let Some(bytes) = trickplay::sprite(&row, &filename).await else {

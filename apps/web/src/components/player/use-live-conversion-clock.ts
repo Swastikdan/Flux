@@ -11,7 +11,11 @@ import {
 } from "react";
 import type { PlayPath } from "@flux/api-client";
 
-type SeekTarget = { fileId: number; seconds: number; seq?: number };
+type SeekTarget = { fileId: number; seconds: number; seq?: number; exact?: boolean };
+
+/// The server keeps video it already converted, with a place to join every two
+/// seconds. Starting on one reuses that video instead of converting it again.
+export const sharedStart = (seconds: number) => Math.floor(seconds / 2) * 2;
 
 export function useLiveConversionClock({
   videoRef,
@@ -29,6 +33,7 @@ export function useLiveConversionClock({
   restartDebounceRef,
   restartPlaybackRef,
   scrubbingConversionRef,
+  exactSeekRef,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   fileId: string;
@@ -45,6 +50,8 @@ export function useLiveConversionClock({
   restartDebounceRef: RefObject<ReturnType<typeof setTimeout> | null>;
   restartPlaybackRef: RefObject<boolean>;
   scrubbingConversionRef: RefObject<boolean>;
+  /// Set while a seek must land on its target, such as the end of an intro.
+  exactSeekRef: RefObject<boolean>;
 }) {
   const commitLiveSeek = useCallback(
     (target: { fileId: number; seconds: number }) => {
@@ -87,8 +94,9 @@ export function useLiveConversionClock({
       clearTimeout(restartDebounceRef.current);
       restartDebounceRef.current = null;
     }
+    if (effectivePath === "transcode" && !next.exact) next.seconds = sharedStart(next.seconds);
     commitLiveSeek(next);
-  }, [commitLiveSeek, fileId]);
+  }, [commitLiveSeek, effectivePath, fileId]);
 
   // A live remux/transcode is a one-shot FFmpeg stream: the browser has no
   // seekable range and only knows the source-relative clock. Map that clock
@@ -131,7 +139,9 @@ export function useLiveConversionClock({
 
     const restart = (target: number, delay: number) => {
       restartPlaybackRef.current = !video.paused;
-      const next = { fileId: Number(fileId), seconds: target, seq: ++localSeq };
+      const shared = effectivePath === "transcode" && !exactSeekRef.current;
+      const seconds = shared ? sharedStart(target) : target;
+      const next = { fileId: Number(fileId), seconds, seq: ++localSeq };
       pendingRestartRef.current = next;
       if (restartDebounceRef.current) clearTimeout(restartDebounceRef.current);
       restartDebounceRef.current = setTimeout(() => {
@@ -161,6 +171,7 @@ export function useLiveConversionClock({
               fileId: Number(fileId),
               seconds: target,
               seq: ++localSeq,
+              exact: exactSeekRef.current,
             };
             return;
           }
@@ -210,7 +221,16 @@ export function useLiveConversionClock({
       Reflect.deleteProperty(video, "currentTime");
       Reflect.deleteProperty(video, "seekable");
     };
-  }, [commitLiveSeek, streamUrl, streamStart, duration, usesLiveConversion, fileId, mediaRetryKey]);
+  }, [
+    commitLiveSeek,
+    streamUrl,
+    streamStart,
+    duration,
+    effectivePath,
+    usesLiveConversion,
+    fileId,
+    mediaRetryKey,
+  ]);
 
   // The pending seek target pins the fake source clock until the reloaded
   // stream reports its first frame (handleLoadedData). This timer only covers

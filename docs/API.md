@@ -43,11 +43,13 @@ user trusts it, accept exactly that certificate in addition to the system roots.
   for seeking.
 - `GET /api/download/:fileId` serves the existing source version as an
   attachment and supports `HEAD`/byte ranges so a native app can resume a local
-  download. Quality-capped `?maxHeight=` downloads are **not implemented** in
+  download. Send the `ETag` back as `If-Range` to start over if the file changed. Quality-capped `?maxHeight=` downloads are **not implemented** in
   the current server.
 - `GET /api/stream/:fileId/remux` and `/transcode` stream live fragmented MP4.
   Use the playback path from the manifest, with optional `start` in seconds
   and a zero-based `audio` index. Seek by opening a stream at a new position.
+  For `/transcode`, round `start` down to an even second: the server can then
+  answer from video it already encoded.
   Add `quality=<height>` to `/transcode` for a scaled H.264/AAC stream of the
   original (422 for a tier the file does not offer). Live video encodes share
   a small pool of slots (`FLUX_MAX_LIVE_TRANSCODES`, default one per three

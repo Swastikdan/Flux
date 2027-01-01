@@ -6,10 +6,10 @@ use axum::response::Response;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::{attach_art, hidden_sql, placeholders};
+use super::{attach_art, cached, hidden_sql, placeholders};
 use crate::accounts::User;
 use crate::db::{self, Row, RowExt};
-use crate::http::{Ctx, ok};
+use crate::http::Ctx;
 use crate::{access, episodes};
 
 fn episode_label(row: Option<&Row>) -> Option<String> {
@@ -146,6 +146,10 @@ fn next_up(conn: &Connection, user: Option<&User>) -> Vec<Value> {
 }
 
 pub(super) async fn home(ctx: Ctx) -> Response {
+    cached::respond(ctx, |ctx| Ok(build(ctx))).await
+}
+
+fn build(ctx: &Ctx) -> Value {
     let user = ctx.user();
     let uid = user.as_ref().map(|u| u.id).unwrap_or(0);
     let conn = db::read();
@@ -226,5 +230,5 @@ pub(super) async fn home(ctx: Ctx) -> Response {
     .filter(|(_, _, items)| !items.is_empty())
     .map(|(key, title, items)| json!({ "key": key, "title": title, "items": items }))
     .collect();
-    ok(json!({ "featured": featured, "rows": rows }))
+    json!({ "featured": featured, "rows": rows })
 }

@@ -1,0 +1,13 @@
+diff --git a/native/nitro-ui-renderer/Sources/NitroUIRendererMac/Components/TextInput/NitroTextInputView.swift b/native/nitro-ui-renderer/Sources/NitroUIRendererMac/Components/TextInput/NitroTextInputView.swift
+index 3fa5dca..dfa50ca 100644
+--- a/native/nitro-ui-renderer/Sources/NitroUIRendererMac/Components/TextInput/NitroTextInputView.swift
++++ b/native/nitro-ui-renderer/Sources/NitroUIRendererMac/Components/TextInput/NitroTextInputView.swift
+@@ -18,7 +18,7 @@ final class NitroTextEditorView: NSTextView {
+     isAutomaticDashSubstitutionEnabled = false
+     isAutomaticTextReplacementEnabled = false
+     drawsBackground = false
+-    font = .systemFont(ofSize: 17)
++    font = .systemFont(ofSize: 13)
+     textColor = .labelColor
+     insertionPointColor = .labelColor
+     textContainerInset = .zero

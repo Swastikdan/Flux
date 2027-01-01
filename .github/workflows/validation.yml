@@ -38,7 +38,9 @@ jobs:
       checks: ${{ steps.targets.outputs.checks }}
       needs_worker: ${{ steps.targets.outputs.needs_worker }}
       worker: ${{ steps.targets.outputs.worker }}
+      rust_mac: ${{ steps.targets.outputs.rust_mac }}
       mac_tests: ${{ steps.targets.outputs.mac_tests }}
+      mac_app: ${{ steps.targets.outputs.mac_app }}
       android: ${{ steps.targets.outputs.android }}
       ios: ${{ steps.targets.outputs.ios }}
       windows: ${{ steps.targets.outputs.windows }}
@@ -82,12 +84,12 @@ jobs:
             echo "| --- | --- | --- |"
             echo "| Android (OTA or APK) and iOS | \`apps/mobile\` | $(mark "$MOBILE") |"
             echo "| TV app | \`apps/tv\` | $(mark "$TV") |"
-            echo "| Rust macOS app | \`apps/macos\` | $(mark "$MACOS") |"
+            echo "| macOS app | \`apps/mobile\` | $(mark "$MACOS") |"
             echo "| Linux, macOS and Windows server + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
             echo
             jq -r '
               if (.pending // "") != "" then "Already merged and awaiting publication: \(.pending).\n" else empty end,
-              ({"checks":"Workspace checks","worker":"Download Worker","mac_tests":"Mac tests",
+              ({"checks":"Workspace checks","worker":"Download Worker","mac_tests":"Mac tests","mac_app":"Mac app",
                 "android":"Android checks","ios":"iOS simulator","windows":"Windows checks"} as $labels |
                 to_entries[] | select($labels[.key]) |
                 "- Reusing \($labels[.key]) from [run \(.value)](https://github.com/\(env.GITHUB_REPOSITORY)/actions/runs/\(.value))")
@@ -155,7 +157,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/server/target
-          key: rust-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/Cargo.lock') }}
+          key: rust-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/Cargo.lock', 'apps/server/Cargo.toml') }}
           restore-keys: rust-server-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
         env:
@@ -170,10 +172,18 @@ jobs:
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
         run: bun run check
 
+  mac-app:
+    name: Mac app
+    needs: plan
+    if: needs.plan.outputs.macos == 'true' && needs.plan.outputs.mac_app == ''
+    uses: ./.github/workflows/mac-app.yml
+    with:
+      sha: ${{ github.event.pull_request.head.sha }}
+
   mac-checks:
     name: macOS tests
     needs: plan
-    if: needs.plan.outputs.can_dispatch == 'true' && needs.plan.outputs.mac_tests == '' && (needs.plan.outputs.macos == 'true')
+    if: needs.plan.outputs.can_dispatch == 'true' && needs.plan.outputs.mac_tests == '' && needs.plan.outputs.rust_mac == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 170
     permissions:
@@ -285,7 +295,7 @@ jobs:
 
   verification:
     name: Validation passed
-    needs: [plan, downloads, checks, mac-checks, android, ios, windows, tv]
+    needs: [plan, downloads, checks, mac-app, mac-checks, android, ios, windows, tv]
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
     steps:
@@ -301,7 +311,8 @@ jobs:
             .plan.result == "success" and
             ($p.needs_worker != "true" or $p.any == "true" or passed("downloads"; "worker")) and
             ($p.any != "true" or $p.tv_only == "true" or passed("checks"; "checks")) and
-            ($p.macos != "true" or $p.can_dispatch != "true" or passed("mac-checks"; "mac_tests")) and
+            ($p.macos != "true" or passed("mac-app"; "mac_app")) and
+            ($p.rust_mac != "true" or $p.can_dispatch != "true" or passed("mac-checks"; "mac_tests")) and
             ($p.mobile != "true" or (passed("android"; "android") and passed("ios"; "ios"))) and
             ($p.server != "true" or passed("windows"; "windows")) and
             ($p.tv != "true" or .tv.result == "success")

@@ -1,6 +1,7 @@
 //! Playback sessions for the admin dashboard: one row per device, refreshed
 //! by the progress heartbeat. Admins can request a stop.
 
+use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::db::{self, RowExt};
@@ -20,9 +21,9 @@ pub fn begin(
     duration: Option<f64>,
 ) {
     let Some(user) = ctx.user() else { return };
-    let device = crate::auth::request_device(&ctx.headers);
-    let device_id = device.as_ref().map(|d| d.id);
-    let ip = device.as_ref().and_then(|d| d.last_ip.clone());
+    let device = ctx.device();
+    let device_id = device.map(|d| d.id);
+    let ip = device.and_then(|d| d.last_ip.clone());
     let conn = db::conn();
     let active = db::one(
         &conn,
@@ -61,6 +62,7 @@ pub fn begin(
 
 /// Refresh from `/api/progress`; returns whether an admin asked to stop.
 pub fn report(
+    conn: &Connection,
     ctx: &Ctx,
     item_id: Option<i64>,
     position: f64,
@@ -69,9 +71,9 @@ pub fn report(
     paused: bool,
 ) -> bool {
     let Some(user) = ctx.user() else { return false };
-    let device = crate::auth::request_device(&ctx.headers);
-    let device_id = device.as_ref().map(|d| d.id);
-    let ip = device.as_ref().and_then(|d| d.last_ip.clone());
+    let device = ctx.device();
+    let device_id = device.map(|d| d.id);
+    let ip = device.and_then(|d| d.last_ip.clone());
     let status = if played {
         "ended"
     } else if paused {
@@ -80,23 +82,22 @@ pub fn report(
         "playing"
     };
     let paused_flag = (paused && !played) as i64;
-    let conn = db::conn();
     let row = db::one(
-        &conn,
+        conn,
         "SELECT * FROM playback_sessions WHERE user_id = ? AND device_id IS ? AND updated_at > datetime('now', '-12 hours') ORDER BY id DESC LIMIT 1",
         (user.id, device_id),
     );
     if let Some(row) = row {
         if row.truthy("stop_requested") {
             db::exec(
-                &conn,
+                conn,
                 "UPDATE playback_sessions SET stop_requested = 0, status = 'stopped', updated_at = datetime('now') WHERE id = ?",
                 [row.id()],
             );
             return true;
         }
         db::exec(
-            &conn,
+            conn,
             "UPDATE playback_sessions SET item_id = COALESCE(?, item_id), position_seconds = ?, duration_seconds = COALESCE(?, duration_seconds), paused = ?, status = ?,
                stop_requested = 0, client = COALESCE(?, client), ip = COALESCE(?, ip), updated_at = datetime('now') WHERE id = ?",
             rusqlite::params![item_id, position.max(0.0), duration, paused_flag, status, client(ctx), ip, row.id()],
@@ -104,7 +105,7 @@ pub fn report(
         return false;
     }
     db::exec(
-        &conn,
+        conn,
         "INSERT INTO playback_sessions (user_id, device_id, item_id, file_id, position_seconds, duration_seconds, paused, status, client, ip) VALUES (?,?,?,NULL,?,?,?,?,?,?)",
         rusqlite::params![
             user.id,

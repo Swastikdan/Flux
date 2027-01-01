@@ -13,6 +13,14 @@ export function mobileFallbackQuality(qualities: readonly string[]) {
   return ['720', '480', '360'].find((quality) => qualities.includes(quality))
 }
 
+/**
+ * The server keeps video it already converted, with a place to join every two
+ * seconds. Starting on one reuses that video instead of converting it again.
+ */
+export function sharedStart(kind: PlaybackSource['kind'], seconds: number) {
+  return kind === 'live' ? Math.floor(seconds / 2) * 2 : seconds
+}
+
 export function playbackRequest(source: PlaybackSource) {
   if (source.kind === 'local' && !/^(?:file:\/|content:\/\/|\/(?!\/))/i.test(source.url)) {
     throw new Error('Expected a device file.')

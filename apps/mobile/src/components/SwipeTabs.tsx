@@ -314,8 +314,9 @@ export function TabSwipeArea<T extends string>({
   return <View gestureRecognizers={gestures}>{children}</View>
 }
 
-const pillHeight = 40
-const inset = 4
+// Shorter but no narrower on desktop, so the strip doesn't read as one more button.
+const pillHeight = desktop ? 30 : 40
+const inset = desktop ? 3 : 4
 
 type SwipeTabBarProps<T extends string> = {
   options: readonly SwipeTabOption<T>[]
@@ -413,8 +414,8 @@ export function SwipeTabBar<T extends string>({ options, value, onChange }: Swip
 
   useEffect(() => () => animatorRef.current?.stopAnimation(true), [])
 
-  const fontSize = compact ? 11.5 : count >= 3 ? 12 : 12.5
-  const tabPadX = desktop ? 16 : compact ? 4 : 6
+  const fontSize = desktop ? 13 : compact ? 11.5 : count >= 3 ? 12 : 12.5
+  const tabPadX = desktop ? 20 : compact ? 4 : 6
 
   return (
     <View

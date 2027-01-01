@@ -254,15 +254,48 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
   }
 
   func serverCertificate(address: String) throws -> any Promise<String> {
-    throw RuntimeError("Server certificate confirmation is available on Android.")
+    #if os(macOS)
+    let promise = Promise_swift__String.pending()
+    ServerTrust.inspect(address) { promise.settle($0) }
+    return promise
+    #else
+    throw RuntimeError("Server certificate confirmation is available on Android and Mac.")
+    #endif
   }
 
   func trustServer(address: String, fingerprint: String) throws -> any Promise<String> {
-    throw RuntimeError("Server certificate confirmation is available on Android.")
+    #if os(macOS)
+    let promise = Promise_swift__String.pending()
+    ServerTrust.trust(address, fingerprint) { promise.settle($0) }
+    return promise
+    #else
+    throw RuntimeError("Server certificate confirmation is available on Android and Mac.")
+    #endif
   }
 
   func requestServer(address: String, options: String) throws -> any Promise<String> {
+    #if os(macOS)
+    guard let url = URL(string: address), url.user == nil, url.scheme == "https" || url.scheme == "http",
+      let fields = try JSONSerialization.jsonObject(with: Data(options.utf8)) as? [String: Any]
+    else { throw RuntimeError("Invalid server request.") }
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+    request.httpMethod = fields["method"] as? String ?? "GET"
+    request.allHTTPHeaderFields = fields["headers"] as? [String: String]
+    request.httpBody = (fields["body"] as? String).map { Data($0.utf8) }
+    let promise = Promise_swift__String.pending()
+    Self.authenticatedSession.dataTask(with: request) { data, response, error in
+      promise.settle(Result {
+        if let error { throw error }
+        guard let response = response as? HTTPURLResponse else { throw RuntimeError("The server did not answer.") }
+        return try ServerTrust.json([
+          "status": response.statusCode, "body": String(decoding: data ?? Data(), as: UTF8.self),
+        ])
+      })
+    }.resume()
+    return promise
+    #else
     throw RuntimeError("The Android server transport is unavailable.")
+    #endif
   }
 
   // Authenticated artwork must never use the shared URL-only disk cache or
@@ -372,11 +405,24 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
   }
 
   func installUpdate(url: String, sha256: String) throws -> any Promise<String> {
+    #if os(macOS)
+    Promise_swift__String.parallel(.global(qos: .userInitiated)) {
+      try MacUpdate.shared.install(url: url, sha256: sha256)
+      // Leaves time for the page to show the result before the app quits.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApplication.shared.terminate(nil) }
+      return "restarting"
+    }
+    #else
     throw RuntimeError("APK updates require Android.")
+    #endif
   }
 
   func updateProgress() throws -> Double {
+    #if os(macOS)
+    MacUpdate.shared.progress
+    #else
     -1
+    #endif
   }
 
   func haptic(style: String) throws {
@@ -572,7 +618,28 @@ private final class FluxServerDelegate: NSObject, URLSessionTaskDelegate {
   ) {
     completionHandler(nil)
   }
+
+  #if os(macOS)
+  func urlSession(
+    _ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+  ) {
+    let (disposition, credential) = ServerTrust.answer(challenge)
+    completionHandler(disposition, credential)
+  }
+  #endif
 }
+
+#if os(macOS)
+private extension Promise_swift__String {
+  func settle(_ result: Result<String, Error>) {
+    switch result {
+    case .success(let value): resolve(result: value)
+    case .failure(let error): reject(error: error)
+    }
+  }
+}
+#endif
 
 #if os(macOS)
 private final class ServerDiscovery: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { buildTargets } from "@scripts/build-targets";
+import { buildTargets, testsRustMac } from "@scripts/build-targets";
 import { github, releaseRepository, releaseVersion } from "@scripts/release-refs";
 
 type Targets = ReturnType<typeof buildTargets>;
@@ -8,7 +8,8 @@ const packages = {
   android: { name: "Android APK", artifact: "android" },
   tv: { name: "TV APK", artifact: "tv" },
   linux: { name: "Backend (linux-x64)", artifact: "flux-server-linux-x64" },
-  mac: { name: "Mac (Rust app, backend, server app)", artifact: "macos" },
+  mac: { name: "Mac (backend, server app)", artifact: "macos" },
+  mac_app: { name: "Mac app / Package", artifact: "mac-app" },
 };
 type Package = keyof typeof packages;
 type Artifact = { name: string; expired: boolean };
@@ -27,20 +28,20 @@ export function needsWorker(files: string[]) {
 
 // Only ignore known independent app directories. Shared files, tooling and
 // workflow changes invalidate every result, even when they don't select an app.
-export function reusableJobs(files: string[], targets: Targets, previous: Targets) {
+export function reusableJobs(files: string[], targets: Targets) {
   const only = (...apps: string[]) =>
     files.every((file) => apps.some((app) => file.startsWith(`apps/${app}/`)));
-  const sameMac = targets.macos === previous.macos && targets.server === previous.server;
   return {
     checks: only("tv"),
     worker: only("tv"),
-    mac_tests: targets.macos && only("tv", "mobile"),
+    mac_tests: only("tv", "mobile"),
     android: targets.mobile && only("tv", "macos"),
     ios: targets.mobile && only("tv", "macos"),
     windows: targets.server && only("tv", "mobile", "macos"),
     tv: targets.tv && only("mobile", "macos"),
     linux: targets.server && only("tv", "mobile", "macos"),
-    mac: sameMac && (targets.server || targets.macos) && only("tv", "mobile"),
+    mac: targets.server && only("tv", "mobile", "macos"),
+    mac_app: targets.macos && only("tv", "macos"),
   };
 }
 
@@ -97,7 +98,7 @@ async function reuse(base: string, head: string, targets: Targets, publish: bool
     if (!/^[a-f0-9]{40}$/.test(sha)) continue;
     if (publish && (run.conclusion !== "failure" || sha !== expected || sha === base)) break;
     const files = diff(sha, head);
-    const allowed = reusableJobs(files, targets, buildTargets(diff(base, sha)));
+    const allowed = reusableJobs(files, targets);
     if (!publish && !Object.values(allowed).some(Boolean)) continue;
     const { jobs }: { jobs: Job[] } = await api(`runs/${run.id}/jobs?per_page=100`);
     const passed = (name: string) =>
@@ -108,6 +109,7 @@ async function reuse(base: string, head: string, targets: Targets, publish: bool
         checks: "Tests and type checks",
         worker: "Worker checks",
         mac_tests: "macOS tests",
+        mac_app: "Mac app / Package",
         android: "Android checks",
         ios: "iOS simulator",
         windows: "Windows check",
@@ -163,9 +165,11 @@ if (import.meta.main) {
     !publish && files.includes(".github/workflows/validation.yml"),
   );
   if (!publish && files.includes(".github/workflows/tv-validation.yml")) targets.tv = true;
+  const rustMac = !publish && testsRustMac(files);
   const outputs: Record<string, string | boolean | number> = {
     needs_worker: needsWorker(files),
-    any_build: Object.values(targets).some(Boolean),
+    any_build: rustMac || Object.values(targets).some(Boolean),
+    rust_mac: rustMac,
     tv_only: files.length > 0 && files.every((file) => file.startsWith("apps/tv/")),
   };
   if (!publish && last) {

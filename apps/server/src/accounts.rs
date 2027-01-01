@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::db::{self, Row, RowExt};
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct User {
     pub id: i64,
@@ -37,7 +37,7 @@ pub fn view(row: &Row) -> User {
 }
 
 pub fn get(id: i64) -> Option<User> {
-    let conn = db::conn();
+    let conn = db::read();
     db::one(&conn, "SELECT * FROM users WHERE id=?", [id]).map(|r| view(&r))
 }
 

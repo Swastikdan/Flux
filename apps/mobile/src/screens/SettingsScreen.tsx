@@ -10,7 +10,7 @@ import {
   useSafeAreaInsets,
   type TextInputRef,
 } from 'nitro-ui-renderer'
-import { useContext, useMemo, useRef, useState } from 'react'
+import { Fragment, useContext, useMemo, useRef, useState } from 'react'
 import downloadIcon from '@/assets/icons/download.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
@@ -32,7 +32,7 @@ import { familyLevelLabels } from '@/family'
 import { triggerHaptic } from '@/haptics'
 import { labNames, updateLabs, useLabs } from '@/labs'
 import type { SettingsPage } from '@/navigation'
-import { SettingsNavContext, useOpenSettings } from '@/settings-nav'
+import { SettingsNavContext, settingsParents, useOpenSettings } from '@/settings-nav'
 import { useApp } from '@/state'
 import { sourceLabels } from '@/library-source'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
@@ -69,6 +69,7 @@ export function SettingsScreen() {
   const sidebar = desktop ? 272 : layout === 'expanded' ? 320 : layout === 'medium' ? 264 : 0
   const page = nav?.page ?? splitPage
   const select = nav?.select ?? setSplitPage
+  const paneNav = useMemo(() => ({ page, select }), [page, select])
   return (
     <View layout={{ flex: 1, flexDirection: 'row', width: '100%' }}>
       <View layout={sidebar ? { width: sidebar } : { flex: 1 }}>
@@ -81,7 +82,9 @@ export function SettingsScreen() {
       </View>
       {sidebar ? (
         <SettingsSplit.Provider value={sidebar}>
-          <SettingsDetail page={page} />
+          <SettingsNavContext.Provider value={paneNav}>
+            <SettingsDetail page={page} />
+          </SettingsNavContext.Provider>
         </SettingsSplit.Provider>
       ) : null}
     </View>
@@ -190,7 +193,7 @@ function SettingsList({
         : []),
       {
         id: 'about',
-        title: 'About & App update',
+        title: 'About & updates',
         section: 'About',
         keywords: 'update version check install auto release github',
         icon: downloadIcon,
@@ -292,7 +295,7 @@ function SettingsList({
       {
         id: 'server',
         title: 'Flux Server',
-        section: 'Flux Server & playback',
+        section: 'Playback & sources',
         value: serverValue,
         keywords: 'server connect url lan remote pair',
         icon: serverIcon,
@@ -303,7 +306,7 @@ function SettingsList({
             {
               id: 'source',
               title: 'Library source',
-              section: 'Flux Server & playback',
+              section: 'Playback & sources',
               value: sourceLabels[preferences.source],
               keywords: 'device server all source',
               icon: libraryIcon,
@@ -314,7 +317,7 @@ function SettingsList({
       {
         id: 'playback',
         title: 'Playback settings',
-        section: 'Flux Server & playback',
+        section: 'Playback & sources',
         keywords: 'subtitles audio speed skip intro autoplay background seek',
         icon: speedIcon,
         onPress: () => push('playback'),
@@ -335,6 +338,63 @@ function SettingsList({
       showLibrarySource,
     ],
   )
+
+  const sidebarGroups: {
+    label: string
+    pages: { page: SettingsPage; title: string; icon: typeof searchIcon; value?: string }[]
+  }[] = [
+    {
+      label: 'App',
+      pages: [
+        { page: 'general', title: 'General', icon: paletteIcon },
+        { page: 'playback', title: 'Playback', icon: speedIcon },
+        {
+          page: 'family',
+          title: 'Kids & family',
+          icon: lockIcon,
+          value: familyLevelLabels[preferences.familyLevel],
+        },
+      ],
+    },
+    {
+      label: 'Library',
+      pages: [
+        { page: 'folders', title: 'Media folders', icon: folderIcon },
+        {
+          page: 'report',
+          title: 'Library report',
+          icon: libraryIcon,
+          value: reviewCount ? `${reviewCount} to review` : undefined,
+        },
+        { page: 'metadata', title: 'Metadata', icon: filmIcon },
+        {
+          page: 'hidden',
+          title: 'Hidden titles',
+          icon: eyeOffIcon,
+          value: hidden.length ? String(hidden.length) : undefined,
+        },
+      ],
+    },
+    {
+      label: 'Connections',
+      pages: [
+        { page: 'server', title: 'Flux Server', icon: serverIcon },
+        {
+          page: 'pebbly',
+          title: 'Pebbly sync',
+          icon: refreshIcon,
+          value: pebbly.token ? 'On' : 'Off',
+        },
+      ],
+    },
+    {
+      label: 'Other',
+      pages: [
+        ...(labsAvailable ? [{ page: 'labs' as const, title: 'Labs', icon: slidersIcon }] : []),
+        { page: 'about', title: 'About & updates', icon: downloadIcon },
+      ],
+    },
+  ]
 
   const trimmed = query.trim().toLowerCase()
   const matchesMode =
@@ -409,50 +469,55 @@ function SettingsList({
                 message="Try searching for playback, folders, or updates."
               />
             )
+          ) : split ? (
+            sidebarGroups.map((group) => (
+              <Fragment key={group.label}>
+                <SettingsSectionLabel>{group.label}</SettingsSectionLabel>
+                <SettingsGroup>
+                  {group.pages.map((entry) => (
+                    <SettingsRow
+                      key={entry.page}
+                      title={entry.title}
+                      icon={entry.icon}
+                      value={entry.value}
+                      selected={entry.page === (settingsParents[selectedPage!] ?? selectedPage)}
+                      onPress={() => push(entry.page)}
+                    />
+                  ))}
+                </SettingsGroup>
+              </Fragment>
+            ))
           ) : (
             <>
-              {!split ? <AppUpdateSection /> : null}
-              {!split && labFlags.lightMode ? <ModePicker /> : null}
+              <AppUpdateSection />
+              {labFlags.lightMode ? <ModePicker /> : null}
 
               <SettingsSectionLabel>App preferences</SettingsSectionLabel>
               <SettingsGroup>
-                {split ? (
-                  <SettingsRow
-                    title="General"
-                    icon={paletteIcon}
-                    selected={selectedPage === 'general' || selectedPage === 'homeLayout'}
-                    navigation
-                    onPress={() => push('general')}
-                    last
+                <SettingsRow
+                  title="Haptic feedback"
+                  icon={slidersIcon}
+                  value={preferences.hapticsEnabled ? 'On' : 'Off'}
+                  navigation
+                  onPress={() => setHapticsSheet(true)}
+                />
+                <SettingsRow
+                  title="Customize Home"
+                  icon={slidersIcon}
+                  navigation
+                  onPress={() => push('homeLayout')}
+                />
+                <SettingsRow title={labNames.spoilers} icon={eyeOffIcon} last>
+                  <Toggle
+                    value={labFlags.spoilers === true}
+                    onValueChange={(value) =>
+                      updateLabs({ enabled: { ...labFlags, spoilers: value } })
+                    }
                   />
-                ) : (
-                  <>
-                    <SettingsRow
-                      title="Haptic feedback"
-                      icon={slidersIcon}
-                      value={preferences.hapticsEnabled ? 'On' : 'Off'}
-                      navigation
-                      onPress={() => setHapticsSheet(true)}
-                    />
-                    <SettingsRow
-                      title="Customize Home"
-                      icon={slidersIcon}
-                      navigation
-                      onPress={() => push('homeLayout')}
-                    />
-                    <SettingsRow title={labNames.spoilers} icon={eyeOffIcon} last>
-                      <Toggle
-                        value={labFlags.spoilers === true}
-                        onValueChange={(value) =>
-                          updateLabs({ enabled: { ...labFlags, spoilers: value } })
-                        }
-                      />
-                    </SettingsRow>
-                  </>
-                )}
+                </SettingsRow>
               </SettingsGroup>
 
-              {people.length && !split ? (
+              {people.length ? (
                 <>
                   <SettingsSectionLabel>Following</SettingsSectionLabel>
                   <SettingsGroup>
@@ -476,37 +541,30 @@ function SettingsList({
                 <SettingsRow
                   title="Media folders"
                   icon={folderIcon}
-                  selected={selectedPage === 'folders'}
                   navigation
                   onPress={() => push('folders')}
                 />
                 <SettingsRow
                   title={scanning ? 'Scanning…' : 'Scan library'}
                   icon={refreshIcon}
-                  selected={selectedPage === 'scan'}
-                  onPress={
-                    split ? () => push('scan') : scanning ? undefined : () => void scanLibrary()
-                  }
+                  onPress={scanning ? undefined : () => void scanLibrary()}
                 />
                 <SettingsRow
                   title="Library report"
                   icon={libraryIcon}
                   value={reviewCount ? `${reviewCount} to review` : undefined}
-                  selected={selectedPage === 'report'}
                   navigation
                   onPress={() => push('report')}
                 />
                 <SettingsRow
                   title="Storage"
                   icon={hardDriveIcon}
-                  selected={selectedPage === 'storage'}
                   navigation
                   onPress={() => push('storage')}
                 />
                 <SettingsRow
                   title="Reconnect media"
                   icon={refreshIcon}
-                  selected={selectedPage === 'recovery'}
                   navigation
                   onPress={() => push('recovery')}
                   last
@@ -518,7 +576,6 @@ function SettingsList({
                 <SettingsRow
                   title="Metadata"
                   icon={filmIcon}
-                  selected={selectedPage === 'metadata'}
                   navigation
                   onPress={() => push('metadata')}
                 />
@@ -526,7 +583,6 @@ function SettingsList({
                   title="Hidden titles"
                   icon={eyeOffIcon}
                   value={hidden.length ? String(hidden.length) : undefined}
-                  selected={selectedPage === 'hidden'}
                   navigation
                   onPress={() => push('hidden')}
                 />
@@ -534,7 +590,6 @@ function SettingsList({
                   title="Pebbly sync"
                   icon={refreshIcon}
                   value={pebbly.token ? 'On' : 'Off'}
-                  selected={selectedPage === 'pebbly'}
                   navigation
                   onPress={() => push('pebbly')}
                 />
@@ -542,7 +597,6 @@ function SettingsList({
                   title="Kids & family mode"
                   icon={lockIcon}
                   value={familyLevelLabels[preferences.familyLevel]}
-                  selected={selectedPage === 'family'}
                   navigation
                   onPress={() => push('family')}
                   last
@@ -554,12 +608,11 @@ function SettingsList({
                 <SettingsRow
                   title="Flux Server"
                   icon={serverIcon}
-                  value={split ? undefined : serverValue}
-                  selected={selectedPage === 'server'}
+                  value={serverValue}
                   navigation
                   onPress={() => push('server')}
                 />
-                {showLibrarySource && !split ? (
+                {showLibrarySource ? (
                   <SettingsRow
                     title="Library source"
                     icon={libraryIcon}
@@ -568,21 +621,18 @@ function SettingsList({
                     onPress={() => setSourceSheet(true)}
                   />
                 ) : null}
-                {!split ? (
-                  <SettingsRow title={labNames.handoff} icon={refreshIcon}>
-                    <Toggle
-                      value={labFlags.handoff === true}
-                      onValueChange={(value) =>
-                        updateLabs({ enabled: { ...labFlags, handoff: value } })
-                      }
-                    />
-                  </SettingsRow>
-                ) : null}
+                <SettingsRow title={labNames.handoff} icon={refreshIcon}>
+                  <Toggle
+                    value={labFlags.handoff === true}
+                    onValueChange={(value) =>
+                      updateLabs({ enabled: { ...labFlags, handoff: value } })
+                    }
+                  />
+                </SettingsRow>
                 {labsAvailable ? (
                   <SettingsRow
                     title="Labs"
                     icon={slidersIcon}
-                    selected={selectedPage === 'labs'}
                     navigation
                     onPress={() => push('labs')}
                   />
@@ -590,28 +640,11 @@ function SettingsList({
                 <SettingsRow
                   title="Playback settings"
                   icon={speedIcon}
-                  selected={selectedPage === 'playback'}
                   navigation
                   onPress={() => push('playback')}
                   last
                 />
               </SettingsGroup>
-
-              {split ? (
-                <>
-                  <SettingsSectionLabel>About</SettingsSectionLabel>
-                  <SettingsGroup>
-                    <SettingsRow
-                      title="About & updates"
-                      icon={downloadIcon}
-                      selected={selectedPage === 'about'}
-                      navigation
-                      onPress={() => push('about')}
-                      last
-                    />
-                  </SettingsGroup>
-                </>
-              ) : null}
             </>
           )}
 

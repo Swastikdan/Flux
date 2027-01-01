@@ -5,6 +5,7 @@
 //! viewer's access rules, so handlers only choose which rows to show.
 
 mod browse;
+mod cached;
 mod cards;
 mod detail;
 mod home;

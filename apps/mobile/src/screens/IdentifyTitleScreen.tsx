@@ -174,7 +174,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
       navigation.goBack()
     } catch {
       triggerHaptic('error')
-      setError('Could not save this match. Try again.')
+      setError('Couldn’t match this title. Check your connection and try again.')
     } finally {
       setBusy(false)
     }
@@ -264,7 +264,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
                     >
                       <View layout={{ flex: 1, gap: 2 }}>
                         <Text weight="medium" fontSize={14} color={colors.ink}>
-                          Identify folder as TV series
+                          Match folder as TV show
                         </Text>
                         <Text weight="regular" fontSize={12} color={colors.muted}>
                           {siblingCount > 1

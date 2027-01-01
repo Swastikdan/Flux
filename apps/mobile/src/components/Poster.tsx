@@ -1,7 +1,8 @@
 import { usePreferredArtwork } from '@/artwork-preferences'
 import { desktop } from '@/desktop'
 import { metrics } from '@/layout-metrics'
-import { View } from 'nitro-ui-renderer'
+import { View, type ViewRef } from 'nitro-ui-renderer'
+import type { RefObject } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import globeIcon from '@/assets/icons/globe.svg'
@@ -30,6 +31,7 @@ export function Poster({
   online = false,
   watched = false,
   showBadge,
+  artRef,
 }: {
   title: {
     id: string
@@ -52,6 +54,8 @@ export function Poster({
   online?: boolean
   watched?: boolean
   showBadge?: boolean
+  /** Wraps the artwork alone, so a hover can zoom it while badges and progress stay put. */
+  artRef?: RefObject<ViewRef | null>
 }) {
   const colors = useColors()
   const { watchStatusFor } = useApp()
@@ -62,6 +66,30 @@ export function Poster({
   const backdrop = preferred.backdropPath ?? title.backdropPath
   const art = path ?? (preferred.posterPath || title.posterPath || backdrop)
   const size = art === backdrop ? 'w1280' : path && desktop ? STILL_SIZE : undefined
+  const artwork = art ? (
+    <ArtworkImage
+      obscured={obscured}
+      url={posterUrl(art, size)}
+      recyclingKey={recyclingKey ?? title.id}
+      fallback={
+        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon
+            source={title.kind === 'series' ? tvIcon : filmIcon}
+            size={28}
+            color={colors.muted}
+          />
+        </View>
+      }
+    />
+  ) : (
+    <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon
+        source={title.kind === 'series' ? tvIcon : filmIcon}
+        size={28}
+        color={colors.muted}
+      />
+    </View>
+  )
   return (
     <View
       layout={{
@@ -72,29 +100,12 @@ export function Poster({
       }}
       style={{ background: colors.elevated, cornerRadius: radius }}
     >
-      {art ? (
-        <ArtworkImage
-          obscured={obscured}
-          url={posterUrl(art, size)}
-          recyclingKey={recyclingKey ?? title.id}
-          fallback={
-            <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon
-                source={title.kind === 'series' ? tvIcon : filmIcon}
-                size={28}
-                color={colors.muted}
-              />
-            </View>
-          }
-        />
-      ) : (
-        <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon
-            source={title.kind === 'series' ? tvIcon : filmIcon}
-            size={28}
-            color={colors.muted}
-          />
+      {artRef ? (
+        <View ref={artRef} layout={fill}>
+          {artwork}
         </View>
+      ) : (
+        artwork
       )}
       {overlay ? (
         <View
@@ -126,7 +137,7 @@ export function Poster({
             numberOfLines={1}
             layout={{ flexShrink: 1 }}
           >
-            {status?.label ?? 'Seen'}
+            {status?.label ?? 'Watched'}
           </Text>
         </View>
       ) : null}

@@ -14,7 +14,7 @@ export function SearchField({
   onChange,
   clearable,
   compact = desktop,
-  iconSize = compact ? 15 : 18,
+  iconSize = compact ? 14 : 18,
 }: {
   inputRef: RefObject<TextInputRef | null>
   placeholder: string
@@ -29,10 +29,10 @@ export function SearchField({
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
-        height: compact ? 36 : undefined,
+        height: compact ? 32 : undefined,
         gap: compact ? 8 : 12,
         paddingLeft: compact ? 12 : 16,
-        paddingRight: clearable ? 2 : compact ? 12 : 16,
+        paddingRight: clearable ? (compact ? 4 : 2) : compact ? 12 : 16,
         borderWidth: metrics.hairline,
       }}
       style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
@@ -42,7 +42,7 @@ export function SearchField({
         ref={inputRef}
         placeholder={placeholder}
         onTextChanged={(change) => onChange(change.text)}
-        layout={{ height: compact ? 34 : undefined, minHeight: compact ? undefined : 52, flex: 1 }}
+        layout={{ height: compact ? 30 : undefined, minHeight: compact ? undefined : 52, flex: 1 }}
       />
       {clearable ? (
         <Pressable
@@ -55,10 +55,10 @@ export function SearchField({
           layout={{ alignItems: 'center', justifyContent: 'center' }}
         >
           <View
-            layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
+            layout={{ width: compact ? 22 : 28, height: compact ? 22 : 28, alignItems: 'center', justifyContent: 'center' }}
             style={{ background: colors.hover, cornerRadius: 999 }}
           >
-            <Icon source={closeIcon} size={15} color={colors.muted} />
+            <Icon source={closeIcon} size={compact ? 12 : 15} color={colors.muted} />
           </View>
         </Pressable>
       ) : null}

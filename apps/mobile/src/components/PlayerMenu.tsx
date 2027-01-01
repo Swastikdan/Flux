@@ -450,7 +450,7 @@ function CaptionSettings(props: PlayerMenuProps) {
         />
       </Setting>
       {secondActive ? (
-        <Setting label="Second subtitles position">
+        <Setting label="Second subtitle position">
           <Nudge
             value={props.secondPosition ? `${props.secondPosition}% down` : 'Top'}
             steps={[-5, 5]}

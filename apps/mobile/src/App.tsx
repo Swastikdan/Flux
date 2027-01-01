@@ -70,9 +70,9 @@ function StartupFailure({ retry }: { retry: () => void }) {
       style={{ background: colors.canvas }}
     >
       <Text weight="bold" fontSize={24}>
-        Flux could not open
+        Flux couldn’t open. Try again, or restart the app.
       </Text>
-      <PrimaryButton label="Retry" onPress={retry} />
+      <PrimaryButton label="Reload Flux" onPress={retry} />
     </View>
   )
 }

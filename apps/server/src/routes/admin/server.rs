@@ -13,7 +13,7 @@ use crate::{APP_VERSION, accounts, config, logger, optimize, runtime, scan};
 pub(super) async fn status(ctx: Ctx) -> Response {
     let authenticated = ctx
         .token()
-        .is_some_and(|t| crate::auth::verify(&t, ctx.remote_ip().as_deref()).is_some());
+        .is_some_and(|t| crate::auth::session(&t, ctx.remote_ip().as_deref()).is_some());
     let setup = accounts::setup_state();
     let base = json!({
         "version": APP_VERSION,

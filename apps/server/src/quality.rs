@@ -148,9 +148,6 @@ pub fn encode_args(
             buffer,
         ]);
     }
-    // Keyframes every two seconds keep fragments small, so playback starts
-    // and restarts after a seek quickly.
-    a.extend(["-force_key_frames".into(), "expr:gte(t,n_forced*2)".into()]);
     let copy = matches!(
         playback::canonical_codec(track["codec"].as_str()).as_deref(),
         Some("aac")
@@ -198,6 +195,10 @@ pub fn live_threads() -> usize {
 }
 
 static SLOTS: Lazy<Arc<Semaphore>> = Lazy::new(|| Arc::new(Semaphore::new(max_live())));
+
+pub fn try_acquire() -> Option<OwnedSemaphorePermit> {
+    SLOTS.clone().try_acquire_owned().ok()
+}
 
 /// Wait briefly for an encoder slot. A seek restarts the stream, and the old
 /// connection can take a moment to close and hand its slot back.

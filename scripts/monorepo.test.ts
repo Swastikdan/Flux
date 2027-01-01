@@ -41,6 +41,7 @@ function fakeEnv(
       customFfmpeg: { ok: false, detail: "missing", fix: "Run `bun run ffmpeg:minimal`" },
       mpv: { ok: platform === "darwin", detail: "ok" },
       swift: { ok: platform === "darwin", detail: "ok" },
+      xcode: { ok: platform === "darwin", detail: "ok" },
       metal: { ok: platform === "darwin", detail: "ok" },
       java: { ok: true, detail: "ok" },
       androidSdk: { ok: true, detail: "ok" },
@@ -109,6 +110,8 @@ test("parseCli parses modes, targets, flags, and passthrough args", () => {
 
 test("resolveTarget matches ids and aliases across catalogs", () => {
   expect(resolveTarget(DEV_TARGETS, "mac")?.id).toBe("macos");
+  expect(resolveTarget(DEV_TARGETS, "mac:rust")?.id).toBe("macos:rust");
+  expect(resolveTarget(TEST_TARGETS, "macos")?.id).toBe("mobile");
   expect(resolveTarget(DEV_TARGETS, "all")?.id).toBe("all");
   expect(resolveTarget(DEV_TARGETS, "server+web")?.id).toBe("server");
   expect(resolveTarget(DEV_TARGETS, "web")?.hidden).toBe(true);
@@ -134,7 +137,7 @@ test("validateTarget blocks unsupported platforms and missing prerequisites", ()
 });
 
 test("planRemediation separates auto-installable steps from manual configuration", () => {
-  const macTarget = resolveTarget(DEV_TARGETS, "macos")!;
+  const macTarget = resolveTarget(DEV_TARGETS, "macos:rust")!;
   const macPlan = planRemediation(
     macTarget,
     fakeEnv("darwin", {
@@ -193,10 +196,11 @@ test("buildPlan delegates workspace targets through Turborepo", () => {
       "turbo",
       "run",
       "dev",
+      "dev:mac",
       "--filter=@flux/server",
       "--filter=@flux/web",
       "--filter=@flux/landing",
-      "--filter=@flux/macos",
+      "--filter=//",
     ],
     loadRepoEnv: true,
   });
@@ -219,6 +223,8 @@ test("buildPlan delegates workspace targets through Turborepo", () => {
     ["turbo", "run", "dev", "--filter=@flux/server"],
   ]);
 
+  expect(buildPlan("dev", "macos")[0]?.cmd).toEqual(["bun", "run", "dev:mac"]);
+  expect(buildPlan("build", "macos")[0]?.cmd).toEqual(["bun", "run", "build:mac"]);
   expect(buildPlan("build", "server:mac")[0]?.cmd).toEqual([
     "turbo",
     "run",
@@ -235,10 +241,12 @@ test("buildPlan delegates workspace targets through Turborepo", () => {
       "typecheck:scripts",
       "test",
       "test:scripts",
+      "--filter=!@flux/server",
       "--filter=!@flux/macos",
       "--filter=!@flux/server-macos",
       "--filter=!@flux/tv",
     ],
+    ["cargo", "test", "--release"],
     ["bun", "--no-env-file", "scripts/smoke-playback.ts"],
   ]);
 

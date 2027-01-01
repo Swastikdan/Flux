@@ -159,7 +159,7 @@ pub(super) async fn pairing_code(ctx: Ctx, body: Option<Json<Confirm>>) -> Respo
 }
 
 pub(super) async fn logout(ctx: Ctx) -> Response {
-    if let Some(device) = auth::request_device(&ctx.headers) {
+    if let Some(device) = ctx.token().and_then(|t| auth::peek(&t)) {
         sessions::stop_device(device.id);
         auth::revoke(&db::conn(), device.id);
     }

@@ -16,15 +16,15 @@ import { useColors } from '@/theme'
 type Stack = StackNavigationProp<RootStackParamList>
 
 const labels: Record<BrowseKey, { title: string; subtitle: string }> = {
-  movies: { title: 'Movies', subtitle: 'Every film in your library' },
-  shows: { title: 'TV Shows', subtitle: 'Every series in your library' },
-  trending: { title: 'Trending today', subtitle: 'What everyone is watching this week' },
-  popular: { title: 'Popular', subtitle: 'The titles everyone is talking about' },
-  'top-rated': { title: 'Top rated', subtitle: 'The best of the catalog' },
-  airing: { title: 'Airing now', subtitle: 'Shows with new episodes this week' },
-  new: { title: 'Recently Added', subtitle: 'The newest arrivals in your library' },
-  continue: { title: 'Continue Watching', subtitle: 'Pick up where you left off' },
-  next: { title: 'Next Up', subtitle: 'The next episode of every show you started' },
+  movies: { title: 'Movies', subtitle: '' },
+  shows: { title: 'TV shows', subtitle: '' },
+  trending: { title: 'Trending today', subtitle: 'Sorted by highest rating' },
+  popular: { title: 'Popular', subtitle: 'Sorted by most recently added' },
+  'top-rated': { title: 'Top rated', subtitle: 'Highest rated in your library' },
+  airing: { title: 'Airing now', subtitle: 'All TV shows in your library' },
+  new: { title: 'Recently added', subtitle: '' },
+  continue: { title: 'Continue watching', subtitle: '' },
+  next: { title: 'Next up', subtitle: '' },
 }
 
 export function BrowseScreen({ route }: { route: { params: { key: BrowseKey } } }) {

@@ -14,12 +14,6 @@ parameters:
   build-number:
     type: string
     default: ""
-  build-macos:
-    type: boolean
-    default: false
-  build-server:
-    type: boolean
-    default: false
   itch-download-origin:
     type: string
     default: ""
@@ -37,10 +31,7 @@ jobs:
       RELEASE_SHA: << pipeline.parameters.release-sha >>
       SKIP_FFMPEG: "true"
       FLUX_RELEASE_VERSION: << pipeline.parameters.release-version >>
-      FLUX_APP_VERSION: << pipeline.parameters.release-version >>
       FLUX_BUILD_NUMBER: << pipeline.parameters.build-number >>
-      BUILD_MACOS: "<< pipeline.parameters.build-macos >>"
-      BUILD_SERVER: "<< pipeline.parameters.build-server >>"
       FLUX_ITCH_DOWNLOAD_ORIGIN: << pipeline.parameters.itch-download-origin >>
       VITE_FLUX_ITCH_DOWNLOAD_ORIGIN: << pipeline.parameters.itch-download-origin >>
     steps:

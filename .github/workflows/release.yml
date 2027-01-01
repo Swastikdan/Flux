@@ -37,6 +37,7 @@ jobs:
       tv_reuse: ${{ steps.targets.outputs.tv }}
       linux: ${{ steps.targets.outputs.linux }}
       mac: ${{ steps.targets.outputs.mac }}
+      mac_app: ${{ steps.targets.outputs.mac_app }}
       version: ${{ steps.reserve.outputs.version }}
       build_number: ${{ steps.reserve.outputs.build_number }}
       artifacts: ${{ steps.targets.outputs.artifacts }}
@@ -360,10 +361,20 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
 
-  macos:
-    name: Mac (Rust app, backend, server app)${{ format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) }}
+  mac-app:
+    name: Mac app
     needs: plan
-    if: needs.plan.outputs.mac == '' && (needs.plan.outputs.macos == 'true' || needs.plan.outputs.server == 'true')
+    if: needs.plan.outputs.mac_app == '' && needs.plan.outputs.macos == 'true'
+    uses: ./.github/workflows/mac-app.yml
+    with:
+      sha: ${{ github.sha }}
+      version: ${{ needs.plan.outputs.version }}
+      build_number: ${{ needs.plan.outputs.build_number }}
+
+  macos:
+    name: Mac (backend, server app)${{ format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) }}
+    needs: plan
+    if: needs.plan.outputs.mac == '' && needs.plan.outputs.server == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 200
     permissions:
@@ -373,8 +384,6 @@ jobs:
       RELEASE_SHA: ${{ github.sha }}
       FLUX_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       FLUX_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
-      BUILD_MACOS: ${{ needs.plan.outputs.macos }}
-      BUILD_SERVER: ${{ needs.plan.outputs.server }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -410,7 +419,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-    needs: [plan, android, ios, tv, backend-linux, windows, macos]
+    needs: [plan, android, ios, tv, backend-linux, windows, macos, mac-app]
     if: |
       always() && !cancelled() &&
       needs.plan.outputs.any == 'true' &&
@@ -420,8 +429,8 @@ jobs:
       (needs.plan.outputs.server != 'true' || needs.windows.result == 'success') &&
       (needs.plan.outputs.tv != 'true' || needs.tv.result == 'success' || needs.plan.outputs.tv_reuse != '') &&
       (needs.plan.outputs.server != 'true' || needs.backend-linux.result == 'success' || needs.plan.outputs.linux != '') &&
-      ((needs.plan.outputs.server != 'true' && needs.plan.outputs.macos != 'true') ||
-        needs.macos.result == 'success' || needs.plan.outputs.mac != '')
+      (needs.plan.outputs.server != 'true' || needs.macos.result == 'success' || needs.plan.outputs.mac != '') &&
+      (needs.plan.outputs.macos != 'true' || needs.mac-app.result == 'success' || needs.plan.outputs.mac_app != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -445,7 +454,7 @@ jobs:
             gh run download "$RUN_ID" --name "$artifact" --dir release
           done
       - uses: actions/download-artifact@v8
-        if: needs.ios.result == 'success' || needs.windows.result == 'success' || needs.android.result == 'success' || needs.tv.result == 'success' || needs.backend-linux.result == 'success' || needs.macos.result == 'success'
+        if: needs.ios.result == 'success' || needs.windows.result == 'success' || needs.android.result == 'success' || needs.tv.result == 'success' || needs.backend-linux.result == 'success' || needs.macos.result == 'success' || needs.mac-app.result == 'success'
         with:
           path: release
           merge-multiple: true

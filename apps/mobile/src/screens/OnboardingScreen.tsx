@@ -118,9 +118,9 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
               subtitle={
                 preferences.connected
                   ? serverStatus === 'error'
-                    ? `Could not reach ${preferences.serverUrl.replace(/^https?:\/\//, '')}. Open Flux Server to retry.`
+                    ? `Couldn’t reach ${preferences.serverUrl.replace(/^https?:\/\//, '')}. Select to reconnect.`
                     : `Connected to ${preferences.serverUrl.replace(/^https?:\/\//, '')}.`
-                  : 'Optional: connect a Flux Server to browse and stream from its library.'
+                  : 'Stream from your Flux Server.'
               }
               value={
                 !preferences.connected
@@ -138,8 +138,8 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
               title="Pebbly sync"
               subtitle={
                 pebblyConnected
-                  ? `Enabled (${pebbly.url.replace(/^https?:\/\//, '')}). Watchlist, watch statuses, and collections stay in sync.`
-                  : 'Optional: back up your watchlist, watch statuses, and collections.'
+                  ? `Connected (${pebbly.url.replace(/^https?:\/\//, '')}).`
+                  : 'Optional: back up your watchlist, watch progress, and collections.'
               }
               icon={cloudIcon}
               value={pebblyConnected ? 'On' : 'Off'}
@@ -181,7 +181,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
 
           <View layout={{ flex: 1 }} />
           <PrimaryButton
-            label={hasLibrary ? 'Get started' : 'Discover titles'}
+            label={hasLibrary ? 'Open Library' : 'Browse titles'}
             disabled={busy}
             onPress={finish}
           />

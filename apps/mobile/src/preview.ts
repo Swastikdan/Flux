@@ -1,7 +1,7 @@
 import { FluxStorage } from 'app-fluxstorage'
 
 // Keep player policy in the OTA bundle. Android owns the WebView and its security settings.
-const previewOptions = {
+export const previewOptions = {
   orientation: 'landscape',
   backIcon: '←',
   backLabel: 'Back',
@@ -23,22 +23,28 @@ const previewOptions = {
 
 // Only the trusted top document can change its title. Do not expose a native
 // scripting bridge, Pebbly credentials or the user's local library to frames.
-export function previewDocument(url: string) {
-  if (!/^https:\/\/www\.vidy\.st\/(movie\/\d+|tv\/\d+\/\d+\/\d+)\?[a-zA-Z0-9&=._-]+$/.test(url)) {
-    throw new Error('Unexpected playback provider.')
-  }
+// Players refuse to stream to a page without a referrer, so they get the placeholder origin.
+function frameDocument({ url, title, script = '' }: {
+  url: string
+  title: string
+  script?: string
+}) {
   return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://www.vidy.st; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${new URL(url).origin}; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
 <style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}#loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000;z-index:10;transition:opacity .2s ease}#loader.ready{opacity:0;pointer-events:none}#loader i{width:28px;height:28px;border:2.5px solid rgba(252,252,252,.22);border-top-color:#fcfcfc;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#loader{transition:none}#loader i{animation:none}}</style>
 <div id="loader" aria-label="Loading"><i></i></div>
-<iframe title="Video preview" allowfullscreen allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer" src="${url.replace(/&/g, '&amp;')}"></iframe>
+<iframe title="${title}" allowfullscreen allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin" src="${url.replace(/&/g, '&amp;')}"></iframe>
 <script>
 const frame = document.querySelector('iframe');
 const loader = document.getElementById('loader');
 const hideLoader = () => loader && loader.classList.add('ready');
 frame.addEventListener('load', hideLoader, { once: true });
 setTimeout(hideLoader, 15000);
-let last = -Infinity;
+${script}</script>`
+}
+
+// Reports playback progress to the app through the document title.
+const progressScript = `let last = -Infinity;
 window.addEventListener('message', e => {
   if (e.origin !== 'https://www.vidy.st' || e.source !== frame.contentWindow) return;
   let data = e.data;
@@ -59,7 +65,21 @@ window.addEventListener('message', e => {
     duration, event
   });
 });
-</script>`
+`
+
+export function previewDocument(url: string) {
+  if (!/^https:\/\/www\.vidy\.st\/(movie\/\d+|tv\/\d+\/\d+\/\d+)\?[a-zA-Z0-9&=._-]+$/.test(url)) {
+    throw new Error('Unexpected playback provider.')
+  }
+  return frameDocument({ url, title: 'Video preview', script: progressScript })
+}
+
+export function trailerDocument(key: string) {
+  if (!/^[\w-]+$/.test(key)) throw new Error('Unexpected trailer.')
+  return frameDocument({
+    url: `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&rel=0&playsinline=1`,
+    title: 'Trailer',
+  })
 }
 
 export function openPreview(url: string, save: (position: number, duration: number, sync: boolean) => void,

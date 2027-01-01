@@ -1,10 +1,13 @@
 /**
  * Release targets and the files each one is built from:
- * - `macos`: the Rust macOS app (`Flux.app`) in `apps/macos`
+ * - `macos`: the NitroUI macOS app (`Flux.app`) in `apps/mobile`
  * - `server`: the Rust backend (`apps/server`) with the embedded web UI, as
  *   Windows/Linux/macOS archives and the `Flux Server.app` menu bar app
  * - `mobile`: the Nitro Android and iOS app in `apps/mobile`
  * - `tv`: the Android TV / Fire TV app in `apps/tv`
+ *
+ * The previous Rust macOS app in `apps/macos` is no longer released; `testsRustMac`
+ * picks the changes that still run its tests.
  */
 export function buildTargets(files: string[], target = "", fullBuild = false) {
   const flags = { macos: false, server: false, mobile: false, tv: false };
@@ -31,11 +34,18 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
         )
       )
         flags.server = true;
-      if (/^(apps\/macos\/|scripts\/(package-player-macos|bundle-libmpv)\.)/.test(file))
+      if (
+        /^(\.github\/workflows\/mac-app\.yml|scripts\/(package-nitro-macos|mac-dmg|bundle-libmpv)\.)/.test(
+          file,
+        )
+      )
         flags.macos = true;
       if (file.startsWith("apps/tv/")) flags.tv = true;
-      if (file.startsWith("apps/mobile/") || file.startsWith("packages/api-client/"))
-        flags.mobile = true;
+      if (file.startsWith("packages/api-client/")) flags.macos = flags.mobile = true;
+      // The page code and modules are shared. Each platform's own project only releases that platform.
+      if (file.startsWith("apps/mobile/macos/")) flags.macos = true;
+      else if (/^apps\/mobile\/(android|ios|scripts|\.maestro)\//.test(file)) flags.mobile = true;
+      else if (file.startsWith("apps/mobile/")) flags.macos = flags.mobile = true;
       if (
         file === "packages/api-client/src/contracts/routes.json" ||
         file.startsWith("packages/media-core/")
@@ -49,6 +59,14 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
       }
     }
   return flags;
+}
+
+export function testsRustMac(files: string[]) {
+  return files.some((file) =>
+    /^(apps\/macos\/|packages\/media-core\/|packages\/api-client\/src\/contracts\/routes\.json|scripts\/ci\/macos-release\.sh|\.github\/workflows\/macos-runner\.yml)/.test(
+      file,
+    ),
+  );
 }
 
 if (import.meta.main) {

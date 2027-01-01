@@ -47,6 +47,7 @@ export function useEpisodeNavigation({
   setActiveSkipSegment,
   autoAdvanceRef,
   autoAdvanceTriggeredRef,
+  exactSeekRef,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   fileId: string;
@@ -61,6 +62,7 @@ export function useEpisodeNavigation({
   setActiveSkipSegment: Dispatch<SetStateAction<SkipSegmentKind | null>>;
   autoAdvanceRef: RefObject<boolean>;
   autoAdvanceTriggeredRef: RefObject<boolean>;
+  exactSeekRef: RefObject<boolean>;
 }) {
   const queryClient = useQueryClient();
   const dismissedSkipsRef = useRef<Set<SkipSegmentKind>>(new Set());
@@ -193,7 +195,9 @@ export function useEpisodeNavigation({
         });
         return;
       }
+      exactSeekRef.current = true;
       videoRef.current.currentTime = marker.end;
+      exactSeekRef.current = false;
     },
     [
       navigate,

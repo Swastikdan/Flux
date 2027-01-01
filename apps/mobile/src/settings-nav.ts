@@ -2,11 +2,20 @@ import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { createContext, useCallback, useContext } from 'react'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 
-/** Desktop keeps every settings page beside one sidebar. Phones have no such view, so this is null. */
+/** Desktop and tablets keep every settings page beside one sidebar. Phones have no such view, so this is null. */
 export const SettingsNavContext = createContext<{
   page: SettingsPage
   select: (page: SettingsPage) => void
 } | null>(null)
+
+/** Pages opened from another page instead of the sidebar. */
+export const settingsParents: Partial<Record<SettingsPage, SettingsPage>> = {
+  homeLayout: 'general',
+  scan: 'folders',
+  storage: 'folders',
+  recovery: 'folders',
+  licenses: 'about',
+}
 
 const phoneScreens = {
   storage: 'Storage',

@@ -217,7 +217,7 @@ export function StorageScreen({ embedded = false }: { embedded?: boolean }) {
       >
         <View layout={{ padding: 20, gap: 12 }}>
           <Text fontSize={14} color={colors.ink}>
-            {selected?.name ?? 'This video'} will be deleted from storage.
+            Permanently delete {selected?.name ?? 'this video'} from your device?
           </Text>
           {error ? <Notice message={error} /> : null}
           <PrimaryButton

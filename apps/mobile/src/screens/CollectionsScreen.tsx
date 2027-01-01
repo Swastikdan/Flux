@@ -49,7 +49,7 @@ function CollectionCover({ collection }: { collection: Listing }) {
           weight="medium"
           fontSize={11}
           color="rgba(255,255,255,0.7)"
-        >{`${collection.count ?? titles.length} titles`}</Text>
+        >{`${collection.count ?? titles.length} ${(collection.count ?? titles.length) === 1 ? 'title' : 'titles'}`}</Text>
       </View>
     </View>
   )
@@ -101,7 +101,7 @@ export function CollectionsScreen() {
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <PageHeader
         title="Collections"
-        subtitle={`${sorted.length} collections from your library`}
+        subtitle={`${sorted.length} ${sorted.length === 1 ? 'collection' : 'collections'}`}
         onBack={() => navigation.goBack()}
       />
       {sorted.length ? (
@@ -149,7 +149,7 @@ export function CollectionsScreen() {
                   style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 16 }}
                 >
                   <Text weight="medium" fontSize={13} color={colors.ink}>
-                    {`Show more collections (${sorted.length - collectionLimit} remaining)`}
+                    Show more collections
                   </Text>
                 </Pressable>
               ) : null}
@@ -161,7 +161,7 @@ export function CollectionsScreen() {
           <EmptyState
             icon={collectionsIcon}
             title="No collections yet"
-            message="Create a collection from Libraries."
+            message="Create a collection in Library."
           />
         </PullToRefresh>
       )}
@@ -195,7 +195,11 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
       })
       .catch(() => {
         if (active)
-          setRemote({ id: server.id, titles: [], error: 'Could not load the server collection.' })
+          setRemote({
+            id: server.id,
+            titles: [],
+            error: 'Couldn’t load this server collection. Check your connection and try again.',
+          })
       })
     return () => {
       active = false

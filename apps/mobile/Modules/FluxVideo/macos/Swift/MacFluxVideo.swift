@@ -62,6 +62,19 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     return Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks/mpv-libs/libmpv.2.dylib").path
   }
 
+  /// A file with the certificate the user trusted for this server, saved by FluxLibrary's ServerTrust.
+  private static func certificate(for source: String) -> String? {
+    guard let url = URL(string: source), url.scheme == "https", let host = url.host,
+      let saved = UserDefaults.standard.dictionary(forKey: "flux.server.certificates.v1") as? [String: String],
+      let certificate = saved["\(host.lowercased()):\(url.port ?? 443)"]
+    else { return nil }
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("flux-server.pem")
+    let lines = Data(base64Encoded: certificate)?.base64EncodedString(options: .lineLength64Characters) ?? ""
+    try? "-----BEGIN CERTIFICATE-----\n\(lines)\n-----END CERTIFICATE-----\n"
+      .write(to: file, atomically: true, encoding: .utf8)
+    return file.path
+  }
+
   func load(
     source: String, headersJson: String, startAt: Double, rate: Double, muted: Bool, paused: Bool,
     onState: any Callback<(String), Void>
@@ -97,6 +110,10 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     setVolume(percent: volume)
     setResizeMode(mode: resizeMode)
     set("pause", paused ? "yes" : "no")
+    if let certificate = Self.certificate(for: path) {
+      set("tls-ca-file", certificate)
+      set("tls-verify", "yes")
+    }
     // Read ahead on the network; local files are already fast to read.
     set("cache", path.hasPrefix("/") ? "no" : "yes")
     guard (list.isEmpty || flux_player_set_property(player, "http-header-fields", list) >= 0),
