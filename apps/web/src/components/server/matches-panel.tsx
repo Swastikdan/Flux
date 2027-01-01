@@ -72,7 +72,7 @@ export function MatchesPanel() {
                       selected ? "text-background/70" : "text-muted",
                     )}
                   >
-                    {count}
+                    {count.toLocaleString()}
                   </span>
                 )}
               </button>
@@ -96,7 +96,8 @@ export function MatchesPanel() {
 
       {counts && filter === "all" && !debounced && counts.all > items.length && (
         <SettingsNote>
-          Showing the first {items.length} of {counts.all}. Search to narrow the list.
+          Showing the first {items.length.toLocaleString()} of {counts.all.toLocaleString()}. Search
+          to narrow the list.
         </SettingsNote>
       )}
 
@@ -111,23 +112,27 @@ export function MatchesPanel() {
           {items.map((entry) => (
             <div key={entry.id} className="flex items-center gap-4 px-5 py-3">
               <div className="relative h-[60px] w-10 shrink-0 overflow-hidden rounded-lg bg-surface-secondary">
-                {entry.poster ? (
-                  <LoadingImage
-                    src={entry.poster}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-muted">
-                    <Film size={16} aria-hidden />
-                  </div>
-                )}
+                <LoadingImage
+                  src={entry.poster}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                  fallback={
+                    <div className="flex h-full w-full items-center justify-center text-muted">
+                      <Film size={16} aria-hidden />
+                    </div>
+                  }
+                />
               </div>
 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <p className="truncate text-[13px] font-semibold text-foreground">{entry.name}</p>
+                  <p
+                    title={entry.name}
+                    className="truncate text-[13px] font-semibold text-foreground"
+                  >
+                    {entry.name}
+                  </p>
                   {entry.year && <span className="text-[12px] text-muted">{entry.year}</span>}
                   <MatchBadge status={entry.matchStatus} />
                 </div>
@@ -350,7 +355,7 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
                   <span className="mt-0.5 line-clamp-2 text-xs text-muted">{r.overview}</span>
                 )}
               </span>
-              <span className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+              <span className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">
                 Use
               </span>
             </button>

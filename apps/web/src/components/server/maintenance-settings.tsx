@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/client";
 import { queries } from "@/queries";
+import { clampPercent, formatBytes } from "@/lib/format";
 import { Button, Input, ListBox, Select } from "@heroui/react";
 import {
   SettingsCard,
@@ -103,7 +104,7 @@ export function OptimizerSettings() {
           label="Cached copies"
           description={
             data
-              ? `${(data.cacheBytes / 1024 ** 3).toFixed(2)} GiB${data.running && data.current ? `, preparing ${Math.round(data.current.progress * 100)}%` : ""}`
+              ? `${formatBytes(data.cacheBytes)}${data.running && data.current ? `, preparing ${clampPercent(data.current.progress * 100)}%` : ""}`
               : "…"
           }
         >
@@ -132,12 +133,12 @@ export function OptimizerSettings() {
           <Input
             type="number"
             min={1}
-            aria-label="Cache size limit in GiB"
+            aria-label="Cache size limit in GB"
             value={cap}
             onChange={(event) => setCap(event.target.value)}
             className="w-24"
           />
-          <span className="text-[12px] text-muted">GiB</span>
+          <span className="text-[12px] text-muted">GB</span>
           <Button
             size="sm"
             variant="secondary"

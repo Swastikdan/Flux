@@ -25,7 +25,7 @@ export function State({
         </span>
       </span>
       <h2 className="font-sans text-[19px] font-bold text-foreground">{title}</h2>
-      <p className="text-[14px] leading-[1.5] text-muted">{body}</p>
+      <p className="text-[14px] leading-[1.5] text-muted [overflow-wrap:anywhere]">{body}</p>
       {action && <div className="flex flex-wrap justify-center gap-2 pt-4">{action}</div>}
     </div>
   );

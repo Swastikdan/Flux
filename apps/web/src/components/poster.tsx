@@ -20,6 +20,7 @@ import { Dropdown } from "@heroui/react";
 import { api, type ItemCard } from "@/client";
 import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
+import { formatClock } from "@/lib/format";
 import { ArtworkImage } from "@/components/artwork-image";
 
 const POSTER_SIZES =
@@ -47,18 +48,6 @@ export interface PosterItem {
 
 function stripEpisodePrefix(name: string): string {
   return name.replace(/^S\d+E\d+\s*[·:\-–—]\s*/i, "").trim() || name;
-}
-
-function durationLabel(seconds: number | null | undefined): string | null {
-  if (!seconds || seconds <= 0) return null;
-  const total = Math.round(seconds);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const rest = total % 60;
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
-  }
-  return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
 function ProgressRing({ percent }: { percent: number }) {
@@ -167,7 +156,8 @@ export function Poster({
         ? `E${item.episodeNumber}`
         : item.playSubtitle
       : null;
-  const duration = durationLabel(item.watch?.duration);
+  const seconds = item.watch?.duration ?? 0;
+  const duration = seconds > 0 ? formatClock(seconds) : null;
   const overlayPrimary = item.kind === "episode" ? episodeTitle : primaryTitle;
   const overlaySecondary = item.kind === "episode" ? (item.parentTitle ?? null) : secondaryTitle;
 
@@ -200,26 +190,28 @@ export function Poster({
           onBlur={cancelPrefetch}
           onContextMenu={(e) => e.preventDefault()}
           className="absolute inset-0 z-0 outline-none"
+          title={
+            showOverlay ? [overlayPrimary, overlaySecondary].filter(Boolean).join("\n") : undefined
+          }
           aria-label={
             wide && item.kind === "episode" ? `${primaryTitle}, ${episodeTitle}` : item.name
           }
         />
 
-        {imageSrc ? (
-          <ArtworkImage
-            src={imageSrc}
-            kind={wide ? "backdrop" : "poster"}
-            alt={item.name}
-            sizes={sizes ?? (wide ? WIDE_SIZES : POSTER_SIZES)}
-            loading="lazy"
-            decoding="async"
-            className="media-art h-full w-full object-cover pointer-events-none"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center bg-surface-secondary text-muted pointer-events-none">
-            {item.kind === "series" ? <Tv size={24} /> : <Film size={24} />}
-          </div>
-        )}
+        <ArtworkImage
+          src={imageSrc}
+          kind={wide ? "backdrop" : "poster"}
+          alt={item.name}
+          sizes={sizes ?? (wide ? WIDE_SIZES : POSTER_SIZES)}
+          loading="lazy"
+          decoding="async"
+          className="media-art h-full w-full object-cover pointer-events-none"
+          fallback={
+            <div className="flex h-full w-full items-center justify-center bg-surface-secondary text-muted pointer-events-none">
+              {item.kind === "series" ? <Tv size={24} /> : <Film size={24} />}
+            </div>
+          }
+        />
 
         {/* Wide cards carry their own caption on the art unless a caption sits below. */}
         {showOverlay && (
@@ -338,7 +330,7 @@ export function Poster({
       {showTitleBelow && (
         <div className="pt-2.5">
           <p
-            className="line-clamp-2 text-sm font-semibold leading-snug tracking-[-0.01em] text-foreground"
+            className="line-clamp-2 text-sm font-semibold leading-snug tracking-[-0.01em] text-foreground [overflow-wrap:anywhere]"
             title={item.name}
           >
             {item.name}

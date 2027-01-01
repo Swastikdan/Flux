@@ -1,5 +1,5 @@
 /// Browse titles first. Discovery shelves follow the filtered catalog.
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ListBox, Select } from "@heroui/react";
@@ -10,6 +10,7 @@ import { RankedPoster } from "@/components/ranked-poster";
 import { PosterGridSkeleton } from "@/components/skeletons";
 import { Row } from "@/components/row";
 import { cx } from "@/lib/cx";
+import { useScrollEdges } from "@/lib/use-scroll-edges";
 import { Page } from "@/components/page";
 import { State } from "@/components/state";
 import { getSignedInUser } from "@/auth";
@@ -68,6 +69,9 @@ function LibraryRoute() {
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([name, count]) => ({ name, count }));
   }, [genreSource.data, genre, data?.total]);
+
+  const genreBar = useRef<HTMLElement>(null);
+  const genreEdges = useScrollEdges(genreBar, data && genreEntries);
 
   // Only offer the kind switch when both shelves have something to show.
   // A lone Movies or TV tab would lead to an empty page with no way back.
@@ -274,8 +278,13 @@ function LibraryRoute() {
 
         {(genre || genreEntries.length > 0) && (
           <nav
+            ref={genreBar}
             aria-label="Genres"
-            className="flex items-center gap-5 overflow-x-auto border-b border-border text-sm font-medium whitespace-nowrap"
+            className={cx(
+              "flex items-center gap-5 overflow-x-auto border-b border-border text-sm font-medium whitespace-nowrap",
+              genreEdges.left && "mask-l-from-[calc(100%-3rem)]",
+              genreEdges.right && "mask-r-from-[calc(100%-3rem)]",
+            )}
           >
             {[{ name: "", count: null }, ...genreEntries].map(({ name, count }) => {
               const selected = (genre ?? "") === name;
@@ -295,7 +304,9 @@ function LibraryRoute() {
                   )}
                 >
                   {name || "All genres"}
-                  {count !== null && <span className="text-xs tabular-nums">{count}</span>}
+                  {count !== null && (
+                    <span className="text-xs tabular-nums">{count.toLocaleString()}</span>
+                  )}
                 </Link>
               );
             })}
@@ -343,7 +354,7 @@ function LibraryRoute() {
                   >
                     {isFetching
                       ? "Loading…"
-                      : `Load more (${(data?.total ?? 0) - filtered.length} remaining)`}
+                      : `Load more (${((data?.total ?? 0) - filtered.length).toLocaleString()} remaining)`}
                   </button>
                 </div>
               )}

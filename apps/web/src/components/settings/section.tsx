@@ -123,13 +123,21 @@ export function SettingsItem({
     <div className="flex min-h-[4.25rem] items-center gap-4 px-5 py-3.5">
       {leading && <div className="shrink-0">{leading}</div>}
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground">
-            {title}
-          </span>
-          {tags}
+        <div
+          title={typeof title === "string" ? title : undefined}
+          className="truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground"
+        >
+          {title}
         </div>
-        {meta && <div className="mt-0.5 truncate text-[13px] text-muted">{meta}</div>}
+        {tags && <div className="mt-1 flex flex-wrap gap-1.5 empty:hidden">{tags}</div>}
+        {meta && (
+          <div
+            title={typeof meta === "string" ? meta : undefined}
+            className="mt-0.5 truncate text-[13px] text-muted"
+          >
+            {meta}
+          </div>
+        )}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
     </div>
@@ -170,7 +178,7 @@ export function SettingsTag({
   return (
     <span
       className={cx(
-        "inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold [&_svg]:size-3",
+        "inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11.5px] font-semibold [&_svg]:size-3",
         TAG_TONE[tone],
       )}
     >

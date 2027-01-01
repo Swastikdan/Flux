@@ -5,6 +5,7 @@ import { accountRequest } from "@/auth";
 import { Button, Input } from "@heroui/react";
 import { PasswordInput } from "@/components/password-input";
 import { SetupFrame, StepPanel } from "@/components/setup/setup-frame";
+import { USERNAME_INPUT } from "@/components/users/shared";
 
 export function OwnerStep() {
   const [username, setUsername] = useState("");
@@ -50,10 +51,8 @@ export function OwnerStep() {
             <span className="mb-1.5 block text-[11px] font-semibold text-muted">Username</span>
             <Input
               required
-              minLength={3}
-              maxLength={40}
+              {...USERNAME_INPUT}
               autoComplete="username"
-              pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,39}"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               fullWidth

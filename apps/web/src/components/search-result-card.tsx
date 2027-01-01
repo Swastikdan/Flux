@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Film, Monitor2Play as MonitorPlay, Star, Tv } from "@keyline-icons/react";
 import type { ItemCard } from "@/client";
 import { cx } from "@/lib/cx";
+import { formatRuntime } from "@/lib/format";
 import { ArtworkImage } from "@/components/artwork-image";
 
 /** "S02E03 · Chapter 3" → "Chapter 3"; falls back to the raw name. */
@@ -57,21 +58,20 @@ export function SearchResultCard({ item }: { item: ItemCard }) {
       )}
     >
       <div className="relative aspect-video w-[7.5rem] shrink-0 overflow-hidden rounded-lg bg-surface-secondary sm:w-[9.5rem]">
-        {image ? (
-          <ArtworkImage
-            src={image}
-            kind="backdrop"
-            alt=""
-            sizes="(min-width: 640px) 152px, 120px"
-            loading="lazy"
-            decoding="async"
-            className="media-art h-full w-full object-cover"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center bg-surface-secondary text-muted">
-            {isEpisode ? <MonitorPlay size={20} /> : <Film size={20} />}
-          </div>
-        )}
+        <ArtworkImage
+          src={image}
+          kind="backdrop"
+          alt=""
+          sizes="(min-width: 640px) 152px, 120px"
+          loading="lazy"
+          decoding="async"
+          className="media-art h-full w-full object-cover"
+          fallback={
+            <div className="flex h-full w-full items-center justify-center bg-surface-secondary text-muted">
+              {isEpisode ? <MonitorPlay size={20} /> : <Film size={20} />}
+            </div>
+          }
+        />
         {item.watch && item.watch.percent > 0 && (
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/55" aria-hidden>
             <div
@@ -101,7 +101,10 @@ export function SearchResultCard({ item }: { item: ItemCard }) {
           )}
         </div>
 
-        <h3 className="truncate text-[14px] font-semibold leading-snug tracking-[-0.01em] text-foreground">
+        <h3
+          title={title}
+          className="truncate text-[14px] font-semibold leading-snug tracking-[-0.01em] text-foreground"
+        >
           {title}
         </h3>
 
@@ -123,7 +126,7 @@ export function SearchResultCard({ item }: { item: ItemCard }) {
                 {item.rating.toFixed(1)}
               </span>
             )}
-            {item.runtime != null && <span>{item.runtime} min</span>}
+            {item.runtime != null && <span>{formatRuntime(item.runtime)}</span>}
           </div>
         )}
       </div>

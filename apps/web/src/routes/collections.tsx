@@ -78,23 +78,53 @@ function CollectionsRoute() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState("");
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["collections"] });
     if (id != null) await queryClient.invalidateQueries({ queryKey: ["collection", id] });
   };
 
+  const fail = (caught: unknown, message: string) =>
+    setError(caught instanceof Error ? caught.message : message);
+
   const create = async () => {
     if (!name.trim() || busy) return;
     setBusy(true);
+    setError("");
     try {
       const result = await api.createCollection(name.trim());
       setName("");
       setCreating(false);
       await refresh();
       void navigate({ to: "/collections", search: { id: result.collection.id } });
+    } catch (caught) {
+      fail(caught, "Could not create the collection.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const removeItem = async (itemId: number) => {
+    if (id == null) return;
+    setError("");
+    try {
+      await api.removeFromCollection(id, itemId);
+      await refresh();
+    } catch (caught) {
+      fail(caught, "Could not remove the title.");
+    }
+  };
+
+  const removeCollection = async () => {
+    if (id == null) return;
+    setError("");
+    try {
+      await api.deleteCollection(id);
+      await refresh();
+      void navigate({ to: "/collections", search: {} });
+    } catch (caught) {
+      fail(caught, "Could not delete the collection.");
     }
   };
 
@@ -128,6 +158,7 @@ function CollectionsRoute() {
         >
           <Input
             autoFocus
+            maxLength={120}
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Collection name"
@@ -157,6 +188,12 @@ function CollectionsRoute() {
         </form>
       )}
 
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-danger-soft-foreground">
+          {error}
+        </p>
+      )}
+
       {list.isLoading && !list.data ? (
         <CollectionListSkeleton />
       ) : collections.length === 0 ? (
@@ -170,7 +207,7 @@ function CollectionsRoute() {
         )
       ) : (
         <div className="grid items-start gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
-          <aside className="rounded-xl border border-border bg-surface overflow-hidden">
+          <aside className="overflow-hidden rounded-xl border border-border bg-surface xl:sticky xl:top-[5.5rem] xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto">
             {automatic.length > 0 && (
               <div>
                 <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
@@ -185,25 +222,28 @@ function CollectionsRoute() {
                         className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-secondary/45"
                       >
                         <span className="relative h-12 w-9 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
-                          {collection.poster ? (
-                            <LoadingImage
-                              src={collection.poster}
-                              alt=""
-                              loading="lazy"
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span className="flex h-full w-full items-center justify-center text-muted">
-                              <FolderHeart size={14} />
-                            </span>
-                          )}
+                          <LoadingImage
+                            src={collection.poster}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                            fallback={
+                              <span className="flex h-full w-full items-center justify-center text-muted">
+                                <FolderHeart size={14} />
+                              </span>
+                            }
+                          />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[12px] font-semibold text-foreground">
+                          <span
+                            title={collection.name}
+                            className="block truncate text-[12px] font-semibold text-foreground"
+                          >
                             {collection.name}
                           </span>
                           <span className="mt-0.5 block text-[10.5px] text-muted">
-                            {collection.count} {collection.count === 1 ? "title" : "titles"}
+                            {collection.count.toLocaleString()}{" "}
+                            {collection.count === 1 ? "title" : "titles"}
                           </span>
                         </span>
                       </Link>
@@ -226,25 +266,28 @@ function CollectionsRoute() {
                         className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-secondary/45"
                       >
                         <span className="relative h-12 w-9 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
-                          {collection.poster ? (
-                            <LoadingImage
-                              src={collection.poster}
-                              alt=""
-                              loading="lazy"
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span className="flex h-full w-full items-center justify-center text-muted">
-                              <FolderHeart size={14} />
-                            </span>
-                          )}
+                          <LoadingImage
+                            src={collection.poster}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                            fallback={
+                              <span className="flex h-full w-full items-center justify-center text-muted">
+                                <FolderHeart size={14} />
+                              </span>
+                            }
+                          />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[12px] font-semibold text-foreground">
+                          <span
+                            title={collection.name}
+                            className="block truncate text-[12px] font-semibold text-foreground"
+                          >
                             {collection.name}
                           </span>
                           <span className="mt-0.5 block text-[10.5px] text-muted">
-                            {collection.count} {collection.count === 1 ? "title" : "titles"}
+                            {collection.count.toLocaleString()}{" "}
+                            {collection.count === 1 ? "title" : "titles"}
                           </span>
                         </span>
                       </Link>
@@ -270,12 +313,12 @@ function CollectionsRoute() {
             ) : (
               <>
                 <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <h2 className="font-sans text-xl font-bold tracking-[-0.03em] text-foreground">
+                  <div className="min-w-0">
+                    <h2 className="font-sans text-xl font-bold tracking-[-0.03em] text-foreground [overflow-wrap:anywhere]">
                       {current.collection.name}
                     </h2>
                     <p className="mt-1 text-[11.5px] text-muted">
-                      {items.length} {items.length === 1 ? "title" : "titles"}
+                      {items.length.toLocaleString()} {items.length === 1 ? "title" : "titles"}
                       {automaticCollection ? " · Automatic from TMDB" : ""}
                     </p>
                   </div>
@@ -298,20 +341,18 @@ function CollectionsRoute() {
                 ) : (
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">
                     {items.map((item) => (
-                      <div key={item.id} className="group relative">
+                      <div key={item.id} className="group relative flex min-w-0 flex-col">
                         <Poster
                           item={item}
                           sizes="(min-width: 1280px) 220px, (min-width: 768px) 200px, 180px"
+                          className="aspect-[2/3] h-auto w-full"
                         />
                         <Button
                           type="button"
-                          onPress={() => {
-                            if (id == null) return;
-                            void api.removeFromCollection(id, item.id).then(refresh);
-                          }}
+                          onPress={() => void removeItem(item.id)}
                           isIconOnly
                           aria-label={`Remove ${item.name} from collection`}
-                          className="absolute right-2 top-2 h-7 w-7 rounded-full border border-white/20 bg-black/65 text-white opacity-0 backdrop-blur transition-opacity hover:bg-black/85 group-hover:opacity-100 [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3"
+                          className="absolute right-2 top-2 h-7 w-7 rounded-full border border-white/20 bg-black/65 text-white opacity-0 backdrop-blur transition-opacity hover:bg-black/85 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-3"
                         >
                           <X size={12} />
                         </Button>
@@ -331,13 +372,7 @@ function CollectionsRoute() {
         title={`Delete “${current?.collection.name ?? ""}”?`}
         body="Titles stay in your library."
         confirmLabel="Delete collection"
-        onConfirm={() => {
-          if (id == null) return;
-          void api.deleteCollection(id).then(async () => {
-            await refresh();
-            void navigate({ to: "/collections", search: {} });
-          });
-        }}
+        onConfirm={() => void removeCollection()}
       />
     </Page>
   );

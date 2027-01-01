@@ -35,10 +35,10 @@ function ResultSection({
           {title}
         </h2>
         <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-muted">
-          {count}
+          {count.toLocaleString()}
         </span>
       </div>
-      <div className="grid gap-2.5 md:grid-cols-2 2xl:grid-cols-3">{children}</div>
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 2xl:grid-cols-3">{children}</div>
     </section>
   );
 }
@@ -51,19 +51,19 @@ function SearchPersonCard({ person }: { person: PersonSummary }) {
       className="media-card group flex items-center gap-3.5 rounded-xl border border-border/60 p-2.5 transition-colors hover:bg-surface-secondary/40"
     >
       <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface-secondary">
-        {person.photo ? (
-          <LoadingImage
-            src={artworkUrl(person.photo)}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <UserRound size={20} className="text-muted" aria-hidden />
-        )}
+        <LoadingImage
+          src={artworkUrl(person.photo)}
+          alt=""
+          loading="lazy"
+          className="h-full w-full object-cover"
+          fallback={<UserRound size={20} className="text-muted" aria-hidden />}
+        />
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-[13px] font-semibold text-foreground">
+        <span
+          title={person.name}
+          className="block truncate text-[13px] font-semibold text-foreground"
+        >
           {person.name}
         </span>
         <span className="mt-0.5 block text-[10.5px] text-muted">Cast &amp; crew</span>
@@ -219,8 +219,8 @@ function SearchRoute() {
           }
         >
           <div className="flex flex-wrap items-baseline justify-between gap-3 pb-1 pt-5">
-            <h2 className="font-sans text-lg font-bold tracking-[-0.025em] text-foreground">
-              {count} {count === 1 ? "result" : "results"} for{" "}
+            <h2 className="min-w-0 font-sans text-lg font-bold tracking-[-0.025em] text-foreground [overflow-wrap:anywhere]">
+              {count.toLocaleString()} {count === 1 ? "result" : "results"} for{" "}
               <span className="font-semibold text-muted">“{debounced}”</span>
             </h2>
             {isFetching && (

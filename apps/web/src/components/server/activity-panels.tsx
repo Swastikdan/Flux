@@ -14,6 +14,7 @@ import { api } from "@/client";
 import { queries } from "@/queries";
 import { Button, ProgressBar } from "@heroui/react";
 import { cx } from "@/lib/cx";
+import { clampPercent, formatBytes, formatClock, formatRelativeTime } from "@/lib/format";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   SettingsCard,
@@ -36,7 +37,7 @@ export function TrickplayPanel() {
     },
   });
   const data = status.data;
-  const percent = data && data.total > 0 ? Math.round((data.ready / data.total) * 100) : 0;
+  const percent = data && data.total > 0 ? clampPercent((data.ready / data.total) * 100) : 0;
   return (
     <SettingsSection
       title="Scrub thumbnails"
@@ -55,9 +56,9 @@ export function TrickplayPanel() {
               : !data.ffmpegAvailable
                 ? "FFmpeg was not found on this machine."
                 : data.running || data.queued > 0
-                  ? `${data.queued} queued${data.activeFileId ? `, working on file ${data.activeFileId}` : ""}`
+                  ? `${data.queued.toLocaleString()} queued${data.activeFileId ? `, working on file ${data.activeFileId}` : ""}`
                   : data.failed > 0
-                    ? `${data.failed} failed`
+                    ? `${data.failed.toLocaleString()} failed`
                     : "Up to date"
           }
         >
@@ -83,7 +84,7 @@ export function TrickplayPanel() {
       </SettingsCard>
       {run.data?.requested != null && (
         <SettingsNote tone="success">
-          Queued {run.data.requested} file{run.data.requested === 1 ? "" : "s"}.
+          Queued {run.data.requested.toLocaleString()} file{run.data.requested === 1 ? "" : "s"}.
         </SettingsNote>
       )}
     </SettingsSection>
@@ -142,8 +143,9 @@ export function ActiveSessionsPanel() {
                 : (session.itemTitle ?? "Unknown title");
             const percent =
               session.duration && session.duration > 0
-                ? Math.min(100, Math.round((session.position / session.duration) * 100))
+                ? clampPercent((session.position / session.duration) * 100)
                 : 0;
+            const updated = formatRelativeTime(session.updatedAt);
             return (
               <div key={session.id} className="px-5 py-4">
                 <div className="flex items-start justify-between gap-4">
@@ -156,7 +158,9 @@ export function ActiveSessionsPanel() {
                           session.paused ? "bg-warning" : "bg-success",
                         )}
                       />
-                      <span className="truncate">{title}</span>
+                      <span className="truncate" title={title}>
+                        {title}
+                      </span>
                     </p>
                     <p
                       className="mt-0.5 truncate text-[12px] text-muted"
@@ -164,7 +168,7 @@ export function ActiveSessionsPanel() {
                     >
                       {session.username} on {session.deviceName ?? "an unknown device"}
                       {session.ip ? `, ${session.ip}` : ""}
-                      {` · ${session.status === "paused" ? "Paused" : "Playing"}, updated ${relativeSessionTime(session.updatedAt)}`}
+                      {` · ${session.status === "paused" ? "Paused" : "Playing"}${updated ? `, updated ${updated}` : ""}`}
                     </p>
                   </div>
                   <Button
@@ -188,8 +192,8 @@ export function ActiveSessionsPanel() {
                     </ProgressBar.Track>
                   </ProgressBar>
                   <span className="shrink-0 text-[12px] tabular-nums text-muted">
-                    {formatSessionTime(session.position)} /{" "}
-                    {session.duration ? formatSessionTime(session.duration) : "—"}
+                    {formatClock(session.position)} /{" "}
+                    {session.duration ? formatClock(session.duration) : "—"}
                   </span>
                 </div>
               </div>
@@ -198,7 +202,7 @@ export function ActiveSessionsPanel() {
           {recent.length > 0 && (
             <details className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-[12px] font-medium text-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
-                Recently ended ({recent.length})
+                Recently ended ({recent.length.toLocaleString()})
                 <ChevronDown size={14} className="transition-transform group-open:rotate-180" />
               </summary>
               {recent.slice(0, 12).map((session) => (
@@ -208,7 +212,7 @@ export function ActiveSessionsPanel() {
                   meta={`${session.username} on ${session.deviceName ?? "an unknown device"}`}
                   actions={
                     <span className="text-[12px] text-muted">
-                      {relativeSessionTime(session.updatedAt)}
+                      {formatRelativeTime(session.updatedAt)}
                     </span>
                   }
                 />
@@ -224,50 +228,53 @@ export function ActiveSessionsPanel() {
       >
         <SettingsCard>
           {paired.length === 0 && <SettingsEmpty>No devices have signed in yet.</SettingsEmpty>}
-          {paired.map((device) => (
-            <SettingsItem
-              key={device.id}
-              leading={
-                <SettingsGlyph>
-                  {/iphone|ipad|android|phone|mobile/i.test(device.name) ? (
-                    <Smartphone />
+          {paired.map((device) => {
+            const seen = formatRelativeTime(device.lastSeen);
+            return (
+              <SettingsItem
+                key={device.id}
+                leading={
+                  <SettingsGlyph>
+                    {/iphone|ipad|android|phone|mobile/i.test(device.name) ? (
+                      <Smartphone />
+                    ) : (
+                      <Monitor />
+                    )}
+                  </SettingsGlyph>
+                }
+                title={device.name}
+                tags={device.revoked ? <SettingsTag tone="danger">Revoked</SettingsTag> : undefined}
+                meta={[
+                  device.username ?? "Unknown user",
+                  seen ? `seen ${seen}` : device.lastSeen ? null : "never seen",
+                  device.lastIp,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                actions={
+                  device.revoked ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => remove.mutate(device.id)}
+                      isDisabled={remove.isPending}
+                    >
+                      Remove
+                    </Button>
                   ) : (
-                    <Monitor />
-                  )}
-                </SettingsGlyph>
-              }
-              title={device.name}
-              tags={device.revoked ? <SettingsTag tone="danger">Revoked</SettingsTag> : undefined}
-              meta={
-                <>
-                  {device.username ?? "Unknown user"},{" "}
-                  {device.lastSeen ? `seen ${relativeSessionTime(device.lastSeen)}` : "never seen"}
-                  {device.lastIp ? `, ${device.lastIp}` : ""}
-                </>
-              }
-              actions={
-                device.revoked ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onPress={() => remove.mutate(device.id)}
-                    isDisabled={remove.isPending}
-                  >
-                    Remove
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="danger-soft"
-                    onPress={() => setConfirmRevoke(device)}
-                    isDisabled={revoke.isPending}
-                  >
-                    <ShieldOff size={14} /> Revoke
-                  </Button>
-                )
-              }
-            />
-          ))}
+                    <Button
+                      size="sm"
+                      variant="danger-soft"
+                      onPress={() => setConfirmRevoke(device)}
+                      isDisabled={revoke.isPending}
+                    >
+                      <ShieldOff size={14} /> Revoke
+                    </Button>
+                  )
+                }
+              />
+            );
+          })}
         </SettingsCard>
       </SettingsSection>
 
@@ -287,27 +294,6 @@ export function ActiveSessionsPanel() {
       />
     </>
   );
-}
-
-function formatSessionTime(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
-    : `${minutes}:${String(secs).padStart(2, "0")}`;
-}
-
-function relativeSessionTime(value: string | null | undefined): string {
-  if (!value) return "never";
-  const date = new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
-  if (Number.isNaN(date.getTime())) return "unknown";
-  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-  if (seconds < 45) return "just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86_400)}d ago`;
 }
 
 export function SystemUsage() {
@@ -359,8 +345,6 @@ export function SystemUsage() {
     };
   }, [live, refresh]);
   const memory = perf.memory;
-  const fmtBytes = (bytes: number) =>
-    bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return (
     <SettingsSection
       title="This browser"
@@ -396,7 +380,7 @@ export function SystemUsage() {
           title="Memory"
           value={
             memory
-              ? `${fmtBytes(memory.usedJSHeapSize)} heap`
+              ? `${formatBytes(memory.usedJSHeapSize)} heap`
               : nav.deviceMemory
                 ? `~${nav.deviceMemory} GB`
                 : "Unavailable"
@@ -414,7 +398,7 @@ export function SystemUsage() {
         />
         <UsageMetric
           title="Page data"
-          value={fmtBytes(transferred)}
+          value={formatBytes(transferred)}
           detail="Transferred in this tab"
         />
       </dl>

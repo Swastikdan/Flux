@@ -40,7 +40,7 @@ export function OverviewPanel({ admin }: { admin: boolean }) {
     <div className="space-y-4">
       <ProfileBanner me={me.data} admin={admin} />
 
-      <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-2xl bg-border/50">
+      <dl className="grid grid-cols-2 gap-px sm:grid-cols-4 overflow-hidden rounded-2xl bg-border/50">
         <StatTile label="Movies" value={sumCount(movies, "items")} />
         <StatTile label="TV shows" value={sumCount(shows, "items")} />
         <StatTile label="Libraries" value={libraryList.length} />
@@ -273,7 +273,10 @@ function HealthItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-[12px] text-muted">{label}</dt>
-      <dd className="mt-0.5 truncate text-[13px] font-medium tabular-nums text-foreground">
+      <dd
+        title={value}
+        className="mt-0.5 truncate text-[13px] font-medium tabular-nums text-foreground"
+      >
         {value}
       </dd>
     </div>

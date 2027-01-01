@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw } from "@keyline-icons/react";
 import { api } from "@/client";
 import { queries } from "@/queries";
+import { formatBytes } from "@/lib/format";
 import { Button, Input } from "@heroui/react";
 import {
   SettingsCard,
@@ -14,10 +15,6 @@ import {
 } from "@/components/settings/section";
 import { clearPrefetchCache, getPrefetchStats, type PrefetchStats } from "@/lib/asset-prefetch";
 import { clearLibraryCache, getLastSyncedAt, syncLibrary } from "@/lib/library-cache";
-
-function formatMegabytes(bytes: number): string {
-  return (bytes / (1024 * 1024)).toFixed(1);
-}
 
 /**
  * Bounded integer field that clamps on commit, mirroring the server schema, so
@@ -106,9 +103,9 @@ export function OfflineLibrarySettings() {
       setLastSyncedAt(getLastSyncedAt());
       setMessage(
         result.ok
-          ? `Cached ${result.titles} title${result.titles === 1 ? "" : "s"}, ${result.people} cast page${
+          ? `Cached ${(result.titles ?? 0).toLocaleString()} title${result.titles === 1 ? "" : "s"}, ${(result.people ?? 0).toLocaleString()} cast page${
               result.people === 1 ? "" : "s"
-            }, and ${result.assets} image${result.assets === 1 ? "" : "s"}.`
+            }, and ${(result.assets ?? 0).toLocaleString()} image${result.assets === 1 ? "" : "s"}.`
           : result.reason === "offline"
             ? "Connect to the server to refresh the offline library."
             : result.reason === "playing"
@@ -129,7 +126,7 @@ export function OfflineLibrarySettings() {
     onSuccess: ({ removed, bytes }) => {
       setMessage(
         removed
-          ? `Cleared ${removed} cached image${removed === 1 ? "" : "s"} (~${formatMegabytes(bytes)} MB) and the saved catalog.`
+          ? `Cleared ${removed.toLocaleString()} cached image${removed === 1 ? "" : "s"} (~${formatBytes(bytes)}) and the saved catalog.`
           : "The offline cache is already empty.",
       );
       void queryClient.invalidateQueries({ queryKey: ["prefetch-stats"] });
@@ -139,9 +136,6 @@ export function OfflineLibrarySettings() {
   if (!data) return null;
   const s = data.settings;
   const measured: PrefetchStats | undefined = stats.data;
-  const budgetMb = measured
-    ? Math.round(measured.budgetBytes / (1024 * 1024))
-    : s.prefetchMaxCacheMb;
 
   return (
     <>
@@ -157,7 +151,7 @@ export function OfflineLibrarySettings() {
                 {measured && !measured.supported
                   ? "This browser cannot store an offline copy."
                   : measured
-                    ? `${measured.count} image${measured.count === 1 ? "" : "s"}, about ${formatMegabytes(measured.bytes)} of ${budgetMb} MB`
+                    ? `${measured.count.toLocaleString()} image${measured.count === 1 ? "" : "s"}, about ${formatBytes(measured.bytes)} of ${formatBytes(measured.budgetBytes)}`
                     : "Reading cache usage…"}
                 <br />
                 {lastSyncedAt

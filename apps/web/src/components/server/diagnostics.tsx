@@ -6,6 +6,7 @@ import { CircleCheck as CheckCircle2, Download, Copy, ChevronDown } from "@keyli
 import { queries } from "@/queries";
 import { Button, ListBox, SearchField, Select, Switch, buttonVariants } from "@heroui/react";
 import { cx } from "@/lib/cx";
+import { formatTimestamp } from "@/lib/format";
 import { PageLoader } from "@/components/page-loader";
 import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings/section";
 import { useDebounce } from "@/lib/use-debounce";
@@ -36,6 +37,7 @@ export function DiagnosticsLogs() {
 }
 
 const MAX_LOGS = 500;
+const LOG_PAGE = 100;
 
 type LogEntry = {
   raw: string;
@@ -108,6 +110,7 @@ function Logs() {
   const [component, setComponent] = useState("all");
   const [follow, setFollow] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [shown, setShown] = useState(LOG_PAGE);
   const debounced = useDebounce(filter, 300);
   const { data, isLoading, isFetching, isError } = useQuery(
     queries.logs({ search: debounced || undefined }),
@@ -133,6 +136,8 @@ function Logs() {
       ),
     [allEntries, level, component],
   );
+
+  const visible = entries.slice(-shown);
 
   useEffect(() => {
     if (!follow) return;
@@ -257,13 +262,13 @@ function Logs() {
                     level === l ? "bg-black/10 text-background" : "text-muted/70",
                   )}
                 >
-                  {l === "all" ? allEntries.length : (levelCounts[l] ?? 0)}
+                  {(l === "all" ? allEntries.length : (levelCounts[l] ?? 0)).toLocaleString()}
                 </span>
               </Button>
             ))}
           </div>
 
-          <Switch size="sm" isSelected={follow} onChange={setFollow} className="w-full">
+          <Switch size="sm" isSelected={follow} onChange={setFollow} className="w-auto shrink-0">
             <Switch.Content className="flex items-center gap-2.5">
               <span className="inline-flex items-center gap-2">
                 <span
@@ -284,7 +289,8 @@ function Logs() {
 
       <div className="flex items-center justify-between text-xs text-muted px-1">
         <span>
-          Showing {entries.length} of {allEntries.length} lines (buffer {MAX_LOGS})
+          Showing {visible.length.toLocaleString()} of {allEntries.length.toLocaleString()} lines
+          (buffer {MAX_LOGS})
         </span>
         {isError && (
           <span className="text-danger-soft-foreground font-medium">Failed to read live logs</span>
@@ -292,7 +298,7 @@ function Logs() {
       </div>
 
       <div className="rounded-2xl bg-surface-secondary font-mono overflow-hidden">
-        <div className="hidden sm:grid grid-cols-[76px_58px_110px_1fr] gap-3 px-3.5 py-2.5 bg-surface-tertiary/40 text-[11px] font-semibold text-muted tracking-[0.01em]">
+        <div className="hidden sm:grid grid-cols-[148px_58px_minmax(110px,160px)_1fr] gap-3 px-3.5 py-2.5 bg-surface-tertiary/40 text-[11px] font-semibold text-muted tracking-[0.01em]">
           <span>Time</span>
           <span>Level</span>
           <span>Component</span>
@@ -303,7 +309,7 @@ function Logs() {
           ref={scrollRef}
           className="min-h-[360px] max-h-[540px] overflow-auto"
           role="log"
-          aria-live="polite"
+          aria-live="off"
         >
           {isLoading && !data ? (
             <PageLoader label="Loading logs" className="min-h-[360px]" />
@@ -315,7 +321,18 @@ function Logs() {
             </div>
           ) : (
             <div className={cx("transition-opacity duration-150", isFetching && "opacity-70")}>
-              {entries.map((entry, i) => (
+              {entries.length > visible.length && (
+                <div className="p-2 text-center font-sans">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => setShown((count) => count + LOG_PAGE)}
+                  >
+                    Show older
+                  </Button>
+                </div>
+              )}
+              {visible.map((entry, i) => (
                 <LogRow key={`${entry.ts ?? "raw"}-${i}`} entry={entry} />
               ))}
             </div>
@@ -332,7 +349,7 @@ function LogRow({ entry }: { entry: LogEntry }) {
 
   return (
     <div className="hover:bg-surface-tertiary/40 text-xs transition-colors">
-      <div className="hidden sm:grid grid-cols-[76px_58px_110px_1fr] items-baseline gap-3 px-3.5 py-2 font-mono">
+      <div className="hidden sm:grid grid-cols-[148px_58px_minmax(110px,160px)_1fr] items-baseline gap-3 px-3.5 py-2 font-mono">
         <span className="text-[11px] tabular-nums text-muted shrink-0">{logTime(entry)}</span>
         <span
           className={cx(
@@ -348,7 +365,7 @@ function LogRow({ entry }: { entry: LogEntry }) {
         >
           {entry.component}
         </span>
-        <div className="min-w-0 break-words text-foreground leading-relaxed">
+        <div className="min-w-0 text-foreground leading-relaxed [overflow-wrap:anywhere]">
           <span>{entry.message}</span>
           {hasContext && (
             <Button
@@ -377,7 +394,9 @@ function LogRow({ entry }: { entry: LogEntry }) {
           </div>
           <span className="text-[10px] tabular-nums text-muted">{logTime(entry)}</span>
         </div>
-        <p className="text-xs text-foreground break-words leading-relaxed">{entry.message}</p>
+        <p className="text-xs text-foreground leading-relaxed [overflow-wrap:anywhere]">
+          {entry.message}
+        </p>
         {hasContext && (
           <Button
             type="button"
@@ -405,7 +424,7 @@ export function Crashes() {
     <SettingsSection title="Crash reports">
       <SettingsCard>
         {data.slice(0, 8).map((c) => (
-          <SettingsRow key={c.id} label={c.ts.replace("T", " ").replace("Z", "")}>
+          <SettingsRow key={c.id} label={formatTimestamp(c.ts, { second: "2-digit" }) ?? "Crash"}>
             <a
               href={`${getApiBase()}/api/crashes/${c.id}`}
               download

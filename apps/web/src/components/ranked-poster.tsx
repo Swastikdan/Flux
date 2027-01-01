@@ -16,7 +16,8 @@ export function RankedPoster({
   return (
     <div
       className={cx(
-        "group/rank grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-end gap-x-1",
+        // Positioned so the hidden rank label stays inside the scroller.
+        "group/rank relative grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-end gap-x-1",
         className,
       )}
     >
@@ -32,7 +33,10 @@ export function RankedPoster({
         overlayTitle={false}
         className="col-start-2 row-start-1 aspect-video h-[7.25rem] sm:h-[8.5rem] md:h-[9.75rem]"
       />
-      <p className="col-start-2 row-start-2 mt-2 truncate px-0.5 text-[11.5px] font-semibold text-foreground">
+      <p
+        title={item.name}
+        className="col-start-2 row-start-2 mt-2 truncate px-0.5 text-[11.5px] font-semibold text-foreground"
+      >
         {item.name}
       </p>
       <span className="sr-only">Rank {rank}</span>

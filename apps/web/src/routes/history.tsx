@@ -11,24 +11,7 @@ import { PosterSkeleton } from "@/components/skeletons";
 import { Poster } from "@/components/poster";
 import { State } from "@/components/state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-
-function watchedLabel(value: string | null | undefined): string {
-  if (!value) return "";
-  const date = new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
-  if (Number.isNaN(date.getTime())) return "";
-  const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-  });
-}
+import { formatRelativeTime } from "@/lib/format";
 
 function HistoryRoute() {
   const queryClient = useQueryClient();
@@ -105,20 +88,23 @@ function HistoryRoute() {
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">
           {items.map((item) => (
-            <div key={item.id} className="group relative">
+            <div key={item.id} className="group relative flex min-w-0 flex-col">
               <Poster
                 item={item}
                 sizes="(min-width: 1280px) 220px, (min-width: 768px) 200px, 180px"
+                className="aspect-[2/3] h-auto w-full"
               />
               <div className="flex items-center justify-between gap-2 pr-1 pt-0.5">
-                <p className="text-[10px] text-muted">{watchedLabel(item.watchedAt)}</p>
+                <p className="text-[10px] text-muted first-letter:uppercase">
+                  {formatRelativeTime(item.watchedAt)}
+                </p>
                 <Button
                   type="button"
                   onPress={() => void remove(item)}
                   isDisabled={busy !== null}
                   isIconOnly
                   aria-label={`Remove ${item.name} from history`}
-                  className="h-6 w-6 rounded-full bg-transparent text-muted opacity-0 transition-[color,background-color,opacity] hover:bg-surface-secondary hover:text-foreground group-hover:opacity-100 disabled:opacity-30 [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
+                  className="h-6 w-6 rounded-full bg-transparent text-muted opacity-0 transition-[color,background-color,opacity] hover:bg-surface-secondary hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 disabled:opacity-30 [&_svg]:mx-0 [&_svg]:my-0 [&_svg]:size-[11px]"
                 >
                   <X size={11} />
                 </Button>

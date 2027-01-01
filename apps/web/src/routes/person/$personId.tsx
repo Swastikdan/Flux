@@ -64,26 +64,28 @@ function PersonRoute() {
         />
         <div className="relative flex items-center gap-4 sm:gap-6">
           <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-border bg-surface-secondary sm:h-28 sm:w-28">
-            {person.photo ? (
-              <LoadingImage
-                src={artworkUrl(person.photo)}
-                alt=""
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-muted">
-                <UserRound size={28} />
-              </div>
-            )}
+            <LoadingImage
+              src={artworkUrl(person.photo)}
+              alt=""
+              className="h-full w-full object-cover"
+              fallback={
+                <div className="flex h-full w-full items-center justify-center text-muted">
+                  <UserRound size={28} />
+                </div>
+              }
+            />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate font-sans text-2xl font-extrabold tracking-[-0.04em] text-foreground sm:text-3xl">
+            <h1
+              title={person.name}
+              className="truncate font-sans text-2xl font-extrabold tracking-[-0.04em] text-foreground sm:text-3xl"
+            >
               {person.name}
             </h1>
             <p className="mt-1.5 text-[11px] text-muted sm:text-xs">
               {items.length === 0
                 ? "No titles in your library"
-                : `${items.length} ${items.length === 1 ? "title" : "titles"} in your library`}
+                : `${items.length.toLocaleString()} ${items.length === 1 ? "title" : "titles"} in your library`}
             </p>
           </div>
         </div>
@@ -98,7 +100,7 @@ function PersonRoute() {
               key={item.id}
               item={item}
               sizes="(min-width: 1024px) 158px, (min-width: 640px) 142px, 112px"
-              className="aspect-[2/3] w-full"
+              className="aspect-[2/3] h-auto w-full"
             />
           ))}
         </div>

@@ -581,6 +581,12 @@
   grid-template-columns: 1fr;
   opacity: 1;
 }
+/* Phones show the page title on the left, so the pills stay icon only. */
+@media (width < 40rem) {
+  .topnav-tab-label {
+    display: none;
+  }
+}
 .topnav-tabs:has(.topnav-tab:focus-visible) .topnav-tab-label {
   transition: none;
 }
