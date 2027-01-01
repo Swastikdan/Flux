@@ -5,7 +5,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import clockIcon from '@/assets/icons/clock.svg'
@@ -23,6 +23,7 @@ import { Icon } from '@/components/Icon'
 import type { TrackOption } from '@/components/PlayerOverlays'
 import { Pressable } from '@/components/Pressable'
 import { FluxSpinner } from '@/components/PullToRefresh'
+import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import { ESCAPE, tv, useDesktopInteraction } from '@/desktop'
 import { SUBTITLE_STYLES, type SubtitleStylePreset } from '@/player-tracks'
@@ -108,7 +109,15 @@ const chosen = (choices: TrackOption[], fallback = 'Off') =>
 
 /** One player dropdown. Opening a page resizes it in place instead of opening another menu. */
 export function PlayerMenu(props: PlayerMenuProps) {
-  const { page, top, right, onPage, onClose } = props
+  const { page, top, right, onClose } = props
+  const still = !useContext(MotionAllowed) || tv
+  // Escape opens this page without motion. Choosing any page with the pointer clears it.
+  const [stillPage, setStillPage] = useState<PlayerMenuPage | null>(null)
+  const instant = still || stillPage === page
+  const onPage = (next: PlayerMenuPage) => {
+    setStillPage(null)
+    props.onPage(next)
+  }
   const maxHeight = Math.min(MAX_HEIGHT, props.maxHeight)
   const colors = useColors()
   const { title, back } = pages[page]
@@ -126,8 +135,10 @@ export function PlayerMenu(props: PlayerMenuProps) {
     showsFocusRing: false,
     onKeyDown: ({ code }) => {
       if (code !== ESCAPE) return false
-      if (back) onPage(back)
-      else onClose()
+      if (back) {
+        setStillPage(back)
+        props.onPage(back)
+      } else onClose()
       return true
     },
   })
@@ -149,27 +160,34 @@ export function PlayerMenu(props: PlayerMenuProps) {
 
   const available = maxHeight - HEADER - footer - 6
   const viewport = Math.min(natural, available)
-  const height = useMorph(natural > 0 ? HEADER + viewport + footer + 6 : 0)
+  const height = useMorph(natural > 0 ? HEADER + viewport + footer + 6 : 0, instant)
   const shown = height > 0
 
+  const entered = useRef(false)
   useLayoutEffect(() => {
     const node = panel.current
     if (!node || !shown) return
-    node.setTranslation(0, -4, 0)
-    node.opacity = 0
-    const motion = node.animate(0.14, AnimationCurve.EaseOut, () => {
+    const settle = () => {
       node.setTranslation(0, 0, 0)
       node.opacity = 1
-    })
+    }
+    if (still || entered.current) return settle()
+    entered.current = true
+    node.setTranslation(0, -4, 0)
+    node.opacity = 0
+    const motion = node.animate(0.14, AnimationCurve.EaseOut, settle)
     motion.startAnimation()
     return () => motion.stopAnimation(true)
-  }, [shown])
+  }, [shown, still])
 
-  const first = useRef(true)
+  const shownPage = useRef(page)
   useLayoutEffect(() => {
     const node = body.current
-    if (first.current || !node) {
-      first.current = false
+    const changed = shownPage.current !== page
+    shownPage.current = page
+    if (!node) return
+    if (instant || !changed) {
+      node.opacity = 1
       return
     }
     node.opacity = 0
@@ -178,7 +196,7 @@ export function PlayerMenu(props: PlayerMenuProps) {
     })
     motion.startAnimation()
     return () => motion.stopAnimation(true)
-  }, [page])
+  }, [page, instant])
 
   return (
     <View ref={root} layout={fill}>
@@ -238,13 +256,13 @@ export function PlayerMenu(props: PlayerMenuProps) {
           >
             <ScrollViewContent layout={{ width: '100%' }}>
               <View ref={content} layout={{ paddingHorizontal: 6, gap: 2 }}>
-                <PageContent {...props} scroll={scroll} />
+                <PageContent {...props} onPage={onPage} scroll={scroll} />
               </View>
             </ScrollViewContent>
           </ScrollView>
           {page === 'subtitles' ? (
             <View ref={actions} layout={{ paddingHorizontal: 6, gap: 2 }}>
-              <SubtitleActions {...props} />
+              <SubtitleActions {...props} onPage={onPage} />
             </View>
           ) : null}
         </View>
@@ -253,8 +271,8 @@ export function PlayerMenu(props: PlayerMenuProps) {
   )
 }
 
-/** Eases the panel between page heights. The first height applies at once. */
-function useMorph(height: number) {
+/** Eases the panel between page heights. The first height, and any `instant` one, applies at once. */
+function useMorph(height: number, instant: boolean) {
   const [shown, setShown] = useState(height)
   const current = useRef(shown)
   useLayoutEffect(() => {
@@ -264,7 +282,7 @@ function useMorph(height: number) {
       setShown(next)
     }
     if (from === height) return
-    if (from === 0 || height === 0) {
+    if (from === 0 || height === 0 || instant) {
       apply(height)
       return
     }
@@ -276,7 +294,7 @@ function useMorph(height: number) {
       if (progress < 1) frame = requestAnimationFrame(step)
     })
     return () => cancelAnimationFrame(frame)
-  }, [height])
+  }, [height, instant])
   return shown
 }
 
