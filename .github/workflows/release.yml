@@ -293,12 +293,13 @@ jobs:
           ditto "$RUNNER_TEMP/ios/Build/Products/Release-iphoneos/NitroUI.app" Payload/NitroUI.app
           test -s Payload/NitroUI.app/NitroUI
           plutil -lint Payload/NitroUI.app/Info.plist
-          ditto -c -k --keepParent Payload "Flux-iOS-$VERSION-unsigned.ipa"
-          unzip -tq "Flux-iOS-$VERSION-unsigned.ipa"
+          ipa="$RUNNER_TEMP/Flux-iOS-$VERSION-unsigned.ipa"
+          ditto -c -k --keepParent Payload "$ipa"
+          unzip -tq "$ipa"
       - uses: actions/upload-artifact@v7
         with:
           name: ios
-          path: apps/mobile/.build/Flux-iOS-*-unsigned.ipa
+          path: ${{ runner.temp }}/Flux-iOS-${{ env.VERSION }}-unsigned.ipa
           retention-days: 1
           if-no-files-found: error
 
