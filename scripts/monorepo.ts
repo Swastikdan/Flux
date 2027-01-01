@@ -1207,8 +1207,16 @@ export function buildPlan(
               "typecheck:scripts",
               "test",
               "test:scripts",
+              "--filter=!@flux/server",
               ...crossPlatformTurboExcludes,
             ],
+          },
+          {
+            // The tests and the smoke build compile every target, so a
+            // separate `cargo check` would only repeat that work.
+            label: "Running Flux Server tests",
+            cmd: ["cargo", "test", "--release"],
+            cwd: "apps/server",
           },
           {
             label: "Running end-to-end playback smoke test",

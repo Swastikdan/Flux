@@ -43,7 +43,15 @@ encoder's thread count. Progress appears in the player and in
 
 Viewers can also pick a lower quality (1080p, 720p, 480p or 360p, always
 below the source) in the web player and in the Android app for server titles.
-These are live, scaled conversions of the original and are never cached.
+These are live, scaled conversions of the original.
 `FLUX_MAX_LIVE_TRANSCODES` limits how many live video encodes run at once
 (default one per three cores, 1–4). Each one gets an equal share of the
 machine's cores.
+
+Live video encodes are shared. While one runs, Flux keeps its output in
+`FLUX_DATA_DIR/live`, so seeking back, replaying, or a second viewer of the same
+file, audio track and quality does not encode it again. Players reuse it when
+they start on an even second. The folder uses at most 2 GB or a tenth of the
+free space, drops the least recently watched video first, and is emptied when
+the server starts. Set `FLUX_LIVE_CACHE_MB` to change the limit; `0` turns disk
+use off.

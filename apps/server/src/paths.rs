@@ -87,6 +87,11 @@ pub fn trickplay_dir() -> PathBuf {
     data_dir().join("trickplay")
 }
 
+/// Fragments of live conversions; emptied when the server starts.
+pub fn live_dir() -> PathBuf {
+    data_dir().join("live")
+}
+
 /// Built web UI: `FLUX_RESOURCES_DIR/web`, `FLUX_WEB_DIR`, beside the
 /// executable, the macOS bundle's Resources, then the repo's `dist/web`
 /// (from the working directory or this crate's checkout).

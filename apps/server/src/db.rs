@@ -1,14 +1,21 @@
 //! SQLite access: one WAL-mode connection behind a mutex, numbered SQL
 //! migrations embedded in the binary, and `Row` maps that mirror the loosely
 //! typed rows the Bun server used.
+//!
+//! Every write goes through [`conn`], so it also counts changes per
+//! [`Area`]. Caches keep the [`Versions`] they were built from and are stale
+//! as soon as one of those moves.
 
+use std::collections::HashMap;
 use std::fs;
-use std::ops::Deref;
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use include_dir::{Dir, include_dir};
-use once_cell::sync::OnceCell;
+use once_cell::sync::{Lazy, OnceCell};
 use parking_lot::{Mutex, MutexGuard};
+use rusqlite::hooks::Action;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, Params, Statement};
 use serde_json::{Map, Value};
@@ -16,6 +23,128 @@ use serde_json::{Map, Value};
 use crate::paths;
 
 const MAX_READ_CONNS: usize = 6;
+
+/// What a write touched, as far as caches care.
+#[derive(Clone, Copy)]
+pub enum Area {
+    /// Device tokens.
+    Devices,
+    /// Users and their access rules.
+    Accounts,
+    /// Watch state, flags and collections.
+    Activity,
+    /// Titles, files, artwork and every table not named elsewhere.
+    Library,
+}
+
+const AREAS: usize = 4;
+
+/// Change counters at one moment, indexed by [`Area`].
+pub type Versions = [u64; AREAS];
+
+static VERSIONS: [AtomicU64; AREAS] = [const { AtomicU64::new(0) }; AREAS];
+/// Rows the update hook has seen, and the areas they belong to. Only touched
+/// while the writer is locked.
+static HOOKED: AtomicU64 = AtomicU64::new(0);
+static TOUCHED: AtomicU64 = AtomicU64::new(0);
+
+/// `None` for bookkeeping no cached response or decision reads.
+fn area(table: &str) -> Option<Area> {
+    Some(match table {
+        "auth_devices" => Area::Devices,
+        "users" | "access_rules" => Area::Accounts,
+        "watch_state" | "user_item_flags" | "collections" | "collection_items" => Area::Activity,
+        "playback_sessions"
+        | "auth_pairing"
+        | "tmdb_cache"
+        | "scans"
+        | "local_artwork"
+        | "user_skip_behavior"
+        | "skip_segments"
+        | "skip_segment_lookups"
+        | "pebbly_sync_state"
+        | "subtitle_cache"
+        | "trickplay"
+        | "media_audio_variants" => {
+            return None;
+        }
+        _ => Area::Library,
+    })
+}
+
+/// Read before running the queries a cache entry is built from.
+pub fn versions() -> Versions {
+    std::array::from_fn(|i| VERSIONS[i].load(Ordering::Acquire))
+}
+
+/// Activity written through [`conn_for`], counted per account so one person's
+/// progress reports do not outdate what everyone else sees.
+static OWN_ACTIVITY: Lazy<Mutex<HashMap<i64, u64>>> = Lazy::new(Default::default);
+
+/// [`versions`] for something only `user_id` sees.
+pub fn versions_for(user_id: i64) -> Versions {
+    let own = OWN_ACTIVITY.lock().get(&user_id).copied().unwrap_or(0);
+    let mut versions = versions();
+    versions[Area::Activity as usize] += own;
+    versions
+}
+
+/// Whether nothing in `areas` changed between two readings.
+pub fn same(a: &Versions, b: &Versions, areas: &[Area]) -> bool {
+    areas
+        .iter()
+        .all(|area| a[*area as usize] == b[*area as usize])
+}
+
+/// The locked write connection. Changes are published when it is released,
+/// after any transaction on it has ended, so a reader that sees the new
+/// version also sees the new rows.
+pub struct WriteConn {
+    guard: MutexGuard<'static, Connection>,
+    changes: u64,
+    hooked: u64,
+    /// The only account whose activity is written, when known.
+    owner: Option<i64>,
+}
+
+impl Deref for WriteConn {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        &self.guard
+    }
+}
+
+impl DerefMut for WriteConn {
+    fn deref_mut(&mut self) -> &mut Connection {
+        &mut self.guard
+    }
+}
+
+impl Drop for WriteConn {
+    fn drop(&mut self) {
+        let mut touched = TOUCHED.swap(0, Ordering::Relaxed);
+        // SQLite skips the hook for whole-table deletes, so treat any row it
+        // did not report as a change to everything.
+        let changed = self.guard.total_changes() - self.changes;
+        if changed > HOOKED.load(Ordering::Relaxed) - self.hooked {
+            touched = u64::MAX;
+        }
+        let activity = 1 << Area::Activity as u64;
+        if let Some(owner) = self.owner
+            && touched & activity != 0
+            && touched != u64::MAX
+        {
+            touched &= !activity;
+            *OWN_ACTIVITY.lock().entry(owner).or_default() += 1;
+        }
+        for (i, version) in VERSIONS.iter().enumerate() {
+            if touched & (1 << i) != 0 {
+                version.fetch_add(1, Ordering::Release);
+            }
+        }
+    }
+}
 
 static MIGRATIONS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/migrations");
 static DB: OnceCell<Mutex<Connection>> = OnceCell::new();
@@ -67,7 +196,7 @@ pub fn file() -> PathBuf {
 
 pub fn open() -> anyhow::Result<()> {
     fs::create_dir_all(paths::data_dir())?;
-    let conn = Connection::open(file())?;
+    let mut conn = Connection::open(file())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -84,15 +213,58 @@ pub fn open() -> anyhow::Result<()> {
     )?;
     conn.set_prepared_statement_cache_capacity(512);
     let _ = conn.execute_batch("PRAGMA optimize = 0x10002;");
+    conn.update_hook(Some(|_: Action, _: &str, table: &str, _: i64| {
+        HOOKED.fetch_add(1, Ordering::Relaxed);
+        if let Some(area) = area(table) {
+            TOUCHED.fetch_or(1 << area as u64, Ordering::Relaxed);
+        }
+    }))?;
     DB.set(Mutex::new(conn))
         .map_err(|_| anyhow::anyhow!("database already open"))?;
     let _ = READ_POOL.set(Mutex::new(Vec::with_capacity(MAX_READ_CONNS)));
     Ok(())
 }
 
+pub fn is_open() -> bool {
+    DB.get().is_some()
+}
+
 /// Lock the shared write connection.
-pub fn conn() -> MutexGuard<'static, Connection> {
-    DB.get().expect("database not open").lock()
+pub fn conn() -> WriteConn {
+    let guard = DB.get().expect("database not open").lock();
+    WriteConn {
+        changes: guard.total_changes(),
+        hooked: HOOKED.load(Ordering::Relaxed),
+        owner: None,
+        guard,
+    }
+}
+
+/// The hook only sees this process. Another one writing to the same database
+/// file, such as a second server, outdates everything within a second.
+pub fn watch_other_writers() {
+    // Changes only when some other connection wrote.
+    let version = || one(&conn(), "PRAGMA data_version", []).and_then(|r| r.i64("data_version"));
+    let mut seen = version();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let found = version();
+            if found.is_none() || seen != found {
+                for version in &VERSIONS {
+                    version.fetch_add(1, Ordering::Release);
+                }
+            }
+            seen = found;
+        }
+    });
+}
+
+/// [`conn`] for writes to one account's own watch state and flags.
+pub fn conn_for(user_id: i64) -> WriteConn {
+    let mut conn = conn();
+    conn.owner = Some(user_id);
+    conn
 }
 
 /// Checkout a concurrent WAL read-only connection without contending on the writer mutex.

@@ -477,6 +477,7 @@ dependencies = [
  "axum",
  "axum-server",
  "base64 0.22.1",
+ "flate2",
  "flux-media-core",
  "futures-util",
  "hex",

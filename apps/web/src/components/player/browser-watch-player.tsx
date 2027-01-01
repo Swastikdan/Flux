@@ -26,7 +26,7 @@ import { PlaybackStatsOverlay } from "@/components/player/playback-stats-overlay
 import { PlaybackStatusCard } from "@/components/player/playback-status-card";
 import { ProgressReporter } from "@/components/player/progress-reporter";
 import { useEpisodeNavigation } from "@/components/player/use-episode-navigation";
-import { useLiveConversionClock } from "@/components/player/use-live-conversion-clock";
+import { sharedStart, useLiveConversionClock } from "@/components/player/use-live-conversion-clock";
 import { useMediaLifecycle } from "@/components/player/use-media-lifecycle";
 import { usePlayerKeyboard } from "@/components/player/use-player-keyboard";
 import { usePreferredSubtitle } from "@/components/player/use-preferred-subtitle";
@@ -93,6 +93,7 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
   // Only live conversions need the seek transaction below; direct and HLS
   // playback use Video.js' own scrubbing untouched.
   const scrubbingConversionRef = useRef(false);
+  const exactSeekRef = useRef(false);
   const playbackStartedAtRef = useRef(performance.now());
   const playbackStartedRef = useRef(false);
   const playbackPathRef = useRef<PlayPath | null>(null);
@@ -270,9 +271,11 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     ? 0
     : restartAt?.fileId === Number(fileId)
       ? restartAt.seconds
-      : initialPosition?.fileId === fileId
-        ? initialPosition.seconds
-        : resumeAt;
+      : effectivePath === "transcode"
+        ? sharedStart(initialPosition?.fileId === fileId ? initialPosition.seconds : resumeAt)
+        : initialPosition?.fileId === fileId
+          ? initialPosition.seconds
+          : resumeAt;
   const streamAudioIndex = play.data?.selectedAudioIndex ?? selectedAudioIndex;
   const streamQuality = play.data?.selectedQuality ?? "original";
 
@@ -343,6 +346,7 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     restartDebounceRef,
     restartPlaybackRef,
     scrubbingConversionRef,
+    exactSeekRef,
   });
 
   useSubtitleCueSync({
@@ -400,7 +404,11 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
       restartPlaybackRef.current = !video?.paused;
       setQualityChoice(quality);
       savePlaybackPreferences({ quality });
-      const next = { fileId: Number(fileId), seconds: currentPos, seq: ++restartSeqRef.current };
+      const next = {
+        fileId: Number(fileId),
+        seconds: quality === "original" ? currentPos : sharedStart(currentPos),
+        seq: ++restartSeqRef.current,
+      };
       pendingRestartRef.current = next;
       setRestartAt(next);
     },
@@ -455,6 +463,7 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     setActiveSkipSegment,
     autoAdvanceRef,
     autoAdvanceTriggeredRef,
+    exactSeekRef,
   });
 
   usePlayerKeyboard({ containerRef, videoRef, fileId, streamUrl, knownDuration, effectivePath });

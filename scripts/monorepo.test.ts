@@ -235,10 +235,12 @@ test("buildPlan delegates workspace targets through Turborepo", () => {
       "typecheck:scripts",
       "test",
       "test:scripts",
+      "--filter=!@flux/server",
       "--filter=!@flux/macos",
       "--filter=!@flux/server-macos",
       "--filter=!@flux/tv",
     ],
+    ["cargo", "test", "--release"],
     ["bun", "--no-env-file", "scripts/smoke-playback.ts"],
   ]);
 

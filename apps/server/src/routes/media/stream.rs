@@ -1,14 +1,16 @@
 //! Byte-range streaming of originals and prepared copies, and downloads.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path as FsPath, PathBuf};
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use futures_util::{StreamExt, stream};
 use serde::Deserialize;
 use serde_json::json;
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use tokio::io::AsyncReadExt;
 use tokio_util::io::ReaderStream;
 
 use super::openable;
@@ -46,27 +48,56 @@ fn parse_range(header: &str, size: u64) -> Result<(u64, u64), ()> {
     Ok((start, end))
 }
 
+/// Names one version of a file, so a paused download resumes only when the
+/// file is unchanged.
+fn etag(file: &std::fs::Metadata) -> String {
+    let modified = file
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    format!("\"{:x}-{modified:x}\"", file.len())
+}
+
+const CHUNK: usize = 256 * 1024;
+
 /// Serve a file with HTTP Range support, streaming from disk.
-pub(super) async fn range_response(
+async fn range_response(ctx: &Ctx, path: PathBuf, mime: &str, source: &'static str) -> Response {
+    let (method, headers, mime) = (ctx.method.clone(), ctx.headers.clone(), mime.to_string());
+    // Opening and the first read share one trip to the blocking threads; most
+    // ranges a player asks for are complete after it.
+    tokio::task::spawn_blocking(move || start_range(&method, &headers, &path, &mime, source))
+        .await
+        .unwrap_or_else(|_| api_error("File unavailable", 404))
+}
+
+fn start_range(
     method: &Method,
     headers: &HeaderMap,
     path: &FsPath,
     mime: &str,
     source: &str,
-    ignore_range: bool,
 ) -> Response {
-    let Ok(mut file) = tokio::fs::File::open(path).await else {
+    let Ok(mut file) = std::fs::File::open(path) else {
         return api_error("File unavailable", 404);
     };
-    let size = file.metadata().await.map(|m| m.len()).unwrap_or(0);
-    let range = if ignore_range {
-        None
-    } else {
-        headers.get(header::RANGE).and_then(|v| v.to_str().ok())
+    let Ok(metadata) = file.metadata() else {
+        return api_error("File unavailable", 404);
     };
+    let size = metadata.len();
+    let etag = etag(&metadata);
+    // A stale If-Range validator restarts from byte zero instead of resuming.
+    let current = headers
+        .get(header::IF_RANGE)
+        .is_none_or(|v| v.as_bytes() == etag.as_bytes());
+    let range = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .filter(|_| current);
     let mut builder = Response::builder()
         .header(header::CONTENT_TYPE, mime)
         .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::ETAG, etag)
         .header("x-flux-source", source);
     let (status, start, len) = match range {
         None => (StatusCode::OK, 0, size),
@@ -90,10 +121,23 @@ pub(super) async fn range_response(
     if method == Method::HEAD {
         return builder.body(Body::empty()).unwrap();
     }
-    if start > 0 && file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+    let mut first = Vec::with_capacity(len.min(CHUNK as u64) as usize);
+    if file.seek(SeekFrom::Start(start)).is_err()
+        || (&mut file)
+            .take(CHUNK as u64)
+            .take(len)
+            .read_to_end(&mut first)
+            .is_err()
+    {
         return api_error("File unavailable", 404);
     }
-    let body = Body::from_stream(ReaderStream::with_capacity(file.take(len), 256 * 1024));
+    let left = len - first.len() as u64;
+    if left == 0 {
+        return builder.body(Body::from(first)).unwrap();
+    }
+    let rest = tokio::fs::File::from_std(file).take(left);
+    let first = stream::once(async { Ok::<Bytes, std::io::Error>(first.into()) });
+    let body = Body::from_stream(first.chain(ReaderStream::with_capacity(rest, CHUNK)));
     builder.body(body).unwrap()
 }
 
@@ -112,17 +156,7 @@ pub(super) async fn stream(
     };
     if let Some(index) = q.audio.filter(|a| *a > 0) {
         return match optimize::usable_variant(&row, index) {
-            Some(p) => {
-                range_response(
-                    &ctx.method,
-                    &ctx.headers,
-                    &p,
-                    "video/mp4",
-                    "audio-variant",
-                    false,
-                )
-                .await
-            }
+            Some(p) => range_response(&ctx, p, "video/mp4", "audio-variant").await,
             None => api_error("This audio track is still being prepared.", 409),
         };
     }
@@ -144,7 +178,7 @@ pub(super) async fn stream(
             "original",
         ),
     };
-    range_response(&ctx.method, &ctx.headers, &path, mime, source, false).await
+    range_response(&ctx, path, mime, source).await
 }
 
 pub(super) async fn original(ctx: Ctx, Path(file_id): Path<i64>) -> Response {
@@ -153,12 +187,10 @@ pub(super) async fn original(ctx: Ctx, Path(file_id): Path<i64>) -> Response {
     };
     let path = PathBuf::from(row.str("path").unwrap_or_default());
     range_response(
-        &ctx.method,
-        &ctx.headers,
-        &path,
+        &ctx,
+        path,
         playback::mime_for_container(row.str("container").as_deref()),
         "original",
-        false,
     )
     .await
 }
@@ -196,15 +228,11 @@ pub(super) async fn download(ctx: Ctx, Path(file_id): Path<i64>) -> Response {
             }
         })
         .collect();
-    // A stale If-Range validator restarts from byte zero instead of resuming.
-    let ignore = ctx.header("if-range").is_some();
     let mut resp = range_response(
-        &ctx.method,
-        &ctx.headers,
-        &path,
+        &ctx,
+        path,
         playback::mime_for_container(row.str("container").as_deref()),
         "original",
-        ignore,
     )
     .await;
     if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{ascii}\"")) {

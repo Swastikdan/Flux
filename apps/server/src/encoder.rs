@@ -175,14 +175,24 @@ fn detect() -> Option<&'static str> {
     if cfg!(target_os = "macos") {
         return Some("h264_videotoolbox");
     }
-    let output = std::process::Command::new(media::ffmpeg()?)
+    let ffmpeg = media::ffmpeg()?;
+    let output = std::process::Command::new(&ffmpeg)
         .args(["-hide_banner", "-encoders"])
         .output()
         .ok()?;
     let list = String::from_utf8_lossy(&output.stdout);
+    // Being built into FFmpeg does not mean the GPU is there, so try it.
     let found = ["h264_nvenc", "h264_qsv"]
         .into_iter()
-        .find(|name| list.contains(name));
+        .filter(|name| list.contains(name))
+        .find(|name| {
+            std::process::Command::new(&ffmpeg)
+                .args(["-loglevel", "quiet", "-nostdin", "-f", "lavfi"])
+                .args(["-i", "color=s=320x240:r=25", "-frames:v", "1"])
+                .args(["-vf", "format=yuv420p", "-c:v", name, "-f", "null", "-"])
+                .status()
+                .is_ok_and(|status| status.success())
+        });
     logger::write(
         "info",
         "playback",

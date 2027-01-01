@@ -8,9 +8,9 @@ use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{attach_art, find_item, placeholders};
+use super::{attach_art, cached, find_item, placeholders};
 use crate::db::{self, RowExt};
-use crate::http::{Ctx, api_error, ok};
+use crate::http::{Ctx, api_error};
 use crate::{access, search};
 
 fn truthy(v: &Option<String>) -> bool {
@@ -40,6 +40,10 @@ pub(super) struct ItemsQuery {
 }
 
 pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
+    cached::respond(ctx, move |ctx| Ok(list(ctx, q))).await
+}
+
+fn list(ctx: &Ctx, q: ItemsQuery) -> Value {
     let user = ctx.user();
     let uid = user.as_ref().map(|u| u.id).unwrap_or(0);
     let conn = db::read();
@@ -138,16 +142,20 @@ pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
         ),
         rusqlite::params_from_iter(params.iter()),
     );
-    ok(json!({ "items": attach_art(&conn, rows, user.as_ref()), "total": total }))
+    json!({ "items": attach_art(&conn, rows, user.as_ref()), "total": total })
 }
 
 pub(super) async fn similar(ctx: Ctx, Path(id): Path<String>) -> Response {
+    cached::respond(ctx, move |ctx| similar_to(ctx, &id)).await
+}
+
+fn similar_to(ctx: &Ctx, id: &str) -> Result<Value, Response> {
     let user = ctx.user();
     let conn = db::read();
     let Some(target) =
-        find_item(&conn, &id).filter(|row| access::can_access_item(&conn, user.as_ref(), row.id()))
+        find_item(&conn, id).filter(|row| access::can_access_item(&conn, user.as_ref(), row.id()))
     else {
-        return api_error("Not found", 404);
+        return Err(api_error("Not found", 404));
     };
     let genres = db::one(
         &conn,
@@ -174,10 +182,14 @@ pub(super) async fn similar(ctx: Ctx, Path(id): Path<String>) -> Response {
     ).into_iter()
         .filter(|row| access::can_access_item(&conn, user.as_ref(), row.id()))
         .take(14).collect();
-    ok(json!({ "items": attach_art(&conn, rows, user.as_ref()) }))
+    Ok(json!({ "items": attach_art(&conn, rows, user.as_ref()) }))
 }
 
 pub(super) async fn person(ctx: Ctx, Path(id): Path<i64>) -> Response {
+    cached::respond(ctx, move |ctx| credits(ctx, id)).await
+}
+
+fn credits(ctx: &Ctx, id: i64) -> Result<Value, Response> {
     let user = ctx.user();
     let conn = db::read();
     let Some(person) = db::one(
@@ -185,7 +197,7 @@ pub(super) async fn person(ctx: Ctx, Path(id): Path<i64>) -> Response {
         "SELECT id,name,profile_path FROM people WHERE id=?",
         [id],
     ) else {
-        return api_error("Not found", 404);
+        return Err(api_error("Not found", 404));
     };
     let rows = db::all(
         &conn,
@@ -194,7 +206,7 @@ pub(super) async fn person(ctx: Ctx, Path(id): Path<i64>) -> Response {
          ORDER BY (i.year IS NULL), i.year DESC, i.name",
         [id],
     );
-    ok(json!({
+    Ok(json!({
         "person": {
             "id": id,
             "name": person.str("name"),
@@ -230,12 +242,12 @@ fn search_people(conn: &Connection, text: &str) -> Vec<Value> {
 }
 
 pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Response {
+    cached::respond(ctx, move |ctx| Ok(find(ctx, q))).await
+}
+
+fn find(ctx: &Ctx, q: SearchQuery) -> Value {
     let text = q.q.trim().to_string();
-    let empty = |people: Vec<Value>| {
-        ok(
-            json!({ "titles": [], "episodes": [], "people": people, "total": 0, "hasMore": false, "query": text, "items": [] }),
-        )
-    };
+    let empty = |people: Vec<Value>| json!({ "titles": [], "episodes": [], "people": people, "total": 0, "hasMore": false, "query": text, "items": [] });
     if text.is_empty() {
         return empty(vec![]);
     }
@@ -250,7 +262,9 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
     if ids.is_empty() {
         ids = search::fallback_ids(&conn, &text, -1, 0);
     }
-    let Some(viewer) = user.as_ref() else { return empty(vec![]) };
+    let Some(viewer) = user.as_ref() else {
+        return empty(vec![]);
+    };
     let mut total = 0usize;
     let mut page = Vec::with_capacity(limit);
     for batch in ids.chunks(400) {
@@ -260,12 +274,15 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
                 "SELECT i.id FROM items i WHERE i.id IN ({})
                  AND NOT EXISTS (SELECT 1 FROM user_item_flags f WHERE f.user_id = {}
                      AND f.hidden = 1 AND f.item_id IN (i.id, i.parent_id))",
-                placeholders(batch.len()), viewer.id
+                placeholders(batch.len()),
+                viewer.id
             ),
             rusqlite::params_from_iter(batch.iter()),
         );
         let allowed: HashSet<i64> = access::filter_accessible_items(&conn, Some(viewer), rows)
-            .iter().map(|row| row.id()).collect();
+            .iter()
+            .map(|row| row.id())
+            .collect();
         for &id in batch {
             if !allowed.contains(&id) {
                 continue;
@@ -280,7 +297,10 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
     if !page.is_empty() {
         let rows = db::all(
             &conn,
-            &format!("SELECT * FROM items WHERE id IN ({})", placeholders(page.len())),
+            &format!(
+                "SELECT * FROM items WHERE id IN ({})",
+                placeholders(page.len())
+            ),
             rusqlite::params_from_iter(page.iter()),
         );
         for card in attach_art(&conn, rows, Some(viewer)) {
@@ -293,7 +313,5 @@ pub(super) async fn search_route(ctx: Ctx, Query(q): Query<SearchQuery>) -> Resp
     let (episodes, titles): (Vec<Value>, Vec<Value>) =
         visible.into_iter().partition(|c| c["kind"] == "episode");
     let all: Vec<Value> = titles.iter().chain(episodes.iter()).cloned().collect();
-    ok(
-        json!({ "titles": titles, "episodes": episodes, "people": search_people(&conn, &text), "total": total, "hasMore": offset + all.len() < total, "query": text, "items": all }),
-    )
+    json!({ "titles": titles, "episodes": episodes, "people": search_people(&conn, &text), "total": total, "hasMore": offset + all.len() < total, "query": text, "items": all })
 }

@@ -163,28 +163,41 @@ pub(super) async fn progress(ctx: Ctx, Json(body): Json<ProgressBody>) -> Respon
         },
         None => None,
     };
-    {
-        let conn = db::conn();
-        if !access::can_access_item(&conn, user.as_ref(), item_id) {
-            return api_error("Not found", 404);
-        }
-        db::exec(
-            &conn,
+    if !access::can_access_item(&db::read(), user.as_ref(), item_id) {
+        return api_error("Not found", 404);
+    }
+    // One transaction for the watch state and the session, so a report costs
+    // one commit.
+    let stop = {
+        let conn = db::conn_for(user.as_ref().map_or(0, |u| u.id));
+        let Ok(tx) = conn.unchecked_transaction() else {
+            return api_error("Could not save your progress.", 500);
+        };
+        let saved = db::exec(
+            &tx,
             "INSERT INTO watch_state (user_id, item_id, position_seconds, duration_seconds, played, updated_at) VALUES (?, ?,?,?,?,datetime('now'))
              ON CONFLICT(user_id,item_id) DO UPDATE SET position_seconds = excluded.position_seconds,
                duration_seconds = COALESCE(excluded.duration_seconds, watch_state.duration_seconds),
                played = CASE WHEN excluded.played = 1 THEN 1 ELSE watch_state.played END, updated_at = datetime('now')",
             rusqlite::params![user.as_ref().map(|u| u.id).unwrap_or(0), item_id, position, duration, body.played as i64],
         );
-    }
-    let stop = sessions::report(
-        &ctx,
-        Some(item_id),
-        position,
-        duration,
-        body.played,
-        body.paused.unwrap_or(false),
-    );
+        if !saved {
+            return api_error("Could not save your progress.", 500);
+        }
+        let stop = sessions::report(
+            &tx,
+            &ctx,
+            Some(item_id),
+            position,
+            duration,
+            body.played,
+            body.paused.unwrap_or(false),
+        );
+        if tx.commit().is_err() {
+            return api_error("Could not save your progress.", 500);
+        }
+        stop
+    };
     if let Some(u) = user.as_ref() {
         crate::pebbly::push_item(u.id, item_id, position, duration, body.played, false);
     }

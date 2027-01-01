@@ -6,10 +6,13 @@ mod live;
 mod play;
 mod stream;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use axum::Router;
 use axum::routing::{get, post};
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
 use rusqlite::Connection;
 
 use crate::db::{self, Row, RowExt};
@@ -53,15 +56,33 @@ fn get_file(conn: &Connection, id: i64) -> Option<Row> {
         .or_else(|| episodes::file_for_episode(conn, id))
 }
 
+/// [`get_file`], remembered until the library changes: a player asks for the
+/// same file with every range it reads.
+fn recent_file(id: i64) -> Option<Row> {
+    static RECENT: Lazy<Mutex<HashMap<i64, (db::Versions, Row)>>> = Lazy::new(Default::default);
+    let versions = db::versions();
+    if let Some((built, row)) = RECENT.lock().get(&id)
+        && db::same(built, &versions, &[db::Area::Library])
+    {
+        return Some(row.clone());
+    }
+    let row = get_file(&db::read(), id)?;
+    let mut recent = RECENT.lock();
+    if recent.len() >= 64 {
+        recent.clear();
+    }
+    recent.insert(id, (versions, row.clone()));
+    Some(row)
+}
+
 /// The file when it still exists on disk; otherwise marks it unavailable.
 fn openable(id: i64) -> Option<Row> {
-    let conn = db::conn();
-    let row = get_file(&conn, id)?;
+    let row = recent_file(id)?;
     if PathBuf::from(row.str("path").unwrap_or_default()).is_file() {
         return Some(row);
     }
     db::exec(
-        &conn,
+        &db::conn(),
         "UPDATE media_files SET unavailable = 1 WHERE id = ?",
         [row.id()],
     );
@@ -79,8 +100,7 @@ async fn ensure_probed(row: Row) -> Row {
     }
     if let Ok(facts) = crate::media::probe(&path, std::time::Duration::from_secs(20)).await {
         scan::store_probe(row.id(), &facts);
-        let conn = db::conn();
-        return get_file(&conn, row.id()).unwrap_or(row);
+        return get_file(&db::read(), row.id()).unwrap_or(row);
     }
     row
 }

@@ -19,7 +19,10 @@ pub struct Https;
 /// The caller resolved once by the auth guard, so handlers that ask for the
 /// user (often several times per request) never repeat the token lookups.
 #[derive(Clone)]
-pub struct ResolvedUser(pub Option<User>);
+pub struct Resolved {
+    pub user: Option<User>,
+    pub device: Option<auth::Device>,
+}
 
 /// Everything a handler needs to know about the caller.
 #[derive(Clone)]
@@ -33,7 +36,7 @@ pub struct Ctx {
     /// The original client, unwrapped from X-Forwarded-For behind a trusted proxy.
     client: Option<IpAddr>,
     forwarded_host: Option<String>,
-    resolved: Option<ResolvedUser>,
+    resolved: Option<Resolved>,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Ctx {
@@ -66,7 +69,7 @@ impl Ctx {
                 .map(|f| f.client)
                 .or(peer.map(|p| p.ip())),
             forwarded_host: forwarded.and_then(|f| f.host),
-            resolved: parts.extensions.get::<ResolvedUser>().cloned(),
+            resolved: parts.extensions.get::<Resolved>().cloned(),
         }
     }
 
@@ -125,10 +128,15 @@ impl Ctx {
     }
 
     pub fn user(&self) -> Option<User> {
-        if let Some(ResolvedUser(user)) = &self.resolved {
-            return user.clone();
+        if let Some(resolved) = &self.resolved {
+            return resolved.user.clone();
         }
         auth::request_user(&self.headers)
+    }
+
+    /// The signed-in device the guard verified.
+    pub fn device(&self) -> Option<&auth::Device> {
+        self.resolved.as_ref()?.device.as_ref()
     }
 
     pub fn is_admin(&self) -> bool {
@@ -218,6 +226,56 @@ pub fn api_error(message: &str, status: u16) -> Response {
 
 pub fn ok(value: Value) -> Response {
     Json(value).into_response()
+}
+
+/// JSON smaller than one network packet gains nothing from gzip.
+pub const MIN_GZIP: u64 = 1400;
+
+pub fn gzip(bytes: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut out = flate2::write::GzEncoder::new(
+        Vec::with_capacity(bytes.len() / 6),
+        flate2::Compression::new(4),
+    );
+    // Writing to memory cannot fail.
+    let _ = out.write_all(bytes);
+    out.finish().unwrap_or_default()
+}
+
+pub fn accepts(header_value: Option<&str>, encoding: &str) -> bool {
+    let header = header_value.unwrap_or_default().to_ascii_lowercase();
+    let wanted = |name: &str| {
+        header.split(',').find_map(|part| {
+            let mut it = part.split(';').map(str::trim);
+            it.next().filter(|n| *n == name)?;
+            let quality = it.find_map(|p| p.strip_prefix("q=")?.parse::<f32>().ok());
+            Some(quality.unwrap_or(1.0) > 0.0)
+        })
+    };
+    // What is said about this encoding wins over the wildcard.
+    wanted(encoding).or_else(|| wanted("*")).unwrap_or(false)
+}
+
+pub fn accepts_gzip(headers: &HeaderMap) -> bool {
+    accepts(
+        headers
+            .get(axum::http::header::ACCEPT_ENCODING)
+            .and_then(|v| v.to_str().ok()),
+        "gzip",
+    )
+}
+
+/// Whether the client already holds the version named by `etag`.
+pub fn not_modified(headers: &HeaderMap, etag: &str) -> bool {
+    headers
+        .get(axum::http::header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            let bare = etag.trim_start_matches("W/");
+            v.split(',')
+                .map(str::trim)
+                .any(|t| t == "*" || t.trim_start_matches("W/") == bare)
+        })
 }
 
 pub fn admin_required() -> Response {

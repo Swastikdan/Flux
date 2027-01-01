@@ -2,6 +2,7 @@ import { expect, mock, test } from 'bun:test'
 import {
   mobileFallbackQuality,
   playbackClock,
+  sharedStart,
   playbackRequest,
   trickplayFrame,
   type PlaybackSource,
@@ -79,6 +80,8 @@ test('reopens converted playback at the requested episode time', () => {
   const source: PlaybackSource = { kind: 'live', url, headers, quality: '480', startAt: 125.25 }
   expect(playbackRequest(source)).toEqual({ url: `${url}?quality=480&start=125.250`, startAt: 0 })
   expect(playbackClock(source, 10, 200, 400)).toEqual({ position: 135.25, duration: 400 })
+  expect(sharedStart('live', 125.25)).toBe(124)
+  expect(sharedStart('original', 125.25)).toBe(125.25)
   expect(playbackRequest({ ...source, startAt: 0 })).toEqual({
     url: `${url}?quality=480`,
     startAt: 0,

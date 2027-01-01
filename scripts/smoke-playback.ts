@@ -277,6 +277,17 @@ try {
       });
       assert.equal(resumed.status, 206);
       assert.deepEqual(await resumed.arrayBuffer(), original.slice(128));
+      for (const [validator, status] of [
+        [resumed.headers.get("ETag") ?? "", 206],
+        ['"another-version"', 200],
+      ] as const) {
+        const partial = await fetch(download, {
+          headers: { ...headers, Range: "bytes=128-", "If-Range": validator },
+          signal: AbortSignal.timeout(5000),
+        });
+        assert.equal(partial.status, status, "Only an unchanged file should resume.");
+        await partial.body?.cancel();
+      }
 
       const stream = await request(
         `/stream/${fileId}`,

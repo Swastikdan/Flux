@@ -155,7 +155,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/server/target
-          key: rust-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/Cargo.lock') }}
+          key: rust-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/Cargo.lock', 'apps/server/Cargo.toml') }}
           restore-keys: rust-server-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
         env:

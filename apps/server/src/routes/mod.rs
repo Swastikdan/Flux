@@ -15,6 +15,7 @@ use std::path::{Component, Path, PathBuf};
 
 use axum::body::Body;
 use axum::extract::Request;
+use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -24,7 +25,11 @@ use tokio_util::io::ReaderStream;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::access::{self, Denied};
-use crate::http::{Ctx, api_error, client_host};
+use crate::accounts::User;
+use crate::auth::Device;
+use crate::http::{
+    Ctx, MIN_GZIP, Resolved, accepts, accepts_gzip, api_error, client_host, gzip, not_modified,
+};
 use crate::paths;
 
 pub fn app(ui: bool) -> Router {
@@ -47,6 +52,7 @@ pub fn app(ui: bool) -> Router {
     };
     api.merge(fallback)
         .layer(middleware::from_fn(guards))
+        .layer(middleware::from_fn(compress))
         .layer(cors())
         .layer(middleware::from_fn(headers))
 }
@@ -154,6 +160,62 @@ async fn headers(req: Request, next: Next) -> Response {
     res
 }
 
+fn refuse(denied: Denied) -> Response {
+    match denied {
+        Denied::SignIn => api_error("Sign in required.", 401),
+        Denied::Admin => api_error("Administrator access required.", 403),
+        Denied::NotFound => api_error("Not found.", 404),
+    }
+}
+
+async fn admit(
+    mut parts: Parts,
+    body: Body,
+    user: Option<User>,
+    device: Option<Device>,
+    next: Next,
+) -> Response {
+    parts.extensions.insert(Resolved { user, device });
+    next.run(Request::from_parts(parts, body)).await
+}
+
+/// Gzip JSON that is large enough to gain from it. Sign-in responses carry
+/// secrets and stay as they are.
+async fn compress(req: Request, next: Next) -> Response {
+    let wanted = req.uri().path().starts_with("/api/")
+        && !req.uri().path().starts_with("/api/auth/")
+        && accepts_gzip(req.headers());
+    let res = next.run(req).await;
+    let json = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|t| t == "application/json");
+    let size = axum::body::HttpBody::size_hint(res.body()).exact();
+    if !wanted
+        || !json
+        || res.headers().contains_key(header::CONTENT_ENCODING)
+        || size.is_none_or(|n| n < MIN_GZIP)
+    {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, usize::MAX).await else {
+        return api_error("The server could not send this response.", 500);
+    };
+    let plain = bytes.clone();
+    let Ok(packed) = tokio::task::spawn_blocking(move || gzip(&plain)).await else {
+        return Response::from_parts(parts, Body::from(bytes));
+    };
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts
+        .headers
+        .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    parts
+        .headers
+        .append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    Response::from_parts(parts, Body::from(packed))
+}
+
 /// HTTPS-for-remote, authentication and the viewer/admin access guard.
 async fn guards(req: Request, next: Next) -> Response {
     let (parts, body) = req.into_parts();
@@ -173,25 +235,37 @@ async fn guards(req: Request, next: Next) -> Response {
                 path.as_str(),
                 "/api/server/status" | "/api/server/status/" | "/api/server/certificate"
             );
-        // Token check, user lookup and access rules all hit SQLite: run them
-        // together off the async workers, and resolve the user exactly once.
         let token = ctx.token();
         let ip = ctx.remote_ip();
+        // A device that was just verified and needs no lookup stays on this
+        // thread. Everything else may hit SQLite, so it runs off the async
+        // workers. Either way the caller is resolved exactly once.
+        let recent = token
+            .as_deref()
+            .filter(|_| !public)
+            .and_then(|t| crate::auth::recent_session(t, ip.as_deref()))
+            .filter(|s| access::guard_is_instant(&path, s.user.as_ref()));
+        if let Some(session) = recent {
+            return match access::guard(&method, &path, session.user.as_ref()) {
+                Ok(()) => admit(parts, body, session.user, Some(session.device), next).await,
+                Err(denied) => refuse(denied),
+            };
+        }
         let lookup = ctx.clone();
         let decision = tokio::task::spawn_blocking(move || {
-            let user = if public {
-                lookup.user()
+            let (user, device) = if public {
+                (lookup.user(), None)
             } else {
-                let device = token
+                match token
                     .as_deref()
-                    .and_then(|t| crate::auth::verify(t, ip.as_deref()));
-                match device {
-                    Some(device) => crate::accounts::get(device.user_id),
+                    .and_then(|t| crate::auth::session(t, ip.as_deref()))
+                {
+                    Some(session) => (session.user, Some(session.device)),
                     None => return Err(None),
                 }
             };
             access::guard(&method, &path, user.as_ref())
-                .map(|()| user)
+                .map(|()| (user, device))
                 .map_err(Some)
         })
         .await;
@@ -199,16 +273,8 @@ async fn guards(req: Request, next: Next) -> Response {
             Ok(Err(None)) => {
                 return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Authentication required. Pair this device with your Flux server.", "code": "UNAUTHORIZED" }))).into_response();
             }
-            Ok(Err(Some(Denied::SignIn))) => return api_error("Sign in required.", 401),
-            Ok(Err(Some(Denied::Admin))) => {
-                return api_error("Administrator access required.", 403);
-            }
-            Ok(Err(Some(Denied::NotFound))) => return api_error("Not found.", 404),
-            Ok(Ok(user)) => {
-                let mut parts = parts;
-                parts.extensions.insert(crate::http::ResolvedUser(user));
-                return next.run(Request::from_parts(parts, body)).await;
-            }
+            Ok(Err(Some(denied))) => return refuse(denied),
+            Ok(Ok((user, device))) => return admit(parts, body, user, device, next).await,
             Err(_) => return api_error("The server could not verify access to this request.", 500),
         }
     }
@@ -223,17 +289,6 @@ fn etag_for(meta: &std::fs::Metadata) -> String {
         .map(|d| d.as_millis())
         .unwrap_or(0);
     format!("W/\"{:x}-{:x}\"", meta.len(), mtime)
-}
-
-fn accepts(header_value: Option<&str>, encoding: &str) -> bool {
-    header_value.is_some_and(|h| {
-        h.split(',').any(|part| {
-            let mut it = part.trim().split(';');
-            let name = it.next().unwrap_or("").trim();
-            let q_zero = it.any(|p| p.trim() == "q=0");
-            (name == encoding || name == "*") && !q_zero
-        })
-    })
 }
 
 /// The built single-page app with an `index.html` fallback for client routes.
@@ -293,12 +348,7 @@ async fn static_ui(req: Request) -> Response {
         }
     }
     let etag = etag_for(&serve_meta);
-    if req
-        .headers()
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.split(',').any(|t| t.trim() == etag || t.trim() == "*"))
-    {
+    if not_modified(req.headers(), &etag) {
         return Response::builder()
             .status(StatusCode::NOT_MODIFIED)
             .header(header::ETAG, etag)
