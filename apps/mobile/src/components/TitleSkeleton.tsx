@@ -1,12 +1,13 @@
-import { metrics } from '@/layout-metrics'
+import { desktop } from '@/desktop'
+import { desktopGutter, metrics } from '@/layout-metrics'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
+import { desktopHeroHeight, useViewSize } from '@/responsive'
 import { artworkFadeToCanvas, gradient, rgba, useColors } from '@/theme'
 import { artworkPalette, type ArtworkPalette } from '@/remote-image'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { BackButton } from '@/components/Buttons'
-import { GRID_GAP, useGridCardWidth } from '@/components/MediaCard'
-import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
+import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton'
 import { TopFade } from '@/components/TopFade'
 
 export function EpisodeRowSkeleton({
@@ -42,6 +43,47 @@ export function EpisodeRowSkeleton({
   )
 }
 
+/** One row of the desktop episode grid. */
+export function DesktopEpisodeRowSkeleton({ columns, cardWidth }: { columns: number; cardWidth: number }) {
+  return (
+    <View layout={{ flexDirection: 'row', gap: 18, paddingHorizontal: desktopGutter, paddingBottom: 28 }}>
+      {Array.from({ length: columns }, (_, index) => (
+        <View key={index} layout={{ width: cardWidth, gap: 9 }}>
+          <SkeletonBlock width={cardWidth} height={Math.round((cardWidth * 9) / 16)} radius={13} />
+          <SkeletonLine width="62%" line={20} />
+          <View>
+            <SkeletonLine width="96%" line={19} />
+            <SkeletonLine width="84%" line={19} />
+          </View>
+          <SkeletonLine width="38%" line={15} />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** The two-column facts on the desktop Details tab. */
+export function DesktopFactsSkeleton() {
+  return (
+    <View
+      layout={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        rowGap: 18,
+        paddingHorizontal: desktopGutter,
+      }}
+    >
+      {[0, 1, 2, 3, 4, 5].map((index) => (
+        <View key={index} layout={{ width: '48%', gap: 6 }}>
+          <SkeletonLine width={84} line={16} />
+          <SkeletonLine width={index % 2 ? 150 : 210} line={20} />
+        </View>
+      ))}
+    </View>
+  )
+}
+
 /**
  * First paint for a title whose detail is still arriving. It mirrors the real
  * page (hero, facts, rating, synopsis, tabs, default tab, action bar) so the
@@ -62,7 +104,7 @@ export function TitleSkeleton({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const cardWidth = useGridCardWidth()
+  const { width, height } = useViewSize()
   const palette = useMemo(
     () => providedPalette ?? artworkPalette(null, colors),
     [colors, providedPalette],
@@ -71,6 +113,84 @@ export function TitleSkeleton({
     () => artworkFadeToCanvas(tint, colors.backdrop, 0.34, 0.94),
     [tint, colors.backdrop],
   )
+
+  if (desktop) {
+    const heroHeight = desktopHeroHeight(width, height)
+    const columns = width >= 940 ? 4 : width >= 720 ? 3 : 2
+    const cardWidth = Math.floor((width - 2 * desktopGutter - 18 * (columns - 1)) / columns)
+    return (
+      <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
+        <ScrollView
+          layout={{ flex: 1 }}
+          contentInsetAdjustmentBehavior="never"
+          showsVerticalScrollIndicator
+        >
+          <ScrollViewContent layout={{ paddingBottom: 48 }}>
+            <View layout={{ minHeight: heroHeight, justifyContent: 'flex-end', overflow: 'hidden' }}>
+              {artUrl ? (
+                <>
+                  <View layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
+                    <ArtworkImage url={artUrl} resizeMode="cover" />
+                  </View>
+                  <View
+                    layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+                    style={{ background: posterFade }}
+                  />
+                </>
+              ) : (
+                <SkeletonBlock fill radius={0} />
+              )}
+              <View
+                layout={{
+                  paddingHorizontal: desktopGutter,
+                  paddingTop: 70,
+                  paddingBottom: 24,
+                  gap: 13,
+                  alignItems: 'flex-start',
+                }}
+              >
+                <SkeletonBlock width={300} height={72} />
+                <SkeletonLine width={330} line={17} />
+                <View layout={{ width: '60%', maxWidth: 560 }}>
+                  <SkeletonLine width="100%" line={22} />
+                  <SkeletonLine width="72%" line={22} />
+                </View>
+                <View layout={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                  <SkeletonBlock width={188} height={44} radius={999} />
+                  <SkeletonBlock width={118} height={44} radius={999} />
+                  <SkeletonBlock width={176} height={44} radius={999} />
+                  <SkeletonBlock width={44} height={44} radius={999} />
+                </View>
+              </View>
+            </View>
+
+            <View layout={{ paddingHorizontal: desktopGutter, paddingTop: 10, paddingBottom: 16, gap: 18 }}>
+              {series ? (
+                <View
+                  layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+                >
+                  <SkeletonBlock width={132} height={34} radius={999} />
+                  <SkeletonBlock width={83} height={34} radius={999} />
+                </View>
+              ) : null}
+              <View layout={{ height: 34, flexDirection: 'row', alignItems: 'center', gap: 22 }}>
+                {(series ? [60, 52, 46] : [46, 52]).map((tab, index) => (
+                  <SkeletonBlock key={index} width={tab} height={14} radius={4} />
+                ))}
+              </View>
+            </View>
+            {series ? (
+              <DesktopEpisodeRowSkeleton columns={columns} cardWidth={cardWidth} />
+            ) : (
+              <View layout={{ paddingTop: 4 }}>
+                <DesktopFactsSkeleton />
+              </View>
+            )}
+          </ScrollViewContent>
+        </ScrollView>
+      </View>
+    )
+  }
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>

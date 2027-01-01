@@ -1,3 +1,5 @@
+import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktop } from '@/desktop'
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -48,10 +50,11 @@ export const PlayerTimeline = forwardRef<
     bottom: number
     onSeek: (seconds: number) => void
     onScrubState?: (state: ScrubState | null) => void
+    onHover?: (state: ScrubState | null) => void
     onTouch?: () => void
   }
 >(function PlayerTimeline(
-  { positionRef, duration, initialPosition, bottom, onSeek, onScrubState, onTouch },
+  { positionRef, duration, initialPosition, bottom, onSeek, onScrubState, onHover, onTouch },
   ref,
 ) {
   const controller = useContext(ViewControllerContext)
@@ -72,10 +75,47 @@ export const PlayerTimeline = forwardRef<
 
   const scrubbingRef = useRef(false)
   const startFractionRef = useRef(0)
+  const dragOrigin = useRef(0)
   const dragFractionRef = useRef(0)
   const cancelEligibleRef = useRef(false)
   const prevCancellingRef = useRef(false)
   const lastPanAtRef = useRef(0)
+
+  const hoverRef = useRef<ViewRef>(null)
+  const pointer = useRef<number | null>(null)
+  const lastHoverSecond = useRef(-1)
+  const lastHoverFraction = useRef(-1)
+  useDesktopInteraction(hoverRef, {
+    cursor: 'pointer',
+    onHoverChange: (inside) => {
+      if (inside) return
+      pointer.current = null
+      lastHoverSecond.current = -1
+      lastHoverFraction.current = -1
+      if (!scrubbingRef.current) onHover?.(null)
+    },
+    onPointerMove: (x) => {
+      const trackWidth = hoverRef.current?.getFrame().width ?? 0
+      if (scrubbingRef.current || trackWidth <= 0 || duration <= 0) return
+      const fraction = Math.min(1, Math.max(0, x / trackWidth))
+      const time = fraction * duration
+      const second = Math.floor(time)
+      if (
+        second === lastHoverSecond.current &&
+        Math.abs(fraction - lastHoverFraction.current) < 0.004
+      ) {
+        pointer.current = fraction
+        return
+      }
+      pointer.current = fraction
+      lastHoverSecond.current = second
+      lastHoverFraction.current = fraction
+      onHover?.({ fraction, time, cancelling: false, trackWidth })
+    },
+  })
+  useEffect(() => () => {
+    if (desktop) onHover?.(null)
+  }, [])
 
   const initialPosSec = Math.max(0, Math.floor(initialPosition))
   const initialRemSec = Math.max(0, Math.floor(duration - initialPosition))
@@ -174,19 +214,20 @@ export const PlayerTimeline = forwardRef<
 
   // Nitro tap events lack an x coordinate. Keep the hit regions adjacent,
   // without allocating button animations or overlapping minimum widths.
+  const tapCount = desktop ? 1 : TAP_SEGMENTS
   const taps = useMemo(
     () =>
-      Array.from({ length: TAP_SEGMENTS }, (_, index) => {
+      Array.from({ length: tapCount }, (_, index) => {
         const tap = new TapGestureRecognizer()
         tap.onTap = () => {
           if (scrubbingRef.current || Date.now() - lastPanAtRef.current < 250) return
           onTouchRef.current?.()
           const total = durationRef.current
-          if (total > 0) onSeekRef.current(((index + 0.5) / TAP_SEGMENTS) * total)
+          if (total > 0) onSeekRef.current((pointer.current ?? (index + 0.5) / tapCount) * total)
         }
         return tap
       }),
-    [],
+    [tapCount],
   )
 
   const pan = useMemo(() => {
@@ -210,11 +251,12 @@ export const PlayerTimeline = forwardRef<
         prevCancellingRef.current = false
         const current = total > 0 ? Math.max(0, Math.min(1, positionRef.current / total)) : 0
         startFractionRef.current = current
-        dragFractionRef.current = current
+        dragOrigin.current = pointer.current ?? current
+        dragFractionRef.current = dragOrigin.current
         setEmphasis(true)
         onScrubStateRef.current?.({
-          time: current * total,
-          fraction: current,
+          time: dragOrigin.current * total,
+          fraction: dragOrigin.current,
           cancelling: false,
           trackWidth: widthRef.current,
         })
@@ -224,7 +266,7 @@ export const PlayerTimeline = forwardRef<
         const width = (widthRef.current ||= trackRef.current?.getFrame().width ?? 0)
         if (width <= 0) return
         const { x } = gesture.translation(view)
-        const next = Math.max(0, Math.min(1, startFractionRef.current + x / width))
+        const next = Math.max(0, Math.min(1, dragOrigin.current + x / width))
         dragFractionRef.current = next
         const time = next * total
         const startTime = startFractionRef.current * total
@@ -309,10 +351,10 @@ export const PlayerTimeline = forwardRef<
         gap: 12,
       }}
     >
-      <Text weight="medium" fontSize={12} color="rgba(255,255,255,0.85)" layout={{ width: 52 }}>
+      <Text weight="medium" fontSize={desktop ? 13 : 12} color="rgba(255,255,255,0.88)" layout={{ width: desktop ? 54 : 52 }}>
         {timeLabel(labels.pos)}
       </Text>
-      <View layout={{ flex: 1, height: 48, justifyContent: 'center' }} gestureRecognizers={pan}>
+      <View ref={desktop ? hoverRef : undefined} layout={{ flex: 1, height: 48, justifyContent: 'center' }} gestureRecognizers={pan}>
         <View
           ref={trackRef}
           layout={{ height: 4, width: '100%', overflow: 'hidden' }}
@@ -335,8 +377,8 @@ export const PlayerTimeline = forwardRef<
             gestureRecognizers={[tap]}
             layout={{
               position: 'absolute',
-              left: `${(index / TAP_SEGMENTS) * 100}%`,
-              width: `${100 / TAP_SEGMENTS}%`,
+              left: `${(index / tapCount) * 100}%`,
+              width: `${100 / tapCount}%`,
               height: 48,
               top: 0,
             }}
@@ -348,9 +390,9 @@ export const PlayerTimeline = forwardRef<
           onTouchRef.current?.()
           setShowRemaining((current) => !current)
         }}
-        layout={{ minWidth: 52, height: 40, justifyContent: 'center', alignItems: 'flex-end' }}
+        layout={{ minWidth: desktop ? 54 : 52, height: 40, justifyContent: 'center', alignItems: 'flex-end' }}
       >
-        <Text weight="medium" fontSize={12} color="rgba(255,255,255,0.85)">
+        <Text weight="medium" fontSize={desktop ? 13 : 12} color="rgba(255,255,255,0.88)">
           {showRemaining ? `-${timeLabel(labels.rem)}` : timeLabel(totalSec)}
         </Text>
       </Pressable>

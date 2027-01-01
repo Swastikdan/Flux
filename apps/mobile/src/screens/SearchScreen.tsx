@@ -1,4 +1,4 @@
-import { metrics } from '@/layout-metrics'
+import { desktopGap, desktopGutter, metrics } from '@/layout-metrics'
 import { usePosterGrid } from '@/responsive'
 import { fetchOnlineTrending, searchOnline } from '@/online'
 import { queryKeys } from '@/query'
@@ -28,7 +28,6 @@ import {
   CARD_META_SIZE,
   GRID_GAP,
   GridCard,
-  GRID_PADDING,
   warmTitleArt,
 } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
@@ -44,7 +43,10 @@ import { searchServer } from '@/server/catalog'
 import { useLabEnabled } from '@/labs'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
+import { desktop } from '@/desktop'
 import { useColors } from '@/theme'
+
+const gutter = desktop ? desktopGutter : metrics.gutter
 
 type Stack = StackNavigationProp<RootStackParamList>
 
@@ -56,7 +58,7 @@ function SectionTitle({ children }: { children: string }) {
       fontSize={16}
       lineHeight={22}
       color={colors.ink}
-      layout={{ paddingHorizontal: metrics.gutter }}
+      layout={{ paddingHorizontal: gutter }}
     >
       {children}
     </Text>
@@ -88,7 +90,7 @@ function SearchResultRow({
         .filter(Boolean)
         .join(' • ')
   return (
-    <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 8 }}>
+    <View layout={{ paddingHorizontal: gutter, paddingBottom: 8 }}>
       <Pressable
         onPress={onPress}
         onLongPress={onLongPress}
@@ -149,8 +151,8 @@ const searchRenderers: ListRenderers<SearchCellTypes> = {
     <View
       layout={{
         flexDirection: 'row',
-        gap: GRID_GAP,
-        paddingHorizontal: GRID_PADDING,
+        gap: desktop ? desktopGap : GRID_GAP,
+        paddingHorizontal: gutter,
         paddingBottom: 14,
       }}
     >
@@ -219,7 +221,7 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const { activeTab, showTab } = useTabSwitcher()
-  const { cardWidth, columns } = usePosterGrid()
+  const { cardWidth, columns } = usePosterGrid('grid')
   const active = activeTab === 'search'
   const {
     preferences,
@@ -367,11 +369,11 @@ export function SearchScreen() {
   playRef.current = play
   const longPressRef = useRef((title: Title) => {
     void Keyboard.dismiss().catch(() => {})
-    setContextTarget({ title, onPlay: () => playRef.current(title) })
+    setContextTarget({ title })
   })
   longPressRef.current = (title: Title) => {
     void Keyboard.dismiss().catch(() => {})
-    setContextTarget({ title, onPlay: () => playRef.current(title) })
+    setContextTarget({ title })
   }
 
   const [searchSource] = useState(createSearchSource)
@@ -496,15 +498,30 @@ export function SearchScreen() {
     await Promise.allSettled(tasks)
   }, [preferences.source, refreshLibrary, refreshServer, serverEnabled])
 
+  useEffect(() => {
+    if (desktop) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 60)
+      return () => clearTimeout(timer)
+    }
+  }, [])
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <TabHeader title="Search" onBack={goHome} />
+      {desktop ? (
+        <View layout={{ paddingHorizontal: gutter, paddingTop: 12, paddingBottom: 10 }}>
+          <Text weight="bold" fontSize={22} lineHeight={28} color={colors.ink}>
+            Search
+          </Text>
+        </View>
+      ) : (
+        <TabHeader title="Search" onBack={goHome} />
+      )}
       <View
         layout={{
           width: '100%',
           alignSelf: 'center',
-          maxWidth: 720,
-          paddingHorizontal: metrics.gutter,
+          maxWidth: desktop ? undefined : 720,
+          paddingHorizontal: gutter,
           paddingBottom: 14,
         }}
       >
@@ -515,7 +532,6 @@ export function SearchScreen() {
           clearable={query.length > 0}
         />
       </View>
-
       {searching ? (
         searchListItems.length ? (
           <List
@@ -524,8 +540,8 @@ export function SearchScreen() {
             estimatedItemSize={114}
             dataSource={searchSource}
             renderers={searchRenderers}
-            contentPadding={{ top: 4, bottom: insets.bottom + keyboardInset + tabBarHeight + 40 }}
-            showsVerticalScrollIndicator={false}
+            contentPadding={{ top: 4, bottom: desktop ? 36 : insets.bottom + keyboardInset + tabBarHeight + 40 }}
+            showsVerticalScrollIndicator={desktop}
           />
         ) : (
           <View layout={{ height: 320 }}>
@@ -556,12 +572,12 @@ export function SearchScreen() {
             onScroll={onDockScroll}
             layout={{ flex: 1 }}
             contentInsetAdjustmentBehavior="never"
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator={desktop}
           >
             <ScrollViewContent
               layout={{
                 paddingTop: 8,
-                paddingBottom: insets.bottom + keyboardInset + tabBarHeight + 40,
+                paddingBottom: desktop ? 36 : insets.bottom + keyboardInset + tabBarHeight + 40,
                 gap: 22,
               }}
             >
@@ -595,10 +611,10 @@ export function SearchScreen() {
                   <SectionTitle>Your library</SectionTitle>
                   <View
                     layout={{
-                      paddingHorizontal: metrics.gutter,
+                      paddingHorizontal: gutter,
                       flexDirection: 'row',
                       flexWrap: 'wrap',
-                      columnGap: GRID_GAP,
+                      columnGap: desktop ? desktopGap : GRID_GAP,
                       rowGap: 14,
                     }}
                   >
@@ -613,12 +629,12 @@ export function SearchScreen() {
                             : undefined
                         }
                         onPress={() => open(title)}
-                        onLongPress={() => setContextTarget({ title, onPlay: () => play(title) })}
+                        onLongPress={() => setContextTarget({ title })}
                       />
                     ))}
                   </View>
                   {visible.length > 21 ? (
-                    <View layout={{ paddingHorizontal: metrics.gutter }}>
+                    <View layout={{ paddingHorizontal: gutter }}>
                       <SecondaryButton
                         label="Browse all in Libraries"
                         onPress={() => showTab('libraries')}

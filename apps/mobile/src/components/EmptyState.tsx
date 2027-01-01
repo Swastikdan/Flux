@@ -1,7 +1,8 @@
+import { desktop } from '@/desktop'
 import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { useColors } from '@/theme'
-import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { Button, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Text } from '@/components/Text'
 
@@ -20,45 +21,59 @@ export function EmptyState({
   return (
     <View
       layout={{
-        flex: 1,
+        flex: desktop ? 0 : 1,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: 32,
-        paddingVertical: 40,
-        gap: 8,
+        paddingHorizontal: desktop ? 24 : 32,
+        paddingVertical: desktop ? 64 : 40,
+        gap: desktop ? 10 : 8,
       }}
     >
       {icon ? (
         <View
           layout={{
-            width: 64,
-            height: 64,
+            width: desktop ? 52 : 64,
+            height: desktop ? 52 : 64,
             alignItems: 'center',
             justifyContent: 'center',
-            marginBottom: 8,
+            marginBottom: desktop ? 4 : 8,
           }}
           style={{ background: colors.surface, cornerRadius: 999 }}
         >
-          <Icon source={icon} size={28} color={colors.muted} />
+          <Icon source={icon} size={desktop ? 22 : 28} color={colors.muted} />
         </View>
       ) : null}
-      <Text weight="bold" fontSize={24} lineHeight={30} textAlign="center" color={colors.ink}>
+      <Text
+        weight="bold"
+        fontSize={desktop ? 20 : 24}
+        lineHeight={desktop ? 26 : 30}
+        textAlign="center"
+        color={colors.ink}
+      >
         {title}
       </Text>
       {message ? (
         <Text
           weight="regular"
-          fontSize={14}
-          lineHeight={21}
+          fontSize={desktop ? 13.5 : 14}
+          lineHeight={desktop ? 20 : 21}
           textAlign="center"
           color={colors.muted}
+          layout={desktop ? { maxWidth: 380 } : undefined}
         >
           {message}
         </Text>
       ) : null}
       {action ? (
-        <View layout={{ marginTop: 16, minWidth: 170 }}>
-          {action.primary === false ? (
+        <View layout={desktop ? { marginTop: 10 } : { marginTop: 16, minWidth: 170 }}>
+          {desktop ? (
+            <Button
+              size="compact"
+              variant={action.primary === false ? 'outline' : 'tonal'}
+              label={action.label}
+              onPress={action.onPress}
+            />
+          ) : action.primary === false ? (
             <SecondaryButton label={action.label} onPress={action.onPress} />
           ) : (
             <PrimaryButton label={action.label} onPress={action.onPress} />

@@ -1,13 +1,18 @@
+import { desktop, fieldHeight, pageGutter } from '@/desktop'
+import { DesktopHeaderContext } from '@/desktop-header'
+import { sourceLabels } from '@/library-source'
+import { useOpenSettings } from '@/settings-nav'
+import { LibraryRecoveryScreen } from '@/screens/LibraryRecoveryScreen'
+import { ServerConnectScreen } from '@/screens/ServerConnectScreen'
+import { StorageScreen } from '@/screens/StorageScreen'
 import { FluxStorage } from 'app-fluxstorage'
-import { HomeLayoutSettings, LabsSettings } from '@/screens/LabsSettings'
+import { HomeLayoutSettings, HomeSections, LabsSettings } from '@/screens/LabsSettings'
 import { RESUME_ROUTE_KEY } from '@/resume-state'
 import { metrics } from '@/layout-metrics'
 import { openWebURL } from '@/links'
 import { Platform } from 'nitro-ui-core'
 import {
   List,
-  ScrollView,
-  ScrollViewContent,
   TextInput,
   View,
   ListDataSource,
@@ -16,7 +21,8 @@ import {
   type ListRenderers,
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useMemo, useRef, useState, version as reactVersion } from 'react'
+import { Fragment, useContext, useEffect, useMemo, useRef, useState, version as reactVersion } from 'react'
+import chevronLeftIcon from '@/assets/icons/chevron-left.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
@@ -25,7 +31,10 @@ import libraryIcon from '@/assets/icons/library.svg'
 import moreIcon from '@/assets/icons/more.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
-import { Chip, CircleButton, PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { AppearancePicker } from '@/components/AppearancePicker'
+import { HapticsSettings } from '@/components/HapticsSettings'
+import { labNames, updateLabs, useLabs } from '@/labs'
+import { Button, Chip, CircleButton, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { FluxMark } from '@/components/Brand'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
@@ -35,7 +44,14 @@ import { Pressable } from '@/components/Pressable'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
 import { PebblyScreen } from '@/screens/PebblyScreen'
 import { PageHeader, TabHeader } from '@/components/Screen'
-import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import {
+  SettingsGroup,
+  SettingsRow,
+  SettingsScroll,
+  SettingsSection,
+  SettingsSectionLabel,
+  SettingsSplit,
+} from '@/components/Settings'
 import { SwipeTabBar, useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
@@ -60,11 +76,12 @@ import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { clearOnlineCache, testTmdbConnection } from '@/online'
 import { triggerHaptic } from '@/haptics'
 import { useApp, type Preferences } from '@/state'
-import { useColors } from '@/theme'
+import { alphaColor, useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
 const titles: Record<SettingsPage, string> = {
+  general: 'General',
   labs: 'Labs',
   homeLayout: 'Customize Home',
   playback: 'Playback',
@@ -78,6 +95,9 @@ const titles: Record<SettingsPage, string> = {
   device: 'Library & device',
   licenses: 'Open Source Licenses',
   about: 'About & updates',
+  storage: 'Storage',
+  recovery: 'Reconnect media',
+  server: 'Flux Server',
 }
 
 function formatSize(bytes: number) {
@@ -167,7 +187,7 @@ type LicenseListTypes = {
 
 const licenseRenderers: ListRenderers<LicenseListTypes> = {
   row: ({ item }) => (
-    <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 8 }}>
+    <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 8 }}>
       <SettingsRow
         title={item.data.entry.name}
         subtitle={`${item.data.entry.version} · ${item.data.entry.license}`}
@@ -184,7 +204,7 @@ const licenseRenderers: ListRenderers<LicenseListTypes> = {
 function LicenseEmpty({ label }: { label: string }) {
   const colors = useColors()
   return (
-    <View layout={{ paddingHorizontal: metrics.gutter, paddingVertical: 12 }}>
+    <View layout={{ paddingHorizontal: pageGutter, paddingVertical: 12 }}>
       <Text fontSize={14} color={colors.muted}>
         {label}
       </Text>
@@ -195,7 +215,7 @@ function LicenseEmpty({ label }: { label: string }) {
 function LicenseAttribution() {
   const colors = useColors()
   return (
-    <View layout={{ paddingHorizontal: metrics.gutter, gap: 8, paddingTop: 4 }}>
+    <View layout={{ paddingHorizontal: pageGutter, gap: 8, paddingTop: 4 }}>
       <SettingsSectionLabel>Attribution</SettingsSectionLabel>
       <SettingsGroup>
         <SettingsRow
@@ -227,7 +247,7 @@ function createLicenseSource() {
   })
 }
 
-function LicensesPage() {
+function LicensesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<Stack>()
@@ -271,64 +291,54 @@ function LicensesPage() {
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader
-        title={selected ? selected.name : 'Open Source Licenses'}
-        subtitle={
-          selected
-            ? `${selected.version} · ${selected.license}`
-            : `${licenses.length} packages · ${licenseTypeCount} license types`
-        }
-        onBack={selected ? () => setSelected(null) : () => navigation.goBack()}
-      />
+      {!embedded || selected ? (
+        <PageHeader
+          title={selected ? selected.name : 'Open Source Licenses'}
+          subtitle={
+            selected
+              ? `${selected.version} · ${selected.license}`
+              : `${licenses.length} packages · ${licenseTypeCount} license types`
+          }
+          onBack={selected ? () => setSelected(null) : () => navigation.goBack()}
+        />
+      ) : null}
       {selected ? (
-        <ScrollView
-          layout={{ flex: 1 }}
-          contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
-        >
-          <ScrollViewContent
-            layout={{
-              paddingHorizontal: metrics.gutter,
-              paddingBottom: insets.bottom + 28,
-              gap: metrics.sectionGap,
-            }}
-          >
-            <SettingsGroup>
-              <SettingsRow
-                title="Project website"
-                subtitle={selected.url.replace(/^https?:\/\//, '')}
-                navigation
-                onPress={() => {
-                  void openWebURL(selected.url).catch(() => {})
-                }}
-                last
-              />
-            </SettingsGroup>
-            {selected.modifications ? <Notice message={selected.modifications} /> : null}
-            {selected.notices.map((notice, index) => (
-              <View
-                key={`${notice.file}-${index}`}
-                layout={{ gap: 8, padding: 14 }}
-                style={{ background: colors.surface, cornerRadius: 14 }}
-              >
-                <Text weight="bold" fontSize={13} color={colors.muted}>
-                  {notice.file}
-                </Text>
-                <Text weight="regular" fontSize={13} lineHeight={20} color={colors.ink}>
-                  {notice.text}
-                </Text>
-              </View>
-            ))}
-          </ScrollViewContent>
-        </ScrollView>
+        <SettingsScroll>
+          <SettingsGroup>
+            <SettingsRow
+              title="Project website"
+              subtitle={selected.url.replace(/^https?:\/\//, '')}
+              navigation
+              onPress={() => {
+                void openWebURL(selected.url).catch(() => {})
+              }}
+              last
+            />
+          </SettingsGroup>
+          {selected.modifications ? <Notice message={selected.modifications} /> : null}
+          {selected.notices.map((notice, index) => (
+            <View
+              key={`${notice.file}-${index}`}
+              layout={{ gap: 8, padding: 14 }}
+              style={{ background: colors.surface, cornerRadius: 14 }}
+            >
+              <Text weight="bold" fontSize={13} color={colors.muted}>
+                {notice.file}
+              </Text>
+              <Text weight="regular" fontSize={13} lineHeight={20} color={colors.ink}>
+                {notice.text}
+              </Text>
+            </View>
+          ))}
+        </SettingsScroll>
       ) : (
         <View layout={{ flex: 1 }}>
-          <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 8, gap: 8 }}>
+          <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 8, gap: 8 }}>
             <TextInput
               defaultValue=""
               placeholder={`Search ${licenses.length} packages or licenses`}
               onTextChanged={(change) => setQuery(change.text)}
-              layout={{ height: 48, paddingHorizontal: 16 }}
+              layout={{ height: desktop ? 36 : 48, paddingHorizontal: 16 }}
               style={{ background: colors.surface, cornerRadius: 12 }}
             />
             <Text weight="regular" fontSize={13} lineHeight={19} color={colors.muted}>
@@ -351,9 +361,8 @@ function LicensesPage() {
   )
 }
 
-function FoldersPage() {
+function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const colors = useColors()
-  const insets = useSafeAreaInsets()
   const navigation = useNavigation<Stack>()
   const { libraryRoots, localTitles, addLibraryFolder, removeLibraryFolder, setLibraryFolderKind } =
     useApp()
@@ -364,6 +373,7 @@ function FoldersPage() {
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [pickKindSheet, setPickKindSheet] = useState(false)
   const [editKindSheet, setEditKindSheet] = useState(false)
+  const split = useContext(SettingsSplit) > 0
   const folder = libraryRoots.find((entry) => entry.uri === openFolder)
   const folderKind: LibraryFolderKind = folder?.kind === 'tv' ? 'tv' : 'movies'
   const folderTitles = folder
@@ -384,165 +394,159 @@ function FoldersPage() {
   }
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader
-        title={folder ? folder.name : 'Media folders'}
-        subtitle={
-          folder
-            ? `${folderKind === 'tv' ? 'TV shows' : 'Movies'} · ${folderTitles.length} ${folderTitles.length === 1 ? 'title' : 'titles'} · ${folder.files.length} ${folder.files.length === 1 ? 'file' : 'files'}`
-            : 'Videos stay in their original folders.'
-        }
-        onBack={
-          folder
-            ? () => {
-                if (showFiles) setShowFiles(false)
-                else setOpenFolder(null)
-              }
-            : () => navigation.goBack()
-        }
-      />
-      <ScrollView
-        layout={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingHorizontal: metrics.gutter,
-            paddingTop: 4,
-            paddingBottom: insets.bottom + 28,
-            gap: metrics.sectionGap,
-          }}
-        >
-          {!folder ? (
-            <>
-              <PrimaryButton
-                label={busy ? 'Opening folder picker…' : 'Add media folder'}
-                disabled={busy}
-                onPress={() => setPickKindSheet(true)}
-              />
+      {!embedded || folder ? (
+        <PageHeader
+          title={folder ? folder.name : 'Media folders'}
+          subtitle={
+            folder
+              ? `${folderKind === 'tv' ? 'TV shows' : 'Movies'} · ${folderTitles.length} ${folderTitles.length === 1 ? 'title' : 'titles'} · ${folder.files.length} ${folder.files.length === 1 ? 'file' : 'files'}`
+              : 'Videos stay in their original folders.'
+          }
+          onBack={
+            folder
+              ? () => {
+                  if (showFiles) setShowFiles(false)
+                  else setOpenFolder(null)
+                }
+              : () => navigation.goBack()
+          }
+        />
+      ) : null}
+      <SettingsScroll top={4}>
+        {!folder ? (
+          <>
+            <PrimaryButton
+              label={busy ? 'Opening folder picker…' : 'Add media folder'}
+              disabled={busy}
+              onPress={() => setPickKindSheet(true)}
+            />
+            <SettingsGroup>
+              {libraryRoots.map((root, index) => {
+                const rootKind = root.kind === 'tv' ? 'TV shows' : 'Movies'
+                const rootTitles = localTitles.filter(
+                  (title) => title.localFolder?.rootUri === root.uri,
+                )
+                return (
+                  <SettingsRow
+                    key={root.uri}
+                    icon={split ? folderIcon : undefined}
+                    title={root.name}
+                    subtitle={`${rootKind} · ${rootTitles.length} ${rootTitles.length === 1 ? 'title' : 'titles'} · ${root.files.length} ${root.files.length === 1 ? 'file' : 'files'}`}
+                    navigation
+                    onPress={() => {
+                      setShowFiles(false)
+                      setOpenFolder(root.uri)
+                    }}
+                    last={index === libraryRoots.length - 1}
+                  />
+                )
+              })}
+            </SettingsGroup>
+            {!libraryRoots.length ? (
+              <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
+                Add a media folder and Flux will bring your movies and shows together here.
+              </Text>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {!showFiles ? (
               <SettingsGroup>
-                {libraryRoots.map((root, index) => {
-                  const rootKind = root.kind === 'tv' ? 'TV shows' : 'Movies'
-                  const rootTitles = localTitles.filter(
-                    (title) => title.localFolder?.rootUri === root.uri,
-                  )
-                  return (
+                <SettingsRow
+                  title="Folder type"
+                  value={folderKind === 'tv' ? 'TV shows' : 'Movies'}
+                  navigation
+                  menu
+                  onPress={() => setEditKindSheet(true)}
+                />
+                <SettingsRow
+                  title="All files"
+                  subtitle={`${folder.files.length} videos in this folder`}
+                  navigation
+                  onPress={() => setShowFiles(true)}
+                  last
+                />
+              </SettingsGroup>
+            ) : null}
+            <SettingsGroup>
+              {showFiles
+                ? folder.files.map((file, index) => (
                     <SettingsRow
-                      key={root.uri}
-                      title={root.name}
-                      subtitle={`${rootKind} · ${rootTitles.length} ${rootTitles.length === 1 ? 'title' : 'titles'} · ${root.files.length} ${root.files.length === 1 ? 'file' : 'files'}`}
-                      navigation
-                      onPress={() => {
-                        setShowFiles(false)
-                        setOpenFolder(root.uri)
-                      }}
-                      last={index === libraryRoots.length - 1}
+                      key={file.uri}
+                      title={file.name}
+                      value={formatSize(file.size || 0)}
+                      last={index === folder.files.length - 1}
                     />
-                  )
-                })}
-              </SettingsGroup>
-              {!libraryRoots.length ? (
-                <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
-                  Add a media folder and Flux will bring your movies and shows together here.
-                </Text>
-              ) : null}
-            </>
-          ) : (
-            <>
-              {!showFiles ? (
-                <SettingsGroup>
-                  <SettingsRow
-                    title="Folder type"
-                    value={folderKind === 'tv' ? 'TV shows' : 'Movies'}
-                    navigation
-                    onPress={() => setEditKindSheet(true)}
-                  />
-                  <SettingsRow
-                    title="All files"
-                    subtitle={`${folder.files.length} videos in this folder`}
-                    navigation
-                    onPress={() => setShowFiles(true)}
-                    last
-                  />
-                </SettingsGroup>
-              ) : null}
-              <SettingsGroup>
-                {showFiles
-                  ? folder.files.map((file, index) => (
-                      <SettingsRow
-                        key={file.uri}
-                        title={file.name}
-                        value={formatSize(file.size || 0)}
-                        last={index === folder.files.length - 1}
+                  ))
+                : folderTitles.map((entry, index) => (
+                    <SettingsRow
+                      key={entry.id}
+                      title={entry.name}
+                      subtitle={
+                        entry.kind === 'series'
+                          ? `${entry.seasons?.length ?? 1} ${(entry.seasons?.length ?? 1) === 1 ? 'season' : 'seasons'} · ${entry.tmdbId ? 'Identified' : 'Needs match'}`
+                          : entry.tmdbId
+                            ? 'Identified'
+                            : 'Needs match'
+                      }
+                      navigation
+                      onPress={() => navigation.navigate('Title', { id: entry.id })}
+                      last={index === folderTitles.length - 1}
+                    >
+                      <Chip
+                        label={entry.tmdbId ? 'Edit' : 'Identify'}
+                        onPress={() => navigation.push('IdentifyTitle', { id: entry.id })}
                       />
-                    ))
-                  : folderTitles.map((entry, index) => (
-                      <SettingsRow
-                        key={entry.id}
-                        title={entry.name}
-                        subtitle={
-                          entry.kind === 'series'
-                            ? `${entry.seasons?.length ?? 1} ${(entry.seasons?.length ?? 1) === 1 ? 'season' : 'seasons'} · ${entry.tmdbId ? 'Identified' : 'Needs match'}`
-                            : entry.tmdbId
-                              ? 'Identified'
-                              : 'Needs match'
-                        }
-                        navigation
-                        onPress={() => navigation.navigate('Title', { id: entry.id })}
-                        last={index === folderTitles.length - 1}
-                      >
-                        <Chip
-                          label={entry.tmdbId ? 'Edit' : 'Identify'}
-                          onPress={() => navigation.push('IdentifyTitle', { id: entry.id })}
-                        />
-                      </SettingsRow>
-                    ))}
-              </SettingsGroup>
-              {!folder.files.length ? (
-                <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
-                  No videos in this folder yet.
-                </Text>
-              ) : null}
-              {!showFiles ? (
-                <>
-                  <PrimaryButton
-                    label={busy ? 'Opening folder picker…' : 'Add media folder'}
-                    disabled={busy}
-                    onPress={() => setPickKindSheet(true)}
-                  />
-                  <SecondaryButton
-                    label="Remove from the library"
-                    disabled={busy}
-                    onPress={() => setConfirmRemove(true)}
-                  />
-                </>
-              ) : null}
-            </>
-          )}
-          {message ? <Notice message={message} /> : null}
-        </ScrollViewContent>
-      </ScrollView>
+                    </SettingsRow>
+                  ))}
+            </SettingsGroup>
+            {!folder.files.length ? (
+              <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
+                No videos in this folder yet.
+              </Text>
+            ) : null}
+            {!showFiles ? (
+              <>
+                <PrimaryButton
+                  label={busy ? 'Opening folder picker…' : 'Add media folder'}
+                  disabled={busy}
+                  onPress={() => setPickKindSheet(true)}
+                />
+                <SecondaryButton
+                  label="Remove from the library"
+                  disabled={busy}
+                  onPress={() => setConfirmRemove(true)}
+                />
+              </>
+            ) : null}
+          </>
+        )}
+        {message ? <Notice message={message} /> : null}
+      </SettingsScroll>
       <BottomSheet
+        menu
         open={pickKindSheet}
         title="Add media folder"
         onClose={() => setPickKindSheet(false)}
       >
-        <View layout={{ paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
-          <Text
-            weight="regular"
-            fontSize={13}
-            lineHeight={19}
-            color={colors.muted}
-            layout={{ paddingHorizontal: 6, paddingBottom: 4 }}
-          >
-            Choose what kind of videos are in this folder before picking it.
-          </Text>
+        <View layout={desktop ? undefined : { paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
+          {desktop ? null : (
+            <Text
+              weight="regular"
+              fontSize={13}
+              lineHeight={19}
+              color={colors.muted}
+              layout={{ paddingHorizontal: 6, paddingBottom: 4 }}
+            >
+              Choose what kind of videos are in this folder before picking it.
+            </Text>
+          )}
           <SheetRow label="Movies" onPress={() => void add('movies')} />
           <SheetRow label="TV shows" onPress={() => void add('tv')} />
         </View>
       </BottomSheet>
-      <BottomSheet open={editKindSheet} title="Folder type" onClose={() => setEditKindSheet(false)}>
-        <View layout={{ paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
+      <BottomSheet menu open={editKindSheet} title="Folder type" onClose={() => setEditKindSheet(false)}>
+        <View layout={desktop ? undefined : { paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
           <SheetRow
             label="Movies"
             role="radio"
@@ -588,18 +592,71 @@ function FoldersPage() {
 }
 
 export function SettingsDetail({ page }: { page: SettingsPage }) {
+  const colors = useColors()
+  const [nested, setNested] = useState<{ title: string; onBack: () => void } | null>(null)
+  const pageTitle = titles[page === 'homeLayout' ? 'general' : page]
+  const header = useMemo(
+    () => ({
+      overlay: false,
+      title: '',
+      setOverlay: () => {},
+      setTitle: () => {},
+      setPaneHeader: setNested,
+    }),
+    [],
+  )
   return (
-    <View layout={{ flex: 1 }}>
-      <TabHeader title={titles[page]} />
-      <PageBody key={page} page={page} />
+    <View layout={{ flex: 1, flexDirection: 'row' }}>
+      {desktop ? (
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ width: 1 }}
+          style={{ background: alphaColor(colors.ink, 0.08) }}
+        />
+      ) : null}
+      <View layout={{ flex: 1 }}>
+        {desktop ? (
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              height: 56,
+              paddingHorizontal: 32,
+            }}
+          >
+            {nested ? (
+              <Pressable
+                onPress={nested.onBack}
+                enforceMinSize={false}
+                layout={{ width: 28, height: 28, marginLeft: -8, alignItems: 'center', justifyContent: 'center' }}
+                style={{ cornerRadius: 8 }}
+              >
+                <Icon source={chevronLeftIcon} size={17} color={colors.ink} />
+              </Pressable>
+            ) : null}
+            <Text weight="bold" fontSize={18} lineHeight={24} color={colors.ink} numberOfLines={1}>
+              {nested?.title ?? pageTitle}
+            </Text>
+          </View>
+        ) : (
+          <TabHeader title={pageTitle} />
+        )}
+        {desktop ? (
+          <DesktopHeaderContext.Provider value={header}>
+            <PageBody key={page} page={page} />
+          </DesktopHeaderContext.Provider>
+        ) : (
+          <PageBody key={page} page={page} />
+        )}
+      </View>
     </View>
   )
 }
 
 function PageBody({ page }: { page: SettingsPage }) {
   const colors = useColors()
-  const insets = useSafeAreaInsets()
-  const navigation = useNavigation<Stack>()
+  const split = useContext(SettingsSplit) > 0
   const {
     preferences,
     setPreference,
@@ -665,8 +722,16 @@ function PageBody({ page }: { page: SettingsPage }) {
       applyFamilyChange(change)
     }
   }
+  if (page === 'general') return <GeneralSettings />
+  if (page === 'pebbly') return <PebblyScreen embedded />
+  if (page === 'report') return <ReportPage embedded />
+  if (page === 'folders') return <FoldersPage embedded />
+  if (page === 'licenses') return <LicensesPage embedded />
+  if (page === 'storage') return <StorageScreen embedded />
+  if (page === 'recovery') return <LibraryRecoveryScreen embedded />
+  if (page === 'server') return <ServerConnectScreen embedded />
   if (page === 'labs') return <LabsSettings />
-  if (page === 'homeLayout') return <HomeLayoutSettings />
+  if (page === 'homeLayout') return split ? <GeneralSettings /> : <HomeLayoutSettings />
   if (page === 'playback') return <PlaybackSettings />
 
   if (page === 'family') {
@@ -677,83 +742,76 @@ function PageBody({ page }: { page: SettingsPage }) {
     const pinActive = Boolean(preferences.familyPin)
     return (
       <View layout={{ flex: 1 }}>
-        <ScrollView
-          layout={{ flex: 1 }}
-          contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
-        >
-          <ScrollViewContent
-            layout={{
-              paddingHorizontal: metrics.gutter,
-              paddingBottom: insets.bottom + 28,
-              gap: metrics.sectionGap,
-            }}
-          >
-            <SettingsSectionLabel>Maturity limit</SettingsSectionLabel>
-            <SettingsGroup>
-              <SettingsRow
-                title="Kids & family mode"
-                value={familyLevelLabels[preferences.familyLevel]}
-                navigation
-                onPress={() => setFamilySheet('level')}
+        <SettingsScroll>
+          <SettingsSection title="Maturity limit">
+          <SettingsGroup>
+            <SettingsRow
+              title="Kids & family mode"
+              value={familyLevelLabels[preferences.familyLevel]}
+              navigation
+              menu
+              onPress={() => setFamilySheet('level')}
+            />
+            <SettingsRow title="Block unrated titles">
+              <Toggle
+                value={preferences.familyBlockUnrated}
+                onValueChange={(value) => requestFamilyChange({ familyBlockUnrated: value })}
               />
-              <SettingsRow title="Block unrated titles">
-                <Toggle
-                  value={preferences.familyBlockUnrated}
-                  onValueChange={(value) => requestFamilyChange({ familyBlockUnrated: value })}
-                />
-              </SettingsRow>
-              <SettingsRow
-                title="Rating system"
-                value={familyRegionLabel(preferences.familyRegion)}
-                navigation
-                onPress={() => setFamilySheet('region')}
-                last
-              />
-            </SettingsGroup>
-            <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
-              {preferences.familyLevel === 'off'
-                ? familyLevelDescriptions.off
-                : familyRatingsLoading
-                  ? 'Checking age ratings for your library…'
-                  : `${familyLevelDescriptions[preferences.familyLevel]} ${allowedCount} of ${libraryTitles.length} library ${libraryTitles.length === 1 ? 'title' : 'titles'} allowed.`}
-            </Text>
-            <SettingsSectionLabel>PIN lock</SettingsSectionLabel>
-            <SettingsGroup>
-              {pinActive ? (
-                <>
-                  <SettingsRow
-                    title="Change PIN"
-                    navigation
-                    onPress={() => openPinSheet('change')}
-                  />
-                  <SettingsRow
-                    title="Remove PIN"
-                    navigation
-                    onPress={() => openPinSheet('remove')}
-                    last
-                  />
-                </>
-              ) : (
+            </SettingsRow>
+            <SettingsRow
+              title="Rating system"
+              value={familyRegionLabel(preferences.familyRegion)}
+              navigation
+              menu
+              onPress={() => setFamilySheet('region')}
+              last
+            />
+          </SettingsGroup>
+          <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
+            {preferences.familyLevel === 'off'
+              ? familyLevelDescriptions.off
+              : familyRatingsLoading
+                ? 'Checking age ratings for your library…'
+                : `${familyLevelDescriptions[preferences.familyLevel]} ${allowedCount} of ${libraryTitles.length} library ${libraryTitles.length === 1 ? 'title' : 'titles'} allowed.`}
+          </Text>
+          </SettingsSection>
+          <SettingsSection title="PIN lock">
+          <SettingsGroup>
+            {pinActive ? (
+              <>
                 <SettingsRow
-                  title="Set family PIN"
-                  value="Off"
+                  title="Change PIN"
                   navigation
-                  onPress={() => openPinSheet('set')}
+                  onPress={() => openPinSheet('change')}
+                />
+                <SettingsRow
+                  title="Remove PIN"
+                  navigation
+                  onPress={() => openPinSheet('remove')}
                   last
                 />
-              )}
-            </SettingsGroup>
-          </ScrollViewContent>
-        </ScrollView>
+              </>
+            ) : (
+              <SettingsRow
+                title="Set family PIN"
+                value="Off"
+                navigation
+                onPress={() => openPinSheet('set')}
+                last
+              />
+            )}
+          </SettingsGroup>
+          </SettingsSection>
+        </SettingsScroll>
         <BottomSheet
+          menu
           open={familySheet !== null}
           title={familySheet === 'region' ? 'Rating system' : 'Kids & family mode'}
           scrollable={familySheet === 'region'}
           onClose={() => setFamilySheet(null)}
         >
           {familySheet === 'region' ? (
-            <View layout={{ paddingBottom: 8 }}>
+            <View layout={{ paddingBottom: desktop ? 0 : 8 }}>
               {familyRegions.map(([code, label]) => (
                 <SheetRow
                   key={code}
@@ -769,7 +827,7 @@ function PageBody({ page }: { page: SettingsPage }) {
               ))}
             </View>
           ) : (
-            <View layout={{ paddingBottom: 8 }}>
+            <View layout={{ paddingBottom: desktop ? 0 : 8 }}>
               {familyLevels.map((level) => (
                 <SheetRow
                   key={level}
@@ -814,7 +872,7 @@ function PageBody({ page }: { page: SettingsPage }) {
               defaultValue=""
               placeholder="4–6 digit PIN"
               onTextChanged={(change) => setPin(change.text)}
-              layout={{ height: 52, paddingHorizontal: 16 }}
+              layout={{ height: fieldHeight, paddingHorizontal: 16 }}
               style={{ background: colors.surface, cornerRadius: 14 }}
             />
             {pinRequest?.mode === 'set' ? (
@@ -823,7 +881,7 @@ function PageBody({ page }: { page: SettingsPage }) {
                 defaultValue=""
                 placeholder="Confirm PIN"
                 onTextChanged={(change) => setPinConfirm(change.text)}
-                layout={{ height: 52, paddingHorizontal: 16 }}
+                layout={{ height: fieldHeight, paddingHorizontal: 16 }}
                 style={{ background: colors.surface, cornerRadius: 14 }}
               />
             ) : null}
@@ -900,55 +958,43 @@ function PageBody({ page }: { page: SettingsPage }) {
       }
     })
     return (
-      <ScrollView
-        layout={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingHorizontal: metrics.gutter,
-            paddingBottom: insets.bottom + 28,
-            gap: metrics.sectionGap,
-            flexGrow: 1,
-          }}
-        >
-          {hidden.length ? (
-            <>
-              <SettingsGroup>
-                {items.map((title) => (
-                  <View
-                    key={title.id}
-                    layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
-                  >
-                    <Poster title={title} width={46} height={69} radius={8} />
-                    <View layout={{ flex: 1, gap: 2 }}>
-                      <Text weight="bold" fontSize={14} color={colors.ink}>
-                        {title.name}
-                      </Text>
-                      <Text
-                        weight="regular"
-                        fontSize={12}
-                        color={colors.muted}
-                      >{`${title.year} · ${title.kind === 'series' ? 'TV' : 'Movie'}`}</Text>
-                    </View>
-                    <Chip label="Restore" onPress={() => toggleHidden(title.id)} />
+      <SettingsScroll grow>
+        {hidden.length ? (
+          <>
+            <SettingsGroup>
+              {items.map((title) => (
+                <View
+                  key={title.id}
+                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
+                  style={split ? { background: colors.surface } : undefined}
+                >
+                  <Poster title={title} width={46} height={69} radius={8} />
+                  <View layout={{ flex: 1, gap: 2 }}>
+                    <Text weight="bold" fontSize={14} color={colors.ink}>
+                      {title.name}
+                    </Text>
+                    <Text
+                      weight="regular"
+                      fontSize={12}
+                      color={colors.muted}
+                    >{`${title.year} · ${title.kind === 'series' ? 'TV' : 'Movie'}`}</Text>
                   </View>
-                ))}
-              </SettingsGroup>
-              <SecondaryButton
-                label={`Restore all ${hidden.length === 1 ? 'title' : 'titles'}`}
-                onPress={() => hidden.forEach(toggleHidden)}
-              />
-            </>
-          ) : (
-            <EmptyState
-              title="No hidden titles"
-              message="To hide a title, choose “Hide this title” from its menu."
+                  <Chip label="Restore" outlined={!split} onPress={() => toggleHidden(title.id)} />
+                </View>
+              ))}
+            </SettingsGroup>
+            <SecondaryButton
+              label={`Restore all ${hidden.length === 1 ? 'title' : 'titles'}`}
+              onPress={() => hidden.forEach(toggleHidden)}
             />
-          )}
-        </ScrollViewContent>
-      </ScrollView>
+          </>
+        ) : (
+          <EmptyState
+            title="No hidden titles"
+            message="To hide a title, choose “Hide this title” from its menu."
+          />
+        )}
+      </SettingsScroll>
     )
   }
 
@@ -973,88 +1019,81 @@ function PageBody({ page }: { page: SettingsPage }) {
           : 'Poster image size'
     return (
       <View layout={{ flex: 1 }}>
-        <ScrollView
-          layout={{ flex: 1 }}
-          contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
-        >
-          <ScrollViewContent
-            layout={{
-              paddingHorizontal: metrics.gutter,
-              paddingBottom: insets.bottom + 28,
-              gap: metrics.sectionGap,
-            }}
-          >
-            <SettingsSectionLabel>TMDB metadata</SettingsSectionLabel>
-            <SettingsGroup>
-              <SettingsRow title="TMDB connection" subtitle="Bundled with this app" />
-              <SettingsRow
-                title="Metadata language"
-                subtitle={optionLabel(metadataLanguages, preferences.metadataLanguage)}
-                navigation
-                onPress={() => setMetadataPicker('language')}
-              />
-              <SettingsRow
-                title="Region"
-                subtitle={optionLabel(metadataRegions, preferences.metadataRegion)}
-                navigation
-                onPress={() => setMetadataPicker('region')}
-              />
-              <SettingsRow
-                title="Poster image size"
-                subtitle={optionLabel(posterSizes as [string, string][], preferences.posterSize)}
-                navigation
-                onPress={() => setMetadataPicker('posterSize')}
-              />
-              <SettingsRow
-                title={busy ? 'Refreshing metadata & artwork…' : 'Refresh metadata & artwork'}
-                subtitle="Apply language, region and poster size to saved titles"
-                onPress={
-                  busy
-                    ? undefined
-                    : () => {
-                        clearOnlineCache()
-                        setMessage(
-                          'Metadata refreshed. Check Library report for any titles needing attention.',
-                        )
-                      }
-                }
-              />
-              <SettingsRow
-                title="Clear TMDB response cache"
-                subtitle="Keep your library, artwork and watch progress"
-                onPress={() => {
-                  clearOnlineCache()
-                  setMessage('TMDB response cache cleared.')
-                }}
-              />
-              <SettingsRow
-                title="Test TMDB connection"
-                onPress={
-                  busy
-                    ? undefined
-                    : () => {
-                        setBusy(true)
-                        setMessage('')
-                        void testTmdbConnection()
-                          .then(() => setMessage('Connected to TMDB.'))
-                          .catch(() => setMessage('Could not reach TMDB.'))
-                          .finally(() => setBusy(false))
-                      }
-                }
-                last
-              />
-            </SettingsGroup>
-            {message ? <Notice message={message} /> : null}
-          </ScrollViewContent>
-        </ScrollView>
+        <SettingsScroll>
+            <SettingsSection title="Language and artwork">
+              <SettingsGroup>
+                <SettingsRow
+                  title="Metadata language"
+                  value={optionLabel(metadataLanguages, preferences.metadataLanguage)}
+                  navigation
+                  menu
+                  onPress={() => setMetadataPicker('language')}
+                />
+                <SettingsRow
+                  title="Region"
+                  value={optionLabel(metadataRegions, preferences.metadataRegion)}
+                  navigation
+                  menu
+                  onPress={() => setMetadataPicker('region')}
+                />
+                <SettingsRow
+                  title="Poster image size"
+                  value={optionLabel(posterSizes as [string, string][], preferences.posterSize)}
+                  navigation
+                  menu
+                  onPress={() => setMetadataPicker('posterSize')}
+                  last
+                />
+              </SettingsGroup>
+            </SettingsSection>
+            <SettingsSection title="TMDB">
+              <SettingsGroup>
+                <SettingsRow
+                  title="Refresh metadata & artwork"
+                  subtitle="Apply language, region and poster size to saved titles"
+                  onPress={() => {
+                    clearOnlineCache()
+                    setMessage(
+                      'Metadata refreshed. Check Library report for any titles needing attention.',
+                    )
+                  }}
+                />
+                <SettingsRow
+                  title="Clear TMDB response cache"
+                  subtitle="Keep your library, artwork and watch progress"
+                  onPress={() => {
+                    clearOnlineCache()
+                    setMessage('TMDB response cache cleared.')
+                  }}
+                />
+                <SettingsRow
+                  title="Test TMDB connection"
+                  onPress={
+                    busy
+                      ? undefined
+                      : () => {
+                          setBusy(true)
+                          setMessage('')
+                          void testTmdbConnection()
+                            .then(() => setMessage('Connected to TMDB.'))
+                            .catch(() => setMessage('Could not reach TMDB.'))
+                            .finally(() => setBusy(false))
+                        }
+                  }
+                  last
+                />
+              </SettingsGroup>
+            </SettingsSection>
+          {message ? <Notice message={message} /> : null}
+        </SettingsScroll>
         <BottomSheet
+          menu
           open={metadataPicker !== null}
           title={pickerTitle}
           scrollable={pickerOptions.length > 5}
           onClose={() => setMetadataPicker(null)}
         >
-          <View layout={{ paddingBottom: 8 }}>
+          <View layout={{ paddingBottom: desktop ? 0 : 8 }}>
             {pickerOptions.map(([value, label]) => (
               <SheetRow
                 key={value}
@@ -1079,60 +1118,132 @@ function PageBody({ page }: { page: SettingsPage }) {
 
   const appInfo = getInstalledAppInfo()
   const versionLabel = getInstalledAppVersionLabel()
-  const platformLabel =
-    Platform.OS === 'android' ? 'Android' : Platform.OS === 'ios' ? 'iOS' : 'Native'
+  const platformLabel = desktop
+    ? 'macOS'
+    : Platform.OS === 'android'
+      ? 'Android'
+      : Platform.OS === 'ios'
+        ? 'iOS'
+        : 'Native'
+  const details = (
+    <SettingsSection title="App details">
+      <SettingsGroup>
+        {appInfo.version ? <SettingsRow title="Version" value={appInfo.version} /> : null}
+        {appInfo.build > 0 ? <SettingsRow title="Build" value={String(appInfo.build)} /> : null}
+        <SettingsRow title="Platform" value={platformLabel} />
+        <SettingsRow title="NitroUI" value="0.3.0" />
+        <SettingsRow title="React" value={reactVersion} />
+        <SettingsRow title="Renderer" value="native" last />
+      </SettingsGroup>
+    </SettingsSection>
+  )
   return (
-    <ScrollView
-      layout={{ flex: 1 }}
-      contentInsetAdjustmentBehavior="never"
-      showsVerticalScrollIndicator={false}
-    >
-      <ScrollViewContent
-        layout={{
-          paddingHorizontal: metrics.gutter,
-          paddingBottom: insets.bottom + 28,
-          gap: metrics.sectionGap,
-        }}
-      >
-        <View layout={{ alignItems: 'center', gap: 6, paddingVertical: 18 }}>
-          <FluxMark size={54} />
-          <Text weight="black" fontSize={34} color={colors.ink}>
-            Flux
-          </Text>
-          {versionLabel ? (
-            <Text weight="medium" fontSize={13} color={colors.muted}>
-              {versionLabel}
-            </Text>
-          ) : null}
-        </View>
-        <Text
-          weight="regular"
-          fontSize={14}
-          lineHeight={22}
-          color={colors.muted}
-          textAlign="center"
-        >
-          Your library, watchlist and progress live on this device, and your server stays yours.
+    <SettingsScroll>
+      <View layout={{ alignItems: 'center', gap: 6, paddingVertical: 18 }}>
+        <FluxMark size={54} />
+        <Text weight="black" fontSize={34} color={colors.ink}>
+          Flux
         </Text>
-        <SettingsSectionLabel>App details</SettingsSectionLabel>
-        <SettingsGroup>
-          {appInfo.version ? <SettingsRow title="Version" value={appInfo.version} /> : null}
-          {appInfo.build > 0 ? <SettingsRow title="Build" value={String(appInfo.build)} /> : null}
-          <SettingsRow title="Platform" value={platformLabel} />
-          <SettingsRow title="NitroUI" value="0.3.0" />
-          <SettingsRow title="React" value={reactVersion} />
-          <SettingsRow title="Renderer" value="native" last />
-        </SettingsGroup>
-        <Notice message="Metadata and artwork are provided by TMDB. Your library, watchlist and progress stay on this device." />
-      </ScrollViewContent>
-    </ScrollView>
+        {versionLabel ? (
+          <Text weight="medium" fontSize={13} color={colors.muted}>
+            {versionLabel}
+          </Text>
+        ) : null}
+      </View>
+      <Text weight="regular" fontSize={14} lineHeight={22} color={colors.muted} textAlign="center">
+        Your library, watchlist and progress live on this device, and your server stays yours.
+      </Text>
+      {split ? (
+        <SettingsSection title="Updates">
+          <AppUpdateSection showSectionLabel={false} />
+        </SettingsSection>
+      ) : null}
+      {details}
+      <Notice message="Metadata and artwork are provided by TMDB. Your library, watchlist and progress stay on this device." />
+    </SettingsScroll>
+  )
+}
+
+/** Beside the sidebar only: phones show these on the main settings screen. */
+function GeneralSettings() {
+  const { preferences, setPreference } = useApp()
+  const { enabled: labFlags, people } = useLabs()
+  const [sourceOpen, setSourceOpen] = useState(false)
+  return (
+    <View layout={{ flex: 1 }}>
+      <SettingsScroll>
+            {desktop || labFlags.lightMode ? (
+              <SettingsSection title="Appearance">
+                <AppearancePicker />
+              </SettingsSection>
+            ) : null}
+            <SettingsSection title="Library">
+              <SettingsGroup>
+                {preferences.connected ? (
+                  <SettingsRow
+                    title="Library source"
+                    value={sourceLabels[preferences.source]}
+                    navigation
+                    menu
+                    onPress={() => setSourceOpen(true)}
+                  />
+                ) : null}
+                <SettingsRow title={labNames.spoilers} last>
+                  <Toggle
+                    value={labFlags.spoilers === true}
+                    onValueChange={(value) =>
+                      updateLabs({ enabled: { ...labFlags, spoilers: value } })
+                    }
+                  />
+                </SettingsRow>
+              </SettingsGroup>
+            </SettingsSection>
+            {people.length ? (
+              <SettingsSection title="Following">
+                <SettingsGroup>
+                  {people.map((person) => (
+                    <SettingsRow key={person.id} title={person.name}>
+                      <Chip
+                        label="Unfollow"
+                        outlined={false}
+                        onPress={() =>
+                          updateLabs({ people: people.filter((entry) => entry.id !== person.id) })
+                        }
+                      />
+                    </SettingsRow>
+                  ))}
+                </SettingsGroup>
+              </SettingsSection>
+            ) : null}
+            {desktop ? null : (
+              <SettingsSection title="Haptic feedback">
+                <HapticsSettings />
+              </SettingsSection>
+            )}
+          <HomeSections />
+      </SettingsScroll>
+      <BottomSheet menu open={sourceOpen} title="Library source" onClose={() => setSourceOpen(false)}>
+        {(['all', 'device', 'server'] as const).map((source) => (
+          <SheetRow
+            key={source}
+            label={sourceLabels[source]}
+            role="radio"
+            active={preferences.source === source}
+            onPress={() => {
+              setPreference('source', source)
+              setSourceOpen(false)
+            }}
+          />
+        ))}
+      </BottomSheet>
+    </View>
   )
 }
 
 function PlaybackSettings() {
-  const navigation = useNavigation<Stack>()
-  const insets = useSafeAreaInsets()
   const { preferences, setPreference } = useApp()
+  const { enabled: labFlags } = useLabs()
+  const split = useContext(SettingsSplit) > 0
   const [picker, setPicker] = useState<
     'seek' | 'skips' | 'audioLanguage' | 'subtitleLanguage' | null
   >(null)
@@ -1158,73 +1269,79 @@ function PlaybackSettings() {
 
   return (
     <View layout={{ flex: 1 }}>
-      <ScrollView
-        layout={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingHorizontal: metrics.gutter,
-            paddingBottom: insets.bottom + 28,
-            gap: metrics.sectionGap,
-          }}
-        >
-          <SettingsSectionLabel>Seeking</SettingsSectionLabel>
-          <SettingsGroup>
-            <SettingsRow
-              title="Skip forward & backward"
-              value={`${preferences.seekSeconds} seconds`}
-              onPress={() => setPicker('seek')}
+      <SettingsScroll>
+        <SettingsSection title="Seeking">
+        <SettingsGroup>
+          <SettingsRow
+            title="Skip forward & backward"
+            menu
+            value={`${preferences.seekSeconds} seconds`}
+            onPress={() => setPicker('seek')}
+          />
+          <SettingsRow
+            title="Intro, recap and credits"
+            navigation
+            menu
+            value={skipOptions[preferences.skipMarkers]}
+            onPress={() => setPicker('skips')}
+            last
+          />
+        </SettingsGroup>
+        </SettingsSection>
+        <SettingsSection title="Audio and subtitles">
+        <SettingsGroup>
+          <SettingsRow
+            title="Preferred audio language"
+            navigation
+            menu
+            value={preferences.audioLanguage}
+            onPress={() => setPicker('audioLanguage')}
+          />
+          <SettingsRow title="Automatic subtitles">
+            <Toggle
+              value={preferences.autoSubtitles}
+              onValueChange={(value) => setPreference('autoSubtitles', value)}
             />
-            <SettingsRow
-              title="Intro, recap and credits"
-              navigation
-              value={skipOptions[preferences.skipMarkers]}
-              onPress={() => setPicker('skips')}
-              last
+          </SettingsRow>
+          <SettingsRow
+            title="Preferred subtitle language"
+            navigation
+            menu
+            value={preferences.subtitleLanguage}
+            onPress={() => setPicker('subtitleLanguage')}
+            last
+          />
+        </SettingsGroup>
+        </SettingsSection>
+        <SettingsSection title="Playback behavior">
+        <SettingsGroup>
+          <SettingsRow title="Background play">
+            <Toggle
+              value={preferences.backgroundPlay}
+              onValueChange={(value) => setPreference('backgroundPlay', value)}
             />
-          </SettingsGroup>
-          <SettingsSectionLabel>Audio and subtitles</SettingsSectionLabel>
-          <SettingsGroup>
-            <SettingsRow
-              title="Preferred audio language"
-              navigation
-              value={preferences.audioLanguage}
-              onPress={() => setPicker('audioLanguage')}
+          </SettingsRow>
+          <SettingsRow title="Play next episode" last={!split}>
+            <Toggle
+              value={preferences.autoNext}
+              onValueChange={(value) => setPreference('autoNext', value)}
             />
-            <SettingsRow title="Automatic subtitles">
+          </SettingsRow>
+          {split ? (
+            <SettingsRow title={labNames.handoff} last>
               <Toggle
-                value={preferences.autoSubtitles}
-                onValueChange={(value) => setPreference('autoSubtitles', value)}
+            value={labFlags.handoff === true}
+                onValueChange={(value) =>
+                  updateLabs({ enabled: { ...labFlags, handoff: value } })
+                }
               />
             </SettingsRow>
-            <SettingsRow
-              title="Preferred subtitle language"
-              navigation
-              value={preferences.subtitleLanguage}
-              onPress={() => setPicker('subtitleLanguage')}
-              last
-            />
-          </SettingsGroup>
-          <SettingsSectionLabel>Playback behavior</SettingsSectionLabel>
-          <SettingsGroup>
-            <SettingsRow title="Background play">
-              <Toggle
-                value={preferences.backgroundPlay}
-                onValueChange={(value) => setPreference('backgroundPlay', value)}
-              />
-            </SettingsRow>
-            <SettingsRow title="Play next episode" last>
-              <Toggle
-                value={preferences.autoNext}
-                onValueChange={(value) => setPreference('autoNext', value)}
-              />
-            </SettingsRow>
-          </SettingsGroup>
-        </ScrollViewContent>
-      </ScrollView>
+          ) : null}
+        </SettingsGroup>
+        </SettingsSection>
+      </SettingsScroll>
       <BottomSheet
+        menu
         open={picker !== null}
         title={
           picker === 'seek'
@@ -1265,7 +1382,7 @@ function PlaybackSettings() {
             />
           ))
         ) : picker ? (
-          <View layout={{ paddingBottom: 8 }}>
+          <View layout={{ paddingBottom: desktop ? 0 : 8 }}>
             {languages.map((language) => (
               <SheetRow
                 key={language}
@@ -1287,9 +1404,9 @@ function PlaybackSettings() {
 
 const REPORT_FILTERS = ['all', 'review', 'files'] as const
 
-function ReportPage() {
+function ReportPage({ embedded = false }: { embedded?: boolean } = {}) {
   const colors = useColors()
-  const insets = useSafeAreaInsets()
+  const openSettings = useOpenSettings()
   const navigation = useNavigation<Stack>()
   const { addLibraryFolder, libraryRoots, localTitles, isHidden, toggleHidden } = useApp()
   const [filter, setFilter] = useState<'all' | 'review' | 'files'>('all')
@@ -1325,138 +1442,149 @@ function ReportPage() {
   }
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader
-        title="Library report"
-        onBack={() => navigation.goBack()}
-        right={
-          <Chip
-            label={adding ? 'Adding…' : '+ Add'}
-            selected
-            onPress={() => {
-              if (!adding) setPickKindSheet(true)
-            }}
-          />
-        }
-      />
+      {!embedded ? (
+        <PageHeader
+          title="Library report"
+          onBack={() => navigation.goBack()}
+          right={
+            <Chip
+              label={adding ? 'Adding…' : '+ Add'}
+              selected
+              onPress={() => {
+                if (!adding) setPickKindSheet(true)
+              }}
+            />
+          }
+        />
+      ) : null}
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
-        <ScrollView
-          layout={{ flex: 1 }}
-          contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
-        >
-          <ScrollViewContent
-            layout={{
-              paddingHorizontal: metrics.gutter,
-              paddingBottom: insets.bottom + 28,
-              gap: metrics.sectionGap,
-            }}
-          >
-            <Text fontSize={13} color={colors.muted}>
-              Manage videos and title matches.
-            </Text>
-            <PrimaryButton
-              label="Reconnect missing folders or files"
-              onPress={() => navigation.push('LibraryRecovery')}
-            />
-            <SwipeTabBar
-              value={filter}
-              onChange={setFilter}
-              options={[
-                { value: 'all', label: `All titles (${visible.length})` },
-                { value: 'review', label: 'Review' },
-                { value: 'files', label: 'Files' },
-              ]}
-            />
-            {message ? <Notice message={message} /> : null}
-            <View ref={tabContentRef} layout={{ gap: 12 }}>
-              {filter === 'files'
-                ? files.map((file, index) => (
-                    <SettingsRow
-                      key={file.uri}
-                      title={file.name}
-                      subtitle={file.folder}
-                      value={formatSize(file.size)}
-                      last={index === files.length - 1}
-                    />
-                  ))
-                : titles.map((title) => (
-                    <View
-                      key={title.id}
-                      layout={{
-                        flexDirection: 'row',
-                        alignItems: 'flex-start',
-                        paddingRight: 6,
-                        paddingVertical: 6,
-                      }}
-                      style={{ background: colors.surface, cornerRadius: 14 }}
-                    >
-                      <Pressable
-                        onPress={() => navigation.push('Title', { id: title.id })}
-                        layout={{ flex: 1, flexDirection: 'row', gap: 14, padding: 12 }}
-                      >
-                        <Poster title={title} width={58} height={87} radius={6} />
-                        <View layout={{ flex: 1, gap: 4, justifyContent: 'center' }}>
-                          <Text weight="bold" fontSize={16} color={colors.ink} numberOfLines={2}>
-                            {title.name}
-                          </Text>
-                          <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
-                            {`${title.kind === 'series' ? 'TV show' : 'Movie'}${title.year ? ` · ${title.year}` : ''}`}
-                          </Text>
-                          <Text
-                            weight="regular"
-                            fontSize={12}
-                            lineHeight={18}
-                            color={title.tmdbId ? colors.muted : colors.amber}
-                          >
-                            {title.tmdbId ? 'Identified with TMDB' : 'Choose the correct title'}
-                          </Text>
-                        </View>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => setAction(title)}
-                        layout={{
-                          width: 44,
-                          height: 44,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          marginTop: 6,
-                        }}
-                      >
-                        <Icon source={moreIcon} size={19} color={colors.muted} />
-                      </Pressable>
-                    </View>
-                  ))}
-              {(filter === 'files' ? files.length === 0 : titles.length === 0) ? (
-                <Text fontSize={14} lineHeight={21} color={colors.muted}>
-                  {filter === 'review'
-                    ? 'No titles need attention.'
-                    : 'No titles yet. Add a video here, or connect a folder in Settings.'}
-                </Text>
-              ) : null}
+        <SettingsScroll>
+          {embedded ? (
+            <View layout={{ flexDirection: 'row', gap: 10 }}>
+              <Button
+                label={adding ? 'Adding…' : 'Add folder'}
+                disabled={adding}
+                onPress={() => setPickKindSheet(true)}
+              />
+              <Button label="Reconnect media" variant="tonal" onPress={() => openSettings('recovery')} />
             </View>
-          </ScrollViewContent>
-        </ScrollView>
+          ) : (
+            <>
+              <Text fontSize={13} color={colors.muted}>
+                Manage videos and title matches.
+              </Text>
+              <PrimaryButton
+                label="Reconnect missing folders or files"
+                onPress={() => openSettings('recovery')}
+              />
+            </>
+          )}
+          <SwipeTabBar
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: `All titles (${visible.length})` },
+              { value: 'review', label: 'Review' },
+              { value: 'files', label: 'Files' },
+            ]}
+          />
+          {message ? <Notice message={message} /> : null}
+          <View ref={tabContentRef} layout={{ gap: 12 }}>
+            {filter === 'files'
+              ? files.map((file, index) => (
+                  <SettingsRow
+                    key={file.uri}
+                    title={file.name}
+                    subtitle={file.folder}
+                    value={formatSize(file.size)}
+                    last={index === files.length - 1}
+                  />
+                ))
+              : null}
+            {filter !== 'files' ? (
+              <>
+                {titles.map((title) => (
+                  <View
+                    key={title.id}
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'flex-start',
+                      paddingRight: 6,
+                      paddingVertical: 6,
+                    }}
+                    style={{ background: colors.surface, cornerRadius: 14 }}
+                  >
+                    <Pressable
+                      onPress={() => navigation.push('Title', { id: title.id })}
+                      layout={{ flex: 1, flexDirection: 'row', gap: 14, padding: 12 }}
+                    >
+                      <Poster title={title} width={58} height={87} radius={6} />
+                      <View layout={{ flex: 1, gap: 4, justifyContent: 'center' }}>
+                        <Text weight="bold" fontSize={16} color={colors.ink} numberOfLines={2}>
+                          {title.name}
+                        </Text>
+                        <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
+                          {`${title.kind === 'series' ? 'TV show' : 'Movie'}${title.year ? ` · ${title.year}` : ''}`}
+                        </Text>
+                        <Text
+                          weight="regular"
+                          fontSize={12}
+                          lineHeight={18}
+                          color={title.tmdbId ? colors.muted : colors.amber}
+                        >
+                          {title.tmdbId ? 'Identified with TMDB' : 'Choose the correct title'}
+                        </Text>
+                      </View>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setAction(title)}
+                      layout={{
+                        width: 44,
+                        height: 44,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginTop: 6,
+                      }}
+                    >
+                      <Icon source={moreIcon} size={19} color={colors.muted} />
+                    </Pressable>
+                  </View>
+                ))}
+              </>
+            ) : null}
+            {(filter === 'files' ? files.length === 0 : titles.length === 0) ? (
+              <Text fontSize={14} lineHeight={21} color={colors.muted}>
+                {filter === 'review'
+                  ? 'No titles need attention.'
+                  : 'No titles yet. Add a video here, or connect a folder in Settings.'}
+              </Text>
+            ) : null}
+          </View>
+        </SettingsScroll>
       </View>
       <BottomSheet
+        menu
         open={pickKindSheet}
         title="Add media folder"
         onClose={() => setPickKindSheet(false)}
       >
-        <View layout={{ paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
-          <Text
-            weight="regular"
-            fontSize={13}
-            lineHeight={19}
-            color={colors.muted}
-            layout={{ paddingHorizontal: 6, paddingBottom: 4 }}
-          >
-            Choose what kind of videos are in this folder before picking it.
-          </Text>
+        <View layout={desktop ? undefined : { paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
+          {desktop ? null : (
+            <Text
+              weight="regular"
+              fontSize={13}
+              lineHeight={19}
+              color={colors.muted}
+              layout={{ paddingHorizontal: 6, paddingBottom: 4 }}
+            >
+              Choose what kind of videos are in this folder before picking it.
+            </Text>
+          )}
           <SheetRow label="Movies" onPress={() => void add('movies')} />
           <SheetRow label="TV shows" onPress={() => void add('tv')} />
         </View>
       </BottomSheet>
-      <BottomSheet open={!!action} title={action?.name ?? 'Title'} onClose={() => setAction(null)}>
+      <BottomSheet menu open={!!action} title={action?.name ?? 'Title'} onClose={() => setAction(null)}>
         <SheetRow
           label={action?.tmdbId ? 'Edit title match' : 'Identify / edit'}
           onPress={() => {
@@ -1481,7 +1609,7 @@ function ReportPage() {
 
 function ScanPage() {
   const colors = useColors()
-  const insets = useSafeAreaInsets()
+  const split = useContext(SettingsSplit) > 0
   const { libraryRoots, refreshLibrary } = useApp()
   const [scanning, setScanning] = useState(false)
   const [message, setMessage] = useState('')
@@ -1500,53 +1628,45 @@ function ScanPage() {
       setScanning(false)
     }
   }
+  const scanAll = (
+    <PrimaryButton
+      label={scanning ? 'Scanning…' : 'Scan all'}
+      disabled={scanning || !libraryRoots.length}
+      onPress={() => scan()}
+    />
+  )
   return (
-    <ScrollView
-      layout={{ flex: 1 }}
-      contentInsetAdjustmentBehavior="never"
-      showsVerticalScrollIndicator={false}
-    >
-      <ScrollViewContent
-        layout={{
-          paddingHorizontal: metrics.gutter,
-          paddingBottom: insets.bottom + 28,
-          gap: metrics.sectionGap,
-        }}
-      >
-        <SettingsGroup>
-          {libraryRoots.map((folder, index) => (
-            <SettingsRow
-              key={folder.uri}
-              title={folder.name}
-              subtitle={folder.kind === 'tv' ? 'TV shows' : 'Movies'}
-              last={index === libraryRoots.length - 1}
-            >
-              <CircleButton
-                icon={refreshIcon}
-                onPress={() => scan(folder.uri)}
-                size={44}
-                iconSize={20}
-              />
-            </SettingsRow>
-          ))}
-        </SettingsGroup>
-        {!libraryRoots.length ? (
-          <Notice message="Connect a media folder in Settings to scan it here." />
-        ) : null}
-        <PrimaryButton
-          label={scanning ? 'Scanning…' : 'Scan all'}
-          disabled={scanning || !libraryRoots.length}
-          onPress={() => scan()}
-        />
-        {message ? <Notice message={message} /> : null}
-      </ScrollViewContent>
-    </ScrollView>
+    <SettingsScroll>
+      {split ? scanAll : null}
+      <SettingsGroup>
+        {libraryRoots.map((folder, index) => (
+          <SettingsRow
+            key={folder.uri}
+            title={folder.name}
+            subtitle={folder.kind === 'tv' ? 'TV shows' : 'Movies'}
+            last={index === libraryRoots.length - 1}
+          >
+            <CircleButton
+              icon={refreshIcon}
+              onPress={() => scan(folder.uri)}
+              size={desktop ? 30 : 44}
+              iconSize={desktop ? 15 : 20}
+              background={desktop ? colors.tonal : undefined}
+            />
+          </SettingsRow>
+        ))}
+      </SettingsGroup>
+      {!libraryRoots.length ? (
+        <Notice message="Connect a media folder in Settings to scan it here." />
+      ) : null}
+      {split ? null : scanAll}
+      {message ? <Notice message={message} /> : null}
+    </SettingsScroll>
   )
 }
 
 function DeviceSettingsPage() {
   const navigation = useNavigation<Stack>()
-  const insets = useSafeAreaInsets()
   const { localTitles, hidden, refreshLibrary } = useApp()
   const [scanning, setScanning] = useState(false)
   const [message, setMessage] = useState('')
@@ -1556,111 +1676,84 @@ function DeviceSettingsPage() {
   const push = (page: SettingsPage) => navigation.push('SettingsPage', { page })
 
   return (
-    <ScrollView
-      layout={{ flex: 1 }}
-      contentInsetAdjustmentBehavior="never"
-      showsVerticalScrollIndicator={false}
-    >
-      <ScrollViewContent
-        layout={{
-          paddingHorizontal: metrics.gutter,
-          paddingTop: 4,
-          paddingBottom: insets.bottom + 42,
-          gap: metrics.sectionGap,
-        }}
-      >
-        <SettingsSectionLabel>Local media</SettingsSectionLabel>
-        <SettingsGroup>
-          <SettingsRow
-            title="Media folders"
-            icon={folderIcon}
-            navigation
-            onPress={() => push('folders')}
-          />
-          <SettingsRow
-            title={scanning ? 'Scanning…' : 'Scan library'}
-            icon={refreshIcon}
-            onPress={
-              scanning
-                ? undefined
-                : async () => {
-                    setScanning(true)
-                    setMessage('')
-                    try {
-                      await refreshLibrary()
-                      triggerHaptic('success')
-                    } catch {
-                      triggerHaptic('error')
-                      setMessage('Could not scan the media folders.')
-                    } finally {
-                      setScanning(false)
-                    }
+    <SettingsScroll top={4} bottom={42}>
+      <SettingsSectionLabel>Local media</SettingsSectionLabel>
+      <SettingsGroup>
+        <SettingsRow
+          title="Media folders"
+          icon={folderIcon}
+          navigation
+          onPress={() => push('folders')}
+        />
+        <SettingsRow
+          title={scanning ? 'Scanning…' : 'Scan library'}
+          icon={refreshIcon}
+          onPress={
+            scanning
+              ? undefined
+              : async () => {
+                  setScanning(true)
+                  setMessage('')
+                  try {
+                    await refreshLibrary()
+                    triggerHaptic('success')
+                  } catch {
+                    triggerHaptic('error')
+                    setMessage('Could not scan the media folders.')
+                  } finally {
+                    setScanning(false)
                   }
-            }
-          />
-          <SettingsRow
-            title="Library report"
-            icon={libraryIcon}
-            value={reviewCount ? `${reviewCount} to review` : undefined}
-            navigation
-            onPress={() => push('report')}
-          />
-          <SettingsRow
-            title="Storage"
-            icon={hardDriveIcon}
-            navigation
-            onPress={() => navigation.navigate('Storage')}
-          />
-          <SettingsRow
-            title="Reconnect media"
-            icon={refreshIcon}
-            navigation
-            onPress={() => navigation.navigate('LibraryRecovery')}
-            last
-          />
-        </SettingsGroup>
+                }
+          }
+        />
+        <SettingsRow
+          title="Library report"
+          icon={libraryIcon}
+          value={reviewCount ? `${reviewCount} to review` : undefined}
+          navigation
+          onPress={() => push('report')}
+        />
+        <SettingsRow
+          title="Storage"
+          icon={hardDriveIcon}
+          navigation
+          onPress={() => navigation.navigate('Storage')}
+        />
+        <SettingsRow
+          title="Reconnect media"
+          icon={refreshIcon}
+          navigation
+          onPress={() => navigation.navigate('LibraryRecovery')}
+          last
+        />
+      </SettingsGroup>
 
-        <SettingsSectionLabel>Library preferences</SettingsSectionLabel>
-        <SettingsGroup>
-          <SettingsRow
-            title="Metadata"
-            icon={filmIcon}
-            navigation
-            onPress={() => push('metadata')}
-          />
-          <SettingsRow
-            title="Hidden titles"
-            icon={eyeOffIcon}
-            value={hidden.length ? String(hidden.length) : undefined}
-            navigation
-            onPress={() => push('hidden')}
-            last
-          />
-        </SettingsGroup>
-        {message ? <Notice message={message} /> : null}
-      </ScrollViewContent>
-    </ScrollView>
+      <SettingsSectionLabel>Library preferences</SettingsSectionLabel>
+      <SettingsGroup>
+        <SettingsRow
+          title="Metadata"
+          icon={filmIcon}
+          navigation
+          onPress={() => push('metadata')}
+        />
+        <SettingsRow
+          title="Hidden titles"
+          icon={eyeOffIcon}
+          value={hidden.length ? String(hidden.length) : undefined}
+          navigation
+          onPress={() => push('hidden')}
+          last
+        />
+      </SettingsGroup>
+      {message ? <Notice message={message} /> : null}
+    </SettingsScroll>
   )
 }
 
 function AboutSettingsPage() {
-  const insets = useSafeAreaInsets()
   return (
-    <ScrollView
-      layout={{ flex: 1 }}
-      contentInsetAdjustmentBehavior="never"
-      showsVerticalScrollIndicator={false}
-    >
-      <ScrollViewContent
-        layout={{
-          paddingHorizontal: metrics.gutter,
-          paddingTop: 4,
-          paddingBottom: insets.bottom + 42,
-          gap: metrics.sectionGap,
-        }}
-      >
-        <AppUpdateSection showSectionLabel={false} />
-      </ScrollViewContent>
-    </ScrollView>
+    <SettingsScroll top={4} bottom={42}>
+      <AppUpdateSection showSectionLabel={false} />
+    </SettingsScroll>
   )
 }

@@ -41,6 +41,7 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.margelo.nitro.core.Callback
+import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.callOnUI
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.NativeView
@@ -72,6 +73,8 @@ private constructor(
   private val endedListeners = mutableSetOf<Callback<() -> Unit>>()
   private var sourceListener: Player.Listener? = null
   private var lastRate = 1.0
+  private var muted = false
+  private var volume = 1f
   private val activity = AndroidHost.activity
   private val supportsPip =
     activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -209,7 +212,7 @@ private constructor(
   private val playerListener = object : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
       if (events.containsAny(Player.EVENT_CUES, Player.EVENT_TRACKS_CHANGED)) {
-        renderers.syncMirror(player, selector.secondary)
+        renderers.syncMirror(player, selector)
       }
       playerView.keepScreenOn = player.playWhenReady &&
         (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
@@ -312,7 +315,7 @@ private constructor(
     }.also(player::addListener)
     lastRate = rate.coerceIn(0.25, 4.0)
     player.setPlaybackSpeed(lastRate.toFloat())
-    player.volume = if (muted) 0f else 1f
+    setMuted(muted)
     player.prepare()
     player.playWhenReady = !paused && canPlayNow()
   }
@@ -350,8 +353,17 @@ private constructor(
   }
 
   override fun setMuted(muted: Boolean) {
-    player.volume = if (muted) 0f else 1f
+    this.muted = muted
+    player.volume = if (muted) 0f else volume
   }
+
+  override fun setVolume(percent: Double) {
+    volume = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat()
+    if (!muted) player.volume = volume
+  }
+
+  override fun addSubtitle(source: String, language: String): Promise<String> =
+    throw UnsupportedOperationException("Adding subtitles is available in the desktop app.")
 
   override fun setFullscreen(landscape: Boolean) {
     if (activity.isFinishing || activity.isDestroyed) return
@@ -499,7 +511,9 @@ private constructor(
             locale.getDisplayLanguage(java.util.Locale.ENGLISH)
               .takeUnless { name -> name == locale.language || locale.language in listOf("", "und", "zxx", "mul") }
           })
-          .put("selected", group.isTrackSelected(track)))
+          .put("selected", if (kind == "text") {
+            selector.primary == SubtitleSelector.Track(group.mediaTrackGroup, track)
+          } else group.isTrackSelected(track)))
       }
       result.put(kind, entries)
     }
@@ -564,7 +578,7 @@ private constructor(
       selector.select(kind == "secondary", track?.let {
         SubtitleSelector.Track(it.first.mediaTrackGroup, it.second)
       })
-      renderers.syncMirror(player, selector.secondary)
+      renderers.syncMirror(player, selector)
       return
     }
     val builder = player.trackSelectionParameters.buildUpon()

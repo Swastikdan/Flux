@@ -1,14 +1,112 @@
-import { metrics } from '@/layout-metrics'
+import { desktop } from '@/desktop'
+import { desktopGap, desktopGutter, metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
-import { useHeroLayout } from '@/responsive'
-import { GRID_GAP, GRID_PADDING, useGridCardWidth } from '@/components/MediaCard'
+import { useHeroLayout, usePosterGrid } from '@/responsive'
+import {
+  CARD_META_LINE_HEIGHT,
+  CARD_TITLE_LINE_HEIGHT,
+  GRID_GAP,
+  GRID_PADDING,
+  useGridCardWidth,
+} from '@/components/MediaCard'
 import { ShimmerBlock as SkeletonBlock } from '@/components/Shimmer'
 import { useColors } from '@/theme'
 
 export { SkeletonBlock }
 
-/** Shape of the Home shelves while the catalog is still arriving. */
-export function HomeSkeleton({ top, heroOnly = false }: { top: number; heroOnly?: boolean }) {
+/** A bar centred in the line of text it stands for, so the text lands in the same place. */
+export function SkeletonLine({
+  width,
+  line,
+  bar = Math.round(line * 0.62),
+}: {
+  width: number | `${number}%`
+  line: number
+  bar?: number
+}) {
+  return (
+    <View layout={{ width: '100%', height: line, justifyContent: 'center' }}>
+      <SkeletonBlock width={width} height={bar} radius={4} />
+    </View>
+  )
+}
+
+/** Shape of Home while the catalog is still arriving. */
+export function HomeSkeleton({
+  top,
+  heroOnly = false,
+  resume = false,
+}: {
+  top: number
+  heroOnly?: boolean
+  /** The first shelf will be the wide Continue Watching cards. */
+  resume?: boolean
+}) {
+  return desktop ? (
+    <DesktopHomeSkeleton heroOnly={heroOnly} resume={resume} />
+  ) : (
+    <PhoneHomeSkeleton top={top} heroOnly={heroOnly} />
+  )
+}
+
+/** Mirrors the desktop HeroCarousel and CatalogRow. */
+function DesktopHomeSkeleton({ heroOnly, resume }: { heroOnly: boolean; resume: boolean }) {
+  const { heroHeight } = useHeroLayout()
+  const poster = usePosterGrid('poster')
+  const wide = usePosterGrid('wide')
+  return (
+    <View>
+      <View
+        layout={{
+          height: heroHeight,
+          justifyContent: 'flex-end',
+          paddingHorizontal: desktopGutter,
+          paddingBottom: 34,
+        }}
+      >
+        <View layout={{ width: '66%', maxWidth: 540, gap: 12 }}>
+          <SkeletonBlock width={300} height={heroHeight < 400 ? 56 : 78} />
+          <SkeletonLine width={330} line={20} />
+          <View>
+            {(['100%', '94%', '58%'] as const).slice(heroHeight < 400 ? 1 : 0).map((width) => (
+              <SkeletonLine key={width} width={width} line={21} />
+            ))}
+          </View>
+          <View layout={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+            <SkeletonBlock width={118} height={44} radius={999} />
+            <SkeletonBlock width={122} height={44} radius={999} />
+            <SkeletonBlock width={44} height={44} radius={999} />
+          </View>
+        </View>
+      </View>
+      {!heroOnly &&
+        [0, 1].map((row) => {
+          const { cardWidth, columns } = resume && row === 0 ? wide : poster
+          const ratio = resume && row === 0 ? 16 / 9 : 2 / 3
+          return (
+            <View key={row} layout={{ marginBottom: 20, gap: 10 }}>
+              <View layout={{ height: 40, justifyContent: 'center', paddingHorizontal: desktopGutter }}>
+                <SkeletonBlock width={190} height={18} radius={5} />
+              </View>
+              <View layout={{ flexDirection: 'row', paddingLeft: desktopGutter, gap: desktopGap }}>
+                {Array.from({ length: columns }, (_, index) => (
+                  <View key={index} layout={{ width: cardWidth, gap: 8, paddingBottom: 10 }}>
+                    <SkeletonBlock width={cardWidth} height={Math.round(cardWidth / ratio)} radius={10} />
+                    <View>
+                      <SkeletonLine width="74%" line={CARD_TITLE_LINE_HEIGHT} />
+                      <SkeletonLine width="42%" line={CARD_META_LINE_HEIGHT} />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )
+        })}
+    </View>
+  )
+}
+
+function PhoneHomeSkeleton({ top, heroOnly }: { top: number; heroOnly: boolean }) {
   const { heroHeight } = useHeroLayout()
   const cardWidth = useGridCardWidth()
   return (
@@ -35,7 +133,7 @@ export function HomeSkeleton({ top, heroOnly = false }: { top: number; heroOnly?
               <SkeletonBlock width={144} height={18} radius={5} />
             </View>
             <View layout={{ flexDirection: 'row', paddingLeft: GRID_PADDING, gap: GRID_GAP }}>
-              {[0, 1, 2, 3].map((index) => (
+              {Array.from({ length: 4 }, (_, index) => (
                 <SkeletonBlock key={index} width={cardWidth} aspectRatio={2 / 3} />
               ))}
             </View>
@@ -46,9 +144,10 @@ export function HomeSkeleton({ top, heroOnly = false }: { top: number; heroOnly?
 }
 
 export function SearchRowsSkeleton({ rows = 3 }: { rows?: number }) {
+  const gutter = desktop ? desktopGutter : metrics.gutter
   return (
     <View layout={{ gap: 2, paddingTop: 4 }}>
-      <View layout={{ paddingHorizontal: metrics.gutter }}>
+      <View layout={{ paddingHorizontal: gutter }}>
         <SkeletonBlock width={156} height={22} radius={5} />
       </View>
       {Array.from({ length: rows }, (_, index) => (
@@ -57,7 +156,7 @@ export function SearchRowsSkeleton({ rows = 3 }: { rows?: number }) {
           layout={{
             flexDirection: 'row',
             gap: 12,
-            paddingHorizontal: metrics.gutter,
+            paddingHorizontal: gutter,
             paddingVertical: 6,
           }}
         >
@@ -115,19 +214,22 @@ export function IdentifyRowsSkeleton({ rows = 3 }: { rows?: number }) {
   )
 }
 
-export function LibraryGridSkeleton({ count = 6 }: { count?: number }) {
-  const cardWidth = useGridCardWidth()
+export function LibraryGridSkeleton({ count }: { count?: number }) {
+  const desktopGrid = usePosterGrid('grid')
+  const mobileCardWidth = useGridCardWidth()
+  const cardWidth = desktop ? desktopGrid.cardWidth : mobileCardWidth
+  const total = count ?? (desktop ? desktopGrid.columns * 2 : 6)
   return (
     <View
       layout={{
         flexDirection: 'row',
         flexWrap: 'wrap',
-        paddingHorizontal: GRID_PADDING,
-        columnGap: GRID_GAP,
-        rowGap: 14,
+        paddingHorizontal: desktop ? desktopGutter : GRID_PADDING,
+        columnGap: desktop ? desktopGap : GRID_GAP,
+        rowGap: desktop ? 18 : 14,
       }}
     >
-      {Array.from({ length: count }, (_, index) => (
+      {Array.from({ length: total }, (_, index) => (
         <View key={index} layout={{ width: cardWidth, gap: 6 }}>
           <SkeletonBlock aspectRatio={2 / 3} />
           <SkeletonBlock width="78%" height={12} radius={3} />

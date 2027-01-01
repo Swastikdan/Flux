@@ -1,4 +1,5 @@
-import { useSecondaryClick } from '@/desktop'
+import { desktop } from '@/desktop'
+import { useDesktopInteraction } from 'nitro-ui-desktop'
 import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   AnimationCurve,
@@ -7,9 +8,11 @@ import {
   View,
   type Animator,
   type ViewProps,
+  type ViewRef,
 } from 'nitro-ui-renderer'
 import { MotionAllowed } from '@/components/Shimmer'
 import { triggerHaptic, type HapticStyle } from '@/haptics'
+import { pressAnchor } from '@/press-anchor'
 
 const MIN_TOUCH_TARGET = 48
 
@@ -25,6 +28,7 @@ type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   pressOpacity?: number
   allowableMovement?: number
   enforceMinSize?: boolean
+  cursor?: 'pointer' | 'default'
 }
 
 type FrameLike = { x: number; y: number; width: number; height: number }
@@ -44,12 +48,25 @@ export function Pressable({
   pressScale = 0.97,
   pressOpacity = 0.85,
   allowableMovement = 8,
-  enforceMinSize = true,
+  enforceMinSize = !desktop,
+  cursor = 'pointer',
   style,
   layout,
   ...props
 }: PressableProps) {
-  const secondary = useSecondaryClick(disabled ? undefined : onLongPress)
+  const targetRef = useRef<ViewRef>(null)
+  const emptyRef = useRef<ViewRef>(null)
+  const clickable = !disabled && Boolean(onPress || onLongPress)
+  useDesktopInteraction(desktop && clickable ? targetRef : emptyRef, {
+    cursor: clickable ? cursor : undefined,
+    onSecondaryClick:
+      disabled || !onLongPress
+        ? undefined
+        : ({ windowX, windowY }) => {
+            pressAnchor.current = { x: windowX, y: windowY, width: 0, height: 0 }
+            onLongPress()
+          },
+  })
   const motionAllowed = useContext(MotionAllowed)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const animatorRef = useRef<Animator | null>(null)
@@ -85,7 +102,9 @@ export function Pressable({
       if (disabled) return
       const current = stateRef.current
       if (state === GestureRecognizerState.Began) {
-        startCenter.current = frameCenter(view.getFrameInWindow())
+        const frame = view.getFrameInWindow()
+        startCenter.current = frameCenter(frame)
+        if (desktop) pressAnchor.current = frame
         current.onPressIn?.()
         longFired.current = false
         animatorRef.current?.stopAnimation(true)
@@ -95,7 +114,8 @@ export function Pressable({
         })
         animatorRef.current = shrink
         shrink.startAnimation()
-        if (current.onLongPress) {
+        // A pointer opens the same menu with a secondary click instead.
+        if (!desktop && current.onLongPress) {
           timer.current = setTimeout(() => {
             longFired.current = true
             triggerHaptic(stateRef.current.longHaptic ?? 'longPress')
@@ -151,7 +171,7 @@ export function Pressable({
 
   return (
     <View
-      ref={secondary}
+      ref={desktop && clickable ? targetRef : undefined}
       {...props}
       layout={
         enforceMinSize

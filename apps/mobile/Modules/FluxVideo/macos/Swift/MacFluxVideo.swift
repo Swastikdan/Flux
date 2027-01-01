@@ -37,13 +37,17 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   private var keyMonitor: Any?
   private var closeObserver: NSObjectProtocol?
   private var pipObserver: NSObjectProtocol?
+  private var fullscreenObservers: [NSObjectProtocol] = []
   private var onState: (any Callback<(String), Void>)?
   private var progressListeners: [UUID: any Callback<(Double, Double), Void>] = [:]
   private var endedListeners: [UUID: any Callback<(), Void>] = [:]
   private var duration = 0.0
   private var lastProgress = -1.0
   private var ended = false
+  private var loaded = false
   private var resizeMode = "contain"
+  private var volume = 100.0
+  private var videoPath = ""
 
   override init() throws {
     try super.init()
@@ -72,6 +76,7 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
       return
     }
     self.onState = onState
+    videoPath = path
     events.video = self
     player = flux_player_create(library, receive, Unmanaged.passUnretained(events).toOpaque(), nil, 0)
     var raw: UnsafeMutableRawPointer?
@@ -89,8 +94,11 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
       .replacingOccurrences(of: ",", with: "\\,") }.joined(separator: ",")
     setRate(rate: rate)
     setMuted(muted: muted)
+    setVolume(percent: volume)
     setResizeMode(mode: resizeMode)
     set("pause", paused ? "yes" : "no")
+    // Read ahead on the network; local files are already fast to read.
+    set("cache", path.hasPrefix("/") ? "no" : "yes")
     guard (list.isEmpty || flux_player_set_property(player, "http-header-fields", list) >= 0),
           flux_video_open(player, path, max(0, startAt)) >= 0 else {
       reset()
@@ -111,6 +119,21 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
       guard let self, let window = note.object as? NSWindow, window === self.view.window else { return }
       self.releasePlayback()
     }
+    observeFullscreen()
+  }
+
+  /// The window can also enter or leave fullscreen from the menu or its green button.
+  private func observeFullscreen() {
+    let report = { [weak self] in
+      guard let self, let window = self.view.window else { return }
+      try? self.onState?.callSync(window.styleMask.contains(.fullScreen) ? "fullscreen" : "windowed")
+    }
+    for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+      fullscreenObservers.append(NotificationCenter.default.addObserver(
+        forName: name, object: nil, queue: .main
+      ) { _ in report() })
+    }
+    DispatchQueue.main.async(execute: report)
   }
 
   private func attach() {
@@ -149,7 +172,11 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   fileprivate func handle(_ kind: Int32, _ key: String, _ number: Double) {
     if kind == 5 { try? onState?.callSync("error"); return }
     switch key {
-    case "loaded": try? onState?.callSync("ready")
+    case "loaded":
+      loaded = true
+      try? onState?.callSync("ready")
+    case "paused-for-cache" where loaded:
+      try? onState?.callSync(number == 0 ? "ready" : "buffering")
     case "changed:track-list": try? onState?.callSync("tracks")
     case "duration": duration = max(0, number)
     case "time-pos":
@@ -181,8 +208,39 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   func setRate(rate: Double) { set("speed", String(max(0.25, min(4, rate)))) }
   func setMuted(muted: Bool) { set("mute", muted ? "yes" : "no") }
 
+  func setVolume(percent: Double) {
+    volume = min(100, max(0, percent))
+    set("volume", String(volume))
+  }
+
+  func addSubtitle(source: String, language: String) throws -> any Promise<String> {
+    let promise = Promise_swift__String.pending()
+    guard let url = URL(string: source) else { throw RuntimeError("This subtitle can't be opened.") }
+    let target = player
+    let finish = { [weak self] (file: URL?) in
+      DispatchQueue.main.async {
+        guard let self, let player = self.player, player == target, let file,
+              flux_video_add_subtitle(player, file.path) >= 0 else {
+          promise.reject(error: RuntimeError("This subtitle can't be opened."))
+          return
+        }
+        promise.resolve(result: file.lastPathComponent)
+      }
+    }
+    if url.isFileURL {
+      finish(url)
+    } else {
+      SubtitleDownload.start(url, language: language, video: videoPath, completion: finish)
+    }
+    return promise
+  }
+
   func previewSeek(seconds: Double) {
-    if seconds.isFinite { preview?.show(max(0, seconds)) }
+    guard seconds.isFinite, seconds >= 0, duration > 0 else {
+      preview?.hide()
+      return
+    }
+    preview?.show(seconds, duration: duration)
   }
 
   func seekTo(seconds: Double) {
@@ -292,11 +350,12 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     preview = nil
     if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
     keyMonitor = nil
-    for token in [closeObserver, pipObserver].compactMap({ $0 }) {
+    for token in [closeObserver, pipObserver].compactMap({ $0 }) + fullscreenObservers {
       NotificationCenter.default.removeObserver(token)
     }
     closeObserver = nil
     pipObserver = nil
+    fullscreenObservers = []
     if let player { flux_player_destroy(player) }
     player = nil
     surface = nil
@@ -304,6 +363,7 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     lastProgress = -1
     duration = 0
     ended = false
+    loaded = false
   }
 
   deinit { reset() }

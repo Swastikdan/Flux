@@ -1,4 +1,5 @@
 export type SettingsPage =
+  | 'general'
   | 'labs'
   | 'homeLayout'
   | 'playback'
@@ -12,6 +13,9 @@ export type SettingsPage =
   | 'device'
   | 'licenses'
   | 'about'
+  | 'storage'
+  | 'recovery'
+  | 'server'
 
 export type BrowseKey =
   | 'movies'

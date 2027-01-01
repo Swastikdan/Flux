@@ -1,6 +1,5 @@
 import {
   DesktopMenu,
-  SourceList,
   isMacOS,
   useDesktopInteraction,
   type MenuItem,
@@ -8,37 +7,20 @@ import {
 import { useNavigation } from 'nitro-ui-navigation'
 import type { ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useRef, type RefObject } from 'react'
+import { desktopGutter, metrics } from '@/layout-metrics'
+import { pressAnchor } from '@/press-anchor'
 import type { AppTab } from '@/tab-context'
 
 export const desktop = isMacOS()
 
-const sidebarItems = [
-  { id: 'home', label: 'Home', symbolName: 'house' },
-  { id: 'libraries', label: 'Library', symbolName: 'books.vertical' },
-  { id: 'search', label: 'Search', symbolName: 'magnifyingglass' },
-  { id: 'settings', label: 'Settings', symbolName: 'gearshape' },
-] satisfies { id: AppTab; label: string; symbolName: string }[]
+/** Height of text fields; touch needs more than a pointer. */
+export const fieldHeight = desktop ? 36 : 52
 
-export function DesktopSidebar({
-  active,
-  onSelect,
-}: {
-  active: AppTab
-  onSelect: (tab: AppTab) => void
-}) {
-  return (
-    <SourceList
-      layout={{ flex: 1 }}
-      items={sidebarItems}
-      selectedId={active}
-      accessibilityLabel="Flux navigation"
-      onSelect={(id) => {
-        const item = sidebarItems.find((entry) => entry.id === id)
-        if (item) onSelect(item.id)
-      }}
-    />
-  )
-}
+/** Side margin of full-width pages. */
+export const pageGutter = desktop ? desktopGutter : metrics.gutter
+
+/** macOS virtual key code; the event's `key` is an unprintable control character. */
+export const ESCAPE = 53
 
 export function usePlayerPointer(frame: RefObject<ViewRef | null>, reveal: () => void) {
   const empty = useRef(null)
@@ -47,7 +29,14 @@ export function usePlayerPointer(frame: RefObject<ViewRef | null>, reveal: () =>
 
 export function useSecondaryClick(action?: () => void) {
   const target = useRef<ViewRef>(null)
-  useDesktopInteraction(target, { onSecondaryClick: action })
+  useDesktopInteraction(target, {
+    onSecondaryClick: action
+      ? ({ windowX, windowY }) => {
+          pressAnchor.current = { x: windowX, y: windowY, width: 0, height: 0 }
+          action()
+        }
+      : undefined,
+  })
   return desktop && action ? target : undefined
 }
 

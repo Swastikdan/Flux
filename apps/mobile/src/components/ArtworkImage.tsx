@@ -149,6 +149,7 @@ export function TitleLogo({
   fontSize,
   lineHeight,
   detailsPending = false,
+  align = 'center',
 }: {
   path?: string
   name: string
@@ -158,11 +159,13 @@ export function TitleLogo({
   lineHeight: number
   /** Wait for title detail check before falling back to text so title logos never pop in over text. */
   detailsPending?: boolean
+  align?: 'center' | 'start'
 }) {
   const url = path ? posterUrl(path, 'w500') : undefined
   const { image, failed } = useDecodedArtwork(url)
   const fade = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)
+  const startAligned = align === 'start'
 
   useLayoutEffect(() => {
     const node = fade.current
@@ -180,13 +183,31 @@ export function TitleLogo({
   }, [image])
 
   const waiting = detailsPending || (!image && !failed && Boolean(url))
+  const aspectWidth =
+    startAligned && image && image.height > 0
+      ? Math.min(375, Math.max(80, Math.round((image.width / image.height) * height)))
+      : undefined
 
   return (
     <View
-      layout={{ width, height, maxWidth: 520, alignItems: 'center', justifyContent: 'flex-end' }}
+      layout={{
+        width,
+        height,
+        maxWidth: startAligned ? 375 : 520,
+        alignItems: startAligned ? 'flex-start' : 'center',
+        justifyContent: 'flex-end',
+      }}
     >
       {image ? (
-        <View ref={fade} layout={fill} style={{ opacity: 0 }}>
+        <View
+          ref={fade}
+          layout={
+            aspectWidth
+              ? { width: aspectWidth, maxWidth: '100%', height }
+              : fill
+          }
+          style={{ opacity: 0 }}
+        >
           <Image
             image={image}
             resizeMode="contain"
@@ -199,7 +220,7 @@ export function TitleLogo({
           layout={{
             height: '100%',
             width: '100%',
-            alignItems: 'center',
+            alignItems: startAligned ? 'flex-start' : 'center',
             justifyContent: 'flex-end',
           }}
         >
@@ -210,7 +231,7 @@ export function TitleLogo({
           weight="black"
           fontSize={fontSize}
           lineHeight={lineHeight}
-          textAlign="center"
+          textAlign={startAligned ? 'start' : 'center'}
           numberOfLines={2}
         >
           {name}

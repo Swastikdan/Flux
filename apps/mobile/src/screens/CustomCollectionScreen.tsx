@@ -1,4 +1,4 @@
-import { metrics } from '@/layout-metrics'
+import { fieldHeight, pageGutter } from '@/desktop'
 import {
   ScrollView,
   ScrollViewContent,
@@ -20,6 +20,7 @@ import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup } from '@/components/Settings'
+import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { Text } from '@/components/Text'
 import { getTitle, mediaKey, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
@@ -53,6 +54,7 @@ export function CustomCollectionScreen({
   const [creating, setCreating] = useState(
     Boolean(route.params.create) || (!route.params.id && customCollections.length === 0),
   )
+  const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const [name, setName] = useState('')
   const [renameOpen, setRenameOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -104,7 +106,7 @@ export function CustomCollectionScreen({
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: metrics.gutter,
+            paddingHorizontal: pageGutter,
             paddingTop: 4,
             paddingBottom: insets.bottom + 28,
             gap: 12,
@@ -134,6 +136,7 @@ export function CustomCollectionScreen({
                     >
                       <Pressable
                         onPress={() => navigation.push('Title', { id: title.id })}
+                        onLongPress={() => setContextTarget({ title })}
                         layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
                       >
                         <Poster title={title} width={44} height={64} radius={8} />
@@ -193,7 +196,7 @@ export function CustomCollectionScreen({
           ) : creating ? (
             <>
               <View
-                layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }}
+                layout={{ minHeight: fieldHeight, justifyContent: 'center', paddingHorizontal: 14 }}
                 style={{ background: colors.surface, cornerRadius: 14 }}
               >
                 <TextInput
@@ -203,7 +206,7 @@ export function CustomCollectionScreen({
                     collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined
                   }
                   onTextChanged={(change) => setName(change.text)}
-                  layout={{ minHeight: 52 }}
+                  layout={{ minHeight: fieldHeight }}
                 />
               </View>
               <PrimaryButton label="Create" onPress={create} disabled={!name.trim()} />
@@ -299,7 +302,7 @@ export function CustomCollectionScreen({
       <BottomSheet open={renameOpen} title="Rename collection" onClose={() => setRenameOpen(false)}>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
           <View
-            layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }}
+            layout={{ minHeight: fieldHeight, justifyContent: 'center', paddingHorizontal: 14 }}
             style={{ background: colors.surface, cornerRadius: 14 }}
           >
             <TextInput
@@ -308,7 +311,7 @@ export function CustomCollectionScreen({
                 collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined
               }
               onTextChanged={(change) => setRenameValue(change.text)}
-              layout={{ minHeight: 52 }}
+              layout={{ minHeight: fieldHeight }}
             />
           </View>
         </View>
@@ -347,6 +350,7 @@ export function CustomCollectionScreen({
           />
         </View>
       </BottomSheet>
+      <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
 }

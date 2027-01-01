@@ -1,3 +1,4 @@
+import { pageGutter } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import {
@@ -21,6 +22,7 @@ import { SearchField } from '@/ui'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
+import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { Text } from '@/components/Text'
 import { getTitle, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
@@ -126,6 +128,7 @@ export function WatchlistScreen() {
     preferences,
   } = useApp()
   const { progressFor } = usePlaybackProgress()
+  const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const [filter, setFilter] = useState<WatchlistFilter>('all')
   const [moodFilter, setMoodFilter] = useState<MoodFilter>('all')
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
@@ -236,7 +239,7 @@ export function WatchlistScreen() {
         }
       />
 
-      <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 12 }}>
+      <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 12 }}>
         <SearchField
           inputRef={inputRef}
           placeholder="Search your watchlist"
@@ -249,7 +252,7 @@ export function WatchlistScreen() {
       <View layout={{ flex: 1 }}>
         <View
           layout={{
-            paddingHorizontal: metrics.gutter,
+            paddingHorizontal: pageGutter,
             paddingBottom: 12,
             flexDirection: 'row',
             gap: 6,
@@ -300,6 +303,7 @@ export function WatchlistScreen() {
             onRefresh={handleRefresh}
             refreshIndicatorTop={8}
             onPress={(title) => navigation.push('Title', { id: title.id })}
+            onLongPress={(title) => setContextTarget({ title })}
           />
         ) : (
           <PullToRefresh onRefresh={handleRefresh} enabled={!sheet} indicatorTop={8}>
@@ -321,7 +325,7 @@ export function WatchlistScreen() {
         )}
       </View>
 
-      <BottomSheet open={sheet === 'status'} title="Status" onClose={closeSheet}>
+      <BottomSheet menu open={sheet === 'status'} title="Status" onClose={closeSheet}>
         {statusFilters.map((option) => (
           <SheetRow
             key={option.value}
@@ -338,7 +342,7 @@ export function WatchlistScreen() {
         ))}
       </BottomSheet>
 
-      <BottomSheet open={sheet === 'mood'} title="Mood" onClose={closeSheet}>
+      <BottomSheet menu open={sheet === 'mood'} title="Mood" onClose={closeSheet}>
         <SheetRow
           label="All moods"
           icon={slidersIcon}
@@ -374,7 +378,7 @@ export function WatchlistScreen() {
         />
       </BottomSheet>
 
-      <BottomSheet open={sheet === 'type'} title="Type" onClose={closeSheet}>
+      <BottomSheet menu open={sheet === 'type'} title="Type" onClose={closeSheet}>
         {typeFilters.map((option) => (
           <SheetRow
             key={option.value}
@@ -389,6 +393,7 @@ export function WatchlistScreen() {
           />
         ))}
       </BottomSheet>
+      <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
 }

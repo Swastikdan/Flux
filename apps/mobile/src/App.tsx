@@ -1,8 +1,10 @@
+import { desktop } from '@/desktop'
+import { DesktopFrame, DesktopProvider, DesktopTabs } from '@/DesktopShell'
 import { PhoneUpdateProvider } from '@/components/PhoneUpdate'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import { View } from 'nitro-ui-renderer'
-import { Component, useEffect, type ErrorInfo, type PropsWithChildren } from 'react'
+import { Component, useEffect, type ComponentType, type ErrorInfo, type PropsWithChildren } from 'react'
 import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import type { RootStackParamList } from '@/navigation'
@@ -31,17 +33,34 @@ import { useColors } from '@/theme'
 
 const Stack = createStackNavigator<RootStackParamList>()
 
-const PushedTitleScreen = withPageEnter(TitleScreen)
-const PushedCollectionsScreen = withPageEnter(CollectionsScreen)
-const PushedCollectionScreen = withPageEnter(CollectionScreen)
-const PushedCustomCollectionScreen = withPageEnter(CustomCollectionScreen)
-const PushedCalendarScreen = withPageEnter(CalendarScreen)
-const PushedStorageScreen = withPageEnter(StorageScreen)
-const PushedLibraryRecoveryScreen = withPageEnter(LibraryRecoveryScreen)
-const PushedIdentifyTitleScreen = withPageEnter(IdentifyTitleScreen)
-const PushedServerConnectScreen = withPageEnter(ServerConnectScreen)
-const PushedBrowseScreen = withPageEnter(BrowseScreen)
-const PushedSettingsPageScreen = withPageEnter(SettingsPageScreen)
+function pushedScreen<Props extends object>(
+  Screen: ComponentType<Props>,
+  layout: 'hero' | 'form' | 'grid' = 'grid',
+) {
+  if (!desktop) return withPageEnter(Screen)
+  return withPageEnter(function DesktopPage(props: Props) {
+    return (
+      <DesktopFrame detail hero={layout === 'hero'}>
+        <View layout={{ flex: 1, width: '100%', maxWidth: layout === 'form' ? 800 : undefined, alignSelf: 'center' }}>
+          <Screen {...props} />
+        </View>
+      </DesktopFrame>
+    )
+  })
+}
+
+const PushedTitleScreen = pushedScreen(TitleScreen, 'hero')
+const PushedCollectionsScreen = pushedScreen(CollectionsScreen)
+const PushedCollectionScreen = pushedScreen(CollectionScreen)
+const PushedCustomCollectionScreen = pushedScreen(CustomCollectionScreen)
+const PushedCalendarScreen = pushedScreen(CalendarScreen)
+const PushedStorageScreen = pushedScreen(StorageScreen, 'form')
+const PushedLibraryRecoveryScreen = pushedScreen(LibraryRecoveryScreen, 'form')
+const PushedIdentifyTitleScreen = pushedScreen(IdentifyTitleScreen, 'form')
+const PushedServerConnectScreen = pushedScreen(ServerConnectScreen, 'form')
+const PushedDownloadsScreen = pushedScreen(DownloadsScreen)
+const PushedBrowseScreen = pushedScreen(BrowseScreen)
+const PushedSettingsPageScreen = pushedScreen(SettingsPageScreen, 'form')
 
 function StartupFailure({ retry }: { retry: () => void }) {
   const colors = useColors()
@@ -93,14 +112,14 @@ function Root() {
         screenOptions={{ headerShown: false }}
       >
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />
-        <Stack.Screen name="Tabs" component={TabsScreen} />
+        <Stack.Screen name="Tabs" component={desktop ? DesktopTabs : TabsScreen} />
         <Stack.Screen name="Title" component={PushedTitleScreen} />
         <Stack.Screen name="Player" component={PlayerScreen} />
         <Stack.Screen name="Collections" component={PushedCollectionsScreen} />
         <Stack.Screen name="Collection" component={PushedCollectionScreen} />
         <Stack.Screen name="CustomCollection" component={PushedCustomCollectionScreen} />
         <Stack.Screen name="Calendar" component={PushedCalendarScreen} />
-        <Stack.Screen name="Downloads" component={DownloadsScreen} />
+        <Stack.Screen name="Downloads" component={PushedDownloadsScreen} />
         <Stack.Screen name="Storage" component={PushedStorageScreen} />
         <Stack.Screen name="LibraryRecovery" component={PushedLibraryRecoveryScreen} />
         <Stack.Screen name="IdentifyTitle" component={PushedIdentifyTitleScreen} />
@@ -132,7 +151,7 @@ export function App() {
       <StartupBoundary>
         <MotionProvider>
           <AppProvider>
-            <PhoneUpdateProvider><Root /></PhoneUpdateProvider>
+            <PhoneUpdateProvider>{desktop ? <DesktopProvider><Root /></DesktopProvider> : <Root />}</PhoneUpdateProvider>
           </AppProvider>
         </MotionProvider>
       </StartupBoundary>

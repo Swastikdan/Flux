@@ -1,3 +1,4 @@
+import { desktop, fieldHeight } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import {
   ScrollView,
@@ -284,7 +285,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
                           defaultValue={seasonText}
                           placeholder="1"
                           onTextChanged={(change) => setSeasonText(change.text)}
-                          layout={{ minHeight: 46, paddingHorizontal: 12 }}
+                          layout={{ minHeight: desktop ? fieldHeight : 46, paddingHorizontal: 12 }}
                           style={{ background: colors.elevated, cornerRadius: 12 }}
                         />
                       </View>
@@ -296,7 +297,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
                           defaultValue={episodeText}
                           placeholder="1"
                           onTextChanged={(change) => setEpisodeText(change.text)}
-                          layout={{ minHeight: 46, paddingHorizontal: 12 }}
+                          layout={{ minHeight: desktop ? fieldHeight : 46, paddingHorizontal: 12 }}
                           style={{ background: colors.elevated, cornerRadius: 12 }}
                         />
                       </View>

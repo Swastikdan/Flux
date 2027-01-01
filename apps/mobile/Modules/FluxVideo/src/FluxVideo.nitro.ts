@@ -21,6 +21,10 @@ export declare class FluxVideo extends View {
   seekTo(seconds: number): void
   setRate(rate: number): void
   setMuted(muted: boolean): void
+  /** Playback loudness from 0 to 100, separate from the system volume. */
+  setVolume(percent: number): void
+  /** macOS only. Adds and selects a subtitle file or an OpenSubtitles download, which is kept beside a local video. */
+  addSubtitle(source: string, language: string): Promise<string>
   /** Locks the host window to landscape while the player is open, then restores it. */
   setFullscreen(landscape: boolean): void
   /** Continue audio when Android dismisses PiP during playback. */

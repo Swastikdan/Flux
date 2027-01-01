@@ -1,8 +1,20 @@
+import { desktop, pageGutter, useSecondaryClick } from '@/desktop'
+import { pressAnchor } from '@/press-anchor'
+import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { useDesktopHeader } from '@/desktop-header'
 import { toggleArtwork, usePreferredArtwork } from '@/artwork-preferences'
 import { useLabEnabled, useLabs, updateLabs } from '@/labs'
 import { useFollow } from '@/follows'
-import { artworkSize, galleryRatio, metrics, railPadding } from '@/layout-metrics'
-import { useViewSize } from '@/responsive'
+import {
+  artworkSize,
+  desktopCards,
+  desktopGap,
+  desktopGutter,
+  galleryRatio,
+  metrics,
+  railPadding,
+} from '@/layout-metrics'
+import { desktopHeroHeight, SidebarWidth, useViewSize } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import { Platform } from 'nitro-ui-core'
 import {
@@ -35,7 +47,6 @@ import bookmarkIcon from '@/assets/icons/bookmark.svg'
 import checkIcon from '@/assets/icons/check.svg'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import closeIcon from '@/assets/icons/close.svg'
-import cloudIcon from '@/assets/icons/cloud.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
 import downloadIcon from '@/assets/icons/download.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
@@ -84,6 +95,7 @@ import { Poster } from '@/components/Poster'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { ShimmerBlock } from '@/components/Shimmer'
 import { SkeletonBlock } from '@/components/Skeleton'
+import { ActionRow } from '@/components/ActionRow'
 import { Pressable } from '@/components/Pressable'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
 import {
@@ -98,7 +110,12 @@ import {
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { TopFade } from '@/components/TopFade'
-import { EpisodeRowSkeleton, TitleSkeleton } from '@/components/TitleSkeleton'
+import {
+  DesktopEpisodeRowSkeleton,
+  DesktopFactsSkeleton,
+  EpisodeRowSkeleton,
+  TitleSkeleton,
+} from '@/components/TitleSkeleton'
 import {
   dateFromOffset,
   episodesFor,
@@ -129,9 +146,10 @@ import {
   type PersonDetails,
 } from '@/online'
 import { FluxStorage } from 'app-fluxstorage'
-import { canPreview, previewUrl } from '@/pebbly'
+import { previewUrl } from '@/pebbly'
 import { RESUME_ROUTE_KEY } from '@/resume-state'
 import { openPreview } from '@/preview'
+import { usePreviewAccess } from '@/preview-access'
 import { openTrailer } from '@/trailer'
 import { queryClient, queryKeys } from '@/query'
 import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
@@ -143,14 +161,13 @@ import {
   detailArtwork,
   cachedArtworkColor,
   posterUrl,
-  type ArtworkPalette,
 } from '@/remote-image'
+import { useOpenSettings } from '@/settings-nav'
 import { useApp, usePlaybackProgress } from '@/state'
 import { triggerHaptic } from '@/haptics'
 import {
   localEpisodeDeleteTargets,
   localTitleDeleteTargets,
-  nativeLibrary,
   type LocalTitleDeleteTargets,
 } from '@/local-library'
 import {
@@ -170,6 +187,10 @@ import {
   type WatchMood,
   type WatchStatus,
 } from '@/watchlist'
+
+const desktopRailPadding = { left: desktopGutter, right: desktopGutter }
+/** Season, sort and episode controls share one height. */
+const controlHeight = desktop ? 34 : 44
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -204,6 +225,7 @@ type EpisodeSummary = {
 
 type TitleCellTypes = {
   header: { version: string; render: () => React.ReactNode }
+  episodeGrid: { cells: TitleCellTypes['episode'][]; cardWidth: number }
   episode: {
     episode: EpisodeSummary
     availability: string
@@ -219,9 +241,20 @@ type TitleCellTypes = {
     onRowPress?: () => void
     onRowLongPress: () => void
   }
-  episodesStatus: { status: 'loading' | 'retry' | 'empty'; season: number; onRetry: () => void }
+  episodesStatus: {
+    status: 'loading' | 'retry' | 'empty'
+    season: number
+    columns: number
+    cardWidth: number
+    onRetry: () => void
+  }
   collectionHeader: { name: string; count: number }
-  moreRow: { items: Title[]; onPress: (item: Title) => void; onLongPress: (item: Title) => void }
+  moreRow: {
+    items: Title[]
+    cardWidth?: number
+    onPress: (item: Title) => void
+    onLongPress: (item: Title) => void
+  }
   moreStatus: { loading: boolean; error: boolean; emptyLabel: string; onRetry?: () => void }
   details: { version: string; render: () => React.ReactNode }
 }
@@ -239,6 +272,13 @@ function TitleSwipeRow({ children }: { children: React.ReactNode }) {
 
 const titleRenderers: ListRenderers<TitleCellTypes> = {
   header: ({ item }) => item.data.render(),
+  episodeGrid: ({ item }) => (
+    <View layout={{ flexDirection: 'row', gap: 18, paddingHorizontal: 32, paddingBottom: 28 }}>
+      {item.data.cells.map((cell) => (
+        <DesktopEpisode key={cell.episode.id} data={cell} width={item.data.cardWidth} />
+      ))}
+    </View>
+  ),
   episode: ({ item }) => (
     <TitleSwipeRow>
       <EpisodeListRow data={item.data} />
@@ -295,9 +335,13 @@ function createTitleDataSource() {
           x.downloadPercent === y.downloadPercent
         )
       },
-      episodesStatus: (a, b) => a.data.status === b.data.status && a.data.season === b.data.season,
+      episodesStatus: (a, b) =>
+        a.data.status === b.data.status &&
+        a.data.season === b.data.season &&
+        a.data.cardWidth === b.data.cardWidth,
       collectionHeader: (a, b) => a.data.name === b.data.name && a.data.count === b.data.count,
       moreRow: (a, b) =>
+        a.data.cardWidth === b.data.cardWidth &&
         a.data.items.length === b.data.items.length &&
         a.data.items.every((item, index) => {
           const other = b.data.items[index]
@@ -318,6 +362,174 @@ function createTitleDataSource() {
       details: (a, b) => a.data.version === b.data.version,
     },
   })
+}
+
+function DesktopEpisode({ data, width }: { data: TitleCellTypes['episode']; width: number }) {
+  const colors = useColors()
+  const [hovered, setHovered] = useState(false)
+  const thumbRef = useRef<ViewRef>(null)
+  const artRef = useRef<ViewRef>(null)
+  const playRef = useRef<ViewRef>(null)
+  const artAnimRef = useRef<Animator | null>(null)
+  const playAnimRef = useRef<Animator | null>(null)
+  useDesktopInteraction(thumbRef, {
+    cursor: 'pointer',
+    onHoverChange: (next) => setHovered(next),
+  })
+  const { episode, isWatched, progressValue, availability, onRowPress, onRowLongPress } = data
+  useLayoutEffect(() => {
+    const play = playRef.current
+    if (!play) return
+    play.opacity = hovered && !data.selecting ? 1 : 0
+  }, [])
+
+  useEffect(() => {
+    const art = artRef.current
+    if (art) {
+      artAnimRef.current?.stopAnimation(true)
+      const scale = hovered ? 1.045 : 1
+      const anim = art.animate(0.2, AnimationCurve.EaseOut, () => {
+        art.setScale(scale, scale, 1)
+      })
+      artAnimRef.current = anim
+      anim.startAnimation()
+    }
+    const play = playRef.current
+    if (play) {
+      playAnimRef.current?.stopAnimation(true)
+      const show = hovered && !data.selecting
+      const pScale = show ? 1 : 0.86
+      const anim = play.animate(0.18, AnimationCurve.EaseOut, () => {
+        play.opacity = show ? 1 : 0
+        play.setScale(pScale, pScale, 1)
+      })
+      playAnimRef.current = anim
+      anim.startAnimation()
+    }
+    return () => {
+      artAnimRef.current?.stopAnimation(true)
+      playAnimRef.current?.stopAnimation(true)
+    }
+  }, [hovered, data.selecting])
+  const hidden = useLabEnabled('spoilers') && !isWatched
+  const fraction = isWatched ? 1 : Math.max(0, Math.min(1, progressValue))
+  const badge = data.selecting
+    ? data.isSelected
+      ? 'Selected'
+      : 'Select'
+    : isWatched
+      ? 'Watched'
+      : fraction && episode.runtime
+        ? Math.ceil(episode.runtime * (1 - fraction)) + ' min left'
+        : ''
+  const thumbHeight = Math.round((width * 9) / 16)
+  return (
+    <View ref={thumbRef} layout={{ width }}>
+      <Pressable
+        onPress={onRowPress ?? onRowLongPress}
+        onLongPress={onRowLongPress}
+        layout={{ gap: 9 }}
+        pressScale={0.985}
+      >
+        <View
+          layout={{
+            width,
+            height: thumbHeight,
+            overflow: 'hidden',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderWidth: 1,
+          }}
+          style={{
+            cornerRadius: 13,
+            background: colors.surface,
+            borderColor: 'rgba(255,255,255,0.08)',
+          }}
+        >
+          <View
+            ref={artRef}
+            layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}
+          >
+            {episode.stillPath ? (
+              <ArtworkImage
+                url={posterUrl(episode.stillPath, 'w300')}
+                recyclingKey={episode.id}
+                obscured={hidden}
+              />
+            ) : (
+              <Icon source={playIcon} size={28} color={colors.muted} />
+            )}
+          </View>
+          <View
+            isUserInteractionEnabled={false}
+            layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <View
+              ref={playRef}
+              layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
+              style={{
+                background: 'rgba(255,255,255,0.95)',
+                cornerRadius: 999,
+                opacity: 0,
+                boxShadow: [
+                  { offsetX: 0, offsetY: 4, blurRadius: 16, spreadDistance: 0, color: 0x00000059 },
+                ],
+              }}
+            >
+              <Icon source={playIcon} size={22} color="#101012" />
+            </View>
+          </View>
+          {badge ? (
+            <View
+              layout={{
+                position: 'absolute',
+                bottom: fraction > 0 ? 11 : 9,
+                right: 9,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+              }}
+              style={{ background: 'rgba(0,0,0,0.72)', cornerRadius: 7 }}
+            >
+              <Text color="#FFFFFF" weight="medium" fontSize={11.5}>
+                {badge}
+              </Text>
+            </View>
+          ) : null}
+          {fraction > 0 ? (
+            <View
+              layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 }}
+              style={{ background: 'rgba(255,255,255,0.34)' }}
+            >
+              <View
+                layout={{ width: `${fraction * 100}%`, height: 4 }}
+                style={{ background: '#FFFFFF', cornerRadius: 2 }}
+              />
+            </View>
+          ) : null}
+        </View>
+        <Text weight="bold" fontSize={15.5} lineHeight={20} numberOfLines={2}>
+          {hidden || !episode.name
+            ? 'Episode ' + episode.episode
+            : episode.episode + '. ' + episode.name}
+        </Text>
+        {!hidden && episode.overview ? (
+          <Text color={colors.muted} fontSize={13.5} lineHeight={19} numberOfLines={2}>
+            {episode.overview}
+          </Text>
+        ) : null}
+        <Text color={colors.muted} fontSize={12} numberOfLines={1}>
+          {[
+            availability,
+            episode.runtime ? episode.runtime + ' min' : '',
+            episode.airDate && formatReleaseDate(episode.airDate),
+            data.downloadStatus,
+          ]
+            .filter(Boolean)
+            .join('  ·  ')}
+        </Text>
+      </Pressable>
+    </View>
+  )
 }
 
 function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
@@ -374,7 +586,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
   }, [downloadStatus])
 
   return (
-    <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 8 }}>
+    <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 8 }}>
       <View
         layout={{
           flexDirection: 'row',
@@ -581,12 +793,20 @@ function EpisodesStatusRow({ data }: { data: TitleCellTypes['episodesStatus'] })
   const colors = useColors()
   if (data.status === 'retry') {
     return (
-      <View layout={{ paddingHorizontal: metrics.gutter }}>
+      <View layout={{ paddingHorizontal: pageGutter }}>
         <PrimaryButton label="Retry loading episodes" onPress={data.onRetry} />
       </View>
     )
   }
   if (data.status === 'loading') {
+    if (desktop)
+      return (
+        <View>
+          {[0, 1].map((row) => (
+            <DesktopEpisodeRowSkeleton key={row} columns={data.columns} cardWidth={data.cardWidth} />
+          ))}
+        </View>
+      )
     return (
       <View>
         {[0, 1, 2, 3].map((index) => (
@@ -596,7 +816,7 @@ function EpisodesStatusRow({ data }: { data: TitleCellTypes['episodesStatus'] })
     )
   }
   return (
-    <View layout={{ paddingHorizontal: metrics.gutter }}>
+    <View layout={{ paddingHorizontal: pageGutter }}>
       <Text fontSize={13} color={colors.muted} layout={{ paddingVertical: 10 }}>
         No episodes available.
       </Text>
@@ -631,14 +851,15 @@ function CollectionHeaderRow({ data }: { data: TitleCellTypes['collectionHeader'
 }
 
 function MoreRow({ data }: { data: TitleCellTypes['moreRow'] }) {
-  const cardWidth = useGridCardWidth()
+  const defaultCardWidth = useGridCardWidth()
+  const cardWidth = data.cardWidth ?? defaultCardWidth
   return (
     <View
       layout={{
         flexDirection: 'row',
-        columnGap: GRID_GAP,
-        paddingHorizontal: GRID_PADDING,
-        paddingBottom: 14,
+        columnGap: desktop ? desktopGap : GRID_GAP,
+        paddingHorizontal: pageGutter,
+        paddingBottom: desktop ? 18 : 14,
       }}
     >
       {data.items.map((item) => (
@@ -657,11 +878,14 @@ function MoreRow({ data }: { data: TitleCellTypes['moreRow'] }) {
 
 function MoreStatusRow({ data }: { data: TitleCellTypes['moreStatus'] }) {
   const colors = useColors()
-  const cardWidth = useGridCardWidth()
+  const phoneCardWidth = useGridCardWidth()
+  const desktopGrid = desktopCards(useViewSize().width, 'grid')
+  const cardWidth = desktop ? desktopGrid.cardWidth : phoneCardWidth
+  const gutter = pageGutter
   if (data.loading) {
     return (
-      <View layout={{ flexDirection: 'row', columnGap: GRID_GAP, paddingHorizontal: GRID_PADDING }}>
-        {[0, 1, 2].map((index) => (
+      <View layout={{ flexDirection: 'row', columnGap: desktop ? desktopGap : GRID_GAP, paddingHorizontal: gutter }}>
+        {Array.from({ length: desktop ? desktopGrid.columns : 3 }, (_, index) => (
           <View key={index} layout={{ width: cardWidth, gap: 6 }}>
             <SkeletonBlock aspectRatio={2 / 3} />
             <SkeletonBlock width="78%" height={12} radius={3} />
@@ -673,13 +897,13 @@ function MoreStatusRow({ data }: { data: TitleCellTypes['moreStatus'] }) {
   }
   if (data.error && data.onRetry) {
     return (
-      <View layout={{ paddingHorizontal: GRID_PADDING, gap: 10 }}>
+      <View layout={{ paddingHorizontal: gutter, gap: 10 }}>
         <PrimaryButton label="Retry loading" onPress={data.onRetry} />
       </View>
     )
   }
   return (
-    <View layout={{ paddingHorizontal: GRID_PADDING }}>
+    <View layout={{ paddingHorizontal: gutter }}>
       <Text fontSize={13} color={colors.muted}>
         {data.emptyLabel}
       </Text>
@@ -689,6 +913,7 @@ function MoreStatusRow({ data }: { data: TitleCellTypes['moreStatus'] }) {
 
 export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const navigation = useNavigation<Stack>()
+  const openSettings = useOpenSettings()
   const titleId = route.params.id
   useEffect(() => {
     if (Platform.OS !== 'android') return
@@ -696,7 +921,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [titleId])
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const wideTitle = useViewSize().layout !== 'compact'
+  const { width, height, layout } = useViewSize()
+  const wideTitle = layout !== 'compact'
+  const paneWidth = width - useContext(SidebarWidth)
+  const columns = paneWidth >= 940 ? 4 : paneWidth >= 720 ? 3 : 2
   const { language, region } = getMetadataPreferences()
   const {
     preferences,
@@ -763,6 +991,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const [expanded, setExpanded] = useState(false)
   const [overviewOverflows, setOverviewOverflows] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [desktopMenuAnchor, setDesktopMenuAnchor] = useState<MenuAnchor | null>(null)
+  const [scrolledDown, setScrolledDown] = useState(false)
   const [watchMenu, setWatchMenu] = useState<{ anchor: MenuAnchor; align: 'start' | 'end' } | null>(
     null,
   )
@@ -786,6 +1016,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const actionsTrigger = useRef<ViewRef>(null)
   const watchTrigger = useRef<ViewRef>(null)
   const moreTrigger = useRef<ViewRef>(null)
+  const openMoreMenu = () => {
+    if (desktop) setDesktopMenuAnchor(anchorOf(moreTrigger.current))
+    setMenuOpen((value) => !value)
+  }
+  const heroContextRef = useSecondaryClick(() => {
+    setDesktopMenuAnchor(pressAnchor.current)
+    setMenuOpen(true)
+  })
   const heroArtRef = useRef<ViewRef>(null)
   const [selecting, setSelecting] = useState(false)
   const [selectedEpisodes, setSelectedEpisodes] = useState<string[]>([])
@@ -829,6 +1067,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     const next = titleDetailQuery.data
     if (!next) return
     if (isOnlineId) {
+      const known = getTitle(next.id)
+      // Details restored after a restart are fuller than the entry a list just added.
+      if (known?.source === 'online' && !known.onlineDetailsLoaded && next.onlineDetailsLoaded)
+        registerOnlineTitle({ ...known, ...next })
       const merged = getTitle(next.id) ?? next
       setTitle((prev) => {
         if (!prev) {
@@ -851,6 +1093,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [isOnlineId, titleDetailQuery.data])
 
   const titleLoading = !title && isOnlineId && online && titleDetailQuery.isPending
+  useDesktopHeader(
+    desktop
+      ? { title: title?.name ?? '', overlay: Boolean(title) && !scrolledDown }
+      : undefined,
+  )
   const detailsPending = Boolean(
     title?.source === 'online' &&
       !title.onlineDetailsLoaded &&
@@ -951,7 +1198,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const detailTabs = useMemo<DetailTab[]>(
     () =>
       title?.kind === 'series'
-        ? ['episodes', 'details', 'more']
+        ? desktop ? ['episodes','more','details'] : ['episodes', 'details', 'more']
         : hasCollectionTab
           ? ['details', 'more', 'collection']
           : ['details', 'more'],
@@ -968,7 +1215,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               ? 'Details'
               : key === 'collection'
                 ? 'Collection'
-                : 'More Like This',
+                : desktop ? 'Related' : 'More Like This',
       })),
     [detailTabs],
   )
@@ -1286,6 +1533,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const headerVersion = title
     ? [
         wideTitle,
+        desktop
+          ? [paneWidth, height, entry?.season, entry?.episode, entry?.position, blockedMessage, trailer, title.filePath].join(':')
+          : '',
         artUrl,
         title.id,
         title.name,
@@ -1358,34 +1608,15 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       : title
     : undefined
   const fileAllowed = Boolean(localPlaybackTitle)
-  const [previewAccess, setPreviewAccess] = useState<{
-    token: string
-    url: string
-    titleId: string
-    allowed: boolean
-  } | null>(null)
   const openingPreview = useRef(false)
   const previewOwner = useRef(pebbly)
   previewOwner.current = pebbly
   const previewEligible = Boolean(
     online && !blockedMessage && title?.tmdbId && pebbly.token &&
-    (Platform.OS === 'android' || Platform.OS === 'ios') &&
     (title.kind === 'series' || !localPlaybackTitle || !titleHasFile(localPlaybackTitle)),
   )
-  useEffect(() => {
-    let active = true
-    setPreviewAccess(null)
-    const titleId = title?.id
-    if (previewEligible && titleId) {
-      void canPreview(pebbly.url, pebbly.token).catch(() => false).then((allowed) => {
-        if (active) setPreviewAccess({ token: pebbly.token, url: pebbly.url, titleId, allowed })
-      })
-    }
-    return () => { active = false }
-  }, [previewEligible, pebbly.url, pebbly.token, title?.id])
-  const accessResolved = previewAccess?.token === pebbly.token &&
-    previewAccess?.url === pebbly.url && previewAccess?.titleId === title?.id
-  const previewAllowed = previewEligible && accessResolved && previewAccess?.allowed === true
+  const previewAccess = usePreviewAccess(previewEligible)
+  const previewAllowed = previewEligible && previewAccess.allowed
   const today = dateFromOffset(0)
   const listItems = useMemo<ListItem<TitleCellTypes>[]>(() => {
     if (!title) return []
@@ -1397,6 +1628,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       },
     ]
     if (tab === 'episodes' && title.kind === 'series') {
+      const cardWidth = Math.floor((paneWidth - 64 - 18 * (columns - 1)) / columns)
+      let cells: TitleCellTypes['episode'][] = []
       const seenEpisodes = new Set<string>()
       for (const episode of visibleEpisodes) {
         if (seenEpisodes.has(episode.id)) continue
@@ -1416,10 +1649,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         const hasFile = epHasOffline || (fileAllowed && localPlaybackTitle &&
           titleHasFile(localPlaybackTitle, episode.season, episode.episode))
         const availability = hasFile ? '' : upcomingLabel(title, episode.season, episode.episode, episode, today)
-        rows.push({
-          key: episode.id,
-          type: 'episode',
-          data: {
+        const cell: TitleCellTypes['episode'] = {
             episode,
             availability,
             progressValue,
@@ -1455,8 +1685,17 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               if (selecting) episodeActionsRef.current.toggleSelected(episode.id)
               else episodeActionsRef.current.openEpisodeContext(episode)
             },
-          },
-        })
+        }
+        if (desktop && !epDownload) {
+          if (!cells.length) {
+            rows.push({ key: 'grid-' + episode.id, type: 'episodeGrid', data: { cells, cardWidth } })
+          }
+          cells.push(cell)
+          if (cells.length === columns) cells = []
+        } else {
+          cells = []
+          rows.push({key:episode.id,type:'episode',data:cell})
+        }
       }
       if (visibleEpisodes.length === 0) {
         const status =
@@ -1468,11 +1707,19 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         rows.push({
           key: `episodes-status-${season}`,
           type: 'episodesStatus',
-          data: { status, season, onRetry: () => episodeActionsRef.current.retrySeason() },
+          data: {
+            status,
+            season,
+            columns,
+            cardWidth,
+            onRetry: () => episodeActionsRef.current.retrySeason(),
+          },
         })
       }
     } else if (tab === 'collection') {
       if (collectionParts.length) {
+        const grid = desktop ? desktopCards(paneWidth, 'grid') : null
+        const step = grid?.columns ?? 3
         rows.push({
           key: `collection-header-${collectionId ?? 'none'}`,
           type: 'collectionHeader',
@@ -1481,13 +1728,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             count: collectionParts.length,
           },
         })
-        for (let index = 0; index < collectionParts.length; index += 3) {
-          const chunk = collectionParts.slice(index, index + 3)
+        for (let index = 0; index < collectionParts.length; index += step) {
+          const chunk = collectionParts.slice(index, index + step)
           rows.push({
             key: `collection-${chunk[0]!.id}`,
             type: 'moreRow',
             data: {
               items: chunk,
+              cardWidth: grid?.cardWidth,
               onPress: (item) => episodeActionsRef.current.pushTitle(item.id),
               onLongPress: (item) => episodeActionsRef.current.openMoreContext(item),
             },
@@ -1509,13 +1757,16 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       }
     } else if (tab === 'more') {
       if (related.length) {
-        for (let index = 0; index < related.length; index += 3) {
-          const chunk = related.slice(index, index + 3)
+        const grid = desktop ? desktopCards(paneWidth, 'grid') : null
+        const step = grid?.columns ?? 3
+        for (let index = 0; index < related.length; index += step) {
+          const chunk = related.slice(index, index + step)
           rows.push({
             key: `more-${chunk[0]!.id}`,
             type: 'moreRow',
             data: {
               items: chunk,
+              cardWidth: grid?.cardWidth,
               onPress: (item) => episodeActionsRef.current.pushTitle(item.id),
               onLongPress: (item) => episodeActionsRef.current.openMoreContext(item),
             },
@@ -1545,6 +1796,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     return rows
   }, [
     title,
+    columns,
+    paneWidth,
     headerVersion,
     detailsVersion,
     tab,
@@ -1634,22 +1887,24 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       return (
         <TitleSkeleton
           onBack={() => navigation.goBack()}
-          series={false}
+          series={onlineIdentity?.kind === 'tv'}
           tint={pageTint}
           palette={palette}
         />
       )
     return (
       <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
-        <View layout={{ paddingTop: insets.top + 12, paddingHorizontal: 16 }}>
-          <BackButton onPress={() => navigation.goBack()} />
-        </View>
+        {!desktop ? (
+          <View layout={{ paddingTop: insets.top + 12, paddingHorizontal: 16 }}>
+            <BackButton onPress={() => navigation.goBack()} />
+          </View>
+        ) : null}
         <EmptyState
           title={titleDetailQuery.isError ? 'Could not load title' : 'Title unavailable'}
           message={titleDetailQuery.isError ? 'Check your connection and try again.' : undefined}
         />
         {isOnlineId && online ? (
-          <View layout={{ paddingHorizontal: metrics.gutter, marginTop: 12 }}>
+          <View layout={{ paddingHorizontal: pageGutter, marginTop: 12 }}>
             <PrimaryButton label="Retry" onPress={() => void titleDetailQuery.refetch()} />
           </View>
         ) : null}
@@ -1714,7 +1969,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     episodes.every(item => upcomingLabel(title, season, item.episode, item, today))
   const canPlay = (playSeason === season || !seasonUpcoming) &&
     (playLocally || (!seasonUpcoming && canStream(playSeason, playEpisodeNumber)))
-  const actionsPending = !playLocally && (detailsPending || (previewEligible && !accessResolved))
+  const actionsPending = !playLocally && (detailsPending || (previewEligible && previewAccess.pending))
 
   const playOnline = async (seasonNumber: number, episodeNumber: number) => {
     if (!canStream(seasonNumber, episodeNumber) || !title.tmdbId || openingPreview.current) return
@@ -1909,8 +2164,144 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     openMoreContext: (item: Title) => setContextTarget({ title: item }),
   }
 
+  const downloadCard = titleDownloads.length > 0 ? (
+          <TitleDownloadCard
+            kind={title.kind}
+            downloads={titleDownloads}
+            movieDownload={movieDownload}
+            onPause={(key) => {
+              void pauseDownload(key).catch(() =>
+                setDownloadMessage('Could not pause the download.'),
+              )
+            }}
+            onResume={(item) => {
+              void resumeDownload(item).catch((error) => {
+                setDownloadMessage(
+                  error instanceof Error ? error.message : 'Could not resume the download.',
+                )
+              })
+            }}
+            onCancel={(key) => {
+              void cancelDownload(key).catch(() =>
+                setDownloadMessage('Could not cancel the download.'),
+              )
+            }}
+            onManage={() => setManageDownloadsOpen(true)}
+          />
+        ) : null
   headerRenderRef.current = () => (
     <View layout={{ paddingBottom: 16, flexDirection: 'row', flexWrap: 'wrap' }}>
+      {desktop ? (
+        <View
+          ref={heroContextRef}
+          layout={{
+            width: '100%',
+            minHeight: desktopHeroHeight(paneWidth, height),
+            justifyContent: 'flex-end',
+            alignItems: 'flex-start',
+            paddingHorizontal: 32,
+            paddingTop: 70,
+            paddingBottom: 24,
+            gap: 13,
+          }}
+        >
+          <View ref={heroArtRef} layout={fill}>
+            {artUrl ? <ArtworkImage url={artUrl} resizeMode="cover" /> : null}
+            <View
+              isUserInteractionEnabled={false}
+              layout={fill}
+              style={{
+                background: gradient(
+                  [rgba(colors.backdrop, 1), rgba(colors.backdrop, 0.84), rgba(colors.backdrop, 0)],
+                  { x: 0, y: 0 },
+                  { x: 0.82, y: 0 },
+                ),
+              }}
+            />
+            <View
+              isUserInteractionEnabled={false}
+              layout={fill}
+              style={{
+                background: gradient(
+                  [rgba(colors.backdrop, 0), rgba(colors.backdrop, 1)],
+                  { x: 0, y: 0.5 },
+                  { x: 0, y: 1 },
+                ),
+              }}
+            />
+          </View>
+          <TitleLogo
+            path={logo}
+            name={title.name}
+            width="60%"
+            height={72}
+            fontSize={38}
+            lineHeight={43}
+            detailsPending={detailsPending}
+            align="start"
+          />
+          <Text weight="medium" fontSize={13.5} color={alphaColor(colors.ink, 0.86)} numberOfLines={1} textAlign="start">
+            {[...facts, ...genres].filter(Boolean).join('  ·  ')}
+          </Text>
+          <View layout={{ width: '60%', maxWidth: 560, alignItems: 'flex-start' }}>
+            <OverviewBlock
+              overview={title.overview}
+              expanded={expanded}
+              overflows={overviewOverflows}
+              onOverflowsChange={handleOverflowsChange}
+              onToggle={() => setExpanded((value) => !value)}
+              align="start"
+            />
+          </View>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
+            {!blockedMessage && !actionsPending && canPlay ? (
+              <Button
+                icon={playIcon}
+                label={playLabel}
+                size="large"
+                onPress={() => playEpisode(playSeason, playEpisodeNumber)}
+              />
+            ) : !blockedMessage && previewEligible && actionsPending ? (
+              <SkeletonBlock width={188} height={44} radius={999} />
+            ) : null}
+            {!blockedMessage && trailer ? (
+              <Button
+                icon={filmIcon}
+                label="Trailer"
+                variant="tonal"
+                size="large"
+                onPress={() =>
+                  void openTrailer(trailer).catch(() =>
+                    setDownloadMessage('Could not open the trailer.'),
+                  )
+                }
+              />
+            ) : !blockedMessage && detailsPending ? (
+              <SkeletonBlock width={115} height={44} radius={999} />
+            ) : null}
+            <View ref={watchTrigger}>
+              <WatchlistPill
+                status={watchStatus}
+                mood={watchMood}
+                onPress={() => openWatchMenu(watchTrigger.current)}
+              />
+            </View>
+            <View ref={moreTrigger}>
+              <CircleButton
+                icon={moreIcon}
+                onPress={openMoreMenu}
+                size={44}
+                iconSize={18}
+                background={palette.tonal}
+                color={colors.ink}
+                border={palette.border}
+              />
+            </View>
+          </View>
+          {downloadCard}
+          {downloadMessage ? <Notice message={downloadMessage} tone="danger" /> : null}
+        </View>
+      ) : <>
       <View
         layout={{ width: wideTitle ? '46%' : '100%', height: 440 + insets.top, overflow: 'hidden' }}
       >
@@ -1938,8 +2329,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           layout={{
             position: 'absolute',
             bottom: 28,
-            left: metrics.gutter,
-            right: metrics.gutter,
+            left: pageGutter,
+            right: pageGutter,
             alignItems: 'center',
           }}
         >
@@ -1958,7 +2349,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       <View
         layout={{
           width: wideTitle ? '54%' : '100%',
-          paddingHorizontal: metrics.gutter,
+          paddingHorizontal: pageGutter,
           gap: 18,
           paddingTop: wideTitle ? insets.top + 64 : 16,
         }}
@@ -2019,32 +2410,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           </View>
         </View>
 
-        {titleDownloads.length > 0 ? (
-          <TitleDownloadCard
-            kind={title.kind}
-            downloads={titleDownloads}
-            movieDownload={movieDownload}
-            onPause={(key) => {
-              void pauseDownload(key).catch(() =>
-                setDownloadMessage('Could not pause the download.'),
-              )
-            }}
-            onResume={(item) => {
-              void resumeDownload(item).catch((error) => {
-                setDownloadMessage(
-                  error instanceof Error ? error.message : 'Could not resume the download.',
-                )
-              })
-            }}
-            onCancel={(key) => {
-              void cancelDownload(key).catch(() =>
-                setDownloadMessage('Could not cancel the download.'),
-              )
-            }}
-            onManage={() => setManageDownloadsOpen(true)}
-          />
-        ) : null}
-
+        {downloadCard}
         {downloadMessage ? <Notice message={downloadMessage} tone="danger" /> : null}
         <OverviewBlock
           overview={title.overview}
@@ -2054,12 +2420,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           onToggle={() => setExpanded((value) => !value)}
         />
       </View>
-      <View layout={{ width: '100%', paddingHorizontal: metrics.gutter, paddingTop: 18 }}>
+      </>}
+      <View layout={{ width: '100%', paddingHorizontal: pageGutter, paddingTop: desktop ? 10 : 18 }}>
         <TabSwipeArea controller={tabSwipeController}>
           <View layout={{ gap: 18 }}>
-            <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} />
-
-            {tab === 'episodes' && title.kind === 'series' ? (
+            {(desktop || tab === 'episodes') && title.kind === 'series' ? (
               <View
                 layout={{
                   flexDirection: 'row',
@@ -2073,7 +2438,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                     onPress={() => openSeasonMenu('season', seasonTrigger.current)}
                     haptic="light"
                     layout={{
-                      minHeight: 44,
+                      minHeight: controlHeight,
                       flexDirection: 'row',
                       alignItems: 'center',
                       gap: 8,
@@ -2084,16 +2449,18 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   >
                     <Text
                       weight="bold"
-                      fontSize={14.5}
+                      fontSize={desktop ? 13 : 14.5}
                       color={colors.ink}
                       numberOfLines={1}
                     >{`Season ${season}`}</Text>
-                    <Text
-                      weight="medium"
-                      fontSize={13.5}
-                      color={colors.muted}
-                    >{`(${activeSeason?.episodes ?? episodes.length})`}</Text>
-                    <Icon source={chevronDownIcon} size={17} color={colors.muted} />
+                    {activeSeason?.episodes || episodes.length ? (
+                      <Text
+                        weight="medium"
+                        fontSize={desktop ? 12 : 13.5}
+                        color={colors.muted}
+                      >{`(${activeSeason?.episodes || episodes.length})`}</Text>
+                    ) : null}
+                    <Icon source={chevronDownIcon} size={desktop ? 14 : 17} color={colors.muted} />
                   </Pressable>
                 </View>
                 <View
@@ -2111,14 +2478,14 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       haptic="light"
                       pressScale={0.95}
                       layout={{
-                        width: 46,
-                        height: 44,
+                        width: desktop ? 40 : 46,
+                        height: controlHeight,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                       style={{ background: colors.tonal, cornerRadius: 10 }}
                     >
-                      <Icon source={arrowUpDownIcon} size={18} color={colors.ink} />
+                      <Icon source={arrowUpDownIcon} size={desktop ? 15 : 18} color={colors.ink} />
                     </Pressable>
                   </View>
                   <View ref={actionsTrigger}>
@@ -2127,19 +2494,21 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       haptic="light"
                       pressScale={0.95}
                       layout={{
-                        width: 46,
-                        height: 44,
+                        width: desktop ? 40 : 46,
+                        height: controlHeight,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                       style={{ background: colors.tonal, cornerRadius: 10 }}
                     >
-                      <Icon source={moreIcon} size={19} color={colors.ink} />
+                      <Icon source={moreIcon} size={desktop ? 16 : 19} color={colors.ink} />
                     </Pressable>
                   </View>
                 </View>
               </View>
             ) : null}
+            <SwipeTabBar options={detailTabOptions} value={tab} onChange={setTab} />
+
           </View>
         </TabSwipeArea>
       </View>
@@ -2189,9 +2558,15 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
 
   detailsRenderRef.current = () => {
     if (detailsPending) {
+      if (desktop)
+        return (
+          <View layout={{ paddingTop: 4 }}>
+            <DesktopFactsSkeleton />
+          </View>
+        )
       return (
         <View layout={{ gap: 22, paddingTop: 4 }}>
-          <View layout={{ paddingHorizontal: metrics.gutter }}>
+          <View layout={{ paddingHorizontal: pageGutter }}>
             <View
               layout={{ overflow: 'hidden', gap: metrics.groupGap }}
               style={{ cornerRadius: metrics.groupRadius }}
@@ -2214,7 +2589,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               ))}
             </View>
           </View>
-          <View layout={{ gap: 12, paddingHorizontal: metrics.gutter }}>
+          <View layout={{ gap: 12, paddingHorizontal: pageGutter }}>
             <SkeletonBlock width={116} height={18} radius={5} />
             <View layout={{ flexDirection: 'row', gap: 12 }}>
               {[0, 1, 2].map((index) => (
@@ -2231,7 +2606,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     }
     if (detailsError) {
       return (
-        <View layout={{ paddingHorizontal: metrics.gutter, gap: 10 }}>
+        <View layout={{ paddingHorizontal: pageGutter, gap: 10 }}>
           <PrimaryButton
             label="Retry loading details"
             onPress={() => void titleDetailQuery.refetch()}
@@ -2243,7 +2618,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       <TabContentTransition tabKey={tab} direction={lastDirection}>
         <View layout={{ gap: 22, paddingTop: 4 }}>
           {title.tagline ? (
-            <View layout={{ paddingHorizontal: metrics.gutter }}>
+            <View layout={{ paddingHorizontal: pageGutter }}>
               <Text
                 weight="medium"
                 fontSize={15}
@@ -2256,34 +2631,36 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           ) : null}
 
           {detailRows.length > 0 ? (
-            <View layout={{ paddingHorizontal: metrics.gutter }}>
+            <View layout={{ paddingHorizontal: pageGutter }}>
               <View
-                layout={{ overflow: 'hidden', gap: metrics.groupGap }}
-                style={{ cornerRadius: metrics.groupRadius }}
+                layout={desktop
+                  ? { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 18 }
+                  : { overflow: 'hidden', gap: metrics.groupGap }}
+                style={{ cornerRadius: desktop ? 0 : metrics.groupRadius }}
               >
                 {detailRows.map((row) => (
                   <View
                     key={row.label}
-                    layout={{
+                    layout={desktop ? { width: '48%', gap: 6 } : {
                       flexDirection: 'row',
                       alignItems: 'flex-start',
                       gap: 12,
                       paddingHorizontal: 16,
                       paddingVertical: isPeopleRow(row.label) ? 0 : 14,
                     }}
-                    style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
+                    style={{ background: desktop ? 'transparent' : colors.surface, cornerRadius: metrics.rowRadius }}
                   >
                     <Text
                       weight="medium"
                       fontSize={13}
                       color={colors.muted}
-                      layout={{ width: 86, paddingTop: isPeopleRow(row.label) ? 16 : 2 }}
+                      layout={desktop ? {} : { width: 86, paddingTop: isPeopleRow(row.label) ? 16 : 2 }}
                     >
                       {row.label}
                     </Text>
                     <View
                       layout={{
-                        flex: 1,
+                        flex: desktop ? undefined : 1,
                         flexDirection: 'row',
                         flexWrap: 'wrap',
                         alignItems: 'center',
@@ -2303,6 +2680,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                           {directors.map(({ id, name }, index) => (
                             <Pressable
                               key={id ?? name}
+                              enforceMinSize={!desktop}
                               layout={{ justifyContent: 'center', flexShrink: 1 }}
                               onPress={() =>
                                 setSelectedPerson({ id, name, character: '', profile: null })
@@ -2363,7 +2741,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
           ) : null}
 
           {collection ? (
-            <View layout={{ paddingHorizontal: metrics.gutter }}>
+            <View layout={{ paddingHorizontal: pageGutter }}>
               <Pressable
                 onPress={() => navigation.push('CustomCollection', { id: collection.id })}
                 haptic="light"
@@ -2420,7 +2798,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       </View>
     ) : undefined
 
-  const dockClearance = selecting || blockedMessage || actionsPending || canPlay || trailer ? 76 : 0
+  const dockClearance = selecting || blockedMessage || (!desktop && (actionsPending || canPlay || trailer)) ? 76 : 0
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
       <View layout={{ flex: 1 }}>
@@ -2450,37 +2828,40 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               estimatedItemSize={120}
               dataSource={titleSource}
               renderers={titleRenderers}
-              contentPadding={{ bottom: 116 }}
-              showsVerticalScrollIndicator={false}
+              onScroll={desktop ? (event) => setScrolledDown(event.contentOffset.y >= 34) : undefined}
+              contentPadding={{ bottom: desktop && !dockClearance ? 40 : 116 }}
+              showsVerticalScrollIndicator={desktop}
             />
           </TitleSwipeContext.Provider>
         </PullToRefresh>
       </View>
-      <TopFade color={colors.backdrop} />
+      {!desktop ? <TopFade color={colors.backdrop} /> : null}
 
-      <View
-        layout={{
-          position: 'absolute',
-          top: insets.top + 12,
-          left: 16,
-          right: 16,
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-        }}
-      >
-        <BackButton onPress={() => navigation.goBack()} />
-        <View ref={moreTrigger}>
-          <CircleButton
-            icon={moreIcon}
-            onPress={() => setMenuOpen((value) => !value)}
-            size={48}
-            iconSize={20}
-            background={palette.tonal}
-            color={colors.ink}
-            border={palette.border}
-          />
+      {!desktop ? (
+        <View
+          layout={{
+            position: 'absolute',
+            top: insets.top + 12,
+            left: 16,
+            right: 16,
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+          }}
+        >
+          <BackButton onPress={() => navigation.goBack()} />
+          <View ref={moreTrigger}>
+            <CircleButton
+              icon={moreIcon}
+              onPress={openMoreMenu}
+              size={48}
+              iconSize={20}
+              background={palette.tonal}
+              color={colors.ink}
+              border={palette.border}
+            />
+          </View>
         </View>
-      </View>
+      ) : null}
 
       {selecting ? (
         <View
@@ -2564,13 +2945,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             variant="tonal"
             background={palette.elevated}
             onPress={() =>
-              navigation.navigate('SettingsPage', {
-                page: blockedReason === 'family' ? 'family' : 'hidden',
-              })
+              openSettings(blockedReason === 'family' ? 'family' : 'hidden')
             }
           />
         </View>
-      ) : actionsPending || canPlay || trailer ? (
+      ) : !desktop && (actionsPending || canPlay || trailer) ? (
         <View
           layout={{
             position: 'absolute',
@@ -2638,6 +3017,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               selected={seasonInfo.number === season}
               background={palette.elevated}
               onPress={() => {
+                if (desktop) setTab('episodes')
                 setSeason(seasonInfo.number)
                 setSelectedEpisodes([])
                 setSeasonMenu(null)
@@ -2747,6 +3127,97 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       ) : null}
 
       {menuOpen ? (
+        desktop && desktopMenuAnchor ? (
+          <FloatingMenu
+            anchor={desktopMenuAnchor}
+            align="start"
+            width={244}
+            surface={palette.surface}
+            borderColor={palette.border}
+            onClose={() => setMenuOpen(false)}
+          >
+            <ActionRow
+              icon={
+                watchStatus ? (watchStatus === 'watching' ? playIcon : checkIcon) : plusIcon
+              }
+              label={watchStatus ? 'Watchlist options' : 'Add to watchlist'}
+              onPress={() => {
+                setMenuOpen(false)
+                openWatchMenu(moreTrigger.current, 'start')
+              }}
+            />
+            {canDownloadMovie ? (
+              <ActionRow
+                icon={downloadIcon}
+                label={movieDownload ? 'Manage download' : 'Download'}
+                onPress={() => {
+                  setMenuOpen(false)
+                  if (movieDownload) setManageDownloadsOpen(true)
+                  else void download(title.server!.fileId!, title.name)
+                }}
+              />
+            ) : canDownloadSeries ? (
+              <ActionRow
+                icon={downloadIcon}
+                label={titleDownloads.length > 0 ? 'Manage downloads' : 'Download'}
+                onPress={() => {
+                  setMenuOpen(false)
+                  if (titleDownloads.length > 0) setManageDownloadsOpen(true)
+                  else setDownloadSheetOpen(true)
+                }}
+              />
+            ) : null}
+            {title.source === 'local' ? (
+              <ActionRow
+                icon={searchIcon}
+                label={title.tmdbId ? 'Edit title match' : 'Identify / edit'}
+                onPress={() => {
+                  setMenuOpen(false)
+                  navigation.push('IdentifyTitle', { id: title.id })
+                }}
+              />
+            ) : null}
+            {!collectionsSynced || title.tmdbId ? (
+              <ActionRow
+                icon={collectionsIcon}
+                label="Add to collection"
+                onPress={() => {
+                  setMenuOpen(false)
+                  if (customCollections.length) {
+                    navigation.navigate('CustomCollection', { add: title.id })
+                  } else {
+                    navigation.navigate('CustomCollection', { create: true, add: title.id })
+                  }
+                }}
+              />
+            ) : null}
+            <ActionRow
+              icon={isHidden(title.id) ? plusIcon : eyeOffIcon}
+              label={isHidden(title.id) ? 'Restore' : 'Hide this title'}
+              onPress={() => {
+                const hiding = !isHidden(title.id)
+                toggleHidden(title.id)
+                setMenuOpen(false)
+                if (hiding) navigation.goBack()
+              }}
+            />
+            {canDeleteLocal ? (
+              <ActionRow
+                icon={trashIcon}
+                label="Delete from device"
+                danger
+                onPress={() => {
+                  setMenuOpen(false)
+                  setContextTarget({
+                    title,
+                    initialMode: 'delete',
+                    onDeleted: () => navigation.goBack(),
+                  })
+                }}
+              />
+            ) : null}
+          </FloatingMenu>
+        ) : (
         <View layout={fill}>
           <Pressable
             onPress={() => setMenuOpen(false)}
@@ -2774,21 +3245,20 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               layout={{ overflow: 'hidden', gap: metrics.groupGap }}
               style={{ cornerRadius: 16 }}
             >
-              <MenuRow
+              <ActionRow
                 icon={watchStatus ? watchStatusOption(watchStatus).icon : bookmarkIcon}
                 label={
                   watchStatus
                     ? `Watchlist: ${watchStatusOption(watchStatus).label}`
                     : 'Add to Watchlist'
                 }
-                background={palette.elevated}
                 onPress={() => {
                   setMenuOpen(false)
                   openWatchMenu(moreTrigger.current, 'end')
                 }}
               />
               {canDownloadMovie ? (
-                <MenuRow
+                <ActionRow
                   icon={movieDownload?.status === 'completed' ? slidersIcon : downloadIcon}
                   label={
                     movieDownload
@@ -2805,7 +3275,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                         ? 'Queueing…'
                         : 'Download'
                   }
-                  background={palette.elevated}
                   onPress={() => {
                     setMenuOpen(false)
                     if (movieDownload && movieDownload.status !== 'failed') {
@@ -2816,10 +3285,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   }}
                 />
               ) : canDownloadSeries ? (
-                <MenuRow
+                <ActionRow
                   icon={downloadIcon}
                   label={titleDownloads.length > 0 ? 'Manage downloads' : 'Download'}
-                  background={palette.elevated}
                   onPress={() => {
                     setMenuOpen(false)
                     if (titleDownloads.length > 0) setManageDownloadsOpen(true)
@@ -2828,10 +3296,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 />
               ) : null}
               {title.source === 'local' ? (
-                <MenuRow
+                <ActionRow
                   icon={searchIcon}
                   label={title.tmdbId ? 'Edit title match' : 'Identify / edit'}
-                  background={palette.elevated}
                   onPress={() => {
                     setMenuOpen(false)
                     navigation.push('IdentifyTitle', { id: title.id })
@@ -2839,10 +3306,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 />
               ) : null}
               {!collectionsSynced || title.tmdbId ? (
-                <MenuRow
+                <ActionRow
                   icon={collectionsIcon}
                   label="Add to collection"
-                  background={palette.elevated}
                   onPress={() => {
                     setMenuOpen(false)
                     if (customCollections.length) {
@@ -2853,10 +3319,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   }}
                 />
               ) : null}
-              <MenuRow
+              <ActionRow
                 icon={isHidden(title.id) ? plusIcon : eyeOffIcon}
                 label={isHidden(title.id) ? 'Restore' : 'Hide this title'}
-                background={palette.elevated}
                 onPress={() => {
                   const hiding = !isHidden(title.id)
                   toggleHidden(title.id)
@@ -2865,10 +3330,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 }}
               />
               {canDeleteLocal ? (
-                <MenuRow
+                <ActionRow
                   icon={trashIcon}
                   label="Delete from device"
-                  background={palette.elevated}
                   danger
                   onPress={() => {
                     setMenuOpen(false)
@@ -2883,6 +3347,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             </View>
           </View>
         </View>
+        )
       ) : null}
 
       {watchMenu && watchStatus ? (
@@ -2967,7 +3432,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       >
         {episodeContext
           ? (() => {
-              const epWatched = isEpisodeWatched(episodeContext.season, episodeContext.episode)
               const fileId = episodesFor(title, episodeContext.season).find(
                 (entry) => entry.episode === episodeContext.episode,
               )?.fileId
@@ -2990,7 +3454,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 >
                   {epActive ? (
                     <>
-                      <Pressable
+                      <ActionRow
+                        label={epDownload.status === 'downloading'
+                            ? `Pause download (${downloadPercent(epDownload)}%)`
+                            : 'Pause download'}
+                        icon={pauseIcon}
                         onPress={() => {
                           const key = epDownload.key
                           setEpisodeContext(null)
@@ -2998,24 +3466,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                             setDownloadMessage('Could not pause the download.'),
                           )
                         }}
-                        haptic="light"
-                        layout={{
-                          minHeight: 48,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 12,
-                          paddingHorizontal: 14,
-                        }}
-                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-                      >
-                        <Icon source={pauseIcon} size={18} color={colors.ink} />
-                        <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                          {epDownload.status === 'downloading'
-                            ? `Pause download (${downloadPercent(epDownload)}%)`
-                            : 'Pause download'}
-                        </Text>
-                      </Pressable>
-                      <Pressable
+                      />
+                      <ActionRow
+                        label="Cancel download"
+                        icon={closeIcon}
+                        danger
                         onPress={() => {
                           const key = epDownload.key
                           setEpisodeContext(null)
@@ -3023,25 +3478,15 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                             setDownloadMessage('Could not cancel the download.'),
                           )
                         }}
-                        haptic="medium"
-                        layout={{
-                          minHeight: 48,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 12,
-                          paddingHorizontal: 14,
-                        }}
-                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-                      >
-                        <Icon source={closeIcon} size={18} color={colors.danger} />
-                        <Text weight="medium" fontSize={14.5} color={colors.danger}>
-                          Cancel download
-                        </Text>
-                      </Pressable>
+                      />
                     </>
                   ) : epPaused ? (
                     <>
-                      <Pressable
+                      <ActionRow
+                        label={downloadPercent(epDownload) > 0
+                            ? `Resume download (${downloadPercent(epDownload)}%)`
+                            : 'Resume download'}
+                        icon={playIcon}
                         onPress={() => {
                           const item = epDownload
                           setEpisodeContext(null)
@@ -3053,24 +3498,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                             )
                           })
                         }}
-                        haptic="light"
-                        layout={{
-                          minHeight: 48,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 12,
-                          paddingHorizontal: 14,
-                        }}
-                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-                      >
-                        <Icon source={playIcon} size={18} color={colors.ink} />
-                        <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                          {downloadPercent(epDownload) > 0
-                            ? `Resume download (${downloadPercent(epDownload)}%)`
-                            : 'Resume download'}
-                        </Text>
-                      </Pressable>
-                      <Pressable
+                      />
+                      <ActionRow
+                        label="Cancel download"
+                        icon={closeIcon}
+                        danger
                         onPress={() => {
                           const key = epDownload.key
                           setEpisodeContext(null)
@@ -3078,24 +3510,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                             setDownloadMessage('Could not cancel the download.'),
                           )
                         }}
-                        haptic="medium"
-                        layout={{
-                          minHeight: 48,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 12,
-                          paddingHorizontal: 14,
-                        }}
-                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-                      >
-                        <Icon source={closeIcon} size={18} color={colors.danger} />
-                        <Text weight="medium" fontSize={14.5} color={colors.danger}>
-                          Cancel download
-                        </Text>
-                      </Pressable>
+                      />
                     </>
                   ) : epDownloaded ? (
-                    <Pressable
+                    <ActionRow
+                      label="Remove download"
+                      icon={trashIcon}
+                      danger
                       onPress={() => {
                         const key = epDownload.key
                         setEpisodeContext(null)
@@ -3103,90 +3524,27 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                           setDownloadMessage('Could not remove the download.'),
                         )
                       }}
-                      haptic="medium"
-                      layout={{
-                        minHeight: 48,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 12,
-                        paddingHorizontal: 14,
-                      }}
-                      style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-                    >
-                      <Icon source={trashIcon} size={18} color={colors.danger} />
-                      <Text weight="medium" fontSize={14.5} color={colors.danger}>
-                        Remove download
-                      </Text>
-                    </Pressable>
+                    />
                   ) : showDownload ? (
-                    <Pressable
+                    <ActionRow
+                      label={epDownload?.status === 'failed' ? 'Retry download' : 'Download episode'}
+                      icon={downloadIcon}
                       onPress={() => {
                         const ep = episodeContext
                         setEpisodeContext(null)
                         downloadSingleEpisode(ep)
                       }}
                       disabled={queueingDownload}
-                      haptic="light"
-                      layout={{
-                        minHeight: 48,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 12,
-                        paddingHorizontal: 14,
-                      }}
-                      style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-                    >
-                      <Icon source={downloadIcon} size={18} color={colors.ink} />
-                      <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                        {epDownload?.status === 'failed' ? 'Retry download' : 'Download episode'}
-                      </Text>
-                    </Pressable>
+                    />
                   ) : null}
-                  <Pressable
+                  <ActionRow
+                    label="Select"
+                    icon={plusIcon}
                     onPress={() => {
                       markEpisode(episodeContext)
                       setEpisodeContext(null)
                     }}
-                    haptic="light"
-                    layout={{
-                      minHeight: 48,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 12,
-                      paddingHorizontal: 14,
-                    }}
-                    style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-                  >
-                    <Icon
-                      source={epWatched ? eyeOffIcon : checkIcon}
-                      size={18}
-                      color={colors.ink}
-                    />
-                    <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                      {epWatched ? 'Mark as unseen' : 'Mark as seen'}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      const id = episodeContext.id
-                      setEpisodeContext(null)
-                      startSelection(id)
-                    }}
-                    haptic="selection"
-                    layout={{
-                      minHeight: 48,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 12,
-                      paddingHorizontal: 14,
-                    }}
-                    style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-                  >
-                    <Icon source={plusIcon} size={18} color={colors.ink} />
-                    <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                      Select
-                    </Text>
-                  </Pressable>
+                  />
                   {localPlaybackTitle && localPlaybackTitle.source === 'local' ? (() => {
                     const epTargets = localEpisodeDeleteTargets(localPlaybackTitle, libraryRoots, [
                       { season: episodeContext.season, episode: episodeContext.episode },
@@ -3195,7 +3553,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                     const totalFiles =
                       localTitleDeleteTargets(localPlaybackTitle, libraryRoots)?.fileUris.length ?? 0
                     return (
-                      <Pressable
+                      <ActionRow
+                        label="Delete from device"
+                        icon={trashIcon}
+                        danger
                         onPress={() => {
                           const ep = episodeContext
                           setEpisodeContext(null)
@@ -3209,21 +3570,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                               epTargets.fileUris.length >= totalFiles,
                           })
                         }}
-                        haptic="medium"
-                        layout={{
-                          minHeight: 48,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 12,
-                          paddingHorizontal: 14,
-                        }}
-                        style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-                      >
-                        <Icon source={trashIcon} size={18} color={colors.danger} />
-                        <Text weight="medium" fontSize={14.5} color={colors.danger}>
-                          Delete from device
-                        </Text>
-                      </Pressable>
+                      />
                     )
                   })() : null}
                 </View>
@@ -3234,6 +3581,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       <CenterMenuModal
         open={Boolean(localDeleteConfirm)}
         title={localDeleteConfirm?.label}
+        confirm
         onClose={() => {
           if (!localDeleting) setLocalDeleteConfirm(null)
         }}
@@ -3250,7 +3598,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               {localDeleteConfirm.message}
             </Text>
             {localDeleteError ? <Notice message={localDeleteError} tone="danger" /> : null}
-            <Pressable
+            <ActionRow
+              label={localDeleting ? 'Deleting…' : 'Delete permanently'}
+              icon={trashIcon}
+              danger
               disabled={localDeleting}
               onPress={() => {
                 if (localDeleting) return
@@ -3270,39 +3621,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                   })
                   .finally(() => setLocalDeleting(false))
               }}
-              haptic="medium"
-              layout={{
-                minHeight: 48,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
-                paddingHorizontal: 14,
-              }}
-              style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-            >
-              <Icon source={trashIcon} size={18} color={colors.danger} />
-              <Text weight="medium" fontSize={14.5} color={colors.danger}>
-                {localDeleting ? 'Deleting…' : 'Delete permanently'}
-              </Text>
-            </Pressable>
-            <Pressable
+            />
+            <ActionRow
+              label="Cancel"
+              icon={closeIcon}
               disabled={localDeleting}
               onPress={() => setLocalDeleteConfirm(null)}
-              haptic="light"
-              layout={{
-                minHeight: 48,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
-                paddingHorizontal: 14,
-              }}
-              style={{ background: colors.elevated, cornerRadius: metrics.rowRadius }}
-            >
-              <Icon source={closeIcon} size={18} color={colors.ink} />
-              <Text weight="medium" fontSize={14.5} color={colors.ink}>
-                Cancel
-              </Text>
-            </Pressable>
+            />
           </View>
         ) : null}
       </CenterMenuModal>
@@ -3374,6 +3699,11 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             matches={personMatches}
             credits={personCredits}
             online={online}
+            onMore={(item) => {
+              if (item.source === 'online' && !getTitle(item.id)) registerOnlineTitle(item)
+              setSelectedPerson(null)
+              setContextTarget({ title: item })
+            }}
             onOpenTitle={(item) => {
               setSelectedPerson(null)
               if (item.source === 'online' && !getTitle(item.id)) registerOnlineTitle(item)
@@ -3419,6 +3749,7 @@ function PersonDetailSheet({
   credits,
   online,
   onOpenTitle,
+  onMore,
 }: {
   person: CastMember
   details: PersonDetails | null
@@ -3429,6 +3760,7 @@ function PersonDetailSheet({
   credits: Array<{ title: Title; role: string; popularity: number; inLibrary: boolean }>
   online: boolean
   onOpenTitle: (item: Title) => void
+  onMore: (item: Title) => void
 }) {
   const colors = useColors()
   const { watchStatusFor } = useApp()
@@ -3619,6 +3951,7 @@ function PersonDetailSheet({
                 <Pressable
                   key={credit.title.id}
                   onPress={interactive ? () => onOpenTitle(credit.title) : undefined}
+                  onLongPress={interactive ? () => onMore(credit.title) : undefined}
                   disabled={!interactive}
                   haptic="light"
                   layout={{
@@ -3682,16 +4015,16 @@ function WatchlistPill({
         haptic="light"
         pressScale={0.97}
         layout={{
-          minHeight: 46,
+          minHeight: desktop ? 44 : 46,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-          paddingHorizontal: metrics.gutter,
+          paddingHorizontal: desktop ? 20 : metrics.gutter,
         }}
         style={{ background: colors.tonal, cornerRadius: 999 }}
       >
-        <Icon source={bookmarkIcon} size={17} color={colors.ink} />
+        <Icon source={bookmarkIcon} size={desktop ? 16 : 17} color={colors.ink} />
         <Text weight="bold" fontSize={14.5} color={colors.ink} numberOfLines={1}>
           Add to Watchlist
         </Text>
@@ -3706,16 +4039,16 @@ function WatchlistPill({
         haptic="light"
         pressScale={0.97}
         layout={{
-          minHeight: 46,
+          minHeight: desktop ? 44 : 46,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-          paddingHorizontal: metrics.gutter,
+          paddingHorizontal: desktop ? 20 : metrics.gutter,
         }}
         style={{ background: colors.brand, cornerRadius: 999 }}
       >
-        <Icon source={option.icon} size={17} color={colors.onBrand} />
+        <Icon source={option.icon} size={desktop ? 16 : 17} color={colors.onBrand} />
         <Text weight="bold" fontSize={14.5} color={colors.onBrand} numberOfLines={1}>
           {option.label}
         </Text>
@@ -3739,7 +4072,7 @@ function WatchlistPill({
     >
       <View
         layout={{
-          minHeight: 46,
+          minHeight: desktop ? 44 : 46,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
@@ -3749,14 +4082,14 @@ function WatchlistPill({
         }}
         style={{ background: colors.brand, cornerRadius: 8 }}
       >
-        <Icon source={option.icon} size={17} color={colors.onBrand} />
+        <Icon source={option.icon} size={desktop ? 16 : 17} color={colors.onBrand} />
         <Text weight="bold" fontSize={14.5} color={colors.onBrand} numberOfLines={1}>
           {option.label}
         </Text>
       </View>
       <View
         layout={{
-          minHeight: 46,
+          minHeight: desktop ? 44 : 46,
           alignItems: 'center',
           justifyContent: 'center',
           paddingLeft: 12,
@@ -4238,7 +4571,7 @@ function ArtworkRow({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingHorizontal: metrics.gutter,
+          paddingHorizontal: pageGutter,
         }}
       >
         <Text weight="bold" fontSize={18} color={colors.ink}>
@@ -4255,7 +4588,7 @@ function ArtworkRow({
           estimatedItemSize={width + GRID_GAP}
           dataSource={source}
           renderers={artworkRenderers}
-          contentPadding={railPadding}
+          contentPadding={desktop ? desktopRailPadding : railPadding}
           showsHorizontalScrollIndicator={false}
         />
       </View>
@@ -4515,7 +4848,7 @@ function CastRow({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingHorizontal: metrics.gutter,
+          paddingHorizontal: pageGutter,
         }}
       >
         <Text weight="bold" fontSize={18} color={colors.ink}>
@@ -4530,7 +4863,7 @@ function CastRow({
           estimatedItemSize={100 + GRID_GAP}
           dataSource={source}
           renderers={castRenderers}
-          contentPadding={railPadding}
+          contentPadding={desktop ? desktopRailPadding : railPadding}
           showsHorizontalScrollIndicator={false}
         />
       </View>
@@ -4570,14 +4903,17 @@ function OverviewBlock({
   overflows,
   onOverflowsChange,
   onToggle,
+  align = 'center',
 }: {
   overview: string
   expanded: boolean
   overflows: boolean
   onOverflowsChange: (next: boolean) => void
   onToggle: () => void
+  align?: 'center' | 'start'
 }) {
   const colors = useColors()
+  const startAligned = align === 'start'
   const clampedRef = useRef<ViewRef>(null)
   const fullRef = useRef<ViewRef>(null)
 
@@ -4609,16 +4945,16 @@ function OverviewBlock({
   }, [overview, expanded, overflows, onOverflowsChange])
 
   return (
-    <View layout={{ gap: 8 }}>
-      <View>
+    <View layout={{ gap: 8, width: '100%', alignItems: startAligned ? 'flex-start' : 'stretch' }}>
+      <View layout={{ width: '100%' }}>
         <View ref={clampedRef}>
           <Text
             weight="regular"
             fontSize={14}
             lineHeight={22}
-            textAlign="center"
+            textAlign={startAligned ? 'start' : 'center'}
             numberOfLines={expanded ? 0 : 4}
-            color={alphaColor(colors.ink, 0.8)}
+            color={alphaColor(colors.ink, 0.82)}
           >
             {overview || 'No synopsis is available.'}
           </Text>
@@ -4634,9 +4970,9 @@ function OverviewBlock({
               weight="regular"
               fontSize={14}
               lineHeight={22}
-              textAlign="center"
+              textAlign={startAligned ? 'start' : 'center'}
               numberOfLines={0}
-              color={alphaColor(colors.ink, 0.8)}
+              color={alphaColor(colors.ink, 0.82)}
             >
               {overview}
             </Text>
@@ -4646,11 +4982,12 @@ function OverviewBlock({
       {overflows ? (
         <Pressable
           onPress={onToggle}
+          enforceMinSize={!startAligned}
           layout={{
-            alignSelf: 'center',
-            minHeight: 44,
+            alignSelf: startAligned ? 'flex-start' : 'center',
+            minHeight: startAligned ? 28 : 44,
             justifyContent: 'center',
-            paddingHorizontal: 12,
+            paddingHorizontal: startAligned ? 0 : 12,
           }}
         >
           <Text weight="bold" fontSize={13} color={colors.brand}>
@@ -4659,43 +4996,6 @@ function OverviewBlock({
         </Pressable>
       ) : null}
     </View>
-  )
-}
-
-function MenuRow({
-  label,
-  icon,
-  background,
-  danger = false,
-  onPress,
-}: {
-  label: string
-  icon: Parameters<typeof Icon>[0]['source']
-  background?: string
-  danger?: boolean
-  onPress: () => void
-}) {
-  const colors = useColors()
-  const tint = danger ? colors.danger : colors.ink
-  return (
-    <Pressable
-      onPress={onPress}
-      haptic="light"
-      pressScale={0.985}
-      layout={{
-        minHeight: 48,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        paddingHorizontal: 14,
-      }}
-      style={{ background: background ?? colors.elevated, cornerRadius: metrics.rowRadius }}
-    >
-      <Icon source={icon} size={18} color={tint} />
-      <Text weight="medium" fontSize={14} color={tint} layout={{ flex: 1 }} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
   )
 }
 

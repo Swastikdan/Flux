@@ -10,16 +10,17 @@ import infoIcon from '@/assets/icons/info.svg'
 import playIcon from '@/assets/icons/play.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import trashIcon from '@/assets/icons/trash.svg'
+import { ActionRow } from '@/components/ActionRow'
 import { CenterMenuModal } from '@/components/CenterMenuModal'
-import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
-import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
 import { localTitleDeleteTargets } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { titleHasOfflineDownload } from '@/offline-downloads'
+import { usePlayTitle } from '@/play-title'
+import { isReleased, usePreviewAccess } from '@/preview-access'
 import { useApp, usePlaybackProgress } from '@/state'
 import { useColors } from '@/theme'
 import {
@@ -40,52 +41,6 @@ export type TitleContextTarget = {
   onDeleted?: () => void
 }
 
-function ActionRow({
-  label,
-  icon,
-  danger = false,
-  active = false,
-  onPress,
-}: {
-  label: string
-  icon: Parameters<typeof Icon>[0]['source']
-  danger?: boolean
-  active?: boolean
-  onPress: () => void
-}) {
-  const colors = useColors()
-  const tint = danger ? colors.danger : colors.ink
-  return (
-    <Pressable
-      onPress={onPress}
-      haptic="light"
-      layout={{
-        minHeight: 48,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        paddingHorizontal: 14,
-      }}
-      style={{
-        background: active ? colors.hover : colors.elevated,
-        cornerRadius: metrics.rowRadius,
-      }}
-    >
-      <Icon source={icon} size={18} color={tint} />
-      <Text
-        weight={active ? 'bold' : 'medium'}
-        fontSize={14.5}
-        color={tint}
-        layout={{ flex: 1 }}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-      {active ? <Icon source={checkIcon} size={16} color={colors.brand} /> : null}
-    </Pressable>
-  )
-}
-
 export function TitleContextMenu({
   target,
   onClose,
@@ -96,9 +51,6 @@ export function TitleContextMenu({
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const {
-    preferences,
-    online,
-
     watchStatusFor,
     moodFor,
     setMood,
@@ -134,6 +86,7 @@ export function TitleContextMenu({
   const title = target?.title
   const continueWatching = target?.continueWatching
   const onPlay = target?.onPlay
+  const playTitle = usePlayTitle()
   const entry = title ? progressFor(title.id) : undefined
   const isFinished = Boolean(entry && entry.duration > 0 && entry.position / entry.duration >= 0.95)
   const isStarted = Boolean(entry && entry.position > 0 && !isFinished)
@@ -142,7 +95,12 @@ export function TitleContextMenu({
   const mood = title ? moodFor(title.id) : null
   const moodOption = mood ? watchMoodOption(mood) : null
   const hasOffline = title ? titleHasOfflineDownload(offlineDownloads, title) : false
-  const canPlay = title ? hasOffline || (title.source !== 'online' && titleHasFile(title)) : false
+  const preview = usePreviewAccess(Boolean(title?.tmdbId))
+  const canPlay = title
+    ? hasOffline ||
+      (title.source !== 'online' && titleHasFile(title)) ||
+      (preview.allowed && Boolean(title.tmdbId) && isReleased(title))
+    : false
   const deleteTargets = title ? localTitleDeleteTargets(title, libraryRoots) : null
   const canDeleteFile = Boolean(deleteTargets?.fileUris.length)
 
@@ -186,6 +144,7 @@ export function TitleContextMenu({
       onBack={
         confirmMode ? () => (target?.initialMode ? closeAll() : setConfirmMode(null)) : undefined
       }
+      confirm={confirmMode === 'hide' || confirmMode === 'delete'}
       onClose={closeAll}
     >
       {!title ? null : confirmMode === 'hide' ? (
@@ -313,13 +272,14 @@ export function TitleContextMenu({
         </View>
       ) : (
         <View layout={{ overflow: 'hidden', gap: metrics.groupGap }} style={{ cornerRadius: 18 }}>
-          {canPlay && onPlay ? (
+          {canPlay ? (
             <ActionRow
               label={isStarted ? 'Continue watching' : 'Play'}
               icon={playIcon}
               onPress={() => {
                 closeAll()
-                onPlay()
+                if (onPlay) onPlay()
+                else playTitle(title)
               }}
             />
           ) : null}

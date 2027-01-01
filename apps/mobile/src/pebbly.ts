@@ -1,4 +1,5 @@
 import { Platform } from 'nitro-ui-core'
+import { isMacOS } from 'nitro-ui-desktop'
 import type { WatchStatus } from '@/watchlist'
 
 export const PEBBLY_URL = 'https://pebbly.swastik.workers.dev'
@@ -201,7 +202,8 @@ export async function startPebblyLink(
   deviceName?: string,
 ): Promise<PebblyLinkChallenge> {
   const base = pebblyBaseUrl(baseUrl)
-  const label = deviceName ?? (Platform.OS === 'ios' ? 'Flux on iPhone' : 'Flux on Android')
+  const label = deviceName ??
+    (isMacOS() ? 'Flux on Mac' : Platform.OS === 'ios' ? 'Flux on iPhone' : 'Flux on Android')
   const response = await requestPublic(`${base}/api/flux/device-code`, {
     method: 'POST',
     body: JSON.stringify({ deviceName: label }),

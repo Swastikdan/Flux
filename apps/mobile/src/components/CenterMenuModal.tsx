@@ -1,31 +1,51 @@
+import { desktop } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BackButton } from '@/components/Buttons'
+import { DesktopDialog, DesktopDropdown } from '@/components/DesktopSheet'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { useColors } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
+type CenterMenuModalProps = {
+  open: boolean
+  title?: string
+  onBack?: () => void
+  onClose: () => void
+  /** Asks a question rather than listing actions, so desktop keeps it as a dialog. */
+  confirm?: boolean
+  children: ReactNode
+}
+
 /**
  * Centered floating modal card for compact action menus (title context menu,
  * episode actions) so small options stay within easy thumb reach without moving
  * the bottom navigation bar.
  */
-export function CenterMenuModal({
+export function CenterMenuModal({ confirm = false, ...modal }: CenterMenuModalProps) {
+  if (!desktop) return <MobileCenterMenu {...modal} />
+  const { open, title, onClose, children } = modal
+  return confirm ? (
+    <DesktopDialog open={open} title={title} onClose={onClose}>
+      {children}
+    </DesktopDialog>
+  ) : (
+    <DesktopDropdown open={open} onClose={onClose}>
+      {children}
+    </DesktopDropdown>
+  )
+}
+
+function MobileCenterMenu({
   open,
   title,
   onBack,
   onClose,
   children,
-}: {
-  open: boolean
-  title?: string
-  onBack?: () => void
-  onClose: () => void
-  children: ReactNode
-}) {
+}: Omit<CenterMenuModalProps, 'confirm'>) {
   const colors = useColors()
   const [visible, setVisible] = useState(open)
   const scrim = useRef<ViewRef>(null)

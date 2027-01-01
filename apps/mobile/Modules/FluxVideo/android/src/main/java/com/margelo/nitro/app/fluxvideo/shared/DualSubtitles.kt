@@ -22,10 +22,14 @@ internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context
   data class Track(val group: TrackGroup, val index: Int)
   private data class Choice(val automatic: Boolean = true, val primary: Track? = null, val secondary: Track? = null)
   @Volatile private var choice = Choice()
+  @Volatile private var automaticPrimary: Track? = null
+  // Player tracks report a group as selected when either text renderer uses it.
+  val primary get() = choice.let { if (it.automatic) automaticPrimary else it.primary }
   val secondary get() = choice.secondary
 
   fun reset() {
     choice = Choice()
+    automaticPrimary = null
     invalidate(null)
   }
 
@@ -52,10 +56,10 @@ internal class SubtitleSelector(context: Context) : DefaultTrackSelector(context
       return ExoTrackSelection.Definition(track.group, track.index)
     }
     val current = choice
+    automaticPrimary = definitions[first]?.let { Track(it.group, it.tracks[0]) }
     if (!current.automatic) definitions[first] = definition(current.primary)
     // Progressive sources cannot supply two sample streams for the same group.
     definitions[second] = definition(current.secondary)?.takeUnless { it.group == definitions[first]?.group }
-
   }
 }
 
@@ -86,10 +90,8 @@ internal class SubtitleRenderers(context: Context) : DefaultRenderersFactory(con
   private var mirrored: List<Cue>? = null
 
   // If the same language track is selected twice, share its decoded cues.
-  fun syncMirror(player: Player, track: SubtitleSelector.Track?) {
-    val copy = track != null && player.currentTracks.groups.any {
-      it.mediaTrackGroup == track.group && it.isTrackSelected(track.index)
-    }
+  fun syncMirror(player: Player, selector: SubtitleSelector) {
+    val copy = selector.secondary != null && selector.secondary == selector.primary
     mirrored = if (copy) player.currentCues.cues else null
     render()
   }

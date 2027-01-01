@@ -23,6 +23,7 @@ void flux_preview_destroy(FluxPreview *);
 
 int flux_video_open(FluxPlayer *, const char *, double);
 int flux_video_seek(FluxPlayer *, double);
+int flux_video_add_subtitle(FluxPlayer *, const char *);
 
 #ifdef __cplusplus
 }

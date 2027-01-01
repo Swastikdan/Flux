@@ -10,6 +10,7 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react'
+import { desktop } from '@/desktop'
 import { gradient, rgba, useColors } from '@/theme'
 
 // Ported from tw-shimmer: 15deg diagonal sweep, 17-stop sine ease-in-out
@@ -133,6 +134,9 @@ function measureBand(trackWidth: number, trackHeight: number) {
   const w = Math.max(40, trackWidth)
   const h = Math.max(10, trackHeight)
   const spread = Math.max(110, Math.min(260, w * 0.92))
+  // macOS draws the slanted gradient with a hard edge on short blocks; a level one fades out fully.
+  if (desktop)
+    return { trackWidth: w, bandWidth: spread, start: { x: 0, y: 0.5 }, end: { x: 1, y: 0.5 } }
   const bandWidth = Math.ceil(spread + h * TAN_ANGLE)
   const dx = Math.min(0.49, (spread * 0.5 * COS_ANGLE) / bandWidth)
   const dy = (spread * 0.5 * SIN_ANGLE) / h

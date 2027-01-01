@@ -19,7 +19,20 @@ sips -s format png "$TMP/monochrome.svg" --out "$TMP/monochrome.png" >/dev/null
 
 sips -s format png "$TMP/ios.svg" --out "$TMP/ios.png" >/dev/null
 # Store the opaque icon as RGB for App Store validation.
-xcrun pngcrush -q -m 1 -f 0 -c 2 "$TMP/ios.png" ios/NitroUI/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+swift - "$TMP/ios.png" ios/NitroUI/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png <<'SWIFT'
+import AppKit
+import UniformTypeIdentifiers
+let paths = CommandLine.arguments.suffix(2).map { URL(fileURLWithPath: $0) as CFURL }
+let image = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(paths[0], nil)!, 0, nil)!
+let context = CGContext(
+  data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+let output = CGImageDestinationCreateWithURL(paths[1], UTType.png.identifier as CFString, 1, nil)!
+CGImageDestinationAddImage(output, context.makeImage()!, nil)
+precondition(CGImageDestinationFinalize(output))
+SWIFT
 
 for spec in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
   density="${spec%%:*}"

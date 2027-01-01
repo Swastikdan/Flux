@@ -1,3 +1,4 @@
+import { Switch, isMacOS } from 'nitro-ui-desktop'
 import { View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { triggerHaptic } from '@/haptics'
@@ -26,7 +27,15 @@ const SIZES = {
  * - ON: solid white capsule with a dark stadium cutout on the right.
  * - OFF: dark capsule with a crisp neutral rim and a muted stadium thumb on the left.
  */
-export function Toggle({
+export function Toggle(props: ToggleProps) {
+  if (isMacOS()) {
+    return <Switch size="regular" value={props.value} onValueChange={props.onValueChange}
+      disabled={props.disabled} layout={{ width: 44, height: 26 }} />
+  }
+  return <TouchToggle {...props} />
+}
+
+function TouchToggle({
   value,
   onValueChange,
   disabled = false,

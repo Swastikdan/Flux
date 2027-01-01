@@ -1,3 +1,4 @@
+import { desktop } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import {
   AnimationCurve,
@@ -13,10 +14,12 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import { alphaColor, useColors } from '@/theme'
+import { DesktopDialog, DesktopDropdown } from '@/components/DesktopSheet'
+import { FloatingMenuItem, InDropdown } from '@/components/FloatingMenu'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -26,20 +29,38 @@ import { useSheetDock } from '@/sheet-dock'
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const SCROLL_SHEET_SLIDE = 32
 
+type BottomSheetProps = {
+  open: boolean
+  title: string
+  onClose: () => void
+  scrollable?: boolean
+  /** The sheet only lists options, so desktop shows it as a dropdown instead of a dialog. */
+  menu?: boolean
+  children: ReactNode
+}
+
+export function BottomSheet({ menu = false, ...sheet }: BottomSheetProps) {
+  if (!desktop) return <MobileSheet {...sheet} />
+  const { open, title, onClose, scrollable, children } = sheet
+  return menu ? (
+    <DesktopDropdown open={open} onClose={onClose}>
+      {children}
+    </DesktopDropdown>
+  ) : (
+    <DesktopDialog open={open} title={title} wide={scrollable} onClose={onClose}>
+      {children}
+    </DesktopDialog>
+  )
+}
+
 /** A dark-scrim sheet anchored to the bottom edge, matching the mobile sheets. */
-export function BottomSheet({
+function MobileSheet({
   open,
   title,
   onClose,
   scrollable = false,
   children,
-}: {
-  open: boolean
-  title: string
-  onClose: () => void
-  scrollable?: boolean
-  children: ReactNode
-}) {
+}: Omit<BottomSheetProps, 'menu'>) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { height: screenHeight, layout } = useViewSize()
@@ -448,6 +469,11 @@ export function SheetRow({
   onPress: () => void
 }) {
   const colors = useColors()
+  const inDropdown = useContext(InDropdown)
+  if (inDropdown)
+    return (
+      <FloatingMenuItem label={label} value={value} icon={icon} selected={active} onPress={onPress} />
+    )
   const ink = active && role === 'radio' ? colors.onBrand : colors.ink
   return (
     <Pressable

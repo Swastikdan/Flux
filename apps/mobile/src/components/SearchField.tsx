@@ -4,6 +4,7 @@ import closeIcon from '@/assets/icons/close.svg'
 import searchIcon from '@/assets/icons/search.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
+import { desktop } from '@/desktop'
 import { useColors } from '@/theme'
 import { metrics } from '@/layout-metrics'
 
@@ -12,12 +13,14 @@ export function SearchField({
   placeholder,
   onChange,
   clearable,
-  iconSize = 18,
+  compact = desktop,
+  iconSize = compact ? 15 : 18,
 }: {
   inputRef: RefObject<TextInputRef | null>
   placeholder: string
   onChange: (text: string) => void
   clearable: boolean
+  compact?: boolean
   iconSize?: number
 }) {
   const colors = useColors()
@@ -26,9 +29,10 @@ export function SearchField({
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
-        paddingLeft: 16,
-        paddingRight: clearable ? 2 : 16,
+        height: compact ? 36 : undefined,
+        gap: compact ? 8 : 12,
+        paddingLeft: compact ? 12 : 16,
+        paddingRight: clearable ? 2 : compact ? 12 : 16,
         borderWidth: metrics.hairline,
       }}
       style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
@@ -38,7 +42,7 @@ export function SearchField({
         ref={inputRef}
         placeholder={placeholder}
         onTextChanged={(change) => onChange(change.text)}
-        layout={{ minHeight: 52, flex: 1 }}
+        layout={{ height: compact ? 34 : undefined, minHeight: compact ? undefined : 52, flex: 1 }}
       />
       {clearable ? (
         <Pressable
@@ -46,6 +50,7 @@ export function SearchField({
             inputRef.current?.setText('')
             onChange('')
           }}
+          enforceMinSize={!compact}
           haptic="light"
           layout={{ alignItems: 'center', justifyContent: 'center' }}
         >

@@ -1,4 +1,10 @@
+import { desktop } from '@/desktop'
+import { Pressable } from '@/components/Pressable'
+import { Text } from '@/components/Text'
+import { Poster } from '@/components/Poster'
+import { useColors } from '@/theme'
 import { usePosterGrid } from '@/responsive'
+import { desktopGap, desktopGutter } from '@/layout-metrics'
 import {
   List,
   View,
@@ -36,7 +42,8 @@ type GridRowData = {
 
 type GridRowTypes = { row: GridRowData }
 
-const rowSpacing = 14
+const rowSpacing = desktop ? 21 : 14
+const gutter = desktop ? desktopGutter : GRID_PADDING
 
 function itemEqual(a?: PosterGridItem, b?: PosterGridItem): boolean {
   if (!a || !b) return a === b
@@ -56,6 +63,7 @@ function itemEqual(a?: PosterGridItem, b?: PosterGridItem): boolean {
 
 function GridRowView({ data }: { data: GridRowData }) {
   const { cells, cardWidth, onPress, onLongPress, onAppear } = data
+  const colors = useColors()
   useEffect(() => {
     if (!onAppear) return
     // Skip metadata requests for cells recycled during a fast fling.
@@ -63,12 +71,26 @@ function GridRowView({ data }: { data: GridRowData }) {
     return () => clearTimeout(timer)
   }, [cells, onAppear])
 
+  if (cardWidth === 0) {
+    const cell = cells[0]!
+    const {title}=cell
+    return <Pressable onPress={()=>onPress(title)} onLongPress={onLongPress ? ()=>onLongPress(title):undefined}
+      layout={{height:88,flexDirection:'row',paddingHorizontal:gutter,gap:16,alignItems:'center'}}>
+      <Poster title={title} width={48} height={72} progress={cell.progress} showBadge={false}/>
+      <View layout={{flex:1,gap:6}}>
+        <Text fontSize={16} weight="bold" numberOfLines={1}>{title.name}</Text>
+        <Text fontSize={13} color={colors.muted} numberOfLines={1}>{[title.year||'',...title.genres].filter(Boolean).join('  ·  ')}</Text>
+      </View>
+      <Text fontSize={13} color={colors.muted}>{title.kind==='series'?'TV Show':'Movie'}</Text>
+    </Pressable>
+  }
+
   return (
     <View
       layout={{
         flexDirection: 'row',
-        columnGap: GRID_GAP,
-        paddingHorizontal: GRID_PADDING,
+        columnGap: desktop ? desktopGap : GRID_GAP,
+        paddingHorizontal: gutter,
         paddingBottom: rowSpacing,
       }}
     >
@@ -115,6 +137,7 @@ export function PosterGridList({
   resetKey,
   onScroll,
   onVisibleItemsChange,
+  listMode = false,
   topPadding = 12,
   bottomPadding = 28,
   onRefresh,
@@ -127,13 +150,16 @@ export function PosterGridList({
   resetKey?: string
   onScroll?: (event: ScrollEvent) => void
   onVisibleItemsChange?: (items: PosterGridItem[]) => void
+  listMode?: boolean
   topPadding?: number
   bottomPadding?: number
   onRefresh?: () => void | Promise<unknown>
   refreshing?: boolean
   refreshIndicatorTop?: number
 }) {
-  const { cardWidth, columns } = usePosterGrid()
+  const grid = usePosterGrid('grid')
+  const cardWidth = listMode ? 0 : grid.cardWidth
+  const columns = listMode ? 1 : grid.columns
   // A new source resets native scroll position on a filter or sort change.
   const source = useMemo(createGridSource, [resetKey])
   const onPressRef = useRef(onPress)
@@ -151,7 +177,7 @@ export function PosterGridList({
   const rows = useMemo<ListItem<GridRowTypes>[]>(() => {
     const result: ListItem<GridRowTypes>[] = []
     const seen = new Set<string>()
-    const height =
+    const height = listMode ? 88 :
       Math.ceil(cardWidth * 1.5) +
       6 +
       CARD_TITLE_LINE_HEIGHT +
@@ -183,6 +209,7 @@ export function PosterGridList({
     return result
   }, [
     items,
+    listMode,
     columns,
     cardWidth,
     handlePress,
@@ -206,7 +233,7 @@ export function PosterGridList({
       dataSource={source}
       renderers={renderers}
       contentPadding={{ top: topPadding, bottom: bottomPadding }}
-      showsVerticalScrollIndicator={false}
+      showsVerticalScrollIndicator={desktop}
     />
   )
 

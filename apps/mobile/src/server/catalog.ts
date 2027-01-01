@@ -1,3 +1,4 @@
+import type { Trickplay } from '@flux/api-client/contracts/playback'
 import type { TitleDetail } from '@flux/api-client/contracts/catalog'
 import { nativePlayPath, routes } from '@flux/api-client/contracts/connection'
 import {
@@ -77,6 +78,7 @@ type ApiDetail = {
 }
 
 type ApiPlayback = {
+  trickplay?: Trickplay
   path: string
   reason: string
   fileId: number
@@ -466,6 +468,7 @@ export async function searchServer(
 }
 
 export type ServerPlayback = {
+  trickplay?: Trickplay
   url: string
   preparedUrl?: string
   conversionUrl: string
@@ -502,6 +505,9 @@ export async function loadServerPlayback(
   const raw = await serverJson<ApiPlayback>(session, nativePlayPath(fileId))
   if (!raw.native?.streamUrl) throw new Error(raw.reason || 'The server did not return a stream.')
   return {
+    trickplay: raw.trickplay?.ready && raw.trickplay.sprites?.length
+      ? { ...raw.trickplay, sprites: raw.trickplay.sprites.map((path) => serverMediaUrl(session, path)) }
+      : undefined,
     url: serverMediaUrl(session, raw.native.streamUrl),
     preparedUrl:
       raw.optimization?.status === 'done'

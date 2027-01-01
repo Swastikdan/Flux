@@ -3,6 +3,8 @@ internal import Network
 internal import NitroModules
 #if os(macOS)
 internal import AppKit
+internal import CoreServices
+internal import UniformTypeIdentifiers
 #else
 internal import UIKit
 #endif
@@ -20,6 +22,80 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     }
   }
 
+  #if os(macOS)
+  private static let maxBackupBytes = 32 * 1024 * 1024
+  private static var backupPanelOpen = false
+
+  private static var videoFolders: [URL] {
+    [.moviesDirectory, .downloadsDirectory].compactMap {
+      FileManager.default.urls(for: $0, in: .userDomainMask).first
+    }
+  }
+
+  // Listing a folder is what makes macOS ask for access to it.
+  func requestVideoAccess() throws -> any Promise<String> {
+    Promise_swift__String.parallel(.global(qos: .userInitiated)) {
+      let readable = Self.videoFolders.filter {
+        (try? FileManager.default.contentsOfDirectory(atPath: $0.path)) != nil
+      }
+      return readable.isEmpty ? "denied" : "full"
+    }
+  }
+
+  func deviceVideos(token: String) throws -> any Promise<String> {
+    Promise_swift__String.parallel(.global(qos: .userInitiated)) {
+      let folders = Self.videoFolders
+      let current = folders.map { Self.fingerprint(uri: $0.absoluteString) }.joined(separator: "|")
+      var response: [String: Any] = ["access": "full", "token": current]
+      if current != token {
+        response["files"] = folders.flatMap { root in
+          Self.videoFiles(in: root).map { file -> [String: Any] in
+            var file = file
+            let url = URL(string: file["uri"] as? String ?? "")
+            let item = url.flatMap { MDItemCreateWithURL(nil, $0 as CFURL) }
+            let seconds = item.flatMap { MDItemCopyAttribute($0, kMDItemDurationSeconds) as? Double }
+            file["volume"] = root.lastPathComponent
+            file["durationMs"] = Int((seconds ?? 0) * 1000)
+            return file
+          }
+        }
+      }
+      return String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)
+    }
+  }
+
+  func libraryBackup(action: String, data: String) throws -> any Promise<String> {
+    guard action == "save" || action == "restore" else { throw RuntimeError("Unknown backup action.") }
+    guard !Self.backupPanelOpen else { throw RuntimeError("Backup picker already open.") }
+    guard data.utf8.count <= Self.maxBackupBytes else { throw RuntimeError("Backup exceeds 32 MB.") }
+    Self.backupPanelOpen = true
+    let promise = Promise_swift__String.pending()
+    DispatchQueue.main.async {
+      let saving = action == "save"
+      let panel = saving ? NSSavePanel() : NSOpenPanel()
+      panel.allowedContentTypes = [.json]
+      if saving { panel.nameFieldStringValue = "Flux-library.json" }
+      panel.begin { result in
+        Self.backupPanelOpen = false
+        guard result == .OK, let url = panel.url else { return promise.resolve(result: "") }
+        do {
+          if saving {
+            try Data(data.utf8).write(to: url, options: .atomic)
+            return promise.resolve(result: "saved")
+          }
+          let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+          guard size <= Self.maxBackupBytes else { throw RuntimeError("Backup exceeds 32 MB.") }
+          let json = try String(contentsOf: url, encoding: .utf8)
+          guard !json.isEmpty else { throw RuntimeError("Empty backup.") }
+          promise.resolve(result: json)
+        } catch {
+          promise.reject(error: error)
+        }
+      }
+    }
+    return promise
+  }
+  #else
   func requestVideoAccess() throws -> any Promise<String> {
     throw RuntimeError("Video discovery is available on Android only.")
   }
@@ -31,6 +107,7 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
   func libraryBackup(action: String, data: String) throws -> any Promise<String> {
     throw RuntimeError("Library backup is available on Android only.")
   }
+  #endif
 
   func pickFolder() throws -> any Promise<String> {
     guard Self.pendingPick == nil else {
@@ -320,12 +397,25 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
   private static func scan(uri: String) -> String {
     guard let root = URL(string: uri), root.isFileURL else { return "{}" }
     retainAccess(to: root)
+    let payload: [String: Any] = [
+      "name": root.lastPathComponent.isEmpty ? "Media folder" : root.lastPathComponent,
+      "uri": uri,
+      "files": videoFiles(in: root),
+    ]
+    guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+          let text = String(data: data, encoding: .utf8) else {
+      return "{}"
+    }
+    return text
+  }
+
+  private static func videoFiles(in root: URL) -> [[String: Any]] {
     let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
     guard let enumerator = FileManager.default.enumerator(
       at: root,
       includingPropertiesForKeys: keys,
       options: [.skipsHiddenFiles, .skipsPackageDescendants]
-    ) else { return "{}" }
+    ) else { return [] }
     let rootPath = root.standardizedFileURL.path
     var files: [[String: Any]] = []
     for case let file as URL in enumerator {
@@ -343,16 +433,7 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
         "modifiedAt": values?.contentModificationDate.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0,
       ])
     }
-    let payload: [String: Any] = [
-      "name": root.lastPathComponent.isEmpty ? "Media folder" : root.lastPathComponent,
-      "uri": uri,
-      "files": files,
-    ]
-    guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
-          let text = String(data: data, encoding: .utf8) else {
-      return "{}"
-    }
-    return text
+    return files
   }
 
   private static func fingerprint(uri: String) -> String {

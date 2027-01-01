@@ -1,6 +1,11 @@
+import { desktop } from '@/desktop'
+import { useDecodedArtwork } from '@/components/ArtworkImage'
+import type { Trickplay } from '@flux/api-client/contracts/playback'
+import { trickplayFrame } from '@/server/playback-source'
 import { metrics } from '@/layout-metrics'
 import {
   AnimationCurve,
+  Image,
   GestureRecognizerState,
   PanGestureRecognizer,
   ScrollView,
@@ -23,9 +28,10 @@ import {
 } from 'react'
 import positionIcon from '@/assets/icons/arrow-up-down.svg'
 import checkIcon from '@/assets/icons/check.svg'
+import chevronRightIcon from '@/assets/icons/chevron-right.svg'
 import closeIcon from '@/assets/icons/close.svg'
 import lockIcon from '@/assets/icons/lock.svg'
-import { Button, CircleButton } from '@/components/Buttons'
+import { Button, Chip, CircleButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -184,28 +190,34 @@ export function LockedOverlay({
   )
 }
 
+const THUMBNAIL = 224
+
 export type ScrubPreviewHandle = { update: (state: ScrubState | null) => void }
 
 export const ScrubPreview = forwardRef<
   ScrubPreviewHandle,
   {
     viewportWidth: number
+    trickplay?: Trickplay
     bottom: number
   }
->(function ScrubPreview({ viewportWidth, bottom }, ref) {
+>(function ScrubPreview({ viewportWidth, bottom, trickplay }, ref) {
   const colors = useColors()
   const view = useRef<ViewRef>(null)
   const latest = useRef<ScrubState | null>(null)
   const [label, setLabel] = useState<{ seconds: number; cancelling: boolean } | null>(null)
+  const frame = label && !label.cancelling ? trickplayFrame(trickplay, label.seconds) : undefined
+  const { image } = useDecodedArtwork(frame?.url)
+  const thumbnailHeight = frame ? Math.round(THUMBNAIL / frame.aspectRatio) : 126
   const move = useCallback(() => {
     const state = latest.current
     if (!state || !view.current) return
     const usableTrack = Math.max(60, state.trackWidth || viewportWidth - 176)
-    const centerX = 88 + state.fraction * usableTrack
-    const pillWidth = state.cancelling ? 144 : 74
+    const centerX = (desktop ? 90 : 88) + state.fraction * usableTrack
+    const pillWidth = state.cancelling ? 144 : image ? THUMBNAIL + 2 : 74
     const left = Math.max(24, Math.min(viewportWidth - pillWidth - 24, centerX - pillWidth / 2))
     view.current.setTranslation(left, 0, 0)
-  }, [viewportWidth])
+  }, [viewportWidth, image])
 
   useImperativeHandle(
     ref,
@@ -229,28 +241,49 @@ export const ScrubPreview = forwardRef<
   useLayoutEffect(move, [label, move])
 
   if (!label) return null
+  const time = (
+    <Text weight="bold" fontSize={12} color={colors.ink} numberOfLines={1}>
+      {label.cancelling ? 'Release to cancel' : timeLabel(label.seconds)}
+    </Text>
+  )
   return (
     <View
       ref={view}
+      isUserInteractionEnabled={false}
       layout={{
         position: 'absolute',
         left: 0,
         bottom,
         minWidth: label.cancelling ? 144 : 74,
         alignItems: 'center',
-        paddingHorizontal: 10,
-        paddingVertical: 5,
+        paddingHorizontal: image && frame ? 0 : 10,
+        paddingVertical: image && frame ? 0 : 5,
         borderWidth: 1,
+        overflow: 'hidden',
       }}
       style={{
         background: colors.surface,
-        borderColor: colors.line,
-        cornerRadius: 8,
+        borderColor: 'rgba(255,255,255,0.16)',
+        cornerRadius: image && frame ? 10 : 8,
       }}
     >
-      <Text weight="bold" fontSize={12} color={colors.ink} numberOfLines={1}>
-        {label.cancelling ? 'Release to cancel' : timeLabel(label.seconds)}
-      </Text>
+      {image && frame ? (
+        <View layout={{ width: THUMBNAIL, height: thumbnailHeight, overflow: 'hidden' }}>
+          <Image image={image} decodeSize="original" resizeMode="stretch"
+            layout={{ position: 'absolute', width: frame.columns * THUMBNAIL, height: frame.rows * thumbnailHeight,
+              left: -frame.column * THUMBNAIL, top: -frame.row * thumbnailHeight }} />
+          <View layout={{ position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center' }}>
+            <View
+              layout={{ paddingHorizontal: 9, paddingVertical: 2 }}
+              style={{ background: 'rgba(0,0,0,0.68)', cornerRadius: 999 }}
+            >
+              {time}
+            </View>
+          </View>
+        </View>
+      ) : (
+        time
+      )}
     </View>
   )
 })
@@ -742,10 +775,13 @@ function SubtitleEditor({
 
 export function PlayerOptionsPanel({
   title,
+  header,
   onClose,
   children,
 }: {
-  title: string
+  title?: string
+  /** Replaces the title, for panels that switch between lists. */
+  header?: ReactNode
   onClose: () => void
   children: ReactNode
 }) {
@@ -755,11 +791,13 @@ export function PlayerOptionsPanel({
       layout={{ ...fill, alignItems: 'center', justifyContent: 'center', padding: 16 }}
       style={{ background: 'rgba(0, 0, 0, 0.55)' }}
     >
-      <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />
+      <Pressable onPress={onClose} cursor="default" layout={fill} pressScale={1} pressOpacity={1} />
       <View
         layout={{
-          width: 380,
+          width: 400,
           maxWidth: '92%',
+          // Tabs stay put when the lists behind them differ in length.
+          height: header ? 356 : undefined,
           maxHeight: '92%',
           padding: 10,
           overflow: 'hidden',
@@ -771,12 +809,14 @@ export function PlayerOptionsPanel({
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingLeft: 12,
+            paddingLeft: header ? 2 : 12,
           }}
         >
-          <Text weight="bold" fontSize={14} color={colors.ink}>
-            {title}
-          </Text>
+          {header ?? (
+            <Text weight="bold" fontSize={14} color={colors.ink}>
+              {title}
+            </Text>
+          )}
           <Pressable
             onPress={onClose}
             haptic="light"
@@ -787,7 +827,7 @@ export function PlayerOptionsPanel({
           </Pressable>
         </View>
         <ScrollView
-          layout={{ flex: 0, flexShrink: 1, maxHeight: 280 }}
+          layout={{ flex: 0, flexShrink: 1, maxHeight: 280, marginTop: header ? 8 : 0 }}
           showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent layout={{ paddingBottom: 4 }}>{children}</ScrollViewContent>
@@ -824,6 +864,8 @@ export function PlayerOption({ label, selected, onPress }: TrackOption & { onPre
     </Pressable>
   )
 }
+
+type PanelTab = 'audio' | 'subtitles' | 'second'
 
 export function AudioPanel({
   visible,
@@ -865,6 +907,7 @@ export function AudioPanel({
   onSelectSubtitle: (index: number, secondary: boolean) => void
 }) {
   const colors = useColors()
+  const [tab, setTab] = useState<PanelTab>('subtitles')
   if (!visible) return null
   if (editingPosition && subtitlePosition !== undefined) {
     return (
@@ -880,49 +923,14 @@ export function AudioPanel({
       />
     )
   }
-  const section = (tracks: TrackOption[], secondary: boolean) => (
-    <View>
-      <View
-        layout={{
-          paddingLeft: 14,
-          minHeight: 40,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <Text weight="bold" fontSize={11} color={colors.muted}>
-          {secondary ? 'SECONDARY' : 'PRIMARY'} SUBTITLES
-        </Text>
-        {subtitlePosition !== undefined && tracks.length > 0 ? (
-          <Pressable
-            onPress={() => onEditPosition(true, secondary)}
-            haptic="light"
-            layout={{
-              height: 48,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              paddingHorizontal: 14,
-            }}
-          >
-            <Icon source={positionIcon} size={15} color={colors.ink} />
-            <Text weight="medium" fontSize={13} color={colors.ink}>
-              Style & position
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <PlayerOption
-        label="Off"
-        selected={!tracks.some((track) => track.selected)}
-        onPress={() => onSelectSubtitle(-1, secondary)}
-      />
-      {tracks.map((track, index) => (
-        <PlayerOption key={index} {...track} onPress={() => onSelectSubtitle(index, secondary)} />
-      ))}
-    </View>
-  )
+  const tabs: Array<[PanelTab, string]> = [
+    ['audio', 'Audio'],
+    ['subtitles', 'Subtitles'],
+  ]
+  if (secondaryTracks?.length) tabs.push(['second', 'Second'])
+  const current = tabs.some(([id]) => id === tab) ? tab : 'subtitles'
+  const secondary = current === 'second'
+  const captions = (secondary ? secondaryTracks : subtitleTracks) ?? []
   const delayValue = subtitleDelay ?? 0
   const delayLabel = `${delayValue > 0 ? '+' : delayValue < 0 ? '−' : ''}${Math.abs(delayValue).toFixed(1)}s`
   const nudgeDelay = (delta: number) => {
@@ -931,25 +939,68 @@ export function AudioPanel({
     onDelayChange(Object.is(next, -0) ? 0 : next)
   }
   return (
-    <PlayerOptionsPanel title="Audio & Subtitles" onClose={onClose}>
-      <Text
-        weight="bold"
-        fontSize={11}
-        color={colors.muted}
-        layout={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: 4 }}
-      >
-        AUDIO
-      </Text>
-      {audioTracks.length ? (
-        audioTracks.map((track, index) => (
-          <PlayerOption key={index} {...track} onPress={() => onSelectAudio(index)} />
-        ))
+    <PlayerOptionsPanel
+      onClose={onClose}
+      header={
+        <View layout={{ flexDirection: 'row', gap: 6 }}>
+          {tabs.map(([id, label]) => (
+            <Chip
+              key={id}
+              label={label}
+              outlined={false}
+              selected={id === current}
+              onPress={() => setTab(id)}
+            />
+          ))}
+        </View>
+      }
+    >
+      {current === 'audio' ? (
+        audioTracks.length ? (
+          audioTracks.map((track, index) => (
+            <PlayerOption key={index} {...track} onPress={() => onSelectAudio(index)} />
+          ))
+        ) : (
+          <PlayerOption label="Default audio track" selected onPress={onClose} />
+        )
       ) : (
-        <PlayerOption label="Default audio track" selected onPress={onClose} />
+        <>
+          <PlayerOption
+            label="Off"
+            selected={!captions.some((track) => track.selected)}
+            onPress={() => onSelectSubtitle(-1, secondary)}
+          />
+          {captions.map((track, index) => (
+            <PlayerOption
+              key={index}
+              {...track}
+              onPress={() => onSelectSubtitle(index, secondary)}
+            />
+          ))}
+          {subtitlePosition !== undefined && captions.some((track) => track.selected) ? (
+            <Pressable
+              onPress={() => onEditPosition(true, secondary)}
+              haptic="light"
+              layout={{
+                minHeight: 48,
+                marginTop: 6,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                paddingHorizontal: 14,
+              }}
+              style={{ background: colors.tonal, cornerRadius: 12 }}
+            >
+              <Icon source={positionIcon} size={16} color={colors.ink} />
+              <Text weight="medium" fontSize={14} color={colors.ink} layout={{ flex: 1 }}>
+                Style & position
+              </Text>
+              <Icon source={chevronRightIcon} size={15} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </>
       )}
-      {section(subtitleTracks, false)}
-      {secondaryTracks?.length ? section(secondaryTracks, true) : null}
-      {onDelayChange && subtitleTracks.length > 0 ? (
+      {current === 'subtitles' && onDelayChange && subtitleTracks.length > 0 ? (
         <View layout={{ paddingTop: 6, paddingBottom: 6, gap: 6 }}>
           <View
             layout={{
@@ -959,8 +1010,8 @@ export function AudioPanel({
               justifyContent: 'space-between',
             }}
           >
-            <Text weight="bold" fontSize={11} color={colors.muted}>
-              SUBTITLE SYNC
+            <Text weight="medium" fontSize={13} color={colors.muted}>
+              Sync
             </Text>
             {delayValue !== 0 ? (
               <Pressable onPress={() => onDelayChange(0)} haptic="selection">
