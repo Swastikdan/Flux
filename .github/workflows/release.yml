@@ -516,6 +516,9 @@ jobs:
           cp "release/$apk" release/Flux-tv.apk
           gh release upload tv-latest release/tv-update.json release/Flux-tv.apk --clobber
           rm release/Flux-tv.apk
+      - name: Keep the last Mac download when the player is unchanged
+        if: needs.plan.outputs.macos != 'true'
+        run: bash scripts/carry-mac-download.sh carried release-notes.md
       - name: Create the release
         run: |
           set -euo pipefail
@@ -526,6 +529,10 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           cd ..
           assets=(release/*.ipa release/*.zip release/*.dmg release/*.apk release/*.tar.gz release/Flux-Android*.js release/phone*.txt release/SHA256SUMS)
+          if compgen -G 'carried/*.dmg' >/dev/null; then
+            (cd carried && sha256sum -- *.dmg) >> release/SHA256SUMS
+            assets+=(carried/*.dmg)
+          fi
           bash scripts/publish-release.sh release-notes.md "${assets[@]}"
 
       - name: Point phones at the published signed release
