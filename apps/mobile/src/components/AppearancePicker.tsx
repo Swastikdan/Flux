@@ -18,7 +18,7 @@ const modes = [
 /** Theme choice for the wide settings pages. */
 export function AppearancePicker() {
   return (
-    <View layout={{ flexDirection: 'row', gap: 10, maxWidth: 560 }}>
+    <View layout={{ flexDirection: 'row', gap: 10 }}>
       {modes.map((mode) => (
         <ThemeTile key={mode.value} {...mode} />
       ))}
@@ -62,7 +62,7 @@ function ThemeTile({ value, label, icon }: { value: ThemeMode; label: string; ic
         }}
       >
         <View
-          layout={{ height: 82, flexDirection: 'row', overflow: 'hidden' }}
+          layout={{ height: 120, flexDirection: 'row', overflow: 'hidden' }}
           style={{ cornerRadius: 14 }}
         >
           {value === 'system' ? (

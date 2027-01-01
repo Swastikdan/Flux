@@ -287,7 +287,7 @@ export function LibraryDialog({
                 style={fieldStyle}
               />
             </SettingsRow>
-            <SettingsRow title="Treat .plexignore as .embyignore">
+            <SettingsRow title="Also read .plexignore files">
               <Toggle
                 value={settings.plexIgnore}
                 onValueChange={(plexIgnore) => update({ plexIgnore })}

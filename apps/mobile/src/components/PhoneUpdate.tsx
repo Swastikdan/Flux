@@ -2,19 +2,52 @@ import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import { ScrollView, ScrollViewContent, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react'
-import { nativeLibrary } from '@/local-library'
-import { actionLabel, apkTarget, type UiUpdate } from '@/update-status'
+import { desktop, tv } from '@/desktop'
+import { getInstalledAppInfo, nativeLibrary } from '@/local-library'
+import { useApp } from '@/state'
+import {
+  actionLabel,
+  apkTarget,
+  macUpdate,
+  newestMacRelease,
+  type GithubRelease,
+  type UiUpdate,
+} from '@/update-status'
 import { FluxMark, metrics, Pressable, SecondaryButton, Text, useColors } from '@/ui'
 
 const android = Platform.OS === 'android'
+const mac = desktop && !tv
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
+async function findMacUpdate(): Promise<UiUpdate> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 8000)
+  try {
+    // Every platform shares one release list, newest first.
+    for (let page = 1; ; page++) {
+      const response = await fetch(
+        `https://api.github.com/repos/Swastikdan/Flux/releases?per_page=100&page=${page}`,
+        { signal: controller.signal },
+      )
+      if (!response.ok) throw new Error()
+      const releases = (await response.json()) as GithubRelease[]
+      const newest = newestMacRelease(releases)
+      if (newest || releases.length < 100) return macUpdate(newest, getInstalledAppInfo().version)
+    }
+  } catch {
+    return { notice: 'failed' }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 function useController() {
+  const { autoUpdate } = useApp().preferences
   const [ui, setUi] = useState<UiUpdate>({})
   const [percent, setPercent] = useState<number | null>(null)
   const [message, setMessage] = useState('')
   const requested = useRef(false)
-  const [offer, setOffer] = useState<number>()
+  const [offer, setOffer] = useState<number | string>()
   const busy = useRef(false)
   useEffect(() => {
     if (!android) return
@@ -36,34 +69,25 @@ function useController() {
     }
   }, [])
 
+  async function checkMac() {
+    if (busy.current) return
+    busy.current = true
+    setUi({ checking: true })
+    const next = await findMacUpdate()
+    busy.current = false
+    setUi(next)
+    setOffer(next.apkVersion)
+  }
+
+  // Once per launch, so the offer never lands on top of a video.
+  useEffect(() => {
+    if (mac && autoUpdate) void checkMac()
+  }, [autoUpdate])
+
   async function act(install: boolean) {
     if (busy.current || ui.checking) return
     setMessage('')
-    if (!android) {
-      setUi({ checking: true })
-      const controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), 8000)
-      try {
-        for (let page = 1; ; page++) {
-          const response = await fetch(`https://api.github.com/repos/Swastikdan/Flux/releases?per_page=30&page=${page}`,
-            { signal: controller.signal })
-          if (!response.ok) throw new Error()
-          const releases = await response.json() as { tag_name: string; prerelease: boolean; assets: { name: string }[] }[]
-          const found = releases.find(r => !r.prerelease && /-build\.\d+$/.test(r.tag_name) &&
-            r.assets.some(a => /^Flux-Android-.+\.apk$/.test(a.name)))
-          if (found || releases.length < 30) {
-            setMessage(found ? `Version ${found.tag_name.slice(1).split('-build.')[0]} available` : 'No Android update found')
-            break
-          }
-        }
-      } catch {
-        setMessage('Could not check for updates')
-      } finally {
-        clearTimeout(timeout)
-        setUi({})
-      }
-      return
-    }
+    if (mac && !(install && ui.download)) return checkMac()
     if (!install) {
       requested.current = true
       setOffer(undefined)
@@ -85,7 +109,9 @@ function useController() {
       const result = await nativeLibrary().installUpdate(apk.url, apk.digest)
       setMessage(result === 'permission'
         ? 'Allow installs from Flux in Android settings, then tap Install again.'
-        : 'Android installer opened')
+        : result === 'restarting'
+          ? 'Restarting Flux…'
+          : 'Android installer opened')
     } catch (error) {
       setMessage(error instanceof Error ? error.message.split('\n')[0] || 'Install failed' : 'Install failed')
     } finally {
@@ -95,7 +121,7 @@ function useController() {
     }
   }
   const showModal = ui.required || (offer !== undefined &&
-    (offer === ui.apkBuild || (ui.ready && offer === ui.pending)))
+    (offer === (ui.apkBuild ?? ui.apkVersion) || (ui.ready && offer === ui.pending)))
   return { ui, percent, message, offer, showModal, ignore: () => setOffer(undefined), act }
 }
 
@@ -121,9 +147,9 @@ export function PhoneUpdateProvider({ children }: PropsWithChildren) {
 export function UpdateAction({ install = false }: { install?: boolean } = {}) {
   const { ui, percent, act } = usePhoneUpdate()
   return (
-    <View layout={{ minWidth: 112 }}>
+    <View layout={{ minWidth: mac ? undefined : 112 }}>
       <SecondaryButton
-        full
+        full={!mac}
         label={actionLabel(ui, percent, install)}
         disabled={!!ui.checking || percent !== null}
         onPress={() => void act(install)}
@@ -176,17 +202,25 @@ function UpdateModal() {
             {`Flux ${ui.apkVersion ?? ui.version} ${ui.required ? 'required' : 'available'}`}
           </Text>
         </View>
-        <Text weight="medium" fontSize={15} color={colors.ink}>What’s new</Text>
-        {/* Nitro ScrollView defaults to flex: 1 and collapses inside a content-sized dialog. */}
-        <View layout={{ width: '100%', height: 130, minHeight: 46, flexShrink: 1 }}>
-          <ScrollView layout={{ flex: 1, width: '100%' }} contentInsetAdjustmentBehavior="never">
-            <ScrollViewContent layout={{ width: '100%', paddingVertical: 2, paddingRight: 6 }}>
-              <Text fontSize={14} lineHeight={21} color={colors.muted}>
-                {notes}
-              </Text>
-            </ScrollViewContent>
-          </ScrollView>
-        </View>
+        {ui.download ? (
+          <Text fontSize={14} lineHeight={21} color={colors.muted}>
+            Flux will restart to finish installing.
+          </Text>
+        ) : (
+          <>
+            <Text weight="medium" fontSize={15} color={colors.ink}>What’s new</Text>
+            {/* Nitro ScrollView defaults to flex: 1 and collapses inside a content-sized dialog. */}
+            <View layout={{ width: '100%', height: 130, minHeight: 46, flexShrink: 1 }}>
+              <ScrollView layout={{ flex: 1, width: '100%' }} contentInsetAdjustmentBehavior="never">
+                <ScrollViewContent layout={{ width: '100%', paddingVertical: 2, paddingRight: 6 }}>
+                  <Text fontSize={14} lineHeight={21} color={colors.muted}>
+                    {notes}
+                  </Text>
+                </ScrollViewContent>
+              </ScrollView>
+            </View>
+          </>
+        )}
         {message ? <Text fontSize={13} color={colors.muted}>{message}</Text> : null}
         <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingTop: 4 }}>
           {!ui.required ? (

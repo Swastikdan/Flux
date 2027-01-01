@@ -144,7 +144,11 @@ export function PebblyScreen({
         ? 'Linking…'
         : pebblyPhase === 'error'
           ? 'Needs attention'
-          : 'Up to date'
+          : !online
+            ? 'Offline'
+            : pebbly.lastSyncAt != null
+              ? 'Up to date'
+              : 'Connected'
 
   const buttons = (
     <>
@@ -154,7 +158,7 @@ export function PebblyScreen({
         disabled={busy || pebblyPhase === 'syncing'}
       />
       <SecondaryButton
-        label="Disconnect"
+        label="Disconnect Pebbly"
         onPress={() => {
           disconnectPebbly()
           setMessage('')
@@ -171,7 +175,7 @@ export function PebblyScreen({
           ? 'Linking…'
           : requestingCode && !pebblyChallenge
             ? 'Preparing…'
-            : 'Continue on Pebbly'
+            : 'Open Pebbly'
       }
       onPress={() => void openConnectPage()}
       disabled={busy || requestingCode || !online || pebblyPhase === 'connecting'}
@@ -179,7 +183,7 @@ export function PebblyScreen({
   )
   const newCode = (
     <SecondaryButton
-      label={requestingCode ? 'Generating code…' : 'New code'}
+      label={requestingCode ? 'Generating code…' : 'Get new code'}
       size={split ? 'regular' : 'compact'}
       onPress={() => void requestChallenge()}
       disabled={busy || requestingCode || !online || pebblyPhase === 'connecting'}
@@ -308,8 +312,8 @@ export function PebblyScreen({
                         : !online
                           ? 'Offline'
                           : pebblyError
-                            ? 'Code expired · Request a new code'
-                            : 'Tap New code to generate a linking code'}
+                            ? pebblyError
+                            : 'Select Get new code to link'}
                 </Text>
               </View>
 

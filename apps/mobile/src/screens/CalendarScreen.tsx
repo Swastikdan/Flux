@@ -127,7 +127,7 @@ export function CalendarScreen() {
       />
       {failures ? (
         <View layout={{ paddingHorizontal: pageGutter }}>
-          <Notice message="Some air dates couldn’t be loaded." />
+          <Notice message="Some air dates couldn’t load. Pull to refresh or check your connection." />
         </View>
       ) : null}
       {sections.length ? (
@@ -220,7 +220,7 @@ export function CalendarScreen() {
           <EmptyState
             icon={calendarIcon}
             title="Nothing scheduled"
-            message="Save TV shows to your library and their upcoming episodes will show up here."
+            message="Add TV shows to your watchlist or a library folder to see upcoming episodes."
           />
         </PullToRefresh>
       )}

@@ -40,7 +40,7 @@ export function ReleaseRows({
   if (!preferences.metadataEnabled || !next?.length) return null
   return (
     <CatalogRow
-      title="Coming soon from people you follow"
+      title="From people you follow"
       items={next}
       onOpen={(title) => {
         if (!getTitle(title.id)) registerOnlineTitle(title)

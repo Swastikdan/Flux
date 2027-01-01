@@ -20,7 +20,8 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
   static func openPreview(html: String, options: String, listener: any Callback<String, Void>) {
     DispatchQueue.main.async {
       #if os(macOS)
-      guard let window = NSApplication.shared.keyWindow ?? NSApplication.shared.mainWindow,
+      guard let window = NSApplication.shared.keyWindow ?? NSApplication.shared.mainWindow
+          ?? NSApplication.shared.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
         let content = window.contentView,
         !content.subviews.contains(where: { $0 is FluxPreviewView }) else {
           _ = try? listener.callSync("error")
@@ -173,6 +174,8 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
   }
 }
 
+private let previewOrigin = URL(string: "https://flux.invalid/")!
+
 private func previewWebView() -> WKWebView {
   let config = WKWebViewConfiguration()
   config.websiteDataStore = .nonPersistent()
@@ -183,7 +186,12 @@ private func previewWebView() -> WKWebView {
   #else
   config.allowsInlineMediaPlayback = true
   #endif
-  return WKWebView(frame: .zero, configuration: config)
+  let web = WKWebView(frame: .zero, configuration: config)
+  #if os(macOS)
+  // Shows the black view behind it until the page paints, instead of white.
+  web.setValue(false, forKey: "drawsBackground")
+  #endif
+  return web
 }
 
 private func loadPreviewDocument(_ html: String, in web: WKWebView, while active: @escaping () -> Bool) {
@@ -204,7 +212,7 @@ private func loadPreviewDocument(_ html: String, in web: WKWebView, while active
   ) { list, _ in
     guard active() else { return }
     if let list { web.configuration.userContentController.add(list) }
-    web.loadHTMLString(html, baseURL: URL(string: "https://flux.invalid/"))
+    web.loadHTMLString(html, baseURL: previewOrigin)
   }
 }
 
@@ -217,10 +225,11 @@ private func observePreviewEvents(
   }
 }
 
-private func previewAllows(_ action: WKNavigationAction, in web: WKWebView) -> Bool {
+/// The main frame only ever shows our own document. `web.url` already names it while this decision is pending.
+private func previewAllows(_ action: WKNavigationAction) -> Bool {
   action.targetFrame?.isMainFrame == false
     ? action.request.url?.scheme == "https"
-    : action.targetFrame != nil && web.url == nil && action.navigationType == .other
+    : action.targetFrame != nil && action.request.url == previewOrigin && action.navigationType == .other
 }
 
 #if os(macOS)
@@ -238,25 +247,28 @@ private final class FluxPreviewView: NSView, WKNavigationDelegate {
     layer?.backgroundColor = NSColor.black.cgColor
     layer?.zPosition = 1000
     web.navigationDelegate = self
-    web.frame = bounds
+    // The window buttons and Back share a bar, clear of the player's own controls.
+    web.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 52)
     web.autoresizingMask = [.width, .height]
     addSubview(web)
     let close = NSButton(
-      image: NSImage(systemSymbolName: "chevron.backward.circle.fill", accessibilityDescription: "Back")
+      image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back")
         ?? NSImage(),
       target: self, action: #selector(stopPreview))
     close.isBordered = false
     close.contentTintColor = .white
-    close.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 28, weight: .regular)
+    close.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+    close.wantsLayer = true
+    close.layer?.backgroundColor = NSColor(white: 0.17, alpha: 1).cgColor
+    close.layer?.cornerRadius = 16
     close.toolTip = "Back"
     close.translatesAutoresizingMaskIntoConstraints = false
     addSubview(close)
     NSLayoutConstraint.activate([
-      // Clears the window buttons that sit over full-height content.
-      close.topAnchor.constraint(equalTo: topAnchor, constant: 40),
-      close.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-      close.widthAnchor.constraint(equalToConstant: 40),
-      close.heightAnchor.constraint(equalToConstant: 40)
+      close.topAnchor.constraint(equalTo: topAnchor, constant: 14),
+      close.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 96),
+      close.widthAnchor.constraint(equalToConstant: 32),
+      close.heightAnchor.constraint(equalToConstant: 32)
     ])
   }
 
@@ -297,7 +309,12 @@ private final class FluxPreviewView: NSView, WKNavigationDelegate {
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-    decisionHandler(report == nil || previewAllows(action, in: webView) ? .allow : .cancel)
+    // YouTube offers this link when an owner doesn't allow a video in other apps.
+    if action.targetFrame == nil, action.navigationType == .linkActivated, let url = action.request.url,
+      url.scheme == "https", url.host == "www.youtube.com" {
+      NSWorkspace.shared.open(url)
+    }
+    decisionHandler(report == nil || previewAllows(action) ? .allow : .cancel)
   }
 }
 #endif
@@ -367,7 +384,7 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-    decisionHandler(previewAllows(action, in: webView) ? .allow : .cancel)
+    decisionHandler(previewAllows(action) ? .allow : .cancel)
   }
 }
 #endif

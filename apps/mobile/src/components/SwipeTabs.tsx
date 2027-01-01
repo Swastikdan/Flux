@@ -314,8 +314,9 @@ export function TabSwipeArea<T extends string>({
   return <View gestureRecognizers={gestures}>{children}</View>
 }
 
-const pillHeight = 40
-const inset = 4
+// On desktop the strip is as tall as the toolbar buttons beside it, so it doesn't read as one more button.
+const pillHeight = desktop ? 26 : 40
+const inset = desktop ? 3 : 4
 
 type SwipeTabBarProps<T extends string> = {
   options: readonly SwipeTabOption<T>[]

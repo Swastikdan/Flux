@@ -106,7 +106,7 @@ export class PebblyResponseError extends Error {
 
 export class PebblyAuthError extends Error {
   constructor() {
-    super('Pebbly rejected this device token. Generate a new one in Pebbly and reconnect.')
+    super('Your Pebbly session expired. Link this device again in Settings → Pebbly sync.')
     this.name = 'PebblyAuthError'
   }
 }
@@ -191,7 +191,7 @@ async function requestPublic(url: string, init: HttpInit) {
       },
     })) as HttpResponse
   } catch {
-    throw new Error('Could not reach Pebbly. Check the server address and your connection.')
+    throw new Error('Couldn’t reach Pebbly. Check your internet connection and try again.')
   } finally {
     clearTimeout(timer)
   }
@@ -313,7 +313,7 @@ async function request(url: string, token: string, init: HttpInit) {
       },
     })) as HttpResponse
   } catch {
-    throw new Error('Could not reach Pebbly. Check the server address and your connection.')
+    throw new Error('Couldn’t reach Pebbly. Check your internet connection and try again.')
   } finally {
     clearTimeout(timer)
   }

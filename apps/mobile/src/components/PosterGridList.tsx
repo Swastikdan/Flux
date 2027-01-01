@@ -3,8 +3,8 @@ import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { Poster } from '@/components/Poster'
 import { useColors } from '@/theme'
-import { usePosterGrid } from '@/responsive'
-import { desktopGap, desktopGutter, metrics } from '@/layout-metrics'
+import { usePosterGrid, useViewSize } from '@/responsive'
+import { desktopGap, desktopGutter, metrics, wideCardHeight } from '@/layout-metrics'
 import {
   List,
   View,
@@ -15,6 +15,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { Title } from '@/data/catalog'
+import { ContinueCard, type RailItem } from '@/components/CatalogRow'
 import {
   CARD_TITLE_LINE_HEIGHT,
   CARD_META_LINE_HEIGHT,
@@ -31,6 +32,8 @@ export type PosterGridItem = {
   progress?: number
   online?: boolean
   watched?: boolean
+  /** Draws the title as a wide Continue Watching card when the grid is `wide`. */
+  resume?: RailItem
 }
 
 type GridRowData = {
@@ -58,7 +61,11 @@ function itemEqual(a?: PosterGridItem, b?: PosterGridItem): boolean {
     a.subtitle === b.subtitle &&
     a.progress === b.progress &&
     a.online === b.online &&
-    a.watched === b.watched
+    a.watched === b.watched &&
+    a.resume?.season === b.resume?.season &&
+    a.resume?.episode === b.resume?.episode &&
+    a.resume?.episodeName === b.resume?.episodeName &&
+    a.resume?.remaining === b.resume?.remaining
   )
 }
 
@@ -96,7 +103,15 @@ function GridRowView({ data }: { data: GridRowData }) {
         paddingBottom: rowSpacing,
       }}
     >
-      {cells.map((cell, column) => (
+      {cells.map((cell, column) => cell.resume ? (
+        <ContinueCard
+          key={column}
+          item={cell.resume}
+          width={cardWidth}
+          onPress={() => onPress(cell.title)}
+          onLongPress={onLongPress ? () => onLongPress(cell.title) : undefined}
+        />
+      ) : (
         <GridCard
           key={column}
           title={cell.title}
@@ -140,6 +155,7 @@ export function PosterGridList({
   onScroll,
   onVisibleItemsChange,
   listMode = false,
+  wide = false,
   topPadding = 12,
   bottomPadding = 28,
   onRefresh,
@@ -153,14 +169,19 @@ export function PosterGridList({
   onScroll?: (event: ScrollEvent) => void
   onVisibleItemsChange?: (items: PosterGridItem[]) => void
   listMode?: boolean
+  /** Lays out items that carry a `resume` card. */
+  wide?: boolean
   topPadding?: number
   bottomPadding?: number
   onRefresh?: () => void | Promise<unknown>
   refreshing?: boolean
   refreshIndicatorTop?: number
 }) {
-  const grid = usePosterGrid('poster')
-  const cardWidth = listMode ? 0 : grid.cardWidth
+  const { width } = useViewSize()
+  const grid = usePosterGrid(wide ? 'wide' : 'poster')
+  // Shelf cards leave a peek of the next one; a grid fills the row instead.
+  const wideWidth = Math.floor((width - 2 * gutter + desktopGap) / grid.columns) - desktopGap
+  const cardWidth = listMode ? 0 : wide ? wideWidth : grid.cardWidth
   const columns = listMode ? 1 : grid.columns
   // A new source resets native scroll position on a filter or sort change.
   const source = useMemo(createGridSource, [resetKey])
@@ -179,7 +200,7 @@ export function PosterGridList({
   const rows = useMemo<ListItem<GridRowTypes>[]>(() => {
     const result: ListItem<GridRowTypes>[] = []
     const seen = new Set<string>()
-    const height = listMode ? 88 :
+    const height = listMode ? 88 : wide ? wideCardHeight(cardWidth) + rowSpacing :
       Math.ceil(cardWidth * 1.5) +
       CARD_TEXT_GAP +
       CARD_TITLE_LINE_HEIGHT +
@@ -212,6 +233,7 @@ export function PosterGridList({
   }, [
     items,
     listMode,
+    wide,
     columns,
     cardWidth,
     handlePress,

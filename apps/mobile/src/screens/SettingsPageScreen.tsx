@@ -1,7 +1,7 @@
 import { desktop, fieldHeight, pageGutter, tv, useRemoteKeys } from '@/desktop'
 import { DesktopHeaderContext } from '@/desktop-header'
 import { sourceLabels } from '@/library-source'
-import { useOpenSettings } from '@/settings-nav'
+import { settingsParents, useOpenSettings } from '@/settings-nav'
 import { LibraryRecoveryScreen } from '@/screens/LibraryRecoveryScreen'
 import { ServerConnectScreen } from '@/screens/ServerConnectScreen'
 import { StorageScreen } from '@/screens/StorageScreen'
@@ -152,7 +152,7 @@ export function SettingsPageScreen({
         title={titles[page]}
         subtitle={
           page === 'family'
-            ? 'Titles above the limit are hidden and blocked. Changes are PIN-protected.'
+            ? 'Titles above the limit are hidden and blocked.'
             : undefined
         }
         onBack={() => navigation.goBack()}
@@ -365,6 +365,7 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [pickKindSheet, setPickKindSheet] = useState(false)
   const [editKindSheet, setEditKindSheet] = useState(false)
   const split = useContext(SettingsSplit) > 0
+  const openSettings = useOpenSettings()
   const folders = useMemo(() => {
     const grouped = new Map<string, LibraryRoot[]>()
     for (const root of libraryRoots) {
@@ -492,6 +493,31 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
               <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
                 Add a media folder and Flux will bring your movies and shows together here.
               </Text>
+            ) : null}
+            {split ? (
+              <SettingsSection title="Maintenance">
+                <SettingsGroup>
+                  <SettingsRow
+                    title="Scan library"
+                    icon={refreshIcon}
+                    navigation
+                    onPress={() => openSettings('scan')}
+                  />
+                  <SettingsRow
+                    title="Storage"
+                    icon={hardDriveIcon}
+                    navigation
+                    onPress={() => openSettings('storage')}
+                  />
+                  <SettingsRow
+                    title="Reconnect media"
+                    icon={folderIcon}
+                    navigation
+                    onPress={() => openSettings('recovery')}
+                    last
+                  />
+                </SettingsGroup>
+              </SettingsSection>
             ) : null}
           </>
         ) : (
@@ -664,11 +690,15 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
 export function SettingsDetail({ page }: { page: SettingsPage }) {
   const colors = useColors()
   const [nested, setNested] = useState<{ title: string; onBack: () => void } | null>(null)
+  const openSettings = useOpenSettings()
+  // Customize Home is part of General here, so it has nothing to go back to.
+  const parent = page === 'homeLayout' ? undefined : settingsParents[page]
+  const back = nested?.onBack ?? (parent ? () => openSettings(parent) : undefined)
   useRemoteKeys(
-    nested
+    back
       ? (key) => {
           if (key !== 'back') return false
-          nested.onBack()
+          back()
           return true
         }
       : null,
@@ -704,9 +734,9 @@ export function SettingsDetail({ page }: { page: SettingsPage }) {
               paddingHorizontal: 32,
             }}
           >
-            {nested ? (
+            {back ? (
               <Pressable
-                onPress={nested.onBack}
+                onPress={back}
                 enforceMinSize={false}
                 layout={{ width: 28, height: 28, marginLeft: -8, alignItems: 'center', justifyContent: 'center' }}
                 style={{ cornerRadius: 8 }}
@@ -714,12 +744,22 @@ export function SettingsDetail({ page }: { page: SettingsPage }) {
                 <Icon source={chevronLeftIcon} size={17} color={colors.ink} />
               </Pressable>
             ) : null}
+            {page === 'about' ? (
+              <View layout={{ marginRight: 4 }}>
+                <FluxMark size={24} />
+              </View>
+            ) : null}
             <Text weight="bold" fontSize={18} lineHeight={24} color={colors.ink} numberOfLines={1}>
-              {nested?.title ?? pageTitle}
+              {nested?.title ?? (page === 'about' ? 'Flux' : pageTitle)}
             </Text>
+            {page === 'about' ? (
+              <Text weight="medium" fontSize={13} color={colors.muted}>
+                {getInstalledAppVersionLabel()}
+              </Text>
+            ) : null}
           </View>
         ) : (
-          <TabHeader title={pageTitle} />
+          <TabHeader title={pageTitle} onBack={back} />
         )}
         {desktop ? (
           <DesktopHeaderContext.Provider value={header}>
@@ -971,7 +1011,8 @@ function PageBody({ page }: { page: SettingsPage }) {
             ) : null}
             {pinRequest?.mode && pinRequest.mode !== 'set' ? (
               <Text weight="regular" fontSize={12} lineHeight={18} color={colors.muted}>
-                Forgot your PIN? Clear Flux’s app data to reset it.
+                Forgot your PIN? Resetting requires clearing Flux’s app data, which removes your
+                library, watchlist, and settings.
               </Text>
             ) : null}
             <PrimaryButton
@@ -1154,7 +1195,7 @@ function PageBody({ page }: { page: SettingsPage }) {
                   onPress={() => {
                     clearOnlineCache()
                     setMessage(
-                      'Metadata refreshed. Check Library report for any titles needing attention.',
+                      'Metadata cache cleared. Details will reload next time you open each title.',
                     )
                   }}
                 />
@@ -1241,27 +1282,32 @@ function PageBody({ page }: { page: SettingsPage }) {
   )
   return (
     <SettingsScroll>
-      <View layout={{ alignItems: 'center', gap: 6, paddingVertical: 18 }}>
-        <FluxMark size={54} />
-        <Text weight="black" fontSize={34} color={colors.ink}>
-          Flux
-        </Text>
-        {versionLabel ? (
-          <Text weight="medium" fontSize={13} color={colors.muted}>
-            {versionLabel}
+      {/* Desktop names the app in the pane header. */}
+      {desktop ? null : (
+        <>
+          <View layout={{ alignItems: 'center', gap: 6, paddingVertical: 18 }}>
+            <FluxMark size={54} />
+            <Text weight="black" fontSize={34} color={colors.ink}>
+              Flux
+            </Text>
+            {versionLabel ? (
+              <Text weight="medium" fontSize={13} color={colors.muted}>
+                {versionLabel}
+              </Text>
+            ) : null}
+          </View>
+          <Text weight="regular" fontSize={14} lineHeight={22} color={colors.muted} textAlign="center">
+            Your library, watchlist and progress live on this device, and your server stays yours.
           </Text>
-        ) : null}
-      </View>
-      <Text weight="regular" fontSize={14} lineHeight={22} color={colors.muted} textAlign="center">
-        Your library, watchlist and progress live on this device, and your server stays yours.
-      </Text>
+        </>
+      )}
       {split ? (
         <SettingsSection title="Updates">
           <AppUpdateSection showSectionLabel={false} />
         </SettingsSection>
       ) : null}
       {details}
-      <Notice message="Metadata and artwork are provided by TMDB. Your library, watchlist and progress stay on this device." />
+      <Notice message="Metadata and artwork come from TMDB. This app is not endorsed or certified by TMDB." />
     </SettingsScroll>
   )
 }
@@ -1611,7 +1657,7 @@ function ReportPage({ embedded = false }: { embedded?: boolean } = {}) {
                 Manage videos and title matches.
               </Text>
               <PrimaryButton
-                label="Reconnect missing folders or files"
+                label="Reconnect media"
                 onPress={() => openSettings('recovery')}
               />
             </>
@@ -1760,7 +1806,7 @@ function ScanPage() {
         `${result.scanned} folders scanned · ${result.videos} videos · ${result.unavailable.length} unavailable`,
       )
     } catch {
-      setMessage('Could not scan the selected folders.')
+      setMessage('Couldn’t scan these folders. Check folder access and try again.')
     } finally {
       setScanning(false)
     }

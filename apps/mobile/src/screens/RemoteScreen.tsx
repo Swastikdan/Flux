@@ -50,14 +50,14 @@ export function CastControls({
           next.state === 'idle' ||
           (next.state !== 'playing' && Date.now() - started > 60_000)
         ) {
-          setError(next.error || (next.state === 'idle' ? '' : 'No Cast device connected.'))
+          setError(next.error || (next.state === 'idle' ? '' : 'Cast connection failed or timed out.'))
           setChecking(false)
           return
         }
         timer = setTimeout(refresh, 500)
       } catch {
         if (active) {
-          setError('Could not read the Cast session.')
+          setError('Couldn’t reach Google Cast. Check that your TV is on the same Wi-Fi network.')
           setChecking(false)
         }
       }
@@ -93,7 +93,11 @@ export function CastControls({
       if (alive.current) setChecking(true)
     } catch (cause) {
       if (alive.current)
-        setError(cause instanceof Error ? cause.message : 'Could not open Google Cast.')
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : 'Couldn’t open Google Cast. Check that your TV is on the same Wi-Fi network.',
+        )
     } finally {
       starting.current = false
     }

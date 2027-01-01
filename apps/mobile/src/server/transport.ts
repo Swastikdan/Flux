@@ -86,7 +86,7 @@ async function readError(response: HttpResponse) {
   } catch {
     // Non-JSON error body.
   }
-  return `The server returned HTTP ${response.status}.`
+  return `The server returned an error (code ${response.status}).`
 }
 
 async function requestServer(url: string, init: HttpInit): Promise<HttpResponse> {
@@ -122,13 +122,13 @@ export async function probeServer(address: string): Promise<ServerStatus> {
       ).status()
     } catch {
       throw new Error(
-        'Could not reach the server. Check the address, the Wi-Fi network, and the server certificate.',
+        'Couldn’t reach the server. Check the address, your network, and the server certificate.',
       )
     }
     if (!response.ok) throw new ServerRequestError(await readError(response), response.status)
     const body = (await response.json()) as Partial<ServerStatus>
     if (typeof body.serverId !== 'string' || typeof body.version !== 'string')
-      throw new Error('That address does not look like a Flux Server.')
+      throw new Error('No Flux Server responded at that address.')
     return {
       version: body.version,
       serverId: body.serverId,
@@ -179,7 +179,9 @@ export async function authenticateServer(
       (typeof value.device.id !== 'string' && typeof value.device.id !== 'number') ||
       typeof value.device.name !== 'string'
     )
-      throw new Error('The server returned an incomplete sign-in response.')
+      throw new Error(
+        'Sign-in failed because the server response was incomplete. Update Flux Server and try again.',
+      )
     return {
       address: normalized,
       serverId: typeof value.serverId === 'string' ? value.serverId : status.serverId,

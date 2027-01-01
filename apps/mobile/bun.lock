@@ -47,12 +47,13 @@
     },
   },
   "patchedDependencies": {
+    "nitro-ui-navigation@0.6.1": "patches/nitro-ui-navigation@0.6.1.patch",
     "nitro-ui-desktop@0.0.11": "patches/nitro-ui-desktop@0.0.11.patch",
-    "nitro-ui-runtime@0.6.1": "patches/nitro-ui-runtime@0.6.1.patch",
     "nitro-ui-cli@0.6.1": "patches/nitro-ui-cli@0.6.1.patch",
+    "nitro-ui-macos@0.0.11": "patches/nitro-ui-macos@0.0.11.patch",
     "nitro-ui-layout@0.6.1": "patches/nitro-ui-layout@0.6.1.patch",
     "nitro-ui-renderer@0.6.1": "patches/nitro-ui-renderer@0.6.1.patch",
-    "nitro-ui-navigation@0.6.1": "patches/nitro-ui-navigation@0.6.1.patch",
+    "nitro-ui-runtime@0.6.1": "patches/nitro-ui-runtime@0.6.1.patch",
   },
   "packages": {
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],

@@ -90,7 +90,18 @@ function WideCell({ item }: { item: CellItem }) {
   )
 }
 
-function ContinueCell({ item }: { item: CellItem }) {
+/** A wide card led by the episode, with what's left to watch. */
+export function ContinueCard({
+  item,
+  width,
+  onPress,
+  onLongPress,
+}: {
+  item: RailItem
+  width: number
+  onPress: () => void
+  onLongPress?: () => void
+}) {
   const { isEpisodeWatched } = usePlaybackProgress()
   const episode = item.episodeInfo
   const obscured =
@@ -98,16 +109,27 @@ function ContinueCell({ item }: { item: CellItem }) {
     episode &&
     !isEpisodeWatched(item.title.id, episode.season, episode.episode)
   return (
+    <WideCard
+      title={item.title}
+      width={width}
+      label={item.label}
+      progress={item.progress}
+      episode={episode ? { stillPath: episode.stillPath, obscured } : undefined}
+      episodeName={item.episodeName}
+      badge={item.episode ? `E${item.episode}` : undefined}
+      remaining={item.remaining}
+      onPress={onPress}
+      onLongPress={onLongPress}
+    />
+  )
+}
+
+function ContinueCell({ item }: { item: CellItem }) {
+  return (
     <View layout={{ paddingRight: gap }}>
-      <WideCard
-        title={item.title}
+      <ContinueCard
+        item={item}
         width={item.cardWidth}
-        label={item.label}
-        progress={item.progress}
-        episode={episode ? { stillPath: episode.stillPath, obscured } : undefined}
-        episodeName={item.episodeName}
-        badge={item.episode ? `E${item.episode}` : undefined}
-        remaining={item.remaining}
         onPress={item.onPress}
         onLongPress={item.onLongPress}
       />

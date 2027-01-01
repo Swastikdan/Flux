@@ -41,6 +41,8 @@ import { tmdbCollections } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { useOpenSettings } from '@/settings-nav'
 import { useLabs } from '@/labs'
+import { usePlayTitle } from '@/play-title'
+import { resumeItem } from '@/resume-item'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
 import { PrimaryButton } from '@/components/Buttons'
@@ -196,7 +198,8 @@ export function LibrariesScreen({
     refreshLibrary,
     refreshServer,
   } = useApp()
-  const { progressFor, progress } = usePlaybackProgress()
+  const { progressFor, progress, isEpisodeWatched } = usePlaybackProgress()
+  const play = usePlayTitle()
   const [tab, setTab] = useState<LibraryTab>(initialTab)
   useEffect(() => {
     if (activeTab === 'libraries' && tab === 'collections') requestServerCollections()
@@ -304,7 +307,8 @@ export function LibrariesScreen({
       )
   }, [tab, automatic, customCollections, serverTmdbCollections])
 
-  const { artwork } = useLabs()
+  const { artwork, enabled: labFlags } = useLabs()
+  const history = desktop && tab === 'history'
   const collectionItems = useMemo<PosterGridItem[]>(
     () =>
       custom.map(({ id, name, count, cover, poster }) => ({
@@ -340,9 +344,18 @@ export function LibrariesScreen({
           title,
           progress: entry && entry.duration > 0 ? entry.position / entry.duration : undefined,
           online: title.source === 'online',
+          resume:
+            history && entry
+              ? resumeItem(
+                  title,
+                  entry,
+                  labFlags.spoilers === true &&
+                    !isEpisodeWatched(title.id, entry.season ?? 0, entry.episode ?? 0),
+                )
+              : undefined,
         }
       }),
-    [visible, progressFor],
+    [visible, progressFor, history, labFlags.spoilers, isEpisodeWatched],
   )
 
   const handleVisibleItems = useCallback(
@@ -675,7 +688,7 @@ export function LibrariesScreen({
                           }}
                         >
                           <Text weight="medium" fontSize={13} color={colors.ink}>
-                            {`Show more collections (${custom.length - collectionLimit} remaining)`}
+                            Show more collections
                           </Text>
                         </Pressable>
                       ) : null}
@@ -710,7 +723,7 @@ export function LibrariesScreen({
                       <EmptyState
                         icon={collectionsIcon}
                         title="No collections yet"
-                        message="Franchise collections appear here automatically from TMDB. Create your own to group titles for a mood or a movie night."
+                        message="TMDB collections appear automatically. Create your own to group titles."
                         action={{ label: 'Create collection', onPress: () => setCreateOpen(true) }}
                       />
                     </View>
@@ -723,13 +736,14 @@ export function LibrariesScreen({
               onScroll={onDockScroll}
               items={gridItems}
               listMode={listMode}
+              wide={history}
               resetKey={gridResetKey}
               onVisibleItemsChange={handleVisibleItems}
               topPadding={4}
               bottomPadding={contentBottomPadding}
               onRefresh={handleRefresh}
               refreshIndicatorTop={8}
-              onPress={open}
+              onPress={history ? (title) => play(title) : open}
               onLongPress={(title) => setContextTarget({ title })}
             />
           ) : (
@@ -1023,7 +1037,7 @@ export function LibrariesScreen({
           </View>
         </View>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 8 }}>
-          <PrimaryButton label="Create" onPress={create} disabled={!collectionName.trim()} />
+          <PrimaryButton label="Create collection" onPress={create} disabled={!collectionName.trim()} />
         </View>
       </BottomSheet>
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />

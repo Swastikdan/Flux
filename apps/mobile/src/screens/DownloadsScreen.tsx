@@ -41,7 +41,7 @@ export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
   const items = offlineDownloadsLoaded ? offlineDownloads : undefined
   useEffect(() => {
     void refreshDownloads().catch(() => {
-      setMessage('Could not read downloads.')
+      setMessage('Couldn’t load downloads. Pull to refresh to try again.')
     })
   }, [refreshDownloads])
 
@@ -49,7 +49,7 @@ export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
     try {
       await cancelDownload(item.key)
     } catch {
-      setMessage('Could not remove this download.')
+      setMessage(`Couldn’t remove ${item.name}. Try again.`)
     } finally {
       setRemoving(undefined)
     }
@@ -60,7 +60,11 @@ export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
       if (item.status === 'paused') await resumeDownload(item)
       else await pauseDownload(item.key)
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not update the download.')
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : `Couldn’t update ${item.name}. Try again.`,
+      )
     }
   }
   const retryFileId = (item: OfflineDownload) => {
@@ -77,7 +81,11 @@ export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
       await queueServerDownload(serverSession, fileId, item.name, item.certification)
       await refreshDownloads()
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not retry the download.')
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : `Couldn’t retry ${item.name}. Check your server connection.`,
+      )
     }
   }
   const visible = items?.filter((item) =>
@@ -88,7 +96,7 @@ export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
       await refreshDownloads()
       setMessage('')
     } catch {
-      setMessage('Could not read downloads.')
+      setMessage('Couldn’t load downloads. Pull to refresh to try again.')
     }
   }, [refreshDownloads])
   return (
@@ -133,7 +141,7 @@ export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
               <EmptyState
                 icon={downloadIcon}
                 title="No downloaded videos yet"
-                message="Use Download from any movie or series menu to save videos for offline viewing."
+                message="Download movies and episodes from a Flux Server to watch offline."
               />
             ) : null}
             {visible?.slice(0, visibleLimit).map((item) => {
@@ -245,10 +253,10 @@ export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
                     {removing === item.key ? (
                       <View layout={{ flexDirection: 'row', gap: 8 }}>
                         <View layout={{ flex: 1 }}>
-                          <SecondaryButton label="Keep" onPress={() => setRemoving(undefined)} />
+                          <SecondaryButton label="Keep download" onPress={() => setRemoving(undefined)} />
                         </View>
                         <View layout={{ flex: 1 }}>
-                          <SecondaryButton label="Remove" onPress={() => void remove(item)} />
+                          <SecondaryButton label="Remove download" onPress={() => void remove(item)} />
                         </View>
                       </View>
                     ) : (
@@ -269,7 +277,7 @@ export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
             })}
             {visible && visible.length > visibleLimit ? (
               <SecondaryButton
-                label={`Show more downloads (${visible.length - visibleLimit} remaining)`}
+                label="Show more downloads"
                 onPress={() => setVisibleLimit((limit) => limit + pageSize)}
               />
             ) : null}

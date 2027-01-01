@@ -6,7 +6,7 @@ export const labNames = {
   clips: 'Local videos on Home',
   backup: 'Local library backup',
   spoilers: 'Spoiler protection',
-  handoff: 'Cross-device playback handoff',
+  handoff: 'Sync playback across devices',
   downloads: 'Smart downloads',
   lightMode: 'Light mode',
 }
@@ -17,9 +17,9 @@ export const sections = {
   local: 'Local Movies & Shows',
   next: 'Next Up',
   watchlist: 'Watchlist',
-  updates: 'Following updates',
+  updates: 'From people you follow',
   discover: 'Discover',
-  server: 'Server shelves',
+  server: 'Server rows',
   playUrl: 'Play from URL',
 }
 export type Section = keyof typeof sections
