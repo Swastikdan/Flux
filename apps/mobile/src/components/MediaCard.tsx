@@ -16,7 +16,8 @@ import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
-function useHoverArtwork(hovered: boolean) {
+/** Slowly zooms a card's artwork under the pointer and fades in its play button. */
+export function useHoverArtwork(hovered: boolean, playShown = hovered) {
   const artRef = useRef<ViewRef>(null)
   const playRef = useRef<ViewRef>(null)
   const animRef = useRef<Animator | null>(null)
@@ -25,7 +26,7 @@ function useHoverArtwork(hovered: boolean) {
   useLayoutEffect(() => {
     const play = playRef.current
     if (!desktop || !play) return
-    play.opacity = hovered ? 1 : 0
+    play.opacity = playShown ? 1 : 0
   }, [])
 
   useEffect(() => {
@@ -33,8 +34,8 @@ function useHoverArtwork(hovered: boolean) {
     const art = artRef.current
     if (art) {
       animRef.current?.stopAnimation(true)
-      const scale = hovered ? 1.045 : 1
-      const anim = art.animate(0.2, AnimationCurve.EaseOut, () => {
+      const scale = hovered ? 1.025 : 1
+      const anim = art.animate(0.5, AnimationCurve.EaseOut, () => {
         art.setScale(scale, scale, 1)
       })
       animRef.current = anim
@@ -43,9 +44,9 @@ function useHoverArtwork(hovered: boolean) {
     const play = playRef.current
     if (play) {
       playAnimRef.current?.stopAnimation(true)
-      const pScale = hovered ? 1 : 0.86
+      const pScale = playShown ? 1 : 0.86
       const anim = play.animate(0.18, AnimationCurve.EaseOut, () => {
-        play.opacity = hovered ? 1 : 0
+        play.opacity = playShown ? 1 : 0
         play.setScale(pScale, pScale, 1)
       })
       playAnimRef.current = anim
@@ -55,7 +56,7 @@ function useHoverArtwork(hovered: boolean) {
       animRef.current?.stopAnimation(true)
       playAnimRef.current?.stopAnimation(true)
     }
-  }, [hovered])
+  }, [hovered, playShown])
 
   return { artRef, playRef }
 }
@@ -145,17 +146,16 @@ export function MediaCard({
         pressScale={desktop ? 0.985 : 0.96}
       >
         <View layout={{ overflow: 'hidden' }} style={{ cornerRadius: desktop ? 10 : 8 }}>
-          <View ref={artRef}>
-            <Poster
-              title={title}
-              width={width}
-              aspectRatio={2 / 3}
-              radius={desktop ? 10 : 8}
-              progress={progress}
-              online={online}
-              watched={watched}
-            />
-          </View>
+          <Poster
+            title={title}
+            width={width}
+            aspectRatio={2 / 3}
+            radius={desktop ? 10 : 8}
+            progress={progress}
+            online={online}
+            watched={watched}
+            artRef={desktop ? artRef : undefined}
+          />
         </View>
         <CardText
           title={title.name}
@@ -208,16 +208,15 @@ export function GridCard({
         pressScale={desktop ? 0.985 : 0.96}
       >
         <View layout={{ overflow: 'hidden' }} style={{ cornerRadius: desktop ? 10 : 8 }}>
-          <View ref={artRef}>
-            <Poster
-              title={title}
-              aspectRatio={2 / 3}
-              radius={desktop ? 10 : 8}
-              progress={progress}
-              online={online}
-              watched={watched}
-            />
-          </View>
+          <Poster
+            title={title}
+            aspectRatio={2 / 3}
+            radius={desktop ? 10 : 8}
+            progress={progress}
+            online={online}
+            watched={watched}
+            artRef={desktop ? artRef : undefined}
+          />
         </View>
         <CardText title={title.name} subtitle={subtitle ?? (title.year ? String(title.year) : '')} />
       </Pressable>
@@ -339,20 +338,19 @@ export function WideCard({
         pressScale={desktop ? 0.985 : 0.97}
       >
         <View layout={{ width, height, overflow: 'hidden' }} style={{ cornerRadius: WIDE_RADIUS }}>
-          <View ref={artRef} layout={{ width, height }}>
-            <Poster
-              title={title}
-              path={path}
-              obscured={episode?.obscured}
-              width={width}
-              height={height}
-              radius={WIDE_RADIUS}
-              progress={desktop ? undefined : progress}
-              online={online}
-              watched={watched}
-              showBadge={desktop ? false : undefined}
-            />
-          </View>
+          <Poster
+            title={title}
+            path={path}
+            obscured={episode?.obscured}
+            width={width}
+            height={height}
+            radius={WIDE_RADIUS}
+            progress={desktop ? undefined : progress}
+            online={online}
+            watched={watched}
+            showBadge={desktop ? false : undefined}
+            artRef={desktop ? artRef : undefined}
+          />
           {desktop ? (
             <WideOverlay
               title={episodeName ?? title.name}

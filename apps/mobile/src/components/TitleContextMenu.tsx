@@ -182,8 +182,8 @@ export function TitleContextMenu({
           >
             {title.kind === 'series'
               ? deleteTargets?.fileUris.length === 1
-                ? 'This permanently deletes this series’s episode file and empty series folders from your device.'
-                : `This permanently deletes all ${deleteTargets?.fileUris.length ?? 0} episode files and empty series folders from your device.`
+                ? 'This permanently deletes the episode file and empty folders for this show from your device.'
+                : `This permanently deletes all ${deleteTargets?.fileUris.length ?? 0} episode files and empty folders for this show from your device.`
               : 'This permanently deletes this title’s video file from your device.'}
           </Text>
           {error ? <Notice message={error} tone="danger" /> : null}
@@ -203,7 +203,11 @@ export function TitleContextMenu({
                   onDeleted?.()
                 })
                 .catch((err) => {
-                  setError(err instanceof Error ? err.message : 'Could not delete the file.')
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : 'Couldn’t delete this file. Check storage permissions and try again.',
+                  )
                 })
                 .finally(() => setBusy(false))
             }}
@@ -304,7 +308,7 @@ export function TitleContextMenu({
             />
           ) : null}
           <ActionRow
-            label={isFinished ? 'Mark as unwatched' : 'Mark as finished'}
+            label={isFinished ? 'Mark as unwatched' : 'Mark as watched'}
             icon={isFinished ? eyeOffIcon : checkIcon}
             onPress={toggleWatched}
           />

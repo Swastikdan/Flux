@@ -130,8 +130,8 @@ function TvSharing() {
       ) : null}
       {state.paired > 0 ? (
         <SettingsRow
-          title={`Forget paired TVs (${state.paired})`}
-          subtitle="Stop sharing and require approval again."
+          title="Forget paired TVs"
+          subtitle={`${state.paired} paired ${state.paired === 1 ? 'TV' : 'TVs'}. Stop sharing and require approval again.`}
           onPress={() => void command('forget')}
         />
       ) : null}
@@ -198,7 +198,7 @@ function DeviceLabs({ part }: { part?: 'videos' | 'backup' }) {
       {(enabled.discovery || enabled.clips) && preferences.source === 'server' ? (
         <SettingsRow
           title="Device library paused"
-          subtitle="Select a source that includes this device."
+          subtitle="Choose All or This device in Library source."
         />
       ) : null}
         </>
@@ -207,11 +207,7 @@ function DeviceLabs({ part }: { part?: 'videos' | 'backup' }) {
         <>
       <SettingsRow
         title={labNames.backup}
-        subtitle={
-          desktop
-            ? 'Save locations and metadata to a file. Videos are excluded.'
-            : 'Save locations and metadata to a file on your phone. Videos are excluded.'
-        }
+        subtitle="Save locations and metadata to a file. Videos are not included."
       >
         <Toggle
           value={enabled.backup === true}

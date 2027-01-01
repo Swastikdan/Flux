@@ -372,11 +372,24 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
   }
 
   func installUpdate(url: String, sha256: String) throws -> any Promise<String> {
+    #if os(macOS)
+    Promise_swift__String.parallel(.global(qos: .userInitiated)) {
+      try MacUpdate.shared.install(url: url, sha256: sha256)
+      // Leaves time for the page to show the result before the app quits.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApplication.shared.terminate(nil) }
+      return "restarting"
+    }
+    #else
     throw RuntimeError("APK updates require Android.")
+    #endif
   }
 
   func updateProgress() throws -> Double {
+    #if os(macOS)
+    MacUpdate.shared.progress
+    #else
     -1
+    #endif
   }
 
   func haptic(style: String) throws {

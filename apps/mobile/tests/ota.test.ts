@@ -37,6 +37,7 @@ test('preview sends app policy separately from untrusted player content', async 
   expect(html).toContain('id="loader"')
   expect(html).toContain('prefers-reduced-motion:reduce')
   expect(html).toContain('title="Video preview"')
+  expect(html).toContain('referrerpolicy="strict-origin-when-cross-origin"')
   expect(html).toContain("addEventListener('load', hideLoader")
   onEvent('{"position":22,"duration":60,"event":"pause"}')
   expect(save).toHaveBeenCalledWith(22, 60, true)
@@ -64,4 +65,22 @@ test('Android playback keeps the same caption colors and ten second PiP steps', 
   expect(JSON.parse(androidCaption('black-transparent'))).toEqual([0xff000000, 0, 1, 0xccffffff])
   expect(JSON.parse(androidCaption('default'))).toEqual([])
   expect(JSON.parse(pipControls).seconds).toBe(10)
+})
+
+test('the Mac is offered only a newer, verifiable Mac build', async () => {
+  const { actionLabel, apkTarget, macUpdate, newestMacRelease } = await import('@/update-status')
+  const mac = (version: string, digest: string | null = `sha256:${'b'.repeat(64)}`) => ({
+    tag_name: `nitro-macos-v${version}`,
+    draft: false,
+    assets: [{ name: `Flux-Nitro-${version}-mac-arm64.dmg`, digest, browser_download_url: `https://x/${version}` }],
+  })
+  const android = { tag_name: 'v9.0.0-build.90', draft: false, assets: [] }
+  const newest = newestMacRelease([android, mac('0.0.9'), mac('0.0.10'), mac('0.0.11', null)])
+  const update = macUpdate(newest, '0.0.9')
+  expect(updateStatus(update)).toBe('Update 0.0.10 available')
+  expect(apkTarget(update)).toEqual({ url: 'https://x/0.0.10', digest: 'b'.repeat(64) })
+  expect(actionLabel(update, null, true)).toBe('Install')
+  expect(updateStatus(macUpdate(newest, '0.0.10'))).toBe('Up to date')
+  expect(updateStatus(macUpdate(newest, '0.1.0'))).toBe('Up to date')
+  expect(newestMacRelease([android])).toBeUndefined()
 })

@@ -2,8 +2,8 @@
   "name": "Flux Nitro",
   "product": "FluxNitro",
   "bundleId": "com.flux.nitro",
-  "version": "0.0.2",
-  "buildNumber": "2",
+  "version": "0.0.4",
+  "buildNumber": "4",
   "minimumMacOS": "13.0",
   "icon": "../../build/icon-mac.png"
 }

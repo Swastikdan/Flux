@@ -31,16 +31,18 @@ import {
   warmTitleArt,
 } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
+import { LibraryGridSkeleton, SearchRowsSkeleton } from '@/components/Skeleton'
 import { SearchField } from '@/ui'
 import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { TabHeader } from '@/components/Screen'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
-import { episodeName, getTitle, type Episode, type Title } from '@/data/catalog'
+import { getTitle, type Episode, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
 import { searchServer } from '@/server/catalog'
 import { useLabEnabled } from '@/labs'
+import { resumeItem } from '@/resume-item'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
 import { desktop } from '@/desktop'
@@ -345,29 +347,13 @@ export function SearchScreen() {
       )
         continue
       if (!entry || entry.position <= 0 || entry.position / entry.duration >= 0.95) continue
-      const shownEpisode =
-        title.kind === 'series' &&
-        entry.season &&
-        entry.episode &&
-        !(protect && !isEpisodeWatched(title.id, entry.season, entry.episode))
-          ? episodeName(title, entry.season, entry.episode)
-          : undefined
-      const label =
-        title.kind === 'series' && entry.season && entry.episode
-          ? `S${entry.season} E${entry.episode}${shownEpisode === undefined ? '' : ' · ' + shownEpisode}`
-          : title.year
-            ? `Movie · ${title.year}`
-            : 'Movie'
-      items.push({
-        title,
-        label,
-        progress: entry.position / entry.duration,
-        remaining: entry.duration - entry.position,
-        episodeName: shownEpisode,
-        action: 'play',
-        season: entry.season,
-        episode: entry.episode,
-      })
+      items.push(
+        resumeItem(
+          title,
+          entry,
+          protect && !isEpisodeWatched(title.id, entry.season ?? 0, entry.episode ?? 0),
+        ),
+      )
     }
     return items
   }, [progress, libraryTitles, isHidden, isFamilyAllowed, protect, isEpisodeWatched])
@@ -562,21 +548,23 @@ export function SearchScreen() {
             contentPadding={{ top: 4, bottom: desktop ? 36 : insets.bottom + keyboardInset + tabBarHeight + 40 }}
             showsVerticalScrollIndicator={desktop}
           />
+        ) : finding ? (
+          columns === 3 ? (
+            <SearchRowsSkeleton />
+          ) : (
+            <LibraryGridSkeleton />
+          )
         ) : (
           <View layout={{ height: 320 }}>
             <EmptyState
               icon={searchIcon}
               title={
-                finding
-                  ? 'Searching…'
-                  : catalog.isError && discover
+                catalog.isError && discover
                     ? 'Discovery unavailable'
                     : 'No results'
               }
               message={
-                finding
-                  ? ''
-                  : catalog.isError && discover
+                catalog.isError && discover
                     ? 'Try again or search your library.'
                     : preferences.familyLevel !== 'off'
                       ? `Nothing matched “${query.trim()}”. Some titles may be hidden by Kids & family mode.`
@@ -661,17 +649,19 @@ export function SearchScreen() {
                     </View>
                   ) : null}
                 </View>
-              ) : !suggestions.length ? (
+              ) : suggestions.length ? null : catalog.isFetching ? (
+                <LibraryGridSkeleton />
+              ) : (
                 <EmptyState
                   icon={searchIcon}
-                  title={catalog.isFetching ? 'Finding titles…' : 'No titles available'}
+                  title="No titles available"
                   message={
                     discover
                       ? 'Search for a movie or show.'
                       : 'Add a folder or connect a server to browse your library.'
                   }
                 />
-              ) : null}
+              )}
             </ScrollViewContent>
           </ScrollView>
         </PullToRefresh>

@@ -165,7 +165,7 @@ export function CustomCollectionScreen({
                             onPress={() => moveCollectionTitle(collection.id, title.id, 1)}
                           />
                           <SecondaryButton
-                            label="Remove"
+                            label="Remove title"
                             onPress={() => removeFromCollection(collection.id, title.id)}
                           />
                         </View>
@@ -182,7 +182,7 @@ export function CustomCollectionScreen({
               )}
               {visibleLimit < titles.length ? (
                 <SecondaryButton
-                  label={`Show more (${titles.length - visibleLimit} remaining)`}
+                  label="Show more titles"
                   onPress={() => setVisibleLimit((count) => count + 20)}
                 />
               ) : null}
@@ -209,7 +209,7 @@ export function CustomCollectionScreen({
                   layout={{ minHeight: fieldHeight }}
                 />
               </View>
-              <PrimaryButton label="Create" onPress={create} disabled={!name.trim()} />
+              <PrimaryButton label="Create collection" onPress={create} disabled={!name.trim()} />
               {customCollections.length ? (
                 <SecondaryButton label="Cancel" onPress={() => setCreating(false)} />
               ) : null}
@@ -273,7 +273,7 @@ export function CustomCollectionScreen({
                 <EmptyState
                   icon={folderIcon}
                   title="No custom collections yet"
-                  message="Create a custom collection to group titles for a mood or a movie night."
+                  message="Group titles into a custom list."
                 />
               ) : null}
               <Pressable

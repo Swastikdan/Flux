@@ -40,6 +40,7 @@
   },
   "patchedDependencies": {
     "nitro-ui-desktop@0.0.11": "patches/nitro-ui-desktop@0.0.11.patch",
+    "nitro-ui-macos@0.0.11": "patches/nitro-ui-macos@0.0.11.patch",
     "nitro-ui-navigation@0.6.1": "patches/nitro-ui-navigation@0.6.1.patch",
     "nitro-ui-renderer@0.6.1": "patches/nitro-ui-renderer@0.6.1.patch",
     "nitro-ui-runtime@0.6.1": "patches/nitro-ui-runtime@0.6.1.patch",

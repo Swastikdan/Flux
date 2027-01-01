@@ -31,17 +31,21 @@ export function LibraryRecoveryScreen({ embedded = false }: { embedded?: boolean
       if (folder) {
         if (await addLibraryFolder(folder.kind ?? 'movies', folder.uri)) {
           setUnavailable((current) => current.filter((value) => value !== folder.uri))
-          setMessage('Folder reconnected.')
+          setMessage(`${folder.name} reconnected.`)
         }
       } else {
         const result = await refreshLibrary()
         setUnavailable(result.unavailable)
         setMessage(
-          `${result.scanned} folders checked · ${result.unavailable.length} unavailable · ${result.missing} videos missing`,
+          `${result.scanned} ${result.scanned === 1 ? 'folder' : 'folders'} checked · ${result.unavailable.length} unavailable · ${result.missing} ${result.missing === 1 ? 'video' : 'videos'} missing`,
         )
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not read the folder.')
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Couldn’t read this folder. Check folder access and try again.',
+      )
     } finally {
       setBusy(false)
     }

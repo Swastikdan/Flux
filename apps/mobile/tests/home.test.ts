@@ -1,10 +1,10 @@
 import { expect, mock, spyOn, test } from 'bun:test'
 
 const openURL = mock(async (_url: string) => {})
-const openDesktopURL = mock(async (_url: string) => true)
+const openPreview = mock((_html: string, _options: string, onEvent: (event: string) => void) => onEvent('closed'))
 const isDesktopSupported = mock(() => false)
 mock.module('app-fluxstorage', () => ({
-  FluxStorage: { openWebURL: openURL, read: () => '', write: () => {} },
+  FluxStorage: { openWebURL: openURL, openPreview, read: () => '', write: () => {} },
 }))
 mock.module('app-fluxlibrary', () => ({
   FluxLibrary: class {
@@ -15,7 +15,6 @@ mock.module('app-fluxlibrary', () => ({
 }))
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'macos' } }))
 mock.module('nitro-ui-desktop', () => ({
-  DesktopShell: { openUrl: openDesktopURL },
   isDesktopSupported,
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
@@ -123,12 +122,14 @@ test('the home trailer action opens the official trailer from the title details'
   }
 })
 
-test('desktop trailers open through the system browser', async () => {
+test('desktop trailers play inside the app', async () => {
   const { openTrailer } = await import('@/trailer')
   isDesktopSupported.mockReturnValueOnce(true)
   openURL.mockClear()
   await openTrailer('desktop123')
-  expect(openDesktopURL).toHaveBeenCalledWith('https://www.youtube.com/watch?v=desktop123')
+  expect(openPreview.mock.calls[0]?.[0]).toContain('src="https://www.youtube-nocookie.com/embed/desktop123?')
+  isDesktopSupported.mockReturnValueOnce(true)
+  await expect(openTrailer('"><script>')).rejects.toThrow()
   expect(openURL).not.toHaveBeenCalled()
 })
 

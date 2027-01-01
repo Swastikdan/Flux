@@ -3,6 +3,7 @@ import { AnimationCurve, Image, View, type Animator, type ViewRef } from 'nitro-
 import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { queryClient, queryKeys } from '@/query'
+import { inkLogo } from '@/logo-ink'
 import { fetchArtwork, imageLoader, isArtworkCached, LOGO_SIZE, posterUrl } from '@/remote-image'
 import { ShimmerBlock } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
@@ -120,24 +121,25 @@ function RemoteArtwork({
 
 // Use for individual images that must signal when decoding has finished.
 // Grid images stay on the native view-sized loader.
-export function useDecodedArtwork(url?: string) {
-  const [result, setResult] = useState<{ url: string; image?: NativeImage }>()
+export function useDecodedArtwork(url?: string, inkHeight?: number) {
+  const [result, setResult] = useState<{ url: string; inkHeight?: number; image?: NativeImage }>()
   useEffect(() => {
     if (!url) return
     let live = true
     void imageLoader(url)
       .loadImage()
+      .then((image) => (inkHeight ? inkLogo(image, inkHeight).catch(() => image) : image))
       .then((image) => {
-        if (live) setResult({ url, image })
+        if (live) setResult({ url, inkHeight, image })
       })
       .catch(() => {
-        if (live) setResult({ url })
+        if (live) setResult({ url, inkHeight })
       })
     return () => {
       live = false
     }
-  }, [url])
-  const current = result?.url === url ? result : undefined
+  }, [url, inkHeight])
+  const current = result?.url === url && result?.inkHeight === inkHeight ? result : undefined
   return { image: current?.image, failed: Boolean(current && !current.image) }
 }
 
@@ -150,6 +152,7 @@ export function TitleLogo({
   lineHeight,
   detailsPending = false,
   align = 'center',
+  onLight = false,
 }: {
   path?: string
   name: string
@@ -160,9 +163,11 @@ export function TitleLogo({
   /** Wait for title detail check before falling back to text so title logos never pop in over text. */
   detailsPending?: boolean
   align?: 'center' | 'start'
+  /** Darkens white lettering when the logo sits on a light page instead of dark artwork. */
+  onLight?: boolean
 }) {
   const url = path ? posterUrl(path, LOGO_SIZE) : undefined
-  const { image, failed } = useDecodedArtwork(url)
+  const { image, failed } = useDecodedArtwork(url, onLight ? height * 2 : undefined)
   const fade = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)
   const startAligned = align === 'start'

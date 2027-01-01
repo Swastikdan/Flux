@@ -20,7 +20,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { directPlayerParams, parseDirectVideoUrl } from '@/direct-video'
 import { usePlayTitle } from '@/play-title'
 import {
-  episodeName,
   getTitle,
   nextLibraryEpisode,
   mediaKey,
@@ -43,6 +42,7 @@ import {
   type ArtworkPalette,
 } from '@/remote-image'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
+import { resumeItem } from '@/resume-item'
 import { useOpenSettings } from '@/settings-nav'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
@@ -179,29 +179,13 @@ export function HomeScreen() {
       const key = mediaKey(title)
       if (seen.has(key)) continue
       seen.add(key)
-      const shownEpisode =
-        title.kind === 'series' &&
-        entry.season &&
-        entry.episode &&
-        !(enabled.spoilers && !isEpisodeWatched(title.id, entry.season, entry.episode))
-          ? episodeName(title, entry.season, entry.episode)
-          : undefined
-      const label =
-        title.kind === 'series' && entry.season && entry.episode
-          ? `S${entry.season} E${entry.episode}${shownEpisode === undefined ? '' : ' · ' + shownEpisode}`
-          : title.year
-            ? `Movie · ${title.year}`
-            : 'Movie'
-      items.push({
-        title,
-        label,
-        progress: entry.position / entry.duration,
-        remaining: entry.duration - entry.position,
-        episodeName: shownEpisode,
-        action: 'play',
-        season: entry.season,
-        episode: entry.episode,
-      })
+      items.push(
+        resumeItem(
+          title,
+          entry,
+          enabled.spoilers === true && !isEpisodeWatched(title.id, entry.season ?? 0, entry.episode ?? 0),
+        ),
+      )
     }
     return items
   }, [
@@ -630,12 +614,12 @@ export function HomeScreen() {
                   {remoteFailure.message}
                 </Text>
                 {remoteFailure.retry ? (
-                  <PrimaryButton label="Retry" onPress={remoteFailure.retry} />
+                  <PrimaryButton label="Retry loading" onPress={remoteFailure.retry} />
                 ) : null}
               </View>
             ) : !awaitingCatalog && !hasContent && wide && preferences.familyLevel === 'off' ? (
               <SetupCards
-                title="Your next watch starts here"
+                title="Find movies and shows"
                 extra={{
                   icon: searchIcon,
                   title: 'Find titles',

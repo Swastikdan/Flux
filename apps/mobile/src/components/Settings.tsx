@@ -144,7 +144,7 @@ function SidebarRow({ title, value, icon, selected, onPress }: SettingsRowProps)
       enforceMinSize={false}
       pressScale={1}
       layout={{
-        height: desktop ? 42 : 48,
+        height: desktop ? 36 : 48,
         flexDirection: 'row',
         alignItems: 'center',
         gap: desktop ? 10 : 12,

@@ -46,7 +46,7 @@ type TypeFilter = 'all' | 'movie' | 'series'
 type Sheet = 'status' | 'mood' | 'type' | null
 
 const statusFilters: { value: WatchlistFilter; label: string; icon: typeof listVideoIcon }[] = [
-  { value: 'all', label: 'All status', icon: listVideoIcon },
+  { value: 'all', label: 'All statuses', icon: listVideoIcon },
   ...watchStatusOptions.map((option) => ({
     value: option.value,
     label: option.label,
@@ -232,7 +232,7 @@ export function WatchlistScreen() {
           pebblyPhase === 'error' && items.length ? (
             <Pressable onPress={() => void handleRefresh()} layout={{ paddingVertical: 8 }}>
               <Text fontSize={13} color={colors.muted}>
-                Retry sync
+                Retry Pebbly sync
               </Text>
             </Pressable>
           ) : undefined

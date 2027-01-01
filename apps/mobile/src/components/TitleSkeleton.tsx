@@ -165,6 +165,11 @@ export function TitleSkeleton({
             </View>
 
             <View layout={{ paddingHorizontal: desktopGutter, paddingTop: 10, paddingBottom: 16, gap: 18 }}>
+              <View layout={{ height: 36, flexDirection: 'row', alignItems: 'center', gap: 22 }}>
+                {(series ? [60, 52, 46] : [46, 52]).map((tab, index) => (
+                  <SkeletonBlock key={index} width={tab} height={14} radius={4} />
+                ))}
+              </View>
               {series ? (
                 <View
                   layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
@@ -173,11 +178,6 @@ export function TitleSkeleton({
                   <SkeletonBlock width={83} height={34} radius={999} />
                 </View>
               ) : null}
-              <View layout={{ height: 34, flexDirection: 'row', alignItems: 'center', gap: 22 }}>
-                {(series ? [60, 52, 46] : [46, 52]).map((tab, index) => (
-                  <SkeletonBlock key={index} width={tab} height={14} radius={4} />
-                ))}
-              </View>
             </View>
             {series ? (
               <DesktopEpisodeRowSkeleton columns={columns} cardWidth={cardWidth} />

@@ -37,7 +37,8 @@ export function AppUpdateSection({
   const openLicenses =
     onShowLicenses ?? (() => openSettings('licenses'))
   const versionLabel = getInstalledAppVersionLabel()
-  const status = Platform.OS !== 'android' ? message : updateStatus(ui, offer !== undefined || preferences.autoUpdate)
+  const mac = desktop && !tv
+  const status = updateStatus(ui, mac || offer !== undefined || preferences.autoUpdate)
 
   return (
     <View layout={{ gap: 10 }}>
@@ -74,8 +75,8 @@ export function AppUpdateSection({
             <Icon source={chevronRight} size={20} color={colors.muted} />
           </Pressable>
         )}
-        {/* The update channel carries phone builds only. */}
-        {tv ? null : (
+        {/* Only Android phones and the Mac have an update channel. */}
+        {tv || Platform.OS === 'ios' ? null : (
           <>
             <SettingsRow title="Auto update" icon={refreshIcon}>
               <Toggle
@@ -87,13 +88,13 @@ export function AppUpdateSection({
               />
             </SettingsRow>
             <SettingsRow title="App update" icon={downloadIcon} subtitle={status}>
-              <UpdateAction />
+              <UpdateAction install={mac} />
             </SettingsRow>
           </>
         )}
         <SettingsRow title="Open Source Licenses" navigation onPress={openLicenses} last />
       </SettingsGroup>
-      {message && Platform.OS === 'android' && !tv ? <Notice message={message} /> : null}
+      {message && !tv ? <Notice message={message} /> : null}
     </View>
   )
 }
