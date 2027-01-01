@@ -249,7 +249,9 @@ export function CatalogRow({
             alignItems: 'center',
             gap: 8,
             alignSelf: 'flex-start',
-            paddingHorizontal: gutter,
+            // The focus ring wraps the padding, so keep most of the gutter outside it.
+            marginLeft: tv ? gutter - 12 : 0,
+            paddingHorizontal: tv ? 12 : gutter,
             paddingVertical: 6,
             minHeight: 40,
           }}
