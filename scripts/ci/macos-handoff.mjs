@@ -16,8 +16,6 @@ const {
   RELEASE_SHA,
   FLUX_RELEASE_VERSION = "",
   FLUX_BUILD_NUMBER = "",
-  BUILD_MACOS = "false",
-  BUILD_SERVER = "false",
 } = process.env;
 const task = process.argv[2];
 const workflowFile = "macos-runner.yml";
@@ -79,10 +77,6 @@ try {
     `version=${FLUX_RELEASE_VERSION}`,
     "-f",
     `build_number=${FLUX_BUILD_NUMBER}`,
-    "-f",
-    `build_macos=${BUILD_MACOS}`,
-    "-f",
-    `build_server=${BUILD_SERVER}`,
   );
 } catch (error) {
   console.log(`Could not dispatch ${workflowFile} on ${ref}: ${error.stderr || error.message}`);

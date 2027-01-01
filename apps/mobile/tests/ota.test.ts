@@ -70,9 +70,9 @@ test('Android playback keeps the same caption colors and ten second PiP steps', 
 test('the Mac is offered only a newer, verifiable Mac build', async () => {
   const { actionLabel, apkTarget, macUpdate, newestMacRelease } = await import('@/update-status')
   const mac = (version: string, digest: string | null = `sha256:${'b'.repeat(64)}`) => ({
-    tag_name: `nitro-macos-v${version}`,
+    tag_name: `v${version}-build.${version.split('.')[2]}`,
     draft: false,
-    assets: [{ name: `Flux-Nitro-${version}-mac-arm64.dmg`, digest, browser_download_url: `https://x/${version}` }],
+    assets: [{ name: `Flux-${version}-mac-arm64.dmg`, digest, browser_download_url: `https://x/${version}` }],
   })
   const android = { tag_name: 'v9.0.0-build.90', draft: false, assets: [] }
   const newest = newestMacRelease([android, mac('0.0.9'), mac('0.0.10'), mac('0.0.11', null)])
@@ -82,5 +82,6 @@ test('the Mac is offered only a newer, verifiable Mac build', async () => {
   expect(actionLabel(update, null, true)).toBe('Install')
   expect(updateStatus(macUpdate(newest, '0.0.10'))).toBe('Up to date')
   expect(updateStatus(macUpdate(newest, '0.1.0'))).toBe('Up to date')
+  expect(updateStatus(macUpdate(newest, '0.0.0'))).toBe('Up to date')
   expect(newestMacRelease([android])).toBeUndefined()
 })

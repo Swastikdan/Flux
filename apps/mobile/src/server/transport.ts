@@ -4,6 +4,7 @@ import {
   routes,
 } from '@flux/api-client/contracts/connection'
 import { Platform } from 'nitro-ui-core'
+import { desktop } from '@/desktop'
 import { nativeLibrary } from '@/local-library'
 import {
   clearServerSession,
@@ -90,7 +91,8 @@ async function readError(response: HttpResponse) {
 }
 
 async function requestServer(url: string, init: HttpInit): Promise<HttpResponse> {
-  if (Platform.OS !== 'android')
+  // Android and the Mac check a home server's own certificate, which fetch can't.
+  if (Platform.OS !== 'android' && !desktop)
     return fetch(url, init as Parameters<typeof fetch>[1]) as Promise<HttpResponse>
   if (init.signal?.aborted) throw new Error('Request cancelled.')
   const result = JSON.parse(

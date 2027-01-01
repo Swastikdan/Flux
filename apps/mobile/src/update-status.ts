@@ -57,9 +57,9 @@ function newerVersion(a: string, b: string) {
 export function newestMacRelease(releases: GithubRelease[]) {
   let newest: { version: string; url: string; digest: string } | undefined
   for (const release of releases) {
-    const version = /^nitro-macos-v(\d+\.\d+\.\d+)$/.exec(release.tag_name)?.[1]
+    const version = /^v(\d+\.\d+\.\d+)-build\.\d+$/.exec(release.tag_name)?.[1]
     if (!version || release.draft) continue
-    const asset = release.assets.find((entry) => entry.name === `Flux-Nitro-${version}-mac-arm64.dmg`)
+    const asset = release.assets.find((entry) => entry.name === `Flux-${version}-mac-arm64.dmg`)
     const digest = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest ?? '')?.[1]
     if (!asset || !digest || (newest && !newerVersion(version, newest.version))) continue
     newest = { version, url: asset.browser_download_url, digest }
@@ -68,7 +68,8 @@ export function newestMacRelease(releases: GithubRelease[]) {
 }
 
 export function macUpdate(newest: ReturnType<typeof newestMacRelease>, installed: string): UiUpdate {
-  if (!newest || !newerVersion(newest.version, installed)) return { notice: 'current' }
+  // Development builds are 0.0.0 and aren't replaced by a release.
+  if (!newest || installed === '0.0.0' || !newerVersion(newest.version, installed)) return { notice: 'current' }
   return {
     apkVersion: newest.version,
     download: { url: newest.url, digest: newest.digest },

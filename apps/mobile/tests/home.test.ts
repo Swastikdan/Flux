@@ -15,6 +15,7 @@ mock.module('app-fluxlibrary', () => ({
 }))
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'macos' } }))
 mock.module('nitro-ui-desktop', () => ({
+  DesktopShell: {},
   isDesktopSupported,
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))

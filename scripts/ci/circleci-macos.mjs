@@ -12,13 +12,9 @@ const {
   FLUX_RELEASE_VERSION = "",
   FLUX_BUILD_NUMBER = "",
   FLUX_ITCH_DOWNLOAD_ORIGIN = "",
-  BUILD_MACOS,
-  BUILD_SERVER,
 } = process.env;
 const task = process.argv[2];
 const branch = process.env.GITHUB_HEAD_REF || "main";
-const buildMac = BUILD_MACOS === "true";
-const buildServer = BUILD_SERVER === "true";
 
 if (!CIRCLECI_TOKEN || !CIRCLECI_PROJECT_SLUG || !CIRCLECI_PIPELINE_DEFINITION_ID) {
   throw new Error(
@@ -30,13 +26,9 @@ if (!/^[a-f0-9]{40}$/.test(RELEASE_SHA ?? "") || !["test", "package"].includes(t
 }
 if (
   task === "package" &&
-  (!/^\d+\.\d+\.\d+$/.test(FLUX_RELEASE_VERSION) ||
-    !/^\d+$/.test(FLUX_BUILD_NUMBER) ||
-    !(buildMac || buildServer))
+  (!/^\d+\.\d+\.\d+$/.test(FLUX_RELEASE_VERSION) || !/^\d+$/.test(FLUX_BUILD_NUMBER))
 ) {
-  throw new Error(
-    "Packaging needs a reserved version, build number, and at least one macOS target.",
-  );
+  throw new Error("Packaging needs a reserved version and build number.");
 }
 
 const project = "/project/" + CIRCLECI_PROJECT_SLUG.split("/").map(encodeURIComponent).join("/");
@@ -64,8 +56,6 @@ const { id } = await circle(project + "/pipeline/run", {
     "release-sha": RELEASE_SHA,
     "release-version": FLUX_RELEASE_VERSION,
     "build-number": FLUX_BUILD_NUMBER,
-    "build-macos": buildMac,
-    "build-server": buildServer,
     "itch-download-origin": FLUX_ITCH_DOWNLOAD_ORIGIN,
   },
 });
@@ -133,13 +123,10 @@ console.log(`CircleCI macOS job passed: ${job.job_number}`);
 
 if (task === "package") {
   const { items } = await circle(`${project}/${job.job_number}/artifacts`);
-  const names = [];
-  if (buildMac) names.push(`Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`);
-  if (buildServer)
-    names.push(
-      `Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`,
-      "flux-server-macos-arm64.tar.gz",
-    );
+  const names = [
+    `Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`,
+    "flux-server-macos-arm64.tar.gz",
+  ];
   const output = "dist/release-mac";
   await mkdir(output, { recursive: true });
   for (const name of names) {

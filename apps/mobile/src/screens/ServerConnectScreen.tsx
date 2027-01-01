@@ -85,7 +85,7 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
   }, [connected, searchRound])
 
   const confirmServer = async (normalized: string, reconnect: boolean) => {
-    if (Platform.OS !== 'android' || !normalized.startsWith('https://')) return true
+    if ((Platform.OS !== 'android' && !desktop) || !normalized.startsWith('https://')) return true
     try {
       await probeServer(normalized)
       return true

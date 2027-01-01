@@ -4,7 +4,9 @@ import NitroUIApp
 
 @MainActor
 final class AppDelegate: NitroUIAppDelegate {
-  override var windowTitle: String { "Flux Nitro" }
+  override var windowTitle: String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Flux"
+  }
   override var defaultContentSize: CGSize { CGSize(width: 1280, height: 820) }
 
   override func mountRoot() {
@@ -69,6 +71,8 @@ final class AppDelegate: NitroUIAppDelegate {
   override func applicationDidFinishLaunching(_ notification: Notification) {
     #if DEBUG
       registerDevLoader()
+    #else
+      RustImport.runIfNeeded()
     #endif
     super.applicationDidFinishLaunching(notification)
     // A `nitro-ui-macos test` run stays in the background.

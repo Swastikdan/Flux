@@ -1,0 +1,102 @@
+name: Mac app
+
+# Builds the NitroUI Mac app (apps/mobile) for the Release and Validation workflows.
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      version:
+        type: string
+        default: ""
+      build_number:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: "1.4.4"
+
+jobs:
+  # Homebrew builds libraries for the macOS it runs on, and the app can't play video on anything older.
+  # The app itself needs Xcode 27, so the libraries come from a macOS 26 runner.
+  libraries:
+    name: Video libraries
+    runs-on: macos-26
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.mpv.outputs.key }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Name the cache after the current mpv version
+        id: mpv
+        env:
+          SCRIPT: ${{ hashFiles('scripts/bundle-libmpv.ts') }}
+        run: |
+          set -euo pipefail
+          version="$(brew info --json=v2 mpv | jq -er '.formulae[0] | "\(.versions.stable)_\(.revision)"')"
+          echo "key=mpv-libs-macos26-$version-$SCRIPT" >> "$GITHUB_OUTPUT"
+      - name: Cache the bundled libraries
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: dist/bin/mpv-libs
+          key: ${{ steps.mpv.outputs.key }}
+      - uses: oven-sh/setup-bun@v2
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - name: Install mpv and bundle its libraries
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install mpv || {
+            brew update
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install mpv
+          }
+          bun -e 'import { bundleLibmpv } from "./scripts/bundle-libmpv.ts"; if (!(await bundleLibmpv("."))) process.exit(1)'
+
+  package:
+    name: Package${{ inputs.version && format(' {0}-build.{1}', inputs.version, inputs.build_number) }}
+    needs: libraries
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - uses: actions/cache/restore@v5
+        with:
+          path: dist/bin/mpv-libs
+          key: ${{ needs.libraries.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          cd apps/mobile && bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - name: Build and package Flux.app
+        run: bun run build:mac
+        env:
+          FLUX_RELEASE_VERSION: ${{ inputs.version }}
+          FLUX_BUILD_NUMBER: ${{ inputs.build_number }}
+          FLUX_LIBMPV_SOURCE: ${{ github.workspace }}/dist/bin/mpv-libs/libmpv.2.dylib
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac-app
+          path: dist/player-mac/Flux-*-mac-arm64.dmg
+          retention-days: 1
+          if-no-files-found: error

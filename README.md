@@ -22,7 +22,7 @@ A simpler alternative to Plex and Emby—no vendor accounts, cloud relays, ad-su
 
 ### 1. Local-first playback (no server required)
 
-* **macOS (`apps/macos`)**: Native Rust desktop app built with GPUI and `libmpv`. Point it at local media folders for direct playback, or connect it to a Flux Server as a client.
+* **macOS (`apps/mobile`)**: Native NitroUI app with `libmpv`. It replaces the [earlier Rust app](docs/MAC_MIGRATION.md). Point it at local media folders for direct playback, or connect it to a Flux Server as a client.
 * **Android (`apps/mobile`)**: Native NitroUI app for title discovery, local folders and Flux Server. See the [Android transition](apps/mobile/README.md#android-transition) for install and migration details.
 
 ### 2. Optional server & browser UI (`apps/server`)
@@ -134,9 +134,9 @@ adb install -r Flux-tv-<version>.apk
 | --- | --- |
 | `apps/server` | Standalone Rust server (`axum`, `tokio`, SQLite) and embedded web UI |
 | `apps/web` | Static browser SPA served by `apps/server` |
-| `apps/macos` | Native macOS player and server client (Rust, GPUI + `libmpv`) |
+| `apps/macos` | Previous macOS app (Rust, GPUI + `libmpv`), [being retired](docs/MAC_MIGRATION.md) |
 | `apps/server-macos` | macOS menu bar wrapper (`Flux Server.app`) |
-| `apps/mobile` | Android phone app, plus experimental macOS and TV builds (NitroUI) |
+| `apps/mobile` | macOS, Android phone and iOS app (NitroUI) |
 | `apps/tv` | Android TV / Google TV / Fire TV app (Kotlin, Compose for TV) |
 | `packages/api-client` | Shared routes for Mac, Android, and web, plus TypeScript requests and response types |
 | `packages/media-core` | Media identification rules for Rust and TypeScript |
@@ -151,8 +151,8 @@ adb install -r Flux-tv-<version>.apk
 
 For manual server or web runs, point `FLUX_DATA_DIR` and `FLUX_LOG_DIR` at an ignored directory inside your worktree so development state stays separate from your personal library.
 
-Run the commands below from the repository root. The Android phone app also
-needs its standalone dependencies installed with
+Run the commands below from the repository root. The Mac and phone apps also
+need their standalone dependencies installed with
 `(cd apps/mobile && bun install --frozen-lockfile)`.
 
 ```sh
@@ -181,8 +181,8 @@ bun run turbo run typecheck --filter=@flux/<name>
 # Direct release & verification aliases (used by CI)
 bun run build:server                 # Build Web UI + Rust server + FFmpeg into dist/server
 bun run build:server:mac             # Build server bundle + Flux Server.app DMG (via Turborepo)
-bun run build:mac                    # Flux.app (stable)
-bun run build:mac:beta               # Flux Beta.app
+bun run build:mac                    # Flux.app + DMG (NitroUI)
+bun run build:mac:rust               # Previous Rust Flux.app
 bun run build:mobile                 # Nitro Android APK
 bun run build:worker                 # Astro downloads site and Worker bundle
 ```
@@ -209,7 +209,7 @@ CircleCI pipeline for this repository using `.circleci/config.yml`. Set the
 GitHub Actions secret `CIRCLECI_TOKEN` and repository variables
 `CIRCLECI_PROJECT_SLUG` and `CIRCLECI_PIPELINE_DEFINITION_ID`. Set
 `FLUX_TMDB_TOKEN` in the CircleCI project to bundle the same TMDB token in the
-macOS player and server. The release workflow still requires a successful macOS result
+macOS server. The Mac app needs Xcode 27 and builds only on GitHub. The release workflow still requires a successful macOS result
 and publishes the packages from GitHub.
 
 ## Documentation
@@ -218,4 +218,5 @@ and publishes the packages from GitHub.
 * [Server setup & migration](docs/SERVER_SETUP.md) — installation, LAN TLS, `Flux Server.app`, backups, and upgrades
 * [Playback preparation](docs/PLAYBACK_PREPARATION.md) — live browser conversion, opt-in background preparation, cache layout, and original replacement
 * [Server API](docs/API.md) — pairing, playback manifest, subtitles, catalog, and admin endpoints
+* [Mac app migration](docs/MAC_MIGRATION.md) — moving from the Rust app to NitroUI, and when the Rust app goes away
 * [Testing](docs/TESTING.md) — CI checks, focused suites, and coverage rules

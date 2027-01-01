@@ -32,7 +32,7 @@
     "macos:start": "nitro-ui-macos start",
     "macos:prepare": "nitro-ui-macos prepare",
     "macos:build": "nitro-ui-macos build",
-    "macos:package": "bun ../../scripts/package-nitro-macos.ts"
+    "macos:package": "bun --no-env-file ../../scripts/package-nitro-macos.ts"
   },
   "devDependencies": {
     "@types/react": "19.3.0",

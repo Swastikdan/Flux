@@ -47,6 +47,7 @@ import {
   refreshLibraryFolder,
   scannedSeriesId,
 } from '@/local-library'
+import { matchRustImport, RUST_IMPORT_KEY, type RustImport } from '@/rust-import'
 import {
   downloadedTitleIds,
   filterDownloadsForOwner,
@@ -1902,6 +1903,32 @@ export function AppProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     applyPebblyProgress(latestPebblyProgress.current)
   }, [localTitles, serverTitles, applyPebblyProgress])
+  useEffect(() => {
+    if (!localTitles.length) return
+    const saved = readJson<RustImport | null>(RUST_IMPORT_KEY, null)
+    if (!saved) return
+    const found = matchRustImport(localTitles, saved)
+    for (const entry of found.progress) {
+      if (!progress[entry.id]) setProgress(entry.id, entry.progress)
+    }
+    setWatchlist((current) => [...new Set([...current, ...found.watchlist])])
+    setWatchStatuses((current) => ({
+      ...Object.fromEntries(found.watchlist.map((id) => [id, 'watch-later' as const])),
+      ...current,
+    }))
+    setHidden((current) => [...new Set([...current, ...found.hidden])])
+    setCustomCollections((current) => {
+      const merged = new Map(current.map((entry) => [entry.id, entry]))
+      for (const entry of found.collections) {
+        const titleIds = [...(merged.get(entry.id)?.titleIds ?? []), ...entry.titleIds]
+        merged.set(entry.id, { ...entry, titleIds: [...new Set(titleIds)] })
+      }
+      return [...merged.values()]
+    })
+    if (found.rest) writeJson(RUST_IMPORT_KEY, found.rest)
+    else removeValue(RUST_IMPORT_KEY)
+    // Progress is only read to leave newer entries alone, so a change to it must not run this again.
+  }, [localTitles, setProgress])
   const localCatalogLoading = Boolean(catalogRoots.length && !indexedTitles)
   useEffect(() => {
     const iterator = iterateScannedTitles(catalogRoots, matches)

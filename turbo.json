@@ -104,6 +104,11 @@
       "cache": false,
       "passThroughEnv": ["*"]
     },
+    "//#dev:mac": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    },
     "//#typecheck:scripts": {
       "inputs": ["scripts/**/*.ts", "tsconfig.json", "packages/tsconfig/**"]
     },

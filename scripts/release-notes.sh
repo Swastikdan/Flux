@@ -9,7 +9,7 @@ if [[ "${1:-}" == "--app" ]]; then
   head="${4:?}"
   case "$app" in
     android) paths=(apps/mobile packages/media-core) ;;
-    macos) paths=(apps/macos scripts/package-player-macos.ts) ;;
+    macos) paths=(apps/mobile packages/media-core packages/api-client scripts/package-nitro-macos.ts) ;;
     server) paths=(apps/server apps/server-macos apps/web packages/api-client scripts/package-server-macos.ts scripts/package-backend.sh scripts/build-server.ts) ;;
     *) echo "Unknown release app: $app" >&2; exit 1 ;;
   esac
@@ -51,7 +51,7 @@ if [[ -s "$artifacts/Flux-Android.js" ]]; then
   printf 'Flux applies this update automatically on a safe return to Home or the next cold start. For a new install, [download the compatible APK](https://github.com/%s/releases/download/v%s-build.%s/Flux-Android-%s.apk).\n\n' \
     "$GITHUB_REPOSITORY" "$apk_version" "$native" "$apk_version"
 fi
-section 'macOS player' 'Flux-[0-9]*-mac-arm64.dmg' apps/macos scripts/package-player-macos.ts
+section 'macOS player' 'Flux-[0-9]*-mac-arm64.dmg' apps/mobile packages/media-core packages/api-client scripts/package-nitro-macos.ts
 section 'Server and web player' 'flux-server-*.tar.gz' apps/server apps/server-macos apps/web packages/api-client scripts/package-server-macos.ts scripts/package-backend.sh scripts/build-server.ts
 section 'macOS server menu bar app' 'Flux-Server-*.dmg' apps/server-macos scripts/package-server-macos.ts
 

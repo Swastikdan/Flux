@@ -13,7 +13,7 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
     init(_ message: String) { description = message }
   }
 
-  private static let releases = "https://github.com/Swastikdan/Flux/releases/download/nitro-macos-v"
+  private static let releases = "https://github.com/Swastikdan/Flux/releases/download/v"
 
   private let lock = NSLock()
   private var percent = -1.0
