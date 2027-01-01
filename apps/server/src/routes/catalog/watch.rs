@@ -109,7 +109,7 @@ pub(super) async fn set_flags(ctx: Ctx, Path(id): Path<i64>, Json(body): Json<Fl
         Some(r) => r,
         None => current.f64("rating"),
     };
-    if rating.is_some_and(|r| !(0.0..=10.0).contains(&r)) {
+    if rating.is_some_and(|r| r.fract() != 0.0 || !(1.0..=5.0).contains(&r)) {
         return api_error("Invalid request.", 422);
     }
     db::exec(

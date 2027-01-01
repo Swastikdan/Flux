@@ -9,6 +9,7 @@ device credential.
 
 1. On the server machine, create a pairing code in Flux's device settings.
 2. Send `POST /api/auth/pair` with JSON `{ "code": "123456", "name": "Phone" }`.
+   Device names are cut to 80 characters.
 3. Store the returned `token` in the platform's protected credential store. The
    response also includes the paired `device` and stable `serverId`.
 4. Send `Authorization: Bearer <token>` on API, artwork, subtitle, and stream
