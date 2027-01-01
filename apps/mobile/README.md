@@ -207,12 +207,13 @@ FLUX_ANDROID_TV=1 FLUX_ANDROID_TEST_SIGNING=1 bun run build:mobile
   refocuses when a screen or menu opens or closes.
 - `src/desktop.tsx` exports `tv` and `useRemoteKeys`. The newest screen or menu
   gets each key first.
-- NitroUI builds only 64-bit Android. Keep `apps/tv` for 32-bit devices, which
-  include many Fire TV sticks.
+- Many Fire TV sticks are 32-bit. Build for them with
+  `FLUX_ANDROID_ABI=armeabi-v7a`. The NitroUI patches in `patches/` add that ABI
+  and let Android versions before 12 draw without shadows.
 - Automatic updates and adding subtitle files are not available.
 
-The **Flux Nitro TV** workflow builds an arm64 APK. A `nitro-tv-v*` tag publishes
-it as a prerelease.
+The **Flux Nitro TV** workflow builds a 64-bit and a 32-bit APK. A `nitro-tv-v*`
+tag publishes both as a prerelease.
 
 ### Android updates
 

@@ -1,5 +1,5 @@
 diff --git a/Sources/NitroUIRenderer/Components/HybridLabel.swift b/Sources/NitroUIRenderer/Components/HybridLabel.swift
-index a1e022a..a91de24 100644
+index a1e022a6178ed7a443aef77c4b223dcad689a020..a91de24e91b8cc809175acaed81ebbdfcb4b7211 100644
 --- a/Sources/NitroUIRenderer/Components/HybridLabel.swift
 +++ b/Sources/NitroUIRenderer/Components/HybridLabel.swift
 @@ -36,6 +36,16 @@ final class HybridLabel: HybridLabelSpec {
@@ -20,7 +20,7 @@ index a1e022a..a91de24 100644
          measuredHeight = height
        } else if heightMode == NLMeasureAtMost {
 diff --git a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
-index 2c888df..90899f4 100644
+index 2c888df47875060857e816a82afd7b2c9efb8ae3..90899f40bdb2ee870a907e7ab63e44c78b6b163e 100644
 --- a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
 +++ b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
 @@ -26,7 +26,10 @@ final class HybridTextInput<InputView: UIView & NativeTextInput>: HybridTextInpu
@@ -36,7 +36,7 @@ index 2c888df..90899f4 100644
      view.onBeforeTextChange = { [weak self] range, replacement in
        return self?.shouldChangeText(in: range, replacement: replacement) ?? true
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt b/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt
-index b730f04..eeae88a 100644
+index b730f04ff673166ad9ac45ff5ffb85522b23788b..eeae88a9c6a9ec4ddf67cb259e919de5302f14bb 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt
 @@ -70,6 +70,12 @@ class GestureDispatcher(private val host: ViewState, recognizers: Array<HybridGe
@@ -53,7 +53,7 @@ index b730f04..eeae88a 100644
      for (handler in handlers) handler.cancel(host.owner)
      if (view is GestureHost) view.observeTouch = null else view.setOnTouchListener(null)
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt
-index 510d7fc..3291420 100644
+index 510d7fce58ac3bd841ef4d2746cc6c5223886d44..32914204fd8eb3b3963ba147f925e76bc9474c60 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt
 @@ -20,11 +20,18 @@ private constructor(private val imageView: VisibleImageView, override val native
@@ -78,7 +78,7 @@ index 510d7fc..3291420 100644
      }
    }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt
-index 5a5ae67..a511005 100644
+index 5a5ae67a5a8b3292e1c1928a3776ebecf6f7f367..a51100565c605b8d0f6156145559a64c9aff4777 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt
 @@ -60,8 +60,8 @@ class HybridLongPressGestureRecognizer : HybridLongPressGestureRecognizerSpec(),
@@ -102,7 +102,7 @@ index 5a5ae67..a511005 100644
          else if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
            emit(GestureRecognizerState.CHANGED, host.owner)
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
-index 740cc70..735afd8 100644
+index 740cc70ac72acfc878dde915553bd6d3da00301b..735afd8d8cd31faccc54b10b69342454cfb232ed 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
 @@ -4,8 +4,10 @@ import android.view.MotionEvent
@@ -278,7 +278,7 @@ index 740cc70..735afd8 100644
  
    override fun dispose() {
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
-index 85fd4be..61e10b2 100644
+index 85fd4be01640581c4b5deaf23f2948bc7522d3e5..61e10b277856a94b803f5cdc46acaf9d7a2148f7 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
 @@ -34,13 +34,13 @@ class HybridTapGestureRecognizer : HybridTapGestureRecognizerSpec(), AndroidGest
@@ -299,7 +299,7 @@ index 85fd4be..61e10b2 100644
          if (distance > slop) state = GestureRecognizerState.FAILED
        }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
-index c9b2da4..1f9c01c 100644
+index c9b2da4d758a340dc79f65dce072599e1d92e8fa..1f9c01cdb930467ffb15ecf0d10845c76069f1d3 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
 @@ -1,5 +1,6 @@
@@ -324,10 +324,22 @@ index c9b2da4..1f9c01c 100644
        editor.minWidth = 0
        editor.minHeight = 0
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt b/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
-index 1fdd6db..4be7787 100644
+index 1fdd6db1f29c8de284a8b6a234690ba7922e2989..96652baa799cf412a3467fc8cf99215a7a2d7b3f 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
-@@ -101,6 +101,11 @@ open class NitroViewGroup(context: Context) : ViewGroup(context), GestureHost {
+@@ -19,9 +19,8 @@ open class NitroViewGroup(context: Context) : ViewGroup(context), GestureHost {
+       if (shadows == null) return
+       shadows = null
+     } else {
+-      if (!HybridApplication.supportsShadows) {
+-        throw UnsupportedOperationException("Shadows require Android 12 (API 31) or newer.")
+-      }
++      // Shadows need Android 12. Older versions draw the view without one.
++      if (!HybridApplication.supportsShadows) return
+       if (shadows?.matches(options, useRenderEffectForOutsets) == true) return
+       shadows = BoxShadowRenderer(options, useRenderEffectForOutsets)
+       paintAlpha = (alpha * 255).toInt()
+@@ -101,6 +100,11 @@ open class NitroViewGroup(context: Context) : ViewGroup(context), GestureHost {
  
    override var observeTouch: ((MotionEvent) -> Unit)? = null
  
@@ -340,7 +352,7 @@ index 1fdd6db..4be7787 100644
      if (!isEnabled) return false
      observeTouch?.invoke(event)
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
-index 9c19fa4..e735cea 100644
+index 9c19fa457adbb6ff2e27626e3dcfc452bde84bb6..e735ceaa9ed079be92712f9fcd97772274f84d51 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
 @@ -15,7 +15,14 @@ internal fun textMeasure(label: TextView): LayoutNode.Measure =
@@ -360,13 +372,10 @@ index 9c19fa4..e735cea 100644
      label.setPadding(left, top, right, bottom)
      LayoutNode.measuredSize(measuredWidth, measuredHeight)
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
-index dc7cb05..11d0593 100644
+index dc7cb0589e6839b4f343074cdb282bd672c90cf4..01304da8d530bc73b45cebfe6f0e75c2dbd35c0f 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
-@@ -439,9 +439,12 @@ class ViewState(
-     }
-   }
- 
+@@ -442,6 +442,9 @@ class ViewState(
    override var isUserInteractionEnabled = true
      set(value) {
        field = value
@@ -386,10 +395,22 @@ index dc7cb05..11d0593 100644
      HybridAnimator.capture(duration, curve, null, animations)
  
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
-index 4f2fbcc..db360e5 100644
+index 4f2fbccc95e69a4c6bd74996388b1dfc46f5dc87..6e1ab2e70a5f7ae7592d298cf902eecca377fe43 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
-@@ -63,7 +63,7 @@ internal class VisibleImageView(context: Context) :
+@@ -22,9 +22,8 @@ internal class VisibleImageView(context: Context) :
+       if (shadows == null) return
+       shadows = null
+     } else {
+-      if (!HybridApplication.supportsShadows) {
+-        throw UnsupportedOperationException("Shadows require Android 12 (API 31) or newer.")
+-      }
++      // Shadows need Android 12. Older versions draw the view without one.
++      if (!HybridApplication.supportsShadows) return
+       if (shadows?.matches(options) == true) return
+       shadows = DropShadowRenderer(options)
+     }
+@@ -63,7 +62,7 @@ internal class VisibleImageView(context: Context) :
    }
  
    var onSizeChange: (() -> Unit)? = null
@@ -398,7 +419,7 @@ index 4f2fbcc..db360e5 100644
    private val visibleRect = Rect()
    private var visible = false
  
-@@ -77,7 +77,7 @@ internal class VisibleImageView(context: Context) :
+@@ -77,7 +76,7 @@ internal class VisibleImageView(context: Context) :
    override fun onDetachedFromWindow() {
      viewTreeObserver.removeOnScrollChangedListener(this)
      viewTreeObserver.removeOnGlobalLayoutListener(this)
@@ -407,7 +428,7 @@ index 4f2fbcc..db360e5 100644
      super.onDetachedFromWindow()
    }
  
-@@ -106,12 +106,12 @@ internal class VisibleImageView(context: Context) :
+@@ -106,12 +105,12 @@ internal class VisibleImageView(context: Context) :
          isShown &&
          windowVisibility == VISIBLE &&
          getGlobalVisibleRect(visibleRect)

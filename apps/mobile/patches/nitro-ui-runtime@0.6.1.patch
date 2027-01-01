@@ -1,5 +1,5 @@
 diff --git a/android/build.gradle.kts b/android/build.gradle.kts
-index a110381..a8bb9d8 100644
+index a1103810f6abd92fa7f11bb6d2ec9c7dde392d82..8245e0d76a2a85ad035f768b1589ccf511bece55 100644
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
 @@ -165,6 +165,12 @@ dependencies {
@@ -15,8 +15,23 @@ index a110381..a8bb9d8 100644
  }
  
  kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+diff --git a/android/src/main/cpp/LayoutNode.cpp b/android/src/main/cpp/LayoutNode.cpp
+index 9690d5195b3ffc27788b9d2714077162ba3a71ba..e17ffd5aaa8402bbd70e2678050eb03129650496 100644
+--- a/android/src/main/cpp/LayoutNode.cpp
++++ b/android/src/main/cpp/LayoutNode.cpp
+@@ -19,9 +19,8 @@ local_ref<LayoutNode::jhybriddata> LayoutNode::initHybrid(alias_ref<jhybridobjec
+   return makeCxxInstance(scale, measure, owner);
+ }
+ double LayoutNode::pointerNative() {
+-  static_assert(sizeof(uintptr_t) == sizeof(double));
+   const auto pointer = reinterpret_cast<uintptr_t>(_node);
+-  return std::bit_cast<double>(pointer);
++  return std::bit_cast<double>(static_cast<uint64_t>(pointer));
+ }
+ void LayoutNode::markDirtyNative() {
+   NLMarkDirty(_node);
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-index a7b16bd..8fe52b2 100644
+index a7b16bd8b6aa9c7217cf0bab3f74abb12a127a80..46320882070f531999554b157237a97d51529b54 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 @@ -3,6 +3,8 @@ package com.margelo.nitroui.runtime
@@ -72,7 +87,10 @@ index a7b16bd..8fe52b2 100644
      container.doOnLayout {
        AndroidHost.attach(this, ::reload)
        val window = session.window
-@@ -63,9 +79,14 @@ open class NitroActivity : AppCompatActivity() {
+@@ -60,11 +76,16 @@ open class NitroActivity : AppCompatActivity() {
+     if (BuildConfig.DEBUG) DevServerStart.start(this) else startBundled()
+   }
+ 
 +  protected fun reloadBundle() = reload()
 +  protected open fun verifiedBundlePath(): String? = null
 +
@@ -87,7 +105,6 @@ index a7b16bd..8fe52b2 100644
      val window = HybridApplication.createWindow()
      session.window = window
      window.makeKeyAndVisible()
-   }
 @@ -88,8 +109,11 @@ open class NitroActivity : AppCompatActivity() {
    }
  

@@ -342,9 +342,9 @@ private constructor(
   }
 
   override fun previewSeek(seconds: Double) {
-    if (!player.isCurrentMediaItemSeekable) return
+    if (seconds < 0 || !player.isCurrentMediaItemSeekable) return
     player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
-    player.seekTo((seconds.coerceAtLeast(0.0) * 1000).toLong())
+    player.seekTo((seconds * 1000).toLong())
   }
 
   override fun setRate(rate: Double) {

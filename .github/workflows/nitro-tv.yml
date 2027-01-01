@@ -23,7 +23,7 @@ env:
 
 jobs:
   build:
-    name: Build APK (arm64)
+    name: Build APKs (64-bit and 32-bit)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -75,9 +75,11 @@ jobs:
           if [[ "$TAG" == nitro-tv-v* ]]; then version="${TAG#nitro-tv-v}"; fi
           export FLUX_NITRO_VERSION="$version"
           bun run typecheck
-          bun run nitro-ui android --build-only --release --abi arm64-v8a
           mkdir -p ../../dist/nitro-tv
-          cp android/app/build/outputs/apk/release/app-release.apk "../../dist/nitro-tv/Flux-Nitro-TV-$version.apk"
+          for abi in arm64-v8a armeabi-v7a; do
+            bun run nitro-ui android --build-only --release --abi "$abi"
+            cp android/app/build/outputs/apk/release/app-release.apk "../../dist/nitro-tv/Flux-Nitro-TV-$version-$abi.apk"
+          done
           cd ../../dist/nitro-tv
           sha256sum ./*.apk > SHA256SUMS
 
@@ -106,5 +108,5 @@ jobs:
               --prerelease \
               --latest=false \
               --title "Flux Nitro TV ${TAG#nitro-tv-v}" \
-              --notes "Experimental Flux Nitro for 64-bit Android TV, Google TV and Fire TV. It installs beside Flux TV and has no automatic updates."
+              --notes "Experimental Flux Nitro for Android TV, Google TV and Fire TV. Many Fire TV sticks need the armeabi-v7a APK. Use arm64-v8a on 64-bit devices. It installs beside Flux TV and has no automatic updates."
           fi

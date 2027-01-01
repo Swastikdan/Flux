@@ -74,9 +74,20 @@ internal class RemoteFocus(activity: Activity) :
     }
     // Holding a direction repeats it. Holding any other key must not press it again.
     if (event.repeatCount > 0 && key !in directions) return event.keyCode in consumed
-    val handled = HybridFluxStorage.remoteKey(key)
+    val handled = HybridFluxStorage.remoteKey(key) || leaveField(key)
     if (handled) consumed.add(event.keyCode)
     return handled
+  }
+
+  /** Text fields keep every up and down key on Fire OS, even with a single line, and trap the remote. */
+  private fun leaveField(key: String): Boolean {
+    val field = root.findFocus() as? EditText ?: return false
+    val direction = when (key) {
+      "up" -> View.FOCUS_UP
+      "down" -> View.FOCUS_DOWN
+      else -> return false
+    }
+    return field.focusSearch(direction)?.requestFocus(direction) == true
   }
 
   override fun onGlobalFocusChanged(oldFocus: View?, newFocus: View?) {
@@ -120,16 +131,30 @@ internal class RemoteFocus(activity: Activity) :
       bounds.setEmpty()
     } else {
       val gap = (3 * density).toInt()
-      focused.getLocationInWindow(position)
-      bounds.set(position[0], position[1], position[0] + focused.width, position[1] + focused.height)
+      focused.place(bounds)
       recent.lastOrNull()?.takeIf { it.view.get() === focused }?.bounds?.set(bounds)
+      focused.readOutline()
+      val frame = focused.parent as? View
+      if (focused is EditText && outline.radius <= 0 && frame != null) {
+        // The rounded box belongs to the view around the text.
+        frame.readOutline()
+        if (outline.radius > 0) frame.place(bounds)
+      }
       bounds.inset(-gap, -gap)
-      outline.setEmpty()
-      focused.background?.getOutline(outline)
       ring.cornerRadius = (if (outline.radius > 0) outline.radius else 10 * density) + gap
     }
     if (ring.bounds != bounds) ring.bounds = bounds
     return true
+  }
+
+  private fun View.place(into: Rect) {
+    getLocationInWindow(position)
+    into.set(position[0], position[1], position[0] + width, position[1] + height)
+  }
+
+  private fun View.readOutline() {
+    outline.setEmpty()
+    background?.getOutline(outline)
   }
 
   /** Small controls keep the artwork and heading above them in view. Cards keep their row title. */
