@@ -668,10 +668,24 @@ export async function probeEnvironment(
 
   const mpvPath = platform === "darwin" ? resolveMpvLib(mergedEnv) : null;
   const swiftPath = platform === "darwin" ? Bun.which("swiftc") : null;
-  // NitroUI needs Swift 6.4, which ships with Xcode 27.
+  // NitroUI needs all of Xcode. Use the installed one when only the command line tools are selected.
+  const xcode = "/Applications/Xcode.app/Contents/Developer";
+  const developerDir =
+    platform === "darwin" &&
+    !baseEnv.DEVELOPER_DIR &&
+    existsSync(xcode) &&
+    captureFirstLine("xcode-select", ["-p"]) === "/Library/Developer/CommandLineTools"
+      ? xcode
+      : undefined;
+  const xcodeEnv = developerDir ? { DEVELOPER_DIR: developerDir } : undefined;
+  const hasXcode =
+    platform === "darwin" && captureFirstLine("xcrun", ["--find", "actool"], xcodeEnv) !== null;
+  // Swift 6.4 ships with Xcode 27.
   const swiftVersion =
     platform === "darwin"
-      ? captureFirstLine("xcrun", ["swift", "--version"])?.match(/Swift version (\d+\.\d+)/)?.[1]
+      ? captureFirstLine("xcrun", ["swift", "--version"], xcodeEnv)?.match(
+          /Swift version (\d+\.\d+)/,
+        )?.[1]
       : undefined;
   const metalVersion =
     platform === "darwin"
@@ -707,6 +721,7 @@ export async function probeEnvironment(
   if (!mergedEnv.FLUX_FFMPEG && !pathFfmpeg && bundledFfmpeg) {
     envOverrides.FLUX_FFMPEG = bundledFfmpeg;
   }
+  if (developerDir) envOverrides.DEVELOPER_DIR = developerDir;
   if (androidSdk && !baseEnv.ANDROID_HOME) envOverrides.ANDROID_HOME = androidSdk;
   if (androidSdk && !baseEnv.ANDROID_SDK_ROOT) envOverrides.ANDROID_SDK_ROOT = androidSdk;
   if (javaHome && !baseEnv.JAVA_HOME) envOverrides.JAVA_HOME = javaHome;
@@ -786,11 +801,13 @@ export async function probeEnvironment(
       xcode:
         platform !== "darwin"
           ? { ok: false, detail: "macOS only", fix: "Switch to a macOS host for apps/mobile/macos" }
-          : swiftVersion && Number(swiftVersion) >= 6.4
+          : hasXcode && swiftVersion && Number(swiftVersion) >= 6.4
             ? { ok: true, detail: `Swift ${swiftVersion}` }
             : {
                 ok: false,
-                detail: `Swift 6.4 required, found ${swiftVersion ?? "none"}`,
+                detail: hasXcode
+                  ? `Xcode 27 required, found Swift ${swiftVersion}`
+                  : "Xcode not found",
                 fix: "Install Xcode 27, then run `sudo xcode-select -s /Applications/Xcode.app`",
               },
       metal:

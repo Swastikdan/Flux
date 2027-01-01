@@ -119,12 +119,7 @@ with timeout of 120 seconds
   end tell
 end timeout
 `;
-    try {
-      run("osascript", ["-e", script]);
-    } catch {
-      // Some build machines don't allow Finder automation. The image still installs without the layout.
-      console.warn("Finder could not lay out the disk image window.");
-    }
+    run("osascript", ["-e", script]);
     // Finder normalizes the volume root while writing .DS_Store; restore the
     // custom icon afterwards so it survives the detach/convert.
     copyFileSync(
