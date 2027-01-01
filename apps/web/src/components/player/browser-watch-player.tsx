@@ -19,7 +19,7 @@ import { queries } from "@/queries";
 import { useScreenWakeLock } from "@/lib/use-screen-wake-lock";
 import { getPlaybackPreferences, savePlaybackPreferences } from "@/lib/playback-preferences";
 import { AUTO_SKIP_COUNTDOWN_SECONDS } from "@flux/api-client";
-import { subtitleTrackLabel } from "@/lib/subtitle-label";
+import { subtitleMenuLabels } from "@/lib/subtitle-label";
 import { skipLabel, watchLabel, type SkipSegmentKind } from "@/lib/skip-segments";
 import { webKitMediaSource } from "@/components/player/live-media-source";
 import { PlaybackStatsOverlay } from "@/components/player/playback-stats-overlay";
@@ -295,12 +295,13 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
   const trickplay = play.data?.trickplay;
   const scrubThumbnails = useMemo(() => trickplayThumbnails(trickplay), [trickplay]);
 
+  const subtitleLabels = subtitleMenuLabels(tracks);
   const mediaTrackElements = (
     <>
-      {tracks.map((t) => (
+      {tracks.map((t, index) => (
         <track
           key={t.track}
-          label={subtitleTrackLabel(t) || `Track ${t.track}`}
+          label={subtitleLabels[index]}
           kind="subtitles"
           src={api.subtitlesUrl(
             Number(fileId),

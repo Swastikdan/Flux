@@ -363,10 +363,26 @@ pub async fn season(series_id: i64, season: i64, lang: Option<&str>) -> anyhow::
     Ok(v["episodes"].as_array().cloned().unwrap_or_default())
 }
 
-/// Best transparent logo: preferred language, neutral, English, then top-voted.
-pub async fn logo(kind: &str, id: i64, lang: Option<&str>) -> anyhow::Result<Option<String>> {
-    let lang = language(lang);
-    let base = lang.split('-').next().unwrap_or("en").to_string();
+#[derive(Default)]
+pub struct Artwork {
+    pub poster: Option<String>,
+    pub backdrop: Option<String>,
+    pub logo: Option<String>,
+}
+
+pub async fn artwork(
+    kind: &str,
+    id: i64,
+    lang: Option<&str>,
+    image_language: &str,
+) -> anyhow::Result<Artwork> {
+    let localized = !image_language.is_empty();
+    let lang = if localized {
+        image_language.to_owned()
+    } else {
+        language(lang)
+    };
+    let base = lang.split('-').next().unwrap_or("en").to_ascii_lowercase();
     let v = request(
         &format!(
             "/{kind}/{id}/images?include_image_language={}",
@@ -376,34 +392,40 @@ pub async fn logo(kind: &str, id: i64, lang: Option<&str>) -> anyhow::Result<Opt
         DETAIL_TTL,
     )
     .await?;
-    let logos = v["logos"].as_array().cloned().unwrap_or_default();
-    let preferred: Vec<&Value> = logos
-        .iter()
-        .filter(|l| match l["iso_639_1"].as_str() {
-            None => true,
-            Some(code) => code == base || code == lang || code == "en",
-        })
-        .collect();
-    let mut pool: Vec<&Value> = if preferred.is_empty() {
-        logos.iter().collect()
-    } else {
-        preferred
+    Ok(select_artwork(&v, &lang, &base, localized))
+}
+
+fn select_artwork(images: &Value, lang: &str, base: &str, localized: bool) -> Artwork {
+    let best = |key: &str| {
+        images[key]
+            .as_array()?
+            .iter()
+            .rev() // max_by keeps the last tie, so prefer TMDB’s first result.
+            .filter_map(|image| {
+                let path = image["file_path"].as_str().filter(|s| !s.is_empty())?;
+                let rank = match image["iso_639_1"].as_str() {
+                    Some(code) if code == base || code == lang => 3,
+                    None => 2,
+                    Some("en") => 1,
+                    _ => 0,
+                };
+                // Inherited logos retain the previous vote-based ordering.
+                let priority = if localized { rank } else { i32::from(rank > 0) };
+                Some((priority, image, path))
+            })
+            .max_by(|a, b| {
+                let score = |v: &Value, k: &str| v[k].as_f64().unwrap_or(0.0);
+                a.0.cmp(&b.0)
+                    .then_with(|| score(a.1, "vote_average").total_cmp(&score(b.1, "vote_average")))
+                    .then_with(|| score(a.1, "vote_count").total_cmp(&score(b.1, "vote_count")))
+            })
+            .map(|(_, _, path)| path.to_owned())
     };
-    pool.sort_by(|a, b| {
-        let f = |v: &Value, k: &str| v[k].as_f64().unwrap_or(0.0);
-        f(b, "vote_average")
-            .partial_cmp(&f(a, "vote_average"))
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(
-                f(b, "vote_count")
-                    .partial_cmp(&f(a, "vote_count"))
-                    .unwrap_or(std::cmp::Ordering::Equal),
-            )
-    });
-    Ok(pool
-        .first()
-        .and_then(|l| l["file_path"].as_str())
-        .map(String::from))
+    Artwork {
+        poster: if localized { best("posters") } else { None },
+        backdrop: if localized { best("backdrops") } else { None },
+        logo: best("logos"),
+    }
 }
 
 /// Regional certification: configured region, then US, then the first rating.
@@ -433,6 +455,24 @@ pub fn title_of(v: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::certification;
+
+    #[test]
+    fn explicit_image_language_beats_votes_without_changing_inherited_art() {
+        let candidates = serde_json::json!([
+            {"iso_639_1":"en","file_path":"/popular","vote_average":9},
+            {"iso_639_1":"fr","file_path":"/local","vote_average":4}
+        ]);
+        let images =
+            serde_json::json!({"posters":candidates,"backdrops":candidates,"logos":candidates});
+        let art = super::select_artwork(&images, "fr-FR", "fr", true);
+        assert_eq!(art.poster.as_deref(), Some("/local"));
+        assert_eq!(art.backdrop.as_deref(), Some("/local"));
+        assert_eq!(art.logo.as_deref(), Some("/local"));
+        let inherited = super::select_artwork(&images, "fr-FR", "fr", false);
+        assert!(inherited.poster.is_none() && inherited.backdrop.is_none());
+        assert_eq!(inherited.logo.as_deref(), Some("/popular"));
+    }
+
     use serde_json::json;
 
     #[test]

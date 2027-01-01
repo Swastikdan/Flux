@@ -4,17 +4,19 @@
 use serde_json::{Value, json};
 
 use crate::db::{self, RowExt};
+use crate::library_settings::LibrarySettings;
 use crate::tmdb::{self, ImageConfig};
 use crate::{config, logger, parse, search};
 
-fn library_language(item_id: i64) -> Option<String> {
+fn library_metadata(item_id: i64) -> (Option<String>, LibrarySettings) {
     let conn = db::conn();
     db::one(
         &conn,
-        "SELECT l.language FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?",
+        "SELECT l.language, l.settings FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?",
         [item_id],
     )
-    .and_then(|r| r.str("language"))
+    .map(|r| (r.str("language"), LibrarySettings::parse(r.str("settings"))))
+    .unwrap_or_default()
 }
 
 fn write_artwork(
@@ -263,12 +265,21 @@ fn persist_item_metadata(
 
 /// Fetch and persist one movie or series.
 pub async fn item(item_id: i64, kind: &str, tmdb_id: i64) -> anyhow::Result<()> {
-    let language = library_language(item_id);
+    let (language, settings) = library_metadata(item_id);
     let lang = language.as_deref();
-    let full = tmdb::detail(kind, tmdb_id, lang).await?;
+    let mut full = tmdb::detail(kind, tmdb_id, lang).await?;
     let img = tmdb::image_config().await?;
-    let logo = tmdb::logo(kind, tmdb_id, lang).await.ok().flatten();
-    let certification = tmdb::certification(&full, kind, &config::get().metadata_region);
+    let art = tmdb::artwork(kind, tmdb_id, lang, &settings.image_language)
+        .await
+        .unwrap_or_default();
+    if let Some(path) = art.poster {
+        full["poster_path"] = Value::String(path);
+    }
+    if let Some(path) = art.backdrop {
+        full["backdrop_path"] = Value::String(path);
+    }
+    let certification =
+        tmdb::certification(&full, kind, settings.region(&config::get().metadata_region));
     let title = tmdb::title_of(&full);
     let now = logger::now_iso();
     {
@@ -278,7 +289,7 @@ pub async fn item(item_id: i64, kind: &str, tmdb_id: i64) -> anyhow::Result<()> 
             item_id,
             &full,
             &img,
-            logo.as_deref(),
+            art.logo.as_deref(),
             certification.as_deref(),
             &title,
             &now,
@@ -403,7 +414,7 @@ pub async fn episode_item(ep_id: i64, series_id: i64, season: i64, number: i64) 
     let Some(tmdb_id) = series.as_ref().and_then(|s| s.i64("tmdb_id")) else {
         return false;
     };
-    let lang = library_language(series_id);
+    let (lang, _) = library_metadata(series_id);
     let Ok(eps) = tmdb::season(tmdb_id, season, lang.as_deref()).await else {
         return false;
     };
@@ -445,7 +456,7 @@ pub async fn missing_episodes(target: Option<i64>) -> usize {
     };
     let mut n = 0;
     for s in list {
-        let lang = library_language(s.id());
+        let (lang, _) = library_metadata(s.id());
         episodes(
             s.id(),
             s.i64("tmdb_id").unwrap_or(0),
@@ -459,7 +470,7 @@ pub async fn missing_episodes(target: Option<i64>) -> usize {
     n
 }
 
-/// Re-fetch titles after a library's metadata language changes.
+/// Re-fetch titles after a library's metadata preferences change.
 pub async fn refresh_library(library_id: i64) {
     let rows = {
         let conn = db::conn();
@@ -489,14 +500,14 @@ pub async fn backfill() {
         (
             db::all(
                 &conn,
-                "SELECT i.id, i.tmdb_id, i.tmdb_type, l.language FROM items i JOIN libraries l ON l.id = i.library_id
+                "SELECT i.id, i.tmdb_id, i.tmdb_type, l.language, l.settings FROM items i JOIN libraries l ON l.id = i.library_id
                  WHERE i.kind IN ('movie','series') AND i.tmdb_id IS NOT NULL AND i.tmdb_type IN ('movie','tv')
                    AND NOT EXISTS (SELECT 1 FROM artwork a WHERE a.item_id = i.id AND a.kind = 'logo') ORDER BY i.added_at DESC, i.id DESC LIMIT 50",
                 [],
             ),
             db::all(
                 &conn,
-                "SELECT i.id, i.tmdb_id, i.tmdb_type, l.language FROM items i JOIN libraries l ON l.id = i.library_id LEFT JOIN item_metadata m ON m.item_id = i.id
+                "SELECT i.id, i.tmdb_id, i.tmdb_type, l.language, l.settings FROM items i JOIN libraries l ON l.id = i.library_id LEFT JOIN item_metadata m ON m.item_id = i.id
                  WHERE i.kind IN ('movie','series') AND i.tmdb_id IS NOT NULL AND i.tmdb_type IN ('movie','tv')
                    AND (m.certification IS NULL OR trim(m.certification) = '') ORDER BY i.added_at DESC, i.id DESC LIMIT 100",
                 [],
@@ -507,12 +518,14 @@ pub async fn backfill() {
         return;
     };
     for r in logos {
-        match tmdb::logo(
+        match tmdb::artwork(
             &r.str("tmdb_type").unwrap_or_default(),
             r.i64("tmdb_id").unwrap_or(0),
             r.str("language").as_deref(),
+            &LibrarySettings::parse(r.str("settings")).image_language,
         )
         .await
+        .map(|art| art.logo)
         {
             Ok(Some(path)) => {
                 if let Err(e) = write_artwork(&db::conn(), r.id(), "logo", Some(&path), &img) {
@@ -539,7 +552,8 @@ pub async fn backfill() {
         else {
             break;
         };
-        if let Some(c) = tmdb::certification(&full, &kind, &region) {
+        let settings = LibrarySettings::parse(r.str("settings"));
+        if let Some(c) = tmdb::certification(&full, &kind, settings.region(&region)) {
             db::exec(
                 &db::conn(),
                 "INSERT INTO item_metadata (item_id, certification, updated_at) VALUES (?,?,?) ON CONFLICT(item_id) DO UPDATE SET certification = excluded.certification, updated_at = excluded.updated_at",

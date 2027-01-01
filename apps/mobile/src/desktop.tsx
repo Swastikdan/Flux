@@ -1,7 +1,11 @@
+import { FluxStorage } from 'app-fluxstorage'
+import { Platform } from 'nitro-ui-core'
 import {
   DesktopMenu,
   isMacOS,
-  useDesktopInteraction,
+  useDesktopInteraction as usePointerInteraction,
+  type DesktopInteractionOptions,
+  type DesktopKeyEvent,
   type MenuItem,
 } from 'nitro-ui-desktop'
 import { useNavigation } from 'nitro-ui-navigation'
@@ -11,7 +15,12 @@ import { desktopGutter, metrics } from '@/layout-metrics'
 import { pressAnchor } from '@/press-anchor'
 import type { AppTab } from '@/tab-context'
 
-export const desktop = isMacOS()
+const mac = isMacOS()
+
+/** The Android TV build: the desktop layout, driven by a remote instead of a pointer. */
+export const tv = Platform.OS === 'android' && FluxStorage.isTelevision()
+
+export const desktop = mac || tv
 
 /** Height of text fields; touch needs more than a pointer. */
 export const fieldHeight = desktop ? 36 : 52
@@ -21,6 +30,62 @@ export const pageGutter = desktop ? desktopGutter : metrics.gutter
 
 /** macOS virtual key code; the event's `key` is an unprintable control character. */
 export const ESCAPE = 53
+
+export type RemoteKey =
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'select'
+  | 'back'
+  | 'toggle'
+  | 'play'
+  | 'pause'
+  | 'rewind'
+  | 'forward'
+
+type RemoteHandler = (key: RemoteKey) => boolean
+
+const remoteHandlers: RemoteHandler[] = []
+
+// The newest screen or menu is on top, so it gets each key first.
+function dispatchRemoteKey(key: string) {
+  for (let index = remoteHandlers.length - 1; index >= 0; index -= 1)
+    if (remoteHandlers[index]!(key as RemoteKey)) return true
+  return false
+}
+
+/** Handles TV remote keys before the focused control. Return `true` to keep a key from it. */
+export function useRemoteKeys(handler: RemoteHandler | null) {
+  const latest = useRef(handler)
+  latest.current = handler
+  const enabled = tv && handler !== null
+  useEffect(() => {
+    if (!enabled) return
+    const run: RemoteHandler = (key) => latest.current?.(key) ?? false
+    remoteHandlers.push(run)
+    FluxStorage.setRemoteListener(dispatchRemoteKey)
+    return () => {
+      remoteHandlers.splice(remoteHandlers.indexOf(run), 1)
+      if (!remoteHandlers.length) FluxStorage.setRemoteListener(undefined)
+    }
+  }, [enabled])
+}
+
+// Android focuses pressable views by itself. Only Back needs handling, as Escape does on a Mac.
+const useRemoteInteraction: typeof usePointerInteraction = (
+  _target,
+  { onKeyDown }: DesktopInteractionOptions,
+) => {
+  useRemoteKeys(
+    onKeyDown
+      ? (key) => key === 'back' && onKeyDown({ code: ESCAPE } as DesktopKeyEvent)
+      : null,
+  )
+  return useRef(null)
+}
+
+export const useDesktopInteraction = tv ? useRemoteInteraction : usePointerInteraction
 
 export function usePlayerPointer(frame: RefObject<ViewRef | null>, reveal: () => void) {
   const empty = useRef(null)
@@ -97,7 +162,7 @@ export function useDesktopMenu(commands: Commands | null) {
   const navigation = useNavigation()
   const latest = useRef(commands)
   if (commands) latest.current = commands
-  const enabled = desktop && commands !== null
+  const enabled = mac && commands !== null
   useEffect(() => {
     if (!enabled) return
     let installed = false

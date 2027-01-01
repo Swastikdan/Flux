@@ -13,19 +13,45 @@ mock.module('app-fluxlibrary', () => ({
     }
   },
 }))
-mock.module('nitro-ui-core', () => ({ Platform: {} }))
+mock.module('nitro-ui-core', () => ({ Platform: { OS: 'macos' } }))
 mock.module('nitro-ui-desktop', () => ({
   DesktopShell: { openUrl: openDesktopURL },
   isDesktopSupported,
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
+mock.module('@/desktop', () => ({ desktop: false, tv: false }))
 mock.module('@/local-library', () => ({ nativeLibrary: {} }))
-mock.module('@/server/transport', () => ({ serverHeadersForUrl: () => undefined }))
 mock.module('@/theme', () => ({ mixHex: () => '' }))
 
 const { fetchOnlineHome } = await import('@/online')
 const { getTitle } = await import('@/data/catalog')
-const { detailArtwork, heroArtwork, posterUrl } = await import('@/remote-image')
+const { setServerSession } = await import('@/server/session')
+const { detailArtwork, fetchArtwork, heroArtwork, posterUrl } = await import('@/remote-image')
+
+test('Mac loads artwork from the paired HTTP server with its bearer token', async () => {
+  const address = 'http://192.168.1.10:8080'
+  setServerSession({
+    address,
+    token: 'test-token',
+    serverId: 'test-server',
+    user: { id: 1, username: 'test', role: 'admin' },
+    device: { id: 'mac', name: 'Mac' },
+    connectedAt: 0,
+  })
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+  const request = spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(bytes))
+  try {
+    const url = posterUrl(address + '/api/images/42', 'w500')
+    expect(new Uint8Array(await fetchArtwork(url))).toEqual(bytes)
+    expect(request).toHaveBeenCalledWith(address + '/api/images/42?w=500', {
+      headers: { Authorization: 'Bearer test-token' },
+    })
+    expect(posterUrl('https://example.com/api/images/42')).toBe('https://example.com/api/images/42')
+  } finally {
+    request.mockRestore()
+    setServerSession(null)
+  }
+})
 
 test('TMDB Home supplies four rails and registered titles with separate hero and card art', async () => {
   const movie = { id: 42, title: 'Example', poster_path: '/poster.jpg', backdrop_path: '/scene.jpg' }

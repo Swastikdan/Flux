@@ -26,6 +26,12 @@
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_flux._tcp</string>
+  </array>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Find nearby Flux Servers to stream your library.</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
 </dict>

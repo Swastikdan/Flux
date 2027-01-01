@@ -1,5 +1,4 @@
-import { desktop, fieldHeight, pageGutter } from '@/desktop'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktop, fieldHeight, pageGutter, useDesktopInteraction } from '@/desktop'
 import { desktopGutter, metrics } from '@/layout-metrics'
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import {

@@ -105,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let button = statusItem.button {
             if let iconURL = Bundle.main.url(forResource: "status-icon", withExtension: "png"),
                let image = NSImage(contentsOf: iconURL) {
+                image.size = NSSize(width: 18, height: 18)
                 image.isTemplate = true
                 button.image = image
             } else {

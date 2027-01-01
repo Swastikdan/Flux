@@ -1,20 +1,13 @@
-/// First-run wizard: owner account, metadata, an optional first library, then
-/// finish.
-///
-/// One focused step at a time, centered under the Flux mark with a thin
-/// segmented progress bar above it. Every step shares the same card: a large
-/// heading, the step's one task, and Back / Continue along the bottom.
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert as AlertCircle, ArrowLeft } from "@keyline-icons/react";
+import { CircleAlert as AlertCircle } from "@keyline-icons/react";
 import { accountRequest, type AccountUser, type SetupState } from "@/auth";
 import { queries } from "@/queries";
-import { LibraryFolderForm } from "@/components/library-folder-form";
+import { LibrariesStep } from "@/components/setup/libraries-step";
 import { OwnerStep } from "@/components/setup/owner-step";
 import { ReadyStep } from "@/components/setup/ready-step";
 import { SetupFrame } from "@/components/setup/setup-frame";
-import { TokenStep } from "@/components/setup/token-step";
 
 function SetupRoute() {
   const setup = useQuery({
@@ -32,19 +25,19 @@ function SetupRoute() {
     enabled: setup.data?.ownerCreated === true,
     select: (data) => ({ lanUrls: data.lanUrls }),
   });
-  const [step, setStepLocal] = useState(0);
+  // Keep the server’s existing progress values for installations midway through setup.
+  const [localStep, setStepLocal] = useState<2 | 3>();
+  const step = localStep ?? (setup.data && setup.data.step >= 3 ? 3 : 2);
   const [error, setError] = useState("");
   useEffect(() => {
     if (setup.data?.setupComplete) {
       window.location.replace("/");
-      return;
     }
-    if (setup.data) setStepLocal(Math.min(2, Math.max(0, setup.data.step - 1)));
   }, [setup.data]);
-  const setStep = async (next: number) => {
+  const setStep = async (next: 2 | 3) => {
     setError("");
     try {
-      await accountRequest("/setup/progress", { step: next + 1 });
+      if (next === 3) await accountRequest("/setup/progress", { step: next });
       setStepLocal(next);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save setup.");
@@ -79,7 +72,7 @@ function SetupRoute() {
   }
 
   return (
-    <SetupFrame step={step + 1}>
+    <SetupFrame step={step - 1}>
       {error && (
         <p
           role="alert"
@@ -89,33 +82,8 @@ function SetupRoute() {
           {error}
         </p>
       )}
-      {step === 0 && <TokenStep onContinue={() => setStep(1)} />}
-      {step === 1 && (
-        <div className="space-y-4">
-          <LibraryFolderForm
-            onComplete={() => setStep(2)}
-            completeLabel="Create library and continue"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-            <button
-              type="button"
-              onClick={() => setStep(0)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-[11.5px] font-semibold text-muted transition-colors hover:text-foreground"
-            >
-              <ArrowLeft size={13} />
-              Back
-            </button>
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="text-[11.5px] font-medium text-muted underline-offset-4 transition-colors hover:text-foreground hover:underline"
-            >
-              Set up a library later
-            </button>
-          </div>
-        </div>
-      )}
-      {step === 2 && <ReadyStep status={status.data} onAddLibrary={() => setStep(1)} />}
+      {step === 2 && <LibrariesStep startAdding={localStep === 2} onContinue={() => setStep(3)} />}
+      {step === 3 && <ReadyStep status={status.data} onAddLibrary={() => setStep(2)} />}
     </SetupFrame>
   );
 }

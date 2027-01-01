@@ -1,6 +1,7 @@
 import { hashKey } from '@tanstack/react-query'
 import type { Title } from '@/data/catalog'
 import { Platform } from 'nitro-ui-core'
+import { desktop, tv } from '@/desktop'
 import { nativeLibrary } from '@/local-library'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { queryClient, queryKeys } from '@/query'
@@ -44,8 +45,16 @@ export function posterUrl(path: string, size: string = defaultPosterSize) {
   return `${TMDB_BASE}/${size}${path}`
 }
 
+// Large, dense screens draw stills and logos well past the phone sizes, and a hero across the whole window.
+export const STILL_SIZE = desktop ? 'w780' : 'w300'
+export const LOGO_SIZE = desktop ? 'w780' : 'w500'
+
 export function backdropUrl(path: string) {
-  return posterUrl(path, 'w1280')
+  if (!desktop) return posterUrl(path, 'w1280')
+  // Flux Server adds its own, smaller width.
+  const source = path.replace(/(\/api\/images\/\d+)\?w=\d+$/, '$1')
+  if (source.startsWith('/') && !tv) return posterUrl(source, 'original')
+  return posterUrl(source, tv ? 'w1920' : 'w2560')
 }
 
 type ArtworkOverride = Partial<Pick<Title, 'posterPath' | 'backdropPath'>>
@@ -108,7 +117,7 @@ async function fetchArtworkBytes(url: string): Promise<ArrayBuffer> {
   }
   try {
     const headers = serverHeadersForUrl(url)
-    if (Platform.OS === 'ios' && headers) {
+    if (Platform.OS !== 'android' && headers) {
       const response = await fetch(url, { headers })
       if (!response.ok) throw new Error(`Image request failed (${response.status})`)
       return await response.arrayBuffer()

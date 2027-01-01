@@ -23,6 +23,8 @@ import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
 import { useColors } from '@/theme'
 
+const supportsDiscovery = desktop || Platform.OS === 'android'
+
 type Stack = StackNavigationProp<RootStackParamList>
 
 export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }) {
@@ -65,7 +67,7 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
           : { label: 'Not connected', color: colors.muted }
 
   useEffect(() => {
-    if (connected || Platform.OS !== 'android') return
+    if (connected || !supportsDiscovery) return
     let active = true
     setSearching(true)
     void nativeLibrary()
@@ -216,7 +218,7 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
 
         {!connected ? (
           <>
-            {Platform.OS === 'android' ? (
+            {supportsDiscovery ? (
               <View layout={{ gap: 10 }}>
                 <SecondaryButton
                   label={searching ? 'Finding nearby servers…' : 'Find nearby servers'}

@@ -23,11 +23,11 @@ pub(super) async fn run(initial: Progress, library_ids: Vec<i64>) {
     let mut removed_total = 0usize;
 
     for library_id in library_ids {
-        let (name, kind, roots) = {
+        let (name, kind, roots, settings) = {
             let conn = db::conn();
             let Some(lib) = db::one(
                 &conn,
-                "SELECT id, name, type FROM libraries WHERE id = ?",
+                "SELECT id, name, type, settings FROM libraries WHERE id = ?",
                 [library_id],
             ) else {
                 continue;
@@ -44,6 +44,7 @@ pub(super) async fn run(initial: Progress, library_ids: Vec<i64>) {
                 lib.str("name").unwrap_or_default(),
                 lib.str("type").unwrap_or_else(|| "movies".into()),
                 roots,
+                crate::library_settings::LibrarySettings::parse(lib.str("settings")),
             )
         };
         {
@@ -67,14 +68,17 @@ pub(super) async fn run(initial: Progress, library_ids: Vec<i64>) {
                 );
                 continue;
             }
+            let mut rules =
+                super::rules::Rules::new(root.as_ref(), settings.plex_ignore, settings.sample_mb);
             for entry in walkdir::WalkDir::new(root)
                 .follow_links(true)
                 .into_iter()
                 .filter_entry(|e| {
-                    !(e.file_type().is_dir() && e.depth() > 0 && {
-                        let n = e.file_name().to_string_lossy();
-                        parse::is_extra_folder(&n) || n == ".flux"
-                    })
+                    !rules.ignored(e)
+                        && !(e.file_type().is_dir() && e.depth() > 0 && {
+                            let n = e.file_name().to_string_lossy();
+                            parse::is_extra_folder(&n) || n == ".flux"
+                        })
                 })
             {
                 let entry = match entry {
@@ -110,8 +114,9 @@ pub(super) async fn run(initial: Progress, library_ids: Vec<i64>) {
                     record_worker_failure(&progress, err);
                 }
                 let (progress, kind, roots) = (progress.clone(), kind.clone(), roots.clone());
+                let settings = settings.clone();
                 tasks.spawn(async move {
-                    match process_file(&path, &kind, &roots, library_id).await {
+                    match process_file(&path, &kind, &roots, library_id, &settings).await {
                         Ok(changed) => {
                             let mut p = progress.lock();
                             if changed {

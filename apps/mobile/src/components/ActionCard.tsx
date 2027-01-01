@@ -1,4 +1,3 @@
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import { View, type ViewRef } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { useRef, useState } from 'react'
@@ -6,7 +5,7 @@ import checkIcon from '@/assets/icons/check.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
-import { desktop } from '@/desktop'
+import { desktop, useDesktopInteraction } from '@/desktop'
 import { useColors } from '@/theme'
 
 /** A large, equal-width choice for setup and empty pages on wide screens. */

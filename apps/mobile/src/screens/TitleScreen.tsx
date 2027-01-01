@@ -1,6 +1,5 @@
-import { desktop, pageGutter, useSecondaryClick } from '@/desktop'
+import { desktop, pageGutter, useDesktopInteraction, useSecondaryClick } from '@/desktop'
 import { pressAnchor } from '@/press-anchor'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import { useDesktopHeader } from '@/desktop-header'
 import { toggleArtwork, usePreferredArtwork } from '@/artwork-preferences'
 import { useLabEnabled, useLabs, updateLabs } from '@/labs'
@@ -125,6 +124,7 @@ import {
   relatedTitles,
   mediaKey,
   registerOnlineTitle,
+  registerServerTitle,
   titleHasFile,
   uniqueTitles,
   totalEpisodes,
@@ -153,7 +153,7 @@ import { usePreviewAccess } from '@/preview-access'
 import { openTrailer } from '@/trailer'
 import { queryClient, queryKeys } from '@/query'
 import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
-import { cachedServerDetail, loadServerDetail } from '@/server/catalog'
+import { cachedServerDetail, loadServerDetail, type DetailedTitle } from '@/server/catalog'
 import {
   artworkColor,
   artworkPalette,
@@ -161,6 +161,7 @@ import {
   detailArtwork,
   cachedArtworkColor,
   posterUrl,
+  STILL_SIZE,
 } from '@/remote-image'
 import { useOpenSettings } from '@/settings-nav'
 import { useApp, usePlaybackProgress } from '@/state'
@@ -452,7 +453,7 @@ function DesktopEpisode({ data, width }: { data: TitleCellTypes['episode']; widt
           >
             {episode.stillPath ? (
               <ArtworkImage
-                url={posterUrl(episode.stillPath, 'w300')}
+                url={posterUrl(episode.stillPath, STILL_SIZE)}
                 recyclingKey={episode.id}
                 obscured={hidden}
               />
@@ -643,7 +644,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
           >
             {episode.stillPath ? (
               <ArtworkImage
-                url={posterUrl(episode.stillPath, 'w300')}
+                url={posterUrl(episode.stillPath, STILL_SIZE)}
                 recyclingKey={episode.id}
                 obscured={protectedEpisode}
               />
@@ -963,7 +964,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     setEpisodeWatched,
     setEpisodesWatched,
   } = usePlaybackProgress()
-  const [title, setTitle] = useState(
+  const [title, setTitle] = useState<DetailedTitle | undefined>(
     () =>
       (serverSession && cachedServerDetail(serverSession, route.params.id)) ||
       getTitle(route.params.id),
@@ -1530,9 +1531,21 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     openMoreContext: (_item: Title) => {},
   })
 
+  const localPlaybackTitle: DetailedTitle | undefined = title
+    ? title.source === 'online'
+      ? libraryTitles.find((item) => item.source === 'local' && mediaKey(item) === mediaKey(title))
+      : title
+    : undefined
+  const movieParts =
+    desktop && Platform.OS !== 'android' && localPlaybackTitle?.kind === 'movie'
+      ? localPlaybackTitle.serverParts ?? localPlaybackTitle.parts
+      : undefined
   const headerVersion = title
     ? [
         wideTitle,
+        movieParts
+          ?.map((part) => `${part.number}:${'fileId' in part ? part.fileId : part.filePath}`)
+          .join(','),
         desktop
           ? [paneWidth, height, entry?.season, entry?.episode, entry?.position, blockedMessage, trailer, title.filePath].join(':')
           : '',
@@ -1602,11 +1615,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       ].join('|')
     : ''
 
-  const localPlaybackTitle = title
-    ? title.source === 'online'
-      ? libraryTitles.find((item) => item.source === 'local' && mediaKey(item) === mediaKey(title))
-      : title
-    : undefined
   const fileAllowed = Boolean(localPlaybackTitle)
   const openingPreview = useRef(false)
   const previewOwner = useRef(pebbly)
@@ -2009,6 +2017,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const playEpisode = (seasonNumber: number, episodeNumber: number) => {
     if (blockedMessage) return
     if (localPlaybackTitle && localFileAt(seasonNumber, episodeNumber)) {
+      // A refreshed browse card may have replaced the first file chosen by detail.
+      if (movieParts?.length && localPlaybackTitle.server) registerServerTitle(localPlaybackTitle)
       navigation.push('Player', {
         id: localPlaybackTitle.id,
         season: seasonNumber,
@@ -2205,7 +2215,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             gap: 13,
           }}
         >
-          <View ref={heroArtRef} layout={fill}>
+          <View ref={heroArtRef} layout={{ ...fill, overflow: 'hidden' }}>
             {artUrl ? <ArtworkImage url={artUrl} resizeMode="cover" /> : null}
             <View
               isUserInteractionEnabled={false}
@@ -2257,13 +2267,47 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             {!blockedMessage && !actionsPending && canPlay ? (
               <Button
                 icon={playIcon}
-                label={playLabel}
+                label={
+                  movieParts && movieParts.length > 1
+                    ? `${playLabel} · Part ${movieParts[0].number}`
+                    : playLabel
+                }
                 size="large"
                 onPress={() => playEpisode(playSeason, playEpisodeNumber)}
               />
             ) : !blockedMessage && previewEligible && actionsPending ? (
               <SkeletonBlock width={188} height={44} radius={999} />
             ) : null}
+            {!blockedMessage && !actionsPending && canPlay && localPlaybackTitle
+              ? movieParts?.slice(1).map((part) => (
+                  <Button
+                    key={part.number}
+                    icon={playIcon}
+                    label={`Part ${part.number}`}
+                    variant="tonal"
+                    size="large"
+                    onPress={() => {
+                      const name = `${localPlaybackTitle.name} · Part ${part.number}`
+                      const id = `${localPlaybackTitle.id}-part-${part.number}`
+                      if ('filePath' in part) {
+                        navigation.push('Player', { id, offline: { uri: part.filePath, name } })
+                      } else if (localPlaybackTitle.server) {
+                        registerServerTitle({
+                          ...localPlaybackTitle,
+                          id,
+                          name,
+                          server: {
+                            ...localPlaybackTitle.server,
+                            fileId: part.fileId,
+                            playFileId: part.fileId,
+                          },
+                        })
+                        navigation.push('Player', { id })
+                      }
+                    }}
+                  />
+                ))
+              : null}
             {!blockedMessage && trailer ? (
               <Button
                 icon={filmIcon}
@@ -2801,7 +2845,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const dockClearance = selecting || blockedMessage || (!desktop && (actionsPending || canPlay || trailer)) ? 76 : 0
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.backdrop }}>
-      <View layout={{ flex: 1 }}>
+      <View layout={{ flex: 1 }} isUserInteractionEnabled={!viewingArtwork}>
         <PullToRefresh
           onRefresh={handleRefresh}
           enabled={

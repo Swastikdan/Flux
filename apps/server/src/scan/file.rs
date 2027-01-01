@@ -38,16 +38,12 @@ pub(super) async fn process_file(
     kind: &str,
     roots: &[String],
     library_id: i64,
+    settings: &crate::library_settings::LibrarySettings,
 ) -> anyhow::Result<bool> {
     let meta = tokio::fs::metadata(path).await?;
     let (size, mtime) = (meta.len() as i64, mtime_ms(&meta));
     let path_str = path.to_string_lossy().into_owned();
-    let parsed = parse::parse_path(path, kind, roots);
-    let folder_key = if kind == "movies" {
-        parse::movie_folder_key(path, roots)
-    } else {
-        parse::tv_series_folder_key(path, roots)
-    };
+    let (parsed, folder_key) = parse::scan_identity(path, kind, roots, settings);
 
     let (existing, previous) = {
         let conn = db::conn();

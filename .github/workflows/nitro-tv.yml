@@ -1,0 +1,110 @@
+name: Flux Nitro TV
+
+on:
+  push:
+    tags:
+      - "nitro-tv-v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub release tag to create or update (e.g. nitro-tv-v0.0.1)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nitro-tv-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  BUN_VERSION: "1.4.4"
+
+jobs:
+  build:
+    name: Build APK (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: bun install --frozen-lockfile
+
+      # The same public sideload key as Flux TV. The build number only grows, so each APK updates the last one.
+      - name: Build Flux Nitro for TV
+        working-directory: apps/mobile
+        env:
+          TAG: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+          FLUX_ANDROID_TV: "1"
+          FLUX_NITRO_VERSION_CODE: ${{ github.run_number }}
+          FLUX_ANDROID_KEYSTORE: ${{ github.workspace }}/apps/tv/preview.keystore
+          FLUX_ANDROID_STORE_PASSWORD: android
+          FLUX_ANDROID_KEY_ALIAS: androiddebugkey
+          FLUX_ANDROID_KEY_PASSWORD: android
+        run: |
+          set -euo pipefail
+          version="0.0.1"
+          if [[ "$TAG" == nitro-tv-v* ]]; then version="${TAG#nitro-tv-v}"; fi
+          export FLUX_NITRO_VERSION="$version"
+          bun run typecheck
+          bun run nitro-ui android --build-only --release --abi arm64-v8a
+          mkdir -p ../../dist/nitro-tv
+          cp android/app/build/outputs/apk/release/app-release.apk "../../dist/nitro-tv/Flux-Nitro-TV-$version.apk"
+          cd ../../dist/nitro-tv
+          sha256sum ./*.apk > SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flux-nitro-tv
+          path: dist/nitro-tv/*
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Publish GitHub prerelease
+        if: startsWith(github.ref, 'refs/tags/nitro-tv-v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          assets=(dist/nitro-tv/*.apk dist/nitro-tv/SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" \
+              --target "$TARGET_SHA" \
+              --prerelease \
+              --latest=false \
+              --title "Flux Nitro TV ${TAG#nitro-tv-v}" \
+              --notes "Experimental Flux Nitro for 64-bit Android TV, Google TV and Fire TV. It installs beside Flux TV and has no automatic updates."
+          fi

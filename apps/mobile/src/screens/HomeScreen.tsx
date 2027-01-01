@@ -35,6 +35,7 @@ import {
   artworkColor,
   artworkPalette,
   heroArtwork,
+  LOGO_SIZE,
   cachedArtworkColor,
   isArtworkCached,
   posterUrl,
@@ -348,7 +349,7 @@ export function HomeScreen() {
       tasks.push(artworkColor(firstHeroArt).catch(() => undefined))
     }
     if (firstHero.logoPath) {
-      tasks.push(warmArtwork(posterUrl(firstHero.logoPath, 'w500')).catch(() => undefined))
+      tasks.push(warmArtwork(posterUrl(firstHero.logoPath, LOGO_SIZE)).catch(() => undefined))
     }
     void Promise.allSettled(tasks).then(finish)
     return () => {

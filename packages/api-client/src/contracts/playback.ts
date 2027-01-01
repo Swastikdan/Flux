@@ -192,6 +192,7 @@ export interface SkipSegments {
 }
 
 export interface SubtitleTrack {
+  codec?: string | null;
   track: string;
   kind: "embedded" | "sidecar" | "downloaded";
   language: string | null;

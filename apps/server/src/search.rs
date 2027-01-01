@@ -68,14 +68,26 @@ pub fn fts_query(query: &str) -> Option<String> {
     })
 }
 
+// Apply at query time so changing visibility never requires rebuilding FTS.
+pub const EXCLUDED_LIBRARIES: &str = "SELECT id FROM libraries
+    WHERE CASE WHEN json_valid(settings) THEN json_extract(settings, '$.excludeFromSearch') END = 1";
+
 pub fn search_ids(conn: &Connection, query: &str, limit: i64, offset: i64) -> Vec<i64> {
     let Some(fts) = fts_query(query) else {
         return vec![];
     };
-    db::all(conn, "SELECT item_id FROM item_search WHERE item_search MATCH ? ORDER BY bm25(item_search), item_id LIMIT ? OFFSET ?", (fts, limit, offset))
-        .iter()
-        .filter_map(|r| r.i64("item_id"))
-        .collect()
+    db::all(
+        conn,
+        &format!(
+            "SELECT item_id FROM item_search JOIN items i ON i.id = item_search.rowid
+        WHERE item_search MATCH ? AND i.library_id NOT IN ({EXCLUDED_LIBRARIES})
+        ORDER BY bm25(item_search), item_id LIMIT ? OFFSET ?"
+        ),
+        (fts, limit, offset),
+    )
+    .iter()
+    .filter_map(|r| r.i64("item_id"))
+    .collect()
 }
 
 pub fn fallback_ids(conn: &Connection, query: &str, limit: i64, offset: i64) -> Vec<i64> {
@@ -85,11 +97,11 @@ pub fn fallback_ids(conn: &Connection, query: &str, limit: i64, offset: i64) -> 
     }
     db::all(
         conn,
-        "SELECT i.id AS item_id FROM items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN item_metadata m ON m.item_id = i.id
-         WHERE i.name LIKE ?1 OR p.name LIKE ?1 OR COALESCE(m.genres, '') LIKE ?1
-            OR EXISTS (SELECT 1 FROM item_people ip JOIN people pp ON pp.id = ip.person_id WHERE ip.item_id = i.id AND pp.name LIKE ?1)
+        &format!("SELECT i.id AS item_id FROM items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN item_metadata m ON m.item_id = i.id
+         WHERE i.library_id NOT IN ({EXCLUDED_LIBRARIES}) AND (i.name LIKE ?1 OR p.name LIKE ?1 OR COALESCE(m.genres, '') LIKE ?1
+            OR EXISTS (SELECT 1 FROM item_people ip JOIN people pp ON pp.id = ip.person_id WHERE ip.item_id = i.id AND pp.name LIKE ?1))
          ORDER BY CASE WHEN i.name LIKE ?1 THEN 0 WHEN p.name LIKE ?1 THEN 1 ELSE 2 END, i.sort_title, i.id
-         LIMIT ?2 OFFSET ?3",
+         LIMIT ?2 OFFSET ?3"),
         (&like, limit, offset),
     )
     .iter()
@@ -116,6 +128,7 @@ mod tests {
                (1, 9, 'Keeper'), (2, 1, 'Before');",
         )?;
         conn.execute_batch(include_str!("../migrations/028_search_rowids.sql"))?;
+        conn.execute_batch(include_str!("../migrations/030_library_settings.sql"))?;
         assert_eq!(search_ids(&conn, "before", 10, 0), vec![1]);
         for name in ["After", "Later"] {
             conn.execute(
@@ -136,6 +149,14 @@ mod tests {
             assert_eq!(keys, 2);
         }
         assert!(search_ids(&conn, "after", 10, 0).is_empty());
+        conn.execute(
+            "UPDATE libraries SET settings = ?",
+            [r#"{"excludeFromSearch":true}"#],
+        )?;
+        assert!(search_ids(&conn, "keeper", 10, 0).is_empty());
+        assert!(fallback_ids(&conn, "eeper", 10, 0).is_empty());
+        conn.execute("UPDATE libraries SET settings = '{}'", [])?;
+        assert_eq!(fallback_ids(&conn, "eeper", 10, 0), vec![9]);
         Ok(())
     }
 }

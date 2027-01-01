@@ -1,4 +1,4 @@
-import { desktop, fieldHeight, pageGutter } from '@/desktop'
+import { desktop, fieldHeight, pageGutter, tv, useRemoteKeys } from '@/desktop'
 import { DesktopHeaderContext } from '@/desktop-header'
 import { sourceLabels } from '@/library-source'
 import { useOpenSettings } from '@/settings-nav'
@@ -38,6 +38,12 @@ import { Button, Chip, CircleButton, PrimaryButton, SecondaryButton } from '@/co
 import { FluxMark } from '@/components/Brand'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
+import {
+  LibraryDialog,
+  libraryFolderPath,
+  metadataLanguages,
+  metadataRegions,
+} from '@/components/LibraryDialog'
 import { Notice } from '@/components/Notice'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
@@ -71,6 +77,7 @@ import {
   getInstalledAppInfo,
   getInstalledAppVersionLabel,
   type LibraryFolderKind,
+  type LibraryRoot,
 } from '@/local-library'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { clearOnlineCache, testTmdbConnection } from '@/online'
@@ -105,24 +112,7 @@ function formatSize(bytes: number) {
   return `${(bytes / 1024 ** 2).toFixed(1)} MB`
 }
 
-const metadataLanguages: [string, string][] = [
-  ['en-US', 'English (US)'],
-  ['en-GB', 'English (UK)'],
-  ['hi-IN', 'Hindi (India)'],
-  ['ja-JP', 'Japanese'],
-  ['ko-KR', 'Korean'],
-  ['fr-FR', 'French'],
-  ['es-ES', 'Spanish'],
-]
-
-const metadataRegions: [string, string][] = [
-  ['US', 'United States'],
-  ['IN', 'India'],
-  ['GB', 'United Kingdom'],
-  ['CA', 'Canada'],
-  ['AU', 'Australia'],
-  ['JP', 'Japan'],
-]
+const macOS = desktop && !tv
 
 const posterSizes: [Preferences['posterSize'], string][] = [
   ['w342', '342 px wide'],
@@ -374,10 +364,22 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [pickKindSheet, setPickKindSheet] = useState(false)
   const [editKindSheet, setEditKindSheet] = useState(false)
   const split = useContext(SettingsSplit) > 0
-  const folder = libraryRoots.find((entry) => entry.uri === openFolder)
+  const folders = useMemo(() => {
+    const grouped = new Map<string, LibraryRoot[]>()
+    for (const root of libraryRoots) {
+      const key = root.settings?.mergeFolders && root.libraryId ? root.libraryId : root.uri
+      const group = grouped.get(key) ?? []
+      group.push(root)
+      grouped.set(key, group)
+    }
+    return [...grouped.values()].map((roots) => ({
+      ...roots[0]!, roots, files: roots.flatMap((root) => root.files),
+    }))
+  }, [libraryRoots])
+  const folder = folders.find((entry) => entry.uri === openFolder)
   const folderKind: LibraryFolderKind = folder?.kind === 'tv' ? 'tv' : 'movies'
   const folderTitles = folder
-    ? localTitles.filter((title) => title.localFolder?.rootUri === folder.uri)
+    ? localTitles.filter((title) => folder.roots.some((root) => title.localFolder?.rootUri === root.uri))
     : []
   const add = async (kind: LibraryFolderKind) => {
     setPickKindSheet(false)
@@ -416,28 +418,28 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
         {!folder ? (
           <>
             <PrimaryButton
-              label={busy ? 'Opening folder picker…' : 'Add media folder'}
+              label={macOS ? 'New Library' : busy ? 'Opening folder picker…' : 'Add media folder'}
               disabled={busy}
               onPress={() => setPickKindSheet(true)}
             />
             <SettingsGroup>
-              {libraryRoots.map((root, index) => {
+              {folders.map((root, index) => {
                 const rootKind = root.kind === 'tv' ? 'TV shows' : 'Movies'
                 const rootTitles = localTitles.filter(
-                  (title) => title.localFolder?.rootUri === root.uri,
+                  (title) => root.roots.some((entry) => title.localFolder?.rootUri === entry.uri),
                 )
                 return (
                   <SettingsRow
                     key={root.uri}
                     icon={split ? folderIcon : undefined}
                     title={root.name}
-                    subtitle={`${rootKind} · ${rootTitles.length} ${rootTitles.length === 1 ? 'title' : 'titles'} · ${root.files.length} ${root.files.length === 1 ? 'file' : 'files'}`}
+                    subtitle={`${root.roots.length > 1 ? `${root.roots.length} folders · ` : macOS && root.libraryId ? `${libraryFolderPath(root.uri)} · ` : ''}${rootKind} · ${rootTitles.length} ${rootTitles.length === 1 ? 'title' : 'titles'} · ${root.files.length} ${root.files.length === 1 ? 'file' : 'files'}`}
                     navigation
                     onPress={() => {
                       setShowFiles(false)
                       setOpenFolder(root.uri)
                     }}
-                    last={index === libraryRoots.length - 1}
+                    last={index === folders.length - 1}
                   />
                 )
               })}
@@ -453,10 +455,11 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
             {!showFiles ? (
               <SettingsGroup>
                 <SettingsRow
-                  title="Folder type"
+                  title={macOS ? 'Edit Library' : 'Folder type'}
+                  subtitle={folder.roots.length > 1 ? `${folder.roots.length} folders` : macOS ? libraryFolderPath(folder.uri) : undefined}
                   value={folderKind === 'tv' ? 'TV shows' : 'Movies'}
                   navigation
-                  menu
+                  menu={!macOS}
                   onPress={() => setEditKindSheet(true)}
                 />
                 <SettingsRow
@@ -508,7 +511,7 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
             {!showFiles ? (
               <>
                 <PrimaryButton
-                  label={busy ? 'Opening folder picker…' : 'Add media folder'}
+                  label={macOS ? 'New Library' : busy ? 'Opening folder picker…' : 'Add media folder'}
                   disabled={busy}
                   onPress={() => setPickKindSheet(true)}
                 />
@@ -523,53 +526,67 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
         )}
         {message ? <Notice message={message} /> : null}
       </SettingsScroll>
-      <BottomSheet
-        menu
-        open={pickKindSheet}
-        title="Add media folder"
-        onClose={() => setPickKindSheet(false)}
-      >
-        <View layout={desktop ? undefined : { paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
-          {desktop ? null : (
-            <Text
-              weight="regular"
-              fontSize={13}
-              lineHeight={19}
-              color={colors.muted}
-              layout={{ paddingHorizontal: 6, paddingBottom: 4 }}
-            >
-              Choose what kind of videos are in this folder before picking it.
-            </Text>
-          )}
-          <SheetRow label="Movies" onPress={() => void add('movies')} />
-          <SheetRow label="TV shows" onPress={() => void add('tv')} />
-        </View>
-      </BottomSheet>
-      <BottomSheet menu open={editKindSheet} title="Folder type" onClose={() => setEditKindSheet(false)}>
-        <View layout={desktop ? undefined : { paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
-          <SheetRow
-            label="Movies"
-            role="radio"
-            active={folderKind === 'movies'}
-            onPress={() => {
-              if (openFolder) setLibraryFolderKind(openFolder, 'movies')
+      {macOS ? (
+        pickKindSheet || (editKindSheet && folder) ? (
+          <LibraryDialog
+            editing={editKindSheet ? folder : undefined}
+            onClose={() => {
+              setPickKindSheet(false)
               setEditKindSheet(false)
             }}
           />
-          <SheetRow
-            label="TV shows"
-            role="radio"
-            active={folderKind === 'tv'}
-            onPress={() => {
-              if (openFolder) setLibraryFolderKind(openFolder, 'tv')
-              setEditKindSheet(false)
-            }}
-          />
-        </View>
-      </BottomSheet>
+        ) : null
+      ) : (
+        <>
+          <BottomSheet
+            menu
+            open={pickKindSheet}
+            title="Add media folder"
+            onClose={() => setPickKindSheet(false)}
+          >
+            <View layout={tv ? undefined : { paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
+              {tv ? null : (
+                <Text
+                  weight="regular"
+                  fontSize={13}
+                  lineHeight={19}
+                  color={colors.muted}
+                  layout={{ paddingHorizontal: 6, paddingBottom: 4 }}
+                >
+                  Choose what kind of videos are in this folder before picking it.
+                </Text>
+              )}
+              <SheetRow label="Movies" onPress={() => void add('movies')} />
+              <SheetRow label="TV shows" onPress={() => void add('tv')} />
+            </View>
+          </BottomSheet>
+          <BottomSheet menu open={editKindSheet} title="Folder type" onClose={() => setEditKindSheet(false)}>
+            <View layout={tv ? undefined : { paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
+              <SheetRow
+                label="Movies"
+                role="radio"
+                active={folderKind === 'movies'}
+                onPress={() => {
+                  if (openFolder) setLibraryFolderKind(openFolder, 'movies')
+                  setEditKindSheet(false)
+                }}
+              />
+              <SheetRow
+                label="TV shows"
+                role="radio"
+                active={folderKind === 'tv'}
+                onPress={() => {
+                  if (openFolder) setLibraryFolderKind(openFolder, 'tv')
+                  setEditKindSheet(false)
+                }}
+              />
+            </View>
+          </BottomSheet>
+        </>
+      )}
       <BottomSheet
         open={confirmRemove}
-        title="Remove folder?"
+        title={folder && folder.roots.length > 1 ? "Remove library?" : "Remove folder?"}
         onClose={() => setConfirmRemove(false)}
       >
         <View layout={{ paddingHorizontal: 8, paddingBottom: 12, gap: 12 }}>
@@ -579,7 +596,7 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
           <PrimaryButton
             label="Remove"
             onPress={() => {
-              if (openFolder) removeLibraryFolder(openFolder)
+              for (const root of folder?.roots ?? []) removeLibraryFolder(root.uri)
               setConfirmRemove(false)
               setOpenFolder(null)
             }}
@@ -594,6 +611,15 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
 export function SettingsDetail({ page }: { page: SettingsPage }) {
   const colors = useColors()
   const [nested, setNested] = useState<{ title: string; onBack: () => void } | null>(null)
+  useRemoteKeys(
+    nested
+      ? (key) => {
+          if (key !== 'back') return false
+          nested.onBack()
+          return true
+        }
+      : null,
+  )
   const pageTitle = titles[page === 'homeLayout' ? 'general' : page]
   const header = useMemo(
     () => ({
@@ -1118,13 +1144,15 @@ function PageBody({ page }: { page: SettingsPage }) {
 
   const appInfo = getInstalledAppInfo()
   const versionLabel = getInstalledAppVersionLabel()
-  const platformLabel = desktop
-    ? 'macOS'
-    : Platform.OS === 'android'
-      ? 'Android'
-      : Platform.OS === 'ios'
-        ? 'iOS'
-        : 'Native'
+  const platformLabel = tv
+    ? 'Android TV'
+    : desktop
+      ? 'macOS'
+      : Platform.OS === 'android'
+        ? 'Android'
+        : Platform.OS === 'ios'
+          ? 'iOS'
+          : 'Native'
   const details = (
     <SettingsSection title="App details">
       <SettingsGroup>
@@ -1462,7 +1490,7 @@ function ReportPage({ embedded = false }: { embedded?: boolean } = {}) {
           {embedded ? (
             <View layout={{ flexDirection: 'row', gap: 10 }}>
               <Button
-                label={adding ? 'Adding…' : 'Add folder'}
+                label={macOS ? 'New Library' : adding ? 'Adding…' : 'Add folder'}
                 disabled={adding}
                 onPress={() => setPickKindSheet(true)}
               />
@@ -1562,28 +1590,32 @@ function ReportPage({ embedded = false }: { embedded?: boolean } = {}) {
           </View>
         </SettingsScroll>
       </View>
-      <BottomSheet
-        menu
-        open={pickKindSheet}
-        title="Add media folder"
-        onClose={() => setPickKindSheet(false)}
-      >
-        <View layout={desktop ? undefined : { paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
-          {desktop ? null : (
-            <Text
-              weight="regular"
-              fontSize={13}
-              lineHeight={19}
-              color={colors.muted}
-              layout={{ paddingHorizontal: 6, paddingBottom: 4 }}
-            >
-              Choose what kind of videos are in this folder before picking it.
-            </Text>
-          )}
-          <SheetRow label="Movies" onPress={() => void add('movies')} />
-          <SheetRow label="TV shows" onPress={() => void add('tv')} />
-        </View>
-      </BottomSheet>
+      {macOS ? (
+        pickKindSheet ? <LibraryDialog onClose={() => setPickKindSheet(false)} /> : null
+      ) : (
+        <BottomSheet
+          menu
+          open={pickKindSheet}
+          title="Add media folder"
+          onClose={() => setPickKindSheet(false)}
+        >
+          <View layout={tv ? undefined : { paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
+            {tv ? null : (
+              <Text
+                weight="regular"
+                fontSize={13}
+                lineHeight={19}
+                color={colors.muted}
+                layout={{ paddingHorizontal: 6, paddingBottom: 4 }}
+              >
+                Choose what kind of videos are in this folder before picking it.
+              </Text>
+            )}
+            <SheetRow label="Movies" onPress={() => void add('movies')} />
+            <SheetRow label="TV shows" onPress={() => void add('tv')} />
+          </View>
+        </BottomSheet>
+      )}
       <BottomSheet menu open={!!action} title={action?.name ?? 'Title'} onClose={() => setAction(null)}>
         <SheetRow
           label={action?.tmdbId ? 'Edit title match' : 'Identify / edit'}

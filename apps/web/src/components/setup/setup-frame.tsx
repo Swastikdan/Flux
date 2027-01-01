@@ -3,11 +3,11 @@
 import { Link } from "@tanstack/react-router";
 import { cx } from "@/lib/cx";
 
-const STEPS = ["Account", "Metadata", "Library", "Ready"];
+const STEPS = ["Account", "Libraries", "Ready"];
 
 export function SetupFrame({ step, children }: { step: number; children: React.ReactNode }) {
   return (
-    <main className="relative flex min-h-dvh flex-col items-center overflow-hidden px-4 pb-12 pt-10 sm:px-6 sm:pt-16">
+    <main className="relative flex min-h-dvh flex-col items-center overflow-clip px-4 pb-12 pt-10 sm:px-6 sm:pt-16">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--foreground)_7%,transparent),transparent_70%)]"
@@ -70,7 +70,7 @@ export function StepPanel({
   footer?: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_24px_60px_-32px_rgba(0,0,0,0.45)]">
+    <section className="overflow-clip rounded-2xl border border-border bg-surface shadow-[0_24px_60px_-32px_rgba(0,0,0,0.45)]">
       <div className="px-6 pb-6 pt-7 sm:px-10 sm:pb-8 sm:pt-10">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">

@@ -228,12 +228,17 @@ export function SearchScreen() {
     online,
     rememberSearch,
     isHidden,
-    libraryTitles,
+    libraryTitles: allTitles,
+    libraryRoots,
     serverSession,
     isFamilyAllowed,
     refreshLibrary,
     refreshServer,
   } = useApp()
+  const libraryTitles = useMemo(() => {
+    const excluded = new Set(libraryRoots.filter((root) => root.settings?.excludeFromSearch).map((root) => root.uri))
+    return allTitles.filter((title) => !title.excludeFromSearch && !excluded.has(title.localFolder?.rootUri ?? ''))
+  }, [allTitles, libraryRoots])
   const { progress, progressFor, isEpisodeWatched } = usePlaybackProgress()
   const serverEnabled = preferences.source !== 'device'
   const [query, setQuery] = useState('')
@@ -295,14 +300,14 @@ export function SearchScreen() {
   })
   const suggestions = useMemo(() => {
     if (!discover || term !== debouncedQuery) return []
-    const seen = new Set(libraryTitles.filter((t) => t.tmdbId).map((t) => t.kind + ':' + t.tmdbId))
+    const seen = new Set(allTitles.filter((t) => t.tmdbId).map((t) => t.kind + ':' + t.tmdbId))
     return (catalog.data ?? []).filter((title) => {
       const key = title.kind + ':' + title.tmdbId
       if (seen.has(key) || isHidden(title.id) || !isFamilyAllowed(title)) return false
       seen.add(key)
       return true
     })
-  }, [discover, term, debouncedQuery, libraryTitles, catalog.data, isHidden, isFamilyAllowed])
+  }, [discover, term, debouncedQuery, allTitles, catalog.data, isHidden, isFamilyAllowed])
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return needle

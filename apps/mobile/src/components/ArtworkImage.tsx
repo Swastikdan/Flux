@@ -3,7 +3,7 @@ import { AnimationCurve, Image, View, type Animator, type ViewRef } from 'nitro-
 import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { queryClient, queryKeys } from '@/query'
-import { fetchArtwork, imageLoader, isArtworkCached, posterUrl } from '@/remote-image'
+import { fetchArtwork, imageLoader, isArtworkCached, LOGO_SIZE, posterUrl } from '@/remote-image'
 import { ShimmerBlock } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 
@@ -161,7 +161,7 @@ export function TitleLogo({
   detailsPending?: boolean
   align?: 'center' | 'start'
 }) {
-  const url = path ? posterUrl(path, 'w500') : undefined
+  const url = path ? posterUrl(path, LOGO_SIZE) : undefined
   const { image, failed } = useDecodedArtwork(url)
   const fade = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)

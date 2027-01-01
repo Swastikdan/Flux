@@ -128,7 +128,13 @@ pub(super) async fn items(ctx: Ctx, Query(q): Query<ItemsQuery>) -> Response {
     let rows = db::all(
         &conn,
         &format!(
-            "SELECT i.* FROM items i LEFT JOIN item_metadata m ON m.item_id = i.id WHERE {where_sql} ORDER BY {order} LIMIT ? OFFSET ?"
+            "SELECT i.*, (SELECT lp.path FROM library_paths lp
+              WHERE lp.library_id = i.library_id AND EXISTS (
+                SELECT 1 FROM media_files f WHERE f.item_id IN (
+                  SELECT i.id UNION ALL SELECT e.id FROM items e WHERE e.parent_id = i.id
+                ) AND substr(f.path,1,length(lp.path)+1) = lp.path || '/'
+              ) LIMIT 1) AS root_path
+              FROM items i LEFT JOIN item_metadata m ON m.item_id = i.id WHERE {where_sql} ORDER BY {order} LIMIT ? OFFSET ?"
         ),
         rusqlite::params_from_iter(params.iter()),
     );
@@ -207,7 +213,17 @@ pub(super) struct SearchQuery {
 }
 
 fn search_people(conn: &Connection, text: &str) -> Vec<Value> {
-    db::all(conn, "SELECT id, name, profile_path FROM people WHERE name LIKE ? ORDER BY name LIMIT 8", [format!("%{}%", text.trim())])
+    db::all(
+        conn,
+        &format!(
+            "SELECT id, name, profile_path FROM people WHERE name LIKE ?
+             AND id IN (SELECT ip.person_id FROM item_people ip JOIN items i ON i.id = ip.item_id
+                        WHERE i.library_id NOT IN ({}))
+             ORDER BY name LIMIT 8",
+            search::EXCLUDED_LIBRARIES
+        ),
+        [format!("%{}%", text.trim())],
+    )
         .iter()
         .map(|p| json!({ "id": p.id(), "name": p.str("name"), "photo": p.str("profile_path").map(|_| format!("/api/people/{}/photo?w=300", p.id())) }))
         .collect()

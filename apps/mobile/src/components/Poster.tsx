@@ -1,11 +1,12 @@
 import { usePreferredArtwork } from '@/artwork-preferences'
+import { desktop } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
 import checkIcon from '@/assets/icons/check.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import globeIcon from '@/assets/icons/globe.svg'
 import tvIcon from '@/assets/icons/tv.svg'
-import { backdropUrl, posterUrl } from '@/remote-image'
+import { posterUrl, STILL_SIZE } from '@/remote-image'
 import { gradient, rgba, useColors } from '@/theme'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { useApp } from '@/state'
@@ -60,6 +61,7 @@ export function Poster({
   const preferred = usePreferredArtwork(title.id)
   const backdrop = preferred.backdropPath ?? title.backdropPath
   const art = path ?? (preferred.posterPath || title.posterPath || backdrop)
+  const size = art === backdrop ? 'w1280' : path && desktop ? STILL_SIZE : undefined
   return (
     <View
       layout={{
@@ -73,7 +75,7 @@ export function Poster({
       {art ? (
         <ArtworkImage
           obscured={obscured}
-          url={art === backdrop ? backdropUrl(art) : posterUrl(art)}
+          url={posterUrl(art, size)}
           recyclingKey={recyclingKey ?? title.id}
           fallback={
             <View layout={{ ...fill, alignItems: 'center', justifyContent: 'center' }}>

@@ -13,6 +13,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callOnUI
+import com.margelo.nitro.core.callSync
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -230,6 +231,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
           )
+          if (television) web.requestFocus()
           val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
           controller.systemBarsBehavior =
             androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -252,6 +254,17 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     override fun isForeground(): Boolean = activityVisible
+
+    private val television by lazy {
+      appContext.packageManager
+        .getApplicationInfo(appContext.packageName, android.content.pm.PackageManager.GET_META_DATA)
+        .metaData?.getBoolean("app.flux.television") == true
+    }
+    override fun isTelevision(): Boolean = television
+
+    private var remoteListener: Callback<(String) -> Boolean>? = null
+    override fun setRemoteListener(listener: Callback<(String) -> Boolean>?) { remoteListener = listener }
+    fun remoteKey(key: String): Boolean = remoteListener?.callSync(key) ?: false
 
     var onCheckUiUpdate: (() -> Unit)? = null
     var onRestartForUpdate: ((Boolean) -> Unit)? = null

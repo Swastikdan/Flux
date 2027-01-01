@@ -1,5 +1,4 @@
-import { desktop, ESCAPE } from '@/desktop'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktop, useDesktopInteraction, ESCAPE } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import {
   AnimationCurve,
@@ -290,6 +289,7 @@ export function FloatingMenuItem({
   label,
   icon,
   selected = false,
+  highlightOnHover = true,
   danger = false,
   background,
   value,
@@ -301,6 +301,7 @@ export function FloatingMenuItem({
   children?: ReactNode
   icon?: Parameters<typeof Icon>[0]['source']
   selected?: boolean
+  highlightOnHover?: boolean
   danger?: boolean
   background?: string
   onPress: () => void
@@ -309,7 +310,7 @@ export function FloatingMenuItem({
   const [hovered, setHovered] = useState(false)
   const itemRef = useRef<ViewRef>(null)
   const emptyRef = useRef<ViewRef>(null)
-  useDesktopInteraction(desktop ? itemRef : emptyRef, {
+  useDesktopInteraction(desktop && highlightOnHover ? itemRef : emptyRef, {
     cursor: 'pointer',
     onHoverChange: (next) => setHovered(next),
   })

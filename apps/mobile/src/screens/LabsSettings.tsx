@@ -1,17 +1,18 @@
-import { desktop } from '@/desktop'
+import { desktop, useDesktopInteraction } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import {
   GestureRecognizerState,
   PanGestureRecognizer,
   View,
+  type Animator,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import eyeIcon from '@/assets/icons/eye.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
+import { MotionAllowed } from '@/components/Shimmer'
 import {
   SettingsGroup,
   SettingsRow,
@@ -391,23 +392,63 @@ function DraggableSectionRow({
 
 /** Drag-to-reorder for a stack of section rows. Returns the props each row needs. */
 function useSectionDrag(order: Section[], onReorder: (next: Section[]) => void) {
+  const motionAllowed = useContext(MotionAllowed)
+  const motionAllowedRef = useRef(motionAllowed)
+  motionAllowedRef.current = motionAllowed
   const [draggingKey, setDraggingKey] = useState<Section | null>(null)
   const orderRef = useRef(order)
   orderRef.current = order
   const rowRefs = useRef<Partial<Record<Section, ViewRef | null>>>({})
+  const rowAnims = useRef<Partial<Record<Section, Animator | null>>>({})
+  const rowShifts = useRef<Partial<Record<Section, number>>>({})
   const dragRef = useRef<{ key: Section; fromIndex: number; targetIndex: number } | null>(null)
 
   const registerRef = (key: Section, node: ViewRef | null) => {
     rowRefs.current[key] = node
   }
 
-  const resetTranslations = () => {
+  const stopAnim = (key: Section) => {
+    rowAnims.current[key]?.stopAnimation(true)
+    rowAnims.current[key] = null
+  }
+
+  const moveRow = (key: Section, shift: number, animate: boolean) => {
+    const node = rowRefs.current[key]
+    if (!node) return
+    stopAnim(key)
+    rowShifts.current[key] = shift
+    if (!animate || !motionAllowedRef.current) {
+      node.setTranslation(0, shift, 0)
+      return
+    }
+    const anim = node.animateSpring(0.22, 0.86, () => {
+      node.setTranslation(0, shift, 0)
+    })
+    rowAnims.current[key] = anim
+    anim.startAnimation()
+  }
+
+  const resetTranslations = (animate: boolean) => {
     for (const key of orderRef.current) {
-      rowRefs.current[key]?.setTranslation(0, 0, 0)
+      moveRow(key, 0, animate)
     }
   }
 
+  useEffect(
+    () => () => {
+      for (const anim of Object.values(rowAnims.current)) {
+        anim?.stopAnimation(true)
+      }
+      rowAnims.current = {}
+    },
+    [],
+  )
+
   const onDragStart = (fromIndex: number, key: Section) => {
+    for (const itemKey of orderRef.current) {
+      stopAnim(itemKey)
+      rowShifts.current[itemKey] = 0
+    }
     dragRef.current = { key, fromIndex, targetIndex: fromIndex }
     setDraggingKey(key)
     triggerHaptic('light')
@@ -419,8 +460,16 @@ function useSectionDrag(order: Section[], onReorder: (next: Section[]) => void) 
     const items = orderRef.current
     const maxOffset = (items.length - 1 - drag.fromIndex) * ROW_STRIDE
     const minOffset = -drag.fromIndex * ROW_STRIDE
+    const rubber = (excess: number) => (excess * 28) / (excess + 28)
+    const offset =
+      dy > maxOffset
+        ? maxOffset + rubber(dy - maxOffset)
+        : dy < minOffset
+          ? minOffset - rubber(minOffset - dy)
+          : dy
+    stopAnim(drag.key)
+    rowRefs.current[drag.key]?.setTranslation(0, offset, 0)
     const clamped = Math.max(minOffset, Math.min(maxOffset, dy))
-    rowRefs.current[drag.key]?.setTranslation(0, clamped, 0)
     const rawTarget = Math.round(drag.fromIndex + clamped / ROW_STRIDE)
     const targetIndex = Math.max(0, Math.min(items.length - 1, rawTarget))
     if (targetIndex !== drag.targetIndex) {
@@ -436,16 +485,22 @@ function useSectionDrag(order: Section[], onReorder: (next: Section[]) => void) 
       } else if (drag.fromIndex > targetIndex && i >= targetIndex && i < drag.fromIndex) {
         shift = ROW_STRIDE
       }
-      rowRefs.current[itemKey]?.setTranslation(0, shift, 0)
+      if ((rowShifts.current[itemKey] ?? 0) !== shift) {
+        moveRow(itemKey, shift, true)
+      }
     }
   }
 
   const onDragEnd = (commit: boolean) => {
     const drag = dragRef.current
     dragRef.current = null
-    resetTranslations()
     setDraggingKey(null)
-    if (!commit || !drag || drag.fromIndex === drag.targetIndex) return
+    const reordered = commit && drag !== null && drag.fromIndex !== drag.targetIndex
+    if (!reordered) {
+      resetTranslations(true)
+      return
+    }
+    resetTranslations(false)
     const next = [...orderRef.current]
     const [moved] = next.splice(drag.fromIndex, 1)
     if (moved === undefined) return

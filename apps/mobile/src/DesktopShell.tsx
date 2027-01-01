@@ -1,5 +1,4 @@
 import { DesktopHeaderContext } from '@/desktop-header'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import { AnimationCurve, View, useSafeAreaInsets, type ViewRef } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import {
@@ -18,7 +17,7 @@ import { Pressable } from '@/components/Pressable'
 import { Icon } from '@/components/Icon'
 import { Text } from '@/components/Text'
 import { alphaColor, gradient, palettes, rgba, useColors } from '@/theme'
-import { useDesktopMenu } from '@/desktop'
+import { tv, useDesktopInteraction, useDesktopMenu, useRemoteKeys } from '@/desktop'
 import { useViewSize } from '@/responsive'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import { SettingsNavContext } from '@/settings-nav'
@@ -297,6 +296,14 @@ export function DesktopFrame({
         else navigation.goBack()
       }
     : back
+  useRemoteKeys((key) => {
+    if (key !== 'back' || !navigation.isFocused()) return false
+    if (detail && backAction.current) backAction.current()
+    else if (!detail && page !== 'home') select('home')
+    // Android closes the screen, or the app on Home.
+    else return false
+    return true
+  })
   const handleForward = detail ? undefined : forward
   const displayTitle = detail ? title : titles[page]
   const headerInk = overlay ? '#FFFFFF' : colors.ink
@@ -316,8 +323,8 @@ export function DesktopFrame({
           style={{ background: overlay ? gradient([rgba('#000000', 0.68), rgba('#000000', 0)]) : colors.canvas }}
         >
           <View layout={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', paddingLeft: leftInset, gap: 4 }}>
-            {handleBack && <HeaderIconButton icon={left} tooltip="Back" overlay={overlay} onPress={handleBack} />}
-            {handleForward && <HeaderIconButton icon={right} tooltip="Forward" overlay={overlay} onPress={handleForward} />}
+            {handleBack && !tv && <HeaderIconButton icon={left} tooltip="Back" overlay={overlay} onPress={handleBack} />}
+            {handleForward && !tv && <HeaderIconButton icon={right} tooltip="Forward" overlay={overlay} onPress={handleForward} />}
             {detail ? (
               <Text weight="bold" fontSize={17} color={headerInk} numberOfLines={1} layout={{ flex: 1 }}>
                 {displayTitle}
@@ -345,7 +352,7 @@ export function DesktopFrame({
             ))}
           </View>
           <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3 }}>
-            {!detail && page === 'home' ? (
+            {!detail && page === 'home' && !tv ? (
               <View ref={urlTrigger}>
                 <HeaderNavItem
                   label="Play from URL"

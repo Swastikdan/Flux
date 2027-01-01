@@ -1,5 +1,4 @@
-import { desktop } from '@/desktop'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktop, useDesktopInteraction } from '@/desktop'
 import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import playIcon from '@/assets/icons/play.svg'

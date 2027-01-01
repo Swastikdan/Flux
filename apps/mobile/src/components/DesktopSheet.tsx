@@ -1,8 +1,7 @@
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import { AnimationCurve, ScrollView, ScrollViewContent, View, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import closeIcon from '@/assets/icons/close.svg'
-import { ESCAPE } from '@/desktop'
+import { useDesktopInteraction, ESCAPE } from '@/desktop'
 import { DesktopOverlay } from '@/components/DesktopOverlay'
 import { FloatingMenu } from '@/components/FloatingMenu'
 import { Icon } from '@/components/Icon'
@@ -50,17 +49,19 @@ export function DesktopDialog({
   wide = false,
   onClose,
   children,
+  footer,
 }: {
   open: boolean
   title?: string
   wide?: boolean
   onClose: () => void
+  footer?: ReactNode
   children: ReactNode
 }) {
   if (!open) return null
   return (
     <DesktopOverlay>
-      <DialogPanel title={title} wide={wide} onClose={onClose}>
+      <DialogPanel footer={footer} title={title} wide={wide} onClose={onClose}>
         {children}
       </DialogPanel>
     </DesktopOverlay>
@@ -72,10 +73,12 @@ function DialogPanel({
   wide,
   onClose,
   children,
+  footer,
 }: {
   title?: string
   wide: boolean
   onClose: () => void
+  footer?: ReactNode
   children: ReactNode
 }) {
   const colors = useColors()
@@ -139,12 +142,13 @@ function DialogPanel({
           </Pressable>
         </View>
         <ScrollView
-          layout={{ flex: 0, maxHeight: Math.max(200, height - 160) }}
+          layout={{ flex: 0, maxHeight: Math.max(200, height - (footer ? 212 : 160)) }}
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator
         >
           <ScrollViewContent>{children}</ScrollViewContent>
         </ScrollView>
+        {footer ? <View layout={{ paddingTop: 12 }}>{footer}</View> : null}
       </View>
     </View>
   )

@@ -242,7 +242,15 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
   }
 
   func discoverServers() throws -> any Promise<String> {
-    Promise_swift__String.parallel(.global()) { "[]" }
+    #if os(macOS)
+    let promise = Promise_swift__String.pending()
+    DispatchQueue.main.async {
+      ServerDiscovery().scan { promise.resolve(result: $0) }
+    }
+    return promise
+    #else
+    return Promise_swift__String.parallel(.global()) { "[]" }
+    #endif
   }
 
   func serverCertificate(address: String) throws -> any Promise<String> {
@@ -409,6 +417,47 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     return text
   }
 
+  #if os(macOS)
+  // Compile each directory's rules once per walk. A trailing slash matches directories only.
+  private struct IgnoreRule {
+    let pattern: NSRegularExpression
+    let source: String
+
+    init?(_ line: Substring, source: String) {
+      let glob = line.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !glob.isEmpty, !glob.hasPrefix("#") else { return nil }
+      var rest = glob[...]
+      if rest.last == "/" { rest.removeLast() }
+      guard !rest.isEmpty else { return nil }
+      var regex = rest.contains("/") ? "^" : "^(?:.*/)?"
+      if rest.first == "/" { rest.removeFirst() }
+      while !rest.isEmpty {
+        if rest.hasPrefix("**/") { regex += "(?:.*/)?"; rest.removeFirst(3) }
+        else if rest.hasPrefix("**") { regex += ".*"; rest.removeFirst(2) }
+        else if rest.first == "*" { regex += "[^/]*"; rest.removeFirst() }
+        else if rest.first == "?" { regex += "[^/]"; rest.removeFirst() }
+        else { regex += NSRegularExpression.escapedPattern(for: String(rest.removeFirst())) }
+      }
+      regex += glob.hasSuffix("/") ? "/" : "(?:/|$)"
+      guard let pattern = try? NSRegularExpression(pattern: regex, options: .caseInsensitive) else { return nil }
+      self.pattern = pattern
+      self.source = source
+    }
+  }
+
+  private static func ignoreRules(in directory: URL) -> [IgnoreRule] {
+    var rules: [IgnoreRule] = []
+    for source in ["emby", "plex"] {
+      let file = directory.appendingPathComponent(".\(source)ignore")
+      guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            info.isRegularFile == true, info.isSymbolicLink != true,
+            let contents = try? String(contentsOf: file, encoding: .utf8) else { continue }
+      rules += contents.split(whereSeparator: \.isNewline).compactMap { IgnoreRule($0, source: source) }
+    }
+    return rules
+  }
+  #endif
+
   private static func videoFiles(in root: URL) -> [[String: Any]] {
     let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
     guard let enumerator = FileManager.default.enumerator(
@@ -418,6 +467,9 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     ) else { return [] }
     let rootPath = root.standardizedFileURL.path
     var files: [[String: Any]] = []
+    #if os(macOS)
+    var rules: [String: [IgnoreRule]] = [:]
+    #endif
     for case let file as URL in enumerator {
       if files.count >= 5000 { break }
       let values = try? file.resourceValues(forKeys: Set(keys))
@@ -425,13 +477,29 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
       let name = file.lastPathComponent
       guard isVideo(name) else { continue }
       let relative = String(file.standardizedFileURL.path.dropFirst(rootPath.count).drop(while: { $0 == "/" }))
-      files.append([
+      var row: [String: Any] = [
         "uri": file.absoluteString,
         "name": name,
         "relativePath": relative,
         "size": values?.fileSize ?? 0,
         "modifiedAt": values?.contentModificationDate.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0,
-      ])
+      ]
+      #if os(macOS)
+      var directory = root
+      var remaining = relative[...]
+      while true {
+        let key = directory.path
+        if rules[key] == nil { rules[key] = ignoreRules(in: directory) }
+        let path = String(remaining)
+        for rule in rules[key] ?? [] where rule.pattern.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil {
+          if row["ignored"] as? String != "emby" { row["ignored"] = rule.source }
+        }
+        guard let slash = remaining.firstIndex(of: "/") else { break }
+        directory.appendPathComponent(String(remaining[..<slash]))
+        remaining = remaining[remaining.index(after: slash)...]
+      }
+      #endif
+      files.append(row)
     }
     return files
   }
@@ -505,3 +573,71 @@ private final class FluxServerDelegate: NSObject, URLSessionTaskDelegate {
     completionHandler(nil)
   }
 }
+
+#if os(macOS)
+private final class ServerDiscovery: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
+  private let browser = NetServiceBrowser()
+  private var services: [NetService] = []
+  private var localID: String?
+
+  func scan(completion: @escaping (String) -> Void) {
+    // A server on this Mac can be running with LAN sharing disabled.
+    let local = "http://127.0.0.1:8765"
+    if let url = URL(string: local + "/api/server/status") {
+      let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1)
+      URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url,
+              let data, let status = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = status["serverId"] as? String, status["version"] is String else { return }
+        DispatchQueue.main.async { self?.localID = id }
+      }.resume()
+    }
+    browser.delegate = self
+    browser.searchForServices(ofType: "_flux._tcp.", inDomain: "local.")
+    // Keep the browser and its resolving services alive for one bounded scan.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [self] in
+      browser.stop()
+      var servers: [[String: String]] = []
+      if localID != nil {
+        servers.append(["name": "This Mac", "address": local])
+      }
+      for service in services {
+        defer { service.stop() }
+        guard service.port > 0, let ip = Self.ipv4(service),
+              let txt = service.txtRecordData() else { continue }
+        let fields = NetService.dictionary(fromTXTRecord: txt)
+        guard fields["tls"] == Data("1".utf8) else { continue }
+        if let localID, fields["id"] == Data(localID.utf8) { continue }
+        let address = "https://\(ip):\(service.port)"
+        if !servers.contains(where: { $0["address"] == address }) {
+          servers.append(["name": service.name, "address": address])
+        }
+      }
+      let data = try? JSONEncoder().encode(servers)
+      completion(data.map { String(decoding: $0, as: UTF8.self) } ?? "[]")
+    }
+  }
+
+  func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
+    services.append(service)
+    service.delegate = self
+    service.resolve(withTimeout: 3)
+  }
+
+  func netServiceBrowser(_ browser: NetServiceBrowser, didRemove service: NetService, moreComing: Bool) {
+    services.removeAll { $0 == service }
+  }
+
+  private static func ipv4(_ service: NetService) -> String? {
+    for data in service.addresses ?? [] where data.count >= MemoryLayout<sockaddr_in>.size {
+      var address = data.withUnsafeBytes { $0.loadUnaligned(as: sockaddr_in.self) }
+      guard address.sin_family == AF_INET else { continue }
+      var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+      if inet_ntop(AF_INET, &address.sin_addr, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil {
+        return String(cString: buffer)
+      }
+    }
+    return nil
+  }
+}
+#endif

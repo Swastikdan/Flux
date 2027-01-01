@@ -102,7 +102,7 @@ index 5a5ae67..a511005 100644
          else if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
            emit(GestureRecognizerState.CHANGED, host.owner)
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
-index 740cc70..0480351 100644
+index 740cc70..735afd8 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
 @@ -4,8 +4,10 @@ import android.view.MotionEvent
@@ -116,7 +116,95 @@ index 740cc70..0480351 100644
  import kotlin.math.hypot
  
  class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGesture {
-@@ -89,6 +91,10 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+@@ -21,13 +23,31 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+     private set
+ 
+   private var tracker: VelocityTracker? = null
++  private var activePointerId = MotionEvent.INVALID_POINTER_ID
+   private var startX = 0f
+   private var startY = 0f
++  private var lastMoveTime = 0L
+   private var dx = 0.0
+   private var dy = 0.0
+   private var vx = 0.0
+   private var vy = 0.0
+ 
++  private fun pointerRawX(event: MotionEvent, index: Int): Float =
++    event.getX(index) + (event.rawX - event.x)
++
++  private fun pointerRawY(event: MotionEvent, index: Int): Float =
++    event.getY(index) + (event.rawY - event.y)
++
++  private fun resetTracking() {
++    tracker?.recycle()
++    tracker = null
++    activePointerId = MotionEvent.INVALID_POINTER_ID
++    numberOfTouches = 0.0
++    lastMoveTime = 0L
++    vx = 0.0
++    vy = 0.0
++  }
++
+   private fun emit(next: GestureRecognizerState, view: HybridViewSpec) {
+     state = next
+     onPan?.callOnUI(this, view)
+@@ -63,21 +83,51 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+         tracker?.recycle()
+         tracker = VelocityTracker.obtain()
+         tracker?.addMovement(event)
++        activePointerId = event.getPointerId(0)
+         startX = event.rawX
+         startY = event.rawY
++        lastMoveTime = event.eventTime
+         dx = 0.0
+         dy = 0.0
++        vx = 0.0
++        vy = 0.0
+         state = GestureRecognizerState.POSSIBLE
+       }
++      MotionEvent.ACTION_POINTER_DOWN -> {
++        tracker?.addMovement(event)
++        if ((state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED) &&
++          numberOfTouches > maximumNumberOfTouches
++        ) {
++          cancel(host.owner)
++        }
++      }
++      MotionEvent.ACTION_POINTER_UP -> {
++        val actionIndex = event.actionIndex
++        if (event.getPointerId(actionIndex) == activePointerId && event.pointerCount > 1) {
++          val nextIndex = if (actionIndex == 0) 1 else 0
++          val density = host.view.resources.displayMetrics.density
++          activePointerId = event.getPointerId(nextIndex)
++          startX = pointerRawX(event, nextIndex) - (dx * density).toFloat()
++          startY = pointerRawY(event, nextIndex) - (dy * density).toFloat()
++          tracker?.clear()
++          vx = 0.0
++          vy = 0.0
++        }
++        tracker?.addMovement(event)
++      }
+       MotionEvent.ACTION_MOVE -> {
+         val view = host.view
+         val density = view.resources.displayMetrics.density
+-        dx = (event.rawX - startX) / density.toDouble()
+-        dy = (event.rawY - startY) / density.toDouble()
++        val pointerIndex = event.findPointerIndex(activePointerId).takeIf { it >= 0 } ?: 0
++        val nextDx = (pointerRawX(event, pointerIndex) - startX) / density.toDouble()
++        val nextDy = (pointerRawY(event, pointerIndex) - startY) / density.toDouble()
++        if (nextDx != dx || nextDy != dy) lastMoveTime = event.eventTime
++        dx = nextDx
++        dy = nextDy
+         tracker?.addMovement(event)
+         tracker?.computeCurrentVelocity(1000)
+-        vx = (tracker?.xVelocity ?: 0f) / density.toDouble()
+-        vy = (tracker?.yVelocity ?: 0f) / density.toDouble()
++        vx = (tracker?.getXVelocity(activePointerId) ?: 0f) / density.toDouble()
++        vy = (tracker?.getYVelocity(activePointerId) ?: 0f) / density.toDouble()
+         if (numberOfTouches < minimumNumberOfTouches || numberOfTouches > maximumNumberOfTouches) {
+           cancel(host.owner)
+           return
+@@ -89,30 +139,66 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
              state = GestureRecognizerState.FAILED
              return
            }
@@ -127,7 +215,22 @@ index 740cc70..0480351 100644
            view.parent?.requestDisallowInterceptTouchEvent(true)
            emit(GestureRecognizerState.BEGAN, host.owner)
          } else if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
-@@ -106,6 +112,38 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+           emit(GestureRecognizerState.CHANGED, host.owner)
+       }
+       MotionEvent.ACTION_UP -> {
++        if (event.eventTime - lastMoveTime > 50L) {
++          vx = 0.0
++          vy = 0.0
++        }
+         if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
+           emit(GestureRecognizerState.ENDED, host.owner)
+         else state = GestureRecognizerState.FAILED
+-        tracker?.recycle()
+-        tracker = null
+-        numberOfTouches = 0.0
++        resetTracking()
+       }
+       MotionEvent.ACTION_CANCEL -> cancel(host.owner)
      }
    }
  
@@ -166,6 +269,14 @@ index 740cc70..0480351 100644
    override fun cancel(view: HybridViewSpec) {
      if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
        emit(GestureRecognizerState.CANCELLED, view)
+     else state = GestureRecognizerState.FAILED
+-    tracker?.recycle()
+-    tracker = null
+-    numberOfTouches = 0.0
++    resetTracking()
+   }
+ 
+   override fun dispose() {
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
 index 85fd4be..61e10b2 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
@@ -252,7 +363,20 @@ diff --git a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt b/and
 index dc7cb05..11d0593 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
-@@ -451,6 +451,8 @@ class ViewState(
+@@ -439,9 +439,12 @@ class ViewState(
+     }
+   }
+ 
+   override var isUserInteractionEnabled = true
+     set(value) {
+       field = value
++      // A remote or keyboard must not reach controls that touch cannot.
++      (view as? ViewGroup)?.descendantFocusability =
++        if (value) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+       view.isEnabled = value
+     }
+ 
+@@ -451,6 +454,8 @@ class ViewState(
      gestures = gestureRecognizers?.takeIf { it.isNotEmpty() }?.let { GestureDispatcher(this, it) }
    }
  

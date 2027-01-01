@@ -7,7 +7,8 @@ import {
   type Animator,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { MotionAllowed } from '@/components/Shimmer'
 import { triggerHaptic } from '@/haptics'
 import { useColors } from '@/theme'
 
@@ -15,6 +16,15 @@ const TRIGGER_PULL = 68
 const MAX_PULL = 112
 const MIN_REFRESH_MS = 480
 const MAX_REFRESH_MS = 8_000
+
+function rubberBandPull(y: number): number {
+  if (y <= 0) return 0
+  const linear = y * 0.52
+  if (linear <= TRIGGER_PULL) return linear
+  const extra = linear - TRIGGER_PULL
+  const headroom = MAX_PULL - TRIGGER_PULL
+  return TRIGGER_PULL + (extra * headroom) / (extra + headroom)
+}
 
 const SPOKES = Array.from({ length: 12 }, (_, index) => ({
   angle: index * 30,
@@ -104,6 +114,9 @@ export function PullToRefresh({
   children: ReactNode
 }) {
   const colors = useColors()
+  const motionAllowed = useContext(MotionAllowed)
+  const motionAllowedRef = useRef(motionAllowed)
+  motionAllowedRef.current = motionAllowed
   const [pending, setPending] = useState(false)
   const activeRefreshing = refreshing || pending
   const activeRefreshingRef = useRef(activeRefreshing)
@@ -230,25 +243,45 @@ export function PullToRefresh({
       crossedThresholdRef.current = false
       if (content) {
         contentAnimRef.current?.stopAnimation(true)
-        const anim = content.animateSpring(0.28, 0.84, () => {
+        if (motionAllowedRef.current) {
+          const anim = content.animateSpring(0.28, 0.84, () => {
+            content.setTranslation(0, 0, 0)
+          })
+          contentAnimRef.current = anim
+          anim.startAnimation()
+        } else {
+          contentAnimRef.current = null
           content.setTranslation(0, 0, 0)
-        })
-        contentAnimRef.current = anim
-        anim.startAnimation()
+        }
       }
       if (pill) {
         pillAnimRef.current?.stopAnimation(true)
-        const anim = pill.animateSpring(0.26, 0.84, () => {
+        if (motionAllowedRef.current) {
+          const anim = pill.animateSpring(0.26, 0.84, () => {
+            pill.setTranslation(0, top, 0)
+            pill.setScale(1, 1, 1)
+            pill.opacity = 1
+          })
+          pillAnimRef.current = anim
+          anim.startAnimation()
+        } else {
+          pillAnimRef.current = null
           pill.setTranslation(0, top, 0)
           pill.setScale(1, 1, 1)
           pill.opacity = 1
-        })
-        pillAnimRef.current = anim
-        anim.startAnimation()
+        }
       }
     } else {
       draggingRef.current = false
       crossedThresholdRef.current = false
+      if (!motionAllowedRef.current) {
+        contentAnimRef.current?.stopAnimation(true)
+        contentAnimRef.current = null
+        pillAnimRef.current?.stopAnimation(true)
+        pillAnimRef.current = null
+        settleHidden(top)
+        return
+      }
       if (content) {
         contentAnimRef.current?.stopAnimation(true)
         const anim = content.animateSpring(0.28, 0.84, () => {
@@ -331,6 +364,21 @@ export function PullToRefresh({
       const content = contentRef.current
       const pill = pillRef.current
       const top = indicatorTopRef.current
+      if (!motionAllowedRef.current) {
+        contentAnimRef.current?.stopAnimation(true)
+        contentAnimRef.current = null
+        pillAnimRef.current?.stopAnimation(true)
+        pillAnimRef.current = null
+        if (content) content.setTranslation(0, 0, 0)
+        if (pill && !activeRefreshingRef.current && !refreshingLockRef.current) {
+          pill.setTranslation(0, top - 16, 0)
+          pill.setScale(0.84, 0.84, 1)
+          pill.opacity = 0
+          rotorRef.current?.setRotation(0)
+        }
+        if (hasStickyBackdropRef.current) setStickyActiveRef.current(false)
+        return
+      }
       if (content) {
         contentAnimRef.current?.stopAnimation(true)
         const anim = content.animateSpring(0.28, 0.84, () => {
@@ -340,18 +388,18 @@ export function PullToRefresh({
         anim.startAnimation()
       }
       if (hasStickyBackdropRef.current) {
-        scheduleStickyReleaseRef.current(300)
+        scheduleStickyReleaseRef.current(280)
       }
       if (pill && !activeRefreshingRef.current && !refreshingLockRef.current) {
         pillAnimRef.current?.stopAnimation(true)
-        const anim = pill.animate(0.16, AnimationCurve.EaseOut, () => {
+        const anim = pill.animateSpring(0.28, 0.84, () => {
           pill.setTranslation(0, top - 16, 0)
           pill.setScale(0.84, 0.84, 1)
           pill.opacity = 0
         })
         pillAnimRef.current = anim
         anim.startAnimation()
-        scheduleSettleHiddenRef.current(top, 200)
+        scheduleSettleHiddenRef.current(top, 290)
       }
     }
 
@@ -383,7 +431,7 @@ export function PullToRefresh({
       if (state === GestureRecognizerState.Changed) {
         if (!draggingRef.current || !enabledRef.current) return
         const { y } = recognizer.translation(view)
-        const pull = Math.max(0, Math.min(MAX_PULL, y * 0.52))
+        const pull = rubberBandPull(y)
         const progress = Math.min(1, pull / TRIGGER_PULL)
         const ready = pull >= TRIGGER_PULL
         if (ready && !crossedThresholdRef.current) {
@@ -410,7 +458,7 @@ export function PullToRefresh({
       }
       if (state === GestureRecognizerState.Ended) {
         const { y } = recognizer.translation(view)
-        const pull = Math.max(0, Math.min(MAX_PULL, y * 0.52))
+        const pull = rubberBandPull(y)
         draggingRef.current = false
         crossedThresholdRef.current = false
         if (
@@ -420,7 +468,8 @@ export function PullToRefresh({
           !refreshingLockRef.current
         ) {
           triggerHaptic('light')
-          if (hasStickyBackdropRef.current) scheduleStickyReleaseRef.current(300)
+          if (hasStickyBackdropRef.current)
+            scheduleStickyReleaseRef.current(motionAllowedRef.current ? 280 : 0)
           triggerRefreshRef.current()
         } else {
           resetFromCancel()
@@ -440,6 +489,21 @@ export function PullToRefresh({
     const content = contentRef.current
     const pill = pillRef.current
     const top = indicatorTopRef.current
+    if (!motionAllowedRef.current) {
+      contentAnimRef.current?.stopAnimation(true)
+      contentAnimRef.current = null
+      pillAnimRef.current?.stopAnimation(true)
+      pillAnimRef.current = null
+      if (content) content.setTranslation(0, 0, 0)
+      if (pill && !activeRefreshingRef.current && !refreshingLockRef.current) {
+        pill.setTranslation(0, top - 16, 0)
+        pill.setScale(0.84, 0.84, 1)
+        pill.opacity = 0
+        rotorRef.current?.setRotation(0)
+      }
+      if (hasStickyBackdropRef.current) setStickyActiveRef.current(false)
+      return
+    }
     if (content) {
       contentAnimRef.current?.stopAnimation(true)
       const anim = content.animateSpring(0.28, 0.84, () => {
@@ -448,17 +512,17 @@ export function PullToRefresh({
       contentAnimRef.current = anim
       anim.startAnimation()
     }
-    if (hasStickyBackdropRef.current) scheduleStickyReleaseRef.current(300)
+    if (hasStickyBackdropRef.current) scheduleStickyReleaseRef.current(280)
     if (pill && !activeRefreshingRef.current && !refreshingLockRef.current) {
       pillAnimRef.current?.stopAnimation(true)
-      const anim = pill.animate(0.16, AnimationCurve.EaseOut, () => {
+      const anim = pill.animateSpring(0.28, 0.84, () => {
         pill.setTranslation(0, top - 16, 0)
         pill.setScale(0.84, 0.84, 1)
         pill.opacity = 0
       })
       pillAnimRef.current = anim
       anim.startAnimation()
-      scheduleSettleHiddenRef.current(top, 200)
+      scheduleSettleHiddenRef.current(top, 290)
     }
   }, [enabled])
 

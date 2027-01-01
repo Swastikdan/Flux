@@ -15,6 +15,7 @@ import type {
   ItemCard,
   ItemsResponse,
   LibraryItem,
+  LibrarySettings,
   LibraryType,
   LocalFoldersResponse,
   LogsResponse,
@@ -153,10 +154,17 @@ export interface FluxClient {
       type: LibraryType,
       paths: string[],
       language?: string,
+      settings?: LibrarySettings,
     ): Promise<{ id: number }>;
     updateLibrary(
       id: number,
-      patch: { name: string; type: LibraryType; paths: string[]; language?: string },
+      patch: {
+        name: string;
+        type: LibraryType;
+        paths: string[];
+        language?: string;
+        settings?: LibrarySettings;
+      },
     ): Promise<{ ok: true }>;
     deleteLibrary(id: number): Promise<{ ok: boolean }>;
     scanLibrary(id: number): Promise<{ scanId: number | null; queued?: boolean }>;
@@ -436,8 +444,8 @@ export function createFluxClient(options: FluxClientOptions): FluxClient {
       send<{ ok: true }>(`/api/collections/${id}/items/${itemId}`, "DELETE"),
     deleteCollection: (id) => send<{ ok: true }>(`/api/collections/${id}`, "DELETE"),
     libraries: () => get<{ libraries: LibraryItem[] }>("/api/libraries"),
-    createLibrary: (name, type, paths, language) =>
-      send<{ id: number }>("/api/libraries", "POST", { name, type, paths, language }),
+    createLibrary: (name, type, paths, language, settings) =>
+      send<{ id: number }>("/api/libraries", "POST", { name, type, paths, language, settings }),
     updateLibrary: (id, patch) => send<{ ok: true }>(`/api/libraries/${id}`, "PATCH", patch),
     deleteLibrary: (id) => send<{ ok: boolean }>(`/api/libraries/${id}`, "DELETE"),
     scanLibrary: (id) => send<{ scanId: number | null; queued?: boolean }>(`/api/libraries/${id}/scan`, "POST"),

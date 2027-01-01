@@ -1,10 +1,10 @@
-import { desktop } from '@/desktop'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktop, tv, useDesktopInteraction } from '@/desktop'
 import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   AnimationCurve,
   GestureRecognizerState,
   LongPressGestureRecognizer,
+  TapGestureRecognizer,
   View,
   type Animator,
   type ViewProps,
@@ -37,7 +37,55 @@ function frameCenter(frame: FrameLike) {
   return { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 }
 }
 
-export function Pressable({
+/**
+ * Android focuses any view with a tap gesture, and the remote's centre button taps it. The pointer version reacts to
+ * finger travel, and would read a held centre button as a tap.
+ */
+function RemotePressable({
+  onPress,
+  onPressIn,
+  onLongPress,
+  disabled = false,
+  cursor = 'pointer',
+  haptic: _haptic,
+  longHaptic: _longHaptic,
+  pressScale: _pressScale,
+  pressOpacity: _pressOpacity,
+  allowableMovement: _allowableMovement,
+  enforceMinSize: _enforceMinSize,
+  ...props
+}: PressableProps) {
+  const actions = useRef({ onPress, onPressIn, onLongPress })
+  actions.current = { onPress, onPressIn, onLongPress }
+  const holds = Boolean(onLongPress)
+  const gestures = useMemo(() => {
+    const tap = new TapGestureRecognizer()
+    tap.onTap = (_, view) => {
+      pressAnchor.current = view.getFrameInWindow()
+      actions.current.onPressIn?.()
+      actions.current.onPress?.()
+    }
+    if (!holds) return [tap]
+    const hold = new LongPressGestureRecognizer()
+    hold.onLongPress = ({ state }, view) => {
+      if (state !== GestureRecognizerState.Began) return
+      pressAnchor.current = view.getFrameInWindow()
+      actions.current.onLongPress?.()
+    }
+    return [tap, hold]
+  }, [holds])
+  useEffect(
+    () => () => {
+      for (const gesture of gestures) gesture.dispose()
+    },
+    [gestures],
+  )
+  // A backdrop that closes a menu is a touch target. The remote has a Back button.
+  const focusable = !disabled && cursor !== 'default' && Boolean(onPress || onLongPress)
+  return <View {...props} gestureRecognizers={focusable ? gestures : undefined} />
+}
+
+function PointerPressable({
   children,
   onPress,
   onPressIn,
@@ -124,7 +172,11 @@ export function Pressable({
         }
         return
       }
-      if (state !== GestureRecognizerState.Ended && state !== GestureRecognizerState.Cancelled)
+      if (
+        state !== GestureRecognizerState.Ended &&
+        state !== GestureRecognizerState.Cancelled &&
+        state !== GestureRecognizerState.Failed
+      )
         return
       if (timer.current) {
         clearTimeout(timer.current)
@@ -195,3 +247,5 @@ export function Pressable({
     </View>
   )
 }
+
+export const Pressable = tv ? RemotePressable : PointerPressable

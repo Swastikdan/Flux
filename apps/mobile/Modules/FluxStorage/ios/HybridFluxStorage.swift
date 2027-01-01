@@ -13,6 +13,8 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
   static func checkUiUpdate() {}
   static func restartForUpdate(automatic: Bool) {}
   static func confirmUiUpdate() {}
+  static func isTelevision() -> Bool { false }
+  static func setRemoteListener(listener: (any Callback<String, Bool>)?) {}
   static func setUiUpdateListener(listener: (any Callback<String, Void>)?) {}
 
   static func openPreview(html: String, options: String, listener: any Callback<String, Void>) {

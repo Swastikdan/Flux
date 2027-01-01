@@ -1,4 +1,4 @@
-import { desktop } from '@/desktop'
+import { desktop, tv } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
 import { View } from 'nitro-ui-renderer'
 import { UpdateAction, usePhoneUpdate } from '@/components/PhoneUpdate'
@@ -74,21 +74,26 @@ export function AppUpdateSection({
             <Icon source={chevronRight} size={20} color={colors.muted} />
           </Pressable>
         )}
-        <SettingsRow title="Auto update" icon={refreshIcon}>
-          <Toggle
-            value={preferences.autoUpdate}
-            onValueChange={(next) => {
-              setPreference('autoUpdate', next)
-              if (next && Platform.OS === 'android') FluxStorage.checkUiUpdate()
-            }}
-          />
-        </SettingsRow>
-        <SettingsRow title="App update" icon={downloadIcon} subtitle={status}>
-          <UpdateAction />
-        </SettingsRow>
+        {/* The update channel carries phone builds only. */}
+        {tv ? null : (
+          <>
+            <SettingsRow title="Auto update" icon={refreshIcon}>
+              <Toggle
+                value={preferences.autoUpdate}
+                onValueChange={(next) => {
+                  setPreference('autoUpdate', next)
+                  if (next && Platform.OS === 'android') FluxStorage.checkUiUpdate()
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow title="App update" icon={downloadIcon} subtitle={status}>
+              <UpdateAction />
+            </SettingsRow>
+          </>
+        )}
         <SettingsRow title="Open Source Licenses" navigation onPress={openLicenses} last />
       </SettingsGroup>
-      {message && Platform.OS === 'android' ? <Notice message={message} /> : null}
+      {message && Platform.OS === 'android' && !tv ? <Notice message={message} /> : null}
     </View>
   )
 }

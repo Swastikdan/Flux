@@ -1,4 +1,3 @@
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import {
   GestureRecognizerState,
   PanGestureRecognizer,
@@ -7,6 +6,7 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDesktopInteraction } from '@/desktop'
 import muteIcon from '@/assets/icons/mute.svg'
 import volumeHighIcon from '@/assets/icons/volume-high.svg'
 import volumeLowIcon from '@/assets/icons/volume-low.svg'

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,6 +40,12 @@ class MainActivity : NitroActivity(), PlaybackHost, VideoAccessHost {
     }
   }
 
+  private val television get() = HybridFluxStorage.isTelevision()
+  private var remoteFocus: RemoteFocus? = null
+
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+    remoteFocus?.onKey(event) == true || super.dispatchKeyEvent(event)
+
   private var lastInput = android.os.SystemClock.elapsedRealtime()
   private var touching = false
 
@@ -64,7 +71,11 @@ class MainActivity : NitroActivity(), PlaybackHost, VideoAccessHost {
       super.dispatchTouchEvent(cancel)
       cancel.recycle()
     }
-    return pinching || super.dispatchTouchEvent(event)
+    val consumed = pinching || super.dispatchTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+      pinching = false
+    }
+    return consumed
   }
 
   override fun onUserLeaveHint() {
@@ -86,9 +97,10 @@ class MainActivity : NitroActivity(), PlaybackHost, VideoAccessHost {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     // A dismissed player task may leave a landscape request behind.
-    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    if (!television) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     HybridFluxLibrary.installLan(applicationContext)
     super.onCreate(savedInstanceState)
+    if (television) remoteFocus = RemoteFocus(this)
     if (savedInstanceState == null) captureIncomingIntent(intent)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       splashScreen.setOnExitAnimationListener { splash ->
@@ -99,7 +111,8 @@ class MainActivity : NitroActivity(), PlaybackHost, VideoAccessHost {
     }
   }
 
-  override fun verifiedBundlePath(): String? = PhoneUpdates.start(this)
+  // The update channel carries phone builds only.
+  override fun verifiedBundlePath(): String? = if (television) null else PhoneUpdates.start(this)
 
   private var wasBackgrounded = false
   private var updateOverlay: android.view.View? = null
@@ -261,14 +274,14 @@ class MainActivity : NitroActivity(), PlaybackHost, VideoAccessHost {
     super.onStart()
     val reopened = wasBackgrounded
     wasBackgrounded = false
-    PhoneUpdates.foreground(this, reopened)
+    if (!television) PhoneUpdates.foreground(this, reopened)
   }
 
   override fun onStop() {
     wasBackgrounded = true
     HybridFluxStorage.closePreview?.invoke()
     HybridFluxStorage.previewHost = null
-    PhoneUpdates.background(this)
+    if (!television) PhoneUpdates.background(this)
     HybridFluxStorage.activityVisible = false
     super.onStop()
   }

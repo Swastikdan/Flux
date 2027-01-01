@@ -553,6 +553,7 @@ function SubtitleEditor({
 }) {
   const colors = useColors()
   const [preview, setPreview] = useState(position)
+  const previewRef = useRef<ViewRef>(null)
   const saved = useRef(position)
   saved.current = position
   const commit = useRef(onChange)
@@ -562,9 +563,13 @@ function SubtitleEditor({
     let start = 0
     gesture.onPan = (recognizer, view) => {
       const state = recognizer.state
-      if (state === GestureRecognizerState.Began) start = saved.current
+      const node = previewRef.current
+      if (state === GestureRecognizerState.Began) {
+        start = saved.current
+        return
+      }
       if (state === GestureRecognizerState.Cancelled || state === GestureRecognizerState.Failed) {
-        setPreview(saved.current)
+        node?.setTranslation(0, 0, 0)
         return
       }
       const height = view.getFrame().height
@@ -573,8 +578,16 @@ function SubtitleEditor({
         start + (recognizer.translation(view).y * (fromTop ? 100 : -100)) / height,
       )
       const value = Math.max(0, Math.min(90, next))
-      setPreview(value)
-      if (state === GestureRecognizerState.Ended) commit.current(value)
+      if (state === GestureRecognizerState.Changed) {
+        const offsetPx = ((value - start) * height * (fromTop ? 1 : -1)) / 100
+        node?.setTranslation(0, offsetPx, 0)
+        return
+      }
+      if (state === GestureRecognizerState.Ended) {
+        node?.setTranslation(0, 0, 0)
+        setPreview(value)
+        commit.current(value)
+      }
     }
     return gesture
   }, [fromTop])
@@ -604,6 +617,7 @@ function SubtitleEditor({
     <View layout={fill} style={{ background: 'rgba(0,0,0,0.28)' }}>
       <View layout={fill} gestureRecognizers={[pan]}>
         <View
+          ref={previewRef}
           isUserInteractionEnabled={false}
           layout={{
             position: 'absolute',

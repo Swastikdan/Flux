@@ -32,6 +32,7 @@ export type ServerHome = {
 }
 
 type ApiCard = {
+  excludeFromSearch?: boolean
   id: number
   publicId: string
   kind: string
@@ -59,7 +60,10 @@ type ApiCard = {
   watchlist?: boolean
 }
 
+export type DetailedTitle = Title & { serverParts?: TitleDetail['parts'] }
+
 type ApiDetail = {
+  parts?: TitleDetail['parts']
   item: ApiCard
   logo: string | null
   metadata: {
@@ -124,6 +128,7 @@ function titleFromCard(session: ServerSession, card: ApiCard): Title {
   const watch = card.watch ?? (card.kind === 'series' ? undefined : card.playWatch)
   return {
     id: itemKey(card.publicId),
+    excludeFromSearch: card.excludeFromSearch,
     tmdbId: card.tmdbId ?? 0,
     kind: card.kind === 'series' ? 'series' : 'movie',
     name: card.name,
@@ -393,8 +398,9 @@ async function fetchServerDetail(session: ServerSession, title: Title): Promise<
         }))
   ).sort((a, b) => a.number - b.number)
   const metadata = raw.metadata
-  const detailed: Title = {
+  const detailed: DetailedTitle = {
     ...base,
+    serverParts: raw.parts,
     rating: metadata?.rating ?? base.rating,
     certification: metadata?.certification ?? base.certification,
     runtime: Math.max(0, Math.round(metadata?.runtime ?? base.runtime)),

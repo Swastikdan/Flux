@@ -15,6 +15,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
+import { desktop, tv } from '@/desktop'
 import {
   getTitle,
   isStoredTitle,
@@ -35,6 +36,7 @@ import {
   iterateScannedTitles,
   type LibraryFolderKind,
   type LibraryRoot,
+  type LocalLibrarySettings,
   type LocalMatch,
   type LocalTitleDeleteTargets,
   localTitleDeleteTargets,
@@ -267,6 +269,7 @@ type AppState = {
   addToCollection: (id: string, titleId: string) => void
   removeFromCollection: (id: string, titleId: string) => void
   moveCollectionTitle: (id: string, titleId: string, direction: -1 | 1) => void
+  saveLibrary: (uris: string[], name: string, kind: LibraryFolderKind, settings: LocalLibrarySettings, editing?: LibraryRoot) => Promise<void>
   addLibraryFolder: (
     kind?: LibraryFolderKind,
     replaceUri?: string,
@@ -703,14 +706,14 @@ export function AppProvider({ children }: PropsWithChildren) {
   )
   useLayoutEffect(() => {
     configureHaptics(
-      !isMacOS() && preferences.hapticsEnabled,
+      !desktop && preferences.hapticsEnabled,
       preferences.hapticStrength,
       preferences.hapticFrequency,
     )
   }, [preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency])
   const [foreground, setForeground] = useState(isForeground)
   const scheme = useSyncExternalStore(subscribeToAppearance, Appearance.getColorScheme)
-  const mode = useLabEnabled('lightMode') || isMacOS() ? preferences.theme : 'dark'
+  const mode = useLabEnabled('lightMode') || desktop ? preferences.theme : 'dark'
   const palette = palettes[mode === 'system' ? scheme : mode]
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
   const readPendingVideoUrl = useCallback((): string | null => {
@@ -2166,7 +2169,10 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
     setPebblyError('')
     const attempt = ++pebblyLinkAttempt.current
-    const challenge = await startPebblyLink(url ?? pebblyRef.current.url)
+    const challenge = await startPebblyLink(
+      url ?? pebblyRef.current.url,
+      tv ? 'Flux on TV' : undefined,
+    )
     if (attempt !== pebblyLinkAttempt.current) {
       void cancelPebblyLinkRequest(challenge.url, challenge.deviceCode)
       throw new Error('Link request cancelled.')
@@ -2976,6 +2982,36 @@ export function AppProvider({ children }: PropsWithChildren) {
     [matches, preferences.metadataEnabled, device.backup],
   )
 
+  const saveLibrary = useCallback<AppState['saveLibrary']>(
+    async (uris, name, kind, settings, editing) => {
+      const belongs = (root: LibraryRoot) => editing?.libraryId
+        ? root.libraryId === editing.libraryId : root.uri === editing?.uri
+      const occupied = libraryRootsRef.current.filter((root) => !belongs(root)).map((root) => root.uri)
+      const roots: LibraryRoot[] = []
+      const libraryId = editing?.libraryId ?? `library-${Date.now()}`
+      for (const uri of uris) {
+        const path = uri.replace(/\/?$/, '/')
+        if (occupied.some((entry) => {
+          const other = entry.replace(/\/?$/, '/')
+          return path.startsWith(other) || other.startsWith(path)
+        })) throw new Error('Choose folders that do not overlap another library folder.')
+        occupied.push(uri)
+        const root = await refreshLibraryFolder({ uri, name, kind, settings, libraryId, files: [] })
+        if (!root) throw new Error('Could not read the selected folder.')
+        roots.push(root)
+      }
+      autoScanLastAtRef.current = Date.now()
+      setLibraryRoots((current) => [...current.filter((root) => !belongs(root)), ...roots])
+      const restored = device.backup ? restoreLibraryMatches(device.backup, roots) : {}
+      if (Object.keys(restored).length) setMatches((current) => ({ ...restored, ...current }))
+      if (preferences.metadataEnabled) {
+        const identified = await matchScannedRoots(roots, { ...restored, ...matchesRef.current })
+        setMatches((current) => mergeScannedMatches(current, identified))
+      }
+    },
+    [preferences.metadataEnabled, device.backup],
+  )
+
   const refreshLibrary = useCallback(
     async (uri?: string) => {
       if (!uri) await device.refresh()
@@ -3023,8 +3059,8 @@ export function AppProvider({ children }: PropsWithChildren) {
   // only runs a full rescan + metadata match for roots whose fingerprint changed.
   useEffect(() => {
     if (!foreground || preferences.source === 'server') return
-    const desktop = isMacOS()
-    if (!desktop && !libraryRootsRef.current.length) return
+    const mac = isMacOS()
+    if (!mac && !libraryRootsRef.current.length) return
     let live = true
     const delay = autoScanBootedRef.current ? 250 : 600
     const checkFolders = () => {
@@ -3062,7 +3098,7 @@ export function AppProvider({ children }: PropsWithChildren) {
           setLibraryRoots((current) => {
             const next = current.map((entry) => {
               for (const [prev, refreshed] of scanned) {
-                if (entry.uri === prev.uri) return refreshed
+                if (entry === prev) return refreshed
               }
               return entry
             })
@@ -3081,7 +3117,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     }
     const timer = setTimeout(checkFolders, delay)
     // macOS can stay in the foreground while Finder changes a watched folder.
-    const poll = desktop ? setInterval(checkFolders, 15_000) : undefined
+    const poll = mac ? setInterval(checkFolders, 15_000) : undefined
     return () => {
       live = false
       clearTimeout(timer)
@@ -3275,6 +3311,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       removeFromCollection,
       moveCollectionTitle,
       addLibraryFolder,
+      saveLibrary,
       refreshLibrary,
       removeLibraryFolder,
       deleteLibraryFile,
@@ -3360,6 +3397,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       removeFromCollection,
       moveCollectionTitle,
       addLibraryFolder,
+      saveLibrary,
       refreshLibrary,
       removeLibraryFolder,
       deleteLibraryFile,

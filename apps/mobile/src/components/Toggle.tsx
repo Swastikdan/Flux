@@ -1,9 +1,10 @@
 import { Switch, isMacOS } from 'nitro-ui-desktop'
 import { View, type Animator, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { triggerHaptic } from '@/haptics'
 import { mixHex, useColors } from '@/theme'
 import { Pressable } from '@/components/Pressable'
+import { MotionAllowed } from '@/components/Shimmer'
 
 export type ToggleProps = {
   value: boolean
@@ -47,6 +48,7 @@ function TouchToggle({
   inactiveThumbColor,
 }: ToggleProps) {
   const colors = useColors()
+  const motionAllowed = useContext(MotionAllowed)
   const spec = SIZES[size]
   const innerHeight = spec.height - spec.rim * 2
   const travel = spec.width - spec.rim * 2 - spec.thumbWidth
@@ -66,8 +68,10 @@ function TouchToggle({
     const thumb = thumbRef.current
     if (!thumb) return
     const targetX = value ? travel : 0
-    if (!mounted.current) {
+    if (!mounted.current || !motionAllowed) {
       mounted.current = true
+      animRef.current?.stopAnimation(true)
+      animRef.current = null
       thumb.setTranslation(targetX, 0, 0)
       return
     }
@@ -77,7 +81,7 @@ function TouchToggle({
     })
     animRef.current = animator
     animator.startAnimation()
-  }, [travel, value])
+  }, [motionAllowed, travel, value])
 
   useEffect(
     () => () => {

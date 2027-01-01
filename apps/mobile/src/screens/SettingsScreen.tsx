@@ -66,7 +66,7 @@ export function SettingsScreen() {
   const { layout } = useViewSize()
   const nav = useContext(SettingsNavContext)
   const [splitPage, setSplitPage] = useState<SettingsPage>('general')
-  const sidebar = desktop ? 248 : layout === 'expanded' ? 320 : layout === 'medium' ? 264 : 0
+  const sidebar = desktop ? 272 : layout === 'expanded' ? 320 : layout === 'medium' ? 264 : 0
   const page = nav?.page ?? splitPage
   const select = nav?.select ?? setSplitPage
   return (
@@ -367,19 +367,20 @@ function SettingsList({
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: split ? 12 : metrics.gutter,
+            paddingHorizontal: desktop ? 0 : split ? 12 : metrics.gutter,
             paddingTop: 4,
             paddingBottom: desktop ? 40 : insets.bottom + tabBarHeight + 42,
             gap: split ? 6 : metrics.sectionGap,
           }}
         >
-          {/* Search bar + About at top to push high-value daily settings into easy thumb reach */}
-          <SearchField
-            inputRef={inputRef}
-            placeholder="Search settings"
-            onChange={setQuery}
-            clearable={query.length > 0}
-          />
+          <View layout={desktop ? { paddingHorizontal: 14 } : undefined}>
+            <SearchField
+              inputRef={inputRef}
+              placeholder="Search settings"
+              onChange={setQuery}
+              clearable={query.length > 0}
+            />
+          </View>
 
           {matchesMode && !split ? <ModePicker /> : null}
           {matchesMode && split ? (

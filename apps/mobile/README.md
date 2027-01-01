@@ -192,6 +192,28 @@ Distribution signing and notarization remain separate.
 - Run native Android and iOS regression tests. Compare launch time, memory,
   playback CPU and image size with the existing player before release changes.
 
+## Flux Nitro for TV (experimental)
+
+`FLUX_ANDROID_TV=1` builds the same app for Android TV, Google TV and Fire TV. It
+uses the desktop shell with a remote in place of the pointer. Its package is
+`app.flux.tv.nitro`, so it installs beside the shipping app in `apps/tv`.
+
+```sh
+FLUX_ANDROID_TV=1 FLUX_ANDROID_TEST_SIGNING=1 bun run build:mobile
+```
+
+- `android/app/src/tv` holds the manifest and launcher banner.
+- `RemoteFocus.kt` draws the focus ring, keeps focused controls on screen and
+  refocuses when a screen or menu opens or closes.
+- `src/desktop.tsx` exports `tv` and `useRemoteKeys`. The newest screen or menu
+  gets each key first.
+- NitroUI builds only 64-bit Android. Keep `apps/tv` for 32-bit devices, which
+  include many Fire TV sticks.
+- Automatic updates and adding subtitle files are not available.
+
+The **Flux Nitro TV** workflow builds an arm64 APK. A `nitro-tv-v*` tag publishes
+it as a prerelease.
+
 ### Android updates
 
 Update `apps/mobile/release-notes.txt` with each mobile change. The signed channel carries up to 768 bytes of notes for the APK and the latest UI. Set the repository variable `FLUX_MIN_ANDROID_BUILD` to the lowest supported APK build code to require an upgrade on compatible clients. Leave it unset for optional updates. Publish again to change the policy. The minimum cannot exceed the published native build.

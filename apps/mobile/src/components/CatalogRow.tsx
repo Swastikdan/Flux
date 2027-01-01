@@ -2,8 +2,7 @@ import { useLabEnabled } from '@/labs'
 import { usePlaybackProgress } from '@/state'
 import { desktopGap, desktopGutter, metrics } from '@/layout-metrics'
 import { usePosterGrid } from '@/responsive'
-import { desktop } from '@/desktop'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktop, tv, useDesktopInteraction } from '@/desktop'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import {
   List,
@@ -257,7 +256,7 @@ export function CatalogRow({
           </Text>
           {onSeeAll ? <Icon source={chevronRight} size={16} color={colors.ink} /> : null}
         </Pressable>
-        {desktop && data.length > columns ? (
+        {desktop && !tv && data.length > columns ? (
           <View
             layout={{
               flex: 1,

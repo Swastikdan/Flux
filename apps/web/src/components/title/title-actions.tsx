@@ -65,7 +65,7 @@ export function TitleActions({
   setDeleteOpen: (open: boolean) => void;
   onDownloadSeries?: () => void;
 }) {
-  const { item, trailer, file, unmatched } = detail;
+  const { item, trailer, file, unmatched, parts } = detail;
   const { flags, toggleWatchlist, toggleFavorite, setHidden } = itemFlags;
   const inWatchlist = flags.watchlist;
   const isFavorite = flags.favorite;
@@ -97,7 +97,26 @@ export function TitleActions({
             <Play size={18} fill="currentColor" aria-hidden />
           )}
           {hasResume ? "Resume" : isPlayed ? "Watch again" : "Play"}
+          {parts && parts.length > 1 && ` · Part ${parts[0].number}`}
         </button>
+
+        {parts?.slice(1).map((part) => (
+          <button
+            key={part.fileId}
+            type="button"
+            className="hero-secondary"
+            onClick={() =>
+              navigate({
+                to: "/watch/$fileId",
+                params: { fileId: String(part.fileId) },
+                state: { playerFromTitle: true },
+              })
+            }
+          >
+            <Play size={18} fill="currentColor" aria-hidden />
+            Part {part.number}
+          </button>
+        ))}
 
         {onWatchOnline && (
           <button type="button" onClick={onWatchOnline} className="hero-secondary">

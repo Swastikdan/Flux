@@ -58,18 +58,42 @@ pub fn attach_art(conn: &Connection, rows: Vec<Row>, user: Option<&User>) -> Vec
     } else {
         HashMap::new()
     };
+    let libraries: HashMap<_, _> = db::all(conn, "SELECT id, name, settings FROM libraries", [])
+        .into_iter()
+        .map(|l| {
+            (
+                l.id(),
+                (
+                    l.str("name").unwrap_or_default(),
+                    crate::library_settings::LibrarySettings::parse(l.str("settings")),
+                ),
+            )
+        })
+        .collect();
     let mut files: HashMap<i64, i64> = HashMap::new();
+    let mut first_part = HashMap::new();
     for f in db::all(
         conn,
         &format!(
-            "SELECT id, item_id FROM media_files WHERE item_id IN ({ph}) AND unavailable = 0 ORDER BY id DESC"
+            "SELECT id, item_id, library_id, path FROM media_files WHERE item_id IN ({ph}) AND unavailable = 0 ORDER BY id DESC"
         ),
         p(),
     ) {
         if user.is_some() && !access::can_access_file(conn, user, f.id()) {
             continue;
         }
-        files.entry(f.i64("item_id").unwrap_or(0)).or_insert(f.id());
+        let item = f.i64("item_id").unwrap_or(0);
+        files.entry(item).or_insert(f.id());
+        if libraries
+            .get(&f.i64("library_id").unwrap_or(0))
+            .is_some_and(|(_, s)| s.multi_part)
+            && let Some(path) = f.str("path")
+            && let Some((_, number)) = crate::parse::movie_part(std::path::Path::new(&path))
+            && number < *first_part.entry(item).or_insert(u32::MAX)
+        {
+            first_part.insert(item, number);
+            files.insert(item, f.id());
+        }
     }
     let parent_ids: Vec<i64> = rows
         .iter()
@@ -97,6 +121,14 @@ pub fn attach_art(conn: &Connection, rows: Vec<Row>, user: Option<&User>) -> Vec
         .map(|row| {
             let id = row.id();
             let kind = row.str("kind").unwrap_or_default();
+            let library = row.i64("library_id").and_then(|id| libraries.get(&id));
+            let folder = library.map(|(name, settings)| {
+                if !settings.merge_folders && let Some(path) = row.str("root_path")
+                    && let Some(leaf) = std::path::Path::new(&path).file_name() {
+                    return format!("{name} / {}", leaf.to_string_lossy());
+                }
+                name.clone()
+            });
             if !files.contains_key(&id) && kind == "episode" {
                 if let Some(f) = episodes::file_for_episode(conn, id) {
                     if user.is_none() || access::can_access_file(conn, user, f.id()) {
@@ -127,6 +159,8 @@ pub fn attach_art(conn: &Connection, rows: Vec<Row>, user: Option<&User>) -> Vec
             json!({
                 "id": id,
                 "publicId": row.str("public_id"),
+                "libraryFolder": folder,
+                "excludeFromSearch": library.is_some_and(|(_, settings)| settings.exclude_from_search),
                 "kind": kind,
                 "name": row.str("name"),
                 "year": row.i64("year"),

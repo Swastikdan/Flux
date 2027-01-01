@@ -43,23 +43,19 @@ export function CaptionsSubmenu({ ...props }: CaptionsSubmenuProps = {}) {
           <CaptionsRadioGroup.Options
             className={menuOptionsClass}
             renderItem={(props, item) => {
-              // Track labels are formatted as "Name · Language" so native
-              // menus still contain both. Split the two here so the in-player
-              // menu can put the language above the name, even on narrow
-              // screens where one long line would truncate.
               const [name, ...rest] = item.label.split(" · ");
               const detail = rest.join(" · ");
               return (
                 <RadioItem {...props}>
                   <span className="flex min-w-0 flex-1 flex-col text-left">
+                    <span title={name} className="line-clamp-2 whitespace-normal">
+                      {name}
+                    </span>
                     {detail ? (
                       <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-media-muted-foreground">
                         {detail}
                       </span>
                     ) : null}
-                    <span title={name} className="line-clamp-2 whitespace-normal">
-                      {name}
-                    </span>
                   </span>
                 </RadioItem>
               );

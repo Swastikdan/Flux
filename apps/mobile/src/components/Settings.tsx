@@ -1,6 +1,5 @@
-import { desktop } from '@/desktop'
+import { desktop, useDesktopInteraction } from '@/desktop'
 import { metrics } from '@/layout-metrics'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets, type ViewRef } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
@@ -78,7 +77,7 @@ export function SettingsScroll({
           flexGrow: grow ? 1 : undefined,
         }}
       >
-        <View layout={{ width: '100%', maxWidth: split ? PANE_MAX_WIDTH : undefined, gap: gap ?? (split ? 22 : metrics.sectionGap), flexGrow: grow ? 1 : undefined }}>
+        <View layout={{ width: '100%', maxWidth: split && !desktop ? PANE_MAX_WIDTH : undefined, gap: gap ?? (split ? 22 : metrics.sectionGap), flexGrow: grow ? 1 : undefined }}>
           {children}
         </View>
       </ScrollViewContent>
@@ -94,7 +93,7 @@ export function SettingsSectionLabel({ children }: { children: string }) {
       weight="medium"
       fontSize={desktop ? 12.5 : 13}
       color={colors.muted}
-      layout={{ marginTop: sidebar ? 10 : desktop ? 0 : 14, marginLeft: sidebar ? 10 : 2 }}
+      layout={{ marginTop: sidebar ? 10 : desktop ? 0 : 14, marginLeft: sidebar ? (desktop ? 20 : 10) : 2 }}
     >
       {children}
     </Text>
@@ -154,11 +153,11 @@ function SidebarRow({ title, value, icon, selected, onPress }: SettingsRowProps)
         enforceMinSize={false}
         pressScale={1}
         layout={{
-          height: desktop ? 32 : 48,
+          height: desktop ? 42 : 48,
           flexDirection: 'row',
           alignItems: 'center',
           gap: desktop ? 10 : 12,
-          paddingHorizontal: desktop ? 10 : 14,
+          paddingHorizontal: desktop ? 20 : 14,
         }}
         style={{
           background: selected
@@ -166,7 +165,7 @@ function SidebarRow({ title, value, icon, selected, onPress }: SettingsRowProps)
             : hovered
               ? alphaColor(colors.ink, 0.06)
               : 'transparent',
-          cornerRadius: desktop ? 8 : 12,
+          cornerRadius: desktop ? 0 : 12,
         }}
       >
         {icon ? <Icon source={icon} size={desktop ? 16 : 19} color={selected ? colors.ink : colors.muted} /> : null}

@@ -1,4 +1,3 @@
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import { View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
 import monitorIcon from '@/assets/icons/monitor.svg'
@@ -7,7 +6,7 @@ import sunIcon from '@/assets/icons/sun.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
-import { desktop } from '@/desktop'
+import { desktop, useDesktopInteraction } from '@/desktop'
 import { useApp } from '@/state'
 import { palettes, useColors, type ThemeMode } from '@/theme'
 
