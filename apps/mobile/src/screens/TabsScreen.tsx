@@ -1,4 +1,3 @@
-import { desktop, DesktopSidebar, useDesktopMenu } from '@/desktop'
 import { SidebarWidth, useViewSize } from '@/responsive'
 import {
   AnimationCurve,
@@ -353,8 +352,7 @@ export function TabsScreen() {
   }, [])
 
   const { layout } = useViewSize()
-  const rail = layout === 'compact' ? 0 : desktop || layout === 'expanded' ? 176 : 88
-  useDesktopMenu(openSheets ? null : { showTab })
+  const rail = layout === 'compact' ? 0 : layout === 'expanded' ? 176 : 88
 
   const registerSheet = useCallback(() => {
     setOpenSheets((count) => count + 1)
@@ -421,10 +419,7 @@ export function TabsScreen() {
               style={{ background: colors.surface }}
               isUserInteractionEnabled={!openSheets}
             >
-              {desktop ? (
-                <DesktopSidebar active={tab} onSelect={showTab} />
-              ) : (
-                tabs.map((entry) => {
+              {tabs.map((entry) => {
                   const selected = entry.key === tab
                   const color = selected ? colors.ink : colors.muted
                   return (
@@ -453,8 +448,7 @@ export function TabsScreen() {
                       </Text>
                     </Pressable>
                   )
-                })
-              )}
+              })}
             </View>
           ) : null}
           <SidebarWidth.Provider value={rail}>

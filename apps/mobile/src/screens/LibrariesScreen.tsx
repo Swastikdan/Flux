@@ -1,4 +1,6 @@
-import { metrics } from '@/layout-metrics'
+import { desktop, fieldHeight, pageGutter } from '@/desktop'
+import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktopGutter, metrics } from '@/layout-metrics'
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import {
   ScrollView,
@@ -6,20 +8,23 @@ import {
   TextInput,
   useSafeAreaInsets,
   View,
+  type ViewRef,
 } from 'nitro-ui-renderer'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import arrowUpDownIcon from '@/assets/icons/arrow-up-down.svg'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import calendarIcon from '@/assets/icons/calendar.svg'
+import checkIcon from '@/assets/icons/check.svg'
+import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import folderIcon from '@/assets/icons/folder.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
+import arrowUpDownIcon from '@/assets/icons/arrow-up-down.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
-import { PrimaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
+import { anchorOf, FloatingMenu, FloatingMenuItem, type MenuAnchor } from '@/components/FloatingMenu'
 import { Icon } from '@/components/Icon'
 import { warmTitleArt } from '@/components/MediaCard'
 import { Poster } from '@/components/Poster'
@@ -35,11 +40,13 @@ import { getTitle, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
 import { tmdbCollections } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
+import { useOpenSettings } from '@/settings-nav'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
-import { useColors } from '@/theme'
+import { PrimaryButton } from '@/components/Buttons'
+import { alphaColor, useColors } from '@/theme'
 
-type LibraryTab = 'all' | 'movies' | 'shows' | 'local' | 'collections'
+type LibraryTab = 'watchlist' | 'history' | 'all' | 'movies' | 'shows' | 'local' | 'collections'
 type SortMode = 'recent' | 'name' | 'year' | 'rating'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -52,6 +59,14 @@ const tabOptions: SwipeTabOption<LibraryTab>[] = [
   { value: 'collections', label: 'Collections' },
 ]
 
+const desktopTabOptions: SwipeTabOption<LibraryTab>[] = [
+  { value: 'all', label: 'All' },
+  { value: 'movies', label: 'Movies' },
+  { value: 'shows', label: 'TV Shows' },
+  { value: 'watchlist', label: 'Watchlist' },
+  { value: 'local', label: 'Local' },
+]
+
 const sortOptions: { value: SortMode; label: string; short: string }[] = [
   { value: 'recent', label: 'Recently added', short: 'Recent' },
   { value: 'name', label: 'Name', short: 'Name' },
@@ -59,11 +74,122 @@ const sortOptions: { value: SortMode; label: string; short: string }[] = [
   { value: 'rating', label: 'Rating', short: 'Rating' },
 ]
 
-export function LibrariesScreen() {
+function GridIcon({ color }: { color: string }) {
+  return (
+    <View layout={{ width: 13, height: 13, gap: 2 }}>
+      <View layout={{ flexDirection: 'row', gap: 2 }}>
+        <View layout={{ width: 5.5, height: 5.5, borderWidth: 1.3 }} style={{ borderColor: color, cornerRadius: 1.5 }} />
+        <View layout={{ width: 5.5, height: 5.5, borderWidth: 1.3 }} style={{ borderColor: color, cornerRadius: 1.5 }} />
+      </View>
+      <View layout={{ flexDirection: 'row', gap: 2 }}>
+        <View layout={{ width: 5.5, height: 5.5, borderWidth: 1.3 }} style={{ borderColor: color, cornerRadius: 1.5 }} />
+        <View layout={{ width: 5.5, height: 5.5, borderWidth: 1.3 }} style={{ borderColor: color, cornerRadius: 1.5 }} />
+      </View>
+    </View>
+  )
+}
+
+function ListIcon({ color }: { color: string }) {
+  return (
+    <View layout={{ width: 13, height: 11, justifyContent: 'space-between' }}>
+      {[0, 1, 2].map((row) => (
+        <View key={row} layout={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+          <View layout={{ width: 2, height: 2 }} style={{ background: color, cornerRadius: 999 }} />
+          <View layout={{ flex: 1, height: 1.5 }} style={{ background: color, cornerRadius: 1 }} />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+function DesktopToolbarButton({
+  label,
+  icon,
+  trailingIcon,
+  badge,
+  active = false,
+  onPress,
+}: {
+  label?: string
+  icon?: typeof slidersIcon
+  trailingIcon?: typeof chevronDownIcon
+  badge?: number
+  active?: boolean
+  onPress: () => void
+}) {
+  const colors = useColors()
+  const [hovered, setHovered] = useState(false)
+  const ref = useRef<ViewRef>(null)
+  useDesktopInteraction(ref, {
+    cursor: 'pointer',
+    onHoverChange: (next) => setHovered(next),
+  })
+  return (
+    <View ref={ref}>
+      <Pressable
+        onPress={onPress}
+        enforceMinSize={false}
+        pressScale={0.97}
+        layout={{
+          height: 32,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6,
+          paddingHorizontal: label ? 12 : 0,
+          width: label ? undefined : 32,
+          borderWidth: metrics.hairline,
+        }}
+        style={{
+          cornerRadius: 999,
+          background: active
+            ? colors.hover
+            : hovered
+              ? alphaColor(colors.ink, 0.08)
+              : colors.surface,
+          borderColor: active ? alphaColor(colors.ink, 0.22) : alphaColor(colors.ink, 0.1),
+        }}
+      >
+        {icon ? <Icon source={icon} size={14} color={colors.ink} /> : null}
+        {label ? (
+          <Text weight="medium" fontSize={12.5} color={colors.ink} numberOfLines={1}>
+            {label}
+          </Text>
+        ) : null}
+        {badge ? (
+          <View
+            layout={{
+              height: 16,
+              minWidth: 16,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: 4,
+            }}
+            style={{ background: colors.brand, cornerRadius: 999 }}
+          >
+            <Text weight="bold" fontSize={10} color={colors.onBrand}>
+              {String(badge)}
+            </Text>
+          </View>
+        ) : null}
+        {trailingIcon ? <Icon source={trailingIcon} size={13} color={colors.muted} /> : null}
+      </Pressable>
+    </View>
+  )
+}
+
+export function LibrariesScreen({
+  initialTab = 'all',
+  mode = 'library',
+}: {
+  initialTab?: LibraryTab
+  mode?: 'library' | 'collections' | 'history'
+} = {}) {
   const navigation = useNavigation<Stack>()
+  const openSettings = useOpenSettings()
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const contentBottomPadding = insets.bottom + tabBarHeight + 38
+  const contentBottomPadding = desktop ? 36 : insets.bottom + tabBarHeight + 38
   const { activeTab, showTab } = useTabSwitcher()
   const {
     preferences,
@@ -75,22 +201,35 @@ export function LibrariesScreen() {
     createCollection,
     collectionsSynced,
     libraryCatalog: catalog,
+    watchlist,
     serverTmdbCollections,
     requestServerCollections,
     hydrateOnlineTitles,
     refreshLibrary,
     refreshServer,
   } = useApp()
-  const { progressFor } = usePlaybackProgress()
-  const [tab, setTab] = useState<LibraryTab>('all')
+  const { progressFor, progress } = usePlaybackProgress()
+  const [tab, setTab] = useState<LibraryTab>(initialTab)
   useEffect(() => {
     if (activeTab === 'libraries' && tab === 'collections') requestServerCollections()
   }, [activeTab, requestServerCollections, tab])
+  const [listMode,setListMode]=useState(false)
   const [sort, setSort] = useState<SortMode>('recent')
   const [unwatchedOnly, setUnwatchedOnly] = useState(false)
   const [genre, setGenre] = useState<string | undefined>()
   const [maxRuntime, setMaxRuntime] = useState<number | undefined>()
   const [sheet, setSheet] = useState<'sort' | 'filter' | 'genre' | 'runtime' | null>(null)
+  const [desktopMenu, setDesktopMenu] = useState<{
+    kind: 'sort' | 'genre' | 'filter'
+    anchor: MenuAnchor
+  } | null>(null)
+  const sortTriggerRef = useRef<ViewRef>(null)
+  const genreTriggerRef = useRef<ViewRef>(null)
+  const filterTriggerRef = useRef<ViewRef>(null)
+  const openDesktopMenu = (kind: 'sort' | 'genre' | 'filter', node: ViewRef | null) => {
+    const anchor = anchorOf(node)
+    if (anchor) setDesktopMenu({ kind, anchor })
+  }
   const [createOpen, setCreateOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
   const [collectionLimit, setCollectionLimit] = useState(20)
@@ -103,7 +242,7 @@ export function LibrariesScreen() {
       triggerHaptic('selection')
       setTab(nextTab)
     },
-    enabled: !sheet && !createOpen,
+    enabled: !desktop && !sheet && !createOpen,
   })
 
   const genreList = useMemo(
@@ -112,7 +251,9 @@ export function LibrariesScreen() {
   )
 
   const visible = useMemo(() => {
-    const base = catalog.filter((title) =>
+    const ids = tab === 'watchlist' ? watchlist : tab === 'history' ? Object.keys(progress).reverse() : null
+    const source = ids ? ids.map(getTitle).filter((item): item is Title => Boolean(item)) : catalog
+    const base = source.filter((title) =>
       tab === 'movies'
         ? title.kind === 'movie'
         : tab === 'shows'
@@ -134,9 +275,9 @@ export function LibrariesScreen() {
       if (sort === 'name') return a.name.localeCompare(b.name)
       if (sort === 'year') return b.year - a.year
       if (sort === 'rating') return b.rating - a.rating
-      return b.addedAt - a.addedAt
+      return ids ? 0 : b.addedAt - a.addedAt
     })
-  }, [tab, sort, unwatchedOnly, genre, maxRuntime, isHidden, isFamilyAllowed, progressFor, catalog])
+  }, [tab, sort, unwatchedOnly, genre, maxRuntime, isHidden, isFamilyAllowed, progressFor, catalog, watchlist, progress, getTitle])
 
   const open = useCallback(
     (title: Title) => {
@@ -145,7 +286,6 @@ export function LibrariesScreen() {
     },
     [navigation],
   )
-  const sortLabel = sortOptions.find((option) => option.value === sort)?.short ?? 'Recent'
   const filterCount = [genre, maxRuntime, unwatchedOnly].filter(Boolean).length
   const goHome = () => showTab('home')
   const automatic = useMemo(
@@ -228,81 +368,188 @@ export function LibrariesScreen() {
     navigation.navigate('CustomCollection', { id })
   }
 
+  const sortFullLabel = sortOptions.find((option) => option.value === sort)?.label ?? 'Recently added'
+  const desktopPageTitle =
+    mode === 'collections' ? 'Collections' : mode === 'history' ? 'History' : 'Library'
+  const desktopCount = tab === 'collections' ? custom.length : visible.length
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader
-        title="Libraries"
-        onBack={goHome}
-        right={
-          <View layout={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Pressable
-              onPress={() => navigation.navigate('Calendar')}
-              haptic="light"
-              pressScale={0.92}
-              layout={{
-                width: 44,
-                height: 44,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              style={{ background: colors.surface, cornerRadius: 999 }}
-            >
-              <Icon source={calendarIcon} size={18} color={colors.ink} />
-            </Pressable>
-            {tab !== 'collections' ? (
-              <View
-                layout={{ height: 44, flexDirection: 'row', alignItems: 'center' }}
-                style={{ background: colors.surface, cornerRadius: 999 }}
-              >
-                <Pressable
-                  onPress={() => setSheet('sort')}
-                  haptic="light"
-                  pressScale={0.96}
-                  layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Icon source={arrowUpDownIcon} size={17} color={colors.ink} />
-                </Pressable>
-                <Pressable
-                  onPress={() => setSheet('filter')}
-                  haptic="light"
-                  pressScale={0.96}
-                  layout={{
-                    height: 44,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    minWidth: 44,
-                    justifyContent: 'center',
-                    paddingHorizontal: 8,
-                  }}
-                >
-                  <Icon source={slidersIcon} size={15} color={colors.ink} />
-                  {filterCount ? (
-                    <View
-                      layout={{
-                        height: 18,
-                        minWidth: 18,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        paddingHorizontal: 4,
-                      }}
-                      style={{ background: colors.brand, cornerRadius: 999 }}
-                    >
-                      <Text weight="bold" fontSize={11} color={colors.onBrand}>
-                        {String(filterCount)}
-                      </Text>
-                    </View>
-                  ) : null}
-                </Pressable>
+      {desktop ? (
+        <View layout={{ paddingHorizontal: desktopGutter, paddingTop: 20, paddingBottom: 17, gap: 20 }}>
+          <View layout={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+            <Text weight="bold" fontSize={28} lineHeight={34} color={colors.ink}>
+              {desktopPageTitle}
+            </Text>
+            <Text weight="regular" fontSize={13.5} color={colors.muted}>
+              {`${desktopCount} ${tab === 'collections' ? 'collection' : 'title'}${desktopCount === 1 ? '' : 's'}`}
+            </Text>
+          </View>
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+            }}
+          >
+            {mode === 'library' ? (
+              <View layout={{ marginRight: 8 }}>
+                <SwipeTabBar options={desktopTabOptions} value={tab} onChange={setTab} />
               </View>
             ) : null}
+
+            {tab !== 'collections' && genreList.length > 0 ? (
+              <View ref={genreTriggerRef}>
+                <DesktopToolbarButton
+                  label={genre ?? 'All genres'}
+                  trailingIcon={chevronDownIcon}
+                  active={Boolean(genre) || desktopMenu?.kind === 'genre'}
+                  onPress={() => openDesktopMenu('genre', genreTriggerRef.current)}
+                />
+              </View>
+            ) : null}
+
+            <View layout={{ flex: 1, minWidth: 12 }} />
+
+            {tab !== 'collections' ? (
+              <>
+                <View ref={sortTriggerRef}>
+                  <DesktopToolbarButton
+                    label={sortFullLabel}
+                    icon={arrowUpDownIcon}
+                    trailingIcon={chevronDownIcon}
+                    active={desktopMenu?.kind === 'sort'}
+                    onPress={() => openDesktopMenu('sort', sortTriggerRef.current)}
+                  />
+                </View>
+                <View ref={filterTriggerRef}>
+                  <DesktopToolbarButton
+                    label="Filter"
+                    icon={slidersIcon}
+                    badge={filterCount || undefined}
+                    active={filterCount > 0 || desktopMenu?.kind === 'filter'}
+                    onPress={() => openDesktopMenu('filter', filterTriggerRef.current)}
+                  />
+                </View>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    padding: 3,
+                    gap: 2,
+                  }}
+                  style={{ background: alphaColor(colors.ink, 0.06), cornerRadius: 999 }}
+                >
+                  {[
+                    { key: 'grid', render: (color: string) => <GridIcon color={color} />, active: !listMode, onPress: () => setListMode(false) },
+                    { key: 'list', render: (color: string) => <ListIcon color={color} />, active: listMode, onPress: () => setListMode(true) },
+                  ].map((entry) => (
+                    <Pressable
+                      key={entry.key}
+                      onPress={entry.onPress}
+                      enforceMinSize={false}
+                      pressScale={0.95}
+                      layout={{
+                        width: 28,
+                        height: 26,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                      style={{
+                        cornerRadius: 999,
+                        background: entry.active ? colors.hover : 'transparent',
+                      }}
+                    >
+                      {entry.render(entry.active ? colors.ink : colors.muted)}
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : null}
+            <DesktopToolbarButton
+              icon={calendarIcon}
+              onPress={() => navigation.navigate('Calendar')}
+            />
           </View>
-        }
-      />
-      <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
-        <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 12 }}>
-          <SwipeTabBar options={tabOptions} value={tab} onChange={setTab} />
         </View>
+      ) : (
+        <PageHeader
+          title="Libraries"
+          onBack={goHome}
+          right={
+            <View layout={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Pressable
+                onPress={() => navigation.navigate('Calendar')}
+                haptic="light"
+                pressScale={0.92}
+                layout={{
+                  width: 44,
+                  height: 44,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                style={{ background: colors.surface, cornerRadius: 999 }}
+              >
+                <Icon source={calendarIcon} size={18} color={colors.ink} />
+              </Pressable>
+              {tab !== 'collections' ? (
+                <View
+                  layout={{ height: 44, flexDirection: 'row', alignItems: 'center' }}
+                  style={{ background: colors.surface, cornerRadius: 999 }}
+                >
+                  <Pressable
+                    onPress={() => setSheet('sort')}
+                    haptic="light"
+                    pressScale={0.96}
+                    layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Icon source={arrowUpDownIcon} size={17} color={colors.ink} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setSheet('filter')}
+                    haptic="light"
+                    pressScale={0.96}
+                    layout={{
+                      height: 44,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      minWidth: 44,
+                      justifyContent: 'center',
+                      paddingHorizontal: 8,
+                    }}
+                  >
+                    <Icon source={slidersIcon} size={15} color={colors.ink} />
+                    {filterCount ? (
+                      <View
+                        layout={{
+                          height: 18,
+                          minWidth: 18,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          paddingHorizontal: 4,
+                        }}
+                        style={{ background: colors.brand, cornerRadius: 999 }}
+                      >
+                        <Text weight="bold" fontSize={11} color={colors.onBrand}>
+                          {String(filterCount)}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          }
+        />
+      )}
+      <View layout={{ flex: 1 }} gestureRecognizers={desktop ? undefined : tabSwipeGestures}>
+        {!desktop ? (
+          <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 12 }}>
+            <SwipeTabBar options={tabOptions} value={tab} onChange={setTab} />
+          </View>
+        ) : null}
 
         <View ref={tabContentRef} layout={{ flex: 1 }}>
           {tab === 'collections' ? (
@@ -315,11 +562,11 @@ export function LibrariesScreen() {
                 onScroll={onDockScroll}
                 layout={{ flex: 1 }}
                 contentInsetAdjustmentBehavior="never"
-                showsVerticalScrollIndicator={false}
+                showsVerticalScrollIndicator={desktop}
               >
                 <ScrollViewContent layout={{ paddingBottom: contentBottomPadding }}>
                   {custom.length ? (
-                    <View layout={{ paddingHorizontal: metrics.gutter, gap: 12 }}>
+                    <View layout={{ paddingHorizontal: pageGutter, gap: 12, maxWidth: desktop ? 760 : undefined }}>
                       <SettingsGroup>
                         {custom.slice(0, collectionLimit).map((entry) => (
                           <Pressable
@@ -402,11 +649,13 @@ export function LibrariesScreen() {
                         onPress={() => setCreateOpen(true)}
                         haptic="light"
                         layout={{
+                          alignSelf: desktop ? 'flex-start' : 'stretch',
                           flexDirection: 'row',
                           alignItems: 'center',
                           justifyContent: 'center',
                           gap: 8,
-                          padding: 14,
+                          paddingHorizontal: desktop ? 16 : 14,
+                          paddingVertical: desktop ? 9 : 14,
                           borderWidth: metrics.hairline,
                         }}
                         style={{
@@ -416,14 +665,14 @@ export function LibrariesScreen() {
                         }}
                       >
                         <Icon source={plusIcon} size={16} color={colors.ink} />
-                        <Text weight="bold" fontSize={14} color={colors.ink}>
+                        <Text weight="bold" fontSize={desktop ? 13 : 14} color={colors.ink}>
                           New collection
                         </Text>
                       </Pressable>
                     </View>
                   ) : (
                     <View
-                      layout={{ paddingHorizontal: metrics.gutter, paddingTop: 8, minHeight: 390 }}
+                      layout={{ paddingHorizontal: pageGutter, paddingTop: 8, minHeight: 390 }}
                     >
                       <EmptyState
                         icon={collectionsIcon}
@@ -440,6 +689,7 @@ export function LibrariesScreen() {
             <PosterGridList
               onScroll={onDockScroll}
               items={gridItems}
+              listMode={listMode}
               resetKey={gridResetKey}
               onVisibleItemsChange={handleVisibleItems}
               topPadding={4}
@@ -458,7 +708,7 @@ export function LibrariesScreen() {
               <View
                 layout={{
                   flex: 1,
-                  paddingHorizontal: metrics.gutter,
+                  paddingHorizontal: pageGutter,
                   paddingBottom: contentBottomPadding,
                 }}
               >
@@ -498,9 +748,9 @@ export function LibrariesScreen() {
                         setMaxRuntime(undefined)
                         setUnwatchedOnly(false)
                       } else if (preferences.familyLevel !== 'off' && catalog.length) {
-                        navigation.navigate('SettingsPage', { page: 'family' })
+                        openSettings('family')
                       } else {
-                        navigation.navigate('SettingsPage', { page: 'folders' })
+                        openSettings('folders')
                       }
                     },
                   }}
@@ -510,6 +760,111 @@ export function LibrariesScreen() {
           )}
         </View>
       </View>
+
+      {desktop && desktopMenu?.kind === 'sort' ? (
+        <FloatingMenu
+          anchor={desktopMenu.anchor}
+          align="end"
+          width={196}
+          onClose={() => setDesktopMenu(null)}
+        >
+          {sortOptions.map((option) => (
+            <FloatingMenuItem
+              key={option.value}
+              label={option.label}
+              selected={sort === option.value}
+              onPress={() => {
+                setSort(option.value)
+                setDesktopMenu(null)
+              }}
+            />
+          ))}
+        </FloatingMenu>
+      ) : null}
+
+      {desktop && desktopMenu?.kind === 'genre' ? (
+        <FloatingMenu
+          anchor={desktopMenu.anchor}
+          align="start"
+          width={208}
+          persistentScrollBar
+          onClose={() => setDesktopMenu(null)}
+        >
+          <FloatingMenuItem
+            label="All genres"
+            selected={!genre}
+            onPress={() => {
+              setGenre(undefined)
+              setDesktopMenu(null)
+            }}
+          />
+          {genreList.map((value) => (
+            <FloatingMenuItem
+              key={value}
+              label={value}
+              selected={genre === value}
+              onPress={() => {
+                setGenre(value)
+                setDesktopMenu(null)
+              }}
+            />
+          ))}
+        </FloatingMenu>
+      ) : null}
+
+      {desktop && desktopMenu?.kind === 'filter' ? (
+        <FloatingMenu
+          anchor={desktopMenu.anchor}
+          align="end"
+          width={220}
+          onClose={() => setDesktopMenu(null)}
+        >
+          <FloatingMenuItem
+            label="Unwatched only"
+            selected={unwatchedOnly}
+            icon={unwatchedOnly ? checkIcon : undefined}
+            onPress={() => {
+              setUnwatchedOnly((value) => !value)
+              setDesktopMenu(null)
+            }}
+          />
+          {tab !== 'shows' ? (
+            <>
+              <FloatingMenuItem
+                label="Any runtime"
+                selected={!maxRuntime}
+                onPress={() => {
+                  setMaxRuntime(undefined)
+                  setDesktopMenu(null)
+                }}
+              />
+              {[60, 90, 120, 150].map((value) => (
+                <FloatingMenuItem
+                  key={value}
+                  label={`Up to ${value} min`}
+                  selected={maxRuntime === value}
+                  onPress={() => {
+                    setMaxRuntime(value)
+                    setDesktopMenu(null)
+                  }}
+                />
+              ))}
+            </>
+          ) : null}
+          {filterCount ? (
+            <FloatingMenuItem
+              label="Clear filters"
+              danger
+              onPress={() => {
+                setGenre(undefined)
+                setMaxRuntime(undefined)
+                setUnwatchedOnly(false)
+                setDesktopMenu(null)
+              }}
+            />
+          ) : null}
+        </FloatingMenu>
+      ) : null}
 
       <BottomSheet open={sheet === 'sort'} title="Sort by" onClose={() => setSheet(null)}>
         {sortOptions.map((option) => (
@@ -620,7 +975,7 @@ export function LibrariesScreen() {
       <BottomSheet open={createOpen} title="New collection" onClose={() => setCreateOpen(false)}>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
           <View
-            layout={{ minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 }}
+            layout={{ minHeight: fieldHeight, justifyContent: 'center', paddingHorizontal: 14 }}
             style={{ background: colors.surface, cornerRadius: 14 }}
           >
             <TextInput
@@ -630,7 +985,7 @@ export function LibrariesScreen() {
                 collectionsSynced ? ({ proposedText }) => proposedText.slice(0, 50) : undefined
               }
               onTextChanged={(change) => setCollectionName(change.text)}
-              layout={{ minHeight: 52 }}
+              layout={{ minHeight: fieldHeight }}
             />
           </View>
         </View>

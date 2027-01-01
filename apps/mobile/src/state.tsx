@@ -710,7 +710,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, [preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency])
   const [foreground, setForeground] = useState(isForeground)
   const scheme = useSyncExternalStore(subscribeToAppearance, Appearance.getColorScheme)
-  const mode = useLabEnabled('lightMode') ? preferences.theme : 'dark'
+  const mode = useLabEnabled('lightMode') || isMacOS() ? preferences.theme : 'dark'
   const palette = palettes[mode === 'system' ? scheme : mode]
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
   const readPendingVideoUrl = useCallback((): string | null => {

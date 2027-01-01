@@ -5,12 +5,14 @@ import cloudIcon from '@/assets/icons/cloud.svg'
 import folderIcon from '@/assets/icons/folder.svg'
 import serverIcon from '@/assets/icons/server-stack.svg'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
-import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { SetupCards } from '@/components/SetupCards'
+import { useViewSize } from '@/responsive'
+import { Button, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
-import { FluxLogo } from '@/components/Brand'
+import { FluxLogo, FluxMark } from '@/components/Brand'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import { directPlayerParams } from '@/direct-video'
@@ -36,6 +38,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const wide = useViewSize().layout !== 'compact'
   const { preferences, setPreference, libraryRoots, addLibraryFolder, pebbly, serverStatus } =
     useApp()
   const [busy, setBusy] = useState(false)
@@ -66,6 +69,18 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
       navigation.replace('Tabs')
     }
   }
+
+  if (wide)
+    return (
+      <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+        {onClose ? <PageHeader title="Setup" onBack={onClose} /> : null}
+        <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 28 }}>
+          {onClose ? null : <FluxMark size={56} />}
+          <SetupCards title="Set up your collection" />
+          <Button label={hasLibrary ? 'Get started' : 'Skip for now'} onPress={finish} />
+        </View>
+      </View>
+    )
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -172,7 +187,7 @@ export function WatchingModeFlow({ onClose }: { onClose?: () => void }) {
           />
         </ScrollViewContent>
       </ScrollView>
-      <BottomSheet open={kindSheet} title="Add media folder" onClose={() => setKindSheet(false)}>
+      <BottomSheet menu open={kindSheet} title="Add media folder" onClose={() => setKindSheet(false)}>
         <View layout={{ paddingHorizontal: 8, paddingBottom: 12, gap: 6 }}>
           <Text
             weight="regular"

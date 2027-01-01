@@ -1,3 +1,4 @@
+import { desktop } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
 import { metrics } from '@/layout-metrics'
 import { SettingsDetail } from '@/screens/SettingsPageScreen'
@@ -9,8 +10,7 @@ import {
   useSafeAreaInsets,
   type TextInputRef,
 } from 'nitro-ui-renderer'
-import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useMemo, useRef, useState } from 'react'
+import { useContext, useMemo, useRef, useState } from 'react'
 import downloadIcon from '@/assets/icons/download.svg'
 import eyeOffIcon from '@/assets/icons/eye-off.svg'
 import filmIcon from '@/assets/icons/film.svg'
@@ -21,22 +21,26 @@ import lockIcon from '@/assets/icons/lock.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import searchIcon from '@/assets/icons/search.svg'
 import serverIcon from '@/assets/icons/server-stack.svg'
+import paletteIcon from '@/assets/icons/palette.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
 import speedIcon from '@/assets/icons/speed.svg'
+import { SettingsSidebar, SettingsSplit } from '@/components/Settings'
 import { ModePicker } from '@/components/ModePicker'
+import { HapticsSettings } from '@/components/HapticsSettings'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
 import { familyLevelLabels } from '@/family'
 import { triggerHaptic } from '@/haptics'
 import { labNames, updateLabs, useLabs } from '@/labs'
-import type { RootStackParamList, SettingsPage } from '@/navigation'
+import type { SettingsPage } from '@/navigation'
+import { SettingsNavContext, useOpenSettings } from '@/settings-nav'
 import { useApp } from '@/state'
+import { sourceLabels } from '@/library-source'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
 import {
   BottomSheet,
   EmptyState,
   Notice,
   SearchField,
-  SegmentedControl,
   SettingsGroup,
   SettingsRow,
   SettingsSectionLabel,
@@ -46,7 +50,7 @@ import {
   useColors,
 } from '@/ui'
 
-type Stack = StackNavigationProp<RootStackParamList>
+const labsAvailable = desktop || Platform.OS === 'android'
 
 type SearchEntry = {
   id: string
@@ -58,28 +62,39 @@ type SearchEntry = {
   onPress: () => void
 }
 
-const sourceLabels = {
-  all: 'All',
-  device: 'This device',
-  server: 'Flux Server',
-}
-
 export function SettingsScreen() {
   const { layout } = useViewSize()
-  const [page, setPage] = useState<SettingsPage>('playback')
-  const split = layout === 'expanded'
+  const nav = useContext(SettingsNavContext)
+  const [splitPage, setSplitPage] = useState<SettingsPage>('general')
+  const sidebar = desktop ? 248 : layout === 'expanded' ? 320 : layout === 'medium' ? 264 : 0
+  const page = nav?.page ?? splitPage
+  const select = nav?.select ?? setSplitPage
   return (
-    <View layout={{ flex: 1, flexDirection: 'row' }}>
-      <View layout={split ? { width: 360 } : { flex: 1 }}>
-        <SettingsList select={split ? setPage : undefined} />
+    <View layout={{ flex: 1, flexDirection: 'row', width: '100%' }}>
+      <View layout={sidebar ? { width: sidebar } : { flex: 1 }}>
+        <SettingsSidebar.Provider value={sidebar > 0}>
+          <SettingsList
+            select={sidebar ? select : undefined}
+            selectedPage={sidebar ? page : undefined}
+          />
+        </SettingsSidebar.Provider>
       </View>
-      {split ? <SettingsDetail page={page} /> : null}
+      {sidebar ? (
+        <SettingsSplit.Provider value={sidebar}>
+          <SettingsDetail page={page} />
+        </SettingsSplit.Provider>
+      ) : null}
     </View>
   )
 }
 
-function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
-  const navigation = useNavigation<Stack>()
+function SettingsList({
+  select,
+  selectedPage,
+}: {
+  select?: (page: SettingsPage) => void
+  selectedPage?: SettingsPage
+}) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { showTab } = useTabSwitcher()
@@ -97,11 +112,10 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
     (title) => !title.tmdbId && !hidden.includes(title.id),
   ).length
   const showLibrarySource = preferences.connected
-  const push = (page: SettingsPage) => {
-    // Full-screen flows own their nested back navigation.
-    if (select && !['pebbly', 'report', 'folders', 'licenses'].includes(page)) select(page)
-    else navigation.push('SettingsPage', { page })
-  }
+  const openSettings = useOpenSettings()
+  const push = select ?? openSettings
+  // Beside a page, the list only navigates. Its switches and pickers live on the pages.
+  const split = select !== undefined
   const serverValue =
     !preferences.connected || serverStatus === 'disconnected'
       ? 'Not connected'
@@ -134,7 +148,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         section: 'App preferences',
         keywords: 'home layout reorder hide sections customize',
         icon: slidersIcon,
-        onPress: () => push('homeLayout'),
+        onPress: () => push(split ? 'general' : 'homeLayout'),
       },
       {
         id: 'spoilers',
@@ -143,7 +157,10 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         value: labFlags.spoilers ? 'On' : 'Off',
         keywords: 'spoiler protection hide episode details watched',
         icon: eyeOffIcon,
-        onPress: () => updateLabs({ enabled: { ...labFlags, spoilers: !labFlags.spoilers } }),
+        onPress: () =>
+          split
+            ? push('general')
+            : updateLabs({ enabled: { ...labFlags, spoilers: !labFlags.spoilers } }),
       },
       {
         id: 'handoff',
@@ -152,15 +169,20 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         value: labFlags.handoff ? 'On' : 'Off',
         keywords: 'handoff sync resume continue watching multi device local server pebbly',
         icon: refreshIcon,
-        onPress: () => updateLabs({ enabled: { ...labFlags, handoff: !labFlags.handoff } }),
+        onPress: () =>
+          split
+            ? push('playback')
+            : updateLabs({ enabled: { ...labFlags, handoff: !labFlags.handoff } }),
       },
-      ...(Platform.OS === 'android'
+      ...(labsAvailable
         ? [
             {
               id: 'labs',
               title: 'Labs',
               section: 'Playback & sources',
-              keywords: 'experimental smart downloads wifi next episode light mode theme appearance',
+              keywords: desktop
+                ? 'experimental find movies shows local videos library backup restore'
+                : 'experimental smart downloads wifi next episode light mode theme appearance',
               icon: slidersIcon,
               onPress: () => push('labs'),
             },
@@ -189,7 +211,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         value: preferences.hapticsEnabled ? 'On' : 'Off',
         keywords: 'haptics vibration touch taps strength intensity frequency',
         icon: slidersIcon,
-        onPress: () => setHapticsSheet(true),
+        onPress: () => (split ? push('general') : setHapticsSheet(true)),
       },
       {
         id: 'folders',
@@ -205,7 +227,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         section: 'Media on this device',
         keywords: 'rescan refresh index local files',
         icon: refreshIcon,
-        onPress: () => void scanLibrary(),
+        onPress: () => (split ? push('scan') : void scanLibrary()),
       },
       {
         id: 'report',
@@ -222,7 +244,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         section: 'Media on this device',
         keywords: 'space disk cache delete cleanup',
         icon: hardDriveIcon,
-        onPress: () => navigation.navigate('Storage'),
+        onPress: () => push('storage'),
       },
       {
         id: 'reconnect',
@@ -230,7 +252,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         section: 'Media on this device',
         keywords: 'permissions recover missing folders',
         icon: refreshIcon,
-        onPress: () => navigation.navigate('LibraryRecovery'),
+        onPress: () => push('recovery'),
       },
       {
         id: 'metadata',
@@ -274,7 +296,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         value: serverValue,
         keywords: 'server connect url lan remote pair',
         icon: serverIcon,
-        onPress: () => navigation.navigate('ServerConnect'),
+        onPress: () => push('server'),
       },
       ...(showLibrarySource
         ? [
@@ -285,7 +307,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
               value: sourceLabels[preferences.source],
               keywords: 'device server all source',
               icon: libraryIcon,
-              onPress: () => setSourceSheet(true),
+              onPress: () => (split ? push('general') : setSourceSheet(true)),
             },
           ]
         : []),
@@ -300,9 +322,9 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
     ],
     [
       select,
+      split,
       hidden.length,
       labFlags,
-      navigation,
       pebbly.token,
       preferences.familyLevel,
       preferences.hapticsEnabled,
@@ -316,35 +338,39 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
 
   const trimmed = query.trim().toLowerCase()
   const matchesMode =
-    labFlags.lightMode === true &&
+    (desktop || labFlags.lightMode === true) &&
     trimmed.length > 0 &&
     'appearance theme mode light mode dark mode system'.includes(trimmed)
   const onDockScroll = useDockScroll('settings', trimmed)
   const filteredEntries = useMemo(() => {
     if (!trimmed) return []
     return searchEntries.filter(
-      (entry) =>
+      (entry) => (!desktop || entry.id !== 'haptics') && (
         entry.title.toLowerCase().includes(trimmed) ||
         entry.section.toLowerCase().includes(trimmed) ||
-        entry.keywords.toLowerCase().includes(trimmed),
+        entry.keywords.toLowerCase().includes(trimmed)),
     )
   }, [searchEntries, trimmed])
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <TabHeader title="Settings" onBack={() => showTab('home')} />
+      {desktop ? (
+        <View layout={{ height: 4 }} />
+      ) : (
+        <TabHeader title="Settings" onBack={() => showTab('home')} />
+      )}
       <ScrollView
         onScroll={onDockScroll}
         layout={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={desktop}
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: metrics.gutter,
+            paddingHorizontal: split ? 12 : metrics.gutter,
             paddingTop: 4,
-            paddingBottom: insets.bottom + tabBarHeight + 42,
-            gap: metrics.sectionGap,
+            paddingBottom: desktop ? 40 : insets.bottom + tabBarHeight + 42,
+            gap: split ? 6 : metrics.sectionGap,
           }}
         >
           {/* Search bar + About at top to push high-value daily settings into easy thumb reach */}
@@ -355,7 +381,10 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
             clearable={query.length > 0}
           />
 
-          {matchesMode ? <ModePicker /> : null}
+          {matchesMode && !split ? <ModePicker /> : null}
+          {matchesMode && split ? (
+            <SettingsRow title="Appearance" icon={paletteIcon} onPress={() => push('general')} />
+          ) : null}
           {trimmed ? (
             filteredEntries.length ? (
               <SettingsGroup>
@@ -381,35 +410,48 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
             )
           ) : (
             <>
-              <AppUpdateSection />
-              {labFlags.lightMode ? <ModePicker /> : null}
+              {!split ? <AppUpdateSection /> : null}
+              {!split && labFlags.lightMode ? <ModePicker /> : null}
 
               <SettingsSectionLabel>App preferences</SettingsSectionLabel>
               <SettingsGroup>
-                <SettingsRow
-                  title="Haptic feedback"
-                  icon={slidersIcon}
-                  value={preferences.hapticsEnabled ? 'On' : 'Off'}
-                  navigation
-                  onPress={() => setHapticsSheet(true)}
-                />
-                <SettingsRow
-                  title="Customize Home"
-                  icon={slidersIcon}
-                  navigation
-                  onPress={() => push('homeLayout')}
-                />
-                <SettingsRow title={labNames.spoilers} icon={eyeOffIcon} last>
-                  <Toggle
-                    value={labFlags.spoilers === true}
-                    onValueChange={(value) =>
-                      updateLabs({ enabled: { ...labFlags, spoilers: value } })
-                    }
+                {split ? (
+                  <SettingsRow
+                    title="General"
+                    icon={paletteIcon}
+                    selected={selectedPage === 'general' || selectedPage === 'homeLayout'}
+                    navigation
+                    onPress={() => push('general')}
+                    last
                   />
-                </SettingsRow>
+                ) : (
+                  <>
+                    <SettingsRow
+                      title="Haptic feedback"
+                      icon={slidersIcon}
+                      value={preferences.hapticsEnabled ? 'On' : 'Off'}
+                      navigation
+                      onPress={() => setHapticsSheet(true)}
+                    />
+                    <SettingsRow
+                      title="Customize Home"
+                      icon={slidersIcon}
+                      navigation
+                      onPress={() => push('homeLayout')}
+                    />
+                    <SettingsRow title={labNames.spoilers} icon={eyeOffIcon} last>
+                      <Toggle
+                        value={labFlags.spoilers === true}
+                        onValueChange={(value) =>
+                          updateLabs({ enabled: { ...labFlags, spoilers: value } })
+                        }
+                      />
+                    </SettingsRow>
+                  </>
+                )}
               </SettingsGroup>
 
-              {people.length ? (
+              {people.length && !split ? (
                 <>
                   <SettingsSectionLabel>Following</SettingsSectionLabel>
                   <SettingsGroup>
@@ -433,32 +475,39 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                 <SettingsRow
                   title="Media folders"
                   icon={folderIcon}
+                  selected={selectedPage === 'folders'}
                   navigation
                   onPress={() => push('folders')}
                 />
                 <SettingsRow
                   title={scanning ? 'Scanning…' : 'Scan library'}
                   icon={refreshIcon}
-                  onPress={scanning ? undefined : () => void scanLibrary()}
+                  selected={selectedPage === 'scan'}
+                  onPress={
+                    split ? () => push('scan') : scanning ? undefined : () => void scanLibrary()
+                  }
                 />
                 <SettingsRow
                   title="Library report"
                   icon={libraryIcon}
                   value={reviewCount ? `${reviewCount} to review` : undefined}
+                  selected={selectedPage === 'report'}
                   navigation
                   onPress={() => push('report')}
                 />
                 <SettingsRow
                   title="Storage"
                   icon={hardDriveIcon}
+                  selected={selectedPage === 'storage'}
                   navigation
-                  onPress={() => navigation.navigate('Storage')}
+                  onPress={() => push('storage')}
                 />
                 <SettingsRow
                   title="Reconnect media"
                   icon={refreshIcon}
+                  selected={selectedPage === 'recovery'}
                   navigation
-                  onPress={() => navigation.navigate('LibraryRecovery')}
+                  onPress={() => push('recovery')}
                   last
                 />
               </SettingsGroup>
@@ -468,6 +517,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                 <SettingsRow
                   title="Metadata"
                   icon={filmIcon}
+                  selected={selectedPage === 'metadata'}
                   navigation
                   onPress={() => push('metadata')}
                 />
@@ -475,6 +525,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                   title="Hidden titles"
                   icon={eyeOffIcon}
                   value={hidden.length ? String(hidden.length) : undefined}
+                  selected={selectedPage === 'hidden'}
                   navigation
                   onPress={() => push('hidden')}
                 />
@@ -482,6 +533,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                   title="Pebbly sync"
                   icon={refreshIcon}
                   value={pebbly.token ? 'On' : 'Off'}
+                  selected={selectedPage === 'pebbly'}
                   navigation
                   onPress={() => push('pebbly')}
                 />
@@ -489,6 +541,7 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                   title="Kids & family mode"
                   icon={lockIcon}
                   value={familyLevelLabels[preferences.familyLevel]}
+                  selected={selectedPage === 'family'}
                   navigation
                   onPress={() => push('family')}
                   last
@@ -500,11 +553,12 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                 <SettingsRow
                   title="Flux Server"
                   icon={serverIcon}
-                  value={serverValue}
+                  value={split ? undefined : serverValue}
+                  selected={selectedPage === 'server'}
                   navigation
-                  onPress={() => navigation.navigate('ServerConnect')}
+                  onPress={() => push('server')}
                 />
-                {showLibrarySource ? (
+                {showLibrarySource && !split ? (
                   <SettingsRow
                     title="Library source"
                     icon={libraryIcon}
@@ -513,18 +567,21 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                     onPress={() => setSourceSheet(true)}
                   />
                 ) : null}
-                <SettingsRow title={labNames.handoff} icon={refreshIcon}>
-                  <Toggle
-                    value={labFlags.handoff === true}
-                    onValueChange={(value) =>
-                      updateLabs({ enabled: { ...labFlags, handoff: value } })
-                    }
-                  />
-                </SettingsRow>
-                {Platform.OS === 'android' ? (
+                {!split ? (
+                  <SettingsRow title={labNames.handoff} icon={refreshIcon}>
+                    <Toggle
+                      value={labFlags.handoff === true}
+                      onValueChange={(value) =>
+                        updateLabs({ enabled: { ...labFlags, handoff: value } })
+                      }
+                    />
+                  </SettingsRow>
+                ) : null}
+                {labsAvailable ? (
                   <SettingsRow
                     title="Labs"
                     icon={slidersIcon}
+                    selected={selectedPage === 'labs'}
                     navigation
                     onPress={() => push('labs')}
                   />
@@ -532,11 +589,28 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
                 <SettingsRow
                   title="Playback settings"
                   icon={speedIcon}
+                  selected={selectedPage === 'playback'}
                   navigation
                   onPress={() => push('playback')}
                   last
                 />
               </SettingsGroup>
+
+              {split ? (
+                <>
+                  <SettingsSectionLabel>About</SettingsSectionLabel>
+                  <SettingsGroup>
+                    <SettingsRow
+                      title="About & updates"
+                      icon={downloadIcon}
+                      selected={selectedPage === 'about'}
+                      navigation
+                      onPress={() => push('about')}
+                      last
+                    />
+                  </SettingsGroup>
+                </>
+              ) : null}
             </>
           )}
 
@@ -548,38 +622,10 @@ function SettingsList({ select }: { select?: (page: SettingsPage) => void }) {
         title="Haptic feedback"
         onClose={() => setHapticsSheet(false)}
       >
-        <SettingsRow title="Use haptics">
-          <Toggle
-            value={preferences.hapticsEnabled}
-            onValueChange={(value) => setPreference('hapticsEnabled', value)}
-          />
-        </SettingsRow>
-        {preferences.hapticsEnabled ? (
-          <View layout={{ gap: 8, paddingHorizontal: 4, paddingBottom: 12 }}>
-            <SettingsSectionLabel>Strength</SettingsSectionLabel>
-            <SegmentedControl
-              value={preferences.hapticStrength}
-              onChange={(value) => setPreference('hapticStrength', value)}
-              options={[
-                { value: 'light', label: 'Light' },
-                { value: 'standard', label: 'Standard' },
-                { value: 'strong', label: 'Strong' },
-              ]}
-            />
-            <SettingsSectionLabel>Frequency</SettingsSectionLabel>
-            <SegmentedControl
-              value={preferences.hapticFrequency}
-              onChange={(value) => setPreference('hapticFrequency', value)}
-              options={[
-                { value: 'less', label: 'Less' },
-                { value: 'standard', label: 'Standard' },
-                { value: 'more', label: 'More' },
-              ]}
-            />
-          </View>
-        ) : null}
+        <HapticsSettings />
       </BottomSheet>
       <BottomSheet
+        menu
         open={showLibrarySource && sourceSheet}
         title="Library source"
         onClose={() => setSourceSheet(false)}

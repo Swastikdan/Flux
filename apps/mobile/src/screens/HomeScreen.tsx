@@ -1,5 +1,6 @@
+import { desktop, pageGutter } from '@/desktop'
+import { useDesktopHeader } from '@/desktop-header'
 import { DeviceVideoRow } from '@/components/DeviceVideoRow'
-import { Platform } from 'nitro-ui-core'
 import { useSmartDownloads } from '@/smart-downloads'
 import { Fragment } from 'react'
 import { useLabs, homeSections } from '@/labs'
@@ -17,20 +18,15 @@ import {
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { directPlayerParams, parseDirectVideoUrl } from '@/direct-video'
-import { metrics } from '@/layout-metrics'
-import { previewUrl } from '@/pebbly'
-import { openPreview } from '@/preview'
+import { usePlayTitle } from '@/play-title'
 import {
   episodeName,
-  episodesFor,
   getTitle,
   nextLibraryEpisode,
   mediaKey,
-  titleHasFile,
   type Title,
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
-import { offlineUriFor } from '@/offline-downloads'
 import { fetchOnlineHome, fetchOnlineTrending } from '@/online'
 import { queryKeys } from '@/query'
 import { watchMoodOption } from '@/watchlist'
@@ -46,8 +42,10 @@ import {
   type ArtworkPalette,
 } from '@/remote-image'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
+import { useOpenSettings } from '@/settings-nav'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
+import searchIcon from '@/assets/icons/search.svg'
 import filmIcon from '@/assets/icons/film.svg'
 import { ArtworkImage } from '@/components/ArtworkImage'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
@@ -56,6 +54,7 @@ import { Notice } from '@/components/Notice'
 import { HomeSkeleton } from '@/components/Skeleton'
 import { HeroCarousel } from '@/components/HeroCarousel'
 import { Button, PrimaryButton } from '@/components/Buttons'
+import { SetupCards } from '@/components/SetupCards'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
 import { TopFade } from '@/components/TopFade'
@@ -70,6 +69,7 @@ export function HomeScreen() {
   const { enabled } = labs
   const homeOrder = homeSections(labs)
   const navigation = useNavigation<Stack>()
+  const openSettings = useOpenSettings()
   const { wide, heroHeight } = useHeroLayout()
   const insets = useSafeAreaInsets()
   const colors = useColors()
@@ -83,6 +83,7 @@ export function HomeScreen() {
       blur()
     }
   }, [navigation])
+  const [scrolledDown, setScrolledDown] = useState(false)
   const onDockScroll = useDockScroll('home')
   const active = activeTab === 'home' && focused
   useSmartDownloads(active && !!enabled.downloads)
@@ -90,7 +91,6 @@ export function HomeScreen() {
     preferences,
     online,
     syncPebbly,
-    syncServerProgress,
     pebbly,
     isHidden,
     isFamilyAllowed,
@@ -106,10 +106,9 @@ export function HomeScreen() {
     refreshServer,
     refreshLibrary,
     libraryTitles,
-    offlineDownloads,
     onlineCatalogRevision,
   } = useApp()
-  const { progress, progressFor, setProgress, isEpisodeWatched } = usePlaybackProgress()
+  const { progress, progressFor, isEpisodeWatched } = usePlaybackProgress()
   const localEnabled = preferences.source !== 'server'
   const serverSelected = ['all', 'server'].includes(preferences.source)
   const serverEnabled = serverSelected && Boolean(serverHome)
@@ -120,9 +119,6 @@ export function HomeScreen() {
     palette: ArtworkPalette
   } | null>(null)
   const heroArtRef = useRef<ViewRef>(null)
-  const openingPreview = useRef(false)
-  const pebblyRef = useRef(pebbly)
-  pebblyRef.current = pebbly
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const [urlInput, setUrlInput] = useState('')
   const [urlError, setUrlError] = useState('')
@@ -143,108 +139,7 @@ export function HomeScreen() {
     warmTitleArt(title)
     navigation.push('Title', { id: title.id })
   }
-  const play = (title: Title, season?: number, episode?: number) => {
-    const entry = progressFor(title.id)
-    const targetSeason =
-      title.kind === 'series'
-        ? (season ?? entry?.season ?? title.seasons?.[0]?.number ?? 1)
-        : undefined
-    const targetEpisode =
-      title.kind === 'series'
-        ? (episode ??
-          entry?.episode ??
-          (targetSeason != null ? episodesFor(title, targetSeason)[0]?.episode : undefined) ??
-          1)
-        : undefined
-    const key = mediaKey(title)
-    const matches =
-      title.source === 'online'
-        ? libraryTitles
-            .filter((item) => mediaKey(item) === key)
-            .sort((a, b) => (a.source === 'local' ? -1 : b.source === 'local' ? 1 : 0))
-        : [title]
-    const playableMatch = matches.find(
-      (candidate) =>
-        Boolean(offlineUriFor(offlineDownloads, candidate, targetSeason, targetEpisode)) ||
-        titleHasFile(candidate, targetSeason, targetEpisode),
-    )
-    if (playableMatch) {
-      if (playableMatch.id !== title.id && entry && entry.position > 0 && entry.duration > 0) {
-        const matchEntry = progressFor(playableMatch.id)
-        const sameTarget =
-          title.kind !== 'series' ||
-          (matchEntry?.season === targetSeason && matchEntry?.episode === targetEpisode)
-        if (!matchEntry || !sameTarget || entry.position > matchEntry.position) {
-          setProgress(playableMatch.id, {
-            position: entry.position,
-            duration: entry.duration,
-            ...(title.kind === 'series' ? { season: targetSeason, episode: targetEpisode } : {}),
-          })
-        }
-      }
-      navigation.navigate('Player', {
-        id: playableMatch.id,
-        season: targetSeason,
-        episode: targetEpisode,
-      })
-      return
-    }
-    if (
-      online &&
-      pebbly.token &&
-      title.tmdbId &&
-      (Platform.OS === 'android' || Platform.OS === 'ios')
-    ) {
-      if (openingPreview.current) return
-      openingPreview.current = true
-      const ownerToken = pebbly.token
-      const ownerUrl = pebbly.url
-      const sameAccount = () =>
-        pebblyRef.current.token === ownerToken && pebblyRef.current.url === ownerUrl
-      const tv = title.kind === 'series'
-      const episodeInfo =
-        tv && targetSeason != null && targetEpisode != null
-          ? { season: targetSeason, episode: targetEpisode }
-          : {}
-      const resume = !tv || (entry?.season === targetSeason && entry?.episode === targetEpisode)
-      void previewUrl(ownerUrl, ownerToken, {
-        tmdbId: title.tmdbId,
-        mediaType: tv ? 'tv' : 'movie',
-        ...episodeInfo,
-        position: resume ? (entry?.position ?? 0) : 0,
-        duration: resume ? (entry?.duration ?? 0) : 0,
-      })
-        .then((url) => {
-          if (!sameAccount()) {
-            openingPreview.current = false
-            return
-          }
-          openPreview(
-            url,
-            (position, duration, sync) => {
-              if (!sameAccount()) return
-              const next = { position, duration, ...episodeInfo }
-              setProgress(title.id, next)
-              if (sync) syncServerProgress(title.id, next)
-            },
-            (failed) => {
-              openingPreview.current = false
-              if (failed) open(title)
-              if (sameAccount()) void syncPebbly().catch(() => {})
-            },
-            tv && targetSeason != null && targetEpisode != null
-              ? `${title.name} · S${targetSeason} E${targetEpisode}`
-              : title.name,
-          )
-        })
-        .catch(() => {
-          openingPreview.current = false
-          open(title)
-        })
-    } else {
-      open(title)
-    }
-  }
+  const play = usePlayTitle()
 
   const visibleTitle = useCallback(
     (title: Title) => !isHidden(title.id) && isFamilyAllowed(title),
@@ -490,6 +385,14 @@ export function HomeScreen() {
     serverShelves?.some((row) => row.items.length)
   const awaitingCatalog =
     initialCatalogPending || heroWarming || (!hasContent && discover && discovery.isLoading)
+  useDesktopHeader(
+    desktop
+      ? {
+          title: 'Home',
+          overlay: !awaitingCatalog && heroItems.length > 0 && !scrolledDown,
+        }
+      : undefined,
+  )
   const cachedWatchlist = watchlistItems.length > 0 && homeOrder.includes('watchlist')
   const waitingForHero =
     awaitingCatalog || (cachedWatchlist && discover && discovery.isLoading && !firstHero)
@@ -571,7 +474,7 @@ export function HomeScreen() {
     ) : undefined
 
   const homeRows = {
-    updates: <ReleaseRows open={open} active={active} />,
+    updates: <ReleaseRows open={open} onLongPress={openContext} active={active} />,
     resume: continueItems.length ? (
       <CatalogRow
         title="Continue Watching"
@@ -631,8 +534,9 @@ export function HomeScreen() {
         onLongPress={(item) => openContext(item)}
       />
     )),
-    playUrl: (
-      <View layout={{ marginBottom: 20, gap: 10, paddingHorizontal: metrics.gutter }}>
+    // Desktop opens links from the top bar.
+    playUrl: desktop ? null : (
+      <View layout={{ marginBottom: 20, gap: 10, paddingHorizontal: pageGutter }}>
         <View layout={{ minHeight: 40, justifyContent: 'center' }}>
           <Text weight="bold" fontSize={16} color={colors.ink}>
             Play from URL
@@ -674,14 +578,21 @@ export function HomeScreen() {
         heroArtRef={heroArtRef}
       >
         <ScrollView
-          onScroll={onDockScroll}
+          onScroll={(event) => {
+            onDockScroll(event)
+            if (desktop) setScrolledDown(event.contentOffset.y >= 34)
+          }}
           layout={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={desktop}
         >
-          <ScrollViewContent layout={{ paddingBottom: 28 }}>
+          <ScrollViewContent layout={{ paddingBottom: desktop ? 40 : 28 }}>
             {waitingForHero ? (
-              <HomeSkeleton top={insets.top} heroOnly={cachedWatchlist} />
+              <HomeSkeleton
+                top={insets.top}
+                heroOnly={cachedWatchlist}
+                resume={continueItems.length > 0 && homeOrder.includes('resume')}
+              />
             ) : heroItems.length ? (
               <HeroCarousel
                 items={heroItems}
@@ -695,7 +606,7 @@ export function HomeScreen() {
                 artRef={heroArtRef}
               />
             ) : (
-              <View layout={{ height: insets.top + 24 }} />
+              <View layout={{ height: desktop ? 80 : insets.top + 24 }} />
             )}
 
             {(!awaitingCatalog || cachedWatchlist) &&
@@ -712,6 +623,16 @@ export function HomeScreen() {
                   <PrimaryButton label="Retry" onPress={remoteFailure.retry} />
                 ) : null}
               </View>
+            ) : !awaitingCatalog && !hasContent && wide && preferences.familyLevel === 'off' ? (
+              <SetupCards
+                title="Your next watch starts here"
+                extra={{
+                  icon: searchIcon,
+                  title: 'Find titles',
+                  status: 'Browse movies and shows',
+                  onPress: () => showTab('search'),
+                }}
+              />
             ) : !awaitingCatalog && !hasContent ? (
               <View
                 layout={{
@@ -744,7 +665,7 @@ export function HomeScreen() {
                     }
                     onPress={() => {
                       if (preferences.familyLevel !== 'off') {
-                        navigation.push('SettingsPage', { page: 'family' })
+                        openSettings('family')
                       } else {
                         showTab('search')
                       }
@@ -753,21 +674,21 @@ export function HomeScreen() {
                 </View>
               </View>
             ) : null}
-            {!awaitingCatalog ? (
+            {!awaitingCatalog && !desktop ? (
               <View layout={{ alignSelf: 'center', marginTop: 16 }}>
                 <Button
                   label="Customize Home"
                   variant="tonal"
                   size="compact"
-                  onPress={() => navigation.push('SettingsPage', { page: 'homeLayout' })}
+                  onPress={() => openSettings('homeLayout')}
                 />
               </View>
             ) : null}
-            <View layout={{ height: insets.bottom + tabBarHeight + 32 }} />
+            {!desktop ? <View layout={{ height: insets.bottom + tabBarHeight + 32 }} /> : null}
           </ScrollViewContent>
         </ScrollView>
       </PullToRefresh>
-      <TopFade color={colors.backdrop} />
+      {!desktop ? <TopFade color={colors.backdrop} /> : null}
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )

@@ -1,15 +1,24 @@
+import { desktop } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
+import { useDesktopInteraction } from 'nitro-ui-desktop'
 import {
   GestureRecognizerState,
   PanGestureRecognizer,
-  ScrollView,
-  ScrollViewContent,
-  useSafeAreaInsets,
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import eyeIcon from '@/assets/icons/eye.svg'
+import plusIcon from '@/assets/icons/plus.svg'
+import { Icon } from '@/components/Icon'
+import { Pressable } from '@/components/Pressable'
+import {
+  SettingsGroup,
+  SettingsRow,
+  SettingsScroll,
+  SettingsSection,
+  SettingsSectionLabel,
+} from '@/components/Settings'
 import { Text } from '@/components/Text'
 import { Toggle } from '@/components/Toggle'
 import { triggerHaptic } from '@/haptics'
@@ -20,47 +29,53 @@ import { nativeLibrary } from '@/local-library'
 import { useApp } from '@/state'
 import { useColors } from '@/theme'
 
-const ROW_HEIGHT = 64
-const ROW_STRIDE = ROW_HEIGHT + metrics.groupGap
+const ROW_HEIGHT = desktop ? 44 : 64
+const ROW_STRIDE = ROW_HEIGHT + (desktop ? 1 : metrics.groupGap)
 
 export function LabsSettings() {
   const { enabled } = useLabs()
-  const insets = useSafeAreaInsets()
+  if (desktop)
+    return (
+      <SettingsScroll>
+          <SettingsSection title="Videos on this Mac">
+            <SettingsGroup>
+              <DeviceLabs part="videos" />
+            </SettingsGroup>
+          </SettingsSection>
+          <SettingsSection title="Library backup">
+            <SettingsGroup>
+              <DeviceLabs part="backup" />
+            </SettingsGroup>
+          </SettingsSection>
+      </SettingsScroll>
+    )
   return (
-    <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-      <ScrollViewContent
-        layout={{
-          paddingHorizontal: metrics.gutter,
-          paddingBottom: insets.bottom + 28,
-          gap: metrics.sectionGap,
-        }}
-      >
-        {Platform.OS === 'android' ? (
-          <SettingsGroup>
-            <DeviceLabs />
-            {typeof nativeLibrary().tvShare === 'function' ? <TvSharing /> : null}
-            <SettingsRow title={labNames.lightMode}>
-              <Toggle
-                value={enabled.lightMode === true}
-                onValueChange={(value) => updateLabs({ enabled: { ...enabled, lightMode: value } })}
-              />
-            </SettingsRow>
-            <SettingsRow
-              title={labNames.downloads}
-              subtitle="Save the next episode over Wi-Fi and remove watched automatic downloads."
-              last
-            >
-              <Toggle
-                value={enabled.downloads === true}
-                onValueChange={(value) =>
-                  updateLabs({ enabled: { ...enabled, downloads: value } })
-                }
-              />
-            </SettingsRow>
-          </SettingsGroup>
-        ) : null}
-      </ScrollViewContent>
-    </ScrollView>
+    <SettingsScroll>
+      {Platform.OS === 'android' ? (
+        <SettingsGroup>
+          <DeviceLabs />
+          {typeof nativeLibrary().tvShare === 'function' ? <TvSharing /> : null}
+          <SettingsRow title={labNames.lightMode}>
+            <Toggle
+              value={enabled.lightMode === true}
+              onValueChange={(value) => updateLabs({ enabled: { ...enabled, lightMode: value } })}
+            />
+          </SettingsRow>
+          <SettingsRow
+            title={labNames.downloads}
+            subtitle="Save the next episode over Wi-Fi and remove watched automatic downloads."
+            last
+          >
+            <Toggle
+              value={enabled.downloads === true}
+              onValueChange={(value) =>
+                updateLabs({ enabled: { ...enabled, downloads: value } })
+              }
+            />
+          </SettingsRow>
+        </SettingsGroup>
+      ) : null}
+    </SettingsScroll>
   )
 }
 
@@ -123,7 +138,7 @@ function TvSharing() {
   )
 }
 
-function DeviceLabs() {
+function DeviceLabs({ part }: { part?: 'videos' | 'backup' }) {
   const { enabled } = useLabs()
   const { device, libraryRoots, matches, addLibraryFolder, importBackup, preferences } = useApp()
   const [message, setMessage] = useState('')
@@ -143,7 +158,9 @@ function DeviceLabs() {
   function access(key?: 'discovery' | 'clips') {
     void run(async () => {
       const grant = await nativeLibrary().requestVideoAccess()
-      if (grant === 'denied') return 'Allow video access in Android settings to continue.'
+      if (grant === 'denied') return desktop
+          ? 'Allow Flux to read Movies or Downloads in System Settings to continue.'
+          : 'Allow video access in Android settings to continue.'
       if (key) setLab(key, true)
       if (enabled.discovery || enabled.clips) await device.refresh()
       return ''
@@ -154,13 +171,17 @@ function DeviceLabs() {
   )
   return (
     <>
+      {part === 'backup' ? null : (
+        <>
       {(['discovery', 'clips'] as const).map((key) => (
         <SettingsRow
           key={key}
           title={labNames[key]}
           subtitle={
             key === 'discovery'
-              ? 'Group videos by file and folder names. Online matching follows your metadata setting.'
+              ? desktop
+                ? 'Add movies and shows from your Movies and Downloads folders.'
+                : 'Group videos by file and folder names. Online matching follows your metadata setting.'
               : 'Show other videos, including personal clips, on Home.'
           }
         >
@@ -179,9 +200,17 @@ function DeviceLabs() {
           subtitle="Select a source that includes this device."
         />
       ) : null}
+        </>
+      )}
+      {part === 'videos' ? null : (
+        <>
       <SettingsRow
         title={labNames.backup}
-        subtitle="Save locations and metadata to a file on your phone. Videos are excluded."
+        subtitle={
+          desktop
+            ? 'Save locations and metadata to a file. Videos are excluded.'
+            : 'Save locations and metadata to a file on your phone. Videos are excluded.'
+        }
       >
         <Toggle
           value={enabled.backup === true}
@@ -242,6 +271,8 @@ function DeviceLabs() {
           ))}
         </>
       ) : null}
+        </>
+      )}
       {busy || message ? <SettingsRow title={busy ? 'Working…' : message} /> : null}
     </>
   )
@@ -264,6 +295,7 @@ function DragHandle() {
 
 function DraggableSectionRow({
   sectionKey,
+  eye = false,
   index,
   dragging,
   hidden,
@@ -274,6 +306,8 @@ function DraggableSectionRow({
   onDragEnd,
 }: {
   sectionKey: Section
+  /** Shows a hide button instead of a switch. */
+  eye?: boolean
   index: number
   dragging: boolean
   hidden: boolean
@@ -326,7 +360,7 @@ function DraggableSectionRow({
       }}
       style={{
         background: dragging ? colors.elevated : colors.surface,
-        cornerRadius: metrics.rowRadius,
+        cornerRadius: desktop ? 0 : metrics.rowRadius,
         opacity: dragging ? 0.96 : 1,
       }}
     >
@@ -342,18 +376,21 @@ function DraggableSectionRow({
         <DragHandle />
       </View>
       <View layout={{ flex: 1 }}>
-        <Text weight="medium" fontSize={15} color={colors.ink}>
+        <Text weight="medium" fontSize={desktop ? 13 : 15} color={colors.ink}>
           {sections[sectionKey]}
         </Text>
       </View>
-      <Toggle value={!hidden} onValueChange={onToggle} />
+      {eye ? (
+        <SectionButton icon={eyeIcon} tooltip="Hide" onPress={() => onToggle(false)} />
+      ) : (
+        <Toggle value={!hidden} onValueChange={onToggle} />
+      )}
     </View>
   )
 }
 
-export function HomeLayoutSettings() {
-  const { order, hidden } = useLabs()
-  const insets = useSafeAreaInsets()
+/** Drag-to-reorder for a stack of section rows. Returns the props each row needs. */
+function useSectionDrag(order: Section[], onReorder: (next: Section[]) => void) {
   const [draggingKey, setDraggingKey] = useState<Section | null>(null)
   const orderRef = useRef(order)
   orderRef.current = order
@@ -413,45 +450,149 @@ export function HomeLayoutSettings() {
     const [moved] = next.splice(drag.fromIndex, 1)
     if (moved === undefined) return
     next.splice(drag.targetIndex, 0, moved)
-    updateLabs({ order: next })
+    onReorder(next)
   }
 
+  return { draggingKey, rowProps: { registerRef, onDragStart, onDragMove, onDragEnd } }
+}
+
+function setSectionShown(key: Section, show: boolean, hidden: Section[]) {
+  updateLabs({ hidden: show ? hidden.filter((entry) => entry !== key) : [...hidden, key] })
+}
+
+function SectionButton({
+  icon,
+  tooltip,
+  onPress,
+}: {
+  icon: typeof eyeIcon
+  tooltip: string
+  onPress: () => void
+}) {
+  const colors = useColors()
+  const ref = useRef<ViewRef>(null)
+  const empty = useRef<ViewRef>(null)
+  const [hovered, setHovered] = useState(false)
+  useDesktopInteraction(desktop ? ref : empty, { tooltip, onHoverChange: setHovered })
   return (
-    <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-      <ScrollViewContent
+    <View ref={ref}>
+      <Pressable
+        onPress={onPress}
+        haptic="selection"
+        pressScale={0.92}
         layout={{
-          paddingHorizontal: metrics.gutter,
-          paddingBottom: insets.bottom + 28,
-          gap: metrics.sectionGap,
+          width: desktop ? 30 : 48,
+          height: desktop ? 30 : 48,
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
+        style={{ background: hovered ? colors.tonal : 'transparent', cornerRadius: 8 }}
       >
-        <SettingsSectionLabel>Home sections</SettingsSectionLabel>
-        <SettingsGroup>
-          {order.map((key, index) => (
-            <DraggableSectionRow
-              key={key}
-              sectionKey={key}
-              index={index}
-              dragging={draggingKey === key}
-              hidden={hidden.includes(key)}
-              onToggle={(show) =>
-                updateLabs({
-                  hidden: show ? hidden.filter((k) => k !== key) : [...hidden, key],
-                })
-              }
-              registerRef={registerRef}
-              onDragStart={onDragStart}
-              onDragMove={onDragMove}
-              onDragEnd={onDragEnd}
-            />
-          ))}
-          <SettingsRow
-            title="Reset home sections"
-            onPress={() => updateLabs({ order: defaultOrder, hidden: [] })}
-            last
+        <Icon source={icon} size={desktop ? 16 : 20} color={hovered ? colors.ink : colors.muted} />
+      </Pressable>
+    </View>
+  )
+}
+
+/** Home layout editor for wide settings: shown sections in order, hidden ones below. */
+export function HomeSections() {
+  const { order: saved, hidden } = useLabs()
+  // Desktop opens links from the top bar, so that section has no place on Home there.
+  const order = desktop ? saved.filter((key) => key !== 'playUrl') : saved
+  const shown = order.filter((key) => !hidden.includes(key))
+  const off = order.filter((key) => hidden.includes(key))
+  const { draggingKey, rowProps } = useSectionDrag(shown, (next) =>
+    updateLabs({ order: [...next, ...saved.filter((key) => !next.includes(key))] }),
+  )
+  const changed = hidden.length > 0 || saved.some((key, index) => key !== defaultOrder[index])
+  const colors = useColors()
+  return (
+    <SettingsSection
+      title="Home screen"
+      action={
+        <Pressable
+          onPress={() => updateLabs({ order: defaultOrder, hidden: [] })}
+          disabled={!changed}
+          layout={{ height: 26, paddingHorizontal: 8, justifyContent: 'center' }}
+          style={{ opacity: changed ? 1 : 0.4 }}
+        >
+          <Text weight="medium" fontSize={12.5} color={colors.ink}>
+            Reset
+          </Text>
+        </Pressable>
+      }
+    >
+      <SettingsGroup>
+        {shown.map((key, index) => (
+          <DraggableSectionRow
+            key={key}
+            sectionKey={key}
+            index={index}
+            dragging={draggingKey === key}
+            hidden={false}
+            eye
+            onToggle={() => setSectionShown(key, false, hidden)}
+            {...rowProps}
           />
-        </SettingsGroup>
-      </ScrollViewContent>
-    </ScrollView>
+        ))}
+      </SettingsGroup>
+      {off.length ? (
+        <>
+          <SettingsSectionLabel>Hidden</SettingsSectionLabel>
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {off.map((key) => (
+              <Pressable
+                key={key}
+                onPress={() => setSectionShown(key, true, hidden)}
+                haptic="selection"
+                layout={{
+                  minHeight: desktop ? 32 : 44,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 7,
+                  paddingLeft: 10,
+                  paddingRight: 13,
+                }}
+                style={{ background: colors.surface, cornerRadius: 999 }}
+              >
+                <Icon source={plusIcon} size={14} color={colors.muted} />
+                <Text weight="medium" fontSize={13} color={colors.muted}>
+                  {sections[key]}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : null}
+    </SettingsSection>
+  )
+}
+
+export function HomeLayoutSettings() {
+  const { order, hidden } = useLabs()
+  const { draggingKey, rowProps } = useSectionDrag(order, (next) => updateLabs({ order: next }))
+
+  return (
+    <SettingsScroll>
+      <SettingsSectionLabel>Home sections</SettingsSectionLabel>
+      <SettingsGroup>
+        {order.map((key, index) => (
+          <DraggableSectionRow
+            key={key}
+            sectionKey={key}
+            index={index}
+            dragging={draggingKey === key}
+            hidden={hidden.includes(key)}
+            onToggle={(show) => setSectionShown(key, show, hidden)}
+            {...rowProps}
+          />
+        ))}
+        <SettingsRow
+          title="Reset home sections"
+          onPress={() => updateLabs({ order: defaultOrder, hidden: [] })}
+          last
+        />
+      </SettingsGroup>
+    </SettingsScroll>
   )
 }

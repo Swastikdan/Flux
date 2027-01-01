@@ -1,3 +1,4 @@
+import type { Trickplay } from '@flux/api-client/contracts/playback'
 import { parseDirectVideoUrl } from '@/direct-video'
 
 type DirectSource = { kind: 'local' | 'original' | 'prepared' | 'direct'; url: string }
@@ -42,5 +43,24 @@ export function playbackClock(
         ? Math.min(fullDuration, source.startAt + position)
         : source.startAt + position,
     duration: fullDuration,
+  }
+}
+
+export function trickplayFrame(track: Trickplay | undefined, seconds: number) {
+  if (!track?.ready || !track.sprites?.length || !(track.interval > 0) || !(seconds >= 0)) return
+  const columns = track.columns ?? 10
+  const rows = track.rows ?? 10
+  const perSheet = track.framesPerSheet ?? columns * rows
+  const count = Math.min(track.frameCount ?? Infinity, track.sprites.length * perSheet)
+  if (!(columns > 0 && rows > 0 && perSheet > 0 && count > 0 && track.width > 0 && track.height > 0)) return
+  const index = Math.min(count - 1, Math.floor(seconds / track.interval))
+  const cell = index % perSheet
+  return {
+    url: track.sprites[Math.floor(index / perSheet)],
+    columns,
+    rows,
+    column: cell % columns,
+    row: Math.floor(cell / columns),
+    aspectRatio: track.width / track.height,
   }
 }

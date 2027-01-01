@@ -1,7 +1,9 @@
+import moreIcon from '@/assets/icons/more.svg'
 import { androidCaption, pipControls } from '@/android-playback'
 import { labEnabled, useLabEnabled } from '@/labs'
 import { desktop, useDesktopMenu, usePlayerPointer } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
+import { DesktopDialog } from 'nitro-ui-desktop'
 import {
   AUTO_SKIP_COUNTDOWN_SECONDS,
   applySkipBehavior,
@@ -21,7 +23,6 @@ import {
   GestureRecognizerState,
   List,
   LongPressGestureRecognizer,
-  ScrollView,
   ScrollViewContent,
   TapGestureRecognizer,
   View,
@@ -83,6 +84,8 @@ import {
   type ScrubPreviewHandle,
   type TrackOption,
 } from '@/components/PlayerOverlays'
+import { PlayerMenu, type PlayerMenuPage } from '@/components/PlayerMenu'
+import { VolumeButton, VolumeSlider, useVolumeHover } from '@/components/VolumeControl'
 import { PlayerTimeline, type PlayerTimelineHandle } from '@/components/PlayerTimeline'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
@@ -123,14 +126,18 @@ import { ColorContext, gradient, palettes, rgba, timeLabel, useColors } from '@/
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const elevated = '#232325'
+const overlayButton = 'rgba(35,35,37,0.86)'
 const tonal = '#2C2C2E'
 const ink = '#FCFCFC'
 const muted = '#A6A6A8'
 const subtitleKey = 'player.subtitleBottomPercent'
 const subtitleStyleKey = 'player.subtitleStyle'
 const subtitleSizeKey = 'player.subtitleSizePercent'
+const secondaryPositionKey = 'player.secondaryTopPercent'
+const volumeKey = 'player.volume'
 const seasonTracksKey = 'player.seasonTracks.v1'
 const fitModes = ['contain', 'cover', 'fill'] as const
+const fitLabels = { contain: 'Best fit', cover: 'Crop to fill', fill: 'Stretch to fill' } as const
 const DOUBLE_TAP_MS = 300
 const SEEK_BURST_MS = 1200
 const AUTO_HIDE_MS = 5000
@@ -146,6 +153,11 @@ const SLEEP_CHOICES = [
 
 type SleepChoice = (typeof SLEEP_CHOICES)[number][0]
 type Drawer = 'episodes' | null
+type StreamChoice = PlaybackSource extends infer Source
+  ? Source extends PlaybackSource
+    ? Omit<Source, 'headers' | 'startAt'>
+    : never
+  : never
 type Tracks = { audio?: TrackOption[]; text?: TrackOption[]; secondary?: TrackOption[] }
 
 function formatChromeTitle(
@@ -159,7 +171,7 @@ function formatChromeTitle(
   const cleaned = epName
     .replace(/^(?:S\d+[\s._-]*E\d+|Season\s*\d+\s*Episode\s*\d+|Episode\s*\d+)\s*[:·._-]?\s*/i, '')
     .trim()
-  return `S${season}:E${episode}${cleaned ? ` "${cleaned}"` : ''}`
+  return `${desktop && titleName ? titleName + "  ·  " : ""}S${season}:E${episode}${cleaned ? ` "${cleaned}"` : ''}`
 }
 
 type DrawerCellTypes = {
@@ -337,6 +349,7 @@ function PlayerContent({ route }: PlayerProps) {
   const colors = useColors()
   const {
     preferences,
+    online,
     setPreference,
     serverSession,
     pebbly,
@@ -371,6 +384,10 @@ function PlayerContent({ route }: PlayerProps) {
   const [inPictureInPicture, setInPictureInPicture] = useState(false)
   const [speed, setSpeedState] = useState(preferences.playbackRate || 1)
   const mutedRef = useRef(false)
+  const [isMuted, setIsMuted] = useState(false)
+  const [volume, setVolumeState] = useState(() =>
+    Math.max(0, Math.min(100, readJson<number>(volumeKey, 100))),
+  )
   const speedRef = useRef(speed)
   speedRef.current = speed
   const setSpeed = useCallback(
@@ -385,6 +402,8 @@ function PlayerContent({ route }: PlayerProps) {
   const controlsVisibleRef = useRef(controlsVisible)
   controlsVisibleRef.current = controlsVisible
   const lastInteractionRef = useRef(Date.now())
+  const volumeHover = useVolumeHover()
+  const volumeOpen = volumeHover.open
 
   const [locked, setLocked] = useState(false)
   const [unlockHint, setUnlockHint] = useState(false)
@@ -392,9 +411,9 @@ function PlayerContent({ route }: PlayerProps) {
 
   const [drawer, setDrawer] = useState<Drawer>(null)
   const [mountedDrawer, setMountedDrawer] = useState<Drawer>(null)
-  const [picker, setPicker] = useState<'speed' | 'sleep' | 'quality' | null>(null)
+  const [picker, setPicker] = useState<PlayerMenuPage | null>(null)
   const [subtitlePosition, setSubtitlePosition] = useState(() =>
-    Math.max(0, Math.min(90, readJson<number>(subtitleKey, 8))),
+    Math.max(0, Math.min(90, readJson<number>(subtitleKey, desktop ? 0 : 8))),
   )
   const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStylePreset>(() =>
     normalizeSubtitleStyle(readJson<string>(subtitleStyleKey, 'default')),
@@ -403,7 +422,7 @@ function PlayerContent({ route }: PlayerProps) {
     normalizeSubtitleSize(readJson<number>(subtitleSizeKey, 100)),
   )
   const [secondaryPosition, setSecondaryPosition] = useState(() =>
-    Math.max(0, Math.min(90, readJson<number>('player.secondaryTopPercent', 8))),
+    Math.max(0, Math.min(90, readJson<number>(secondaryPositionKey, desktop ? 0 : 8))),
   )
   const [secondaryStyle, setSecondaryStyle] = useState(() =>
     normalizeSubtitleStyle(readJson<string>('player.secondaryStyle', 'default')),
@@ -466,6 +485,7 @@ function PlayerContent({ route }: PlayerProps) {
   const scrubPreviewRef = useRef<ScrubPreviewHandle>(null)
   const scrubbingRef = useRef(false)
   const lastPreview = useRef(0)
+  const fullscreenRef = useRef(false)
   const [ended, setEnded] = useState(false)
   const endedRef = useRef(ended)
   endedRef.current = ended
@@ -707,6 +727,7 @@ function PlayerContent({ route }: PlayerProps) {
         !drawer &&
         !picker &&
         !audioPanel &&
+        !volumeOpen &&
         !scrubbing &&
         !ended &&
         !sourceError &&
@@ -716,7 +737,7 @@ function PlayerContent({ route }: PlayerProps) {
       }
     }, 500)
     return () => clearInterval(timer)
-  }, [playing, mediaReady, drawer, picker, audioPanel, scrubbing, ended, sourceError])
+  }, [playing, mediaReady, drawer, picker, audioPanel, volumeOpen, scrubbing, ended, sourceError])
 
   useEffect(() => {
     if (!restartPrompt || !mediaReady || sourceError || ended) return
@@ -919,7 +940,7 @@ function PlayerContent({ route }: PlayerProps) {
         ? seasonTracksRef.current?.[seasonKeyRef.current]
         : undefined
       for (const kind of ['audio', 'text', 'secondary'] as const) {
-        if (kind === 'secondary' && (Platform.OS !== 'android' || !seasonChoice?.secondary))
+        if (kind === 'secondary' && ((Platform.OS !== 'android' && !desktop) || !seasonChoice?.secondary))
           continue
         if (handledTracks.current.has(kind) || !loaded[kind].length) continue
         const saved = seasonChoice?.[kind]
@@ -940,6 +961,7 @@ function PlayerContent({ route }: PlayerProps) {
         handledTracks.current.add(kind)
         if (!loaded[kind][index]?.selected) video.selectTrack(kind, index)
       }
+      setTracks(playerTracks(video.getTracks()))
     }
     const fallback =
       serverPlayback && (stream.kind === 'original' || stream.kind === 'prepared')
@@ -981,7 +1003,9 @@ function PlayerContent({ route }: PlayerProps) {
             applyDefaults()
             return
           }
-          if (state === 'unsupported' && fallback) {
+          if (state === 'fullscreen' || state === 'windowed') {
+            fullscreenRef.current = state === 'fullscreen'
+          } else if (state === 'unsupported' && fallback) {
             fail('This device cannot decode one of the media tracks.')
           } else if (state === 'unseekable' && fallback) {
             fail('Seeking is unavailable for this video.')
@@ -1147,22 +1171,27 @@ function PlayerContent({ route }: PlayerProps) {
 
   useEffect(() => {
     if (Platform.OS === 'android') video.setSubtitlePosition(subtitlePosition)
-  }, [video, subtitlePosition])
+    // Lift captions above the transport while it shows.
+    else if (desktop)
+      video.setSubtitlePosition(Math.max(controlsVisible ? 16 : 0, subtitlePosition))
+  }, [video, subtitlePosition, controlsVisible, mediaReady])
 
   useEffect(() => {
-    if (Platform.OS === 'android' || desktop) {
+    if ((Platform.OS === 'android' || desktop) && typeof video.setSubtitleDelay === 'function') {
       video.setSubtitleDelay(subtitleDelay)
     }
   }, [video, subtitleDelay, stream])
 
   useEffect(() => {
     if (Platform.OS === 'android') video.setSubtitleStyle(androidCaption(subtitleStyle), subtitleSize)
-  }, [video, subtitleStyle, subtitleSize])
+    else if (desktop) video.setSubtitleStyle(subtitleStyle, subtitleSize)
+  }, [video, subtitleStyle, subtitleSize, mediaReady])
 
   useEffect(() => {
     if (Platform.OS === 'android')
       video.setSecondarySubtitleStyle(secondaryPosition, androidCaption(secondaryStyle), secondarySize)
-  }, [video, secondaryPosition, secondaryStyle, secondarySize])
+    else if (desktop) video.setSecondarySubtitleStyle(secondaryPosition, subtitleStyle, subtitleSize)
+  }, [video, secondaryPosition, secondaryStyle, secondarySize, subtitleStyle, subtitleSize, mediaReady])
 
   const zoomEnabled =
     mediaReady && !locked && !picker && !drawer && !audioPanel && !inPictureInPicture
@@ -1610,15 +1639,31 @@ function PlayerContent({ route }: PlayerProps) {
     if (ended) seek(0)
     setPlaying((value) => !value)
   }
+  const toggleMute = () => {
+    mutedRef.current = !mutedRef.current
+    setIsMuted(mutedRef.current)
+    video.setMuted(mutedRef.current)
+    showStatusNotice(mutedRef.current ? 'Muted' : 'Sound on')
+    touchControls()
+  }
+  const changeVolume = (percent: number) => {
+    touchControls()
+    setVolumeState(percent)
+    writeJson(volumeKey, percent)
+    if (mutedRef.current && percent > 0) {
+      mutedRef.current = false
+      setIsMuted(false)
+      video.setMuted(false)
+    }
+  }
+  useEffect(() => {
+    if (desktop) video.setVolume(volume)
+  }, [video, volume])
   useDesktopMenu(
     title && playerLayout.ready && !locked && !drawer && !picker && !audioPanel
       ? {
           toggle: togglePlayback,
-          mute: () => {
-            mutedRef.current = !mutedRef.current
-            video.setMuted(mutedRef.current)
-            showStatusNotice(mutedRef.current ? 'Muted' : 'Sound on')
-          },
+          mute: toggleMute,
           seek: (direction) => seekWithFeedback(direction * (preferences.seekSeconds || 10)),
         }
       : null,
@@ -1700,9 +1745,12 @@ function PlayerContent({ route }: PlayerProps) {
     triggerHaptic('light')
     const next = fitModes[(fitModes.indexOf(fitMode) + 1) % fitModes.length]!
     setFitMode(next)
-    showFitToast(
-      next === 'contain' ? 'Best fit' : next === 'cover' ? 'Crop to fill' : 'Stretch to fill',
-    )
+    showFitToast(fitLabels[next])
+  }
+
+  const toggleFullscreen = () => {
+    touchControls()
+    video.setFullscreen(!fullscreenRef.current)
   }
 
   const lockScreen = () => {
@@ -1743,6 +1791,12 @@ function PlayerContent({ route }: PlayerProps) {
     revealControls()
   }
 
+  const openMenu = (page: PlayerMenuPage) => {
+    touchControls()
+    setTracks(playerTracks(video.getTracks()))
+    setPicker(page)
+  }
+
   const selectPlayerTrack = (kind: 'audio' | 'text' | 'secondary', index: number) => {
     const key = seasonKeyRef.current
     if (key) {
@@ -1762,9 +1816,106 @@ function PlayerContent({ route }: PlayerProps) {
     setAudioPanel(false)
     revealControls()
   }
+  const desktopTopTitle = title.name || chromeTitle
+  const desktopEpisodeRaw =
+    title.kind === 'series' && (!protect || isEpisodeWatched(title.id, season, episode))
+      ? episodeName(title, season, episode)
+      : ''
+  const desktopEpisodeClean = desktopEpisodeRaw
+    .replace(/^(?:S\d+[\s._-]*E\d+|Season\s*\d+\s*Episode\s*\d+|Episode\s*\d+)\s*[:·._-]?\s*/i, '')
+    .trim()
+  const desktopTopSubtitle =
+    title.kind === 'series'
+      ? `S${season}:E${episode}${desktopEpisodeClean ? ` "${desktopEpisodeClean}"` : ''}`
+      : title.year
+        ? String(title.year)
+        : ''
+  const subtitleChoices = (kind: 'text' | 'secondary') => {
+    const list = tracks[kind] ?? []
+    return [
+      {
+        label: 'Off',
+        selected: !list.some((track) => track.selected),
+        onPress: () => selectPlayerTrack(kind, -1),
+      },
+      ...list.map((track, index) => ({
+        ...track,
+        onPress: () => selectPlayerTrack(kind, index),
+      })),
+    ]
+  }
+  const switchStream = (next: StreamChoice) => {
+    if (stream) setStream({ ...next, headers: stream.headers, startAt: positionRef.current })
+  }
+  const compatible =
+    stream?.kind === 'prepared' || (stream?.kind === 'live' && !stream.quality)
+  const qualityChoices =
+    serverPlayback && stream
+      ? [
+          {
+            label: 'Original',
+            selected: stream.kind === 'original',
+            onPress: () => {
+              if (stream.kind !== 'original')
+                switchStream({ kind: 'original', url: serverPlayback.url })
+            },
+          },
+          {
+            label: 'Compatible',
+            selected: compatible,
+            onPress: () => {
+              if (compatible) return
+              switchStream(
+                serverPlayback.preparedUrl
+                  ? { kind: 'prepared', url: serverPlayback.preparedUrl }
+                  : { kind: 'live', url: serverPlayback.conversionUrl },
+              )
+            },
+          },
+          ...serverPlayback.qualities.map(({ id, label }) => {
+            const selected = stream.kind === 'live' && stream.quality === id
+            return {
+              label,
+              selected,
+              onPress: () => {
+                if (!selected)
+                  switchStream({ kind: 'live', url: serverPlayback.conversionUrl, quality: id })
+              },
+            }
+          }),
+        ]
+      : []
+  const addSubtitle = async (source: string, language: string) => {
+    handledTracks.current.add('text')
+    await video.addSubtitle(source, language)
+    setTracks(playerTracks(video.getTracks()))
+  }
+  const addSubtitleFile = async () => {
+    const { paths } = await DesktopDialog.showOpenDialog({
+      canChooseFiles: true,
+      filters: [{ name: 'Subtitles', extensions: ['srt', 'ass', 'ssa', 'vtt'] }],
+    })
+    const path = paths[0]
+    if (!path) return
+    await addSubtitle(encodeURI(`file://${path}`).replace(/[#?]/g, encodeURIComponent), '').catch(
+      () => showStatusNotice('This subtitle file could not be opened.'),
+    )
+  }
+  const showDirectPreview = (seconds: number) => {
+    const source = activeStream.current
+    if (!source || source.kind === 'live' || unseekable.current) return
+    // A desktop preview has its own decoder; elsewhere this seeks the video itself.
+    if (!desktop && Date.now() - lastPreview.current < 90) return
+    lastPreview.current = Date.now()
+    video.previewSeek(seconds)
+  }
+  const hasActiveSubtitle = Boolean(tracks.text?.some((track) => track.selected))
+
   const openingVideo = !mediaReady
   const bottomBase = Math.max(insets.bottom, 8)
-  const topBase = Math.max(insets.top, 10)
+  // Desktop controls share the title-bar row with the window buttons, which full screen hides.
+  const topBase = desktop ? 3 : Math.max(insets.top, 10)
+  const leftBase = Math.max(insets.left, 10) + (desktop && insets.top > 0 ? 76 : 0)
   const skipVisible = Boolean(
     mediaReady &&
       !audioPanel &&
@@ -1832,9 +1983,12 @@ function PlayerContent({ route }: PlayerProps) {
 
           {showChrome ? (
             <View layout={fill}>
+              {desktop && <View isUserInteractionEnabled={false}
+                layout={{position:'absolute',top:0,left:0,right:0,height:152}}
+                style={{background:gradient([rgba('#000000',0.78),rgba('#000000',0)])}}/>}
               {!openingVideo && !ended ? (
                 <View
-                  layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 170 }}
+                  layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: desktop ? 230 : 170 }}
                   style={{
                     background: gradient(
                       [rgba('#000000', 0), rgba('#000000', 0.88)],
@@ -1849,77 +2003,163 @@ function PlayerContent({ route }: PlayerProps) {
                 <View
                   layout={{
                     position: 'absolute',
-                    top: topBase + 16,
-                    left: Math.max(insets.left, 10) + 70,
-                    right: Math.max(insets.right, 10) + (serverPlayback ? 234 : 132),
-                    alignItems: 'center',
+                    top: topBase + (desktop ? 7 : 16),
+                    left: leftBase + (desktop ? 62 : 70),
+                    right: desktop
+                      ? 300
+                      : Math.max(insets.right, 10) + (serverPlayback ? 234 : 132),
+                    alignItems: desktop ? 'flex-start' : 'center',
+                    minHeight: desktop ? 40 : undefined,
+                    justifyContent: 'center',
+                    gap: desktop ? 2 : 0,
                   }}
                 >
                   <Text
                     weight="bold"
-                    fontSize={15}
-                    color="rgba(255,255,255,0.95)"
-                    textAlign="center"
+                    fontSize={desktop ? 17 : 15}
+                    lineHeight={desktop ? 21 : undefined}
+                    color="rgba(255,255,255,0.96)"
+                    textAlign={desktop ? 'start' : 'center'}
                     numberOfLines={1}
                     layout={{ maxWidth: '100%' }}
                   >
-                    {chromeTitle}
+                    {desktop ? desktopTopTitle : chromeTitle}
                   </Text>
+                  {desktop && desktopTopSubtitle ? (
+                    <Text
+                      weight="medium"
+                      fontSize={12}
+                      lineHeight={16}
+                      color="rgba(255,255,255,0.72)"
+                      numberOfLines={1}
+                      layout={{ maxWidth: '100%' }}
+                    >
+                      {desktopTopSubtitle}
+                    </Text>
+                  ) : null}
                 </View>
               ) : null}
 
               <View
                 layout={{
                   position: 'absolute',
-                  left: Math.max(insets.left, 10) + 12,
+                  left: leftBase + 12,
                   top: topBase + 8,
                 }}
               >
-                <BackButton onPress={close} />
+                {desktop ? (
+                  <CircleButton
+                    icon={closeIcon}
+                    size={38}
+                    iconSize={18}
+                    background={overlayButton}
+                    color="#FFFFFF"
+                    onPress={close}
+                  />
+                ) : (
+                  <BackButton onPress={close} />
+                )}
               </View>
 
               <View
                 layout={{
                   position: 'absolute',
-                  right: Math.max(insets.right, 10) + 12,
+                  right: Math.max(insets.right, 10) + 14,
                   top: topBase + 8,
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 8,
                 }}
               >
-                <CircleButton
-                  icon={fullscreenIcon}
-                  onPress={cycleFitMode}
-                  size={48}
-                  iconSize={21}
-                  background={colors.tonal}
-                  color={colors.ink}
-                />
-                <CircleButton
-                  icon={clockIcon}
-                  iconSize={22}
-                  background={sleepChoice !== 'off' ? colors.brand : colors.tonal}
-                  color={sleepChoice !== 'off' ? colors.onBrand : colors.ink}
-                  onPress={() => setPicker('sleep')}
-                />
-                {serverPlayback && stream ? (
-                  <Chip label="Quality" outlined={false} onPress={() => setPicker('quality')} />
-                ) : null}
+                {desktop ? (
+                  <>
+                    <CircleButton
+                      icon={subtitlesIcon}
+                      size={38}
+                      iconSize={19}
+                      background={hasActiveSubtitle ? '#FFFFFF' : overlayButton}
+                      color={hasActiveSubtitle ? '#101012' : '#FFFFFF'}
+                      onPress={() => openMenu('subtitles')}
+                    />
+                    <VolumeButton
+                      size={38}
+                      level={volume}
+                      muted={isMuted}
+                      background={overlayButton}
+                      onHover={volumeHover.hoverButton}
+                      onMute={toggleMute}
+                    />
+                    {title.kind === 'series' ? (
+                      <CircleButton
+                        icon={listVideo}
+                        size={38}
+                        iconSize={19}
+                        background={drawer === 'episodes' ? '#FFFFFF' : overlayButton}
+                        color={drawer === 'episodes' ? '#101012' : '#FFFFFF'}
+                        onPress={() => {
+                          touchControls()
+                          setPicker(null)
+                          setSeasonMenu(null)
+                          setDrawerSeason(season)
+                          setDrawer('episodes')
+                        }}
+                      />
+                    ) : null}
+                    <CircleButton
+                      icon={fullscreenIcon}
+                      size={38}
+                      iconSize={18}
+                      background={overlayButton}
+                      color="#FFFFFF"
+                      onPress={toggleFullscreen}
+                    />
+                    <CircleButton
+                      icon={moreIcon}
+                      size={38}
+                      iconSize={19}
+                      background={picker ? '#FFFFFF' : overlayButton}
+                      color={picker ? '#101012' : '#FFFFFF'}
+                      onPress={() => openMenu('settings')}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <CircleButton
+                      icon={fullscreenIcon}
+                      onPress={cycleFitMode}
+                      size={48}
+                      iconSize={21}
+                      background={colors.tonal}
+                      color={colors.ink}
+                    />
+                    <CircleButton
+                      icon={clockIcon}
+                      size={48}
+                      iconSize={22}
+                      background={sleepChoice !== 'off' ? colors.brand : colors.tonal}
+                      color={sleepChoice !== 'off' ? colors.onBrand : colors.ink}
+                      onPress={() => setPicker('sleep')}
+                    />
+                    {serverPlayback && stream ? (
+                      <Chip label="Quality" outlined={false} onPress={() => setPicker('quality')} />
+                    ) : null}
+                  </>
+                )}
               </View>
 
               {!openingVideo && !ended ? (
                 <View
                   layout={{
                     position: 'absolute',
-                    top: '50%',
+                    top: desktop ? undefined : '50%',
+                    bottom: desktop ? bottomBase + 12 : undefined,
                     left: 0,
                     right: 0,
-                    marginTop: -38,
+                    marginTop: desktop ? 0 : -38,
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: 28,
+                    gap: desktop ? 24 : 28,
                   }}
                 >
                   <Pressable
@@ -1931,7 +2171,7 @@ function PlayerContent({ route }: PlayerProps) {
                       justifyContent: 'center',
                     }}
                     style={{
-                      background: colors.surface,
+                      background: desktop ? 'transparent' : colors.surface,
                       cornerRadius: 999,
                     }}
                   >
@@ -1950,16 +2190,16 @@ function PlayerContent({ route }: PlayerProps) {
                     haptic="light"
                     pressScale={0.94}
                     layout={{
-                      width: 76,
-                      height: 76,
+                      width: desktop ? 52 : 76,
+                      height: desktop ? 52 : 76,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
-                    style={{ background: colors.brand, cornerRadius: 38 }}
+                    style={{ background: colors.brand, cornerRadius: 999 }}
                   >
                     <Icon
                       source={playing ? pauseIcon : playIcon}
-                      size={38}
+                      size={desktop ? 24 : 38}
                       color={colors.onBrand}
                     />
                   </Pressable>
@@ -1972,7 +2212,7 @@ function PlayerContent({ route }: PlayerProps) {
                       justifyContent: 'center',
                     }}
                     style={{
-                      background: colors.surface,
+                      background: desktop ? 'transparent' : colors.surface,
                       cornerRadius: 999,
                     }}
                   >
@@ -1995,10 +2235,15 @@ function PlayerContent({ route }: PlayerProps) {
                   positionRef={positionRef}
                   duration={duration}
                   initialPosition={initial}
-                  bottom={bottomBase + 52}
+                  bottom={bottomBase + (desktop ? 79 : 52)}
                   onSeek={(seconds) => {
                     touchControls()
                     seek(seconds)
+                  }}
+                  onHover={(state) => {
+                    scrubPreviewRef.current?.update(state)
+                    if (state) showDirectPreview(state.time)
+                    else video.previewSeek(-1)
                   }}
                   onScrubState={(nextScrub) => {
                     scrubPreviewRef.current?.update(nextScrub)
@@ -2009,12 +2254,11 @@ function PlayerContent({ route }: PlayerProps) {
                       activeStream.current.kind !== 'live'
                     if (
                       nextScrub &&
+                      !nextScrub.cancelling &&
                       direct &&
-                      scrubbingRef.current &&
-                      Date.now() - lastPreview.current >= 90
+                      scrubbingRef.current
                     ) {
-                      lastPreview.current = Date.now()
-                      video.previewSeek(nextScrub.cancelling ? positionRef.current : nextScrub.time)
+                      showDirectPreview(nextScrub.time)
                     }
                     if (scrubbingRef.current === active) return
                     if (direct) {
@@ -2031,15 +2275,17 @@ function PlayerContent({ route }: PlayerProps) {
                 />
               ) : null}
 
-              {!openingVideo && !ended ? (
+              {/* A file on this Mac gets a native card with the frame and its time. */}
+              {!openingVideo && !ended && !(desktop && /^(?:file:|\/)/.test(stream?.url ?? '')) ? (
                 <ScrubPreview
                   ref={scrubPreviewRef}
                   viewportWidth={viewportWidth}
-                  bottom={bottomBase + 100}
+                  trickplay={desktop ? serverPlayback?.trickplay : undefined}
+                  bottom={bottomBase + (desktop ? 127 : 100)}
                 />
               ) : null}
 
-              {!openingVideo && !ended ? (
+              {!desktop && !openingVideo && !ended ? (
                 <View
                   layout={{
                     position: 'absolute',
@@ -2161,7 +2407,7 @@ function PlayerContent({ route }: PlayerProps) {
             />
           ) : null}
 
-          {picker === 'sleep' && !locked ? (
+          {!desktop && picker === 'sleep' && !locked ? (
             <PlayerOptionsPanel title="Sleep timer" onClose={closePicker}>
               {SLEEP_CHOICES.map(([choice, label]) => (
                 <PlayerOption
@@ -2178,111 +2424,23 @@ function PlayerContent({ route }: PlayerProps) {
             </PlayerOptionsPanel>
           ) : null}
 
-          {picker === 'quality' && !locked ? (
-            <View
-              layout={{
-                position: 'absolute',
-                top: 0,
-                bottom: 0,
-                left: 0,
-                right: 0,
-                justifyContent: 'center',
-                alignItems: 'center',
-              }}
-              style={{ background: 'rgba(0,0,0,0.55)' }}
-            >
-              <Pressable
-                layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
-                onPress={closePicker}
-              />
-              <View
-                layout={{ width: 380, maxWidth: '92%', maxHeight: '90%', padding: 16 }}
-                style={{ background: colors.elevated, cornerRadius: 24 }}
-              >
-                <ScrollView layout={{ flex: 0, maxHeight: 240 }}>
-                  <ScrollViewContent>
-                    {serverPlayback && stream ? (
-                      <View layout={{ gap: 8 }}>
-                        <Text weight="medium" fontSize={13} color={colors.muted}>
-                          Quality
-                        </Text>
-                        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                          <Chip
-                            outlined={false}
-                            label="Original"
-                            selected={stream.kind === 'original'}
-                            onPress={() => {
-                              if (stream.kind === 'original') return
-                              closePicker()
-                              setStream({
-                                kind: 'original',
-                                url: serverPlayback.url,
-                                headers: stream.headers,
-                                startAt: positionRef.current,
-                              })
-                            }}
-                          />
-                          <Chip
-                            outlined={false}
-                            label="Compatible"
-                            selected={
-                              stream.kind === 'prepared' ||
-                              (stream.kind === 'live' && !stream.quality)
-                            }
-                            onPress={() => {
-                              if (
-                                stream.kind === 'prepared' ||
-                                (stream.kind === 'live' && !stream.quality)
-                              )
-                                return
-                              const startAt = positionRef.current
-                              closePicker()
-                              setStream(
-                                serverPlayback.preparedUrl
-                                  ? {
-                                      kind: 'prepared',
-                                      url: serverPlayback.preparedUrl,
-                                      headers: stream.headers,
-                                      startAt,
-                                    }
-                                  : {
-                                      kind: 'live',
-                                      url: serverPlayback.conversionUrl,
-                                      headers: stream.headers,
-                                      startAt,
-                                    },
-                              )
-                            }}
-                          />
-                          {serverPlayback.qualities.map(({ id, label }) => (
-                            <Chip
-                              outlined={false}
-                              key={id}
-                              label={label}
-                              selected={stream.kind === 'live' && stream.quality === id}
-                              onPress={() => {
-                                if (stream.kind === 'live' && stream.quality === id) return
-                                closePicker()
-                                setStream({
-                                  kind: 'live',
-                                  url: serverPlayback.conversionUrl,
-                                  quality: id,
-                                  headers: stream.headers,
-                                  startAt: positionRef.current,
-                                })
-                              }}
-                            />
-                          ))}
-                        </View>
-                      </View>
-                    ) : null}
-                  </ScrollViewContent>
-                </ScrollView>
-              </View>
-            </View>
+          {!desktop && picker === 'quality' && !locked ? (
+            <PlayerOptionsPanel title="Quality" onClose={closePicker}>
+              {qualityChoices.map((choice) => (
+                <PlayerOption
+                  key={choice.label}
+                  {...choice}
+                  onPress={() => {
+                    closePicker()
+                    choice.onPress()
+                  }}
+                />
+              ))}
+            </PlayerOptionsPanel>
           ) : null}
+
           <SpeedPanel
-            visible={picker === 'speed' && !locked}
+            visible={!desktop && picker === 'speed' && !locked}
             rate={speed}
             onClose={() => {
               setPicker(null)
@@ -2295,6 +2453,74 @@ function PlayerContent({ route }: PlayerProps) {
               showFitToast(`${rate}× speed`)
             }}
           />
+
+          {desktop && showChrome && volumeHover.open && !picker && !drawer ? (
+            <VolumeSlider
+              shown={isMuted ? 0 : volume}
+              top={topBase + 8 + 38}
+              // The buttons to its right are as wide, with the same gap.
+              right={Math.max(insets.right, 10) + 14 + 46 * (title.kind === 'series' ? 3 : 2)}
+              width={38}
+              onLevel={changeVolume}
+              onHover={volumeHover.hoverSlider}
+              onDrag={volumeHover.drag}
+            />
+          ) : null}
+          {desktop && picker && !locked ? (
+            <PlayerMenu
+              page={picker}
+              top={topBase + 56}
+              right={Math.max(insets.right, 10) + 14}
+              maxHeight={Math.max(240, viewportHeight - topBase - 56 - bottomBase - 130)}
+              onPage={setPicker}
+              onClose={closePicker}
+              audio={(tracks.audio ?? []).map((track, index) => ({
+                ...track,
+                onPress: () => selectPlayerTrack('audio', index),
+              }))}
+              subtitles={subtitleChoices('text')}
+              second={subtitleChoices('secondary')}
+              speed={speed}
+              onSpeed={setSpeed}
+              fit={fitModes.map((mode) => ({
+                label: fitLabels[mode],
+                selected: mode === fitMode,
+                onPress: () => setFitMode(mode),
+              }))}
+              sleep={SLEEP_CHOICES.map(([choice, label]) => ({
+                label,
+                selected: choice === sleepChoice,
+                onPress: () => setSleepChoice(choice),
+              }))}
+              quality={qualityChoices}
+              delay={subtitleDelay}
+              onDelay={updateSubtitleDelay}
+              size={subtitleSize}
+              onSize={(size) => {
+                setSubtitleSize(size)
+                writeJson(subtitleSizeKey, size)
+              }}
+              preset={subtitleStyle}
+              onPreset={(preset) => {
+                setSubtitleStyle(preset)
+                writeJson(subtitleStyleKey, preset)
+              }}
+              position={subtitlePosition}
+              onPosition={(position) => {
+                setSubtitlePosition(position)
+                writeJson(subtitleKey, position)
+              }}
+              secondPosition={secondaryPosition}
+              onSecondPosition={(position) => {
+                setSecondaryPosition(position)
+                writeJson(secondaryPositionKey, position)
+              }}
+              search={online && title.tmdbId ? { title, season, episode } : undefined}
+              searchLanguage={preferences.subtitleLanguage}
+              onAddFile={() => void addSubtitleFile()}
+              onDownload={addSubtitle}
+            />
+          ) : null}
 
           <AudioPanel
             visible={audioPanel && !locked}
@@ -2320,10 +2546,12 @@ function PlayerContent({ route }: PlayerProps) {
             onPositionChange={(value) => {
               if (editingSecondary) setSecondaryPosition(value)
               else setSubtitlePosition(value)
-              writeJson(editingSecondary ? 'player.secondaryTopPercent' : subtitleKey, value)
+              writeJson(editingSecondary ? secondaryPositionKey : subtitleKey, value)
             }}
             onDelayChange={
-              Platform.OS === 'android' || desktop ? updateSubtitleDelay : undefined
+              Platform.OS === 'android' && typeof video.setSubtitleDelay === 'function'
+                ? updateSubtitleDelay
+                : undefined
             }
             onStyleChange={(preset) => {
               if (editingSecondary) setSecondaryStyle(preset)
@@ -2358,6 +2586,7 @@ function PlayerContent({ route }: PlayerProps) {
                     revealControls()
                   }}
                   layout={fill}
+                  cursor="default"
                   pressScale={1}
                 />
               </View>
@@ -2621,7 +2850,7 @@ function ToolButton({
   onPress,
   active = false,
 }: {
-  icon: Parameters<typeof Icon>[0]['source']
+  icon: Parameters<typeof CircleButton>[0]['icon']
   label: string
   onPress: () => void
   active?: boolean

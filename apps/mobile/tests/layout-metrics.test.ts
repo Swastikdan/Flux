@@ -3,6 +3,9 @@ import {
   artworkSize,
   galleryRatio,
   breakpoint,
+  desktopCards,
+  desktopGap,
+  desktopGutter,
   gridMetrics,
   GRID_GAP,
   GRID_PADDING,
@@ -28,6 +31,20 @@ test('poster grids account for the sidebar and retain the three-column phone lay
       const used = columns * cardWidth + (columns - 1) * GRID_GAP + 2 * GRID_PADDING + inset
       expect(used).toBeLessThanOrEqual(width)
       expect(width - used).toBeLessThan(columns)
+    }
+  }
+})
+
+test('desktop shelves and grids fill the window between matching gutters', () => {
+  for (const width of [900, 960, 1099, 1100, 1280, 1512]) {
+    for (const kind of ['poster', 'wide', 'grid'] as const) {
+      const { columns, cardWidth } = desktopCards(width, kind)
+      const used = 2 * desktopGutter + columns * cardWidth + (columns - 1) * desktopGap
+      expect(used).toBeLessThanOrEqual(width)
+      expect(width - used).toBeLessThan(columns)
+      if (kind === 'grid') expect(cardWidth).toBeGreaterThanOrEqual(155)
+      else if (kind === 'wide') expect(columns).toBe(width >= 1100 ? 4 : 3)
+      else expect(columns).toBe(width >= 1100 ? 6 : 5)
     }
   }
 })

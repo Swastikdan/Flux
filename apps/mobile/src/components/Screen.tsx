@@ -1,6 +1,7 @@
-import { metrics } from '@/layout-metrics'
+import { pageGutter } from '@/desktop'
 import { View, useSafeAreaInsets } from 'nitro-ui-renderer'
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useDesktopHeader } from '@/desktop-header'
 import { useColors } from '@/theme'
 import { BackButton } from '@/components/Buttons'
 import { Text } from '@/components/Text'
@@ -39,6 +40,31 @@ export function PageHeader({
   onBack: () => void
   right?: ReactNode
 }) {
+  const { backAction, setTitle, setPaneHeader } = useDesktopHeader()
+  const latestBack = useRef(onBack)
+  latestBack.current = onBack
+  useLayoutEffect(() => {
+    if (!setPaneHeader) return
+    setPaneHeader({ title, onBack: () => latestBack.current() })
+    return () => setPaneHeader(null)
+  }, [setPaneHeader, title])
+  useLayoutEffect(() => {
+    if (!backAction) return
+    setTitle(title)
+    backAction.current = onBack
+    return () => { backAction.current = undefined }
+  }, [backAction, onBack, setTitle, title])
+  if (backAction || setPaneHeader) {
+    if (!subtitle && !right) return null
+    return (
+      <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: pageGutter, paddingVertical: 10, gap: 12 }}>
+        <View layout={{ flex: 1 }}>
+          {subtitle ? <Text fontSize={13} lineHeight={18}>{subtitle}</Text> : null}
+        </View>
+        {right}
+      </View>
+    )
+  }
   return <TabHeader title={title} subtitle={subtitle} onBack={onBack} right={right} />
 }
 
@@ -62,7 +88,7 @@ export function TabHeader({
         alignItems: 'flex-start',
         justifyContent: 'space-between',
         paddingTop: insets.top + 18,
-        paddingHorizontal: metrics.gutter,
+        paddingHorizontal: pageGutter,
         paddingBottom: 12,
         gap: 8,
       }}

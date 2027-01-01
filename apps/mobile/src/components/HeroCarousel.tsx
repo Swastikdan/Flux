@@ -1,3 +1,9 @@
+import { desktop, useSecondaryClick } from '@/desktop'
+import { useDesktopInteraction } from 'nitro-ui-desktop'
+import previousIcon from '@/assets/icons/chevron-left.svg'
+import nextIcon from '@/assets/icons/chevron-right.svg'
+import plusIcon from '@/assets/icons/plus.svg'
+import checkIcon from '@/assets/icons/check.svg'
 import { useHeroLayout } from '@/responsive'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -22,6 +28,7 @@ import { episodesFor, mergeHybridSeasons, titleHasFile, type Title } from '@/dat
 import { triggerHaptic } from '@/haptics'
 import { offlineUriFor } from '@/offline-downloads'
 import { getMetadataPreferences, loadOnlineTitle } from '@/online'
+import { isReleased, usePreviewAccess } from '@/preview-access'
 import { openTrailer } from '@/trailer'
 import { queryClient, queryKeys } from '@/query'
 import {
@@ -37,7 +44,7 @@ import {
 } from '@/remote-image'
 import { useApp } from '@/state'
 import { usePreferredArtwork } from '@/artwork-preferences'
-import { artworkFadeToCanvas, alphaColor, gradient, minutesLabel, rgba, useColors } from '@/theme'
+import { artworkFadeToCanvas, alphaColor, gradient, minutesLabel, palettes, rgba, useColors } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { FactBar } from '@/components/FactBar'
 import { Icon } from '@/components/Icon'
@@ -78,7 +85,15 @@ export function HeroCarousel({
   const colors = useColors()
   const { wide, heroHeight } = useHeroLayout()
   const insets = useSafeAreaInsets()
-  const { preferences, online, offlineDownloads, matches } = useApp()
+  const {
+    preferences,
+    online,
+    offlineDownloads,
+    matches,
+    isWatchlisted,
+    setWatchStatus,
+    removeWatchlist,
+  } = useApp()
   const { language, region } = getMetadataPreferences()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -282,7 +297,7 @@ export function HeroCarousel({
     } else if (next?.logoPath) {
       void warmArtwork(posterUrl(next.logoPath, 'w500')).catch(() => undefined)
     }
-    if (paused || interacting) {
+    if (desktop || paused || interacting) {
       progressAnimRef.current?.stopAnimation(true)
       progressAnimRef.current = null
       return
@@ -384,6 +399,11 @@ export function HeroCarousel({
     if (index >= items.length) setIndex(0)
   }, [index, items.length])
 
+  const preview = usePreviewAccess(desktop)
+  const contextRef = useSecondaryClick(
+    onLongPress ? () => currentRef.current && onLongPress(currentRef.current) : undefined,
+  )
+
   if (!current) return null
 
   const match =
@@ -417,7 +437,9 @@ export function HeroCarousel({
       : undefined
   const hasOffline = Boolean(offlineUriFor(offlineDownloads, current, targetSeason, targetEpisode))
   const canPlay = hasOffline || (current.source !== 'online' && titleHasFile(current))
-  const trailer = online && !canPlay ? current.trailer : undefined
+  const canStream =
+    desktop && preview.allowed && Boolean(current.tmdbId) && isReleased(current)
+  const trailer = online && (desktop || !canPlay) ? current.trailer : undefined
   const actionLabel =
     ratio >= 0.95 ? 'Watch again' : resuming ? `${minutesLeft} min left` : 'Start watching'
   const detailsPending =
@@ -425,6 +447,193 @@ export function HeroCarousel({
     !current.onlineDetailsLoaded &&
     online &&
     slideDetailQuery.isPending
+
+  if (desktop) {
+    const saved = isWatchlisted(current.id)
+    return (
+      <View
+        ref={contextRef}
+        layout={{
+          height: heroHeight,
+          overflow: 'hidden',
+          justifyContent: 'flex-end',
+          paddingHorizontal: 32,
+          paddingTop: 68,
+          paddingBottom: 34,
+        }}
+        style={{ background: '#0A0A0A' }}
+      >
+        <View ref={artRef} layout={fill}>
+          {artUrl ? (
+            <ArtworkImage url={artUrl} recyclingKey={current.id} resizeMode="cover" />
+          ) : null}
+          <View
+            isUserInteractionEnabled={false}
+            layout={fill}
+            style={{
+              background: gradient(
+                [rgba('#0A0A0A', 0.98), rgba('#0A0A0A', 0.78), rgba('#0A0A0A', 0.12), rgba('#0A0A0A', 0)],
+                { x: 0, y: 0 },
+                { x: 0.78, y: 0 },
+              ),
+            }}
+          />
+          <View
+            isUserInteractionEnabled={false}
+            layout={fill}
+            style={{
+              background: gradient(
+                [rgba(colors.backdrop, 0), rgba(colors.backdrop, 1)],
+                // A light canvas must not wash out the white copy and buttons.
+                { x: 0, y: colors === palettes.light ? 0.9 : 0.56 },
+                { x: 0, y: 1 },
+              ),
+            }}
+          />
+        </View>
+        <View
+          ref={contentRef}
+          layout={{ width: '66%', maxWidth: 540, gap: 12, alignItems: 'flex-start' }}
+        >
+          <TitleLogo
+            name={current.name}
+            path={current.logoPath}
+            width="86%"
+            height={heroHeight < 400 ? 56 : 78}
+            fontSize={34}
+            lineHeight={40}
+            align="start"
+            detailsPending={detailsPending}
+          />
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text
+              weight="medium"
+              color="rgba(255,255,255,0.9)"
+              fontSize={13.5}
+              numberOfLines={1}
+              layout={{ flexShrink: 1 }}
+            >
+              {[...facts, ...genres.slice(0, 1)].filter(Boolean).join('  ·  ')}
+            </Text>
+            {current.rating > 0 ? (
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 4,
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderWidth: 1,
+                }}
+                style={{ borderColor: 'rgba(255,255,255,0.42)', cornerRadius: 5 }}
+              >
+                <Icon source={starIcon} size={11} color="#FFFFFF" />
+                <Text weight="bold" fontSize={11} color="#FFFFFF">
+                  {current.rating.toFixed(1)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          {current.overview ? (
+            <Text
+              color="rgba(241,241,243,0.92)"
+              fontSize={14.5}
+              lineHeight={21}
+              numberOfLines={heroHeight < 400 ? 2 : 3}
+              textAlign="start"
+            >
+              {current.overview}
+            </Text>
+          ) : null}
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 }}>
+            {canPlay || canStream ? (
+              <Button
+                icon={playIcon}
+                label={resuming ? 'Resume' : 'Play'}
+                size="large"
+                background="#FFFFFF"
+                color="#101012"
+                onPress={() => onPlay(current)}
+              />
+            ) : null}
+            {trailer ? (
+              <Button
+                icon={filmIcon}
+                variant="tonal"
+                label="Trailer"
+                size="large"
+                background="rgba(255,255,255,0.18)"
+                color="#FFFFFF"
+                onPress={() => void openTrailer(trailer).catch(() => onOpen(current))}
+              />
+            ) : null}
+            <Button
+              icon={infoIcon}
+              variant="tonal"
+              size="large"
+              label="Details"
+              background="rgba(255,255,255,0.18)"
+              color="#FFFFFF"
+              onPress={() => onOpen(current)}
+            />
+            <DesktopHeroCircleButton
+              icon={saved ? checkIcon : plusIcon}
+              tooltip={saved ? 'Remove from Watchlist' : 'Add to Watchlist'}
+              onPress={() =>
+                saved ? removeWatchlist(current.id) : setWatchStatus(current.id, 'watch-later')
+              }
+            />
+          </View>
+        </View>
+        {items.length > 1 ? (
+          <View
+            layout={{
+              position: 'absolute',
+              right: 32,
+              bottom: 34,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginRight: 6 }}>
+              {items.map((item, i) => {
+                const chosen = i === index
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => switchSlide(i)}
+                    enforceMinSize={false}
+                    layout={{ height: 20, justifyContent: 'center', paddingHorizontal: 2 }}
+                  >
+                    <View
+                      layout={{ width: chosen ? 16 : 6, height: 6 }}
+                      style={{
+                        background: chosen ? '#FFFFFF' : 'rgba(255,255,255,0.38)',
+                        cornerRadius: 999,
+                      }}
+                    />
+                  </Pressable>
+                )
+              })}
+            </View>
+            <DesktopHeroCircleButton
+              icon={previousIcon}
+              tooltip="Previous"
+              size={36}
+              onPress={() => switchSlide((index + items.length - 1) % items.length)}
+            />
+            <DesktopHeroCircleButton
+              icon={nextIcon}
+              tooltip="Next"
+              size={36}
+              onPress={() => switchSlide((index + 1) % items.length)}
+            />
+          </View>
+        ) : null}
+      </View>
+    )
+  }
 
   return (
     <View layout={{ height: heroHeight + insets.top, overflow: 'hidden' }}>
@@ -652,6 +861,42 @@ export function HeroCarousel({
           </View>
         ) : null}
       </View>
+    </View>
+  )
+}
+
+function DesktopHeroCircleButton({
+  icon,
+  tooltip,
+  size = 44,
+  onPress,
+}: {
+  icon: typeof previousIcon
+  tooltip: string
+  size?: number
+  onPress: () => void
+}) {
+  const [hovered, setHovered] = useState(false)
+  const ref = useRef<ViewRef>(null)
+  useDesktopInteraction(ref, {
+    cursor: 'pointer',
+    tooltip,
+    onHoverChange: (next) => setHovered(next),
+  })
+  return (
+    <View ref={ref}>
+      <Pressable
+        onPress={onPress}
+        enforceMinSize={false}
+        pressScale={0.93}
+        layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+        style={{
+          cornerRadius: 999,
+          background: hovered ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.16)',
+        }}
+      >
+        <Icon source={icon} size={Math.round(size * 0.46)} color="#FFFFFF" />
+      </Pressable>
     </View>
   )
 }

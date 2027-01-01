@@ -19,7 +19,7 @@ function classify(file: DeviceFile, numbered: boolean): Classification {
   const path = file.relativePath
   if (
     /(^|\/)(DCIM|Camera|Screen[ _-]?Recordings?|Screenshots|WhatsApp Video)(\/|$)/i.test(path) ||
-    /^(VID|PXL|IMG|MVIMG|Screen[ _-]?record)[-_ .]?\d/i.test(file.name)
+    /^(VID|PXL|IMG|MVIMG|Screen[ _-]?record(?:ing)?)[-_ .]?\d/i.test(file.name)
   )
     return null
   if (
@@ -71,6 +71,7 @@ export async function organizeVideos(
   cache: Map<string, { key: string; result: Classification }>,
 ) {
   const covered = new Set(manual.flatMap((root) => root.files.map((file) => manualPath(file.uri))))
+  const coveredUris = new Set(manual.flatMap((root) => root.files.map((file) => file.uri)))
   const movies: LibraryRoot = {
     name: 'Device movies',
     uri: 'device:movies',
@@ -91,6 +92,7 @@ export async function organizeVideos(
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
       deadline = Date.now() + 5
     }
+    if (coveredUris.has(file.uri)) continue
     if (covered.has(`${file.volume}:${file.relativePath}`.toLowerCase())) continue
     const numbered = (counts.get(numberedFolder(file)) ?? 0) > 1
     const key = JSON.stringify([

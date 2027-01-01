@@ -1,11 +1,11 @@
 internal import Foundation
 internal import NitroModules
 internal import Security
+internal import WebKit
 #if os(macOS)
 internal import AppKit
 #else
 internal import UIKit
-internal import WebKit
 #endif
 
 final class HybridFluxStorage: HybridFluxStorageSpec {
@@ -18,7 +18,16 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
   static func openPreview(html: String, options: String, listener: any Callback<String, Void>) {
     DispatchQueue.main.async {
       #if os(macOS)
-      _ = try? listener.callSync("error")
+      guard let window = NSApplication.shared.keyWindow ?? NSApplication.shared.mainWindow,
+        let content = window.contentView,
+        !content.subviews.contains(where: { $0 is FluxPreviewView }) else {
+          _ = try? listener.callSync("error")
+          return
+      }
+      let player = FluxPreviewView(frame: content.bounds)
+      player.report = { event in _ = try? listener.callSync(event) }
+      content.addSubview(player)
+      player.start(html)
       #else
       guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
         .first(where: { $0.activationState == .foregroundActive }),
@@ -162,39 +171,143 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
   }
 }
 
+private func previewWebView() -> WKWebView {
+  let config = WKWebViewConfiguration()
+  config.websiteDataStore = .nonPersistent()
+  config.preferences.javaScriptCanOpenWindowsAutomatically = false
+  config.mediaTypesRequiringUserActionForPlayback = []
+  #if os(macOS)
+  if #available(macOS 12.3, *) { config.preferences.isElementFullscreenEnabled = true }
+  #else
+  config.allowsInlineMediaPlayback = true
+  #endif
+  return WKWebView(frame: .zero, configuration: config)
+}
+
+private func loadPreviewDocument(_ html: String, in web: WKWebView, while active: @escaping () -> Bool) {
+  let domains = [
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "google-analytics.com", "googletagmanager.com", "adservice.google.com",
+    "connect.facebook.net", "adsrvr.org", "popads.net",
+    "popcash.net", "adsterra.com", "exoclick.com"
+  ]
+  let rules = domains.map { domain in
+    ["trigger": ["url-filter": ".*", "if-domain": ["*" + domain]] as [String: Any],
+     "action": ["type": "block"]] as [String: Any]
+  }
+  let data = try? JSONSerialization.data(withJSONObject: rules)
+  WKContentRuleListStore.default().compileContentRuleList(
+    forIdentifier: "FluxPreviewPrivacy",
+    encodedContentRuleList: data.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+  ) { list, _ in
+    guard active() else { return }
+    if let list { web.configuration.userContentController.add(list) }
+    web.loadHTMLString(html, baseURL: URL(string: "https://flux.invalid/"))
+  }
+}
+
+private func observePreviewEvents(
+  _ web: WKWebView, report: @escaping (String) -> Void
+) -> NSKeyValueObservation {
+  web.observe(\.title, options: [.new]) { web, _ in
+    guard let value = web.title, value.hasPrefix("flux:"), value.count < 256 else { return }
+    report(String(value.dropFirst(5)))
+  }
+}
+
+private func previewAllows(_ action: WKNavigationAction, in web: WKWebView) -> Bool {
+  action.targetFrame?.isMainFrame == false
+    ? action.request.url?.scheme == "https"
+    : action.targetFrame != nil && web.url == nil && action.navigationType == .other
+}
+
+#if os(macOS)
+/// Covers the window content until the user goes back or presses Escape.
+private final class FluxPreviewView: NSView, WKNavigationDelegate {
+  var report: ((String) -> Void)?
+  private let web = previewWebView()
+  private var observation: NSKeyValueObservation?
+  private var keyMonitor: Any?
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    autoresizingMask = [.width, .height]
+    wantsLayer = true
+    layer?.backgroundColor = NSColor.black.cgColor
+    layer?.zPosition = 1000
+    web.navigationDelegate = self
+    web.frame = bounds
+    web.autoresizingMask = [.width, .height]
+    addSubview(web)
+    let close = NSButton(
+      image: NSImage(systemSymbolName: "chevron.backward.circle.fill", accessibilityDescription: "Back")
+        ?? NSImage(),
+      target: self, action: #selector(stopPreview))
+    close.isBordered = false
+    close.contentTintColor = .white
+    close.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 28, weight: .regular)
+    close.toolTip = "Back"
+    close.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(close)
+    NSLayoutConstraint.activate([
+      // Clears the window buttons that sit over full-height content.
+      close.topAnchor.constraint(equalTo: topAnchor, constant: 40),
+      close.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+      close.widthAnchor.constraint(equalToConstant: 40),
+      close.heightAnchor.constraint(equalToConstant: 40)
+    ])
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  func start(_ html: String) {
+    observation = observePreviewEvents(web) { [weak self] event in self?.report?(event) }
+    // The video frame takes the keyboard, so Escape is read before it gets there.
+    keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self, event.keyCode == 53, event.window === self.window else { return event }
+      self.stopPreview()
+      return nil
+    }
+    window?.makeFirstResponder(web)
+    loadPreviewDocument(html, in: web) { [weak self] in self?.report != nil }
+  }
+
+  // Keep clicks, scrolls and hovers from reaching the page underneath.
+  override func scrollWheel(with event: NSEvent) {}
+  override func mouseDown(with event: NSEvent) {}
+  override func rightMouseDown(with event: NSEvent) {}
+
+  override func viewDidMoveToWindow() {
+    if window == nil { stopPreview() }
+  }
+
+  @objc private func stopPreview() {
+    guard let report else { return }
+    self.report = nil
+    observation = nil
+    if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    keyMonitor = nil
+    web.stopLoading()
+    web.loadHTMLString("", baseURL: nil)
+    removeFromSuperview()
+    report("closed")
+  }
+
+  func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+               decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    decisionHandler(report == nil || previewAllows(action, in: webView) ? .allow : .cancel)
+  }
+}
+#endif
+
 #if os(iOS)
 private final class FluxPreviewController: UIViewController, WKNavigationDelegate {
   var report: ((String) -> Void)?
   private var observation: NSKeyValueObservation?
-  let web: WKWebView = {
-    let config = WKWebViewConfiguration()
-    config.websiteDataStore = .nonPersistent()
-    config.preferences.javaScriptCanOpenWindowsAutomatically = false
-    config.allowsInlineMediaPlayback = true
-    config.mediaTypesRequiringUserActionForPlayback = []
-    return WKWebView(frame: .zero, configuration: config)
-  }()
+  let web = previewWebView()
 
   func loadPreview(_ html: String) {
-    let domains = [
-      "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-      "google-analytics.com", "googletagmanager.com", "adservice.google.com",
-      "connect.facebook.net", "adsrvr.org", "popads.net",
-      "popcash.net", "adsterra.com", "exoclick.com"
-    ]
-    let rules = domains.map { domain in
-      ["trigger": ["url-filter": ".*", "if-domain": ["*" + domain]] as [String: Any],
-       "action": ["type": "block"]] as [String: Any]
-    }
-    let data = try? JSONSerialization.data(withJSONObject: rules)
-    WKContentRuleListStore.default().compileContentRuleList(
-      forIdentifier: "FluxPreviewPrivacy",
-      encodedContentRuleList: data.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-    ) { [weak self] list, _ in
-      guard let self, self.report != nil else { return }
-      if let list { self.web.configuration.userContentController.add(list) }
-      self.web.loadHTMLString(html, baseURL: URL(string: "https://flux.invalid/"))
-    }
+    loadPreviewDocument(html, in: web) { [weak self] in self?.report != nil }
   }
 
   override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscapeRight }
@@ -236,10 +349,7 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
       close.widthAnchor.constraint(equalToConstant: 48),
       close.heightAnchor.constraint(equalToConstant: 48)
     ])
-    observation = web.observe(\.title, options: [.new]) { [weak self] web, _ in
-      guard let value = web.title, value.hasPrefix("flux:"), value.count < 256 else { return }
-      self?.report?(String(value.dropFirst(5)))
-    }
+    observation = observePreviewEvents(web) { [weak self] event in self?.report?(event) }
     NotificationCenter.default.addObserver(self, selector: #selector(stopPreview),
       name: UIApplication.didEnterBackgroundNotification, object: nil)
   }
@@ -255,10 +365,7 @@ private final class FluxPreviewController: UIViewController, WKNavigationDelegat
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-    let allowed = action.targetFrame?.isMainFrame == false
-      ? action.request.url?.scheme == "https"
-      : action.targetFrame != nil && webView.url == nil && action.navigationType == .other
-    decisionHandler(allowed ? .allow : .cancel)
+    decisionHandler(previewAllows(action, in: webView) ? .allow : .cancel)
   }
 }
 #endif

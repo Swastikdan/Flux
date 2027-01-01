@@ -31,6 +31,19 @@ export function gridMetrics(width: number, inset: number) {
   return { columns, cardWidth: Math.max(1, Math.floor(available / columns)) }
 }
 
+export const desktopGutter = 32
+export const desktopGap = 16
+
+export function desktopCards(width: number, kind: 'grid' | 'poster' | 'wide') {
+  const available = width - 2 * desktopGutter + desktopGap
+  const columns = kind === 'grid'
+    ? Math.max(1, Math.floor(available / (155 + desktopGap)))
+    : kind === 'wide'
+      ? width >= 1100 ? 4 : 3
+      : width >= 1100 ? 6 : 5
+  return { columns, cardWidth: Math.max(1, Math.floor(available / columns) - desktopGap) }
+}
+
 export function galleryRatio(kind: 'Posters' | 'Backdrops', ratio?: number) {
   if (ratio && Number.isFinite(ratio) && ratio > 0) return ratio
   return kind === 'Posters' ? 2 / 3 : 16 / 9

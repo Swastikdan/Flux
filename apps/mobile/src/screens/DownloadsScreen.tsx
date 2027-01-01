@@ -1,4 +1,3 @@
-import { metrics } from '@/layout-metrics'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useState } from 'react'
@@ -17,11 +16,12 @@ import type { RootStackParamList } from '@/navigation'
 import { downloadPercent, parseOfflineKey } from '@/offline-downloads'
 import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
 import { useApp } from '@/state'
+import { desktop, pageGutter } from '@/desktop'
 import { alphaColor, useColors } from '@/theme'
 
 const pageSize = 20
 
-export function DownloadsScreen() {
+export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -93,21 +93,32 @@ export function DownloadsScreen() {
   }, [refreshDownloads])
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader
-        title="Downloads"
-        subtitle="Videos saved on this device for offline playback"
-        onBack={() => navigation.goBack()}
-      />
+      {desktop ? (
+        <View layout={{ paddingHorizontal: pageGutter, paddingTop: 12, paddingBottom: 14, gap: 4 }}>
+          <Text weight="bold" fontSize={22} lineHeight={28} color={colors.ink}>
+            Downloads
+          </Text>
+          <Text weight="regular" fontSize={13.5} color={colors.muted}>
+            Videos saved on this device for offline playback
+          </Text>
+        </View>
+      ) : (
+        <PageHeader
+          title="Downloads"
+          subtitle="Videos saved on this device for offline playback"
+          onBack={onBack ?? (() => navigation.goBack())}
+        />
+      )}
       <PullToRefresh onRefresh={handleRefresh} indicatorTop={8}>
         <ScrollView
           layout={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={desktop}
         >
           <ScrollViewContent
             layout={{
               gap: 14,
-              paddingHorizontal: metrics.gutter,
+              paddingHorizontal: pageGutter,
               paddingTop: 4,
               paddingBottom: insets.bottom + 28,
             }}

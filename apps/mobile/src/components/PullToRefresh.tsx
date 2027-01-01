@@ -1,3 +1,4 @@
+import { desktop } from '@/desktop'
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -471,9 +472,9 @@ export function PullToRefresh({
   return (
     <View
       layout={{ flex: 1, overflow: 'hidden' }}
-      gestureRecognizers={enabled ? gestures : undefined}
+      gestureRecognizers={!desktop && enabled ? gestures : undefined}
     >
-      {stickyBackdrop ? (
+      {!desktop && stickyBackdrop ? (
         <View
           ref={backdropRef}
           isUserInteractionEnabled={false}
@@ -486,6 +487,7 @@ export function PullToRefresh({
       <View ref={contentRef} layout={{ flex: 1 }}>
         {children}
       </View>
+      {!desktop ? (
       <View
         isUserInteractionEnabled={false}
         layout={{
@@ -516,6 +518,7 @@ export function PullToRefresh({
           <FluxSpinner active={activeRefreshing} size={22} rotorRef={rotorRef} />
         </View>
       </View>
+      ) : null}
     </View>
   )
 }

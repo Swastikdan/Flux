@@ -1,14 +1,23 @@
 import { useLabEnabled } from '@/labs'
 import { usePlaybackProgress } from '@/state'
-import { metrics, railPadding } from '@/layout-metrics'
+import { desktopGap, desktopGutter, metrics } from '@/layout-metrics'
+import { usePosterGrid } from '@/responsive'
 import { desktop } from '@/desktop'
+import { useDesktopInteraction } from 'nitro-ui-desktop'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
-import { List, View, ListDataSource, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
+import {
+  List,
+  View,
+  ListDataSource,
+  type ListItem,
+  type ListRenderers,
+  type ViewRef,
+} from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import playIcon from '@/assets/icons/play.svg'
 import type { Episode, Title } from '@/data/catalog'
-import { useColors } from '@/theme'
+import { alphaColor, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import {
   CARD_META_LINE_HEIGHT,
@@ -16,7 +25,6 @@ import {
   GRID_GAP,
   MediaCard,
   WideCard,
-  useGridCardWidth,
   warmTitleArt,
 } from '@/components/MediaCard'
 import { Pressable } from '@/components/Pressable'
@@ -44,11 +52,13 @@ type RowTypes = {
   continue: CellItem
 }
 
-const WIDE_CARD_WIDTH = 212
+const gap = desktop ? desktopGap : GRID_GAP
+const gutter = desktop ? desktopGutter : metrics.gutter
+const padding = { left: gutter, right: gutter - gap }
 
 function PosterCell({ item }: { item: CellItem }) {
   return (
-    <View layout={{ paddingRight: GRID_GAP }}>
+    <View layout={{ paddingRight: gap }}>
       <MediaCard
         title={item.title}
         width={item.cardWidth}
@@ -64,10 +74,10 @@ function PosterCell({ item }: { item: CellItem }) {
 
 function WideCell({ item }: { item: CellItem }) {
   return (
-    <View layout={{ paddingRight: GRID_GAP }}>
+    <View layout={{ paddingRight: gap }}>
       <WideCard
         title={item.title}
-        width={WIDE_CARD_WIDTH}
+        width={item.cardWidth}
         label={item.label}
         progress={item.progress}
         online={item.title.source === 'online'}
@@ -86,10 +96,10 @@ function ContinueCell({ item }: { item: CellItem }) {
     episode &&
     !isEpisodeWatched(item.title.id, episode.season, episode.episode)
   return (
-    <View layout={{ paddingRight: GRID_GAP }}>
+    <View layout={{ paddingRight: gap }}>
       <WideCard
         title={item.title}
-        width={WIDE_CARD_WIDTH}
+        width={item.cardWidth}
         label={item.label}
         progress={item.progress}
         episode={episode ? { stillPath: episode.stillPath, obscured } : undefined}
@@ -155,7 +165,7 @@ export function CatalogRow({
   continueWatching?: boolean
 }) {
   const colors = useColors()
-  const cardWidth = useGridCardWidth()
+  const { cardWidth, columns } = usePosterGrid(variant === 'poster' ? 'poster' : 'wide')
   const [source] = useState(createSource)
   const onOpenRef = useRef(onOpen)
   onOpenRef.current = onOpen
@@ -205,20 +215,20 @@ export function CatalogRow({
 
   const offset = useRef(0)
   const [anchor, setAnchor] = useState<ListItem<RowTypes>>()
-  const stride = (variant === 'poster' ? cardWidth : WIDE_CARD_WIDTH) + GRID_GAP
+  const stride = cardWidth + gap
   const move = (direction: number) => {
     const current = Math.round(offset.current / stride)
-    const target = Math.max(0, Math.min(data.length - 1, current + direction * 3))
+    const target = Math.max(0, Math.min(data.length - columns, current + direction * columns))
     setAnchor(data[target])
   }
   const textBlockHeight = 6 + CARD_TITLE_LINE_HEIGHT + CARD_META_LINE_HEIGHT + 12
   const height =
     variant === 'poster'
       ? Math.round(cardWidth * 1.5) + textBlockHeight
-      : Math.round(WIDE_CARD_WIDTH * (9 / 16)) + textBlockHeight
+      : Math.round(cardWidth * (9 / 16)) + textBlockHeight
 
   return (
-    <View layout={{ marginBottom: 20, gap: 6 }}>
+    <View layout={{ marginBottom: 20, gap: desktop ? 10 : 6 }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center' }}>
         <Pressable
           onPress={() => onSeeAll?.()}
@@ -229,7 +239,7 @@ export function CatalogRow({
             alignItems: 'center',
             gap: 8,
             alignSelf: 'flex-start',
-            paddingHorizontal: metrics.gutter,
+            paddingHorizontal: gutter,
             paddingVertical: 6,
             minHeight: 40,
           }}
@@ -242,27 +252,23 @@ export function CatalogRow({
               <Icon source={playIcon} size={12} color={colors.onBrand} />
             </View>
           ) : null}
-          <Text weight="bold" fontSize={16} color={colors.ink}>
+          <Text weight="bold" fontSize={desktop ? 21 : 16} color={colors.ink}>
             {title}
           </Text>
           {onSeeAll ? <Icon source={chevronRight} size={16} color={colors.ink} /> : null}
         </Pressable>
-        {desktop ? (
+        {desktop && data.length > columns ? (
           <View
-            layout={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end', paddingRight: 12 }}
+            layout={{
+              flex: 1,
+              flexDirection: 'row',
+              justifyContent: 'flex-end',
+              paddingRight: gutter,
+              gap: 4,
+            }}
           >
-            <Pressable
-              layout={{ alignItems: 'center', justifyContent: 'center' }}
-              onPress={() => move(-1)}
-            >
-              <Icon source={chevronLeft} size={18} color={colors.ink} />
-            </Pressable>
-            <Pressable
-              layout={{ alignItems: 'center', justifyContent: 'center' }}
-              onPress={() => move(1)}
-            >
-              <Icon source={chevronRight} size={18} color={colors.ink} />
-            </Pressable>
+            <CarouselArrow icon={chevronLeft} tooltip="Scroll left" onPress={() => move(-1)} />
+            <CarouselArrow icon={chevronRight} tooltip="Scroll right" onPress={() => move(1)} />
           </View>
         ) : null}
       </View>
@@ -280,9 +286,44 @@ export function CatalogRow({
         estimatedItemSize={stride}
         dataSource={source}
         renderers={renderers}
-        contentPadding={railPadding}
+        contentPadding={padding}
         showsHorizontalScrollIndicator={false}
       />
+    </View>
+  )
+}
+
+function CarouselArrow({
+  icon,
+  tooltip,
+  onPress,
+}: {
+  icon: typeof chevronLeft
+  tooltip: string
+  onPress: () => void
+}) {
+  const colors = useColors()
+  const [hovered, setHovered] = useState(false)
+  const ref = useRef<ViewRef>(null)
+  useDesktopInteraction(ref, {
+    cursor: 'pointer',
+    tooltip,
+    onHoverChange: (next) => setHovered(next),
+  })
+  return (
+    <View ref={ref}>
+      <Pressable
+        onPress={onPress}
+        enforceMinSize={false}
+        pressScale={0.92}
+        layout={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
+        style={{
+          cornerRadius: 10,
+          background: hovered ? alphaColor(colors.ink, 0.1) : 'transparent',
+        }}
+      >
+        <Icon source={icon} size={17} color={hovered ? colors.ink : colors.muted} />
+      </Pressable>
     </View>
   )
 }

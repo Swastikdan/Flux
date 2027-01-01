@@ -1,3 +1,4 @@
+import { desktop } from '@/desktop'
 import arrowLeft from '@/assets/icons/arrow-left.svg'
 import { metrics } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
@@ -17,9 +18,10 @@ export type ButtonProps = {
   full?: boolean
   haptic?: HapticStyle
   variant?: 'primary' | 'tonal' | 'outline' | 'ghost'
-  size?: 'regular' | 'compact'
+  size?: 'regular' | 'compact' | 'large'
   joined?: boolean
   background?: string
+  color?: string
   progress?: number
   pressScale?: number
 }
@@ -46,13 +48,15 @@ export function Button({
   size = 'regular',
   joined = false,
   background,
+  color,
   progress,
   pressScale = joined ? 0.99 : 0.97,
 }: ButtonProps) {
   const colors = useColors()
   const compact = size === 'compact'
+  const large = desktop && size === 'large'
   const outlined = variant === 'outline'
-  const ink = variant === 'primary' ? colors.onBrand : colors.onTonal
+  const ink = color ?? (variant === 'primary' ? colors.onBrand : colors.onTonal)
   const fill = variant === 'primary' ? colors.brand : variant === 'ghost' ? undefined : colors.tonal
   return (
     <Pressable
@@ -61,14 +65,15 @@ export function Button({
       disabled={disabled}
       pressScale={pressScale}
       layout={{
-        minHeight: compact ? 48 : 52,
+        minHeight: desktop ? (large ? 44 : compact ? 34 : 38) : compact ? 48 : 52,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 9,
-        paddingHorizontal: compact ? 16 : joined ? 18 : 24,
+        paddingHorizontal: compact ? 16 : large ? 22 : joined || desktop ? 18 : 24,
         flex: joined && full ? 1 : undefined,
-        alignSelf: !joined && full ? 'stretch' : undefined,
+        // A pointer doesn't need an edge-to-edge target.
+        alignSelf: !joined && full ? (desktop ? 'flex-start' : 'stretch') : undefined,
         borderWidth: outlined ? metrics.hairline : undefined,
       }}
       style={{
@@ -92,7 +97,7 @@ export function Button({
       ) : null}
       <Text
         weight="bold"
-        fontSize={compact ? 14 : 15}
+        fontSize={desktop ? (large ? 14.5 : 13) : compact ? 14 : 15}
         color={ink}
         numberOfLines={joined ? 1 : undefined}
       >
@@ -110,7 +115,7 @@ export function SecondaryButton({
   outlined = true,
   ...props
 }: Omit<ButtonProps, 'variant'> & { outlined?: boolean }) {
-  return <Button variant={outlined ? 'outline' : 'tonal'} size="compact" {...props} />
+  return <Button variant={outlined ? 'outline' : 'tonal'} size="compact" full={desktop} {...props} />
 }
 
 export function BackButton({ onPress }: { onPress: () => void }) {
@@ -195,9 +200,9 @@ export function Chip({
       haptic="selection"
       pressScale={0.95}
       layout={{
-        paddingHorizontal: 15,
-        paddingVertical: 8,
-        minHeight: 40,
+        paddingHorizontal: desktop ? 12 : 15,
+        paddingVertical: desktop ? 5 : 8,
+        minHeight: desktop ? 28 : 40,
         justifyContent: 'center',
         borderWidth: outlined ? metrics.hairline : undefined,
       }}

@@ -5,7 +5,15 @@ import { useLabs } from '@/labs'
 import { loadPersonDetails } from '@/online'
 import { useApp } from '@/state'
 
-export function ReleaseRows({ open, active }: { open: (title: Title) => void; active: boolean }) {
+export function ReleaseRows({
+  open,
+  onLongPress,
+  active,
+}: {
+  open: (title: Title) => void
+  onLongPress: (item: RailItem) => void
+  active: boolean
+}) {
   const { people } = useLabs()
   const { online, isHidden, isFamilyAllowed, preferences } = useApp()
   const available = active && online && preferences.metadataEnabled
@@ -37,6 +45,10 @@ export function ReleaseRows({ open, active }: { open: (title: Title) => void; ac
       onOpen={(title) => {
         if (!getTitle(title.id)) registerOnlineTitle(title)
         open(title)
+      }}
+      onLongPress={(item) => {
+        if (!getTitle(item.title.id)) registerOnlineTitle(item.title)
+        onLongPress(item)
       }}
     />
   )

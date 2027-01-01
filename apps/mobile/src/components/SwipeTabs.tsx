@@ -16,6 +16,7 @@ import {
   useMemo,
   useRef,
 } from 'react'
+import { desktop } from '@/desktop'
 import { Pressable } from '@/components/Pressable'
 import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
@@ -307,16 +308,53 @@ export function TabSwipeArea<T extends string>({
 const pillHeight = 40
 const inset = 4
 
-/** Unified real tab strip with a smooth sliding pill and synchronized label crossfade. */
-export function SwipeTabBar<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
+type SwipeTabBarProps<T extends string> = {
   options: readonly SwipeTabOption<T>[]
   value: T
   onChange: (next: T) => void
-}) {
+}
+
+/** The app's only tab strip: left-aligned text tabs on desktop, a swipeable pill on phones. */
+export function SwipeTabBar<T extends string>(props: SwipeTabBarProps<T>) {
+  return desktop ? <DesktopTabBar {...props} /> : <PillTabBar {...props} />
+}
+
+function DesktopTabBar<T extends string>({ options, value, onChange }: SwipeTabBarProps<T>) {
+  const colors = useColors()
+  return (
+    <View layout={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 22 }}>
+      {options.map((option) => {
+        const selected = option.value === value
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => {
+              if (!selected) onChange(option.value)
+            }}
+            enforceMinSize={false}
+            pressScale={1}
+            layout={{ paddingVertical: 8 }}
+          >
+            {/* One weight for both states, so switching never shifts the other tabs. */}
+            <Text weight="bold" fontSize={14} lineHeight={18} color={selected ? colors.ink : colors.muted} numberOfLines={1}>
+              {option.label}
+            </Text>
+            {selected ? (
+              <View
+                isUserInteractionEnabled={false}
+                layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2 }}
+                style={{ background: colors.ink, cornerRadius: 1 }}
+              />
+            ) : null}
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
+/** Unified real tab strip with a smooth sliding pill and synchronized label crossfade. */
+function PillTabBar<T extends string>({ options, value, onChange }: SwipeTabBarProps<T>) {
   const colors = useColors()
   const controller = useRootContext()
   const trackRef = useRef<ViewRef>(null)

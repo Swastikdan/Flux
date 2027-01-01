@@ -3,6 +3,7 @@ import {
   mobileFallbackQuality,
   playbackClock,
   playbackRequest,
+  trickplayFrame,
   type PlaybackSource,
 } from '@/server/playback-source'
 import type { ServerSession } from '@/server/transport'
@@ -48,6 +49,7 @@ const {
   clearServerWatch,
   loadServerDetail,
   loadServerHome,
+  loadServerPlayback,
   loadServerHandoff,
   loadServerTitles,
   loadServerWatch,
@@ -205,6 +207,28 @@ test('server catalog preserves movie playWatch and episode watch progress', asyn
   expect(seasonOne[0]?.itemId).toBe(21)
   expect(seasonOne[0]?.serverWatch).toEqual({ position: 2800, duration: 3300, played: true })
   expect(seasonOne[1]?.serverWatch).toEqual({ position: 412, duration: 2820, played: false })
+})
+
+test('scrub previews switch sheets and clamp to the last populated tile', async () => {
+  jsonResponder = () => ({
+    items: [{ id: 10, publicId: 'movie-10', kind: 'movie', name: 'Heat', fileId: 100, genres: [] }],
+  })
+  const [movie] = await loadServerTitles(session)
+  jsonResponder = () => ({
+    fileId: 100,
+    native: { streamUrl: '/api/stream/100' },
+    trickplay: {
+      ready: true, interval: 5, columns: 2, rows: 2, width: 160, height: 90, frameCount: 6,
+      sprites: ['/api/trickplay/100/0.jpg', '/api/trickplay/100/1.jpg'],
+    },
+  })
+  const { trickplay } = await loadServerPlayback(session, movie!)
+  expect(trickplayFrame(trickplay, 19)).toMatchObject({ column: 1, row: 1 })
+  expect(trickplayFrame(trickplay, 20)).toMatchObject({
+    column: 0, row: 0, url: session.address + '/api/trickplay/100/1.jpg',
+  })
+  expect(trickplayFrame(trickplay, 45)).toMatchObject({ column: 1, row: 0 })
+  expect(trickplayFrame(undefined, 1)).toBeUndefined()
 })
 
 test('server Home keeps the newest in-progress episode under its series ID', async () => {

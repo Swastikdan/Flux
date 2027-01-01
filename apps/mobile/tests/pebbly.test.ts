@@ -1,6 +1,7 @@
 import { afterEach, expect, mock, test } from 'bun:test'
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'android' } }))
+mock.module('nitro-ui-desktop', () => ({ isMacOS: () => false }))
 
 const { PEBBLY_URL, queuePebblyEdit, pebblyPlaybackStatus, pollPebblyLink, startPebblyLink } =
   await import('@/pebbly')

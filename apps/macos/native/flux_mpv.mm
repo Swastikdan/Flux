@@ -50,6 +50,19 @@ struct FrameSignal {
   NSView *view = nil;
   CALayer *layer = nil;
   NSPanel *pip = nil;
+#ifdef FLUX_RENDER_OFF_MAIN
+  // Hosts that run UI code on the main thread draw here instead, so a slow UI
+  // pass never holds back a frame. The mutex covers `layer`.
+  dispatch_queue_t renderQueue = dispatch_queue_create(
+      "flux.render", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
+  std::mutex layerMutex;
+#endif
+  void setLayer(CALayer *next) {
+#ifdef FLUX_RENDER_OFF_MAIN
+    std::lock_guard<std::mutex> guard(layerMutex);
+#endif
+    layer = next;
+  }
 };
 
 static bool mpvFlag(mpv_handle *mpv, const char *name) {
@@ -87,12 +100,26 @@ struct FluxPlayer {
   void scheduleFrame() {
     auto signal = frameSignal;
     if (signal->pending.exchange(true)) return;
+#ifdef FLUX_RENDER_OFF_MAIN
+    dispatch_async(signal->renderQueue, ^{
+      signal->pending.store(false);
+      CALayer *renderLayer;
+      {
+        std::lock_guard<std::mutex> guard(signal->layerMutex);
+        renderLayer = signal->layer;
+      }
+      [renderLayer display];
+      // This thread has no run loop to commit the frame.
+      [CATransaction flush];
+    });
+#else
     dispatch_async(dispatch_get_main_queue(), ^{
       signal->pending.store(false);
       NSView *target = signal->view;
       CALayer *renderLayer = signal->layer;
       if (target && renderLayer && !target.hidden) [renderLayer setNeedsDisplay];
     });
+#endif
   }
 
   /// The displayed video size, or zero before a video is loaded.
@@ -120,6 +147,10 @@ struct FluxPlayer {
 @interface FluxGLLayer : CAOpenGLLayer {
   // This lock belongs to the layer, so it remains valid after player teardown.
   std::mutex _ownerMutex;
+#ifdef FLUX_RENDER_OFF_MAIN
+  // A resize draws on the main thread while the render queue may be drawing.
+  std::recursive_mutex _displayMutex;
+#endif
 }
 - (void)detachPlayer;
 @property(nonatomic, assign) FluxPlayer *owner;
@@ -167,6 +198,13 @@ struct FluxPlayer {
 - (void)releaseCGLContext:(CGLContextObj)glContext {
   if (glContext) CGLReleaseContext(glContext);
 }
+
+#ifdef FLUX_RENDER_OFF_MAIN
+- (void)display {
+  std::lock_guard<std::recursive_mutex> guard(_displayMutex);
+  [super display];
+}
+#endif
 
 - (void)detachPlayer {
   std::lock_guard<std::mutex> guard(_ownerMutex);
@@ -925,7 +963,7 @@ void FluxPlayer::destroy() {
   auto teardown = ^{
     exitPip();
     frameSignal->view = nil;
-    frameSignal->layer = nil;
+    frameSignal->setLayer(nil);
     if ([view isKindOfClass:[FluxVideoView class]]) {
       ((FluxVideoView *)view).owner = nullptr;
     }
@@ -1080,7 +1118,7 @@ int flux_player_attach(FluxPlayer *player, void **outView) {
   player->view = video;
   player->layer = layer;
   player->frameSignal->view = video;
-  player->frameSignal->layer = layer;
+  player->frameSignal->setLayer(layer);
   *outView = (__bridge void *)video;
 
   CGLSetCurrentContext(context);

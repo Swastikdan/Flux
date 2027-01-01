@@ -1,4 +1,4 @@
-import { metrics } from '@/layout-metrics'
+import { pageGutter } from '@/desktop'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useState } from 'react'
@@ -12,6 +12,7 @@ import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup } from '@/components/Settings'
+import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { Text } from '@/components/Text'
 import { dateFromOffset, dayLabel, getTitle, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
@@ -40,6 +41,7 @@ export function CalendarScreen() {
   const { progress, isEpisodeWatched } = usePlaybackProgress()
   const protect = useLabEnabled('spoilers')
   const [entries, setEntries] = useState<Entry[]>([])
+  const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const [failures, setFailures] = useState(0)
   const loadCalendar = useCallback(
     async (force = false) => {
@@ -124,7 +126,7 @@ export function CalendarScreen() {
         onBack={() => navigation.goBack()}
       />
       {failures ? (
-        <View layout={{ paddingHorizontal: metrics.gutter }}>
+        <View layout={{ paddingHorizontal: pageGutter }}>
           <Notice message="Some air dates couldn’t be loaded." />
         </View>
       ) : null}
@@ -136,7 +138,7 @@ export function CalendarScreen() {
             showsVerticalScrollIndicator={false}
           >
             <ScrollViewContent
-              layout={{ paddingHorizontal: metrics.gutter, paddingBottom: insets.bottom + 30 }}
+              layout={{ paddingHorizontal: pageGutter, paddingBottom: insets.bottom + 30 }}
             >
               {sections.map(([date, entries]) => {
                 const label = dayLabel(date)
@@ -159,6 +161,7 @@ export function CalendarScreen() {
                         <Pressable
                           key={entry.id}
                           onPress={() => navigation.push('Title', { id: entry.title.id })}
+                          onLongPress={() => setContextTarget({ title: entry.title })}
                           layout={{
                             flexDirection: 'row',
                             alignItems: 'center',
@@ -221,6 +224,7 @@ export function CalendarScreen() {
           />
         </PullToRefresh>
       )}
+      <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
 }

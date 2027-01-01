@@ -1,3 +1,4 @@
+import { pageGutter } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import { tmdbCollections } from '@/local-library'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
@@ -9,6 +10,7 @@ import collectionsIcon from '@/assets/icons/collections.svg'
 import { EmptyState } from '@/components/EmptyState'
 import { PosterGridList, type PosterGridItem } from '@/components/PosterGridList'
 import { Pressable } from '@/components/Pressable'
+import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { Text } from '@/components/Text'
@@ -111,7 +113,7 @@ export function CollectionsScreen() {
           >
             <ScrollViewContent
               layout={{
-                paddingHorizontal: metrics.gutter,
+                paddingHorizontal: pageGutter,
                 paddingTop: 10,
                 paddingBottom: insets.bottom + 28,
                 flexDirection: 'row',
@@ -181,6 +183,7 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
     refreshLibrary,
   } = useApp()
   const { progressFor } = usePlaybackProgress()
+  const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const server = serverTmdbCollections.find((entry) => entry.id === route.params.id)
   const [remote, setRemote] = useState<{ id: string; titles: Title[]; error?: string }>()
   useEffect(() => {
@@ -254,12 +257,12 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
         onBack={() => navigation.goBack()}
       />
       {server && remote?.id !== server.id ? (
-        <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 12 }}>
+        <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 12 }}>
           <Notice message="Loading collection…" />
         </View>
       ) : null}
       {server && remote?.error ? (
-        <View layout={{ paddingHorizontal: metrics.gutter, paddingBottom: 12 }}>
+        <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 12 }}>
           <Notice message={remote.error} />
         </View>
       ) : null}
@@ -272,6 +275,7 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
           onRefresh={handleRefresh}
           refreshIndicatorTop={8}
           onPress={(title) => navigation.push('Title', { id: title.id })}
+          onLongPress={(title) => setContextTarget({ title })}
         />
       ) : !(server && remote?.id !== server.id) ? (
         <PullToRefresh onRefresh={handleRefresh} indicatorTop={8}>
@@ -282,6 +286,7 @@ export function CollectionScreen({ route }: { route: { params: { id: string } } 
           />
         </PullToRefresh>
       ) : null}
+      <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
     </View>
   )
 }

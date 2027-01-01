@@ -1,15 +1,20 @@
-import { metrics } from '@/layout-metrics'
 import { openWebURL } from '@/links'
-import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { View } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import cloudIcon from '@/assets/icons/cloud.svg'
 import linkIcon from '@/assets/icons/link.svg'
 import { SecondaryButton, PrimaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
-import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import {
+  SettingsGroup,
+  SettingsScroll,
+  SettingsRow,
+  SettingsSectionLabel,
+  SettingsSplit,
+} from '@/components/Settings'
 import { SkeletonBlock } from '@/components/Skeleton'
 import { Text } from '@/components/Text'
 import type { RootStackParamList } from '@/navigation'
@@ -32,10 +37,16 @@ function lastSyncLabel(value: number | null) {
   return new Date(value).toLocaleDateString()
 }
 
-export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean } = {}) {
+export function PebblyScreen({
+  returnOnSync = false,
+  embedded = false,
+}: {
+  returnOnSync?: boolean
+  embedded?: boolean
+} = {}) {
   const navigation = useNavigation<Stack>()
+  const split = useContext(SettingsSplit) > 0
   const colors = useColors()
-  const insets = useSafeAreaInsets()
   const {
     online,
     pebbly,
@@ -135,89 +146,117 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
           ? 'Needs attention'
           : 'Up to date'
 
+  const buttons = (
+    <>
+      <PrimaryButton
+        label={pebblyPhase === 'syncing' ? 'Syncing…' : 'Sync now'}
+        onPress={() => void run(syncPebbly)}
+        disabled={busy || pebblyPhase === 'syncing'}
+      />
+      <SecondaryButton
+        label="Disconnect"
+        onPress={() => {
+          disconnectPebbly()
+          setMessage('')
+        }}
+        disabled={busy}
+      />
+    </>
+  )
+
+  const linkButton = (
+    <PrimaryButton
+      label={
+        pebblyPhase === 'connecting'
+          ? 'Linking…'
+          : requestingCode && !pebblyChallenge
+            ? 'Preparing…'
+            : 'Continue on Pebbly'
+      }
+      onPress={() => void openConnectPage()}
+      disabled={busy || requestingCode || !online || pebblyPhase === 'connecting'}
+    />
+  )
+  const newCode = (
+    <SecondaryButton
+      label={requestingCode ? 'Generating code…' : 'New code'}
+      size={split ? 'regular' : 'compact'}
+      onPress={() => void requestChallenge()}
+      disabled={busy || requestingCode || !online || pebblyPhase === 'connecting'}
+    />
+  )
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <PageHeader
-        title="Pebbly sync"
-        subtitle="Sync your watchlist, watch statuses, and collections with Pebbly."
-        onBack={() => navigation.goBack()}
-      />
-      <ScrollView
-        layout={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingHorizontal: metrics.gutter,
-            paddingTop: 8,
-            paddingBottom: insets.bottom + 28,
-            gap: 16,
-          }}
-        >
-          {connected ? (
-            <>
+      {!embedded ? (
+        <PageHeader
+          title="Pebbly sync"
+          subtitle="Sync your watchlist, watch statuses, and collections with Pebbly."
+          onBack={() => navigation.goBack()}
+        />
+      ) : null}
+      <SettingsScroll top={8} gap={16}>
+        {connected ? (
+          <>
+            <View
+              layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }}
+              style={{ background: colors.surface, cornerRadius: 20 }}
+            >
               <View
-                layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }}
-                style={{ background: colors.surface, cornerRadius: 20 }}
+                layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
+                style={{ background: colors.elevated, cornerRadius: 999 }}
               >
-                <View
-                  layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
-                  style={{ background: colors.elevated, cornerRadius: 999 }}
-                >
-                  <Icon source={cloudIcon} size={24} color={colors.ink} />
-                </View>
-                <View layout={{ flex: 1, gap: 5 }}>
-                  <Text weight="bold" fontSize={16} color={colors.ink}>
-                    {statusHeadline}
-                  </Text>
-                  <Text fontSize={13} lineHeight={19} color={colors.muted}>
-                    Last synced {lastSyncLabel(pebbly.lastSyncAt)} · {host(pebbly.url)}
-                  </Text>
-                </View>
+                <Icon source={cloudIcon} size={24} color={colors.ink} />
               </View>
+              <View layout={{ flex: 1, gap: 5 }}>
+                <Text weight="bold" fontSize={16} color={colors.ink}>
+                  {statusHeadline}
+                </Text>
+                <Text fontSize={13} lineHeight={19} color={colors.muted}>
+                  Last synced {lastSyncLabel(pebbly.lastSyncAt)} · {host(pebbly.url)}
+                </Text>
+              </View>
+              {split ? <View layout={{ flexDirection: 'row', gap: 10 }}>{buttons}</View> : null}
+            </View>
 
-              <SettingsSectionLabel>Connection</SettingsSectionLabel>
-              <SettingsGroup>
-                <SettingsRow title="Server" value={host(pebbly.url)} />
-                <SettingsRow title="Last sync" value={lastSyncLabel(pebbly.lastSyncAt)} />
-                <SettingsRow
-                  title="Status"
-                  value={
-                    pebblyPhase === 'syncing'
-                      ? 'Syncing…'
-                      : pebblyPhase === 'error'
-                        ? 'Needs attention'
-                        : pebblyPhase === 'connected'
-                          ? 'Connected'
-                          : 'Off'
-                  }
-                  last
-                />
-              </SettingsGroup>
-              {pebblyError || message ? (
-                <Notice message={pebblyError || message} tone="danger" />
-              ) : null}
-              <PrimaryButton
-                label={pebblyPhase === 'syncing' ? 'Syncing…' : 'Sync now'}
-                onPress={() => void run(syncPebbly)}
-                disabled={busy || pebblyPhase === 'syncing'}
+            {split ? null : (
+              <>
+            <SettingsSectionLabel>Connection</SettingsSectionLabel>
+            <SettingsGroup>
+              <SettingsRow title="Server" value={host(pebbly.url)} />
+              <SettingsRow title="Last sync" value={lastSyncLabel(pebbly.lastSyncAt)} />
+              <SettingsRow
+                title="Status"
+                value={
+                  pebblyPhase === 'syncing'
+                    ? 'Syncing…'
+                    : pebblyPhase === 'error'
+                      ? 'Needs attention'
+                      : pebblyPhase === 'connected'
+                        ? 'Connected'
+                        : 'Off'
+                }
+                last
               />
-              <SecondaryButton
-                label="Disconnect"
-                onPress={() => {
-                  disconnectPebbly()
-                  setMessage('')
-                }}
-                disabled={busy}
-              />
-            </>
-          ) : (
-            <>
-              <View
-                layout={{ gap: 16, padding: 20 }}
-                style={{ background: colors.surface, cornerRadius: 20 }}
-              >
+            </SettingsGroup>
+              </>
+            )}
+            {pebblyError || message ? (
+              <Notice message={pebblyError || message} tone="danger" />
+            ) : null}
+            {split ? null : buttons}
+          </>
+        ) : (
+          <>
+            <View
+              layout={{
+                gap: split ? 24 : 16,
+                padding: 20,
+                flexDirection: split ? 'row' : 'column',
+              }}
+              style={{ background: colors.surface, cornerRadius: split ? 14 : 20 }}
+            >
+              <View layout={{ flex: split ? 1 : undefined, gap: 16 }}>
                 <View
                   layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
                   style={{ background: colors.elevated, cornerRadius: 999 }}
@@ -233,77 +272,74 @@ export function PebblyScreen({ returnOnSync = false }: { returnOnSync?: boolean 
                     {host(pebblyBaseUrl(pebbly.url))}/connect-flux.
                   </Text>
                 </View>
-
-                <View
-                  layout={{
-                    paddingVertical: 16,
-                    paddingHorizontal: 14,
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                  style={{ background: colors.elevated, cornerRadius: 14 }}
-                >
-                  {requestingCode && !activeChallenge ? (
-                    <SkeletonBlock width={170} height={30} radius={8} />
-                  ) : (
-                    <Text weight="black" fontSize={26} color={colors.ink}>
-                      {activeChallenge?.userCode ?? '---- ----'}
-                    </Text>
-                  )}
-                  <Text weight="medium" fontSize={11.5} color={colors.muted}>
-                    {pebblyPhase === 'connecting'
-                      ? 'Finishing connection…'
-                      : activeChallenge
-                        ? `Waiting for approval · Expires in ${expiryText}`
-                        : requestingCode
-                          ? 'Requesting linking code…'
-                          : !online
-                            ? 'Offline'
-                            : pebblyError
-                              ? 'Code expired · Request a new code'
-                              : 'Tap New code to generate a linking code'}
-                  </Text>
-                </View>
-
-                <PrimaryButton
-                  label={
-                    pebblyPhase === 'connecting'
-                      ? 'Linking…'
-                      : requestingCode && !pebblyChallenge
-                        ? 'Preparing…'
-                        : 'Continue on Pebbly'
-                  }
-                  onPress={() => void openConnectPage()}
-                  disabled={busy || requestingCode || !online || pebblyPhase === 'connecting'}
-                />
-
-                <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-                  <Icon source={linkIcon} size={14} color={colors.muted} />
-                  <Text
-                    weight="regular"
-                    fontSize={12}
-                    lineHeight={18}
-                    color={colors.muted}
-                    layout={{ flex: 1 }}
-                  >
-                    Flux connects automatically as soon as you tap Approve.
-                  </Text>
-                </View>
+                {split ? (
+                  <View layout={{ flexDirection: 'row', gap: 10 }}>
+                    {linkButton}
+                    {newCode}
+                  </View>
+                ) : null}
               </View>
 
-              {message || pebblyError ? (
-                <Notice message={message || pebblyError} tone="danger" />
-              ) : null}
+              <View
+                layout={{
+                  flex: split ? 1 : undefined,
+                  justifyContent: 'center',
+                  paddingVertical: 16,
+                  paddingHorizontal: 14,
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+                style={{ background: colors.elevated, cornerRadius: 14 }}
+              >
+                {requestingCode && !activeChallenge ? (
+                  <SkeletonBlock width={170} height={30} radius={8} />
+                ) : (
+                  <Text weight="black" fontSize={26} color={colors.ink}>
+                    {activeChallenge?.userCode ?? '---- ----'}
+                  </Text>
+                )}
+                <Text weight="medium" fontSize={11.5} color={colors.muted}>
+                  {pebblyPhase === 'connecting'
+                    ? 'Finishing connection…'
+                    : activeChallenge
+                      ? `Waiting for approval · Expires in ${expiryText}`
+                      : requestingCode
+                        ? 'Requesting linking code…'
+                        : !online
+                          ? 'Offline'
+                          : pebblyError
+                            ? 'Code expired · Request a new code'
+                            : 'Tap New code to generate a linking code'}
+                </Text>
+              </View>
 
-              <SecondaryButton
-                label={requestingCode ? 'Generating code…' : 'New code'}
-                onPress={() => void requestChallenge()}
-                disabled={busy || requestingCode || !online || pebblyPhase === 'connecting'}
-              />
-            </>
-          )}
-        </ScrollViewContent>
-      </ScrollView>
+              {split ? null : (
+                <>
+                  {linkButton}
+                  <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                    <Icon source={linkIcon} size={14} color={colors.muted} />
+                    <Text
+                      weight="regular"
+                      fontSize={12}
+                      lineHeight={18}
+                      color={colors.muted}
+                      layout={{ flex: 1 }}
+                    >
+                      Flux connects automatically as soon as you tap Approve.
+                    </Text>
+                  </View>
+                </>
+              )}
+            </View>
+
+            {message || pebblyError ? (
+              <Notice message={message || pebblyError} tone="danger" />
+            ) : null}
+
+            {split ? null : newCode}
+          </>
+        )}
+      </SettingsScroll>
     </View>
   )
 }

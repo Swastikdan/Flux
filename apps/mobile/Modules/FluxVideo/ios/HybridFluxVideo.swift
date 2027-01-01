@@ -149,6 +149,14 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     player.isMuted = muted
   }
 
+  func setVolume(percent: Double) throws {
+    player.volume = Float(min(100, max(0, percent)) / 100)
+  }
+
+  func addSubtitle(source: String, language: String) throws -> any Promise<String> {
+    throw RuntimeError("Adding subtitles is available in the desktop app.")
+  }
+
   func setFullscreen(landscape: Bool) throws {
     let mask: UIInterfaceOrientationMask = landscape ? .landscapeRight : .portrait
     if #available(iOS 16.0, *) {

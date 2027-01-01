@@ -14,13 +14,21 @@ export function FluxMark({ size = 24 }: { size?: number }) {
   )
 }
 
-export function FluxLogo({ size = 24, showText = true }: { size?: number; showText?: boolean }) {
+export function FluxLogo({
+  size = 24,
+  showText = true,
+  color,
+}: {
+  size?: number
+  showText?: boolean
+  color?: string
+}) {
   const colors = useColors()
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <FluxMark size={size} />
       {showText ? (
-        <Text weight="black" fontSize={size * 0.95} color={colors.ink}>
+        <Text weight="black" fontSize={size * 0.95} color={color ?? colors.ink}>
           Flux
         </Text>
       ) : null}
