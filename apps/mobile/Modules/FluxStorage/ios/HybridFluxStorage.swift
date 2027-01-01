@@ -292,7 +292,10 @@ private final class FluxPreviewView: NSView, WKNavigationDelegate {
   override func rightMouseDown(with event: NSEvent) {}
 
   override func viewDidMoveToWindow() {
-    if window == nil { stopPreview() }
+    guard let window else { return stopPreview() }
+    // A closed window keeps its views, and the app keeps running without it.
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(stopPreview), name: NSWindow.willCloseNotification, object: window)
   }
 
   @objc private func stopPreview() {
@@ -301,6 +304,10 @@ private final class FluxPreviewView: NSView, WKNavigationDelegate {
     observation = nil
     if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
     keyMonitor = nil
+    NotificationCenter.default.removeObserver(self)
+    // WebKit can hold on to a page that is playing, so end its media first.
+    web.setAllMediaPlaybackSuspended(true)
+    web.closeAllMediaPresentations()
     web.stopLoading()
     web.loadHTMLString("", baseURL: nil)
     removeFromSuperview()

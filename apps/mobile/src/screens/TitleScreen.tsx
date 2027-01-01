@@ -1,4 +1,4 @@
-import { desktop, pageGutter, useDesktopInteraction, useSecondaryClick } from '@/desktop'
+import { desktop, pageGutter, tv, useDesktopInteraction, useSecondaryClick } from '@/desktop'
 import { pressAnchor } from '@/press-anchor'
 import { useDesktopHeader } from '@/desktop-header'
 import { toggleArtwork, usePreferredArtwork } from '@/artwork-preferences'
@@ -177,6 +177,7 @@ import {
   artworkFadeToCanvas,
   gradient,
   minutesLabel,
+  palettes,
   rgba,
   useColors,
 } from '@/theme'
@@ -2221,6 +2222,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             lineHeight={43}
             detailsPending={detailsPending}
             align="start"
+            onLight={!tv && colors === palettes.light}
           />
           <Text weight="medium" fontSize={13.5} color={alphaColor(colors.ink, 0.86)} numberOfLines={1} textAlign="start">
             {[...facts, ...genres].filter(Boolean).join('  ·  ')}
