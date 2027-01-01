@@ -195,6 +195,8 @@ PRs affecting the download Worker or shared files validate the Worker. Deploymen
 
 Open a pull request into `main`. Direct pushes are blocked by the GitHub ruleset. The Validation workflow runs tests, type checks and platform checks for affected apps. After merge, the Release workflow builds versioned packages and publishes them together on GitHub Releases. Changes limited to documentation or the Worker do not normally trigger an app release.
 
+Each release contains the apps that changed. When the Mac player is unchanged, the release also includes its last DMG under the original version number.
+
 Server releases include `flux-server-windows-x64.zip`. Extract the ZIP and run `flux-server.exe` alongside the included FFmpeg and web folder. Mobile releases include `Flux-iOS-<version>-unsigned.ipa` for iPhone and iPad. Sign it with an Apple provisioning profile before installation.
 
 The release plan links to successful checks reused from earlier pushes to the same PR. A TV-only fix runs TV validation and skips unrelated workspace checks.
