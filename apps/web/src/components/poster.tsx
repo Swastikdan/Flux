@@ -338,19 +338,24 @@ export function Poster({
       {showTitleBelow && (
         <div className="pt-2.5">
           <p
-            className="line-clamp-1 text-[12.5px] font-semibold leading-snug tracking-[-0.01em] text-foreground"
+            className="line-clamp-2 text-sm font-semibold leading-snug tracking-[-0.01em] text-foreground"
             title={item.name}
           >
             {item.name}
           </p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted">
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
             {item.year && <span>{item.year}</span>}
             {item.year && item.rating != null && (
               <span aria-hidden className="h-0.5 w-0.5 rounded-full bg-muted/50" />
             )}
             {item.rating != null && (
               <span className="inline-flex items-center gap-0.5 tabular-nums">
-                <Star size={8} fill="currentColor" className="text-warning" aria-hidden />
+                <Star
+                  size={11}
+                  fill="currentColor"
+                  className="text-warning-soft-foreground"
+                  aria-hidden
+                />
                 {item.rating.toFixed(1)}
               </span>
             )}

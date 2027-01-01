@@ -1,40 +1,12 @@
-/// Static choices and pure helpers for the library wizard: media types,
+/// Static choices and pure helpers for the library form: media types,
 /// default names, metadata languages, folder shortcuts, and path crumbs.
 import { Film, FolderOpen, HardDrive, Home, Tv } from "@keyline-icons/react";
 
 export type MediaType = "movies" | "tv";
 
-export const MEDIA_TYPES: Array<{
-  value: MediaType;
-  title: string;
-  description: string;
-  detail: string;
-  icon: typeof Film;
-}> = [
-  {
-    value: "movies",
-    title: "Movies",
-    description: "Feature films, documentaries, and concert films.",
-    detail: "Poster wall and single-file playback",
-    icon: Film,
-  },
-  {
-    value: "tv",
-    title: "TV shows",
-    description: "Series with seasons and episodes.",
-    detail: "Season grouping and next-episode tracking",
-    icon: Tv,
-  },
-];
-
 export const DEFAULT_NAMES: Record<MediaType, string> = {
   movies: "Movies",
   tv: "TV Shows",
-};
-
-export const TYPE_LABEL: Record<MediaType, string> = {
-  movies: "Movies",
-  tv: "TV shows",
 };
 
 export const LANGUAGE_OPTIONS = [

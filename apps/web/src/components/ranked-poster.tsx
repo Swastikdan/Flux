@@ -22,7 +22,7 @@ export function RankedPoster({
     >
       <span
         aria-hidden
-        className="row-start-1 select-none self-end pb-1 font-sans text-[3.6rem] font-black leading-[0.72] tracking-[-0.09em] text-white/[0.18] drop-shadow-[0_3px_14px_rgba(0,0,0,0.65)] sm:text-[4.8rem]"
+        className="row-start-1 select-none self-end pb-1 font-sans text-[3.6rem] font-black leading-[0.72] tracking-[-0.09em] text-foreground/45 sm:text-[4.8rem]"
       >
         {rank}
       </span>

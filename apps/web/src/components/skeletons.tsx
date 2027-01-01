@@ -184,7 +184,7 @@ export function HomeHeroSkeleton() {
   return (
     <section
       aria-hidden
-      className="hero-shell hero-shell--bleed hero-carousel relative !-mt-[var(--app-topbar-height)] h-[clamp(30rem,68vh,52rem)] select-none"
+      className="hero-shell hero-shell--bleed hero-carousel relative select-none"
     >
       <div className="skeleton absolute inset-0 !rounded-none" />
       <div aria-hidden className="hero-scrim" />

@@ -68,7 +68,7 @@ export function Row({
     <section id={id} className="group/row relative min-w-0 scroll-mt-24 py-2">
       <div className="mb-3.5 flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="font-sans text-[17px] font-bold tracking-[-0.025em] text-foreground sm:text-[19px]">
+          <h2 className="font-sans text-lg font-bold tracking-[-0.03em] text-foreground sm:text-[22px]">
             {title}
           </h2>
         </div>
@@ -78,7 +78,7 @@ export function Row({
       <div className="relative -mx-1">
         <div
           ref={scroller}
-          className="scroll-smooth [scroll-snap-type:x_proximity] scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:snap-start flex items-start gap-3 overflow-x-auto px-1 py-1.5 sm:gap-3.5"
+          className="[&>div:has([data-kind=poster])]:w-min scroll-smooth [scroll-snap-type:x_proximity] scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:snap-start flex items-start gap-3 overflow-x-auto px-1 py-1.5 sm:gap-3.5"
         >
           {items.map((item) => (
             <Poster

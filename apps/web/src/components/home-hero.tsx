@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Bookmark, ChevronLeft, ChevronRight, Info, Pause, Play, Star } from "@keyline-icons/react";
+import { useTheme } from "@/lib/use-theme";
 import { artworkUrl } from "@/lib/artwork-url";
 import { cx } from "@/lib/cx";
 import { useItemFlags } from "@/lib/use-item-flags";
@@ -43,7 +44,7 @@ function slidePlayback(item: ItemCard) {
   return { resuming, fileId, canPlay: fileId != null, percent: watch?.percent ?? 0, minutesLeft };
 }
 
-function HeroSlide({ item }: { item: ItemCard }) {
+function HeroSlide({ item, light }: { item: ItemCard; light: boolean }) {
   const navigate = useNavigate();
   const backdrop = item.backdrop ?? item.poster;
   const logo = artworkUrl(item.logo);
@@ -76,7 +77,7 @@ function HeroSlide({ item }: { item: ItemCard }) {
           fetchPriority="high"
           loading="eager"
           decoding="async"
-          className="absolute inset-0 h-full w-full object-cover object-[center_26%]"
+          className="hero-still absolute inset-0 h-full w-full object-cover object-[center_26%]"
         />
       ) : (
         <div
@@ -93,24 +94,24 @@ function HeroSlide({ item }: { item: ItemCard }) {
         to="/title/$itemId"
         params={{ itemId: item.publicId }}
         aria-label={`View ${item.name}`}
-        className="absolute inset-0 z-[2] rounded-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
+        className="absolute inset-0 z-[2] rounded-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/70"
       />
 
       <div className="pointer-events-none relative z-10 mx-auto flex h-full max-w-[var(--app-max)] flex-col justify-end px-[var(--app-gutter)] pb-20 pt-20 sm:pb-24 lg:pb-24">
         <div className="hero-copy min-w-0 max-w-[44rem]">
           {item.genres.length > 0 && (
-            <div className="mb-4 flex flex-wrap gap-2" aria-label="Genres">
+            <div className="mb-4 flex gap-2" aria-label="Genres">
               {item.genres.slice(0, 3).map((genre) => (
                 <span
                   key={genre}
-                  className="inline-flex h-7 items-center rounded-full bg-white/12 px-3 text-[0.6875rem] font-semibold text-white/90 backdrop-blur-[12px]"
+                  className="inline-block h-7 truncate rounded-full bg-foreground/10 px-3 text-[0.6875rem] leading-7 font-semibold text-foreground backdrop-blur-[12px]"
                 >
                   {genre}
                 </span>
               ))}
             </div>
           )}
-          {logo ? (
+          {logo && !light ? (
             <>
               <h1 className="sr-only">{item.name}</h1>
               <LoadingImage
@@ -121,31 +122,30 @@ function HeroSlide({ item }: { item: ItemCard }) {
               />
             </>
           ) : (
-            <h1 className="display-title mb-4 max-w-[16ch] text-[2.5rem] text-white [text-shadow:0_3px_26px_rgba(0,0,0,0.42)] sm:text-5xl lg:text-[3.75rem]">
+            <h1 className="display-title mb-4 line-clamp-3 max-w-[18ch] text-[clamp(1.85rem,4vw,4rem)] text-foreground [overflow-wrap:anywhere]">
               {item.name}
             </h1>
           )}
 
-          <div className="flex flex-wrap items-center gap-[0.55rem] text-xs font-medium text-[color-mix(in_oklab,var(--snow)_72%,transparent)]">
+          <div className="flex flex-wrap items-center gap-[0.55rem] text-xs font-medium text-foreground/75">
             {item.playSubtitle && (
-              <span className="font-semibold text-white/92">{item.playSubtitle}</span>
+              <span className="font-semibold text-foreground/92">{item.playSubtitle}</span>
             )}
             {item.playSubtitle && item.year && (
-              <span
-                aria-hidden
-                className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
-              />
+              <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-foreground/35" />
             )}
             {item.year && <span>{item.year}</span>}
             {item.rating != null && (
               <>
-                <span
-                  aria-hidden
-                  className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
-                />
+                <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-foreground/35" />
                 <span className="inline-flex items-center gap-1">
-                  <Star size={11} fill="currentColor" className="text-warning" aria-hidden />
-                  <strong className="font-semibold text-[var(--snow)]">
+                  <Star
+                    size={11}
+                    fill="currentColor"
+                    className="text-warning-soft-foreground"
+                    aria-hidden
+                  />
+                  <strong className="font-semibold text-foreground">
                     {item.rating.toFixed(1)}
                   </strong>
                 </span>
@@ -153,19 +153,19 @@ function HeroSlide({ item }: { item: ItemCard }) {
             )}
             {item.runtime != null && item.runtime > 0 && (
               <>
-                <span
-                  aria-hidden
-                  className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
-                />
+                <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-foreground/35" />
                 <span>{item.runtime} min</span>
               </>
             )}
-            <span
-              aria-hidden
-              className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
-            />
+            <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-foreground/35" />
             <span>{item.kind === "series" ? "TV Show" : "Movie"}</span>
           </div>
+
+          {item.overview && (
+            <p className="mt-4 hidden max-w-[52ch] text-sm leading-relaxed text-foreground/80 lg:line-clamp-2">
+              {item.overview}
+            </p>
+          )}
 
           <div className="pointer-events-auto mt-6 flex flex-wrap items-center gap-2.5">
             <button
@@ -228,6 +228,7 @@ function HeroSlide({ item }: { item: ItemCard }) {
 }
 
 export function HomeHero({ items }: { items: ItemCard[] }) {
+  const { resolved } = useTheme();
   const count = items.length;
   const reducedMotion = usePrefersReducedMotion();
   const sectionRef = useRef<HTMLElement>(null);
@@ -291,7 +292,7 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
         const next = event.relatedTarget;
         if (!(next instanceof Node) || !event.currentTarget.contains(next)) setFocused(false);
       }}
-      className="hero-shell hero-shell--bleed hero-carousel relative !-mt-[var(--app-topbar-height)] h-[clamp(30rem,68vh,52rem)] select-none"
+      className="hero-shell hero-shell--bleed hero-carousel relative select-none"
     >
       <div className="relative h-full" aria-live={paused ? "polite" : "off"}>
         {items.map((item, index) => (
@@ -304,7 +305,7 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
             aria-hidden={index !== active}
             inert={index !== active}
           >
-            <HeroSlide item={item} />
+            <HeroSlide item={item} light={resolved === "light"} />
           </div>
         ))}
       </div>
@@ -318,7 +319,7 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
                 onClick={() => setUserPaused((value) => !value)}
                 aria-label={userPaused ? "Start featured carousel" : "Pause featured carousel"}
                 title={userPaused ? "Play" : "Pause"}
-                className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/12 text-white/80 backdrop-blur-md transition-[background-color,color,transform] duration-150 hover:bg-white/22 hover:text-white active:scale-[0.94]"
+                className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-foreground/12 text-foreground/80 backdrop-blur-md transition-[background-color,color,transform] duration-150 hover:bg-foreground/22 hover:text-foreground active:scale-[0.94]"
               >
                 {userPaused ? (
                   <Play size={11} fill="currentColor" aria-hidden />
@@ -340,20 +341,20 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
                   className={cx(
                     "block h-1.5 rounded-full transition-[width,background-color] duration-300",
                     index === active
-                      ? "w-7 bg-white"
-                      : "w-2.5 bg-white/35 group-hover/dot:bg-white/65",
+                      ? "w-7 bg-foreground"
+                      : "w-2.5 bg-foreground/35 group-hover/dot:bg-foreground/65",
                   )}
                 />
               </button>
             ))}
             {/* Prev/next sit bottom-right with the dots, so the copy keeps the
                 page's left edge without an arrow over it at any width. */}
-            <div className="ml-auto hidden gap-2 sm:flex">
+            <div className="hero-arrows ml-auto hidden gap-2 sm:flex">
               <button
                 type="button"
                 onClick={() => step(-1)}
                 aria-label="Previous featured title"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-white/22 hover:text-white active:scale-[0.94]"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-foreground/12 text-foreground/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-foreground/22 hover:text-foreground active:scale-[0.94]"
               >
                 <ChevronLeft size={20} />
               </button>
@@ -361,7 +362,7 @@ export function HomeHero({ items }: { items: ItemCard[] }) {
                 type="button"
                 onClick={() => step(1)}
                 aria-label="Next featured title"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-white/22 hover:text-white active:scale-[0.94]"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-foreground/12 text-foreground/85 backdrop-blur-md transition-[background-color,color,transform] duration-200 hover:bg-foreground/22 hover:text-foreground active:scale-[0.94]"
               >
                 <ChevronRight size={20} />
               </button>

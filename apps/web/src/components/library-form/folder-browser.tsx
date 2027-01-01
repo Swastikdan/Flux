@@ -1,4 +1,4 @@
-/// Folder picker for step 2 of the library wizard: shortcuts, a breadcrumb
+/// Folder shortcuts, a breadcrumb
 /// browser over the server's filesystem, and a manual path entry.
 import { useMemo } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -102,11 +102,11 @@ export function FolderBrowser({
             <button
               type="button"
               onClick={() => addFolder(browse.data?.path ?? path)}
-              disabled={!browse.data}
+              disabled={!browse.data || picked.includes(browse.data.path)}
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-foreground transition-colors hover:bg-accent/88 disabled:opacity-40"
             >
               <FolderPlus size={12} />
-              Add this folder
+              {browse.data && picked.includes(browse.data.path) ? "Added" : "Add this folder"}
             </button>
           </div>
         </div>
@@ -133,7 +133,8 @@ export function FolderBrowser({
               <Folder className="text-muted" size={22} />
               <p className="text-[12px] font-medium text-foreground">No subfolders here</p>
               <p className="max-w-xs text-[11px] leading-relaxed text-muted">
-                Add this folder if the media files sit directly inside it.
+                {browse.data && picked.includes(browse.data.path) ? "Added" : "Add this folder"} if
+                the media files sit directly inside it.
               </p>
             </div>
           )}

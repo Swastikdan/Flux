@@ -8,12 +8,11 @@ import {
   ScanLine,
   PenLine as Pencil,
   RotateCw,
-  X,
   LibraryBig as LibraryIcon,
 } from "@keyline-icons/react";
 import { api, type LibraryItem } from "@/client";
 import { queries } from "@/queries";
-import { Button, Modal } from "@heroui/react";
+import { Button } from "@heroui/react";
 import { PageLoader } from "@/components/page-loader";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
@@ -24,7 +23,7 @@ import {
   SettingsNote,
   SettingsTag,
 } from "@/components/settings/section";
-import { LibraryFolderForm } from "@/components/library-folder-form";
+import { LibraryDialog } from "@/components/library-form/library-dialog";
 
 const ERROR_TEXT = "text-danger-soft-foreground";
 
@@ -128,42 +127,7 @@ export function LibrariesPanel() {
       {scanError && <SettingsNote tone="danger">{scanError}</SettingsNote>}
       {remove.isError && <SettingsNote tone="danger">{remove.error.message}</SettingsNote>}
 
-      <Modal
-        isOpen={editing !== null}
-        onOpenChange={(open) => {
-          if (!open) setEditing(null);
-        }}
-      >
-        <Modal.Backdrop>
-          <Modal.Container>
-            <Modal.Dialog className="w-[min(760px,calc(100vw-2rem))] max-w-none">
-              <Modal.Header className="mb-4 flex items-start justify-between gap-4">
-                <div>
-                  <Modal.Heading className="font-sans text-xl font-bold text-foreground">
-                    Configure library
-                  </Modal.Heading>
-                  <p className="mt-1 text-xs text-muted">
-                    Change its name, media type, or scanned folders.
-                  </p>
-                </div>
-                <Modal.CloseTrigger className="text-muted hover:text-foreground" aria-label="Close">
-                  <X size={18} />
-                </Modal.CloseTrigger>
-              </Modal.Header>
-              <Modal.Body>
-                {editing && (
-                  <LibraryFolderForm
-                    key={editing.id}
-                    initialLibrary={editing}
-                    onComplete={() => setEditing(null)}
-                    completeLabel="Save library"
-                  />
-                )}
-              </Modal.Body>
-            </Modal.Dialog>
-          </Modal.Container>
-        </Modal.Backdrop>
-      </Modal>
+      {editing && <LibraryDialog library={editing} onClose={() => setEditing(null)} />}
 
       <ConfirmDialog
         isOpen={confirmRemove !== null}

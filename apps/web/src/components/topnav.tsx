@@ -14,6 +14,7 @@ import {
   Settings,
   type IconProps,
 } from "@keyline-icons/react";
+import { useTheme } from "@/lib/use-theme";
 import { queries } from "@/queries";
 import { cx } from "@/lib/cx";
 import { BackButton } from "@/components/back-button";
@@ -92,7 +93,8 @@ export function TopNav() {
           (row.key === "recent-movies" || row.key === "recent-shows") && row.items.length > 0,
       ),
   });
-  const overHero = isHome && hasHero && !scrolled;
+  const { resolved } = useTheme();
+  const overHero = resolved === "dark" && isHome && hasHero && !scrolled;
 
   const { data: libraries } = useQuery(queries.libraries());
 
