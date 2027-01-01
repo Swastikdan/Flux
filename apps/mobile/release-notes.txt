@@ -1,1 +1,1 @@
-Replaced the blue light mode accent with a softer neutral dark gray, and updated the splash and update screens to use the full-color blue Flux icon.
+Fixed menus and dialogs closing the app on Android 11 and earlier. Libraries now have their own scan settings.
