@@ -16,7 +16,6 @@ type Job = { name: string; conclusion: string };
 type Run = {
   id: number;
   head_repository: { full_name: string } | null;
-  head_branch: string;
   display_title: string;
   conclusion: string;
 };
@@ -37,6 +36,8 @@ export function reusableJobs(files: string[], targets: Targets, previous: Target
     worker: only("tv"),
     mac_tests: targets.macos && only("tv", "mobile"),
     android: targets.mobile && only("tv", "macos"),
+    ios: targets.mobile && only("tv", "macos"),
+    windows: targets.server && only("tv", "mobile", "macos"),
     tv: targets.tv && only("mobile", "macos"),
     linux: targets.server && only("tv", "mobile", "macos"),
     mac: sameMac && (targets.server || targets.macos) && only("tv", "mobile"),
@@ -76,14 +77,15 @@ async function reuse(base: string, head: string, targets: Targets, publish: bool
   const outputs: Record<string, string | number> = {};
   const attempted = new Set<string>();
   const { workflow_runs }: { workflow_runs: Run[] } = await api(
-    "workflows/release.yml/runs?event=pull_request&branch=main&per_page=30",
+    publish
+      ? "workflows/release.yml/runs?event=push&branch=main&per_page=30"
+      : "workflows/validation.yml/runs?event=pull_request&per_page=30",
   );
   const prefix = publish ? "Publish " : `Verify #${process.env.PR} ${process.env.BASE_SHA} `;
   const candidates = workflow_runs.filter(
     (run) =>
       run.id !== Number(process.env.GITHUB_RUN_ID) &&
       run.head_repository?.full_name === releaseRepository() &&
-      run.head_branch === "main" &&
       run.display_title.startsWith(prefix) &&
       ["failure", "success", "cancelled"].includes(run.conclusion),
   );
@@ -104,11 +106,11 @@ async function reuse(base: string, head: string, targets: Targets, publish: bool
     if (!publish) {
       const checks = {
         checks: "Tests and type checks",
-        worker: "downloads / worker",
+        worker: "Worker checks",
         mac_tests: "macOS tests",
-        android: packages.android.name,
-        linux: packages.linux.name,
-        mac: packages.mac.name,
+        android: "Android checks",
+        ios: "iOS simulator",
+        windows: "Windows check",
       };
       for (const key of Object.keys(checks) as (keyof typeof checks)[]) {
         if (!allowed[key] || attempted.has(key)) continue;
@@ -148,13 +150,19 @@ if (import.meta.main) {
   const { BASE_SHA, HEAD_SHA, GITHUB_OUTPUT, PUBLISH } = process.env;
   if (!BASE_SHA || !HEAD_SHA || !GITHUB_OUTPUT) throw new Error("Missing release inputs");
   const publish = PUBLISH === "true";
-  const last = git("tag", "--merged", BASE_SHA, "--list", "v*-build.*", "--sort=-version:refname")
+  // The last pre-migration release tag is on the old release branch.
+  const last = git("tag", "--list", "v*-build.*", "--sort=-version:refname")
     .split("\n")
     .find((tag) => /^v\d+\.\d+\.\d+-build\.\d+$/.test(tag));
   const base =
     publish && last ? git("rev-list", "-1", last) : git("merge-base", BASE_SHA, HEAD_SHA);
   const files = diff(base, HEAD_SHA);
-  const targets = buildTargets(files);
+  const targets = buildTargets(
+    files,
+    "",
+    !publish && files.includes(".github/workflows/validation.yml"),
+  );
+  if (!publish && files.includes(".github/workflows/tv-validation.yml")) targets.tv = true;
   const outputs: Record<string, string | boolean | number> = {
     needs_worker: needsWorker(files),
     any_build: Object.values(targets).some(Boolean),

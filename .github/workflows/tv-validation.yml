@@ -1,8 +1,7 @@
 name: TV validation
 
 on:
-  pull_request:
-    branches: [release]
+  workflow_call:
 
 permissions:
   contents: read
@@ -13,7 +12,7 @@ concurrency:
 
 jobs:
   validate:
-    name: TV build, lint, and tests
+    name: TV lint and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -23,38 +22,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
-
-      # Compare the tested merge tree with its first parent (the PR base).
-      # Keep this required check reporting even on unrelated pull requests.
-      - name: Check TV inputs
-        id: inputs
-        working-directory: .
-        run: |
-          if git diff --quiet HEAD^1 HEAD -- apps/tv/ .github/workflows/tv-validation.yml \
-            .github/workflows/release.yml .github/workflows/build.yml package.json bun.lock \
-            turbo.json 'tsconfig*.json' packages/tsconfig/ 'scripts/build-targets*'; then
-            echo "TV inputs unchanged. Skipping Android setup and Gradle." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/setup-java@v5
-        if: steps.inputs.outputs.build == 'true'
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: android-actions/setup-android@v4
-        if: steps.inputs.outputs.build == 'true'
         with:
           packages: platforms;android-37.2 build-tools;37.0.0
 
       - uses: gradle/actions/setup-gradle@v5
-        if: steps.inputs.outputs.build == 'true'
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Build, lint, and test the TV app
-        if: steps.inputs.outputs.build == 'true'
-        run: ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --continue --console=plain
+      - name: Lint and test the TV app
+        run: ./gradlew :app:testDebugUnitTest :app:lintRelease --continue --console=plain

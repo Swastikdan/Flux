@@ -1,15 +1,8 @@
 name: Flux download Worker
 
 on:
-  workflow_call:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - apps/landing/**
-      - packages/itch-downloads/**
-      - .github/workflows/deploy-itch-worker.yml
-  pull_request:
     branches: [main]
     paths:
       - apps/landing/**
@@ -23,7 +16,7 @@ jobs:
   worker:
     concurrency:
       group: worker-${{ github.ref }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -54,7 +47,8 @@ jobs:
         with:
           path: ~/.bun/install/cache
           key: ${{ steps.bun-cache.outputs.cache-primary-key }}
-      - run: bun test packages/itch-downloads
+      - if: github.event_name == 'workflow_dispatch'
+        run: bun test packages/itch-downloads
       - run: bun run build:worker
         env:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}

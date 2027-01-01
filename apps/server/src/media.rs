@@ -29,12 +29,18 @@ fn which(name: &str) -> Option<PathBuf> {
     })
 }
 
+fn tool_name(tool: &str) -> String {
+    format!("{tool}{}", std::env::consts::EXE_SUFFIX)
+}
+
 fn resolve(tool: &str, env_key: &str) -> Option<PathBuf> {
     if let Some(explicit) = std::env::var_os(env_key).map(PathBuf::from) {
         if executable(&explicit) {
             return Some(explicit);
         }
     }
+    let filename = tool_name(tool);
+    let tool = filename.as_str();
     let mut candidates = Vec::new();
     if let Some(res) = std::env::var_os("FLUX_RESOURCES_DIR") {
         candidates.push(PathBuf::from(res).join("bin").join(tool));
@@ -65,7 +71,9 @@ pub fn ffprobe() -> Option<PathBuf> {
     static CACHE: OnceCell<Option<PathBuf>> = OnceCell::new();
     CACHE
         .get_or_init(|| {
-            if let Some(sibling) = ffmpeg().and_then(|f| f.parent().map(|d| d.join("ffprobe"))) {
+            if let Some(sibling) =
+                ffmpeg().and_then(|f| f.parent().map(|d| d.join(tool_name("ffprobe"))))
+            {
                 if executable(&sibling) && std::env::var_os("FLUX_FFPROBE").is_none() {
                     return Some(sibling);
                 }

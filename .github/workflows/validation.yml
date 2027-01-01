@@ -1,0 +1,308 @@
+name: Validation
+run-name: >-
+  Verify #${{ github.event.pull_request.number }} ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: "1.4.4"
+  NODE_VERSION: "22"
+
+jobs:
+  plan:
+    name: Plan release
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      # Fork and Dependabot PRs have read-only tokens and cannot dispatch a privileged Mac build.
+      can_dispatch: ${{ (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
+      macos: ${{ steps.targets.outputs.build_macos }}
+      server: ${{ steps.targets.outputs.build_server }}
+      mobile: ${{ steps.targets.outputs.build_mobile }}
+      tv: ${{ steps.targets.outputs.build_tv }}
+      any: ${{ steps.targets.outputs.any_build }}
+      tv_only: ${{ steps.targets.outputs.tv_only }}
+      checks: ${{ steps.targets.outputs.checks }}
+      needs_worker: ${{ steps.targets.outputs.needs_worker }}
+      worker: ${{ steps.targets.outputs.worker }}
+      mac_tests: ${{ steps.targets.outputs.mac_tests }}
+      android: ${{ steps.targets.outputs.android }}
+      ios: ${{ steps.targets.outputs.ios }}
+      windows: ${{ steps.targets.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - name: Classify changed files
+        id: targets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          PUBLISH: "false"
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ci/release-plan.ts
+      - name: Post the plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          MACOS: ${{ steps.targets.outputs.build_macos }}
+          SERVER: ${{ steps.targets.outputs.build_server }}
+          MOBILE: ${{ steps.targets.outputs.build_mobile }}
+          TV: ${{ steps.targets.outputs.build_tv }}
+          REUSE: ${{ toJSON(steps.targets.outputs) }}
+          COMMENT: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+        run: |
+          mark() { [[ "$1" == true ]] && echo "Changed" || echo "—"; }
+          body="$(mktemp)"
+          {
+            echo "<!-- flux-release-plan -->"
+            echo "### Release plan"
+            echo
+            echo "| App | Folder | Changes |"
+            echo "| --- | --- | --- |"
+            echo "| Android (OTA or APK) and iOS | \`apps/mobile\` | $(mark "$MOBILE") |"
+            echo "| TV app | \`apps/tv\` | $(mark "$TV") |"
+            echo "| Rust macOS app | \`apps/macos\` | $(mark "$MACOS") |"
+            echo "| Linux, macOS and Windows server + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
+            echo
+            jq -r '
+              if (.pending // "") != "" then "Already merged and awaiting publication: \(.pending).\n" else empty end,
+              ({"checks":"Workspace checks","worker":"Download Worker","mac_tests":"Mac tests",
+                "android":"Android checks","ios":"iOS simulator","windows":"Windows checks"} as $labels |
+                to_entries[] | select($labels[.key]) |
+                "- Reusing \($labels[.key]) from [run \(.value)](https://github.com/\(env.GITHUB_REPOSITORY)/actions/runs/\(.value))")
+            ' <<< "$REUSE"
+          } > "$body"
+          cat "$body" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$COMMENT" == true ]] || exit 0
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- flux-release-plan -->")) | .id' | head -1)"
+          if [[ -n "$existing" ]]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F "body=@$body" >/dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+          fi
+
+  tv:
+    needs: plan
+    if: needs.plan.outputs.tv == 'true'
+    uses: ./.github/workflows/tv-validation.yml
+
+  downloads:
+    name: Worker checks
+    needs: plan
+    if: needs.plan.outputs.needs_worker == 'true' && needs.plan.outputs.any != 'true' && needs.plan.outputs.worker == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - run: bun test packages/itch-downloads
+      - run: bun run turbo run typecheck --filter=@flux/landing
+
+  checks:
+    name: Tests and type checks
+    needs: plan
+    if: needs.plan.outputs.any == 'true' && needs.plan.outputs.tv_only != 'true' && needs.plan.outputs.checks == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Cache Bun packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+      - name: Cache Rust server dependencies and target
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/server/target
+          key: rust-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/Cargo.lock') }}
+          restore-keys: rust-server-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - name: Install the bundled FFmpeg runtime
+        run: |
+          node scripts/install-ffmpeg.mjs
+          echo "$PWD/node_modules/node-av/binary" >> "$GITHUB_PATH"
+      - name: Run tests and verification
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+        run: bun run check
+
+  mac-checks:
+    name: macOS tests
+    needs: plan
+    if: needs.plan.outputs.can_dispatch == 'true' && needs.plan.outputs.mac_tests == '' && (needs.plan.outputs.macos == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      # GitHub-hosted macOS runner first, with CircleCI as the fallback.
+      - name: Test the macOS player on GitHub
+        id: github
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/macos-handoff.mjs test
+      - name: Test the macOS player on CircleCI
+        if: steps.github.outputs.runner == 'circleci'
+        env:
+          RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
+          CIRCLECI_TOKEN: ${{ secrets.CIRCLECI_TOKEN }}
+          CIRCLECI_PROJECT_SLUG: ${{ vars.CIRCLECI_PROJECT_SLUG }}
+          CIRCLECI_PIPELINE_DEFINITION_ID: ${{ vars.CIRCLECI_PIPELINE_DEFINITION_ID }}
+        run: node scripts/ci/circleci-macos.mjs test
+
+  android:
+    name: Android checks
+    if: needs.plan.outputs.android == '' && needs.plan.outputs.mobile == 'true'
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Cache Bun packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock', 'apps/mobile/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
+      - name: Install workspace tooling
+        run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - name: Install Nitro dependencies
+        working-directory: apps/mobile
+        run: bun install --frozen-lockfile
+      - run: bun run test:mobile
+      - run: bun run typecheck:native
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - name: Check Android native sources
+        working-directory: apps/mobile/android
+        run: ./gradlew :app:compileDebugKotlin --console=plain
+
+  ios:
+    name: iOS simulator
+    needs: plan
+    if: needs.plan.outputs.mobile == 'true' && needs.plan.outputs.ios == ''
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - working-directory: apps/mobile
+        run: |
+          bun install --frozen-lockfile
+          xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+  windows:
+    name: Windows check
+    needs: plan
+    if: needs.plan.outputs.server == 'true' && needs.plan.outputs.windows == ''
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: cargo check --locked --manifest-path apps/server/Cargo.toml
+
+  verification:
+    name: Validation passed
+    needs: [plan, downloads, checks, mac-checks, android, ios, windows, tv]
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require successful checks for all affected targets
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            .plan.outputs as $p |
+            def passed($job; $reuse):
+              .[$job].result == "success" or
+              (.[$job].result == "skipped" and (($p[$reuse] // "") | test("^[0-9]+$")));
+            .plan.result == "success" and
+            ($p.needs_worker != "true" or $p.any == "true" or passed("downloads"; "worker")) and
+            ($p.any != "true" or $p.tv_only == "true" or passed("checks"; "checks")) and
+            ($p.macos != "true" or $p.can_dispatch != "true" or passed("mac-checks"; "mac_tests")) and
+            ($p.mobile != "true" or (passed("android"; "android") and passed("ios"; "ios"))) and
+            ($p.server != "true" or passed("windows"; "windows")) and
+            ($p.tv != "true" or .tv.result == "success")
+          ' <<< "$RESULTS"

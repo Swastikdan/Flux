@@ -35,6 +35,8 @@ test('preview sends app policy separately from untrusted player content', async 
   expect(policy.blockedDomains).toContain('doubleclick.net')
   expect(html).not.toContain('doubleclick.net')
   expect(html).toContain('id="loader"')
+  expect(html).toContain('prefers-reduced-motion:reduce')
+  expect(html).toContain('title="Video preview"')
   expect(html).toContain("addEventListener('load', hideLoader")
   onEvent('{"position":22,"duration":60,"event":"pause"}')
   expect(save).toHaveBeenCalledWith(22, 60, true)

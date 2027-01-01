@@ -115,6 +115,7 @@ export function PlayerContextMenu({
       <button
         type="button"
         className="w-full rounded-md px-3 py-2 text-left hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
+        autoFocus
         onClick={onShowStats}
       >
         Stats for nerds

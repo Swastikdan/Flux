@@ -19,7 +19,7 @@ Android tries available device decoders for local files, including MKV. A paired
 
 ## Android phone updates
 
-Release through the usual main → release PR. The first release installs the
+Merge a pull request into `main` to release. The first release installs the
 loader via APK. The Android job compares native inputs, the compiled NitroUI
 framework and packaged assets against the last published phone manifest.
 Matching builds ship only Hermes bytecode for phones. A changed native input

@@ -2,8 +2,8 @@
  * Release targets and the files each one is built from:
  * - `macos`: the Rust macOS app (`Flux.app`) in `apps/macos`
  * - `server`: the Rust backend (`apps/server`) with the embedded web UI, as
- *   Linux/macOS archives and the `Flux Server.app` menu bar app
- * - `mobile`: the Nitro Android phone app in `apps/mobile`
+ *   Windows/Linux/macOS archives and the `Flux Server.app` menu bar app
+ * - `mobile`: the Nitro Android and iOS app in `apps/mobile`
  * - `tv`: the Android TV / Fire TV app in `apps/tv`
  */
 export function buildTargets(files: string[], target = "", fullBuild = false) {

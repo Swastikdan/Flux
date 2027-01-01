@@ -9,7 +9,6 @@ const {
   CIRCLECI_PROJECT_SLUG,
   CIRCLECI_PIPELINE_DEFINITION_ID,
   RELEASE_SHA,
-  RELEASE_BRANCH,
   FLUX_RELEASE_VERSION = "",
   FLUX_BUILD_NUMBER = "",
   FLUX_ITCH_DOWNLOAD_ORIGIN = "",
@@ -17,7 +16,7 @@ const {
   BUILD_SERVER,
 } = process.env;
 const task = process.argv[2];
-const branch = RELEASE_BRANCH ?? (task === "test" ? "main" : "release");
+const branch = process.env.GITHUB_HEAD_REF || "main";
 const buildMac = BUILD_MACOS === "true";
 const buildServer = BUILD_SERVER === "true";
 
@@ -58,7 +57,7 @@ async function circle(path, body, allowNotFound = false) {
 
 const { id } = await circle(project + "/pipeline/run", {
   definition_id: CIRCLECI_PIPELINE_DEFINITION_ID,
-  config: { branch },
+  config: { branch: "main" },
   checkout: { branch },
   parameters: {
     "macos-task": task,

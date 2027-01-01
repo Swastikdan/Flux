@@ -81,7 +81,10 @@ gradle.allprojects { project ->
 }
 GRADLE
 
-bun run typecheck
+# The protected main workflow already checked the mobile sources on the PR.
+if [[ "${GITHUB_WORKFLOW:-}" != Release || "${GITHUB_EVENT_NAME:-}" != push ]]; then
+  bun run typecheck
+fi
 
 build_android() {
   local attempt

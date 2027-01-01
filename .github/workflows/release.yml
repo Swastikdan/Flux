@@ -1,32 +1,17 @@
 name: Release
-run-name: >-
-  ${{ github.event.action == 'closed' && format('Publish {0}', github.event.pull_request.merge_commit_sha) || format('Verify #{0} {1} {2}', github.event.pull_request.number, github.event.pull_request.base.sha, github.event.pull_request.head.sha) }}
+run-name: Publish ${{ github.sha }}
 
-# Releases come only from a pull request that merges `main` into `release`.
-#
-# - While the pull request is open, this workflow tests and packages the
-#   affected apps. The separate TV validation workflow builds and tests TV.
-# - When it is merged, the touched apps are built and published as one
-#   GitHub release:
-#     Android app       apps/mobile              -> Flux-Android-*.apk (arm64-v8a)
-#     TV app            apps/tv                 -> Flux-tv-*.apk (Android TV, Google TV, Fire TV)
-#     Rust macOS app    apps/macos              -> Flux-*-mac-arm64.dmg
-#     Backend (Rust)    apps/server + apps/web  -> flux-server-{linux-x64,macos-arm64}.tar.gz
-#                       apps/server-macos       -> Flux-Server-*-mac-arm64.dmg
-#
-# Path rules live in scripts/build-targets.ts.
-
+# The main ruleset requires a PR. Build versioned assets only after merge.
 on:
-  pull_request:
-    branches: [release]
-    types: [opened, synchronize, reopened, ready_for_review, closed]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event.action == 'closed' && 'flux-publish' || format('release-pr-{0}', github.event.pull_request.number) }}
-  cancel-in-progress: ${{ github.event.action != 'closed' }}
+  group: flux-publish
+  cancel-in-progress: false
 
 env:
   BUN_VERSION: "1.4.4"
@@ -40,15 +25,6 @@ jobs:
     permissions:
       actions: read
       contents: write
-      pull-requests: write
-    # Only a merged main -> release pull request from the repository owner can
-    # publish. A skipped plan also skips the required verification, so other
-    # authors can never merge a release PR.
-    if: |
-      github.event.pull_request.user.login == github.repository_owner &&
-      github.event.pull_request.head.ref == 'main' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action != 'closed' || github.event.pull_request.merged == true)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -57,12 +33,6 @@ jobs:
       mobile: ${{ steps.targets.outputs.build_mobile }}
       tv: ${{ steps.targets.outputs.build_tv }}
       any: ${{ steps.targets.outputs.any_build }}
-      tv_only: ${{ steps.targets.outputs.tv_only }}
-      publish: ${{ github.event.action == 'closed' && steps.targets.outputs.any_build == 'true' }}
-      checks: ${{ steps.targets.outputs.checks }}
-      needs_worker: ${{ steps.targets.outputs.needs_worker }}
-      worker: ${{ steps.targets.outputs.worker }}
-      mac_tests: ${{ steps.targets.outputs.mac_tests }}
       android: ${{ steps.targets.outputs.android }}
       tv_reuse: ${{ steps.targets.outputs.tv }}
       linux: ${{ steps.targets.outputs.linux }}
@@ -71,13 +41,12 @@ jobs:
       build_number: ${{ steps.reserve.outputs.build_number }}
       artifacts: ${{ steps.targets.outputs.artifacts }}
       run: ${{ steps.targets.outputs.run }}
-      source_sha: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
@@ -85,66 +54,18 @@ jobs:
       - name: Classify changed files
         id: targets
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || github.event.pull_request.head.sha }}
-          PR: ${{ github.event.pull_request.number }}
-          PUBLISH: ${{ github.event.action == 'closed' }}
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          PUBLISH: "true"
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/ci/release-plan.ts
-      - name: Post the plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          MACOS: ${{ steps.targets.outputs.build_macos }}
-          SERVER: ${{ steps.targets.outputs.build_server }}
-          MOBILE: ${{ steps.targets.outputs.build_mobile }}
-          TV: ${{ steps.targets.outputs.build_tv }}
-          REUSE: ${{ toJSON(steps.targets.outputs) }}
-          ACTION: ${{ github.event.action }}
-        run: |
-          mark() { [[ "$1" == true ]] && echo "Changed" || echo "—"; }
-          body="$(mktemp)"
-          {
-            echo "<!-- flux-release-plan -->"
-            echo "### Release plan"
-            echo
-            echo "| App | Folder | Changes |"
-            echo "| --- | --- | --- |"
-            echo "| Android app (OTA or APK) | \`apps/mobile\` | $(mark "$MOBILE") |"
-            echo "| TV app | \`apps/tv\` | $(mark "$TV") |"
-            echo "| Rust macOS app | \`apps/macos\` | $(mark "$MACOS") |"
-            echo "| Backend + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
-            echo
-            jq -r '
-              if (.pending // "") != "" then "Already merged and awaiting publication: \(.pending).\n" else empty end,
-              ({"checks":"Workspace checks","worker":"Download Worker","mac_tests":"Mac tests",
-                "android":"Phone APK","tv":"TV APK","linux":"Linux server","mac":"Mac packages"} as $labels |
-                to_entries[] | select($labels[.key]) |
-                "- Reusing \($labels[.key]) from [run \(.value)](https://github.com/\(env.GITHUB_REPOSITORY)/actions/runs/\(.value))")
-            ' <<< "$REUSE"
-          } > "$body"
-          cat "$body" >> "$GITHUB_STEP_SUMMARY"
-          [[ "$ACTION" == closed ]] && exit 0
-          existing="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq '.[] | select(.body | startswith("<!-- flux-release-plan -->")) | .id' | head -1)"
-          if [[ -n "$existing" ]]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F "body=@$body" >/dev/null
-          else
-            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$body"
-          fi
-
       - name: Set build version
         id: reserve
-        if: steps.targets.outputs.any_build == 'true' && (github.event.action == 'closed' || steps.targets.outputs.tv_only != 'true')
+        if: steps.targets.outputs.any_build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || github.event.pull_request.head.sha }}
-          PUBLISH: ${{ github.event.action == 'closed' }}
+          RELEASE_SHA: ${{ github.sha }}
         run: |
-          if [ "$PUBLISH" != true ]; then
-            printf 'version=%s\nbuild_number=1\n' "$(jq -er .version package.json)" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [[ -n "${{ steps.targets.outputs.build_number }}" ]]; then
             echo "version=${{ steps.targets.outputs.version }}" >> "$GITHUB_OUTPUT"
             echo "build_number=${{ steps.targets.outputs.build_number }}" >> "$GITHUB_OUTPUT"
@@ -155,155 +76,10 @@ jobs:
             "$(jq -er .version <<< "$reservation")" \
             "$(jq -er .buildNumber <<< "$reservation")" >> "$GITHUB_OUTPUT"
 
-  downloads:
-    if: needs.plan.outputs.needs_worker == 'true' && needs.plan.outputs.worker == ''
-    needs: plan
-    uses: ./.github/workflows/deploy-itch-worker.yml
-    secrets: inherit
-    permissions:
-      contents: read
-
-  checks:
-    name: Tests and type checks
-    needs: plan
-    if: github.event.action != 'closed' && needs.plan.outputs.any == 'true' && needs.plan.outputs.tv_only != 'true' && needs.plan.outputs.checks == ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-          no-cache: true
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      - name: Cache release Bun packages
-        uses: actions/cache@v5
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_VERSION }}-
-      - name: Cache Rust server dependencies and target
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/server/target
-          key: rust-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/Cargo.lock') }}
-          restore-keys: rust-server-${{ runner.os }}-${{ runner.arch }}-
-      - run: bun install --frozen-lockfile
-        env:
-          SKIP_FFMPEG: "true"
-      - name: Install the bundled FFmpeg runtime
-        run: |
-          node scripts/install-ffmpeg.mjs
-          echo "$PWD/node_modules/node-av/binary" >> "$GITHUB_PATH"
-      - name: Run tests and verification
-        env:
-          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-        run: bun run check
-
-  mac-checks:
-    name: macOS tests
-    needs: plan
-    if: needs.plan.outputs.mac_tests == '' && (github.event.action != 'closed' && needs.plan.outputs.macos == 'true')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 170
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      # GitHub-hosted macOS runner first, with CircleCI as the fallback.
-      - name: Test the macOS player on GitHub
-        id: github
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/ci/macos-handoff.mjs test
-      - name: Test the macOS player on CircleCI
-        if: steps.github.outputs.runner == 'circleci'
-        env:
-          RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
-          CIRCLECI_TOKEN: ${{ secrets.CIRCLECI_TOKEN }}
-          CIRCLECI_PROJECT_SLUG: ${{ vars.CIRCLECI_PROJECT_SLUG }}
-          CIRCLECI_PIPELINE_DEFINITION_ID: ${{ vars.CIRCLECI_PIPELINE_DEFINITION_ID }}
-        run: node scripts/ci/circleci-macos.mjs test
-
-  verification:
-    name: Release verification
-    permissions:
-      actions: read
-    needs: [plan, downloads, checks, mac-checks, android, backend-linux, macos]
-    if: always() && github.event.action != 'closed'
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Require successful PR checks
-        env:
-          PLAN: ${{ needs.plan.result }}
-          REUSE: ${{ toJSON(needs.plan.outputs) }}
-          WORKER: ${{ needs.downloads.result }}
-          ANY_BUILD: ${{ needs.plan.outputs.any }}
-          CHECKS: ${{ needs.checks.result }}
-          NEED_MAC: ${{ needs.plan.outputs.macos }}
-          MAC: ${{ needs.mac-checks.result }}
-          NEED_ANDROID: ${{ needs.plan.outputs.mobile }}
-          ANDROID: ${{ needs.android.result }}
-          NEED_SERVER: ${{ needs.plan.outputs.server }}
-          LINUX: ${{ needs.backend-linux.result }}
-          MAC_PACKAGES: ${{ needs.macos.result }}
-        run: |
-          require_success() {
-            [[ "$1" == success ]] || { [[ "$1" == skipped ]] && jq -e --arg key "$2" '.[$key] | test("^[0-9]+$")' <<< "$REUSE"; }
-          }
-          test "$PLAN" = success
-          if [[ "$(jq -r .needs_worker <<< "$REUSE")" != false ]]; then
-            require_success "$WORKER" worker
-          fi
-          if [[ "$(jq -r .tv_only <<< "$REUSE")" != true ]]; then
-            if [ "$ANY_BUILD" = true ]; then require_success "$CHECKS" checks; fi
-          fi
-          if [ "$NEED_MAC" = true ]; then require_success "$MAC" mac_tests; fi
-          if [ "$NEED_ANDROID" = true ]; then require_success "$ANDROID" android; fi
-          if [ "$NEED_SERVER" = true ]; then require_success "$LINUX" linux; fi
-          if [ "$NEED_MAC" = true ] || [ "$NEED_SERVER" = true ]; then
-            require_success "$MAC_PACKAGES" mac
-          fi
-
-      - &timings
-        name: Report completed build times
-        if: always() && !cancelled()
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
-            jq -r '
-              [.jobs[] | select(.started_at and .completed_at and .conclusion != "skipped") |
-                {name, conclusion, seconds: ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601))}]
-              | sort_by(-.seconds)
-              | "### Completed jobs (parallel times overlap)", "", "| Job | Result | Seconds |", "|---|---|---:|",
-                (.[] | "| \(.name) | \(.conclusion) | \(.seconds) |")
-            ' >> "$GITHUB_STEP_SUMMARY"
-
   tv:
-    name: TV APK${{ needs.plan.outputs.publish == 'true' && format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) || '' }}
+    name: TV APK${{ format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) }}
     needs: plan
-    if: needs.plan.outputs.tv_reuse == '' && (needs.plan.outputs.publish == 'true' && needs.plan.outputs.tv == 'true')
+    if: needs.plan.outputs.tv_reuse == '' && needs.plan.outputs.tv == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -312,7 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.source_sha }}
+          ref: ${{ github.sha }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -322,8 +98,8 @@ jobs:
           packages: platforms;android-37.2 build-tools;37.0.0
       - uses: gradle/actions/setup-gradle@v5
         with:
-          # Only trusted merges populate the release branch cache.
-          cache-read-only: ${{ needs.plan.outputs.publish != 'true' }}
+          # Only trusted merges populate the main branch cache.
+          cache-read-only: false
       # The build number only grows, so every release can update the last one in place.
       - name: Build APK
         env:
@@ -350,7 +126,7 @@ jobs:
           if-no-files-found: error
 
   android:
-    name: Android APK${{ needs.plan.outputs.publish == 'true' && format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) || '' }}
+    name: Android APK${{ format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) }}
     if: needs.plan.outputs.android == '' && needs.plan.outputs.mobile == 'true'
     needs: plan
     runs-on: ubuntu-24.04
@@ -358,7 +134,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.source_sha }}
+          ref: ${{ github.sha }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
@@ -380,11 +156,9 @@ jobs:
       - name: Install Nitro dependencies
         working-directory: apps/mobile
         run: bun install --frozen-lockfile
-      - run: bun run test:mobile
       - name: Compile release bytecode and native framework
         working-directory: apps/mobile
         run: |
-          bun run typecheck
           mkdir -p .build
           bun run nitro-ui bundle --output .build/app.js --platform android --release \
             --android-assets-dir .build/android-assets --static-framework-output .build/framework.cpp \
@@ -393,7 +167,7 @@ jobs:
         id: phone
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISH: ${{ needs.plan.outputs.publish }}
+          PUBLISH: "true"
           FLUX_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
           FLUX_NITRO_VERSION_CODE: ${{ needs.plan.outputs.build_number }}
         run: |
@@ -409,8 +183,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         if: steps.phone.outputs.mode == 'apk'
         with:
-          # Only trusted merges populate the release branch cache.
-          cache-read-only: ${{ needs.plan.outputs.publish != 'true' }}
+          # Only trusted merges populate the main branch cache.
+          cache-read-only: false
       # CMake build directories retain timestamps from another checkout.
       # Cache compiler results by content instead, including across JS edits.
       - name: Enable native compiler cache
@@ -436,13 +210,7 @@ jobs:
       - name: Reset compiler counters
         if: steps.native.outputs.enabled == 'true'
         run: ccache --zero-stats
-      - name: Build test APK
-        if: needs.plan.outputs.publish != 'true' && steps.phone.outputs.mode == 'apk'
-        env:
-          FLUX_ANDROID_TEST_SIGNING: "1"
-        run: bun run build:mobile
       - name: Sign Android update and build APK when required
-        if: needs.plan.outputs.publish == 'true'
         env:
           FLUX_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
           FLUX_NITRO_VERSION: ${{ needs.plan.outputs.version }}
@@ -484,15 +252,95 @@ jobs:
           echo '### Android compiler cache' >> "$GITHUB_STEP_SUMMARY"
           ccache --show-stats | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
-        if: needs.plan.outputs.publish == 'true'
         with:
           name: android
           path: .build/android/
           retention-days: 1
           if-no-files-found: error
 
+  ios:
+    name: iOS unsigned IPA
+    needs: plan
+    if: needs.plan.outputs.mobile == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - run: bun install --frozen-lockfile
+        env:
+          SKIP_FFMPEG: "true"
+      - name: Prepare Nitro and package the iPhone and iPad app
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios" CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" build
+          mkdir -p .build/Payload
+          cd .build
+          ditto "$RUNNER_TEMP/ios/Build/Products/Release-iphoneos/NitroUI.app" Payload/NitroUI.app
+          test -s Payload/NitroUI.app/NitroUI
+          plutil -lint Payload/NitroUI.app/Info.plist
+          ditto -c -k --keepParent Payload "Flux-iOS-$VERSION-unsigned.ipa"
+          unzip -tq "Flux-iOS-$VERSION-unsigned.ipa"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: apps/mobile/.build/Flux-iOS-*-unsigned.ipa
+          retention-days: 1
+          if-no-files-found: error
+
+  windows:
+    name: Backend (windows-x64)
+    needs: plan
+    if: needs.plan.outputs.server == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - run: bun run build:server
+        env:
+          FLUX_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          FLUX_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          VITE_FLUX_ITCH_DOWNLOAD_ORIGIN: ${{ vars.FLUX_ITCH_DOWNLOAD_ORIGIN }}
+      - name: Verify and zip the Windows server and web player
+        shell: pwsh
+        run: |
+          ./dist/server/flux-server.exe --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./dist/server/ffmpeg.exe -version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path dist/server/web/index.html)) { throw "Missing web player" }
+          Compress-Archive -Path dist/server/* -DestinationPath dist/flux-server-windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flux-server-windows-x64
+          path: dist/flux-server-windows-x64.zip
+          retention-days: 1
+          if-no-files-found: error
+
   backend-linux:
-    name: Backend (linux-x64)${{ needs.plan.outputs.publish == 'true' && format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) || '' }}
+    name: Backend (linux-x64)${{ format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) }}
     needs: plan
     if: needs.plan.outputs.linux == '' && needs.plan.outputs.server == 'true'
     runs-on: ubuntu-24.04
@@ -500,7 +348,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.source_sha }}
+          ref: ${{ github.sha }}
       - uses: ./.github/actions/package-server
         with:
           platform: linux-x64
@@ -512,7 +360,7 @@ jobs:
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
 
   macos:
-    name: Mac (Rust app, backend, server app)${{ needs.plan.outputs.publish == 'true' && format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) || '' }}
+    name: Mac (Rust app, backend, server app)${{ format(' {0}-build.{1}', needs.plan.outputs.version, needs.plan.outputs.build_number) }}
     needs: plan
     if: needs.plan.outputs.mac == '' && (needs.plan.outputs.macos == 'true' || needs.plan.outputs.server == 'true')
     runs-on: ubuntu-24.04
@@ -521,8 +369,7 @@ jobs:
       actions: write
       contents: read
     env:
-      RELEASE_SHA: ${{ needs.plan.outputs.source_sha }}
-      RELEASE_BRANCH: ${{ github.event.action == 'closed' && 'release' || 'main' }}
+      RELEASE_SHA: ${{ github.sha }}
       FLUX_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       FLUX_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
       BUILD_MACOS: ${{ needs.plan.outputs.macos }}
@@ -530,7 +377,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.source_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -551,7 +398,6 @@ jobs:
           CIRCLECI_PIPELINE_DEFINITION_ID: ${{ vars.CIRCLECI_PIPELINE_DEFINITION_ID }}
         run: node scripts/ci/circleci-macos.mjs package
       - uses: actions/upload-artifact@v7
-        if: needs.plan.outputs.publish == 'true'
         with:
           name: macos
           path: dist/release-mac/*
@@ -563,13 +409,14 @@ jobs:
     permissions:
       actions: read
       contents: write
-    needs: [plan, downloads, android, tv, backend-linux, macos]
+    needs: [plan, android, ios, tv, backend-linux, windows, macos]
     if: |
       always() && !cancelled() &&
-      needs.plan.outputs.publish == 'true' &&
-      (needs.plan.outputs.needs_worker == 'false' || needs.downloads.result == 'success') &&
+      needs.plan.outputs.any == 'true' &&
       needs.plan.result == 'success' &&
       (needs.plan.outputs.mobile != 'true' || needs.android.result == 'success' || needs.plan.outputs.android != '') &&
+      (needs.plan.outputs.mobile != 'true' || needs.ios.result == 'success') &&
+      (needs.plan.outputs.server != 'true' || needs.windows.result == 'success') &&
       (needs.plan.outputs.tv != 'true' || needs.tv.result == 'success' || needs.plan.outputs.tv_reuse != '') &&
       (needs.plan.outputs.server != 'true' || needs.backend-linux.result == 'success' || needs.plan.outputs.linux != '') &&
       ((needs.plan.outputs.server != 'true' && needs.plan.outputs.macos != 'true') ||
@@ -578,13 +425,13 @@ jobs:
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      RELEASE_SHA: ${{ github.sha }}
       FLUX_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       FLUX_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Retrieve unchanged packages from the failed release
@@ -597,7 +444,7 @@ jobs:
             gh run download "$RUN_ID" --name "$artifact" --dir release
           done
       - uses: actions/download-artifact@v8
-        if: needs.android.result == 'success' || needs.tv.result == 'success' || needs.backend-linux.result == 'success' || needs.macos.result == 'success'
+        if: needs.ios.result == 'success' || needs.windows.result == 'success' || needs.android.result == 'success' || needs.tv.result == 'success' || needs.backend-linux.result == 'success' || needs.macos.result == 'success'
         with:
           path: release
           merge-multiple: true
@@ -617,6 +464,7 @@ jobs:
             fi
           }
           if [ "$BUILD_ANDROID" = true ]; then
+            require_asset "Flux-iOS-${FLUX_RELEASE_VERSION}-unsigned.ipa"
             require_asset phone.txt
             if [[ -f Flux-Android.js ]]; then
               require_asset Flux-Android.js
@@ -631,12 +479,11 @@ jobs:
           if [ "$BUILD_MACOS" = true ]; then require_asset "Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg"; fi
           if [ "$BUILD_SERVER" = true ]; then
             require_asset "Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg"
+            require_asset flux-server-windows-x64.zip
             require_asset flux-server-linux-x64.tar.gz
             require_asset flux-server-macos-arm64.tar.gz
           fi
       - name: Generate release notes
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           # Measure from the last published release so a failed publish never
@@ -673,11 +520,11 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           cd release
-          files=(*.dmg *.apk *.tar.gz Flux-Android*.js phone*.txt)
+          files=(*.ipa *.zip *.dmg *.apk *.tar.gz Flux-Android*.js phone*.txt)
           [ ${#files[@]} -gt 0 ]
           sha256sum "${files[@]}" > SHA256SUMS
           cd ..
-          assets=(release/*.dmg release/*.apk release/*.tar.gz release/Flux-Android*.js release/phone*.txt release/SHA256SUMS)
+          assets=(release/*.ipa release/*.zip release/*.dmg release/*.apk release/*.tar.gz release/Flux-Android*.js release/phone*.txt release/SHA256SUMS)
           bash scripts/publish-release.sh release-notes.md "${assets[@]}"
 
       - name: Point phones at the published signed release
@@ -693,4 +540,18 @@ jobs:
         env:
           BUTLER_API_KEY: ${{ secrets.ITCH_API_KEY }}
         run: bash scripts/publish-itch.sh release
-      - *timings
+      - name: Report completed build times
+        if: always() && !cancelled()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -r '
+              [.jobs[] | select(.started_at and .completed_at and .conclusion != "skipped") |
+                {name, conclusion, seconds: ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601))}]
+              | sort_by(-.seconds)
+              | "### Completed jobs (parallel times overlap)", "", "| Job | Result | Seconds |", "|---|---|---:|",
+                (.[] | "| \(.name) | \(.conclusion) | \(.seconds) |")
+            ' >> "$GITHUB_STEP_SUMMARY"

@@ -29,5 +29,6 @@ export async function findFfmpeg(rootDir: string): Promise<string | null> {
     /* not installed with Bun */
   }
 
-  return candidates.find((candidate) => existsSync(candidate)) ?? null;
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  return candidates.map((path) => path + suffix).find((path) => existsSync(path)) ?? null;
 }

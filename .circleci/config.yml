@@ -112,13 +112,7 @@ workflows:
   macos-fallback:
     when:
       or:
-        - and:
-            - equal: [main, << pipeline.git.branch >>]
-            - or:
-                - equal: [test, << pipeline.parameters.macos-task >>]
-                - equal: [package, << pipeline.parameters.macos-task >>]
-        - and:
-            - equal: [release, << pipeline.git.branch >>]
-            - equal: [package, << pipeline.parameters.macos-task >>]
+        - equal: [test, << pipeline.parameters.macos-task >>]
+        - equal: [package, << pipeline.parameters.macos-task >>]
     jobs:
       - macos
