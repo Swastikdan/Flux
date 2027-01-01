@@ -42,6 +42,8 @@ section() {
   if [[ -n "$changes" ]]; then printf "\nWhat's new\n\n%s\n" "$changes"; fi
   printf '\n'
 }
+section 'iOS and iPadOS (unsigned, sign before installing)' 'Flux-iOS-*-unsigned.ipa' apps/mobile packages/media-core packages/api-client
+section 'Windows server and web player' 'flux-server-windows-x64.zip' apps/server apps/web packages/api-client scripts/build-server.ts
 section 'Android' 'Flux-Android-*.apk' apps/mobile packages/media-core
 if [[ -s "$artifacts/Flux-Android.js" ]]; then
   section 'Android UI update' 'Flux-Android.js' apps/mobile packages/media-core packages/api-client

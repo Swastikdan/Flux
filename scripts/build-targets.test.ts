@@ -6,10 +6,11 @@ const selected = (files: string[], target = "") =>
   Object.entries(buildTargets(files, target))
     .filter(([, value]) => value)
     .map(([key]) => key);
-test("Nitro changes release only the Android phone app", () => {
+test("Nitro changes release the mobile apps", () => {
   for (const file of [
     "apps/mobile/src/App.tsx",
     "apps/mobile/scripts/build-android-release.sh",
+    "apps/mobile/ios/NitroUI/AppDelegate.swift",
     "apps/mobile/android/app/build.gradle.kts",
   ])
     expect(selected([file])).toEqual(["mobile"]);

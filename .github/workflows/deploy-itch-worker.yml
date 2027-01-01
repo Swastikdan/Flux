@@ -2,14 +2,12 @@ name: Flux download Worker
 
 on:
   workflow_call:
+    inputs:
+      verify_only:
+        type: boolean
+        default: false
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - apps/landing/**
-      - packages/itch-downloads/**
-      - .github/workflows/deploy-itch-worker.yml
-  pull_request:
     branches: [main]
     paths:
       - apps/landing/**
@@ -22,7 +20,7 @@ permissions:
 jobs:
   worker:
     concurrency:
-      group: worker-${{ github.ref }}
+      group: worker-${{ inputs.verify_only && 'verify' || 'deploy' }}-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -60,7 +58,7 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       - name: Deploy verified Worker
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: inputs.verify_only != true && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

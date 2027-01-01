@@ -21,9 +21,7 @@ const {
 } = process.env;
 const task = process.argv[2];
 const workflowFile = "macos-runner.yml";
-// The dispatched workflow is read from `release`, so its check never lands on
-// the pull request's head commit.
-const ref = "release";
+const ref = "main";
 const pickupLimit = 30 * 60_000;
 const requestId = randomUUID();
 

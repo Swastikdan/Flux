@@ -16,7 +16,6 @@ type Job = { name: string; conclusion: string };
 type Run = {
   id: number;
   head_repository: { full_name: string } | null;
-  head_branch: string;
   display_title: string;
   conclusion: string;
 };
@@ -76,14 +75,13 @@ async function reuse(base: string, head: string, targets: Targets, publish: bool
   const outputs: Record<string, string | number> = {};
   const attempted = new Set<string>();
   const { workflow_runs }: { workflow_runs: Run[] } = await api(
-    "workflows/release.yml/runs?event=pull_request&branch=main&per_page=30",
+    `workflows/release.yml/runs?event=${publish ? "push&branch=main" : "pull_request"}&per_page=30`,
   );
   const prefix = publish ? "Publish " : `Verify #${process.env.PR} ${process.env.BASE_SHA} `;
   const candidates = workflow_runs.filter(
     (run) =>
       run.id !== Number(process.env.GITHUB_RUN_ID) &&
       run.head_repository?.full_name === releaseRepository() &&
-      run.head_branch === "main" &&
       run.display_title.startsWith(prefix) &&
       ["failure", "success", "cancelled"].includes(run.conclusion),
   );
@@ -148,7 +146,8 @@ if (import.meta.main) {
   const { BASE_SHA, HEAD_SHA, GITHUB_OUTPUT, PUBLISH } = process.env;
   if (!BASE_SHA || !HEAD_SHA || !GITHUB_OUTPUT) throw new Error("Missing release inputs");
   const publish = PUBLISH === "true";
-  const last = git("tag", "--merged", BASE_SHA, "--list", "v*-build.*", "--sort=-version:refname")
+  // The last pre-migration release tag is on the old release branch.
+  const last = git("tag", "--list", "v*-build.*", "--sort=-version:refname")
     .split("\n")
     .find((tag) => /^v\d+\.\d+\.\d+-build\.\d+$/.test(tag));
   const base =

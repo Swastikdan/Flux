@@ -27,8 +27,10 @@ async function buildServer(): Promise<void> {
   );
   if (cargo.status !== 0) throw new Error("cargo build failed");
   // Migrations are embedded in the binary.
-  await copyFile(join(root, "apps/server/target/release/flux-server"), join(outDir, "flux-server"));
-  await chmod(join(outDir, "flux-server"), 0o755);
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  const server = `flux-server${suffix}`;
+  await copyFile(join(root, "apps/server/target/release", server), join(outDir, server));
+  await chmod(join(outDir, server), 0o755);
 
   console.log("· Bundling FFmpeg");
   // Match the desktop packaging option: use the 4.8 MB minimal build when the
@@ -50,14 +52,14 @@ async function buildServer(): Promise<void> {
       "FFmpeg binary missing; install the project dependencies before building the server.",
     );
   }
-  const ffmpegOut = join(outDir, "ffmpeg");
+  const ffmpegOut = join(outDir, `ffmpeg${suffix}`);
   await copyFile(ffmpegSource, ffmpegOut);
   await chmod(ffmpegOut, 0o755);
 
   console.log("");
   console.log("✓ Flux Server built: dist/server");
-  console.log("  · Run:            ./dist/server/flux-server");
-  console.log("  · Version:        ./dist/server/flux-server --version");
+  console.log(`  · Run:            ./dist/server/${server}`);
+  console.log(`  · Version:        ./dist/server/${server} --version`);
   console.log("  · Data directory: FLUX_DATA_DIR (defaults to the app support folder)");
   console.log("  · Open the server address in a browser, or use --no-ui for API only.");
 }

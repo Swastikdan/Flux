@@ -2,7 +2,7 @@ name: TV validation
 
 on:
   pull_request:
-    branches: [release]
+    branches: [main]
 
 permissions:
   contents: read
