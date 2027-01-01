@@ -482,6 +482,13 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
     <div
       ref={containerRef}
       onClick={() => setPlayerMenu(null)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && playerMenu) {
+          event.stopPropagation();
+          setPlayerMenu(null);
+          containerRef.current?.querySelector<HTMLElement>(".media-skin")?.focus();
+        }
+      }}
       onContextMenu={(event) => {
         event.preventDefault();
         setPlayerMenu({ x: event.clientX, y: event.clientY });
@@ -593,7 +600,11 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
                       aria-label={skipLabel(autoSkipCountdown.kind)}
                     >
                       <SkipTimer
-                        key={JSON.stringify([fileId, autoSkipCountdown.kind, autoSkipCountdown.end])}
+                        key={JSON.stringify([
+                          fileId,
+                          autoSkipCountdown.kind,
+                          autoSkipCountdown.end,
+                        ])}
                         kind={autoSkipCountdown.kind}
                         videoRef={videoRef}
                         onExpire={skipCurrentSegment}
@@ -684,8 +695,11 @@ export function BrowserWatchPlayer({ fileId }: { fileId: string }) {
   );
 }
 
-
-function SkipTimer({ kind, videoRef, onExpire }: {
+function SkipTimer({
+  kind,
+  videoRef,
+  onExpire,
+}: {
   kind: SkipSegmentKind;
   videoRef: { current: HTMLVideoElement | null };
   onExpire: () => void;
@@ -718,15 +732,14 @@ function SkipTimer({ kind, videoRef, onExpire }: {
     <>
       <span
         aria-hidden="true"
-        className="absolute inset-y-0 left-0 bg-black/15 transition-[width] duration-75"
+        className="absolute inset-0 origin-left bg-black/15 motion-safe:transition-transform duration-75"
         style={{
-          width: `${Math.min(100, Math.max(0, (1 - remainingMs / (AUTO_SKIP_COUNTDOWN_SECONDS * 1000)) * 100))}%`,
+          transform: `scaleX(${Math.min(1, Math.max(0, 1 - remainingMs / (AUTO_SKIP_COUNTDOWN_SECONDS * 1000)))})`,
         }}
       />
       <span className="relative inline-flex items-center gap-2">
         <SkipForward size={17} />
-        {skipLabel(kind)} ·{" "}
-        {Math.max(1, Math.ceil(remainingMs / 1000))}s
+        {skipLabel(kind)} · {Math.max(1, Math.ceil(remainingMs / 1000))}s
       </span>
     </>
   );

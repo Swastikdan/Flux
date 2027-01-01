@@ -47,8 +47,8 @@
     .meta-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
     .meta-pill strong { color: var(--ink); }
     .nav { display: flex; flex-wrap: wrap; gap: 6px; position: sticky; top: 0; z-index: 20; background: rgba(6,6,6,0.92); backdrop-filter: blur(10px); padding: 10px 0; border-bottom: 1px solid #1E1E20; }
-    .nav a { text-decoration: none; font-size: 12px; font-weight: 600; color: var(--muted); padding: 7px 13px; border-radius: 999px; background: var(--surface); border: 1px solid transparent; transition: 140ms; }
-    .nav a:hover { color: var(--ink); background: var(--elevated); border-color: var(--line); }
+    .nav a { text-decoration: none; font-size: 12px; font-weight: 600; color: var(--muted); padding: 7px 13px; border-radius: 999px; background: var(--surface); border: 1px solid transparent; transition: color 140ms, background-color 140ms, border-color 140ms; }
+    .nav a:is(:hover, :focus-visible) { color: var(--ink); background: var(--elevated); border-color: var(--line); }
 
     section { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 64px; }
     .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -58,8 +58,8 @@
     .grid-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 
     /* Swatches */
-    .swatch { background: var(--surface-low); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; cursor: pointer; transition: transform 140ms, border-color 140ms; text-align: left; padding: 0; color: inherit; }
-    .swatch:hover { transform: translateY(-1px); border-color: var(--muted); }
+    .swatch { background: var(--surface-low); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; cursor: pointer; transition: border-color 140ms; text-align: left; padding: 0; color: inherit; }
+    .swatch:is(:hover, :focus-visible) { border-color: var(--muted); }
     .swatch-split { display: grid; grid-template-columns: 1fr 2fr; height: 52px; }
     .swatch-body { padding: 10px; }
     .swatch-name { font-size: 12px; font-weight: 700; font-family: var(--mono); }
@@ -174,7 +174,7 @@
     .dock { display: inline-flex; align-items: center; gap: 6px; padding: 6px; border-radius: 999px; background: #272727; box-shadow: 0 10px 28px -4px rgba(0,0,0,0.56); }
     .dock button {
       border: 0; background: transparent; color: #BCBCBC; font-family: inherit; font-size: 13px; font-weight: 600;
-      height: 44px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: 180ms;
+      height: 44px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: opacity 180ms, transform 180ms;
     }
     .dock button[aria-selected="true"] { background: #F4F4F4; color: #141414; font-weight: 700; padding: 0 18px; }
     .dock button .icon-svg { width: 20px; height: 20px; }
@@ -188,7 +188,7 @@
     .controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
     .filter-row { display: flex; flex-wrap: wrap; gap: 6px; }
     .filter-btn { font-family: inherit; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-low); color: var(--muted); cursor: pointer; }
-    .filter-btn[data-active="true"] { background: var(--ink); color: var(--on-brand); border-color: var(--ink); }
+    .filter-btn[aria-pressed="true"] { background: var(--ink); color: var(--on-brand); border-color: var(--ink); }
     input[type="search"], select {
       font-family: inherit; font-size: 12px; padding: 7px 11px; border-radius: 10px;
       background: var(--canvas); border: 1px solid var(--line); color: var(--ink);
@@ -212,14 +212,17 @@
     .style-pill.bold { background: var(--ink); color: var(--on-brand); }
     .style-pill.linear { border: 1px solid var(--line); color: var(--muted); }
     .copy-btn { font-family: var(--mono); font-size: 12px; background: transparent; border: 0; color: var(--ink); cursor: pointer; padding: 0; text-align: left; }
-    .copy-btn:hover { text-decoration: underline; }
+    .copy-btn:is(:hover, :focus-visible) { text-decoration: underline; }
     .toast {
       position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(16px);
       background: var(--ink); color: var(--on-brand); padding: 8px 16px; border-radius: 999px;
-      font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: 180ms; z-index: 50;
+      font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 180ms, transform 180ms; z-index: 50;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     code { font-family: var(--mono); font-size: 12px; color: var(--ink); background: var(--elevated); padding: 1px 6px; border-radius: 6px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -371,13 +374,14 @@
       </div>
       <div class="controls">
         <div class="filter-row" id="icon-filters">
-          <button class="filter-btn" data-filter="all" data-active="true">All (59)</button>
-          <button class="filter-btn" data-filter="bold" data-active="false">Bold (16)</button>
-          <button class="filter-btn" data-filter="linear" data-active="false">Linear (43)</button>
-          <button class="filter-btn" data-filter="tab" data-active="false">Bottom Tabs</button>
-          <button class="filter-btn" data-filter="new" data-active="false">Details Header</button>
+          <button class="filter-btn" data-filter="all" aria-pressed="true">All (59)</button>
+          <button class="filter-btn" data-filter="bold" aria-pressed="false">Bold (16)</button>
+          <button class="filter-btn" data-filter="linear" aria-pressed="false">Linear (43)</button>
+          <button class="filter-btn" data-filter="tab" aria-pressed="false">Bottom Tabs</button>
+          <button class="filter-btn" data-filter="new" aria-pressed="false">Details Header</button>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <label for="search">Search icons</label>
           <input id="search" type="search" placeholder="Search file, Solar slug, role..." />
           <select id="size-select" aria-label="Icon preview size">
             <option value="18">18 px</option>
@@ -435,9 +439,13 @@
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
     }
-    function copyText(text) {
-      navigator.clipboard?.writeText(text).catch(() => {});
-      showToast(`Copied ${text}`);
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`Copied ${text}`);
+      } catch {
+        showToast("Could not copy to the clipboard.");
+      }
     }
 
     // Palette
@@ -555,7 +563,7 @@
     document.querySelectorAll("#icon-filters .filter-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         activeFilter = btn.dataset.filter;
-        document.querySelectorAll("#icon-filters .filter-btn").forEach((b) => b.dataset.active = String(b === btn));
+        document.querySelectorAll("#icon-filters .filter-btn").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
         renderIcons();
       });
     });

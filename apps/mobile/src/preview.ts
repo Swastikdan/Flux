@@ -29,9 +29,9 @@ export function previewDocument(url: string) {
   }
   return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://www.vidy.st; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
-<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}#loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000;z-index:10;transition:opacity .2s ease}#loader.ready{opacity:0;pointer-events:none}#loader i{width:28px;height:28px;border:2.5px solid rgba(252,252,252,.22);border-top-color:#fcfcfc;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}</style>
+<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}#loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000;z-index:10;transition:opacity .2s ease}#loader.ready{opacity:0;pointer-events:none}#loader i{width:28px;height:28px;border:2.5px solid rgba(252,252,252,.22);border-top-color:#fcfcfc;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#loader{transition:none}#loader i{animation:none}}</style>
 <div id="loader" aria-label="Loading"><i></i></div>
-<iframe allowfullscreen allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer" src="${url.replace(/&/g, '&amp;')}"></iframe>
+<iframe title="Video preview" allowfullscreen allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer" src="${url.replace(/&/g, '&amp;')}"></iframe>
 <script>
 const frame = document.querySelector('iframe');
 const loader = document.getElementById('loader');

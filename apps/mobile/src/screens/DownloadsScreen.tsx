@@ -19,6 +19,8 @@ import { queueServerDownload, type OfflineDownload } from '@/server/downloads'
 import { useApp } from '@/state'
 import { alphaColor, useColors } from '@/theme'
 
+const pageSize = 20
+
 export function DownloadsScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const colors = useColors()
@@ -33,6 +35,7 @@ export function DownloadsScreen() {
     resumeDownload,
     cancelDownload,
   } = useApp()
+  const [visibleLimit, setVisibleLimit] = useState(pageSize)
   const [message, setMessage] = useState('')
   const [removing, setRemoving] = useState<string>()
   const items = offlineDownloadsLoaded ? offlineDownloads : undefined
@@ -122,7 +125,7 @@ export function DownloadsScreen() {
                 message="Use Download from any movie or series menu to save videos for offline viewing."
               />
             ) : null}
-            {visible?.map((item) => {
+            {visible?.slice(0, visibleLimit).map((item) => {
               const fileId = item.status === 'failed' ? retryFileId(item) : undefined
               const percent = downloadPercent(item)
               const statusText =
@@ -253,6 +256,12 @@ export function DownloadsScreen() {
                 </SettingsGroup>
               )
             })}
+            {visible && visible.length > visibleLimit ? (
+              <SecondaryButton
+                label={`Show more downloads (${visible.length - visibleLimit} remaining)`}
+                onPress={() => setVisibleLimit((limit) => limit + pageSize)}
+              />
+            ) : null}
           </ScrollViewContent>
         </ScrollView>
       </PullToRefresh>
