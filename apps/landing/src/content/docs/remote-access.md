@@ -6,7 +6,7 @@ order: 8
 lede: Flux has no relay service. To watch away from home, put it behind a reverse proxy with a trusted certificate, then forward one port.
 ---
 
-Set the public address under **Settings → Server → Network → Remote access**.
+Set the public address under **Settings → Network → Remote access**.
 
 Caddy obtains and renews a certificate on its own:
 
