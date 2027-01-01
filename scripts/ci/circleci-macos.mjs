@@ -15,17 +15,26 @@ const {
 } = process.env;
 const task = process.argv[2];
 const branch = process.env.GITHUB_HEAD_REF || "main";
+// What each task leaves behind.
+const files = {
+  test: [],
+  package: [`Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`, "flux-server-macos-arm64.tar.gz"],
+  app: [`Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`],
+  ios: [`Flux-iOS-${FLUX_RELEASE_VERSION}-unsigned.ipa`],
+  "ios-check": [],
+};
 
 if (!CIRCLECI_TOKEN || !CIRCLECI_PROJECT_SLUG || !CIRCLECI_PIPELINE_DEFINITION_ID) {
   throw new Error(
     "Set the CIRCLECI_TOKEN secret and the CIRCLECI_PROJECT_SLUG and CIRCLECI_PIPELINE_DEFINITION_ID variables.",
   );
 }
-if (!/^[a-f0-9]{40}$/.test(RELEASE_SHA ?? "") || !["test", "package"].includes(task)) {
-  throw new Error("Expected a release commit SHA and a test or package task.");
+if (!/^[a-f0-9]{40}$/.test(RELEASE_SHA ?? "") || !(task in files)) {
+  throw new Error(`Expected a release commit SHA and one of ${Object.keys(files).join(", ")}.`);
 }
 if (
-  task === "package" &&
+  files[task].length &&
+  FLUX_BUILD_NUMBER &&
   (!/^\d+\.\d+\.\d+$/.test(FLUX_RELEASE_VERSION) || !/^\d+$/.test(FLUX_BUILD_NUMBER))
 ) {
   throw new Error("Packaging needs a reserved version and build number.");
@@ -49,10 +58,12 @@ async function circle(path, body, allowNotFound = false) {
 
 const { id } = await circle(project + "/pipeline/run", {
   definition_id: CIRCLECI_PIPELINE_DEFINITION_ID,
-  config: { branch: "main" },
+  config: { branch },
   checkout: { branch },
   parameters: {
     "macos-task": task,
+    // The Rust player and server stay on the Xcode they were tested with.
+    xcode: ["test", "package"].includes(task) ? "26.6" : "27.3",
     "release-sha": RELEASE_SHA,
     "release-version": FLUX_RELEASE_VERSION,
     "build-number": FLUX_BUILD_NUMBER,
@@ -121,15 +132,12 @@ const job = jobs.find(({ name, status }) => name === "macos" && status === "succ
 if (!job) throw new Error("CircleCI did not report a successful macOS job.");
 console.log(`CircleCI macOS job passed: ${job.job_number}`);
 
-if (task === "package") {
+// PR checks have no build number and only need the result.
+if (files[task].length && FLUX_BUILD_NUMBER) {
   const { items } = await circle(`${project}/${job.job_number}/artifacts`);
-  const names = [
-    `Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`,
-    "flux-server-macos-arm64.tar.gz",
-  ];
   const output = "dist/release-mac";
   await mkdir(output, { recursive: true });
-  for (const name of names) {
+  for (const name of files[task]) {
     const artifact = items.find(({ path }) => path === `macos/${name}`);
     if (!artifact) throw new Error(`CircleCI did not produce ${name}`);
     await downloadArtifact(artifact.url, join(output, name));

@@ -203,13 +203,13 @@ If a job fails without a code change, use **Re-run failed jobs** in GitHub Actio
 
 Run `bun run build:check` for workspace checks, the Worker build, the Android check, and server assembly. Run `bun run build:check:mobile` for the Android typecheck, tests, and bundle.
 
-When GitHub Actions abandons or cancels a macOS release job, the workflow can
-run the same tests or packaging on CircleCI. Configure an API-triggered
+Mac and iOS jobs run on GitHub first. When GitHub has no Mac free or cancels the
+job, the workflow runs the same work on CircleCI. Configure an API-triggered
 CircleCI pipeline for this repository using `.circleci/config.yml`. Set the
 GitHub Actions secret `CIRCLECI_TOKEN` and repository variables
 `CIRCLECI_PROJECT_SLUG` and `CIRCLECI_PIPELINE_DEFINITION_ID`. Set
 `FLUX_TMDB_TOKEN` in the CircleCI project to bundle the same TMDB token in the
-macOS server. The Mac app needs Xcode 27 and builds only on GitHub. The release workflow still requires a successful macOS result
+macOS server. The release workflow still requires a successful macOS result
 and publishes the packages from GitHub.
 
 ## Documentation

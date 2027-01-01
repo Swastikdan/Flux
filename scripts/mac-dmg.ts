@@ -68,7 +68,11 @@ function attachWritable(dmg: string): string {
   return match[1].replaceAll("&amp;", "&");
 }
 
-/** Author the Finder window, icon positions and background, then compress. */
+/**
+ * Author the Finder window, icon positions and background, then compress.
+ * Flux.app uses a saved layout because CI Macs can't always automate Finder.
+ * The layout names the volume and the app, so Flux Beta still asks Finder.
+ */
 export function styledDmg(
   imageRoot: string,
   staging: string,
@@ -79,6 +83,9 @@ export function styledDmg(
   const background = join(imageRoot, ".background");
   mkdirSync(background);
   copyFileSync(dmgBackground(staging), join(background, "background.tiff"));
+  const savedLayout = appName === "Flux";
+  if (savedLayout)
+    copyFileSync(join(root, "build", "flux-dmg-layout.DS_Store"), join(imageRoot, ".DS_Store"));
   detachStalePlayerVolumes(appName);
   const rw = join(staging, `${tag}-rw.dmg`);
   run("hdiutil", [
@@ -119,7 +126,7 @@ with timeout of 120 seconds
   end tell
 end timeout
 `;
-    run("osascript", ["-e", script]);
+    if (!savedLayout) run("osascript", ["-e", script]);
     // Finder normalizes the volume root while writing .DS_Store; restore the
     // custom icon afterwards so it survives the detach/convert.
     copyFileSync(

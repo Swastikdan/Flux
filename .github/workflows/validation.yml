@@ -175,10 +175,36 @@ jobs:
   mac-app:
     name: Mac app
     needs: plan
-    if: needs.plan.outputs.macos == 'true' && needs.plan.outputs.mac_app == ''
-    uses: ./.github/workflows/mac-app.yml
-    with:
-      sha: ${{ github.event.pull_request.head.sha }}
+    if: needs.plan.outputs.can_dispatch == 'true' && needs.plan.outputs.macos == 'true' && needs.plan.outputs.mac_app == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    permissions:
+      actions: write
+      contents: read
+    env:
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      # GitHub-hosted macOS runner first, with CircleCI as the fallback.
+      - name: Build on GitHub
+        id: github
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/macos-handoff.mjs app
+      - name: Build on CircleCI
+        if: steps.github.outputs.runner == 'circleci'
+        env:
+          CIRCLECI_TOKEN: ${{ secrets.CIRCLECI_TOKEN }}
+          CIRCLECI_PROJECT_SLUG: ${{ vars.CIRCLECI_PROJECT_SLUG }}
+          CIRCLECI_PIPELINE_DEFINITION_ID: ${{ vars.CIRCLECI_PIPELINE_DEFINITION_ID }}
+        run: node scripts/ci/circleci-macos.mjs app
 
   mac-checks:
     name: macOS tests
@@ -260,25 +286,36 @@ jobs:
   ios:
     name: iOS simulator
     needs: plan
-    if: needs.plan.outputs.mobile == 'true' && needs.plan.outputs.ios == ''
-    runs-on: xcode-27
-    timeout-minutes: 60
+    if: needs.plan.outputs.can_dispatch == 'true' && needs.plan.outputs.mobile == 'true' && needs.plan.outputs.ios == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    permissions:
+      actions: write
+      contents: read
+    env:
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v7
         with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - run: bun install --frozen-lockfile
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      # GitHub-hosted macOS runner first, with CircleCI as the fallback.
+      - name: Build on GitHub
+        id: github
         env:
-          SKIP_FFMPEG: "true"
-      - working-directory: apps/mobile
-        run: |
-          bun install --frozen-lockfile
-          xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/macos-handoff.mjs ios-check
+      - name: Build on CircleCI
+        if: steps.github.outputs.runner == 'circleci'
+        env:
+          CIRCLECI_TOKEN: ${{ secrets.CIRCLECI_TOKEN }}
+          CIRCLECI_PROJECT_SLUG: ${{ vars.CIRCLECI_PROJECT_SLUG }}
+          CIRCLECI_PIPELINE_DEFINITION_ID: ${{ vars.CIRCLECI_PIPELINE_DEFINITION_ID }}
+        run: node scripts/ci/circleci-macos.mjs ios-check
 
   windows:
     name: Windows check

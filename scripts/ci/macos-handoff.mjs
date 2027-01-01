@@ -1,5 +1,5 @@
 // Runs the release's macOS task on a GitHub-hosted runner when one picks it up
-// within five minutes; otherwise cancels that run so the caller can hand the
+// within thirty minutes; otherwise cancels that run so the caller can hand the
 // task to CircleCI. Writes `runner=github` or `runner=circleci` to
 // $GITHUB_OUTPUT and fails only when the GitHub runner ran the task and it
 // failed.
@@ -17,14 +17,18 @@ const {
   FLUX_RELEASE_VERSION = "",
   FLUX_BUILD_NUMBER = "",
 } = process.env;
+const tasks = ["test", "package", "app", "ios", "ios-check"];
 const task = process.argv[2];
 const workflowFile = "macos-runner.yml";
-const ref = "main";
+// The artifact each packaging task uploads.
+const artifacts = { package: "macos", app: "mac-app", ios: "ios" };
+// Rust runs stay on main so every PR shares their compile cache.
+const ref = ["test", "package"].includes(task) ? "main" : process.env.GITHUB_HEAD_REF || "main";
 const pickupLimit = 30 * 60_000;
 const requestId = randomUUID();
 
-if (!/^[a-f0-9]{40}$/.test(RELEASE_SHA ?? "") || !["test", "package"].includes(task)) {
-  throw new Error("Expected a release commit SHA and a test or package task.");
+if (!/^[a-f0-9]{40}$/.test(RELEASE_SHA ?? "") || !tasks.includes(task)) {
+  throw new Error(`Expected a release commit SHA and one of ${tasks.join(", ")}.`);
 }
 
 async function gh(...args) {
@@ -85,42 +89,49 @@ try {
 }
 
 const dispatchedAt = Date.now();
-async function findJob() {
-  if (!runId) {
-    const { workflow_runs: runs } = await api(
-      `actions/workflows/${workflowFile}/runs?event=workflow_dispatch&branch=${ref}&per_page=30`,
-    );
-    runId = runs.find(({ display_title }) => display_title.endsWith(requestId))?.id;
-    if (!runId) return null;
-    console.log(`Dispatched GitHub run ${runId}`);
+const waiting = ({ status }) => ["queued", "waiting", "pending", "requested"].includes(status);
+async function findRun() {
+  if (runId) return api(`actions/runs/${runId}`);
+  const { workflow_runs: runs } = await api(
+    `actions/workflows/${workflowFile}/runs?event=workflow_dispatch&branch=${encodeURIComponent(ref)}&per_page=30`,
+  );
+  const found = runs.find(({ display_title }) => display_title.endsWith(requestId));
+  if (found) {
+    runId = found.id;
+    console.log(`Dispatched GitHub run ${found.html_url}`);
   }
-  const { jobs } = await api(`actions/runs/${runId}/jobs`);
-  return jobs[0] ?? null;
+  return found;
 }
 
-// Wait for a runner to pick the job up.
-let job = null;
-while (Date.now() - dispatchedAt < pickupLimit) {
-  job = await findJob();
-  if (job && job.status !== "queued" && job.status !== "waiting" && job.status !== "pending") break;
-  job = null;
+// The Mac app uses two jobs in a row, and either one can wait for a runner.
+let result;
+let jobs = [];
+while (result?.status !== "completed") {
   await delay(15_000);
+  result = await findRun();
+  if (result) ({ jobs } = await api(`actions/runs/${runId}/jobs`));
+  const queuedSince = result
+    ? jobs.filter(waiting).map(({ created_at }) => Date.parse(created_at))
+    : [dispatchedAt];
+  if (queuedSince.some((since) => Date.now() - since > pickupLimit)) {
+    console.log("No GitHub-hosted macOS runner picked up the job within thirty minutes.");
+    await cancelRun();
+    await handOff("circleci");
+    process.exit(0);
+  }
 }
-if (!job) {
-  console.log("No GitHub-hosted macOS runner picked up the job within thirty minutes.");
-  await cancelRun();
+
+const failed = jobs.find(
+  ({ conclusion }) => !["success", "skipped", "cancelled"].includes(conclusion),
+);
+if (failed)
+  throw new Error(`GitHub macOS ${task} ended with ${failed.conclusion}: ${failed.html_url}`);
+if (jobs.some(({ conclusion }) => conclusion === "cancelled") || result.conclusion !== "success") {
+  // GitHub drops a job it can't find a runner for, or loses the runner midway.
+  console.log("GitHub cancelled the macOS job.");
   await handOff("circleci");
-  process.exit(0);
-}
-
-console.log(`GitHub runner ${job.runner_name ?? ""} started the macOS ${task}.`);
-while (job.status !== "completed") {
-  await delay(30_000);
-  job = await findJob();
-}
-
-if (job.conclusion === "success") {
-  if (task === "package" && FLUX_BUILD_NUMBER !== "1") {
+} else {
+  if (artifacts[task] && FLUX_BUILD_NUMBER) {
     await gh(
       "run",
       "download",
@@ -128,16 +139,10 @@ if (job.conclusion === "success") {
       "--repo",
       GITHUB_REPOSITORY,
       "-n",
-      "macos",
+      artifacts[task],
       "-D",
       "dist/release-mac",
     );
   }
   await handOff("github");
-} else if (job.conclusion === "cancelled") {
-  // The runner was lost mid-task; CircleCI can still finish it.
-  console.log("The GitHub macOS job was cancelled after it started.");
-  await handOff("circleci");
-} else {
-  throw new Error(`GitHub macOS ${task} ended with ${job.conclusion}: ${job.html_url}`);
 }
