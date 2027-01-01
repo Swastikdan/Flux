@@ -1,45 +1,74 @@
-const languages = {
-  English: 'en eng',
-  Spanish: 'es spa',
-  French: 'fr fra fre',
-  German: 'de deu ger',
-  Italian: 'it ita',
-  Portuguese: 'pt por',
-  Hindi: 'hi hin',
-  Bengali: 'bn ben bangla বাংলা',
-  Japanese: 'ja jpn',
-  Korean: 'ko kor',
-  Chinese: 'zh zho chi cmn',
-  Arabic: 'ar ara',
-  Russian: 'ru rus',
-}
+import { languageNames } from '@flux/media-core'
 
-const names = new Map<string, string>()
-for (const [name, codes] of Object.entries(languages)) {
-  for (const key of [name.toLowerCase(), ...codes.split(' ')]) names.set(key, name)
-}
+const names = new Map(Object.entries(languageNames))
+for (const name of Object.values(languageNames)) names.set(name.toLowerCase(), name)
+names.set('bangla', 'Bengali')
+names.set('বাংলা', 'Bengali')
+names.set('cmn', 'Chinese')
 
-type RawTrack = { label?: string; language?: string; languageName?: string; selected: boolean }
-type Track = { label: string; language: string; selected: boolean }
+type RawTrack = {
+  label?: string
+  language?: string
+  languageName?: string
+  codec?: string
+  default?: string
+  forced?: string
+  hearingImpaired?: string
+  external?: string
+  selected: boolean
+}
+type Track = { label: string; language: string; selected: boolean; value?: string }
 
 function describeTracks(tracks: RawTrack[], kind: string): Track[] {
-  const resolved = tracks.map(({ language, languageName, label, selected }, index) => {
+  const resolved = tracks.map((track) => {
+    const { language, languageName, label, selected } = track
     const code = language?.trim().toLowerCase().split(/[-_]/)[0] ?? ''
-    // Container titles can be identical release-site names on every stream.
-    const tag = names.get(code) || languageName
     const tokens = label?.toLowerCase().split(/[\s.[\]()_-]+/) ?? []
-    const fallback = tokens.map((token) => names.get(token)).find(Boolean)
-    const name = tag || fallback || ''
-    const flags = tokens.filter((token) => ['forced', 'sdh', 'cc', 'commentary'].includes(token))
-    const suffix = flags.length ? ` (${flags.join(', ').toUpperCase()})` : ''
-    return { language: name, selected, label: name ? name + suffix : `${kind} ${index + 1}` }
+    const name =
+      names.get(code) ||
+      languageName?.trim() ||
+      tokens.map((token) => names.get(token)).find(Boolean) ||
+      ''
+    const flags = new Set(
+      tokens.filter((token) => ['forced', 'sdh', 'cc', 'commentary'].includes(token)),
+    )
+    if (track.forced === 'yes') flags.add('forced')
+    if (track.hearingImpaired === 'yes' && !flags.has('cc')) flags.add('sdh')
+    const variants = [...flags].map((flag) =>
+      flag === 'forced' ? 'Forced' : flag === 'commentary' ? 'Commentary' : flag.toUpperCase(),
+    )
+    if (tokens.includes('signs') || tokens.includes('songs')) {
+      variants.push(
+        tokens.includes('signs') && tokens.includes('songs')
+          ? 'Signs & Songs'
+          : tokens.includes('signs')
+            ? 'Signs'
+            : 'Songs',
+      )
+    }
+    const suffix = variants.length ? ` (${variants.join(', ')})` : ''
+    const title = label?.trim() ?? ''
+    const meaningful =
+      title && !/^(?:sub(?:title)?|track|audio|s)\s*#?\d+$|\.(org|com|net|tv|io)\b/i.test(title)
+    const fallback = meaningful ? title : kind === 'Subtitle' ? 'Unknown language' : kind
+    const codec = track.codec?.replace(/^subrip$/i, 'SRT').toUpperCase()
+    const detail = [
+      track.default === 'yes' && 'Default',
+      track.external === 'yes' && 'External',
+      codec,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    return { language: name, selected, label: name ? name + suffix : fallback, detail }
   })
-  const labels = resolved.map((track) => track.label)
-  return resolved.map((track, i) =>
-    labels.indexOf(track.label) === labels.lastIndexOf(track.label)
-      ? track
-      : { ...track, label: `${track.label} · ${i + 1}` },
-  )
+  const counts = new Map<string, number>()
+  return resolved.map(({ detail, ...track }) => {
+    const key = track.label + '\n' + detail
+    const occurrence = (counts.get(key) ?? 0) + 1
+    counts.set(key, occurrence)
+    const value = [detail, occurrence > 1 && `Variant ${occurrence}`].filter(Boolean).join(' · ')
+    return value ? { ...track, value } : track
+  })
 }
 
 export function playerTracks(json: string) {
@@ -64,6 +93,7 @@ export type SavedTrack =
   | {
       language: string
       label: string
+      detail?: string
       occurrence: number
       index?: number
     }
@@ -83,7 +113,7 @@ function baseTrackLabel(label: string) {
 }
 
 function isUnlabeled(track: Track) {
-  return !track.language && /^(Audio|Subtitle) \d+$/.test(track.label)
+  return !track.language && ['Audio', 'Unknown language'].includes(track.label)
 }
 
 export function rememberTrack(tracks: Track[], index: number): SavedTrack | undefined {
@@ -97,7 +127,7 @@ export function rememberTrack(tracks: Track[], index: number): SavedTrack | unde
   const occurrence = tracks
     .slice(0, index)
     .filter((track) => baseTrackLabel(track.label) === label).length
-  return { language: selected.language, label, occurrence, index }
+  return { language: selected.language, label, detail: selected.value, occurrence, index }
 }
 
 export function matchSavedTrack(tracks: Track[], saved: SavedTrack): number | undefined {
@@ -111,6 +141,8 @@ export function matchSavedTrack(tracks: Track[], saved: SavedTrack): number | un
       .map((track, idx) => ({ idx, label: baseTrackLabel(track.label) }))
       .filter((entry) => entry.label === saved.label)
     if (exact.length > 0) {
+      const variant = saved.detail && exact.find(({ idx }) => tracks[idx]?.value === saved.detail)
+      if (variant) return variant.idx
       return (exact[saved.occurrence] ?? exact[0])?.idx
     }
   }

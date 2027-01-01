@@ -5,6 +5,8 @@ plugins {
 }
 
 val testSigning = System.getenv("FLUX_ANDROID_TEST_SIGNING") == "1"
+// Flux Nitro TV: the same app with the remote-driven shell, installed beside Flux for phones and Flux TV.
+val television = System.getenv("FLUX_ANDROID_TV") == "1"
 val releaseSigning = listOf(
   "FLUX_ANDROID_KEYSTORE",
   "FLUX_ANDROID_STORE_PASSWORD",
@@ -19,11 +21,15 @@ android {
   buildFeatures { buildConfig = true }
   defaultConfig {
     buildConfigField("boolean", "BETA_UPDATES", (System.getenv("FLUX_ANDROID_CHANNEL") == "beta").toString())
-    applicationId = "app.flux.local"
+    applicationId = if (television) "app.flux.tv.nitro" else "app.flux.local"
     minSdk = 26
     targetSdk = 36
     versionCode = System.getenv("FLUX_NITRO_VERSION_CODE")?.toIntOrNull() ?: 1
     versionName = System.getenv("FLUX_NITRO_VERSION") ?: "1.0"
+  }
+  if (television) sourceSets.getByName("main") {
+    manifest.srcFile("src/tv/AndroidManifest.xml")
+    res.srcDir("src/tv/res")
   }
   signingConfigs {
     if (releaseSigning.values.all { it != null }) {

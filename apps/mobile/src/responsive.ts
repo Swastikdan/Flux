@@ -1,6 +1,6 @@
-import { isMacOS } from 'nitro-ui-desktop'
 import { useRootContext } from 'nitro-ui-renderer'
 import { createContext, useContext, useLayoutEffect, useState } from 'react'
+import { desktop } from '@/desktop'
 import { breakpoint, desktopCards, gridMetrics } from '@/layout-metrics'
 
 export { gridColumnsForWidth } from '@/layout-metrics'
@@ -28,10 +28,10 @@ export function useViewSize() {
   return { width, height: size.height || 844, layout: breakpoint(width) }
 }
 
-export function usePosterGrid(kind?: 'grid' | 'poster' | 'wide') {
+export function usePosterGrid(kind?: 'poster' | 'wide') {
   const { width } = useViewSize()
   const inset = useContext(SidebarWidth)
-  if (kind && isMacOS()) return desktopCards(width, kind)
+  if (kind && desktop) return desktopCards(width, kind)
   if (kind === 'wide') return { cardWidth: 212, columns: 1 }
   return gridMetrics(width, inset)
 }
@@ -46,7 +46,7 @@ export function useHeroLayout() {
   const wide = layout !== 'compact'
   return {
     wide,
-    heroHeight: isMacOS() ? desktopHeroHeight(available, height) : wide
+    heroHeight: desktop ? desktopHeroHeight(available, height) : wide
       ? Math.max(360, Math.min(600, Math.round((available * 9) / 16), Math.round(height * 0.72)))
       : 600,
   }

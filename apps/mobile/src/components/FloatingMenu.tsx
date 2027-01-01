@@ -1,5 +1,4 @@
-import { desktop, ESCAPE } from '@/desktop'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktop, useDesktopInteraction, ESCAPE } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import {
   AnimationCurve,
@@ -13,7 +12,7 @@ import {
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import type { MenuAnchor } from '@/press-anchor'
-import { alphaColor, useColors } from '@/theme'
+import { useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { DesktopOverlay } from '@/components/DesktopOverlay'
 import { Pressable } from '@/components/Pressable'
@@ -180,7 +179,7 @@ function FloatingMenuPanel({
   const spaceBelow = Math.max(0, bottomLimit - (localY + anchor.height + MENU_GAP))
   const aboveEdge = Math.min(localY - MENU_GAP, bottomLimit)
   const spaceAbove = Math.max(0, aboveEdge - topLimit)
-  const padding = (desktop ? 10 : 12) + 2 * metrics.hairline
+  const padding = 12 + 2 * metrics.hairline
   const needed = measured.contentHeight > 0 ? measured.contentHeight + padding : 0
 
   let side: 'below' | 'above'
@@ -233,14 +232,14 @@ function FloatingMenuPanel({
           left,
           width,
           maxHeight: maxAvailable,
-          padding: desktop ? 5 : 6,
+          padding: 6,
           overflow: 'hidden',
           borderWidth: metrics.hairline,
         }}
         style={{
-          background: surface ?? (desktop ? colors.elevated : colors.surface),
+          background: surface ?? colors.surface,
           borderColor: borderColor ?? colors.line,
-          cornerRadius: desktop ? 14 : 22,
+          cornerRadius: desktop ? 20 : 22,
           boxShadow: colors.shadows.menuShadow,
           opacity: measured.ready ? 1 : 0,
         }}
@@ -259,8 +258,8 @@ function FloatingMenuPanel({
           <ScrollViewContent layout={{ width: '100%' }}>
             <View
               ref={contentRef}
-              layout={{ width: '100%', overflow: 'hidden', gap: desktop ? 2 : metrics.groupGap }}
-              style={{ cornerRadius: desktop ? 10 : 16 }}
+              layout={{ width: '100%', overflow: 'hidden', gap: metrics.groupGap }}
+              style={{ cornerRadius: desktop ? 14 : 16 }}
             >
               <InDropdown.Provider value={desktop}>{children}</InDropdown.Provider>
             </View>
@@ -290,6 +289,7 @@ export function FloatingMenuItem({
   label,
   icon,
   selected = false,
+  highlightOnHover = true,
   danger = false,
   background,
   value,
@@ -301,57 +301,49 @@ export function FloatingMenuItem({
   children?: ReactNode
   icon?: Parameters<typeof Icon>[0]['source']
   selected?: boolean
+  highlightOnHover?: boolean
   danger?: boolean
   background?: string
   onPress: () => void
 }) {
   const colors = useColors()
-  const [hovered, setHovered] = useState(false)
-  const itemRef = useRef<ViewRef>(null)
-  const emptyRef = useRef<ViewRef>(null)
-  useDesktopInteraction(desktop ? itemRef : emptyRef, {
-    cursor: 'pointer',
-    onHoverChange: (next) => setHovered(next),
-  })
   const contentColor = selected ? colors.onBrand : danger ? colors.danger : colors.ink
-  const restBackground = desktop ? (hovered ? alphaColor(colors.ink, 0.08) : 'transparent') : (background ?? colors.elevated)
   return (
-    <View ref={itemRef}>
-      <Pressable
-        onPress={onPress}
-        haptic="selection"
-        pressScale={desktop ? 1 : 0.985}
-        layout={{
-          minHeight: desktop ? 34 : 48,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: desktop ? 10 : 12,
-          paddingHorizontal: desktop ? 10 : 14,
-          paddingVertical: desktop ? 6 : 10,
-        }}
-        style={{
-          background: selected ? (desktop ? alphaColor(colors.ink, 0.14) : colors.brand) : restBackground,
-          cornerRadius: desktop ? 9 : metrics.rowRadius,
-        }}
+    <Pressable
+      onPress={onPress}
+      hoverFill={highlightOnHover ? undefined : false}
+      haptic="selection"
+      pressScale={desktop ? 1 : 0.985}
+      layout={{
+        minHeight: desktop ? 36 : 48,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: desktop ? 10 : 12,
+        paddingHorizontal: desktop ? 12 : 14,
+        paddingVertical: desktop ? 6 : 10,
+      }}
+      style={{
+        background: selected ? colors.brand : (background ?? colors.elevated),
+        cornerRadius: metrics.rowRadius,
+      }}
+    >
+      {icon ? <Icon source={icon} size={desktop ? 15 : 18} color={contentColor} /> : null}
+      <Text
+        weight={selected ? 'bold' : 'medium'}
+        fontSize={desktop ? 13 : 14}
+        color={contentColor}
+        layout={{ flex: 1 }}
+        numberOfLines={1}
       >
-        {icon ? <Icon source={icon} size={desktop ? 15 : 18} color={desktop ? (danger ? colors.danger : colors.ink) : contentColor} /> : null}
-        <Text
-          weight={selected ? 'bold' : 'medium'}
-          fontSize={desktop ? 13 : 14}
-          color={desktop ? (danger ? colors.danger : colors.ink) : contentColor}
-          layout={{ flex: 1 }}
-          numberOfLines={1}
-        >
-          {label}
+        {label}
+      </Text>
+      {value ? (
+        <Text fontSize={12} color={selected ? contentColor : colors.muted} numberOfLines={1}>
+          {value}
         </Text>
-        {value ? (
-          <Text fontSize={12} color={colors.muted} numberOfLines={1}>
-            {value}
-          </Text>
-        ) : null}
-        {children}
-        {selected ? <Icon source={checkIcon} size={desktop ? 14 : 16} color={desktop ? colors.ink : contentColor} /> : null}
-      </Pressable>
-    </View>
+      ) : null}
+      {children}
+      {selected ? <Icon source={checkIcon} size={desktop ? 14 : 16} color={contentColor} /> : null}
+    </Pressable>
   )
 }

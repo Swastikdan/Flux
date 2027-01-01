@@ -15,6 +15,7 @@ mod episodes;
 mod http;
 mod hydrate;
 mod identity;
+mod library_settings;
 mod listeners;
 mod logger;
 mod matcher;

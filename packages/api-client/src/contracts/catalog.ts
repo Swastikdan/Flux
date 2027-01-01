@@ -9,6 +9,8 @@ export interface Watch {
 }
 
 export interface ItemCard {
+  libraryFolder?: string | null;
+  excludeFromSearch?: boolean;
   id: number;
   publicId: string;
   kind: string;
@@ -91,6 +93,7 @@ export interface TitleDetail {
   seasons: Array<{ id: number; number: number; name?: string; poster?: string | null }> | null;
   episodes: ItemCard[] | null;
   file: FileFacts | null;
+  parts?: Array<{ number: number; fileId: number }>;
   tmdbType: string | null;
   unmatched: boolean;
   matchReason: string | null;
@@ -141,7 +144,19 @@ export interface CollectionDetail {
   items: ItemCard[];
 }
 
+export interface LibrarySettings {
+  certificationCountry: string;
+  imageLanguage: string;
+  excludeFromSearch: boolean;
+  mergeFolders: boolean;
+  scanMode: "default" | "files" | "folders";
+  sampleMb: number;
+  plexIgnore: boolean;
+  multiPart: boolean;
+}
+
 export interface LibraryItem {
+  settings?: LibrarySettings;
   id: number;
   name: string;
   type: "movies" | "tv" | "anime" | string;

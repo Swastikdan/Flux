@@ -177,7 +177,7 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
       try? onState?.callSync("ready")
     case "paused-for-cache" where loaded:
       try? onState?.callSync(number == 0 ? "ready" : "buffering")
-    case "changed:track-list": try? onState?.callSync("tracks")
+    case "changed:track-list", "sid", "changed:sid", "aid", "changed:aid": try? onState?.callSync("tracks")
     case "duration": duration = max(0, number)
     case "time-pos":
       let now = ProcessInfo.processInfo.systemUptime
@@ -263,7 +263,15 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
     return (0..<max(0, count)).compactMap { i in
       let path = "track-list/\(i)/"
       guard get(path + "type") == type else { return nil }
-      return ["id": get(path + "id"), "label": get(path + "title"), "language": get(path + "lang")]
+      var track = ["id": get(path + "id"), "label": get(path + "title"), "language": get(path + "lang")]
+      if type == "sub" {
+        track["default"] = get(path + "default")
+        track["codec"] = get(path + "codec")
+        track["forced"] = get(path + "forced")
+        track["hearingImpaired"] = get(path + "hearing-impaired")
+        track["external"] = get(path + "external")
+      }
+      return track
     }
   }
 
@@ -274,12 +282,12 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
       let items = tracks(type)
       result[kind] = items.map { item -> [String: Any] in
         var row: [String: Any] = item
-        row["selected"] = item["id"] == selected
+        row["selected"] = !selected.isEmpty && item["id"] == selected
         return row
       }
       if kind == "text" {
         let secondary = get("secondary-sid")
-        result["secondaryIndex"] = items.firstIndex { $0["id"] == secondary } ?? -1
+        result["secondaryIndex"] = items.firstIndex { !secondary.isEmpty && $0["id"] == secondary } ?? -1
       }
     }
     return String(decoding: try JSONSerialization.data(withJSONObject: result), as: UTF8.self)

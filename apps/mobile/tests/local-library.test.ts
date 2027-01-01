@@ -254,10 +254,14 @@ test('localEpisodeDeleteTargets targets only requested local series episodes and
     seriesFolders: ['Show A/Season 1', 'Show A'],
   })
   expect(
-    localEpisodeDeleteTargets(series, [tvRoot], [
-      { season: 1, episode: 1 },
-      { season: 1, episode: 2 },
-    ]),
+    localEpisodeDeleteTargets(
+      series,
+      [tvRoot],
+      [
+        { season: 1, episode: 1 },
+        { season: 1, episode: 2 },
+      ],
+    ),
   ).toEqual({
     rootUri: tvRoot.uri,
     fileUris: [ep1.uri, ep2.uri],
@@ -265,6 +269,60 @@ test('localEpisodeDeleteTargets targets only requested local series episodes and
   })
   expect(localEpisodeDeleteTargets(series, [tvRoot], [{ season: 9, episode: 9 }])).toBeNull()
   expect(
-    localEpisodeDeleteTargets({ ...series, source: 'online' }, [tvRoot], [{ season: 1, episode: 1 }]),
+    localEpisodeDeleteTargets(
+      { ...series, source: 'online' },
+      [tvRoot],
+      [{ season: 1, episode: 1 }],
+    ),
   ).toBeNull()
+})
+
+test('configured rescans preserve the library and filter samples without repeated scans', async () => {
+  const settings = {
+    language: 'en-US',
+    imageLanguage: '',
+    certificationCountry: 'IN',
+    excludeFromSearch: true,
+    mergeFolders: true,
+    scanMode: 'files' as const,
+    sampleMb: 1,
+    plexIgnore: true,
+    multiPart: true,
+  }
+  const files = [
+    'Dune.Part 2.mkv',
+    'Dune.Part 1.mkv',
+    'Dune.sample.mkv',
+    'Ignored.mkv',
+    'Private.mkv',
+  ].map((name, index) => ({
+    ...first,
+    uri: 'file:///' + index,
+    name,
+    relativePath: 'Movies/' + name,
+    ignored: index === 3 ? 'plex' : index === 4 ? 'emby' : undefined,
+  }))
+  scanFolder.mockResolvedValue(JSON.stringify({ ...root, files }))
+  const scanned = (await refreshLibraryFolder({
+    ...root,
+    settings,
+    name: 'Favorites',
+    libraryId: 'films',
+  }))!
+  expect(scanned.name).toBe('Favorites')
+  expect(scanned.folderName).toBe('Movies')
+  expect(scanned.files).toHaveLength(2)
+  expect(scanned.settings).toEqual(settings)
+  folderFingerprint.mockResolvedValue(rootFilesFingerprint(files))
+  expect(await hasLibraryFolderChanged(scanned)).toBe(false)
+  const titles = [...iterateScannedTitles([scanned], {})].filter(Boolean)
+  expect(titles).toHaveLength(1)
+  expect(titles[0]?.name).toBe('Dune')
+  expect(titles[0]?.parts?.map((part) => part.number)).toEqual([1, 2])
+  expect(titles[0]?.filePath).toBe(files[1]!.uri)
+  const split = (await refreshLibraryFolder({
+    ...scanned,
+    settings: { ...settings, multiPart: false, plexIgnore: false, sampleMb: 0 },
+  }))!
+  expect([...iterateScannedTitles([split], {})].filter(Boolean)).toHaveLength(4)
 })

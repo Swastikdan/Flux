@@ -12,10 +12,12 @@ import {
 
 test('language metadata wins over duplicate publisher labels in both menus', () => {
   const track = (language: string) => ({ label: 'MoviesMod.org', language, selected: false })
-  const { audio, text } = playerTracks(JSON.stringify({
-    audio: [track('ben'), track('eng')],
-    text: [track('en-US'), track('bn_BD')],
-  }))
+  const { audio, text } = playerTracks(
+    JSON.stringify({
+      audio: [track('ben'), track('eng')],
+      text: [track('en-US'), track('bn_BD')],
+    }),
+  )
   expect(audio.map((t) => t.label)).toEqual(['Bengali', 'English'])
   expect(text.map((t) => t.label)).toEqual(['English', 'Bengali'])
   expect(preferredTrack(audio, 'English')).toBe(1)
@@ -26,45 +28,54 @@ test('language metadata wins over duplicate publisher labels in both menus', () 
   expect(preferredTrack(audio, 'Hindi')).toBeUndefined()
 })
 
-test('unknown languages use numbered fallbacks and identifiable titles still work', () => {
+test('variants are counted within the language and identifiable titles still work', () => {
   const text = ['MoviesMod.org', 'film.en.sdh.srt', 'English', 'English', 'Bengali'].map(
     (label) => ({ label, language: 'und', selected: false }),
   )
   const tracks = playerTracks(JSON.stringify({ text })).text
   expect(tracks.map((t) => t.label)).toEqual([
-    'Subtitle 1', 'English (SDH)', 'English · 3', 'English · 4', 'Bengali',
+    'Unknown language',
+    'English (SDH)',
+    'English',
+    'English',
+    'Bengali',
   ])
+  expect(tracks[3]?.value).toBe('Variant 2')
   expect(preferredTrack(tracks, 'English')).toBe(1)
 })
 
 test('season choices override global defaults, preserve duplicate subtitle position, and update independently', () => {
   expect(seasonTrackKey('show-1', 1)).toBe('show-1:s1')
-  const ep1 = playerTracks(JSON.stringify({
-    audio: [
-      { label: 'Track 1', language: 'eng', selected: true },
-      { label: 'Track 2', language: 'ben', selected: false },
-    ],
-    text: [
-      { label: 'Sub 1', language: 'eng', selected: false },
-      { label: 'Sub 2', language: 'eng', selected: false },
-      { label: 'Sub 3', language: 'ben', selected: false },
-    ],
-  }))
+  const ep1 = playerTracks(
+    JSON.stringify({
+      audio: [
+        { label: 'Track 1', language: 'eng', selected: true },
+        { label: 'Track 2', language: 'ben', selected: false },
+      ],
+      text: [
+        { label: 'Sub 1', language: 'eng', selected: false },
+        { label: 'Sub 2', language: 'eng', selected: false },
+        { label: 'Sub 3', language: 'ben', selected: false },
+      ],
+    }),
+  )
   const season: SeasonTrackChoice = {
     audio: rememberTrack(ep1.audio, 1),
     text: rememberTrack(ep1.text, 1),
   }
-  const ep2 = playerTracks(JSON.stringify({
-    audio: [
-      { label: 'A', language: 'eng', selected: true },
-      { label: 'B', language: 'ben', selected: false },
-    ],
-    text: [
-      { label: 'S0', language: 'hin', selected: false },
-      { label: 'S1', language: 'eng', selected: false },
-      { label: 'S2', language: 'eng', selected: false },
-    ],
-  }))
+  const ep2 = playerTracks(
+    JSON.stringify({
+      audio: [
+        { label: 'A', language: 'eng', selected: true },
+        { label: 'B', language: 'ben', selected: false },
+      ],
+      text: [
+        { label: 'S0', language: 'hin', selected: false },
+        { label: 'S1', language: 'eng', selected: false },
+        { label: 'S2', language: 'eng', selected: false },
+      ],
+    }),
+  )
   expect(matchSavedTrack(ep2.audio, season.audio!)).toBe(1)
   expect(matchSavedTrack(ep2.text, season.text!)).toBe(2)
 
@@ -81,27 +92,33 @@ test('season choices override global defaults, preserve duplicate subtitle posit
 })
 
 test('saved unlabeled tracks match by position and subtitle variants fall back by language', () => {
-  const unlabeled = playerTracks(JSON.stringify({
-    text: [
-      { label: 'MoviesMod.org', language: 'und', selected: false },
-      { label: 'MoviesMod.org', language: 'und', selected: false },
-    ],
-  })).text
+  const unlabeled = playerTracks(
+    JSON.stringify({
+      text: [
+        { label: 'MoviesMod.org', language: 'und', selected: false },
+        { label: 'MoviesMod.org', language: 'und', selected: false },
+      ],
+    }),
+  ).text
   const second = rememberTrack(unlabeled, 1)!
   expect(matchSavedTrack(unlabeled, second)).toBe(1)
   expect(matchSavedTrack(unlabeled.slice(0, 1), second)).toBeUndefined()
 
-  const sdh = playerTracks(JSON.stringify({
-    text: [
-      { label: 'en', language: 'eng', selected: false },
-      { label: 'en.sdh', language: 'eng', selected: false },
-    ],
-  })).text
+  const sdh = playerTracks(
+    JSON.stringify({
+      text: [
+        { label: 'en', language: 'eng', selected: false },
+        { label: 'en.sdh', language: 'eng', selected: false },
+      ],
+    }),
+  ).text
   const savedSdh = rememberTrack(sdh, 1)!
   expect(matchSavedTrack(sdh, savedSdh)).toBe(1)
-  const plainOnly = playerTracks(JSON.stringify({
-    text: [{ label: 'en', language: 'eng', selected: false }],
-  })).text
+  const plainOnly = playerTracks(
+    JSON.stringify({
+      text: [{ label: 'en', language: 'eng', selected: false }],
+    }),
+  ).text
   expect(matchSavedTrack(plainOnly, savedSdh)).toBe(0)
 })
 
@@ -131,4 +148,28 @@ test('primary and secondary subtitles can each be off or active independently', 
       )
     }
   }
+})
+
+test('macOS uses subtitle metadata without losing the selected stream', () => {
+  const { text } = playerTracks(
+    JSON.stringify({
+      text: [
+        { language: 'tam', forced: 'yes', codec: 'subrip', selected: false },
+        { language: 'eng', hearingImpaired: 'yes', external: 'yes', codec: 'ass', selected: true },
+        { language: 'und', label: 'Signs & Songs', selected: false },
+      ],
+    }),
+  )
+  expect(text.map((t) => t.label)).toEqual(['Tamil (Forced)', 'English (SDH)', 'Signs & Songs'])
+  expect(text[1]?.value).toBe('External · ASS')
+  expect(text.findIndex((t) => t.selected)).toBe(1)
+})
+
+test('a saved subtitle variant follows its format when the next episode reorders streams', () => {
+  const text = ['ass', 'subrip'].map((codec) => ({ language: 'eng', codec, selected: false }))
+  const original = playerTracks(JSON.stringify({ text })).text
+  const saved = rememberTrack(original, 1)!
+  expect(matchSavedTrack(playerTracks(JSON.stringify({ text: text.reverse() })).text, saved)).toBe(
+    0,
+  )
 })

@@ -7,6 +7,8 @@ import folderIcon from '@/assets/icons/folder.svg'
 import serverIcon from '@/assets/icons/server-stack.svg'
 import { ActionCard } from '@/components/ActionCard'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
+import { LibraryDialog } from '@/components/LibraryDialog'
+import { desktop, tv } from '@/desktop'
 import { Notice } from '@/components/Notice'
 import { Text } from '@/components/Text'
 import type { LibraryFolderKind } from '@/local-library'
@@ -55,20 +57,23 @@ export function SetupCards({ title, extra }: { title: string; extra?: Card }) {
         {title}
       </Text>
       <View layout={{ flexDirection: 'row', gap: 14 }}>
-        <ActionCard
-          icon={folderIcon}
-          title="Media folder"
-          status={
-            busy
-              ? 'Adding folder…'
-              : folders
-                ? `${folders} ${folders === 1 ? 'folder' : 'folders'} added`
-                : 'Play videos on this device'
-          }
-          done={folders > 0}
-          disabled={busy}
-          onPress={() => setChoosing(true)}
-        />
+        {/* Few TVs have a folder picker. */}
+        {tv ? null : (
+          <ActionCard
+            icon={folderIcon}
+            title={desktop && !tv ? 'New library' : 'Media folder'}
+            status={
+              busy
+                ? 'Adding folder…'
+                : folders
+                  ? `${folders} ${folders === 1 ? 'folder' : 'folders'} added`
+                  : 'Play videos on this device'
+            }
+            done={folders > 0}
+            disabled={busy}
+            onPress={() => setChoosing(true)}
+          />
+        )}
         <ActionCard
           icon={serverIcon}
           title="Flux Server"
@@ -92,10 +97,14 @@ export function SetupCards({ title, extra }: { title: string; extra?: Card }) {
         {extra ? <ActionCard {...extra} /> : null}
       </View>
       {message ? <Notice message={message} tone="danger" /> : null}
-      <BottomSheet menu open={choosing} title="Add media folder" onClose={() => setChoosing(false)}>
-        <SheetRow label="Movies" onPress={() => void addFolder('movies')} />
-        <SheetRow label="TV shows" onPress={() => void addFolder('tv')} />
-      </BottomSheet>
+      {desktop && !tv ? (
+        choosing ? <LibraryDialog onClose={() => setChoosing(false)} /> : null
+      ) : (
+        <BottomSheet menu open={choosing} title="Add media folder" onClose={() => setChoosing(false)}>
+          <SheetRow label="Movies" onPress={() => void addFolder('movies')} />
+          <SheetRow label="TV shows" onPress={() => void addFolder('tv')} />
+        </BottomSheet>
+      )}
     </View>
   )
 }

@@ -208,14 +208,49 @@ pub(super) async fn item_detail(ctx: Ctx, Path(id): Path<String>) -> Response {
             card["parentPublicId"] = json!(parent.str("public_id"));
         }
     }
+    let mut parts = Vec::new();
     let mut file = if kind == "movie" || kind == "episode" {
-        db::all(
+        let files = db::all(
             &conn,
             "SELECT * FROM media_files WHERE item_id = ? AND unavailable = 0 ORDER BY id DESC",
             [item_id],
-        )
-        .into_iter()
-        .find(|f| user.is_none() || access::can_access_file(&conn, user.as_ref(), f.id()))
+        );
+        let grouped = kind == "movie"
+            && files.len() > 1
+            && row
+                .i64("library_id")
+                .and_then(|id| db::one(&conn, "SELECT settings FROM libraries WHERE id = ?", [id]))
+                .is_some_and(|lib| {
+                    crate::library_settings::LibrarySettings::parse(lib.str("settings")).multi_part
+                });
+        let mut accessible = files
+            .into_iter()
+            .filter(|f| user.is_none() || access::can_access_file(&conn, user.as_ref(), f.id()));
+        if grouped {
+            let files: Vec<_> = accessible.collect();
+            let mut numbered: Vec<_> = files
+                .iter()
+                .filter_map(|f| {
+                    let path = f.str("path")?;
+                    let (_, number) = crate::parse::movie_part(std::path::Path::new(&path))?;
+                    Some((number, f))
+                })
+                .collect();
+            numbered.sort_by_key(|(number, _)| *number);
+            numbered.dedup_by_key(|(number, _)| *number);
+            if numbered.len() > 1 {
+                parts = numbered
+                    .iter()
+                    .map(|(number, f)| json!({ "number": number, "fileId": f.id() }))
+                    .collect();
+                card["fileId"] = json!(numbered[0].1.id());
+                Some(numbered[0].1.clone())
+            } else {
+                files.into_iter().next()
+            }
+        } else {
+            accessible.next()
+        }
     } else {
         None
     };
@@ -238,7 +273,7 @@ pub(super) async fn item_detail(ctx: Ctx, Path(id): Path<String>) -> Response {
     });
     ok(json!({
         "item": card, "logo": logo, "metadata": metadata, "cast": cast, "trailer": trailer, "extras": extras,
-        "seasons": seasons, "episodes": eps, "file": file.as_ref().map(file_info),
+        "seasons": seasons, "episodes": eps, "file": file.as_ref().map(file_info), "parts": parts,
         "tmdbType": row.str("tmdb_type"),
         "unmatched": kind != "episode" && row.str("match_status").as_deref() != Some("matched"),
         "matchReason": row.str("reason"),

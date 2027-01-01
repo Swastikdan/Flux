@@ -125,8 +125,8 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
   }
 
   func previewSeek(seconds: Double) throws {
-    guard seconds.isFinite else { return }
-    player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
+    guard seconds.isFinite, seconds >= 0 else { return }
+    player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
   }
 
   func seekTo(seconds: Double) throws {

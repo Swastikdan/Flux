@@ -136,7 +136,7 @@ adb install -r Flux-tv-<version>.apk
 | `apps/web` | Static browser SPA served by `apps/server` |
 | `apps/macos` | Native macOS player and server client (Rust, GPUI + `libmpv`) |
 | `apps/server-macos` | macOS menu bar wrapper (`Flux Server.app`) |
-| `apps/mobile` | Android phone app (NitroUI) |
+| `apps/mobile` | Android phone app, plus experimental macOS and TV builds (NitroUI) |
 | `apps/tv` | Android TV / Google TV / Fire TV app (Kotlin, Compose for TV) |
 | `packages/api-client` | Shared routes for Mac, Android, and web, plus TypeScript requests and response types |
 | `packages/media-core` | Media identification rules for Rust and TypeScript |

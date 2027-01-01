@@ -180,7 +180,13 @@ async function requestTmdb<T>(
   throw lastError instanceof Error ? lastError : new Error('TMDB is unreachable.')
 }
 
-type TmdbArtwork = { file_path: string; width?: number; height?: number; aspect_ratio?: number }
+type TmdbArtwork = {
+  file_path: string
+  iso_639_1?: string | null
+  width?: number
+  height?: number
+  aspect_ratio?: number
+}
 
 type TmdbMedia = {
   belongs_to_collection?: { id: number; name: string } | null
@@ -217,7 +223,7 @@ type TmdbMedia = {
   }
   created_by?: { id?: number; name: string }[]
   images?: {
-    logos?: { file_path: string; iso_639_1?: string | null }[]
+    logos?: TmdbArtwork[]
     backdrops?: TmdbArtwork[]
     posters?: TmdbArtwork[]
   }
@@ -573,13 +579,23 @@ export async function searchOnline(
   return head
 }
 
-export async function findLocalTmdbMatch(kind: 'movie' | 'tv', parsed: ParsedMediaName) {
+type LocalMetadataOptions = {
+  language: string
+  imageLanguage: string
+  certificationRegion: string
+}
+
+export async function findLocalTmdbMatch(
+  kind: 'movie' | 'tv',
+  parsed: ParsedMediaName,
+  options?: LocalMetadataOptions,
+) {
   let id = parsed.explicitId
   if (!id && parsed.title) {
     const params = new URLSearchParams({
       query: parsed.title,
       include_adult: 'false',
-      language: metadataLanguage,
+      language: options?.language ?? metadataLanguage,
     })
     if (parsed.year) params.set(kind === 'tv' ? 'first_air_date_year' : 'year', String(parsed.year))
     const body = await get<{ results?: TmdbMedia[] }>(`/search/${kind}?${params}`)
@@ -594,7 +610,7 @@ export async function findLocalTmdbMatch(kind: 'movie' | 'tv', parsed: ParsedMed
         })),
     )
   }
-  return id ? loadOnlineTitle(onlineId(kind, id)) : null
+  return id ? loadOnlineTitle(onlineId(kind, id), false, options) : null
 }
 
 export async function tmdbImdbId(kind: 'movie' | 'tv', id: number) {
@@ -622,29 +638,45 @@ export async function loadOnlineArtwork(id: string) {
 }
 
 /** Fill a list title with full detail, artwork and TV seasons. */
-export async function loadOnlineTitle(id: string, force = false): Promise<Title | null> {
+export async function loadOnlineTitle(
+  id: string,
+  force = false,
+  options?: LocalMetadataOptions,
+): Promise<Title | null> {
   const identity = parseOnlineId(id)
-  const existing = getTitle(id)
+  const existing = options ? undefined : getTitle(id)
   if (!identity || (existing && existing.source !== 'online')) return existing ?? null
-  const { language, region, certificationRegion: certRegion } = getMetadataPreferences()
+  const { region } = getMetadataPreferences()
+  const language = options?.language ?? metadataLanguage
+  const certRegion = options?.certificationRegion ?? certificationRegion
+  const imageLanguage = (options?.imageLanguage ?? language).split('-')[0] ?? 'en'
   const generation = cacheGeneration
   const detail = await get<TmdbMedia>(
-    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${language}&include_image_language=${language.split('-')[0]},null`,
+    `/${identity.kind}/${identity.tmdbId}?append_to_response=images,credits,videos,${identity.kind === 'tv' ? 'content_ratings' : 'release_dates'}&language=${encodeURIComponent(language)}&include_image_language=${encodeURIComponent(imageLanguage)},null`,
     true,
     undefined,
     force,
   )
   const mapped = toTitle({ ...detail, media_type: identity.kind }, identity.kind)
   if (!mapped) return existing ?? null
+  const preferredImage = (images?: TmdbArtwork[]) =>
+    images?.find((image) => image.iso_639_1 === imageLanguage) ??
+    images?.find((image) => image.iso_639_1 == null)
+  if (options) {
+    mapped.posterPath = preferredImage(detail.images?.posters)?.file_path || mapped.posterPath
+    mapped.backdropPath = preferredImage(detail.images?.backdrops)?.file_path || mapped.backdropPath
+  }
   const logo =
-    detail.images?.logos?.find((entry) => entry.iso_639_1 === 'en') ?? detail.images?.logos?.[0]
+    (options
+      ? preferredImage(detail.images?.logos)
+      : detail.images?.logos?.find((entry) => entry.iso_639_1 === 'en')) ?? detail.images?.logos?.[0]
   const trailers = (detail.videos?.results ?? []).filter(
     (video) =>
       video.site === 'YouTube' && video.type === 'Trailer' && /^[\w-]{11}$/.test(video.key ?? ''),
   )
   const trailer = trailers.find((video) => video.official) ?? trailers[0]
   const backdrops = [...new Set(detail.images?.backdrops?.map((image) => image.file_path))].filter(
-    (path) => path && path !== detail.backdrop_path,
+    (path) => path && path !== mapped.backdropPath,
   )
   const seasons: SeasonInfo[] =
     identity.kind === 'tv'
@@ -660,7 +692,7 @@ export async function loadOnlineTitle(id: string, force = false): Promise<Title 
   const certifications =
     identity.kind === 'tv' ? detail.content_ratings?.results : detail.release_dates?.results
   const certification = pickCertification(certifications, identity.kind, certRegion)
-  const latest = getTitle(id)
+  const latest = options ? undefined : getTitle(id)
   const updated: Title = {
     ...latest,
     ...mapped,
@@ -706,7 +738,8 @@ export async function loadOnlineTitle(id: string, force = false): Promise<Title 
     onlineEpisodes: latest?.onlineEpisodes,
     onlineSeasonsLoaded: latest?.onlineSeasonsLoaded,
   }
-  if (generation !== cacheGeneration) return updated
+  // Only raw TMDB responses are shared across library and catalog requests.
+  if (options || generation !== cacheGeneration) return updated
   if (language === metadataLanguage && region === metadataRegion) registerOnlineTitle(updated)
   queryClient.setQueryData(queryKeys.onlineTitle(id, language, region), updated)
   return updated
@@ -780,6 +813,7 @@ export async function fetchOnlineRecommendations(
 export async function fetchTmdbSeasonEpisodes(
   tmdbId: number,
   seasonNumber: number,
+  language = metadataLanguage,
 ): Promise<
   {
     episode: number
@@ -799,7 +833,7 @@ export async function fetchTmdbSeasonEpisodes(
       still_path?: string | null
       air_date?: string | null
     }[]
-  }>(`/tv/${tmdbId}/season/${seasonNumber}?language=${metadataLanguage}`)
+  }>(`/tv/${tmdbId}/season/${seasonNumber}?language=${encodeURIComponent(language)}`)
   return (body.episodes ?? []).map((entry) => ({
     episode: entry.episode_number,
     name: entry.name || `Episode ${entry.episode_number}`,

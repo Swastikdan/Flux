@@ -4,7 +4,7 @@ import { Text } from '@/components/Text'
 import { Poster } from '@/components/Poster'
 import { useColors } from '@/theme'
 import { usePosterGrid } from '@/responsive'
-import { desktopGap, desktopGutter } from '@/layout-metrics'
+import { desktopGap, desktopGutter, metrics } from '@/layout-metrics'
 import {
   List,
   View,
@@ -18,6 +18,7 @@ import type { Title } from '@/data/catalog'
 import {
   CARD_TITLE_LINE_HEIGHT,
   CARD_META_LINE_HEIGHT,
+  CARD_TEXT_GAP,
   GRID_GAP,
   GRID_PADDING,
   GridCard,
@@ -42,7 +43,7 @@ type GridRowData = {
 
 type GridRowTypes = { row: GridRowData }
 
-const rowSpacing = desktop ? 21 : 14
+const rowSpacing = desktop ? desktopGap : 14
 const gutter = desktop ? desktopGutter : GRID_PADDING
 
 function itemEqual(a?: PosterGridItem, b?: PosterGridItem): boolean {
@@ -75,7 +76,8 @@ function GridRowView({ data }: { data: GridRowData }) {
     const cell = cells[0]!
     const {title}=cell
     return <Pressable onPress={()=>onPress(title)} onLongPress={onLongPress ? ()=>onLongPress(title):undefined}
-      layout={{height:88,flexDirection:'row',paddingHorizontal:gutter,gap:16,alignItems:'center'}}>
+      layout={{height:88,flexDirection:'row',marginHorizontal:gutter-12,paddingHorizontal:12,gap:16,alignItems:'center'}}
+      style={{cornerRadius:metrics.groupRadius}}>
       <Poster title={title} width={48} height={72} progress={cell.progress} showBadge={false}/>
       <View layout={{flex:1,gap:6}}>
         <Text fontSize={16} weight="bold" numberOfLines={1}>{title.name}</Text>
@@ -157,7 +159,7 @@ export function PosterGridList({
   refreshing?: boolean
   refreshIndicatorTop?: number
 }) {
-  const grid = usePosterGrid('grid')
+  const grid = usePosterGrid('poster')
   const cardWidth = listMode ? 0 : grid.cardWidth
   const columns = listMode ? 1 : grid.columns
   // A new source resets native scroll position on a filter or sort change.
@@ -179,7 +181,7 @@ export function PosterGridList({
     const seen = new Set<string>()
     const height = listMode ? 88 :
       Math.ceil(cardWidth * 1.5) +
-      6 +
+      CARD_TEXT_GAP +
       CARD_TITLE_LINE_HEIGHT +
       1 +
       CARD_META_LINE_HEIGHT +

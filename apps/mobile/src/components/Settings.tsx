@@ -1,9 +1,8 @@
 import { desktop } from '@/desktop'
 import { metrics } from '@/layout-metrics'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
-import { ScrollView, ScrollViewContent, View, useSafeAreaInsets, type ViewRef } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import chevronDown from '@/assets/icons/chevron-down.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
@@ -31,13 +30,13 @@ export function SettingsSection({
   children: ReactNode
 }) {
   return (
-    <View layout={{ gap: desktop ? 8 : metrics.sectionGap }}>
+    <View layout={{ gap: metrics.sectionGap }}>
       <View
         layout={{
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          minHeight: desktop ? 26 : undefined,
+          minHeight: desktop ? 34 : undefined,
         }}
       >
         <SettingsSectionLabel>{title}</SettingsSectionLabel>
@@ -78,7 +77,7 @@ export function SettingsScroll({
           flexGrow: grow ? 1 : undefined,
         }}
       >
-        <View layout={{ width: '100%', maxWidth: split ? PANE_MAX_WIDTH : undefined, gap: gap ?? (split ? 22 : metrics.sectionGap), flexGrow: grow ? 1 : undefined }}>
+        <View layout={{ width: '100%', maxWidth: split && !desktop ? PANE_MAX_WIDTH : undefined, gap: gap ?? (split ? 22 : metrics.sectionGap), flexGrow: grow ? 1 : undefined }}>
           {children}
         </View>
       </ScrollViewContent>
@@ -92,9 +91,9 @@ export function SettingsSectionLabel({ children }: { children: string }) {
   return (
     <Text
       weight="medium"
-      fontSize={desktop ? 12.5 : 13}
+      fontSize={sidebar && desktop ? 12.5 : 13}
       color={colors.muted}
-      layout={{ marginTop: sidebar ? 10 : desktop ? 0 : 14, marginLeft: sidebar ? 10 : 2 }}
+      layout={{ marginTop: sidebar ? 10 : desktop ? 0 : 14, marginLeft: sidebar ? (desktop ? 20 : 10) : 2 }}
     >
       {children}
     </Text>
@@ -107,16 +106,11 @@ export function SettingsSectionLabel({ children }: { children: string }) {
  * row edges keep subtle 6dp roundness.
  */
 export function SettingsGroup({ children }: { children: ReactNode }) {
-  const colors = useColors()
   if (useContext(SettingsSidebar)) return <View layout={{ gap: 1 }}>{children}</View>
   return (
     <View
-      layout={{ overflow: 'hidden', gap: desktop ? 1 : metrics.groupGap }}
-      style={{
-        // On desktop the gap shows through as a divider inside one card.
-        background: desktop ? colors.tonal : undefined,
-        cornerRadius: desktop ? 12 : metrics.groupRadius,
-      }}
+      layout={{ overflow: 'hidden', gap: metrics.groupGap }}
+      style={{ cornerRadius: metrics.groupRadius }}
     >
       {children}
     </View>
@@ -143,43 +137,34 @@ export type SettingsRowProps = {
 
 function SidebarRow({ title, value, icon, selected, onPress }: SettingsRowProps) {
   const colors = useColors()
-  const ref = useRef<ViewRef>(null)
-  const [hovered, setHovered] = useState(false)
-  const empty = useRef<ViewRef>(null)
-  useDesktopInteraction(desktop ? ref : empty, { onHoverChange: setHovered })
   return (
-    <View ref={ref}>
-      <Pressable
-        onPress={onPress}
-        enforceMinSize={false}
-        pressScale={1}
-        layout={{
-          height: desktop ? 32 : 48,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: desktop ? 10 : 12,
-          paddingHorizontal: desktop ? 10 : 14,
-        }}
-        style={{
-          background: selected
-            ? alphaColor(colors.ink, 0.12)
-            : hovered
-              ? alphaColor(colors.ink, 0.06)
-              : 'transparent',
-          cornerRadius: desktop ? 8 : 12,
-        }}
-      >
-        {icon ? <Icon source={icon} size={desktop ? 16 : 19} color={selected ? colors.ink : colors.muted} /> : null}
-        <Text weight="medium" fontSize={desktop ? 13 : 15} color={colors.ink} numberOfLines={1} layout={{ flex: 1 }}>
-          {title}
+    <Pressable
+      onPress={onPress}
+      hoverFill={selected ? false : alphaColor(colors.ink, 0.06)}
+      enforceMinSize={false}
+      pressScale={1}
+      layout={{
+        height: desktop ? 42 : 48,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: desktop ? 10 : 12,
+        paddingHorizontal: desktop ? 20 : 14,
+      }}
+      style={{
+        background: selected ? alphaColor(colors.ink, 0.12) : 'transparent',
+        cornerRadius: desktop ? 0 : 12,
+      }}
+    >
+      {icon ? <Icon source={icon} size={desktop ? 16 : 19} color={selected ? colors.ink : colors.muted} /> : null}
+      <Text weight="medium" fontSize={desktop ? 13 : 15} color={colors.ink} numberOfLines={1} layout={{ flex: 1 }}>
+        {title}
+      </Text>
+      {value ? (
+        <Text fontSize={desktop ? 11 : 12} color={colors.muted} numberOfLines={1} layout={{ maxWidth: '45%' }}>
+          {value}
         </Text>
-        {value ? (
-          <Text fontSize={desktop ? 11 : 12} color={colors.muted} numberOfLines={1} layout={{ maxWidth: '45%' }}>
-            {value}
-          </Text>
-        ) : null}
-      </Pressable>
-    </View>
+      ) : null}
+    </Pressable>
   )
 }
 
@@ -204,35 +189,27 @@ function CardRow({
   children,
 }: SettingsRowProps) {
   const colors = useColors()
-  const ref = useRef<ViewRef>(null)
-  const empty = useRef<ViewRef>(null)
-  const [hovered, setHovered] = useState(false)
-  const hoverable = desktop && Boolean(onPress)
-  useDesktopInteraction(hoverable ? ref : empty, { onHoverChange: setHovered })
   const dropdown = desktop && menu && value !== undefined
   return (
-    <View ref={ref}>
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       pressScale={desktop ? 1 : 0.99}
       layout={{
-        minHeight: desktop ? 46 : 66,
+        minHeight: desktop ? 52 : 66,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: desktop ? 9 : 14,
+        gap: desktop ? 12 : 14,
         paddingHorizontal: metrics.rowInset,
-        paddingVertical: desktop ? 7 : metrics.rowPadding,
+        paddingVertical: desktop ? 9 : metrics.rowPadding,
       }}
       style={{
         background: selected
           ? desktop
             ? colors.tonal
             : alphaColor(colors.ink, 0.1)
-          : hovered && hoverable
-            ? colors.elevated
-            : (surface ?? colors.surface),
-        cornerRadius: desktop ? 0 : metrics.rowRadius,
+          : (surface ?? colors.surface),
+        cornerRadius: metrics.rowRadius,
       }}
     >
       {icon ? (
@@ -243,7 +220,7 @@ function CardRow({
       <View layout={{ flex: 1, gap: desktop ? 2 : 4 }}>
         <Text
           weight={selected ? 'bold' : 'medium'}
-          fontSize={desktop ? 13 : 15}
+          fontSize={desktop ? 14 : 15}
           color={danger ? colors.danger : colors.ink}
         >
           {title}
@@ -258,14 +235,14 @@ function CardRow({
         <View
           layout={{
             maxWidth: '56%',
-            height: 28,
+            height: 32,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 6,
-            paddingLeft: 11,
-            paddingRight: 8,
+            paddingLeft: 13,
+            paddingRight: 10,
           }}
-          style={{ background: colors.tonal, cornerRadius: 8 }}
+          style={{ background: colors.tonal, cornerRadius: 999 }}
         >
           <Text weight="medium" fontSize={12.5} color={colors.ink} numberOfLines={1} layout={{ flexShrink: 1 }}>
             {value}
@@ -291,6 +268,5 @@ function CardRow({
           <Icon source={chevronRight} size={20} color={colors.muted} />
         ) : null)}
     </Pressable>
-    </View>
   )
 }

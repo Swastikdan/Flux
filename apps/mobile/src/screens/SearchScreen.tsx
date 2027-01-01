@@ -153,7 +153,7 @@ const searchRenderers: ListRenderers<SearchCellTypes> = {
         flexDirection: 'row',
         gap: desktop ? desktopGap : GRID_GAP,
         paddingHorizontal: gutter,
-        paddingBottom: 14,
+        paddingBottom: desktop ? desktopGap : 14,
       }}
     >
       {item.data.cells.map((cell) => (
@@ -221,19 +221,24 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const { activeTab, showTab } = useTabSwitcher()
-  const { cardWidth, columns } = usePosterGrid('grid')
+  const { cardWidth, columns } = usePosterGrid('poster')
   const active = activeTab === 'search'
   const {
     preferences,
     online,
     rememberSearch,
     isHidden,
-    libraryTitles,
+    libraryTitles: allTitles,
+    libraryRoots,
     serverSession,
     isFamilyAllowed,
     refreshLibrary,
     refreshServer,
   } = useApp()
+  const libraryTitles = useMemo(() => {
+    const excluded = new Set(libraryRoots.filter((root) => root.settings?.excludeFromSearch).map((root) => root.uri))
+    return allTitles.filter((title) => !title.excludeFromSearch && !excluded.has(title.localFolder?.rootUri ?? ''))
+  }, [allTitles, libraryRoots])
   const { progress, progressFor, isEpisodeWatched } = usePlaybackProgress()
   const serverEnabled = preferences.source !== 'device'
   const [query, setQuery] = useState('')
@@ -295,14 +300,14 @@ export function SearchScreen() {
   })
   const suggestions = useMemo(() => {
     if (!discover || term !== debouncedQuery) return []
-    const seen = new Set(libraryTitles.filter((t) => t.tmdbId).map((t) => t.kind + ':' + t.tmdbId))
+    const seen = new Set(allTitles.filter((t) => t.tmdbId).map((t) => t.kind + ':' + t.tmdbId))
     return (catalog.data ?? []).filter((title) => {
       const key = title.kind + ':' + title.tmdbId
       if (seen.has(key) || isHidden(title.id) || !isFamilyAllowed(title)) return false
       seen.add(key)
       return true
     })
-  }, [discover, term, debouncedQuery, libraryTitles, catalog.data, isHidden, isFamilyAllowed])
+  }, [discover, term, debouncedQuery, allTitles, catalog.data, isHidden, isFamilyAllowed])
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return needle
@@ -340,15 +345,29 @@ export function SearchScreen() {
       )
         continue
       if (!entry || entry.position <= 0 || entry.position / entry.duration >= 0.95) continue
+      const shownEpisode =
+        title.kind === 'series' &&
+        entry.season &&
+        entry.episode &&
+        !(protect && !isEpisodeWatched(title.id, entry.season, entry.episode))
+          ? episodeName(title, entry.season, entry.episode)
+          : undefined
       const label =
         title.kind === 'series' && entry.season && entry.episode
-          ? protect && !isEpisodeWatched(title.id, entry.season, entry.episode)
-            ? `S${entry.season} E${entry.episode}`
-            : `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`
+          ? `S${entry.season} E${entry.episode}${shownEpisode === undefined ? '' : ' · ' + shownEpisode}`
           : title.year
             ? `Movie · ${title.year}`
             : 'Movie'
-      items.push({ title, label, progress: entry.position / entry.duration, action: 'play' })
+      items.push({
+        title,
+        label,
+        progress: entry.position / entry.duration,
+        remaining: entry.duration - entry.position,
+        episodeName: shownEpisode,
+        action: 'play',
+        season: entry.season,
+        episode: entry.episode,
+      })
     }
     return items
   }, [progress, libraryTitles, isHidden, isFamilyAllowed, protect, isEpisodeWatched])
@@ -615,7 +634,7 @@ export function SearchScreen() {
                       flexDirection: 'row',
                       flexWrap: 'wrap',
                       columnGap: desktop ? desktopGap : GRID_GAP,
-                      rowGap: 14,
+                      rowGap: desktop ? desktopGap : 14,
                     }}
                   >
                     {visible.slice(0, 21).map((title) => (

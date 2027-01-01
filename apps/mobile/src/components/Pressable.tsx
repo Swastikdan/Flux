@@ -1,10 +1,10 @@
-import { desktop } from '@/desktop'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
-import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { desktop, tv, useDesktopInteraction } from '@/desktop'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AnimationCurve,
   GestureRecognizerState,
   LongPressGestureRecognizer,
+  TapGestureRecognizer,
   View,
   type Animator,
   type ViewProps,
@@ -13,6 +13,7 @@ import {
 import { MotionAllowed } from '@/components/Shimmer'
 import { triggerHaptic, type HapticStyle } from '@/haptics'
 import { pressAnchor } from '@/press-anchor'
+import { hoverShade, useColors } from '@/theme'
 
 const MIN_TOUCH_TARGET = 48
 
@@ -29,6 +30,13 @@ type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   allowableMovement?: number
   enforceMinSize?: boolean
   cursor?: 'pointer' | 'default'
+  /** Name shown when the pointer rests on an icon-only control. */
+  tooltip?: string
+  /**
+   * Fill while the pointer is over the control, or `false` for none. By default a control with a fill or rounded shape
+   * gets a shade of its own colour.
+   */
+  hoverFill?: string | false
 }
 
 type FrameLike = { x: number; y: number; width: number; height: number }
@@ -37,7 +45,57 @@ function frameCenter(frame: FrameLike) {
   return { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 }
 }
 
-export function Pressable({
+/**
+ * Android focuses any view with a tap gesture, and the remote's centre button taps it. The pointer version reacts to
+ * finger travel, and would read a held centre button as a tap.
+ */
+function RemotePressable({
+  onPress,
+  onPressIn,
+  onLongPress,
+  disabled = false,
+  cursor = 'pointer',
+  haptic: _haptic,
+  longHaptic: _longHaptic,
+  pressScale: _pressScale,
+  pressOpacity: _pressOpacity,
+  allowableMovement: _allowableMovement,
+  enforceMinSize: _enforceMinSize,
+  tooltip: _tooltip,
+  hoverFill: _hoverFill,
+  ...props
+}: PressableProps) {
+  const actions = useRef({ onPress, onPressIn, onLongPress })
+  actions.current = { onPress, onPressIn, onLongPress }
+  const holds = Boolean(onLongPress)
+  const gestures = useMemo(() => {
+    const tap = new TapGestureRecognizer()
+    tap.onTap = (_, view) => {
+      pressAnchor.current = view.getFrameInWindow()
+      actions.current.onPressIn?.()
+      actions.current.onPress?.()
+    }
+    if (!holds) return [tap]
+    const hold = new LongPressGestureRecognizer()
+    hold.onLongPress = ({ state }, view) => {
+      if (state !== GestureRecognizerState.Began) return
+      pressAnchor.current = view.getFrameInWindow()
+      actions.current.onLongPress?.()
+    }
+    return [tap, hold]
+  }, [holds])
+  useEffect(
+    () => () => {
+      for (const gesture of gestures) gesture.dispose()
+    },
+    [gestures],
+  )
+  // A backdrop that closes a menu is a touch target. The remote has a Back button.
+  const focusable = !disabled && cursor !== 'default' && Boolean(onPress || onLongPress)
+  return <View {...props} gestureRecognizers={focusable ? gestures : undefined} />
+}
+
+function PointerPressable({
   children,
   onPress,
   onPressIn,
@@ -50,6 +108,8 @@ export function Pressable({
   allowableMovement = 8,
   enforceMinSize = !desktop,
   cursor = 'pointer',
+  tooltip,
+  hoverFill,
   style,
   layout,
   ...props
@@ -57,8 +117,19 @@ export function Pressable({
   const targetRef = useRef<ViewRef>(null)
   const emptyRef = useRef<ViewRef>(null)
   const clickable = !disabled && Boolean(onPress || onLongPress)
+  const colors = useColors()
+  const [hovered, setHovered] = useState(false)
+  const shaped = style?.background !== undefined || style?.cornerRadius !== undefined
+  if (hovered && !clickable) setHovered(false)
+  const shownStyle =
+    hovered && hoverFill !== false
+      ? { ...style, background: hoverFill ?? (hoverShade(style?.background, colors.ink) as string) }
+      : style
   useDesktopInteraction(desktop && clickable ? targetRef : emptyRef, {
     cursor: clickable ? cursor : undefined,
+    tooltip,
+    // Listens even while `hoverFill` is false: a row that gets deselected later must know the pointer has left.
+    onHoverChange: shaped || hoverFill !== undefined ? setHovered : undefined,
     onSecondaryClick:
       disabled || !onLongPress
         ? undefined
@@ -124,7 +195,11 @@ export function Pressable({
         }
         return
       }
-      if (state !== GestureRecognizerState.Ended && state !== GestureRecognizerState.Cancelled)
+      if (
+        state !== GestureRecognizerState.Ended &&
+        state !== GestureRecognizerState.Cancelled &&
+        state !== GestureRecognizerState.Failed
+      )
         return
       if (timer.current) {
         clearTimeout(timer.current)
@@ -188,10 +263,12 @@ export function Pressable({
             }
           : layout
       }
-      style={style}
+      style={shownStyle}
       gestureRecognizers={disabled ? undefined : [recognizer]}
     >
       {children}
     </View>
   )
 }
+
+export const Pressable = tv ? RemotePressable : PointerPressable

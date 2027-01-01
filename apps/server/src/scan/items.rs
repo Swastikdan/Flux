@@ -47,7 +47,7 @@ pub(super) async fn ensure_items(
             if let Some(old) = old_item.filter(|o| *o != item.0) {
                 db::exec(
                     &conn,
-                    "DELETE FROM items WHERE id=? AND kind='movie' AND folder_key='.' AND NOT EXISTS (SELECT 1 FROM media_files WHERE item_id=?)",
+                    "DELETE FROM items WHERE id=? AND kind='movie' AND NOT EXISTS (SELECT 1 FROM media_files WHERE item_id=?)",
                     (old, old),
                 );
             }

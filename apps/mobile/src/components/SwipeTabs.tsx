@@ -21,7 +21,7 @@ import { Pressable } from '@/components/Pressable'
 import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
-import { useColors } from '@/theme'
+import { alphaColor, useColors } from '@/theme'
 
 export type SwipeTabOption<T extends string> = {
   value: T
@@ -78,6 +78,7 @@ function resolveTabSwipeTarget<T extends string>(
   const absX = Math.abs(x)
   const absY = Math.abs(y)
   const absVx = Math.abs(velocity.x)
+  if (x !== 0 && absVx > 150 && Math.sign(velocity.x) !== Math.sign(x)) return undefined
   if ((absX < 34 && absVx < 300) || (absX < absY * 0.85 && absVx < 360)) return undefined
   const list = controller.tabsRef.current
   const index = list.indexOf(controller.valueRef.current)
@@ -104,11 +105,13 @@ export function useTabSwipe<T extends string>({
   enabled?: boolean
   animate?: boolean
 }) {
+  const motionAllowed = useContext(MotionAllowed)
+  const canAnimate = animate && motionAllowed
   const tabsRef = useRef(tabs)
   const valueRef = useRef(value)
   const onChangeRef = useRef(onChange)
   const enabledRef = useRef(enabled)
-  const animateRef = useRef(animate)
+  const animateRef = useRef(canAnimate)
   const suppressUntilRef = useRef(0)
   const stepRef = useRef(0)
   const lastStepRef = useRef(0)
@@ -121,7 +124,7 @@ export function useTabSwipe<T extends string>({
   valueRef.current = value
   onChangeRef.current = onChange
   enabledRef.current = enabled
-  animateRef.current = animate
+  animateRef.current = canAnimate
 
   const suppressSwipe = useCallback(() => {
     suppressUntilRef.current = Date.now() + 400
@@ -143,7 +146,7 @@ export function useTabSwipe<T extends string>({
     const step = stepRef.current
     stepRef.current = 0
     dragOffsetRef.current = 0
-    if (!animate) return
+    if (!canAnimate) return
     const node = contentRef.current
     if (!node || step === 0) return
 
@@ -157,7 +160,7 @@ export function useTabSwipe<T extends string>({
     })
     animatorRef.current = animator
     animator.startAnimation()
-  }, [animate, value])
+  }, [canAnimate, value])
 
   const gestures = useMemo(() => {
     const pan = new PanGestureRecognizer()
@@ -169,6 +172,11 @@ export function useTabSwipe<T extends string>({
       }
       dragOffsetRef.current = 0
       animatorRef.current?.stopAnimation(true)
+      if (!animateRef.current) {
+        animatorRef.current = null
+        node.setTranslation(0, 0, 0)
+        return
+      }
       const animator = node.animateSpring(0.24, 0.84, () => {
         node.setTranslation(0, 0, 0)
       })
@@ -192,7 +200,8 @@ export function useTabSwipe<T extends string>({
         const node = contentRef.current
         if (!node) return
         const { x } = recognizer.translation(view)
-        const offset = Math.max(-52, Math.min(52, x * 0.28))
+        const scaled = Math.abs(x) * 0.65
+        const offset = Math.sign(x) * ((scaled * 64) / (scaled + 64))
         dragOffsetRef.current = offset
         node.setTranslation(offset, 0, 0)
         return
@@ -314,47 +323,8 @@ type SwipeTabBarProps<T extends string> = {
   onChange: (next: T) => void
 }
 
-/** The app's only tab strip: left-aligned text tabs on desktop, a swipeable pill on phones. */
-export function SwipeTabBar<T extends string>(props: SwipeTabBarProps<T>) {
-  return desktop ? <DesktopTabBar {...props} /> : <PillTabBar {...props} />
-}
-
-function DesktopTabBar<T extends string>({ options, value, onChange }: SwipeTabBarProps<T>) {
-  const colors = useColors()
-  return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 22 }}>
-      {options.map((option) => {
-        const selected = option.value === value
-        return (
-          <Pressable
-            key={option.value}
-            onPress={() => {
-              if (!selected) onChange(option.value)
-            }}
-            enforceMinSize={false}
-            pressScale={1}
-            layout={{ paddingVertical: 8 }}
-          >
-            {/* One weight for both states, so switching never shifts the other tabs. */}
-            <Text weight="bold" fontSize={14} lineHeight={18} color={selected ? colors.ink : colors.muted} numberOfLines={1}>
-              {option.label}
-            </Text>
-            {selected ? (
-              <View
-                isUserInteractionEnabled={false}
-                layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2 }}
-                style={{ background: colors.ink, cornerRadius: 1 }}
-              />
-            ) : null}
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
-
 /** Unified real tab strip with a smooth sliding pill and synchronized label crossfade. */
-function PillTabBar<T extends string>({ options, value, onChange }: SwipeTabBarProps<T>) {
+export function SwipeTabBar<T extends string>({ options, value, onChange }: SwipeTabBarProps<T>) {
   const colors = useColors()
   const controller = useRootContext()
   const trackRef = useRef<ViewRef>(null)
@@ -444,21 +414,21 @@ function PillTabBar<T extends string>({ options, value, onChange }: SwipeTabBarP
   useEffect(() => () => animatorRef.current?.stopAnimation(true), [])
 
   const fontSize = compact ? 11.5 : count >= 3 ? 12 : 12.5
-  const tabPadX = compact ? 4 : 6
+  const tabPadX = desktop ? 16 : compact ? 4 : 6
 
   return (
     <View
       layout={{
-        width: '100%',
-        maxWidth: 400,
-        alignSelf: 'center',
+        width: desktop ? undefined : '100%',
+        maxWidth: desktop ? '100%' : 400,
+        alignSelf: desktop ? 'flex-start' : 'center',
         height: pillHeight + 2 * inset,
         flexDirection: 'row',
         paddingHorizontal: inset,
       }}
       style={{ background: colors.elevated, cornerRadius: pillHeight / 2 + inset }}
     >
-      <View ref={trackRef} layout={{ flex: 1, flexDirection: 'row', alignItems: 'stretch' }}>
+      <View ref={trackRef} layout={{ flex: desktop ? undefined : 1, flexShrink: 1, flexDirection: 'row', alignItems: 'stretch' }}>
         {Object.entries({ leftRef, centerRef, rightRef }).map(([key, ref]) => (
           <View
             key={key}
@@ -502,8 +472,11 @@ function PillTabBar<T extends string>({ options, value, onChange }: SwipeTabBarP
                 pressScale={0.96}
                 pressOpacity={1}
                 enforceMinSize={false}
+                hoverFill={active ? false : alphaColor(colors.ink, 0.08)}
+                style={{ cornerRadius: pillHeight / 2 }}
                 layout={{
                   flex: 1,
+                  marginVertical: desktop ? inset : undefined,
                   alignItems: 'center',
                   justifyContent: 'center',
                   paddingHorizontal: tabPadX,
@@ -567,6 +540,7 @@ export function TabContentTransition({
   direction: number
   children: ReactNode
 }) {
+  const motionAllowed = useContext(MotionAllowed)
   const ref = useRef<ViewRef>(null)
   const animRef = useRef<Animator | null>(null)
   const mountedKeyRef = useRef<string | null>(null)
@@ -582,6 +556,12 @@ export function TabContentTransition({
     mountedKeyRef.current = tabKey
 
     animRef.current?.stopAnimation(true)
+    if (!motionAllowed) {
+      animRef.current = null
+      node.setTranslation(0, 0, 0)
+      node.opacity = 1
+      return
+    }
     const offset = direction === 0 ? 0 : direction * 16
     node.setTranslation(offset, 0, 0)
     node.opacity = 0.25
@@ -591,7 +571,7 @@ export function TabContentTransition({
     })
     animRef.current = animator
     animator.startAnimation()
-  }, [tabKey, direction])
+  }, [motionAllowed, tabKey, direction])
 
   useEffect(
     () => () => {

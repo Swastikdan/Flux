@@ -22,6 +22,7 @@ import { DesktopDialog, DesktopDropdown } from '@/components/DesktopSheet'
 import { FloatingMenuItem, InDropdown } from '@/components/FloatingMenu'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
+import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import { useViewSize } from '@/responsive'
 import { useSheetDock } from '@/sheet-dock'
@@ -66,6 +67,9 @@ function MobileSheet({
   const { height: screenHeight, layout } = useViewSize()
   const keyboardInset = useKeyboardInset()
   const controller = useRootContext()
+  const motionAllowed = useContext(MotionAllowed)
+  const motionAllowedRef = useRef(motionAllowed)
+  motionAllowedRef.current = motionAllowed
   const { registerSheet } = useSheetDock()
   const [visible, setVisible] = useState(open)
   const [expanded, setExpanded] = useState<{ top: number; height: number } | null>(null)
@@ -106,16 +110,27 @@ function MobileSheet({
     const panel = sheet.current
     const background = scrim.current
     dragAnim.current?.stopAnimation(true)
+    dragAnim.current = null
+    scrimAnim.current?.stopAnimation(true)
+    scrimAnim.current = null
     if (!panel) return
-    dragAnim.current = panel.animateSpring(0.34, 0.72, () => {
+    if (!motionAllowedRef.current) {
+      panel.setTranslation(0, 0, 0)
+      if (background) background.opacity = 1
+      return
+    }
+    const nextPanel = panel.animateSpring(0.34, 0.72, () => {
       panel.setTranslation(0, 0, 0)
     })
-    dragAnim.current.startAnimation()
-    background
-      ?.animate(0.18, AnimationCurve.EaseOut, () => {
+    dragAnim.current = nextPanel
+    nextPanel.startAnimation()
+    if (background) {
+      const nextScrim = background.animate(0.18, AnimationCurve.EaseOut, () => {
         background.opacity = 1
       })
-      .startAnimation()
+      scrimAnim.current = nextScrim
+      nextScrim.startAnimation()
+    }
   }
 
   const expandSheet = () => {
@@ -146,6 +161,8 @@ function MobileSheet({
       if (state === GestureRecognizerState.Began) {
         dragAnim.current?.stopAnimation(true)
         dragAnim.current = null
+        scrimAnim.current?.stopAnimation(true)
+        scrimAnim.current = null
         return
       }
       if (state === GestureRecognizerState.Changed) {
@@ -164,21 +181,23 @@ function MobileSheet({
       }
       const { y } = recognizer.translation(view)
       const velocity = recognizer.velocity(view)
+      const flickedUp = velocity.y < -200
+      const flickedDown = velocity.y > 200
       if (!scrollable) {
-        if (y > 72 || velocity.y > 620) closeSheet()
+        if (!flickedUp && (y > 72 || velocity.y > 620)) closeSheet()
         else springBack()
         return
       }
       if (expanded) {
-        if (y > 84 || velocity.y > 650) setExpanded(null)
+        if (!flickedUp && (y > 84 || velocity.y > 650)) setExpanded(null)
         else springBack()
         return
       }
-      if (y < -52 || velocity.y < -520) {
+      if (y <= 12 && !flickedDown && (y < -52 || velocity.y < -520)) {
         expandSheet()
         return
       }
-      if (y > 92 || velocity.y > 760) {
+      if (!flickedUp && (y > 92 || velocity.y > 760)) {
         closeSheet()
         return
       }
@@ -199,6 +218,11 @@ function MobileSheet({
       return
     }
     panel.setTranslation(0, 0, 0)
+    if (!motionAllowedRef.current) {
+      panel.setScale(1, 1, 1)
+      panel.opacity = 1
+      return
+    }
     panel.setScale(0.965, 0.965, 1)
     panel.opacity = 0.6
     const animator = panel.animate(0.18, AnimationCurve.EaseOut, () => {
@@ -225,6 +249,13 @@ function MobileSheet({
     if (!background || !panel) return
 
     if (open) {
+      if (!motionAllowedRef.current) {
+        panel.setTranslation(0, 0, 0)
+        panel.setScale(1, 1, 1)
+        panel.opacity = 1
+        background.opacity = 1
+        return
+      }
       if (!scrollable) {
         panel.setTranslation(0, 18, 0)
         panel.setScale(0.95, 0.95, 1)
@@ -264,6 +295,12 @@ function MobileSheet({
       return
     }
 
+    if (!motionAllowedRef.current) {
+      background.opacity = 0
+      panel.opacity = 0
+      setVisible(false)
+      return
+    }
     if (!scrollable) {
       const nextScrim = background.animate(0.14, AnimationCurve.EaseOut, () => {
         background.opacity = 0
@@ -389,53 +426,52 @@ function MobileSheet({
           opacity: 0,
         }}
       >
-        {scrollable && !compactFloating ? (
-          <View layout={{ height: 28 }} gestureRecognizers={[dragGesture]}>
-            <Pressable
-              onPress={() => {
-                if (expanded) setExpanded(null)
-                else expandSheet()
-              }}
-              pressScale={1}
-              pressOpacity={0.85}
-              layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
-            >
+        <View gestureRecognizers={[dragGesture]}>
+          {scrollable && !compactFloating ? (
+            <View layout={{ height: 28 }}>
+              <Pressable
+                onPress={() => {
+                  if (expanded) setExpanded(null)
+                  else expandSheet()
+                }}
+                pressScale={1}
+                pressOpacity={0.85}
+                layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <View
+                  layout={{ width: 36, height: 4 }}
+                  style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }}
+                />
+              </Pressable>
+            </View>
+          ) : (
+            <View layout={{ height: 22, alignItems: 'center', justifyContent: 'center' }}>
               <View
                 layout={{ width: 36, height: 4 }}
                 style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }}
               />
+            </View>
+          )}
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 8,
+              paddingBottom: 12,
+            }}
+          >
+            <Text weight="bold" fontSize={22} color={colors.ink} layout={{ flex: 1 }}>
+              {title}
+            </Text>
+            <Pressable
+              onPress={closeSheet}
+              haptic="light"
+              layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+              style={{ background: colors.elevated, cornerRadius: 999 }}
+            >
+              <Icon source={closeIcon} size={20} color={colors.ink} />
             </Pressable>
           </View>
-        ) : (
-          <View
-            layout={{ height: 22, alignItems: 'center', justifyContent: 'center' }}
-            gestureRecognizers={[dragGesture]}
-          >
-            <View
-              layout={{ width: 36, height: 4 }}
-              style={{ background: alphaColor(colors.ink, 0.22), cornerRadius: 2 }}
-            />
-          </View>
-        )}
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            paddingHorizontal: 8,
-            paddingBottom: 12,
-          }}
-        >
-          <Text weight="bold" fontSize={22} color={colors.ink} layout={{ flex: 1 }}>
-            {title}
-          </Text>
-          <Pressable
-            onPress={closeSheet}
-            haptic="light"
-            layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
-            style={{ background: colors.elevated, cornerRadius: 999 }}
-          >
-            <Icon source={closeIcon} size={20} color={colors.ink} />
-          </Pressable>
         </View>
         {scrollable ? (
           <ScrollView

@@ -1,7 +1,7 @@
 import moreIcon from '@/assets/icons/more.svg'
 import { androidCaption, pipControls } from '@/android-playback'
 import { labEnabled, useLabEnabled } from '@/labs'
-import { desktop, useDesktopMenu, usePlayerPointer } from '@/desktop'
+import { desktop, tv, useDesktopMenu, usePlayerPointer, useRemoteKeys } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
 import { DesktopDialog } from 'nitro-ui-desktop'
 import {
@@ -23,6 +23,7 @@ import {
   GestureRecognizerState,
   List,
   LongPressGestureRecognizer,
+  PanGestureRecognizer,
   ScrollViewContent,
   TapGestureRecognizer,
   View,
@@ -88,6 +89,7 @@ import { PlayerMenu, type PlayerMenuPage } from '@/components/PlayerMenu'
 import { VolumeButton, VolumeSlider, useVolumeHover } from '@/components/VolumeControl'
 import { PlayerTimeline, type PlayerTimelineHandle } from '@/components/PlayerTimeline'
 import { Pressable } from '@/components/Pressable'
+import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import { episodeName, episodesFor, getTitle, nextLibraryEpisode, type Title } from '@/data/catalog'
 import { directVideoName, parseDirectVideoUrl } from '@/direct-video'
@@ -103,6 +105,7 @@ import {
   preferredTrack,
   rememberTrack,
   seasonTrackKey,
+  type SavedTrack,
   type SeasonTrackChoice,
   type SubtitleStylePreset,
 } from '@/player-tracks'
@@ -500,6 +503,9 @@ function PlayerContent({ route }: PlayerProps) {
     () => controller?.view.getFrame().height || 400,
   )
 
+  const motionAllowed = useContext(MotionAllowed)
+  const motionAllowedRef = useRef(motionAllowed)
+  motionAllowedRef.current = motionAllowed
   const drawerScrim = useRef<ViewRef>(null)
   const drawerPanel = useRef<ViewRef>(null)
   const drawerScrimAnim = useRef<Animator | null>(null)
@@ -509,6 +515,11 @@ function PlayerContent({ route }: PlayerProps) {
   const drawerFrameRef = useRef<number | null>(null)
   const drawerWasMounted = useRef(false)
   const drawerWidth = Math.min(560, Math.max(360, Math.round(viewportWidth * 0.46)))
+  const drawerOpenRef = useRef(Boolean(drawer))
+  drawerOpenRef.current = Boolean(drawer)
+  const drawerWidthRef = useRef(drawerWidth)
+  drawerWidthRef.current = drawerWidth
+  const drawerDismissRef = useRef<() => void>(() => {})
 
   const [watched, setWatched] = useState<string[]>([])
   const [drawerSource] = useState(createDrawerSource)
@@ -567,6 +578,7 @@ function PlayerContent({ route }: PlayerProps) {
   const [seasonMenu, setSeasonMenu] = useState<MenuAnchor | null>(null)
   const [tracks, setTracks] = useState<Tracks>({})
   const handledTracks = useRef(new Set<string>())
+  const lastSubtitle = useRef<SavedTrack>(undefined)
   const seasonTracksRef = useRef<Record<string, SeasonTrackChoice> | null>(null)
   if (!seasonTracksRef.current) {
     seasonTracksRef.current = readJson<Record<string, SeasonTrackChoice>>(seasonTracksKey, {})
@@ -1275,6 +1287,13 @@ function PlayerContent({ route }: PlayerProps) {
 
       const animateIn = () => {
         if (drawerTokenRef.current !== token) return
+        if (!motionAllowedRef.current) {
+          drawerWasMounted.current = true
+          scrim.opacity = 1
+          panel.setTranslation(0, 0, 0)
+          panel.opacity = 1
+          return
+        }
         if (!drawerWasMounted.current) {
           drawerWasMounted.current = true
           scrim.opacity = 0
@@ -1294,7 +1313,7 @@ function PlayerContent({ route }: PlayerProps) {
         nextPanel.startAnimation()
       }
 
-      if (drawerWasMounted.current) {
+      if (drawerWasMounted.current || !motionAllowedRef.current) {
         animateIn()
       } else {
         scrim.opacity = 0
@@ -1310,6 +1329,13 @@ function PlayerContent({ route }: PlayerProps) {
     }
     const scrim = drawerScrim.current
     const panel = drawerPanel.current
+    if (!motionAllowedRef.current) {
+      if (scrim) scrim.opacity = 0
+      if (panel) panel.setTranslation(drawerWidth, 0, 0)
+      drawerWasMounted.current = false
+      setMountedDrawer(null)
+      return
+    }
     if (scrim) {
       const nextScrim = scrim.animate(0.16, AnimationCurve.EaseOut, () => {
         scrim.opacity = 0
@@ -1540,37 +1566,117 @@ function PlayerContent({ route }: PlayerProps) {
   const tapHandlerRef = useRef(handleVideoTap)
   tapHandlerRef.current = handleVideoTap
 
-  const makeSideGestures = useCallback(
-    (side: 'left' | 'right') => {
-      const tap = new TapGestureRecognizer()
-      tap.numberOfTapsRequired = 1
-      tap.onTap = () => {
-        tapHandlerRef.current(side)
-      }
+  const makeSideGestures = useCallback((side: 'left' | 'right') => {
+    const tap = new TapGestureRecognizer()
+    tap.numberOfTapsRequired = 1
+    tap.onTap = () => {
+      tapHandlerRef.current(side)
+    }
 
-      const longPress = new LongPressGestureRecognizer()
-      longPress.minimumPressDuration = 0.25
-      longPress.allowableMovement = 14
-      longPress.onLongPress = ({ state }) => {
-        if (state === GestureRecognizerState.Began) {
-          if (!ended) {
-            triggerHaptic('longPress')
-            setBoosting(true)
-          }
-          return
+    const longPress = new LongPressGestureRecognizer()
+    longPress.minimumPressDuration = 0.25
+    longPress.allowableMovement = 14
+    longPress.onLongPress = ({ state }) => {
+      if (state === GestureRecognizerState.Began) {
+        if (!endedRef.current) {
+          triggerHaptic('longPress')
+          setBoosting(true)
         }
-        if (
-          state === GestureRecognizerState.Ended ||
-          state === GestureRecognizerState.Cancelled ||
-          state === GestureRecognizerState.Failed
-        ) {
-          setBoosting(false)
-        }
+        return
       }
+      if (
+        state === GestureRecognizerState.Ended ||
+        state === GestureRecognizerState.Cancelled ||
+        state === GestureRecognizerState.Failed
+      ) {
+        setBoosting(false)
+      }
+    }
 
-      return [tap, longPress]
+    return [tap, longPress]
+  }, [])
+
+  drawerDismissRef.current = () => {
+    setDrawer(null)
+    revealControls()
+  }
+
+  const drawerGestures = useMemo(() => {
+    const pan = new PanGestureRecognizer()
+    const springDrawerBack = () => {
+      const panel = drawerPanel.current
+      const scrim = drawerScrim.current
+      drawerPanelAnim.current?.stopAnimation(true)
+      drawerPanelAnim.current = null
+      drawerScrimAnim.current?.stopAnimation(true)
+      drawerScrimAnim.current = null
+      if (!motionAllowedRef.current) {
+        panel?.setTranslation(0, 0, 0)
+        if (scrim) scrim.opacity = 1
+        return
+      }
+      if (panel) {
+        const nextPanel = panel.animateSpring(0.26, 0.84, () => {
+          panel.setTranslation(0, 0, 0)
+        })
+        drawerPanelAnim.current = nextPanel
+        nextPanel.startAnimation()
+      }
+      if (scrim) {
+        const nextScrim = scrim.animate(0.22, AnimationCurve.EaseOut, () => {
+          scrim.opacity = 1
+        })
+        drawerScrimAnim.current = nextScrim
+        nextScrim.startAnimation()
+      }
+    }
+    pan.gestureRecognizerShouldBegin = (recognizer, view) => {
+      if (!drawerOpenRef.current) return false
+      const { x, y } = recognizer.translation(view)
+      const vx = recognizer.velocity(view).x
+      const dx = x !== 0 ? x : vx
+      return dx > 0 && Math.abs(x !== 0 ? x : vx) > Math.abs(y) * 1.15
+    }
+    pan.onPan = (recognizer, view) => {
+      const state = recognizer.state
+      const panel = drawerPanel.current
+      const scrim = drawerScrim.current
+      if (!panel) return
+      const width = Math.max(1, drawerWidthRef.current)
+      if (state === GestureRecognizerState.Began) {
+        drawerPanelAnim.current?.stopAnimation(true)
+        drawerPanelAnim.current = null
+        drawerScrimAnim.current?.stopAnimation(true)
+        drawerScrimAnim.current = null
+        return
+      }
+      if (state === GestureRecognizerState.Changed) {
+        const offset = Math.max(0, recognizer.translation(view).x)
+        panel.setTranslation(offset, 0, 0)
+        if (scrim) scrim.opacity = Math.max(0, 1 - offset / width)
+        return
+      }
+      if (state !== GestureRecognizerState.Ended) {
+        springDrawerBack()
+        return
+      }
+      const { x } = recognizer.translation(view)
+      const velocity = recognizer.velocity(view)
+      const flickedBack = velocity.x < -200
+      if (!flickedBack && (x > Math.min(110, width * 0.28) || velocity.x > 650)) {
+        drawerDismissRef.current()
+      } else {
+        springDrawerBack()
+      }
+    }
+    return [pan]
+  }, [])
+
+  useEffect(
+    () => () => {
+      for (const gesture of drawerGestures) gesture.dispose()
     },
-    [ended],
+    [drawerGestures],
   )
 
   const leftGestures = useMemo(() => makeSideGestures('left'), [makeSideGestures])
@@ -1668,6 +1774,60 @@ function PlayerContent({ route }: PlayerProps) {
         }
       : null,
   )
+
+  const seekLatest = useRef(seekWithFeedback)
+  seekLatest.current = seekWithFeedback
+  const remoteSeek = useRef<{ delta: number; timer?: ReturnType<typeof setTimeout> }>({ delta: 0 })
+  useEffect(() => () => clearTimeout(remoteSeek.current.timer), [])
+  // A held button repeats, and each seek restarts a live conversion. Seek once, where the viewer stops.
+  const queueRemoteSeek = (direction: number) => {
+    const queued = remoteSeek.current
+    queued.delta += direction * (preferences.seekSeconds || 10)
+    setSeekNotice(queued.delta)
+    clearTimeout(queued.timer)
+    queued.timer = setTimeout(() => {
+      const { delta } = queued
+      queued.delta = 0
+      if (delta) seekLatest.current(delta)
+      else setSeekNotice(null)
+    }, 350)
+  }
+  // Up moves from the play button to the buttons above it, where left and right choose a button instead of seeking.
+  const remoteInButtons = useRef(false)
+  useRemoteKeys((key) => {
+    touchControls()
+    if (key === 'back') {
+      if (drawer) setDrawer(null)
+      else if (controlsVisible && mediaReady && !ended && !sourceError) setControlsVisible(false)
+      else close()
+      return true
+    }
+    if (!title || !mediaReady || ended || sourceError || drawer || picker) return false
+    if (key === 'toggle' || (key === 'play' && !playing) || (key === 'pause' && playing)) {
+      togglePlayback()
+      revealControls()
+      return true
+    }
+    if (key === 'rewind' || key === 'forward') {
+      queueRemoteSeek(key === 'forward' ? 1 : -1)
+      return true
+    }
+    if (!controlsVisible) remoteInButtons.current = false
+    if ((key === 'left' || key === 'right') && !remoteInButtons.current) {
+      queueRemoteSeek(key === 'right' ? 1 : -1)
+      return true
+    }
+    if (controlsVisible) {
+      if (key === 'up') remoteInButtons.current = true
+      else if (key === 'down') remoteInButtons.current = false
+      return false
+    }
+    // The skip and restart prompts stay on screen without the controls.
+    if (key === 'select' && (activeSkip || autoSkipCountdown || restartPrompt)) return false
+    if (key === 'select') togglePlayback()
+    revealControls()
+    return true
+  })
 
   const retrySource = () => {
     startAt.current = positionRef.current
@@ -1816,6 +1976,20 @@ function PlayerContent({ route }: PlayerProps) {
     setAudioPanel(false)
     revealControls()
   }
+  const toggleSubtitles = () => {
+    touchControls()
+    const { text } = playerTracks(video.getTracks())
+    const current = text.findIndex((track) => track.selected)
+    if (current >= 0) {
+      lastSubtitle.current = rememberTrack(text, current)
+      selectPlayerTrack('text', -1)
+    } else if (text.length) {
+      const last = lastSubtitle.current && matchSavedTrack(text, lastSubtitle.current)
+      selectPlayerTrack('text', last ?? preferredTrack(text, preferences.subtitleLanguage) ?? 0)
+    } else {
+      showStatusNotice('No subtitles available')
+    }
+  }
   const desktopTopTitle = title.name || chromeTitle
   const desktopEpisodeRaw =
     title.kind === 'series' && (!protect || isEpisodeWatched(title.id, season, episode))
@@ -1951,7 +2125,7 @@ function PlayerContent({ route }: PlayerProps) {
         </View>
       ) : (
         <>
-          {!locked && !audioPanel ? (
+          {!locked && !audioPanel && !tv ? (
             <View layout={{ ...fill, flexDirection: 'row' }}>
               <View layout={{ flex: 1 }} gestureRecognizers={leftGestures} />
               <View layout={{ flex: 1 }} gestureRecognizers={rightGestures} />
@@ -1982,7 +2156,11 @@ function PlayerContent({ route }: PlayerProps) {
           <FitToast label={fitToast} />
 
           {showChrome ? (
-            <View layout={fill}>
+            <View
+              layout={fill}
+              // The remote stays inside whatever is open over the controls.
+              isUserInteractionEnabled={!tv || !(picker || drawer || ended)}
+            >
               {desktop && <View isUserInteractionEnabled={false}
                 layout={{position:'absolute',top:0,left:0,right:0,height:152}}
                 style={{background:gradient([rgba('#000000',0.78),rgba('#000000',0)])}}/>}
@@ -2004,7 +2182,7 @@ function PlayerContent({ route }: PlayerProps) {
                   layout={{
                     position: 'absolute',
                     top: topBase + (desktop ? 7 : 16),
-                    left: leftBase + (desktop ? 62 : 70),
+                    left: leftBase + (tv ? 14 : desktop ? 62 : 70),
                     right: desktop
                       ? 300
                       : Math.max(insets.right, 10) + (serverPlayback ? 234 : 132),
@@ -2047,7 +2225,7 @@ function PlayerContent({ route }: PlayerProps) {
                   top: topBase + 8,
                 }}
               >
-                {desktop ? (
+                {tv ? null : desktop ? (
                   <CircleButton
                     icon={closeIcon}
                     size={38}
@@ -2061,92 +2239,7 @@ function PlayerContent({ route }: PlayerProps) {
                 )}
               </View>
 
-              <View
-                layout={{
-                  position: 'absolute',
-                  right: Math.max(insets.right, 10) + 14,
-                  top: topBase + 8,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                {desktop ? (
-                  <>
-                    <CircleButton
-                      icon={subtitlesIcon}
-                      size={38}
-                      iconSize={19}
-                      background={hasActiveSubtitle ? '#FFFFFF' : overlayButton}
-                      color={hasActiveSubtitle ? '#101012' : '#FFFFFF'}
-                      onPress={() => openMenu('subtitles')}
-                    />
-                    <VolumeButton
-                      size={38}
-                      level={volume}
-                      muted={isMuted}
-                      background={overlayButton}
-                      onHover={volumeHover.hoverButton}
-                      onMute={toggleMute}
-                    />
-                    {title.kind === 'series' ? (
-                      <CircleButton
-                        icon={listVideo}
-                        size={38}
-                        iconSize={19}
-                        background={drawer === 'episodes' ? '#FFFFFF' : overlayButton}
-                        color={drawer === 'episodes' ? '#101012' : '#FFFFFF'}
-                        onPress={() => {
-                          touchControls()
-                          setPicker(null)
-                          setSeasonMenu(null)
-                          setDrawerSeason(season)
-                          setDrawer('episodes')
-                        }}
-                      />
-                    ) : null}
-                    <CircleButton
-                      icon={fullscreenIcon}
-                      size={38}
-                      iconSize={18}
-                      background={overlayButton}
-                      color="#FFFFFF"
-                      onPress={toggleFullscreen}
-                    />
-                    <CircleButton
-                      icon={moreIcon}
-                      size={38}
-                      iconSize={19}
-                      background={picker ? '#FFFFFF' : overlayButton}
-                      color={picker ? '#101012' : '#FFFFFF'}
-                      onPress={() => openMenu('settings')}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <CircleButton
-                      icon={fullscreenIcon}
-                      onPress={cycleFitMode}
-                      size={48}
-                      iconSize={21}
-                      background={colors.tonal}
-                      color={colors.ink}
-                    />
-                    <CircleButton
-                      icon={clockIcon}
-                      size={48}
-                      iconSize={22}
-                      background={sleepChoice !== 'off' ? colors.brand : colors.tonal}
-                      color={sleepChoice !== 'off' ? colors.onBrand : colors.ink}
-                      onPress={() => setPicker('sleep')}
-                    />
-                    {serverPlayback && stream ? (
-                      <Chip label="Quality" outlined={false} onPress={() => setPicker('quality')} />
-                    ) : null}
-                  </>
-                )}
-              </View>
-
+              {/* First in the tree, so a remote lands on Play. */}
               {!openingVideo && !ended ? (
                 <View
                   layout={{
@@ -2164,6 +2257,7 @@ function PlayerContent({ route }: PlayerProps) {
                 >
                   <Pressable
                     onPress={() => seekWithFeedback(-(preferences.seekSeconds || 10))}
+                    disabled={tv}
                     layout={{
                       width: 54,
                       height: 54,
@@ -2205,6 +2299,7 @@ function PlayerContent({ route }: PlayerProps) {
                   </Pressable>
                   <Pressable
                     onPress={() => seekWithFeedback(preferences.seekSeconds || 10)}
+                    disabled={tv}
                     layout={{
                       width: 54,
                       height: 54,
@@ -2228,6 +2323,96 @@ function PlayerContent({ route }: PlayerProps) {
                   </Pressable>
                 </View>
               ) : null}
+
+              <View
+                layout={{
+                  position: 'absolute',
+                  right: Math.max(insets.right, 10) + 14,
+                  top: topBase + 8,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                {desktop ? (
+                  <>
+                    <CircleButton
+                      icon={subtitlesIcon}
+                      size={38}
+                      iconSize={19}
+                      background={hasActiveSubtitle ? '#FFFFFF' : overlayButton}
+                      color={hasActiveSubtitle ? '#101012' : '#FFFFFF'}
+                      onPress={toggleSubtitles}
+                    />
+                    {tv ? null : (
+                      <VolumeButton
+                        size={38}
+                        level={volume}
+                        muted={isMuted}
+                        background={overlayButton}
+                        onHover={volumeHover.hoverButton}
+                        onMute={toggleMute}
+                      />
+                    )}
+                    {title.kind === 'series' ? (
+                      <CircleButton
+                        icon={listVideo}
+                        size={38}
+                        iconSize={19}
+                        background={drawer === 'episodes' ? '#FFFFFF' : overlayButton}
+                        color={drawer === 'episodes' ? '#101012' : '#FFFFFF'}
+                        onPress={() => {
+                          touchControls()
+                          setPicker(null)
+                          setSeasonMenu(null)
+                          setDrawerSeason(season)
+                          setDrawer('episodes')
+                        }}
+                      />
+                    ) : null}
+                    {tv ? null : (
+                      <CircleButton
+                        icon={fullscreenIcon}
+                        size={38}
+                        iconSize={18}
+                        background={overlayButton}
+                        color="#FFFFFF"
+                        onPress={toggleFullscreen}
+                      />
+                    )}
+                    <CircleButton
+                      icon={moreIcon}
+                      size={38}
+                      iconSize={19}
+                      background={picker ? '#FFFFFF' : overlayButton}
+                      color={picker ? '#101012' : '#FFFFFF'}
+                      onPress={() => openMenu('settings')}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <CircleButton
+                      icon={fullscreenIcon}
+                      onPress={cycleFitMode}
+                      size={48}
+                      iconSize={21}
+                      background={colors.tonal}
+                      color={colors.ink}
+                    />
+                    <CircleButton
+                      icon={clockIcon}
+                      size={48}
+                      iconSize={22}
+                      background={sleepChoice !== 'off' ? colors.brand : colors.tonal}
+                      color={sleepChoice !== 'off' ? colors.onBrand : colors.ink}
+                      onPress={() => setPicker('sleep')}
+                    />
+                    {serverPlayback && stream ? (
+                      <Chip label="Quality" outlined={false} onPress={() => setPicker('quality')} />
+                    ) : null}
+                  </>
+                )}
+              </View>
 
               {!openingVideo && !ended ? (
                 <PlayerTimeline
@@ -2515,7 +2700,7 @@ function PlayerContent({ route }: PlayerProps) {
                 setSecondaryPosition(position)
                 writeJson(secondaryPositionKey, position)
               }}
-              search={online && title.tmdbId ? { title, season, episode } : undefined}
+              search={!tv && online && title.tmdbId ? { title, season, episode } : undefined}
               searchLanguage={preferences.subtitleLanguage}
               onAddFile={() => void addSubtitleFile()}
               onDownload={addSubtitle}
@@ -2592,6 +2777,7 @@ function PlayerContent({ route }: PlayerProps) {
               </View>
               <View
                 ref={drawerPanel}
+                gestureRecognizers={drawerGestures}
                 layout={{
                   position: 'absolute',
                   top: 0,

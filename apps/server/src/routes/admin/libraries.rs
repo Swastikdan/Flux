@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::db::{self, RowExt};
 use crate::http::{Ctx, admin_required, api_error, ok};
+use crate::library_settings::LibrarySettings;
 use crate::{access, logger, parse, scan};
 
 fn home() -> PathBuf {
@@ -110,6 +111,7 @@ pub(super) async fn list_libraries(ctx: Ctx) -> Response {
             let paths: Vec<String> = db::all(&conn, "SELECT path FROM library_paths WHERE library_id = ?", [id]).iter().filter_map(|p| p.str("path")).collect();
             Some(json!({
                 "id": id, "name": lib.str("name"), "type": lib.str("type"), "language": lib.str("language"), "paths": paths,
+                "settings": LibrarySettings::parse(lib.str("settings")),
                 "counts": { "items": count("matched"), "review": count("review"), "unmatched": count("unmatched") },
             }))
         })
@@ -124,6 +126,7 @@ pub(super) struct LibraryBody {
     kind: String,
     language: Option<String>,
     paths: Vec<String>,
+    settings: Option<LibrarySettings>,
 }
 
 fn validate_roots(raw: &[String], others: &mut Vec<String>) -> Result<Vec<String>, Response> {
@@ -156,6 +159,7 @@ fn validate_roots(raw: &[String], others: &mut Vec<String>) -> Result<Vec<String
 fn bad_library(body: &LibraryBody) -> bool {
     body.name.trim().is_empty()
         || !["movies", "tv"].contains(&body.kind.as_str())
+        || body.settings.as_ref().is_some_and(|s| !s.valid())
         || body.paths.is_empty()
         || body.paths.iter().any(String::is_empty)
 }
@@ -165,12 +169,18 @@ fn insert_library_tx(
     name: &str,
     kind: &str,
     language: &str,
+    settings: Option<&LibrarySettings>,
     roots: &[String],
 ) -> rusqlite::Result<i64> {
     let tx = conn.transaction()?;
     let id: i64 = tx.query_row(
-        "INSERT INTO libraries (name, type, language) VALUES (?,?,?) RETURNING id",
-        (name, kind, language),
+        "INSERT INTO libraries (name, type, language, settings) VALUES (?,?,?,?) RETURNING id",
+        (
+            name,
+            kind,
+            language,
+            json!(settings.cloned().unwrap_or_default()).to_string(),
+        ),
         |row| row.get(0),
     )?;
     for root in roots {
@@ -189,12 +199,13 @@ fn update_library_tx(
     name: &str,
     kind: &str,
     language: &str,
+    settings: Option<&LibrarySettings>,
     roots: &[String],
 ) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
     tx.execute(
-        "UPDATE libraries SET name = ?, type = ?, language = ? WHERE id = ?",
-        (name, kind, language, id),
+        "UPDATE libraries SET name = ?, type = ?, language = ?, settings = COALESCE(?, settings) WHERE id = ?",
+        (name, kind, language, settings.map(|s| json!(s).to_string()), id),
     )?;
     tx.execute("DELETE FROM library_paths WHERE library_id = ?", [id])?;
     for root in roots {
@@ -228,6 +239,7 @@ pub(super) async fn create_library(ctx: Ctx, Json(body): Json<LibraryBody>) -> R
             body.name.trim(),
             &body.kind,
             body.language.as_deref().unwrap_or("en-US"),
+            body.settings.as_ref(),
             &roots,
         ) {
             Ok(id) => id,
@@ -263,11 +275,11 @@ pub(super) async fn update_library(
     if bad_library(&body) {
         return api_error("Invalid request.", 422);
     }
-    let language_changed = {
+    let metadata_changed = {
         let mut conn = db::conn();
         let Some(lib) = db::one(
             &conn,
-            "SELECT id, language FROM libraries WHERE id = ?",
+            "SELECT id, language, settings FROM libraries WHERE id = ?",
             [id],
         ) else {
             return api_error("Library not found.", 404);
@@ -294,8 +306,15 @@ pub(super) async fn update_library(
             Ok(r) => r,
             Err(e) => return e,
         };
-        if let Err(e) = update_library_tx(&mut conn, id, body.name.trim(), &body.kind, &language, &roots)
-        {
+        if let Err(e) = update_library_tx(
+            &mut conn,
+            id,
+            body.name.trim(),
+            &body.kind,
+            &language,
+            body.settings.as_ref(),
+            &roots,
+        ) {
             crate::log_error!(
                 "db",
                 format!("library update failed: {e}"),
@@ -303,9 +322,14 @@ pub(super) async fn update_library(
             );
             return api_error("Could not update the library.", 500);
         }
+        let old = LibrarySettings::parse(lib.str("settings"));
         lib.str("language").as_deref() != Some(language.as_str())
+            || body.settings.as_ref().is_some_and(|new| {
+                new.image_language != old.image_language
+                    || new.certification_country != old.certification_country
+            })
     };
-    if language_changed {
+    if metadata_changed {
         tokio::spawn(crate::hydrate::refresh_library(id));
     }
     scan::start(vec![id]);
@@ -390,24 +414,73 @@ mod tests {
     fn library_create_and_update_roll_back_on_root_failure() {
         let mut conn = rusqlite::Connection::open_in_memory().unwrap();
         conn.execute_batch(
-            "CREATE TABLE libraries (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, language TEXT);
+            "CREATE TABLE libraries (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, language TEXT, settings TEXT NOT NULL);
              CREATE TABLE library_paths (id INTEGER PRIMARY KEY AUTOINCREMENT, library_id INTEGER, path TEXT CHECK (path != '/bad'));",
         )
         .unwrap();
 
         // Failing root insert rolls back the library row too.
-        assert!(insert_library_tx(&mut conn, "Movies", "movie", "en-US", &["/ok".into(), "/bad".into()]).is_err());
+        assert!(
+            insert_library_tx(
+                &mut conn,
+                "Movies",
+                "movie",
+                "en-US",
+                None,
+                &["/ok".into(), "/bad".into()]
+            )
+            .is_err()
+        );
         let lib_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM libraries", [], |r| r.get(0))
             .unwrap();
         assert_eq!(lib_count, 0);
 
         // Successful create returns the inserted ID and paths.
-        let id = insert_library_tx(&mut conn, "Movies", "movie", "en-US", &["/ok".into()]).unwrap();
+        let settings = LibrarySettings {
+            exclude_from_search: true,
+            ..Default::default()
+        };
+        let id = insert_library_tx(
+            &mut conn,
+            "Movies",
+            "movie",
+            "en-US",
+            Some(&settings),
+            &["/ok".into()],
+        )
+        .unwrap();
         assert!(id > 0);
+        update_library_tx(
+            &mut conn,
+            id,
+            "Movies",
+            "movie",
+            "en-US",
+            None,
+            &["/ok".into()],
+        )
+        .unwrap();
+        let raw = conn
+            .query_row("SELECT settings FROM libraries WHERE id=?", [id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert!(LibrarySettings::parse(raw).exclude_from_search);
 
         // Failing root replacement rolls back DELETE and UPDATE.
-        assert!(update_library_tx(&mut conn, id, "Renamed", "movie", "fr-FR", &["/bad".into()]).is_err());
+        assert!(
+            update_library_tx(
+                &mut conn,
+                id,
+                "Renamed",
+                "movie",
+                "fr-FR",
+                None,
+                &["/bad".into()]
+            )
+            .is_err()
+        );
         let (name, paths): (String, i64) = (
             conn.query_row("SELECT name FROM libraries WHERE id=?", [id], |r| r.get(0))
                 .unwrap(),

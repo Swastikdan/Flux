@@ -1,10 +1,18 @@
 import { desktop } from '@/desktop'
 import { metrics } from '@/layout-metrics'
-import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  AnimationCurve,
+  View,
+  useKeyboardInset,
+  useSafeAreaInsets,
+  type Animator,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BackButton } from '@/components/Buttons'
 import { DesktopDialog, DesktopDropdown } from '@/components/DesktopSheet'
 import { Pressable } from '@/components/Pressable'
+import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import { useColors } from '@/theme'
 
@@ -47,6 +55,11 @@ function MobileCenterMenu({
   children,
 }: Omit<CenterMenuModalProps, 'confirm'>) {
   const colors = useColors()
+  const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
+  const motionAllowed = useContext(MotionAllowed)
+  const motionAllowedRef = useRef(motionAllowed)
+  motionAllowedRef.current = motionAllowed
   const [visible, setVisible] = useState(open)
   const scrim = useRef<ViewRef>(null)
   const card = useRef<ViewRef>(null)
@@ -81,6 +94,12 @@ function MobileCenterMenu({
     if (!background || !panel) return
 
     if (open) {
+      if (!motionAllowedRef.current) {
+        background.opacity = 1
+        panel.opacity = 1
+        panel.setScale(1, 1, 1)
+        return
+      }
       background.opacity = 0
       panel.opacity = 0
       panel.setScale(0.94, 0.94, 1)
@@ -98,6 +117,12 @@ function MobileCenterMenu({
       return
     }
 
+    if (!motionAllowedRef.current) {
+      background.opacity = 0
+      panel.opacity = 0
+      setVisible(false)
+      return
+    }
     const nextScrim = background.animate(0.12, AnimationCurve.EaseOut, () => {
       background.opacity = 0
     })
@@ -128,7 +153,14 @@ function MobileCenterMenu({
 
   return (
     <View
-      layout={{ ...fill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}
+      layout={{
+        ...fill,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 28,
+        paddingTop: insets.top + 16,
+        paddingBottom: Math.max(insets.bottom, 16) + keyboardInset + 16,
+      }}
     >
       <View ref={scrim} layout={fill} style={{ background: colors.scrim, opacity: 0 }}>
         <Pressable onPress={onClose} layout={fill} pressScale={1} pressOpacity={1} />

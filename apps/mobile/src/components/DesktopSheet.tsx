@@ -1,8 +1,7 @@
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import { AnimationCurve, ScrollView, ScrollViewContent, View, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import closeIcon from '@/assets/icons/close.svg'
-import { ESCAPE } from '@/desktop'
+import { useDesktopInteraction, ESCAPE } from '@/desktop'
 import { DesktopOverlay } from '@/components/DesktopOverlay'
 import { FloatingMenu } from '@/components/FloatingMenu'
 import { Icon } from '@/components/Icon'
@@ -11,7 +10,7 @@ import { Text } from '@/components/Text'
 import { metrics } from '@/layout-metrics'
 import { pressAnchor, type MenuAnchor } from '@/press-anchor'
 import { useViewSize } from '@/responsive'
-import { useColors } from '@/theme'
+import { ColorContext, useColors } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const MENU_WIDTH = 264
@@ -50,17 +49,19 @@ export function DesktopDialog({
   wide = false,
   onClose,
   children,
+  footer,
 }: {
   open: boolean
   title?: string
   wide?: boolean
   onClose: () => void
+  footer?: ReactNode
   children: ReactNode
 }) {
   if (!open) return null
   return (
     <DesktopOverlay>
-      <DialogPanel title={title} wide={wide} onClose={onClose}>
+      <DialogPanel footer={footer} title={title} wide={wide} onClose={onClose}>
         {children}
       </DialogPanel>
     </DesktopOverlay>
@@ -72,13 +73,20 @@ function DialogPanel({
   wide,
   onClose,
   children,
+  footer,
 }: {
   title?: string
   wide: boolean
   onClose: () => void
+  footer?: ReactNode
   children: ReactNode
 }) {
   const colors = useColors()
+  // The dialog has the colour of a page's cards, so its own cards and fields sit one step up.
+  const raised = useMemo(
+    () => ({ ...colors, surface: colors.elevated, elevated: colors.tonal, tonal: colors.hover }),
+    [colors],
+  )
   const { height } = useViewSize()
   const root = useRef<ViewRef>(null)
   const keyboard = useDesktopInteraction(root, {
@@ -119,32 +127,35 @@ function DialogPanel({
         style={{
           background: colors.surface,
           borderColor: colors.line,
-          cornerRadius: 14,
+          cornerRadius: 28,
           boxShadow: colors.shadows.menuShadow,
         }}
       >
         <View
-          layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8, paddingBottom: 8 }}
+          layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8, paddingBottom: 12 }}
         >
-          <Text weight="bold" fontSize={15} color={colors.ink} numberOfLines={2} layout={{ flex: 1 }}>
+          <Text weight="bold" fontSize={18} color={colors.ink} numberOfLines={2} layout={{ flex: 1 }}>
             {title ?? ''}
           </Text>
           <Pressable
             onPress={onClose}
             enforceMinSize={false}
-            layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
-            style={{ cornerRadius: 8 }}
+            layout={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
+            style={{ background: colors.elevated, cornerRadius: 999 }}
           >
-            <Icon source={closeIcon} size={15} color={colors.muted} />
+            <Icon source={closeIcon} size={15} color={colors.ink} />
           </Pressable>
         </View>
         <ScrollView
-          layout={{ flex: 0, maxHeight: Math.max(200, height - 160) }}
+          layout={{ flex: 0, maxHeight: Math.max(200, height - (footer ? 220 : 168)) }}
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator
         >
-          <ScrollViewContent>{children}</ScrollViewContent>
+          <ScrollViewContent>
+            <ColorContext.Provider value={raised}>{children}</ColorContext.Provider>
+          </ScrollViewContent>
         </ScrollView>
+        {footer ? <View layout={{ paddingTop: 12 }}>{footer}</View> : null}
       </View>
     </View>
   )

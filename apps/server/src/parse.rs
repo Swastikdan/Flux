@@ -45,6 +45,72 @@ pub fn parse_path(path: &Path, library_type: &str, roots: &[String]) -> Parsed {
     identify::parse_path(path, MediaKind::parse(library_type), roots)
 }
 
+/// Only an explicit trailing part marker groups movies. A sequel number alone is a title.
+pub fn movie_part(path: &Path) -> Option<(String, u32)> {
+    static PART: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
+        regex::Regex::new(r"(?i)^(.+?)[ ._-]+(?:part|cd|disc|disk)[ ._-]*([0-9]{1,3})$").unwrap()
+    });
+    let stem = stem(path);
+    let captures = PART.captures(&stem)?;
+    let number = captures[2].parse().ok()?;
+    (number > 0).then(|| (captures[1].to_string(), number))
+}
+
+pub fn scan_identity(
+    path: &Path,
+    kind: &str,
+    roots: &[String],
+    settings: &crate::library_settings::LibrarySettings,
+) -> (Parsed, String) {
+    let mut parsed = parse_path(path, kind, roots);
+    let root = root_for(path, roots);
+    let movie = kind == "movies";
+    let folder = if movie {
+        path.parent().unwrap_or(path).to_owned()
+    } else {
+        crate::scan::series_dir(path)
+    };
+    let part = if movie && settings.multi_part {
+        movie_part(path)
+    } else {
+        None
+    };
+    let file_stem = part
+        .as_ref()
+        .map(|p| p.0.clone())
+        .unwrap_or_else(|| stem(path));
+    let preferred = match settings.scan_mode.as_str() {
+        "folders" if folder != root => folder.file_name().map(|s| s.to_string_lossy().into_owned()),
+        "files" => Some(file_stem.clone()),
+        _ if part.is_some() && !parsed.title_from_folder => Some(file_stem.clone()),
+        _ => None,
+    };
+    if let Some(name) = preferred {
+        let from_folder = settings.scan_mode == "folders";
+        let media_kind = if from_folder {
+            MediaKind::Movies
+        } else {
+            MediaKind::parse(kind)
+        };
+        let candidate = identify::parse_segments(&[format!("{name}.mkv")], media_kind, None);
+        if !candidate.title.is_empty() {
+            parsed.title = candidate.title;
+            parsed.year = candidate.year.or(parsed.year);
+            parsed.title_from_folder = from_folder;
+        }
+    }
+    let key = if !movie {
+        tv_series_folder_key(path, roots)
+    } else if part.is_some() || settings.scan_mode == "files" {
+        path.with_file_name(file_stem)
+            .to_string_lossy()
+            .into_owned()
+    } else {
+        movie_folder_key(path, roots)
+    };
+    (parsed, key)
+}
+
 /// Groups the files of one movie folder.
 pub fn movie_folder_key(path: &Path, roots: &[String]) -> String {
     let root = root_for(path, roots);
@@ -88,6 +154,23 @@ pub fn tv_series_folder_key(path: &Path, roots: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grouped_parts_keep_directory_and_sequels_separate() {
+        let roots = vec!["/m".to_string()];
+        let settings = crate::library_settings::LibrarySettings {
+            multi_part: true,
+            ..Default::default()
+        };
+        let scan = |name: &str| scan_identity(Path::new(name), "movies", &roots, &settings);
+        assert_eq!(scan("/m/Dune.Part 1.mkv").1, scan("/m/Dune.part2.mp4").1);
+        assert_ne!(
+            scan("/m/Dune.Part 1.mkv").1,
+            scan("/m/Other/Dune.Part 1.mkv").1
+        );
+        assert!(movie_part(Path::new("Dune 2.mkv")).is_none());
+        assert_eq!(scan("/m/Dune.Part 1.mkv").0.title, "Dune");
+    }
 
     #[test]
     fn movie_in_folder() {

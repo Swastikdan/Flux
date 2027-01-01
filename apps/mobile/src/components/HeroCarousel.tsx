@@ -1,5 +1,4 @@
-import { desktop, useSecondaryClick } from '@/desktop'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktop, tv, useDesktopInteraction, useSecondaryClick } from '@/desktop'
 import previousIcon from '@/assets/icons/chevron-left.svg'
 import nextIcon from '@/assets/icons/chevron-right.svg'
 import plusIcon from '@/assets/icons/plus.svg'
@@ -35,6 +34,7 @@ import {
   artworkColor,
   artworkPalette,
   heroArtwork,
+  LOGO_SIZE,
   cachedArtworkColor,
   imageLoader,
   isArtworkCached,
@@ -290,12 +290,12 @@ export function HeroCarousel({
             queryKeys.onlineTitle(next.id, language, region),
           )
           if (detailed?.logoPath) {
-            void warmArtwork(posterUrl(detailed.logoPath, 'w500')).catch(() => undefined)
+            void warmArtwork(posterUrl(detailed.logoPath, LOGO_SIZE)).catch(() => undefined)
           }
         })
         .catch(() => undefined)
     } else if (next?.logoPath) {
-      void warmArtwork(posterUrl(next.logoPath, 'w500')).catch(() => undefined)
+      void warmArtwork(posterUrl(next.logoPath, LOGO_SIZE)).catch(() => undefined)
     }
     if (desktop || paused || interacting) {
       progressAnimRef.current?.stopAnimation(true)
@@ -357,7 +357,6 @@ export function HeroCarousel({
 
     const pan = new PanGestureRecognizer()
     pan.gestureRecognizerShouldBegin = (recognizer, view) => {
-      swipeEndedAt.current = Date.now()
       const velocity = recognizer.velocity(view)
       return Math.abs(velocity.x) > Math.abs(velocity.y) * 1.15 && Math.abs(velocity.x) > 55
     }
@@ -367,16 +366,21 @@ export function HeroCarousel({
         setInteracting(true)
         return
       }
-      if (state !== GestureRecognizerState.Ended && state !== GestureRecognizerState.Cancelled)
-        return
+      if (state === GestureRecognizerState.Changed) return
       setInteracting(false)
+      if (state === GestureRecognizerState.Cancelled) {
+        swipeEndedAt.current = Date.now()
+        return
+      }
       if (state !== GestureRecognizerState.Ended) return
+      swipeEndedAt.current = Date.now()
       const { x } = recognizer.translation(view)
       const velocity = recognizer.velocity(view)
       const count = countRef.current
       if (count < 2) return
-      if (Math.abs(x) < 48 && Math.abs(velocity.x) < 480) return
-      swipeEndedAt.current = Date.now()
+      const flickedBack =
+        x !== 0 && Math.abs(velocity.x) > 150 && Math.sign(velocity.x) !== Math.sign(x)
+      if (flickedBack || (Math.abs(x) < 48 && Math.abs(velocity.x) < 480)) return
       const direction = x !== 0 ? x : velocity.x
       const step = direction < 0 ? 1 : -1
       triggerHaptic('selection')
@@ -603,6 +607,7 @@ export function HeroCarousel({
                   <Pressable
                     key={item.id}
                     onPress={() => switchSlide(i)}
+                    disabled={tv}
                     enforceMinSize={false}
                     layout={{ height: 20, justifyContent: 'center', paddingHorizontal: 2 }}
                   >
@@ -728,8 +733,8 @@ export function HeroCarousel({
           height: OVERLAY_HEIGHT,
           alignItems: 'center',
           justifyContent: 'flex-end',
-          gap: 12,
-          paddingBottom: 6,
+          gap: 10,
+          paddingBottom: 2,
         }}
       >
         {canPlay || trailer ? (
@@ -801,11 +806,10 @@ export function HeroCarousel({
               pressScale={0.9}
               enforceMinSize={false}
               layout={{
-                width: 28,
-                height: 28,
+                width: 44,
+                height: 44,
                 alignItems: 'center',
                 justifyContent: 'center',
-                marginRight: 2,
               }}
             >
               <Icon
@@ -826,7 +830,7 @@ export function HeroCarousel({
                   haptic="selection"
                   pressScale={0.92}
                   enforceMinSize={false}
-                  layout={{ height: 28, justifyContent: 'center', paddingHorizontal: 3 }}
+                  layout={{ height: 44, justifyContent: 'center', paddingHorizontal: 5 }}
                 >
                   <View
                     layout={{
@@ -876,27 +880,17 @@ function DesktopHeroCircleButton({
   size?: number
   onPress: () => void
 }) {
-  const [hovered, setHovered] = useState(false)
-  const ref = useRef<ViewRef>(null)
-  useDesktopInteraction(ref, {
-    cursor: 'pointer',
-    tooltip,
-    onHoverChange: (next) => setHovered(next),
-  })
   return (
-    <View ref={ref}>
-      <Pressable
-        onPress={onPress}
-        enforceMinSize={false}
-        pressScale={0.93}
-        layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
-        style={{
-          cornerRadius: 999,
-          background: hovered ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.16)',
-        }}
-      >
-        <Icon source={icon} size={Math.round(size * 0.46)} color="#FFFFFF" />
-      </Pressable>
-    </View>
+    <Pressable
+      onPress={onPress}
+      tooltip={tooltip}
+      hoverFill="rgba(255,255,255,0.32)"
+      enforceMinSize={false}
+      pressScale={0.93}
+      layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+      style={{ cornerRadius: 999, background: 'rgba(255,255,255,0.16)' }}
+    >
+      <Icon source={icon} size={Math.round(size * 0.46)} color="#FFFFFF" />
+    </Pressable>
   )
 }

@@ -1,12 +1,10 @@
-import { useDesktopInteraction } from 'nitro-ui-desktop'
-import { View, type ViewRef } from 'nitro-ui-renderer'
+import { View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
-import { useRef, useState } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
-import { desktop } from '@/desktop'
+import { metrics } from '@/layout-metrics'
 import { useColors } from '@/theme'
 
 /** A large, equal-width choice for setup and empty pages on wide screens. */
@@ -26,20 +24,16 @@ export function ActionCard({
   onPress: () => void
 }) {
   const colors = useColors()
-  const ref = useRef<ViewRef>(null)
-  const empty = useRef<ViewRef>(null)
-  const [hovered, setHovered] = useState(false)
-  useDesktopInteraction(desktop ? ref : empty, { onHoverChange: setHovered })
   return (
-    <View ref={ref} layout={{ flex: 1, minWidth: 0 }}>
+    <View layout={{ flex: 1, minWidth: 0 }}>
       <Pressable
         onPress={onPress}
         disabled={disabled}
         pressScale={0.98}
         layout={{ height: 168, padding: 18, justifyContent: 'space-between' }}
         style={{
-          background: hovered ? colors.elevated : colors.surface,
-          cornerRadius: 16,
+          background: colors.surface,
+          cornerRadius: metrics.groupRadius,
           opacity: disabled ? 0.5 : 1,
         }}
       >

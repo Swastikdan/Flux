@@ -1,0 +1,13 @@
+diff --git a/src/buildAndroid.ts b/src/buildAndroid.ts
+index f22befc78d9aefdddc897cbeaafd4a52b60e00ad..65e63243604783c668fe3fd2ba408b53c0d2efc1 100644
+--- a/src/buildAndroid.ts
++++ b/src/buildAndroid.ts
+@@ -5,7 +5,7 @@ import { readAppConfig } from './appConfig'
+ import { prepare } from './prepare'
+ import { run } from './run'
+ 
+-const abiSchema = z.enum(['arm64-v8a', 'x86_64'])
++const abiSchema = z.enum(['arm64-v8a', 'armeabi-v7a', 'x86_64'])
+ const artifactSchema = z.object({
+   applicationId: z.string().min(1),
+   elements: z.array(z.object({

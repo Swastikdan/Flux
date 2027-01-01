@@ -1,4 +1,3 @@
-import { useDesktopInteraction } from 'nitro-ui-desktop'
 import {
   AnimationCurve,
   ScrollView,
@@ -25,7 +24,7 @@ import type { TrackOption } from '@/components/PlayerOverlays'
 import { Pressable } from '@/components/Pressable'
 import { FluxSpinner } from '@/components/PullToRefresh'
 import { Text } from '@/components/Text'
-import { ESCAPE } from '@/desktop'
+import { ESCAPE, tv, useDesktopInteraction } from '@/desktop'
 import { SUBTITLE_STYLES, type SubtitleStylePreset } from '@/player-tracks'
 import {
   searchSubtitles,
@@ -118,6 +117,8 @@ export function PlayerMenu(props: PlayerMenuProps) {
   const body = useRef<ViewRef>(null)
   const content = useRef<ViewRef>(null)
   const actions = useRef<ViewRef>(null)
+  const scroll = useRef({ y: 0, lastMove: 0 })
+  useLayoutEffect(() => { scroll.current = { y: 0, lastMove: 0 } }, [page])
   const [natural, setNatural] = useState(0)
   const [footer, setFooter] = useState(0)
   const keyboard = useDesktopInteraction(root, {
@@ -226,13 +227,18 @@ export function PlayerMenu(props: PlayerMenuProps) {
           </View>
           <ScrollView
             key={page}
+            onScroll={({ contentOffset }) => {
+              if (contentOffset.y !== scroll.current.y) {
+                scroll.current = { y: contentOffset.y, lastMove: Date.now() }
+              }
+            }}
             layout={{ flex: 0, width: '100%', height: viewport > 0 ? viewport : undefined, maxHeight: available }}
             contentInsetAdjustmentBehavior="never"
             showsVerticalScrollIndicator={natural > viewport + 1}
           >
             <ScrollViewContent layout={{ width: '100%' }}>
               <View ref={content} layout={{ paddingHorizontal: 6, gap: 2 }}>
-                <PageContent {...props} />
+                <PageContent {...props} scroll={scroll} />
               </View>
             </ScrollViewContent>
           </ScrollView>
@@ -274,7 +280,19 @@ function useMorph(height: number) {
   return shown
 }
 
-function PageContent(props: PlayerMenuProps) {
+function PageContent(props: PlayerMenuProps & { scroll: { current: { lastMove: number } } }) {
+  const guarded = (press: () => void) => () => {
+    if (Date.now() - props.scroll.current.lastMove > 150) press()
+  }
+  const tracks = (choices: Choice[]) =>
+    choices.map((choice, index) => (
+      <FloatingMenuItem
+        key={`${choice.label}:${index}`}
+        {...choice}
+        highlightOnHover={false}
+        onPress={guarded(choice.onPress)}
+      />
+    ))
   const { onPage } = props
   switch (props.page) {
     case 'settings':
@@ -291,15 +309,15 @@ function PageContent(props: PlayerMenuProps) {
         </>
       )
     case 'subtitles':
-      return <Choices choices={props.subtitles} />
+      return tracks(props.subtitles)
     case 'second':
-      return <Choices choices={props.second} />
+      return tracks(props.second)
     case 'captions':
       return <CaptionSettings {...props} />
     case 'search':
-      return props.search ? <SubtitleSearch {...props} search={props.search} /> : null
+      return props.search ? <SubtitleSearch {...props} search={props.search} guarded={guarded} /> : null
     case 'audio':
-      return <Choices choices={props.audio} />
+      return tracks(props.audio)
     case 'speed':
       return (
         <Choices
@@ -328,7 +346,9 @@ function SubtitleActions(props: PlayerMenuProps) {
       {props.subtitles.length > 2 ? (
         <PageRow icon={subtitlesIcon} label="Second subtitles" value={chosen(props.second)} onPress={() => onPage('second')} />
       ) : null}
-      <FloatingMenuItem icon={folderIcon} label="Add subtitle file…" onPress={props.onAddFile} />
+      {tv ? null : (
+        <FloatingMenuItem icon={folderIcon} label="Add subtitle file…" onPress={props.onAddFile} />
+      )}
       {props.search ? (
         <PageRow icon={searchIcon} label="Search subtitles" onPress={() => onPage('search')} />
       ) : null}
@@ -486,11 +506,12 @@ function Nudge({
 }
 
 function SubtitleSearch({
+  guarded,
   search,
   searchLanguage,
   onDownload,
   onPage,
-}: PlayerMenuProps & { search: SubtitleTarget }) {
+}: PlayerMenuProps & { search: SubtitleTarget; guarded: (press: () => void) => () => void }) {
   const colors = useColors()
   const [groups, setGroups] = useState<SubtitleGroup[] | null>(null)
   const [language, setLanguage] = useState('')
@@ -557,12 +578,12 @@ function SubtitleSearch({
         </Text>
       ) : null}
       <View layout={{ gap: 2 }}>
-        {results.slice(0, 40).map((result, index) => (
+        {results.slice(0, 40).map((result) => (
           <FloatingMenuItem
             key={result.id}
-            label={/^Subtitle \d+$/.test(result.name) ? `${language} ${index + 1}` : result.name}
+            label={result.name === `Subtitle ${result.id}` ? `${language} · OpenSubtitles #${result.id}` : result.name}
             value={busy === result.id ? 'Downloading…' : undefined}
-            onPress={() => download(result.url, result.id, result.language)}
+            onPress={guarded(() => download(result.url, result.id, result.language))}
           />
         ))}
       </View>

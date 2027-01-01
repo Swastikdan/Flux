@@ -120,7 +120,7 @@ pub fn tracks(row: &Row) -> Vec<Value> {
         .map(|(i, t)| {
             let lang = t["language"].as_str().filter(|l| !l.is_empty());
             json!({
-                "track": format!("embedded-{i}"), "kind": "embedded", "language": lang,
+                "track": format!("embedded-{i}"), "kind": "embedded", "language": lang, "codec": t["codec"],
                 "title": t["title"].as_str().filter(|s| !s.is_empty()).or(lang).map(String::from).unwrap_or_else(|| format!("Embedded {}", i + 1)),
                 "isDefault": t["isDefault"].as_bool().unwrap_or(false),
             })

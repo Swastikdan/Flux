@@ -122,6 +122,21 @@ export function alphaColor(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
+/** The pointer-over shade of a control: a light fill darkens, a dark one lightens. */
+export function hoverShade(background: unknown, ink: string) {
+  if (background === undefined || background === 'transparent') return alphaColor(ink, 0.08)
+  if (typeof background !== 'string') return background
+  const channels = background.startsWith('#')
+    ? [1, 3, 5].map((at) => parseInt(background.slice(at, at + 2), 16))
+    : background.match(/[\d.]+/g)?.map(Number)
+  if (!channels || channels.length < 3) return background
+  const [r, g, b, alpha = 1] = channels as [number, number, number, number?]
+  const light = 0.299 * r + 0.587 * g + 0.114 * b > 140
+  const shade = (value: number) => Math.round(light ? value * 0.9 : value + (255 - value) * 0.09)
+  // A see-through fill shows what is under it, so it also becomes more solid.
+  return `rgba(${shade(r)}, ${shade(g)}, ${shade(b)}, ${alpha < 1 ? Math.min(1, alpha + 0.12) : 1})`
+}
+
 export function gradient(
   colors: number[],
   start: { x: number; y: number } = { x: 0, y: 0 },

@@ -31,6 +31,8 @@ export type Title = {
   source?: 'local' | 'online' | 'server'
   /** Absolute local file path when a scanned library supplies one. */
   filePath?: string
+  parts?: { number: number; filePath: string }[]
+  excludeFromSearch?: boolean
   /** Source folder coordinates for grouped local titles. */
   localFolder?: { rootUri: string; directory: string }
   /** Flux Server identity for titles streamed from a paired server. */

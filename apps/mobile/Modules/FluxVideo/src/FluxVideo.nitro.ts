@@ -17,6 +17,7 @@ export declare class FluxVideo extends View {
   load(source: string, headersJson: string, startAt: number, rate: number, muted: boolean, paused: boolean, onState: (state: string) => void): void
   play(): void
   pause(): void
+  /** A negative time ends the preview without moving the video. */
   previewSeek(seconds: number): void
   seekTo(seconds: number): void
   setRate(rate: number): void

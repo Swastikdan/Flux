@@ -129,6 +129,16 @@ For horizontal lists whose cells include trailing `GRID_GAP`, use `railPadding` 
 
 Use `SearchField` for title, catalog, watchlist and settings queries. Its input has a 52dp minimum height. The clear control keeps a 48dp touch target around a 28dp visible circle.
 
+### Desktop (macOS and Android TV)
+
+Desktop uses the same groups, pills, radii and colours as the phone. These parts differ:
+
+- **Cards**: take sizes from `desktopCards(width, 'poster' | 'wide')`. Posters fit eight to a row between 112 and 200; wide cards fit just over four. The gap is `desktopGap` (20).
+- **Wide cards**: text, episode badge, time left and progress ring sit on the artwork.
+- **Hover**: `Pressable` shades any control that has a fill or rounded shape. Use `hoverFill` to change or disable the shade, and `tooltip` to name icon-only controls. Do not add hover state to individual controls.
+- **Section actions**: pass a compact tonal `Button` as the `action` of `SettingsSection`, so it sits on the right of the heading.
+- **Dialogs**: `DesktopDialog` raises surface colours one step so rows stand out from the panel.
+
 - **Full pill**: `cornerRadius: 999` (`Button`, `CircleButton`, `Chip`, `SegmentedControl`, `Toggle`)
 - **Joined button segments**: `10dp` inside a `999dp` `ButtonGroup`
 - **Screen horizontal padding**: `20dp` for content/headers, `16dp` for overlay controls on hero artwork

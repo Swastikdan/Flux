@@ -1,3 +1,4 @@
+import type { LibrarySettings } from '@flux/api-client/contracts/catalog'
 import { FluxLibrary } from 'app-fluxlibrary'
 import { parseMediaName, seasonFolderInfo, type ParsedMediaName } from '@flux/media-core'
 import type { Collection, Episode, SeasonInfo, Title } from '@/data/catalog'
@@ -13,6 +14,7 @@ import {
 export type LibraryFolderKind = 'movies' | 'tv'
 
 export type LibraryFile = {
+  ignored?: 'emby' | 'plex'
   originalPath?: string
   volume?: string
   uri: string
@@ -22,7 +24,13 @@ export type LibraryFile = {
   modifiedAt: number
 }
 
+export type LocalLibrarySettings = LibrarySettings & { language: string }
+
 export type LibraryRoot = {
+  settings?: LocalLibrarySettings
+  libraryId?: string
+  folderName?: string
+  scanFingerprint?: string
   uri: string
   name: string
   kind?: LibraryFolderKind
@@ -94,7 +102,7 @@ export async function hasLibraryFolderChanged(root: LibraryRoot): Promise<boolea
   try {
     const remote = await library.folderFingerprint(root.uri)
     if (!remote) return false
-    return remote !== rootFilesFingerprint(root.files)
+    return remote !== (root.scanFingerprint ?? rootFilesFingerprint(root.files))
   } catch {
     return false
   }
@@ -121,10 +129,20 @@ export async function refreshLibraryFolder(root: LibraryRoot): Promise<LibraryRo
         .finally(() => scansInFlight.delete(root.uri))
       scansInFlight.set(root.uri, scan)
     }
-    const refreshed = parseRoot(await scan, root.kind ?? 'movies')
+    const refreshed = parseRoot(await scan, root.kind ?? 'movies', root.settings)
     if (!refreshed) return null
+    if (root.settings) {
+      refreshed.folderName = refreshed.name
+      refreshed.name = root.name
+      refreshed.libraryId = root.libraryId
+      refreshed.settings = root.settings
+    }
     const previousByUri = new Map(root.files.map((file) => [file.uri, file]))
-    let unchanged = refreshed.name === root.name && refreshed.files.length === root.files.length
+    let unchanged =
+      refreshed.name === root.name &&
+      refreshed.files.length === root.files.length &&
+      refreshed.scanFingerprint === root.scanFingerprint &&
+      refreshed.folderName === root.folderName
     refreshed.files = refreshed.files.map((file, index) => {
       const previous = previousByUri.get(file.uri)
       const sameFile =
@@ -143,23 +161,36 @@ export async function refreshLibraryFolder(root: LibraryRoot): Promise<LibraryRo
   }
 }
 
-function parseRoot(raw: string, kind: LibraryFolderKind): LibraryRoot | null {
+function parseRoot(
+  raw: string,
+  kind: LibraryFolderKind,
+  settings?: LocalLibrarySettings,
+): LibraryRoot | null {
   try {
     const value = JSON.parse(raw) as Partial<LibraryRoot>
     if (!value.uri || !Array.isArray(value.files)) return null
-    return {
-      uri: value.uri,
-      name: value.name || 'Media folder',
-      kind,
-      files: value.files.filter((file): file is LibraryFile =>
-        Boolean(
-          file &&
-            typeof file.uri === 'string' &&
-            typeof file.name === 'string' &&
-            (typeof file.relativePath === 'string' || file.relativePath == null),
-        ),
+    const files = value.files.filter((file): file is LibraryFile =>
+      Boolean(
+        file &&
+          typeof file.uri === 'string' &&
+          typeof file.name === 'string' &&
+          (typeof file.relativePath === 'string' || file.relativePath == null),
       ),
+    )
+    const root: LibraryRoot = { uri: value.uri, name: value.name || 'Media folder', kind, files }
+    if (settings) {
+      root.scanFingerprint = rootFilesFingerprint(files)
+      root.files = files
+        .filter((file) => !file.ignored || (file.ignored === 'plex' && !settings.plexIgnore))
+        .filter(
+          (file) =>
+            !(
+              file.size < settings.sampleMb * 1024 * 1024 &&
+              /(?:^|[^a-z0-9])sample(?:[^a-z0-9]|$)/i.test(file.name)
+            ),
+        )
     }
+    return root
   } catch {
     return null
   }
@@ -197,16 +228,68 @@ export function seriesLocation(relativePath: string): { directory: string; seaso
   return { directory: folders.join('/'), season: null }
 }
 
+const partSuffix = /^(.+?)[ ._-]+(?:part|cd|disc|disk)[ ._-]*(\d{1,3})\.[^.]+$/i
+
+function movieGroups(files: LibraryFile[]) {
+  const groups = new Map<string, NonNullable<Title['parts']>>()
+  for (const file of files) {
+    const part = partSuffix.exec(file.relativePath || file.name)
+    if (!part || !Number(part[2])) continue
+    const key = part[1]!
+    const group = groups.get(key) ?? []
+    group.push({ number: Number(part[2]), filePath: file.uri })
+    groups.set(key, group)
+  }
+  const byUri = new Map<string, NonNullable<Title['parts']>>()
+  for (const group of groups.values()) {
+    if (group.length < 2 || new Set(group.map((p) => p.number)).size !== group.length) continue
+    group.sort((a, b) => a.number - b.number)
+    for (const part of group) byUri.set(part.filePath, group)
+  }
+  return byUri
+}
+
 const parsedFiles = new WeakMap<
   LibraryFile,
-  { rootName: string; kind: LibraryFolderKind; media: ParsedMediaName }
+  {
+    rootName: string
+    kind: LibraryFolderKind
+    settings?: LocalLibrarySettings
+    media: ParsedMediaName
+  }
 >()
 
-function parseLibraryFile(file: LibraryFile, kind: LibraryFolderKind, rootName: string) {
+function parseLibraryFile(
+  file: LibraryFile,
+  kind: LibraryFolderKind,
+  rootName: string,
+  settings?: LocalLibrarySettings,
+) {
   const cached = parsedFiles.get(file)
-  if (cached?.rootName === rootName && cached.kind === kind) return cached.media
-  const media = parseMediaName(file.relativePath || file.name, kind, rootName)
-  parsedFiles.set(file, { rootName, kind, media })
+  if (cached?.rootName === rootName && cached.kind === kind && cached.settings === settings)
+    return cached.media
+  const path = file.relativePath || file.name
+  const media = parseMediaName(path, kind, rootName)
+  const part = kind === 'movies' && settings?.multiPart && partSuffix.exec(file.name)
+  const preferFolder = settings?.scanMode === 'folders'
+  const folder = seriesLocation(path).directory.split('/').at(-1)
+  const preferred =
+    preferFolder && folder
+      ? folder + '.mkv'
+      : part && Number(part[2]) && (!media.titleFromFolder || settings?.scanMode === 'files')
+        ? part[1] + '.mkv'
+        : settings?.scanMode === 'files'
+          ? file.name
+          : undefined
+  if (preferred) {
+    const candidate = parseMediaName(preferred, preferFolder ? 'movies' : kind)
+    if (candidate.title) {
+      media.title = candidate.title
+      media.year = candidate.year ?? media.year
+      media.titleFromFolder = preferFolder
+    }
+  }
+  parsedFiles.set(file, { rootName, kind, settings, media })
   return media
 }
 
@@ -246,6 +329,8 @@ export type LocalMatch = Pick<
   season?: number
   episode?: number
   certificationRegion?: string
+  language?: string
+  imageLanguage?: string
 }
 
 function* buildTvTitle(
@@ -257,7 +342,9 @@ function* buildTvTitle(
 ): Generator<undefined, Title> {
   const seriesMatch = matches[seriesId]
   const firstFile = files[0]
-  const firstParsed = firstFile ? parseLibraryFile(firstFile, 'tv', root.name) : undefined
+  const firstParsed = firstFile
+    ? parseLibraryFile(firstFile, 'tv', root.folderName ?? root.name, root.settings)
+    : undefined
   const folderLeaf = directory ? directory.split('/').at(-1) : root.name
   const fallbackName = seriesMatch?.name || firstParsed?.title || folderLeaf || root.name
   const fallbackYear = seriesMatch?.year ?? firstParsed?.year ?? 0
@@ -266,7 +353,9 @@ function* buildTvTitle(
   let latest = 0
   for (const [index, file] of files.entries()) {
     const parsed =
-      index === 0 && firstParsed ? firstParsed : parseLibraryFile(file, 'tv', root.name)
+      index === 0 && firstParsed
+        ? firstParsed
+        : parseLibraryFile(file, 'tv', root.folderName ?? root.name, root.settings)
     const fileMatch = matches[scannedTitleId(file.uri)]
     const epSeason = fileMatch?.season ?? parsed.season ?? 1
     const epNumber = fileMatch?.episode ?? parsed.episode ?? index + 1
@@ -369,13 +458,16 @@ export function* iterateScannedTitles(
       continue
     }
 
+    const groups = root.settings?.multiPart ? movieGroups(root.files) : undefined
     for (const file of root.files) {
+      const parts = groups?.get(file.uri)
+      if (parts && parts[0]?.filePath !== file.uri) continue
       const id = scannedTitleId(file.uri)
       if (include && !include(id)) {
         yield undefined
         continue
       }
-      const parsed = parseLibraryFile(file, 'movies', root.name)
+      const parsed = parseLibraryFile(file, 'movies', root.folderName ?? root.name, root.settings)
       const match = matches[id]
       const { directory } = seriesLocation(file.relativePath || file.name)
       const base: Title = {
@@ -397,6 +489,7 @@ export function* iterateScannedTitles(
         collectionIds: [],
         source: 'local',
         filePath: file.uri,
+        parts,
         localFolder: { rootUri: root.uri, directory },
       }
       if (!match) {
@@ -483,84 +576,110 @@ export async function matchScannedRoots(
   existing: Record<string, LocalMatch>,
   active = () => true,
 ) {
-  const { certificationRegion } = getMetadataPreferences()
-  const pending: Title[] = []
-  const needsMatch = (id: string) => {
-    const saved = existing[id]
-    if (!saved) return true
-    if (saved.kind === 'movie' && saved.tmdbId > 0 && saved.tmdbCollection === undefined)
-      return true
-    if (saved.tmdbId > 0 && saved.certificationRegion !== certificationRegion) return true
-    return false
-  }
-  let deadline = Date.now() + 4
-  for (const title of iterateScannedTitles(roots, {}, needsMatch)) {
-    if (!active()) return {}
-    if (title) pending.push(title)
-    if (Date.now() >= deadline) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0))
-      deadline = Date.now() + 4
+  const defaults = getMetadataPreferences()
+  const preferences = (root: LibraryRoot) => {
+    const language = root.settings?.language || defaults.language
+    return {
+      language,
+      imageLanguage: root.settings?.imageLanguage || language,
+      certificationRegion: root.settings?.certificationCountry || defaults.certificationRegion,
     }
   }
-  if (!pending.length) return {}
-  const byRoot = new Map(
-    roots.map((root) => [
-      root.uri,
-      {
-        name: root.name,
-        files: new Map(root.files.map((file) => [file.uri, file])),
-      },
-    ]),
-  )
+  const pending: {
+    title: Title
+    root: LibraryRoot
+    files: Map<string, LibraryFile>
+    options: ReturnType<typeof preferences>
+    refresh: boolean
+  }[] = []
+  let deadline = Date.now() + 4
+  for (const root of roots) {
+    const options = preferences(root)
+    // Older matches without locale fields used the app defaults.
+    const needsRefresh = (saved: LocalMatch) =>
+      (saved.language ?? defaults.language) !== options.language ||
+      (saved.imageLanguage ?? defaults.language) !== options.imageLanguage
+    const needsMatch = (id: string) => {
+      const saved = existing[id]
+      if (!saved) return true
+      return (
+        saved.tmdbId > 0 &&
+        (needsRefresh(saved) ||
+          (saved.kind === 'movie' && saved.tmdbCollection === undefined) ||
+          saved.certificationRegion !== options.certificationRegion)
+      )
+    }
+    let files: Map<string, LibraryFile> | undefined
+    for (const title of iterateScannedTitles([root], {}, needsMatch)) {
+      if (!active()) return {}
+      if (title) {
+        files ??= new Map(root.files.map((file) => [file.uri, file]))
+        const saved = existing[title.id]
+        pending.push({ title, root, files, options, refresh: !!saved && needsRefresh(saved) })
+      }
+      if (Date.now() >= deadline) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
+        deadline = Date.now() + 4
+      }
+    }
+  }
   const matched: Record<string, LocalMatch> = {}
   for (let offset = 0; active() && offset < pending.length; offset += 4) {
     const results = await Promise.allSettled(
-      pending.slice(offset, offset + 4).map(async (title) => {
+      pending.slice(offset, offset + 4).map(async ({ title, root, files, options, refresh }) => {
         const saved = existing[title.id]
+        const kind = saved?.kind ?? title.kind
+        const type = kind === 'series' ? 'tv' : 'movie'
+        const { certificationRegion, language } = options
+        const needsCollection = kind === 'movie' && saved?.tmdbCollection === undefined
+        if (saved && !refresh && !needsCollection) {
+          const certification = await fetchTmdbCertification(
+            type,
+            saved.tmdbId,
+            certificationRegion,
+          )
+          matched[title.id] = { ...saved, certification, certificationRegion }
+          return
+        }
+        let detail: Title | null
         if (saved) {
-          const needsCollection = saved.kind === 'movie' && saved.tmdbCollection === undefined
-          if (needsCollection) {
-            const detail = await loadOnlineTitle(onlineId('movie', saved.tmdbId))
-            if (detail) {
-              matched[title.id] = {
-                ...saved,
-                certification: detail.certification,
-                certificationRegion,
-                tmdbCollection: detail.tmdbCollection ?? null,
-              }
-            }
-          } else {
-            const cert = await fetchTmdbCertification(
-              saved.kind === 'series' ? 'tv' : 'movie',
-              saved.tmdbId,
-              certificationRegion,
-            )
-            matched[title.id] = {
-              ...saved,
-              certification: cert || '',
-              certificationRegion,
-            }
+          detail = await loadOnlineTitle(onlineId(type, saved.tmdbId), false, options)
+        } else {
+          const uri = title.filePath ?? Object.values(title.onlineEpisodes ?? {})[0]?.[0]?.filePath
+          const file = uri ? files.get(uri) : undefined
+          if (!file) return
+          const parsed = parseLibraryFile(
+            file,
+            type === 'tv' ? 'tv' : 'movies',
+            root.folderName ?? root.name,
+            root.settings,
+          )
+          detail = await findLocalTmdbMatch(type, parsed, options)
+        }
+        if (!detail) return
+        if (saved && !refresh) {
+          matched[title.id] = {
+            ...saved,
+            certification: detail.certification,
+            certificationRegion,
+            tmdbCollection: detail.tmdbCollection ?? null,
           }
           return
         }
-        const root = byRoot.get(title.localFolder?.rootUri ?? '')
-        const uri = title.filePath ?? Object.values(title.onlineEpisodes ?? {})[0]?.[0]?.filePath
-        const file = uri ? root?.files.get(uri) : undefined
-        if (!root || !file) return
-        const kind = title.kind === 'series' ? 'tv' : 'movies'
-        const parsed = parseLibraryFile(file, kind, root.name)
-        const detail = await findLocalTmdbMatch(kind === 'tv' ? 'tv' : 'movie', parsed)
-        if (!detail) return
-        const episodeMeta: NonNullable<LocalMatch['episodeMeta']> = {}
-        for (const season of title.seasons ?? []) {
-          const episodes = await fetchTmdbSeasonEpisodes(detail.tmdbId, season.number).catch(
-            () => [],
-          )
-          episodeMeta[season.number] = Object.fromEntries(
-            episodes.map((episode) => [episode.episode, episode]),
-          )
+        const episodeMeta = { ...saved?.episodeMeta }
+        if (type === 'tv' && saved?.language !== language) {
+          for (const season of title.seasons ?? []) {
+            const request = fetchTmdbSeasonEpisodes(detail.tmdbId, season.number, language)
+            // A failed refresh must leave the saved language intact so the next scan retries.
+            const episodes = saved ? await request : await request.catch(() => [])
+            if (episodes.length) {
+              episodeMeta[season.number] = Object.fromEntries(
+                episodes.map((episode) => [episode.episode, episode]),
+              )
+            }
+          }
         }
-        matched[title.id] = matchFrom(detail, title.kind, episodeMeta)
+        matched[title.id] = { ...saved, ...matchFrom(detail, kind, episodeMeta), ...options }
       }),
     )
     // Stop after a wholly failed batch. Files are still available locally and the next scan can retry.
@@ -582,6 +701,14 @@ export function mergeScannedMatches(
       continue
     }
     if (saved.tmdbId !== match.tmdbId) continue
+    if (
+      match.language !== undefined &&
+      (saved.language !== match.language || saved.imageLanguage !== match.imageLanguage)
+    ) {
+      if (next === current) next = { ...current }
+      next[id] = match
+      continue
+    }
     const collectionChanged =
       saved.kind === 'movie' &&
       saved.tmdbCollection === undefined &&
@@ -634,18 +761,17 @@ export type LocalTitleDeleteTargets = {
   seriesFolders: string[]
 }
 
-function collectSeriesFolders(
-  rootUri: string,
-  fileUris: string[],
-  roots: LibraryRoot[],
-): string[] {
+function collectSeriesFolders(rootUri: string, fileUris: string[], roots: LibraryRoot[]): string[] {
   const root = roots.find((entry) => entry.uri === rootUri)
   const fileByUri = new Map((root?.files ?? []).map((file) => [file.uri, file]))
   const folderSet = new Set<string>()
   for (const fileUri of fileUris) {
     const relativePath = fileByUri.get(fileUri)?.relativePath
     if (!relativePath) continue
-    const parts = relativePath.split(/[\\/]+/).filter(Boolean).slice(0, -1)
+    const parts = relativePath
+      .split(/[\\/]+/)
+      .filter(Boolean)
+      .slice(0, -1)
     for (let index = 1; index <= parts.length; index += 1) {
       folderSet.add(parts.slice(0, index).join('/'))
     }

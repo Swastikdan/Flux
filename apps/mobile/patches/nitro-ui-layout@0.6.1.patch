@@ -1,0 +1,16 @@
+diff --git a/Sources/NitroLayout/Handle.cpp b/Sources/NitroLayout/Handle.cpp
+index 8aa08e3b11c9462ea1cee1f86195109687bddcd1..0e56d99fbcfe8d656a9828e6d664974c141d6230 100644
+--- a/Sources/NitroLayout/Handle.cpp
++++ b/Sources/NitroLayout/Handle.cpp
+@@ -1,9 +1,9 @@
+ #include <NitroLayout/Layout.h>
+ #include <bit>
++#include <cstdint>
+ 
+ NLNodeRef NLNodeFromHandle(double pointerBits) {
+-  static_assert(sizeof(NLNodeRef) == sizeof(double));
+-  return std::bit_cast<NLNodeRef>(pointerBits);
++  return reinterpret_cast<NLNodeRef>(static_cast<uintptr_t>(std::bit_cast<uint64_t>(pointerBits)));
+ }
+ 
+ NLNodeRef NLNullNode() {

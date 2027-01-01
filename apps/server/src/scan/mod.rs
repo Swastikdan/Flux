@@ -9,6 +9,7 @@
 
 mod file;
 mod items;
+mod rules;
 mod run;
 
 use std::collections::HashSet;

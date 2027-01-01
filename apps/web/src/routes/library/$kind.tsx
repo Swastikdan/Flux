@@ -1,5 +1,5 @@
 /// Browse titles first. Discovery shelves follow the filtered catalog.
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ListBox, Select } from "@heroui/react";
@@ -22,6 +22,7 @@ const SORTS = [
   { value: "name", label: "Alphabetical" },
   { value: "year", label: "Release year" },
   { value: "rating", label: "Rating" },
+  { value: "folder", label: "Folders" },
 ] as const;
 
 type SortKey = (typeof SORTS)[number]["value"];
@@ -91,7 +92,13 @@ function LibraryRoute() {
   const sorted = useMemo(() => {
     if (sort === "added") return items;
     const list = [...items];
-    if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === "folder")
+      list.sort(
+        (a, b) =>
+          (a.libraryFolder ?? "").localeCompare(b.libraryFolder ?? "") ||
+          a.name.localeCompare(b.name),
+      );
+    else if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
     else if (sort === "year") list.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
     else if (sort === "rating") list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     return list;
@@ -309,13 +316,21 @@ function LibraryRoute() {
                   isFetching && "opacity-70",
                 )}
               >
-                {filtered.map((item) => (
-                  <Poster
-                    key={item.id}
-                    item={item}
-                    sizes="(min-width: 1536px) 225px, (min-width: 1024px) 20vw, (min-width: 768px) 25vw, (min-width: 640px) 33vw, 50vw"
-                    className="aspect-[2/3] h-auto w-full"
-                  />
+                {filtered.map((item, index) => (
+                  <Fragment key={item.id}>
+                    {sort === "folder" &&
+                      (index === 0 ||
+                        filtered[index - 1]?.libraryFolder !== item.libraryFolder) && (
+                        <h2 className="col-span-full text-lg font-semibold">
+                          {item.libraryFolder || "Library"}
+                        </h2>
+                      )}
+                    <Poster
+                      item={item}
+                      sizes="(min-width: 1536px) 225px, (min-width: 1024px) 20vw, (min-width: 768px) 25vw, (min-width: 640px) 33vw, 50vw"
+                      className="aspect-[2/3] h-auto w-full"
+                    />
+                  </Fragment>
                 ))}
               </div>
               {(data?.total ?? filtered.length) > filtered.length && (

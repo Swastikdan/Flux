@@ -1,5 +1,4 @@
-import { useDesktopInteraction } from 'nitro-ui-desktop'
-import { desktop } from '@/desktop'
+import { desktop, tv, useDesktopInteraction } from '@/desktop'
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -25,6 +24,7 @@ import {
 import { triggerHaptic } from '@/haptics'
 import { timeLabel } from '@/theme'
 import { Pressable } from '@/components/Pressable'
+import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 
 const TAP_SEGMENTS = 48
@@ -58,6 +58,9 @@ export const PlayerTimeline = forwardRef<
   ref,
 ) {
   const controller = useContext(ViewControllerContext)
+  const motionAllowed = useContext(MotionAllowed)
+  const motionAllowedRef = useRef(motionAllowed)
+  motionAllowedRef.current = motionAllowed
   const trackRef = useRef<ViewRef>(null)
   const fillRef = useRef<ViewRef>(null)
   const thumbRef = useRef<ViewRef>(null)
@@ -129,16 +132,25 @@ export const PlayerTimeline = forwardRef<
     const thumb = thumbRef.current
     trackAnimRef.current?.stopAnimation(true)
     thumbAnimRef.current?.stopAnimation(true)
+    const trackScaleY = active ? 1.5 : 1
+    const thumbScale = active ? 1.33 : 1
+    if (!motionAllowedRef.current) {
+      trackAnimRef.current = null
+      thumbAnimRef.current = null
+      track?.setScale(1, trackScaleY, 1)
+      thumb?.setScale(thumbScale, thumbScale, 1)
+      return
+    }
     if (track) {
       const anim = track.animate(0.14, AnimationCurve.EaseOut, () => {
-        track.setScale(1, active ? 1.5 : 1, 1)
+        track.setScale(1, trackScaleY, 1)
       })
       trackAnimRef.current = anim
       anim.startAnimation()
     }
     if (thumb) {
       const anim = thumb.animate(0.14, AnimationCurve.EaseOut, () => {
-        thumb.setScale(active ? 1.33 : 1, active ? 1.33 : 1, 1)
+        thumb.setScale(thumbScale, thumbScale, 1)
       })
       thumbAnimRef.current = anim
       anim.startAnimation()
@@ -214,7 +226,7 @@ export const PlayerTimeline = forwardRef<
 
   // Nitro tap events lack an x coordinate. Keep the hit regions adjacent,
   // without allocating button animations or overlapping minimum widths.
-  const tapCount = desktop ? 1 : TAP_SEGMENTS
+  const tapCount = tv ? 0 : desktop ? 1 : TAP_SEGMENTS
   const taps = useMemo(
     () =>
       Array.from({ length: tapCount }, (_, index) => {
@@ -314,7 +326,6 @@ export const PlayerTimeline = forwardRef<
         lastPanAtRef.current = Date.now()
         setEmphasis(false)
         onScrubStateRef.current?.(null)
-        onSeekRef.current(startFractionRef.current * total)
         applyVisuals(total > 0 ? positionRef.current / total : 0, total)
       }
     }
@@ -390,6 +401,7 @@ export const PlayerTimeline = forwardRef<
           onTouchRef.current?.()
           setShowRemaining((current) => !current)
         }}
+        disabled={tv}
         layout={{ minWidth: desktop ? 54 : 52, height: 40, justifyContent: 'center', alignItems: 'flex-end' }}
       >
         <Text weight="medium" fontSize={desktop ? 13 : 12} color="rgba(255,255,255,0.88)">

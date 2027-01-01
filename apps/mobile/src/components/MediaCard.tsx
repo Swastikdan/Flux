@@ -1,16 +1,17 @@
-import { desktop } from '@/desktop'
-import { useDesktopInteraction } from 'nitro-ui-desktop'
+import { desktop, useDesktopInteraction } from '@/desktop'
 import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import playIcon from '@/assets/icons/play.svg'
+import { wideCardHeight } from '@/layout-metrics'
 import { usePosterGrid } from '@/responsive'
 import { type Title } from '@/data/catalog'
 import { usePreferredArtwork } from '@/artwork-preferences'
 import { detailArtwork, warmArtwork } from '@/remote-image'
-import { useColors } from '@/theme'
+import { gradient, rgba, timeLabel, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
+import { ProgressRing } from '@/components/ProgressRing'
 import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -59,10 +60,13 @@ function useHoverArtwork(hovered: boolean) {
   return { artRef, playRef }
 }
 
-export const CARD_TITLE_SIZE = 12
-export const CARD_TITLE_LINE_HEIGHT = 16
-export const CARD_META_SIZE = 10.5
-export const CARD_META_LINE_HEIGHT = 14
+export const CARD_TITLE_SIZE = desktop ? 14 : 12
+export const CARD_TITLE_LINE_HEIGHT = desktop ? 18 : 16
+export const CARD_META_SIZE = desktop ? 12 : 10.5
+export const CARD_META_LINE_HEIGHT = desktop ? 16 : 14
+/** Between a card's artwork and its title. */
+export const CARD_TEXT_GAP = desktop ? 8 : 6
+const WIDE_RADIUS = desktop ? 14 : 8
 
 export { GRID_PADDING, GRID_GAP } from '@/layout-metrics'
 
@@ -137,7 +141,7 @@ export function MediaCard({
         onPress={onPress}
         onLongPress={onLongPress}
         haptic="light"
-        layout={{ width, gap: desktop ? 8 : 6 }}
+        layout={{ width, gap: CARD_TEXT_GAP }}
         pressScale={desktop ? 0.985 : 0.96}
       >
         <View layout={{ overflow: 'hidden' }} style={{ cornerRadius: desktop ? 10 : 8 }}>
@@ -200,7 +204,7 @@ export function GridCard({
         onPress={onPress}
         onLongPress={onLongPress}
         haptic="light"
-        layout={{ width: '100%', gap: desktop ? 8 : 6 }}
+        layout={{ width: '100%', gap: CARD_TEXT_GAP }}
         pressScale={desktop ? 0.985 : 0.96}
       >
         <View layout={{ overflow: 'hidden' }} style={{ cornerRadius: desktop ? 10 : 8 }}>
@@ -221,7 +225,63 @@ export function GridCard({
   )
 }
 
-/** 16:9 card for Continue Watching and Next Up rows. */
+function WideBadge({ label }: { label: string }) {
+  return (
+    <View
+      layout={{ height: 20, paddingHorizontal: 7, justifyContent: 'center' }}
+      style={{ background: 'rgba(0,0,0,0.72)', cornerRadius: 8 }}
+    >
+      <Text weight="bold" fontSize={10.5} lineHeight={13} color="#FFFFFF">
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+/** Desktop wide cards carry their text on the artwork. */
+function WideOverlay({
+  title,
+  subtitle,
+  badge,
+  remaining,
+  progress,
+}: {
+  title: string
+  subtitle: string
+  badge?: string
+  remaining?: number
+  progress?: number
+}) {
+  return (
+    <View
+      isUserInteractionEnabled={false}
+      layout={{ ...fill, justifyContent: 'space-between', padding: 10 }}
+      style={{
+        background: gradient([rgba('#000000', 0), rgba('#000000', 0), rgba('#000000', 0.8)], undefined, undefined, [
+          0, 0.4, 1,
+        ]),
+      }}
+    >
+      <View layout={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        {badge ? <WideBadge label={badge} /> : <View />}
+        {remaining ? <WideBadge label={timeLabel(remaining)} /> : null}
+      </View>
+      <View layout={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+        <View layout={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <Text weight="bold" fontSize={14} lineHeight={18} numberOfLines={1} color="#FFFFFF">
+            {title}
+          </Text>
+          <Text fontSize={11.5} lineHeight={15} numberOfLines={1} color="rgba(255,255,255,0.64)">
+            {subtitle}
+          </Text>
+        </View>
+        {progress ? <ProgressRing value={progress} /> : null}
+      </View>
+    </View>
+  )
+}
+
+/** Landscape card for Continue Watching and Next Up rows. */
 export function WideCard({
   title,
   width,
@@ -230,12 +290,20 @@ export function WideCard({
   onPress,
   onLongPress,
   episode,
+  episodeName,
+  badge,
+  remaining,
   online,
   watched,
 }: {
   title: Title
   width: number
   label?: string
+  /** Desktop only: the episode leads and the show goes below it. */
+  episodeName?: string
+  badge?: string
+  /** Seconds left to watch. */
+  remaining?: number
   progress?: number
   onPress: () => void
   onLongPress?: () => void
@@ -244,7 +312,7 @@ export function WideCard({
   online?: boolean
   watched?: boolean
 }) {
-  const height = Math.round(width * (9 / 16))
+  const height = desktop ? wideCardHeight(width) : Math.round(width * (9 / 16))
   const [hovered, setHovered] = useState(false)
   const cardRef = useRef<ViewRef>(null)
   const emptyRef = useRef<ViewRef>(null)
@@ -260,16 +328,17 @@ export function WideCard({
     title.backdropPath ??
     preferred.posterPath ??
     title.posterPath
+  const subtitle = label ?? `${title.year} · ${title.genres[0] ?? ''}`
   return (
     <View ref={cardRef}>
       <Pressable
         onPress={onPress}
         onLongPress={onLongPress}
         haptic="light"
-        layout={{ width, gap: desktop ? 8 : 6 }}
+        layout={{ width, gap: CARD_TEXT_GAP }}
         pressScale={desktop ? 0.985 : 0.97}
       >
-        <View layout={{ width, height, overflow: 'hidden' }} style={{ cornerRadius: desktop ? 10 : 8 }}>
+        <View layout={{ width, height, overflow: 'hidden' }} style={{ cornerRadius: WIDE_RADIUS }}>
           <View ref={artRef} layout={{ width, height }}>
             <Poster
               title={title}
@@ -277,12 +346,22 @@ export function WideCard({
               obscured={episode?.obscured}
               width={width}
               height={height}
-              radius={desktop ? 10 : 8}
-              progress={progress}
+              radius={WIDE_RADIUS}
+              progress={desktop ? undefined : progress}
               online={online}
               watched={watched}
+              showBadge={desktop ? false : undefined}
             />
           </View>
+          {desktop ? (
+            <WideOverlay
+              title={episodeName ?? title.name}
+              subtitle={episodeName ? title.name : subtitle}
+              badge={badge}
+              remaining={remaining}
+              progress={progress}
+            />
+          ) : null}
           {desktop ? (
             <View
               isUserInteractionEnabled={false}
@@ -305,7 +384,7 @@ export function WideCard({
             </View>
           ) : null}
         </View>
-        <CardText title={title.name} subtitle={label ?? `${title.year} · ${title.genres[0] ?? ''}`} />
+        {desktop ? null : <CardText title={title.name} subtitle={subtitle} />}
       </Pressable>
     </View>
   )
