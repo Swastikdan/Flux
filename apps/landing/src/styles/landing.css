@@ -578,7 +578,7 @@ body {
 .download small {
   display: block;
   font-size: var(--text-sm);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .download-action {
