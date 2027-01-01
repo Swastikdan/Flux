@@ -251,7 +251,7 @@ internal fun VideoPlayer(
 
             override fun onEvents(player: Player, events: Player.Events) {
                 if (events.containsAny(Player.EVENT_CUES, Player.EVENT_TRACKS_CHANGED)) {
-                    renderers.syncMirror(player, selector.secondary)
+                    renderers.syncMirror(player, selector)
                 }
             }
 
@@ -597,7 +597,7 @@ internal fun VideoPlayer(
                         selector.select(current == Panel.SECONDARY, group?.let {
                             SubtitleSelector.Track(it.mediaTrackGroup, option.index)
                         })
-                        renderers.syncMirror(player, selector.secondary)
+                        renderers.syncMirror(player, selector)
                         builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                         if (current == Panel.SUBTITLES) {
                             Flux.prefs.subtitleLanguage = if (group == null) "" else language ?: Flux.prefs.subtitleLanguage
