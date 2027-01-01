@@ -682,6 +682,10 @@ export async function probeEnvironment(
   }
 
   const envOverrides: Record<string, string> = {};
+  // The Rust server searches PATH, but cannot resolve node-av's private binary.
+  if (!mergedEnv.FLUX_FFMPEG && !pathFfmpeg && bundledFfmpeg) {
+    envOverrides.FLUX_FFMPEG = bundledFfmpeg;
+  }
   if (androidSdk && !baseEnv.ANDROID_HOME) envOverrides.ANDROID_HOME = androidSdk;
   if (androidSdk && !baseEnv.ANDROID_SDK_ROOT) envOverrides.ANDROID_SDK_ROOT = androidSdk;
   if (javaHome && !baseEnv.JAVA_HOME) envOverrides.JAVA_HOME = javaHome;
