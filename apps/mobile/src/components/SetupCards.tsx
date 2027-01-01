@@ -61,7 +61,7 @@ export function SetupCards({ title, extra }: { title: string; extra?: Card }) {
         {tv ? null : (
           <ActionCard
             icon={folderIcon}
-            title={desktop && !tv ? 'New Library' : 'Media folder'}
+            title={desktop && !tv ? 'New library' : 'Media folder'}
             status={
               busy
                 ? 'Adding folder…'

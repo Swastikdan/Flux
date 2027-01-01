@@ -1,4 +1,4 @@
-import { desktop, fieldHeight, pageGutter, useDesktopInteraction } from '@/desktop'
+import { desktop, fieldHeight, pageGutter } from '@/desktop'
 import { desktopGutter, metrics } from '@/layout-metrics'
 import { type StackNavigationProp, useNavigation } from 'nitro-ui-navigation'
 import {
@@ -40,6 +40,7 @@ import { triggerHaptic } from '@/haptics'
 import { tmdbCollections } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { useOpenSettings } from '@/settings-nav'
+import { useLabs } from '@/labs'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
 import { PrimaryButton } from '@/components/Buttons'
@@ -117,14 +118,7 @@ function DesktopToolbarButton({
   onPress: () => void
 }) {
   const colors = useColors()
-  const [hovered, setHovered] = useState(false)
-  const ref = useRef<ViewRef>(null)
-  useDesktopInteraction(ref, {
-    cursor: 'pointer',
-    onHoverChange: (next) => setHovered(next),
-  })
   return (
-    <View ref={ref}>
       <Pressable
         onPress={onPress}
         enforceMinSize={false}
@@ -141,11 +135,7 @@ function DesktopToolbarButton({
         }}
         style={{
           cornerRadius: 999,
-          background: active
-            ? colors.hover
-            : hovered
-              ? alphaColor(colors.ink, 0.08)
-              : colors.surface,
+          background: active ? colors.hover : colors.surface,
           borderColor: active ? alphaColor(colors.ink, 0.22) : alphaColor(colors.ink, 0.1),
         }}
       >
@@ -173,7 +163,6 @@ function DesktopToolbarButton({
         ) : null}
         {trailingIcon ? <Icon source={trailingIcon} size={13} color={colors.muted} /> : null}
       </Pressable>
-    </View>
   )
 }
 
@@ -315,6 +304,34 @@ export function LibrariesScreen({
       )
   }, [tab, automatic, customCollections, serverTmdbCollections])
 
+  const { artwork } = useLabs()
+  const collectionItems = useMemo<PosterGridItem[]>(
+    () =>
+      custom.map(({ id, name, count, cover, poster }) => ({
+        title: {
+          id,
+          name,
+          posterPath: poster ?? ((cover && artwork?.[cover.id]?.posterPath) || cover?.posterPath) ?? '',
+          backdropPath: cover?.backdropPath,
+          kind: 'movie',
+          tmdbId: 0,
+          year: 0,
+          rating: 0,
+          certification: '',
+          runtime: 0,
+          genres: [],
+          overview: '',
+          director: '',
+          cast: [],
+          country: '',
+          addedAt: 0,
+          collectionIds: [],
+        },
+        subtitle: `${count} ${count === 1 ? 'title' : 'titles'}`,
+      })),
+    [custom, artwork],
+  )
+
   const gridItems = useMemo<PosterGridItem[]>(
     () =>
       visible.map((title) => {
@@ -371,106 +388,121 @@ export function LibrariesScreen({
   const desktopPageTitle =
     mode === 'collections' ? 'Collections' : mode === 'history' ? 'History' : 'Library'
   const desktopCount = tab === 'collections' ? custom.length : visible.length
+  const openCollection = (id: string) =>
+    navigation.navigate(
+      custom.find((entry) => entry.id === id)?.automatic ? 'Collection' : 'CustomCollection',
+      { id },
+    )
+  const calendarButton = (
+    <DesktopToolbarButton icon={calendarIcon} onPress={() => navigation.navigate('Calendar')} />
+  )
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       {desktop ? (
         <View layout={{ paddingHorizontal: desktopGutter, paddingTop: 20, paddingBottom: 17, gap: 20 }}>
-          <View layout={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
-            <Text weight="bold" fontSize={28} lineHeight={34} color={colors.ink}>
-              {desktopPageTitle}
-            </Text>
-            <Text weight="regular" fontSize={13.5} color={colors.muted}>
-              {`${desktopCount} ${tab === 'collections' ? 'collection' : 'title'}${desktopCount === 1 ? '' : 's'}`}
-            </Text>
-          </View>
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 8,
-            }}
-          >
-            {mode === 'library' ? (
-              <View layout={{ marginRight: 8 }}>
-                <SwipeTabBar options={desktopTabOptions} value={tab} onChange={setTab} />
-              </View>
-            ) : null}
-
-            {tab !== 'collections' && genreList.length > 0 ? (
-              <View ref={genreTriggerRef}>
-                <DesktopToolbarButton
-                  label={genre ?? 'All genres'}
-                  trailingIcon={chevronDownIcon}
-                  active={Boolean(genre) || desktopMenu?.kind === 'genre'}
-                  onPress={() => openDesktopMenu('genre', genreTriggerRef.current)}
-                />
-              </View>
-            ) : null}
-
-            <View layout={{ flex: 1, minWidth: 12 }} />
-
-            {tab !== 'collections' ? (
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+              <Text weight="bold" fontSize={28} lineHeight={34} color={colors.ink}>
+                {desktopPageTitle}
+              </Text>
+              <Text weight="regular" fontSize={13.5} color={colors.muted}>
+                {`${desktopCount} ${tab === 'collections' ? 'collection' : 'title'}${desktopCount === 1 ? '' : 's'}`}
+              </Text>
+            </View>
+            {tab === 'collections' ? (
               <>
-                <View ref={sortTriggerRef}>
-                  <DesktopToolbarButton
-                    label={sortFullLabel}
-                    icon={arrowUpDownIcon}
-                    trailingIcon={chevronDownIcon}
-                    active={desktopMenu?.kind === 'sort'}
-                    onPress={() => openDesktopMenu('sort', sortTriggerRef.current)}
-                  />
-                </View>
-                <View ref={filterTriggerRef}>
-                  <DesktopToolbarButton
-                    label="Filter"
-                    icon={slidersIcon}
-                    badge={filterCount || undefined}
-                    active={filterCount > 0 || desktopMenu?.kind === 'filter'}
-                    onPress={() => openDesktopMenu('filter', filterTriggerRef.current)}
-                  />
-                </View>
-                <View
-                  layout={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    padding: 3,
-                    gap: 2,
-                  }}
-                  style={{ background: alphaColor(colors.ink, 0.06), cornerRadius: 999 }}
-                >
-                  {[
-                    { key: 'grid', render: (color: string) => <GridIcon color={color} />, active: !listMode, onPress: () => setListMode(false) },
-                    { key: 'list', render: (color: string) => <ListIcon color={color} />, active: listMode, onPress: () => setListMode(true) },
-                  ].map((entry) => (
-                    <Pressable
-                      key={entry.key}
-                      onPress={entry.onPress}
-                      enforceMinSize={false}
-                      pressScale={0.95}
-                      layout={{
-                        width: 28,
-                        height: 26,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                      style={{
-                        cornerRadius: 999,
-                        background: entry.active ? colors.hover : 'transparent',
-                      }}
-                    >
-                      {entry.render(entry.active ? colors.ink : colors.muted)}
-                    </Pressable>
-                  ))}
-                </View>
+                <DesktopToolbarButton
+                  label="New collection"
+                  icon={plusIcon}
+                  onPress={() => setCreateOpen(true)}
+                />
+                {calendarButton}
               </>
             ) : null}
-            <DesktopToolbarButton
-              icon={calendarIcon}
-              onPress={() => navigation.navigate('Calendar')}
-            />
           </View>
+          {tab !== 'collections' ? (
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              {mode === 'library' ? (
+                <View layout={{ marginRight: 8 }}>
+                  <SwipeTabBar options={desktopTabOptions} value={tab} onChange={setTab} />
+                </View>
+              ) : null}
+
+              {genreList.length > 0 ? (
+                <View ref={genreTriggerRef}>
+                  <DesktopToolbarButton
+                    label={genre ?? 'All genres'}
+                    trailingIcon={chevronDownIcon}
+                    active={Boolean(genre) || desktopMenu?.kind === 'genre'}
+                    onPress={() => openDesktopMenu('genre', genreTriggerRef.current)}
+                  />
+                </View>
+              ) : null}
+
+              <View layout={{ flex: 1, minWidth: 12 }} />
+
+              <View ref={sortTriggerRef}>
+                <DesktopToolbarButton
+                  label={sortFullLabel}
+                  icon={arrowUpDownIcon}
+                  trailingIcon={chevronDownIcon}
+                  active={desktopMenu?.kind === 'sort'}
+                  onPress={() => openDesktopMenu('sort', sortTriggerRef.current)}
+                />
+              </View>
+              <View ref={filterTriggerRef}>
+                <DesktopToolbarButton
+                  label="Filter"
+                  icon={slidersIcon}
+                  badge={filterCount || undefined}
+                  active={filterCount > 0 || desktopMenu?.kind === 'filter'}
+                  onPress={() => openDesktopMenu('filter', filterTriggerRef.current)}
+                />
+              </View>
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  padding: 3,
+                  gap: 2,
+                }}
+                style={{ background: alphaColor(colors.ink, 0.06), cornerRadius: 999 }}
+              >
+                {[
+                  { key: 'grid', render: (color: string) => <GridIcon color={color} />, active: !listMode, onPress: () => setListMode(false) },
+                  { key: 'list', render: (color: string) => <ListIcon color={color} />, active: listMode, onPress: () => setListMode(true) },
+                ].map((entry) => (
+                  <Pressable
+                    key={entry.key}
+                    onPress={entry.onPress}
+                    enforceMinSize={false}
+                    pressScale={0.95}
+                    layout={{
+                      width: 28,
+                      height: 26,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    style={{
+                      cornerRadius: 999,
+                      background: entry.active ? colors.hover : 'transparent',
+                    }}
+                  >
+                    {entry.render(entry.active ? colors.ink : colors.muted)}
+                  </Pressable>
+                ))}
+              </View>
+              {calendarButton}
+            </View>
+          ) : null}
         </View>
       ) : (
         <PageHeader
@@ -551,7 +583,14 @@ export function LibrariesScreen({
         ) : null}
 
         <View ref={tabContentRef} layout={{ flex: 1 }}>
-          {tab === 'collections' ? (
+          {desktop && tab === 'collections' && custom.length ? (
+            <PosterGridList
+              items={collectionItems}
+              topPadding={4}
+              bottomPadding={contentBottomPadding}
+              onPress={(title) => openCollection(title.id)}
+            />
+          ) : tab === 'collections' ? (
             <PullToRefresh
               onRefresh={handleRefresh}
               enabled={!sheet && !createOpen}
@@ -565,16 +604,12 @@ export function LibrariesScreen({
               >
                 <ScrollViewContent layout={{ paddingBottom: contentBottomPadding }}>
                   {custom.length ? (
-                    <View layout={{ paddingHorizontal: pageGutter, gap: 12, maxWidth: desktop ? 760 : undefined }}>
+                    <View layout={{ paddingHorizontal: pageGutter, gap: 12 }}>
                       <SettingsGroup>
                         {custom.slice(0, collectionLimit).map((entry) => (
                           <Pressable
                             key={entry.id}
-                            onPress={() =>
-                              entry.automatic
-                                ? navigation.navigate('Collection', { id: entry.id })
-                                : navigation.navigate('CustomCollection', { id: entry.id })
-                            }
+                            onPress={() => openCollection(entry.id)}
                             layout={{
                               flexDirection: 'row',
                               alignItems: 'center',
@@ -648,13 +683,12 @@ export function LibrariesScreen({
                         onPress={() => setCreateOpen(true)}
                         haptic="light"
                         layout={{
-                          alignSelf: desktop ? 'flex-start' : 'stretch',
+                          alignSelf: 'stretch',
                           flexDirection: 'row',
                           alignItems: 'center',
                           justifyContent: 'center',
                           gap: 8,
-                          paddingHorizontal: desktop ? 16 : 14,
-                          paddingVertical: desktop ? 9 : 14,
+                          padding: 14,
                           borderWidth: metrics.hairline,
                         }}
                         style={{
@@ -664,7 +698,7 @@ export function LibrariesScreen({
                         }}
                       >
                         <Icon source={plusIcon} size={16} color={colors.ink} />
-                        <Text weight="bold" fontSize={desktop ? 13 : 14} color={colors.ink}>
+                        <Text weight="bold" fontSize={14} color={colors.ink}>
                           New collection
                         </Text>
                       </Pressable>

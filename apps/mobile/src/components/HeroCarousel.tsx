@@ -880,27 +880,17 @@ function DesktopHeroCircleButton({
   size?: number
   onPress: () => void
 }) {
-  const [hovered, setHovered] = useState(false)
-  const ref = useRef<ViewRef>(null)
-  useDesktopInteraction(ref, {
-    cursor: 'pointer',
-    tooltip,
-    onHoverChange: (next) => setHovered(next),
-  })
   return (
-    <View ref={ref}>
-      <Pressable
-        onPress={onPress}
-        enforceMinSize={false}
-        pressScale={0.93}
-        layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
-        style={{
-          cornerRadius: 999,
-          background: hovered ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.16)',
-        }}
-      >
-        <Icon source={icon} size={Math.round(size * 0.46)} color="#FFFFFF" />
-      </Pressable>
-    </View>
+    <Pressable
+      onPress={onPress}
+      tooltip={tooltip}
+      hoverFill="rgba(255,255,255,0.32)"
+      enforceMinSize={false}
+      pressScale={0.93}
+      layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+      style={{ cornerRadius: 999, background: 'rgba(255,255,255,0.16)' }}
+    >
+      <Icon source={icon} size={Math.round(size * 0.46)} color="#FFFFFF" />
+    </Pressable>
   )
 }

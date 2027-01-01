@@ -21,7 +21,7 @@ import { Pressable } from '@/components/Pressable'
 import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
-import { useColors } from '@/theme'
+import { alphaColor, useColors } from '@/theme'
 
 export type SwipeTabOption<T extends string> = {
   value: T
@@ -472,8 +472,11 @@ export function SwipeTabBar<T extends string>({ options, value, onChange }: Swip
                 pressScale={0.96}
                 pressOpacity={1}
                 enforceMinSize={false}
+                hoverFill={active ? false : alphaColor(colors.ink, 0.08)}
+                style={{ cornerRadius: pillHeight / 2 }}
                 layout={{
                   flex: 1,
+                  marginVertical: desktop ? inset : undefined,
                   alignItems: 'center',
                   justifyContent: 'center',
                   paddingHorizontal: tabPadX,

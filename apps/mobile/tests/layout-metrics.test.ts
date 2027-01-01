@@ -35,17 +35,27 @@ test('poster grids account for the sidebar and retain the three-column phone lay
   }
 })
 
-test('desktop shelves and grids fill the window between matching gutters', () => {
+test('desktop poster grids fill the window between matching gutters', () => {
   for (const width of [900, 960, 1099, 1100, 1280, 1512]) {
-    for (const kind of ['poster', 'wide', 'grid'] as const) {
-      const { columns, cardWidth } = desktopCards(width, kind)
-      const used = 2 * desktopGutter + columns * cardWidth + (columns - 1) * desktopGap
-      expect(used).toBeLessThanOrEqual(width)
-      expect(width - used).toBeLessThan(columns)
-      if (kind === 'grid') expect(cardWidth).toBeGreaterThanOrEqual(155)
-      else if (kind === 'wide') expect(columns).toBe(width >= 1100 ? 4 : 3)
-      else expect(columns).toBe(width >= 1100 ? 6 : 5)
-    }
+    const { columns, cardWidth } = desktopCards(width, 'poster')
+    const used = 2 * desktopGutter + columns * cardWidth + (columns - 1) * desktopGap
+    expect(used).toBeLessThanOrEqual(width)
+    expect(width - used).toBeLessThan(columns)
+  }
+})
+
+test('desktop cards keep the proportions of the Flux macOS player', () => {
+  const poster = desktopCards(1280, 'poster')
+  const wide = desktopCards(1280, 'wide')
+  expect(poster).toEqual({ columns: 8, cardWidth: 134 })
+  expect(wide).toEqual({ columns: 4, cardWidth: 278 })
+  expect(wide.cardWidth / poster.cardWidth).toBeCloseTo(2.07, 1)
+  expect(desktopGap / poster.cardWidth).toBeCloseTo(0.147, 2)
+  for (let width = 640; width <= 3840; width += 40) {
+    const { columns, cardWidth } = desktopCards(width, 'poster')
+    expect(cardWidth).toBeGreaterThanOrEqual(112)
+    expect(cardWidth).toBeLessThanOrEqual(200)
+    if (width >= 1200 && width <= 1804) expect(columns).toBe(8)
   }
 })
 

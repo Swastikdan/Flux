@@ -1,8 +1,8 @@
 import { useLabEnabled } from '@/labs'
 import { usePlaybackProgress } from '@/state'
-import { desktopGap, desktopGutter, metrics } from '@/layout-metrics'
+import { desktopGap, desktopGutter, desktopSectionGap, metrics, wideCardHeight } from '@/layout-metrics'
 import { usePosterGrid } from '@/responsive'
-import { desktop, tv, useDesktopInteraction } from '@/desktop'
+import { desktop, tv } from '@/desktop'
 import chevronLeft from '@/assets/icons/chevron-left.svg'
 import {
   List,
@@ -10,16 +10,16 @@ import {
   ListDataSource,
   type ListItem,
   type ListRenderers,
-  type ViewRef,
 } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import playIcon from '@/assets/icons/play.svg'
 import type { Episode, Title } from '@/data/catalog'
-import { alphaColor, useColors } from '@/theme'
+import { useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
 import {
   CARD_META_LINE_HEIGHT,
+  CARD_TEXT_GAP,
   CARD_TITLE_LINE_HEIGHT,
   GRID_GAP,
   MediaCard,
@@ -37,6 +37,9 @@ export type RailItem = {
   season?: number
   episode?: number
   episodeInfo?: Episode
+  episodeName?: string
+  /** Seconds left to watch. */
+  remaining?: number
 }
 
 type CellItem = RailItem & {
@@ -102,6 +105,9 @@ function ContinueCell({ item }: { item: CellItem }) {
         label={item.label}
         progress={item.progress}
         episode={episode ? { stillPath: episode.stillPath, obscured } : undefined}
+        episodeName={item.episodeName}
+        badge={item.episode ? `E${item.episode}` : undefined}
+        remaining={item.remaining}
         onPress={item.onPress}
         onLongPress={item.onLongPress}
       />
@@ -132,6 +138,8 @@ const equal = (before: { data: CellItem }, after: { data: CellItem }) => {
     a.action === b.action &&
     a.season === b.season &&
     a.episode === b.episode &&
+    a.episodeName === b.episodeName &&
+    a.remaining === b.remaining &&
     a.episodeInfo?.id === b.episodeInfo?.id &&
     a.episodeInfo?.stillPath === b.episodeInfo?.stillPath &&
     a.cardWidth === b.cardWidth
@@ -220,14 +228,17 @@ export function CatalogRow({
     const target = Math.max(0, Math.min(data.length - columns, current + direction * columns))
     setAnchor(data[target])
   }
-  const textBlockHeight = 6 + CARD_TITLE_LINE_HEIGHT + CARD_META_LINE_HEIGHT + 12
+  const textBlockHeight =
+    CARD_TEXT_GAP + CARD_TITLE_LINE_HEIGHT + CARD_META_LINE_HEIGHT + (desktop ? 1 : 12)
   const height =
     variant === 'poster'
       ? Math.round(cardWidth * 1.5) + textBlockHeight
-      : Math.round(cardWidth * (9 / 16)) + textBlockHeight
+      : desktop
+        ? wideCardHeight(cardWidth)
+        : Math.round(cardWidth * (9 / 16)) + textBlockHeight
 
   return (
-    <View layout={{ marginBottom: 20, gap: desktop ? 10 : 6 }}>
+    <View layout={{ marginBottom: desktop ? desktopSectionGap : 20, gap: desktop ? 12 : 6 }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center' }}>
         <Pressable
           onPress={() => onSeeAll?.()}
@@ -251,7 +262,7 @@ export function CatalogRow({
               <Icon source={playIcon} size={12} color={colors.onBrand} />
             </View>
           ) : null}
-          <Text weight="bold" fontSize={desktop ? 21 : 16} color={colors.ink}>
+          <Text weight="bold" fontSize={desktop ? 22 : 16} color={colors.ink}>
             {title}
           </Text>
           {onSeeAll ? <Icon source={chevronRight} size={16} color={colors.ink} /> : null}
@@ -302,27 +313,16 @@ function CarouselArrow({
   onPress: () => void
 }) {
   const colors = useColors()
-  const [hovered, setHovered] = useState(false)
-  const ref = useRef<ViewRef>(null)
-  useDesktopInteraction(ref, {
-    cursor: 'pointer',
-    tooltip,
-    onHoverChange: (next) => setHovered(next),
-  })
   return (
-    <View ref={ref}>
-      <Pressable
-        onPress={onPress}
-        enforceMinSize={false}
-        pressScale={0.92}
-        layout={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
-        style={{
-          cornerRadius: 10,
-          background: hovered ? alphaColor(colors.ink, 0.1) : 'transparent',
-        }}
-      >
-        <Icon source={icon} size={17} color={hovered ? colors.ink : colors.muted} />
-      </Pressable>
-    </View>
+    <Pressable
+      onPress={onPress}
+      tooltip={tooltip}
+      enforceMinSize={false}
+      pressScale={0.92}
+      layout={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
+      style={{ cornerRadius: 999, background: colors.surface }}
+    >
+      <Icon source={icon} size={17} color={colors.ink} />
+    </Pressable>
   )
 }

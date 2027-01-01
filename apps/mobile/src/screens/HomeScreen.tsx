@@ -179,9 +179,16 @@ export function HomeScreen() {
       const key = mediaKey(title)
       if (seen.has(key)) continue
       seen.add(key)
+      const shownEpisode =
+        title.kind === 'series' &&
+        entry.season &&
+        entry.episode &&
+        !(enabled.spoilers && !isEpisodeWatched(title.id, entry.season, entry.episode))
+          ? episodeName(title, entry.season, entry.episode)
+          : undefined
       const label =
         title.kind === 'series' && entry.season && entry.episode
-          ? `S${entry.season} E${entry.episode}${enabled.spoilers && !isEpisodeWatched(title.id, entry.season, entry.episode) ? '' : ' · ' + episodeName(title, entry.season, entry.episode)}`
+          ? `S${entry.season} E${entry.episode}${shownEpisode === undefined ? '' : ' · ' + shownEpisode}`
           : title.year
             ? `Movie · ${title.year}`
             : 'Movie'
@@ -189,6 +196,8 @@ export function HomeScreen() {
         title,
         label,
         progress: entry.position / entry.duration,
+        remaining: entry.duration - entry.position,
+        episodeName: shownEpisode,
         action: 'play',
         season: entry.season,
         episode: entry.episode,

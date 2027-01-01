@@ -29,6 +29,7 @@ import folderIcon from '@/assets/icons/folder.svg'
 import hardDriveIcon from '@/assets/icons/hard-drive.svg'
 import libraryIcon from '@/assets/icons/library.svg'
 import moreIcon from '@/assets/icons/more.svg'
+import plusIcon from '@/assets/icons/plus.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
 import { AppearancePicker } from '@/components/AppearancePicker'
@@ -394,6 +395,50 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
       setBusy(false)
     }
   }
+  const addLabel = macOS ? 'New library' : busy ? 'Opening folder picker…' : 'Add media folder'
+  const folderDetails = folder ? (
+    <SettingsGroup>
+      <SettingsRow
+        title={macOS ? 'Edit library' : 'Folder type'}
+        subtitle={folder.roots.length > 1 ? `${folder.roots.length} folders` : macOS ? libraryFolderPath(folder.uri) : undefined}
+        value={folderKind === 'tv' ? 'TV shows' : 'Movies'}
+        navigation
+        menu={!macOS}
+        onPress={() => setEditKindSheet(true)}
+      />
+      <SettingsRow
+        title="All files"
+        subtitle={`${folder.files.length} videos in this folder`}
+        navigation
+        onPress={() => setShowFiles(true)}
+        last
+      />
+    </SettingsGroup>
+  ) : null
+  const folderRows = (
+    <SettingsGroup>
+      {folders.map((root, index) => {
+        const rootKind = root.kind === 'tv' ? 'TV shows' : 'Movies'
+        const rootTitles = localTitles.filter(
+          (title) => root.roots.some((entry) => title.localFolder?.rootUri === entry.uri),
+        )
+        return (
+          <SettingsRow
+            key={root.uri}
+            icon={split ? folderIcon : undefined}
+            title={root.name}
+            subtitle={`${root.roots.length > 1 ? `${root.roots.length} folders · ` : macOS && root.libraryId ? `${libraryFolderPath(root.uri)} · ` : ''}${rootKind} · ${rootTitles.length} ${rootTitles.length === 1 ? 'title' : 'titles'} · ${root.files.length} ${root.files.length === 1 ? 'file' : 'files'}`}
+            navigation
+            onPress={() => {
+              setShowFiles(false)
+              setOpenFolder(root.uri)
+            }}
+            last={index === folders.length - 1}
+          />
+        )
+      })}
+    </SettingsGroup>
+  )
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       {!embedded || folder ? (
@@ -417,33 +462,32 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
       <SettingsScroll top={4}>
         {!folder ? (
           <>
-            <PrimaryButton
-              label={macOS ? 'New Library' : busy ? 'Opening folder picker…' : 'Add media folder'}
-              disabled={busy}
-              onPress={() => setPickKindSheet(true)}
-            />
-            <SettingsGroup>
-              {folders.map((root, index) => {
-                const rootKind = root.kind === 'tv' ? 'TV shows' : 'Movies'
-                const rootTitles = localTitles.filter(
-                  (title) => root.roots.some((entry) => title.localFolder?.rootUri === entry.uri),
-                )
-                return (
-                  <SettingsRow
-                    key={root.uri}
-                    icon={split ? folderIcon : undefined}
-                    title={root.name}
-                    subtitle={`${root.roots.length > 1 ? `${root.roots.length} folders · ` : macOS && root.libraryId ? `${libraryFolderPath(root.uri)} · ` : ''}${rootKind} · ${rootTitles.length} ${rootTitles.length === 1 ? 'title' : 'titles'} · ${root.files.length} ${root.files.length === 1 ? 'file' : 'files'}`}
-                    navigation
-                    onPress={() => {
-                      setShowFiles(false)
-                      setOpenFolder(root.uri)
-                    }}
-                    last={index === folders.length - 1}
+            {desktop ? (
+              <SettingsSection
+                title="Libraries"
+                action={
+                  <Button
+                    label={addLabel}
+                    icon={plusIcon}
+                    size="compact"
+                    variant="tonal"
+                    disabled={busy}
+                    onPress={() => setPickKindSheet(true)}
                   />
-                )
-              })}
-            </SettingsGroup>
+                }
+              >
+                {folderRows}
+              </SettingsSection>
+            ) : (
+              <>
+                <PrimaryButton
+                  label={addLabel}
+                  disabled={busy}
+                  onPress={() => setPickKindSheet(true)}
+                />
+                {folderRows}
+              </>
+            )}
             {!libraryRoots.length ? (
               <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
                 Add a media folder and Flux will bring your movies and shows together here.
@@ -452,24 +496,33 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
           </>
         ) : (
           <>
-            {!showFiles ? (
-              <SettingsGroup>
-                <SettingsRow
-                  title={macOS ? 'Edit Library' : 'Folder type'}
-                  subtitle={folder.roots.length > 1 ? `${folder.roots.length} folders` : macOS ? libraryFolderPath(folder.uri) : undefined}
-                  value={folderKind === 'tv' ? 'TV shows' : 'Movies'}
-                  navigation
-                  menu={!macOS}
-                  onPress={() => setEditKindSheet(true)}
-                />
-                <SettingsRow
-                  title="All files"
-                  subtitle={`${folder.files.length} videos in this folder`}
-                  navigation
-                  onPress={() => setShowFiles(true)}
-                  last
-                />
-              </SettingsGroup>
+            {desktop && !showFiles ? (
+              <SettingsSection
+                title="Library"
+                action={
+                  <View layout={{ flexDirection: 'row', gap: 8 }}>
+                    <Button
+                      label={addLabel}
+                      icon={plusIcon}
+                      size="compact"
+                      variant="tonal"
+                      disabled={busy}
+                      onPress={() => setPickKindSheet(true)}
+                    />
+                    <Button
+                      label="Remove"
+                      size="compact"
+                      variant="tonal"
+                      disabled={busy}
+                      onPress={() => setConfirmRemove(true)}
+                    />
+                  </View>
+                }
+              >
+                {folderDetails}
+              </SettingsSection>
+            ) : !showFiles ? (
+              folderDetails
             ) : null}
             <SettingsGroup>
               {showFiles
@@ -508,10 +561,10 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
                 No videos in this folder yet.
               </Text>
             ) : null}
-            {!showFiles ? (
+            {!desktop && !showFiles ? (
               <>
                 <PrimaryButton
-                  label={macOS ? 'New Library' : busy ? 'Opening folder picker…' : 'Add media folder'}
+                  label={addLabel}
                   disabled={busy}
                   onPress={() => setPickKindSheet(true)}
                 />
@@ -983,36 +1036,57 @@ function PageBody({ page }: { page: SettingsPage }) {
         posterPath: title?.posterPath ?? snapshot?.posterPath ?? '',
       }
     })
+    const hiddenRows = (
+      <SettingsGroup>
+        {items.map((title) => (
+          <View
+            key={title.id}
+            layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
+            style={split ? { background: colors.surface, cornerRadius: metrics.rowRadius } : undefined}
+          >
+            <Poster title={title} width={46} height={69} radius={8} />
+            <View layout={{ flex: 1, gap: 2 }}>
+              <Text weight="bold" fontSize={14} color={colors.ink}>
+                {title.name}
+              </Text>
+              <Text
+                weight="regular"
+                fontSize={12}
+                color={colors.muted}
+              >{`${title.year} · ${title.kind === 'series' ? 'TV' : 'Movie'}`}</Text>
+            </View>
+            <Chip label="Restore" outlined={!split} onPress={() => toggleHidden(title.id)} />
+          </View>
+        ))}
+      </SettingsGroup>
+    )
     return (
       <SettingsScroll grow>
         {hidden.length ? (
           <>
-            <SettingsGroup>
-              {items.map((title) => (
-                <View
-                  key={title.id}
-                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}
-                  style={split ? { background: colors.surface } : undefined}
-                >
-                  <Poster title={title} width={46} height={69} radius={8} />
-                  <View layout={{ flex: 1, gap: 2 }}>
-                    <Text weight="bold" fontSize={14} color={colors.ink}>
-                      {title.name}
-                    </Text>
-                    <Text
-                      weight="regular"
-                      fontSize={12}
-                      color={colors.muted}
-                    >{`${title.year} · ${title.kind === 'series' ? 'TV' : 'Movie'}`}</Text>
-                  </View>
-                  <Chip label="Restore" outlined={!split} onPress={() => toggleHidden(title.id)} />
-                </View>
-              ))}
-            </SettingsGroup>
-            <SecondaryButton
-              label={`Restore all ${hidden.length === 1 ? 'title' : 'titles'}`}
-              onPress={() => hidden.forEach(toggleHidden)}
-            />
+            {desktop ? (
+              <SettingsSection
+                title={`${hidden.length} ${hidden.length === 1 ? 'title' : 'titles'}`}
+                action={
+                  <Button
+                    label="Restore all"
+                    size="compact"
+                    variant="tonal"
+                    onPress={() => hidden.forEach(toggleHidden)}
+                  />
+                }
+              >
+                {hiddenRows}
+              </SettingsSection>
+            ) : (
+              <>
+                {hiddenRows}
+                <SecondaryButton
+                  label={`Restore all ${hidden.length === 1 ? 'title' : 'titles'}`}
+                  onPress={() => hidden.forEach(toggleHidden)}
+                />
+              </>
+            )}
           </>
         ) : (
           <EmptyState
@@ -1468,6 +1542,35 @@ function ReportPage({ embedded = false }: { embedded?: boolean } = {}) {
       setAdding(false)
     }
   }
+  const actions = (
+    <View layout={{ flexDirection: 'row', gap: desktop ? 8 : 10 }}>
+      <Button
+        label="Reconnect media"
+        size={desktop ? 'compact' : 'regular'}
+        variant="tonal"
+        onPress={() => openSettings('recovery')}
+      />
+      <Button
+        label={macOS ? 'New library' : adding ? 'Adding…' : 'Add folder'}
+        icon={desktop ? plusIcon : undefined}
+        size={desktop ? 'compact' : 'regular'}
+        variant={desktop ? 'tonal' : 'primary'}
+        disabled={adding}
+        onPress={() => setPickKindSheet(true)}
+      />
+    </View>
+  )
+  const filterBar = (
+    <SwipeTabBar
+      value={filter}
+      onChange={setFilter}
+      options={[
+        { value: 'all', label: `All titles (${visible.length})` },
+        { value: 'review', label: 'Review' },
+        { value: 'files', label: 'Files' },
+      ]}
+    />
+  )
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       {!embedded ? (
@@ -1487,15 +1590,21 @@ function ReportPage({ embedded = false }: { embedded?: boolean } = {}) {
       ) : null}
       <View layout={{ flex: 1 }} gestureRecognizers={tabSwipeGestures}>
         <SettingsScroll>
-          {embedded ? (
-            <View layout={{ flexDirection: 'row', gap: 10 }}>
-              <Button
-                label={macOS ? 'New Library' : adding ? 'Adding…' : 'Add folder'}
-                disabled={adding}
-                onPress={() => setPickKindSheet(true)}
-              />
-              <Button label="Reconnect media" variant="tonal" onPress={() => openSettings('recovery')} />
+          {embedded && desktop ? (
+            <View
+              layout={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              {filterBar}
+              {actions}
             </View>
+          ) : embedded ? (
+            actions
           ) : (
             <>
               <Text fontSize={13} color={colors.muted}>
@@ -1507,17 +1616,13 @@ function ReportPage({ embedded = false }: { embedded?: boolean } = {}) {
               />
             </>
           )}
-          <SwipeTabBar
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: `All titles (${visible.length})` },
-              { value: 'review', label: 'Review' },
-              { value: 'files', label: 'Files' },
-            ]}
-          />
+          {embedded && desktop ? null : filterBar}
           {message ? <Notice message={message} /> : null}
-          <View ref={tabContentRef} layout={{ gap: 12 }}>
+          <View
+            ref={tabContentRef}
+            layout={desktop ? { gap: metrics.groupGap, overflow: 'hidden' } : { gap: 12 }}
+            style={{ cornerRadius: desktop ? metrics.groupRadius : 0 }}
+          >
             {filter === 'files'
               ? files.map((file, index) => (
                   <SettingsRow
@@ -1540,7 +1645,7 @@ function ReportPage({ embedded = false }: { embedded?: boolean } = {}) {
                       paddingRight: 6,
                       paddingVertical: 6,
                     }}
-                    style={{ background: colors.surface, cornerRadius: 14 }}
+                    style={{ background: colors.surface, cornerRadius: desktop ? metrics.rowRadius : 14 }}
                   >
                     <Pressable
                       onPress={() => navigation.push('Title', { id: title.id })}
@@ -1667,9 +1772,7 @@ function ScanPage() {
       onPress={() => scan()}
     />
   )
-  return (
-    <SettingsScroll>
-      {split ? scanAll : null}
+  const folderRows = (
       <SettingsGroup>
         {libraryRoots.map((folder, index) => (
           <SettingsRow
@@ -1688,10 +1791,35 @@ function ScanPage() {
           </SettingsRow>
         ))}
       </SettingsGroup>
+  )
+  return (
+    <SettingsScroll>
+      {desktop ? (
+        <SettingsSection
+          title="Libraries"
+          action={
+            <Button
+              label={scanning ? 'Scanning…' : 'Scan all'}
+              icon={refreshIcon}
+              size="compact"
+              variant="tonal"
+              disabled={scanning || !libraryRoots.length}
+              onPress={() => scan()}
+            />
+          }
+        >
+          {folderRows}
+        </SettingsSection>
+      ) : (
+        <>
+          {split ? scanAll : null}
+          {folderRows}
+        </>
+      )}
       {!libraryRoots.length ? (
-        <Notice message="Connect a media folder in Settings to scan it here." />
+        <Notice message="Add a media folder to scan it here." />
       ) : null}
-      {split ? null : scanAll}
+      {split || desktop ? null : scanAll}
       {message ? <Notice message={message} /> : null}
     </SettingsScroll>
   )

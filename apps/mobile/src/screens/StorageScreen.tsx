@@ -95,7 +95,7 @@ export function StorageScreen({ embedded = false }: { embedded?: boolean }) {
         <SettingsGroup>
           <View
             layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}
-            style={{ background: colors.surface }}
+            style={{ background: colors.surface, cornerRadius: desktop ? metrics.rowRadius : 0 }}
           >
             <View
               layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
@@ -117,10 +117,10 @@ export function StorageScreen({ embedded = false }: { embedded?: boolean }) {
             style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
           >
             <Pressable
-              layout={{ flex: 1, minHeight: 66, justifyContent: 'center' }}
+              layout={{ flex: 1, minHeight: desktop ? 52 : 66, justifyContent: 'center' }}
               onPress={() => setWatchedOnly((value) => !value)}
             >
-              <Text weight="medium" fontSize={desktop ? 13 : 15} color={colors.ink}>Watched videos only</Text>
+              <Text weight="medium" fontSize={desktop ? 14 : 15} color={colors.ink}>Watched videos only</Text>
             </Pressable>
             <Toggle value={watchedOnly} onValueChange={setWatchedOnly} />
           </View>
@@ -168,7 +168,7 @@ export function StorageScreen({ embedded = false }: { embedded?: boolean }) {
                       >
                         <Icon source={filmIcon} size={20} color={colors.muted} />
                         <View layout={{ flex: 1, gap: 4 }}>
-                          <Text weight="medium" fontSize={desktop ? 13 : 15} color={colors.ink} numberOfLines={2}>
+                          <Text weight="medium" fontSize={desktop ? 14 : 15} color={colors.ink} numberOfLines={2}>
                             {file.name}
                           </Text>
                           <Text fontSize={12} lineHeight={18} color={colors.muted}>
@@ -192,7 +192,7 @@ export function StorageScreen({ embedded = false }: { embedded?: boolean }) {
                         style={{ background: colors.elevated, cornerRadius: 999 }}
                       >
                         <Text weight="bold" fontSize={13} lineHeight={18} color={colors.danger} numberOfLines={1}>
-                          Delete
+                          Delete file
                         </Text>
                       </Pressable>
                     </View>

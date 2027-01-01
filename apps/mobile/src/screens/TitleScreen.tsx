@@ -860,7 +860,7 @@ function MoreRow({ data }: { data: TitleCellTypes['moreRow'] }) {
         flexDirection: 'row',
         columnGap: desktop ? desktopGap : GRID_GAP,
         paddingHorizontal: pageGutter,
-        paddingBottom: desktop ? 18 : 14,
+        paddingBottom: desktop ? desktopGap : 14,
       }}
     >
       {data.items.map((item) => (
@@ -880,7 +880,7 @@ function MoreRow({ data }: { data: TitleCellTypes['moreRow'] }) {
 function MoreStatusRow({ data }: { data: TitleCellTypes['moreStatus'] }) {
   const colors = useColors()
   const phoneCardWidth = useGridCardWidth()
-  const desktopGrid = desktopCards(useViewSize().width, 'grid')
+  const desktopGrid = desktopCards(useViewSize().width, 'poster')
   const cardWidth = desktop ? desktopGrid.cardWidth : phoneCardWidth
   const gutter = pageGutter
   if (data.loading) {
@@ -1726,7 +1726,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       }
     } else if (tab === 'collection') {
       if (collectionParts.length) {
-        const grid = desktop ? desktopCards(paneWidth, 'grid') : null
+        const grid = desktop ? desktopCards(paneWidth, 'poster') : null
         const step = grid?.columns ?? 3
         rows.push({
           key: `collection-header-${collectionId ?? 'none'}`,
@@ -1765,7 +1765,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
       }
     } else if (tab === 'more') {
       if (related.length) {
-        const grid = desktop ? desktopCards(paneWidth, 'grid') : null
+        const grid = desktop ? desktopCards(paneWidth, 'poster') : null
         const step = grid?.columns ?? 3
         for (let index = 0; index < related.length; index += step) {
           const chunk = related.slice(index, index + step)

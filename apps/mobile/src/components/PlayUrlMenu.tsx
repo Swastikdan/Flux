@@ -42,7 +42,7 @@ export function PlayUrlMenu({ anchor, onClose }: { anchor: MenuAnchor; onClose: 
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View
             layout={{ flex: 1, height: 36, justifyContent: 'center', paddingHorizontal: 10 }}
-            style={{ background: colors.surface, cornerRadius: 9 }}
+            style={{ background: colors.elevated, cornerRadius: 12 }}
           >
             <TextInput
               ref={field}
