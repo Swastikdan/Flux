@@ -1,0 +1,189 @@
+diff --git a/macos/HybridDesktopViewAttachment.swift b/macos/HybridDesktopViewAttachment.swift
+index 09d4a8a..588847b 100644
+--- a/macos/HybridDesktopViewAttachment.swift
++++ b/macos/HybridDesktopViewAttachment.swift
+@@ -94,6 +94,95 @@ private final class DesktopMiddleClickRecognizer: NSGestureRecognizer {
+   }
+ }
+ 
++/// Decides which views in a window the pointer is over, by the hit test that clicks use.
++///
++/// Tracking areas only know a view's rectangle: they also report views under a menu or dialog, and say nothing when a
++/// view scrolls, appears, or goes away beneath a still pointer. They are only used here as one of the signals to look again.
++private final class DesktopHoverTracker {
++  private static let trackers = NSMapTable<NSWindow, DesktopHoverTracker>.weakToStrongObjects()
++
++  static func tracker(for window: NSWindow) -> DesktopHoverTracker {
++    if let existing = trackers.object(forKey: window) { return existing }
++    let tracker = DesktopHoverTracker(window: window)
++    trackers.setObject(tracker, forKey: window)
++    return tracker
++  }
++
++  private weak var window: NSWindow?
++  private let views = NSHashTable<DesktopInteractionView>.weakObjects()
++  private var observers: [NSObjectProtocol] = []
++  private var isUpdateScheduled = false
++  private var lastEventTime: TimeInterval = -1
++
++  private init(window: NSWindow) {
++    self.window = window
++    let center = NotificationCenter.default
++    let schedule: (Notification) -> Void = { [weak self] _ in self?.scheduleUpdate() }
++    for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
++      observers.append(center.addObserver(forName: name, object: nil, queue: nil, using: schedule))
++    }
++    // Scrolling moves a clip view's bounds.
++    observers.append(
++      center.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: nil) { [weak self] note in
++        guard let self, let clip = note.object as? NSClipView, clip.window === self.window else { return }
++        self.scheduleUpdate()
++      })
++  }
++
++  deinit {
++    for observer in observers { NotificationCenter.default.removeObserver(observer) }
++  }
++
++  func add(_ view: DesktopInteractionView) {
++    views.add(view)
++    scheduleUpdate()
++  }
++
++  func remove(_ view: DesktopInteractionView) {
++    views.remove(view)
++    scheduleUpdate()
++  }
++
++  /// Looks again after the current turn, once layout and interaction flags have settled.
++  func scheduleUpdate() {
++    guard !isUpdateScheduled else { return }
++    isUpdateScheduled = true
++    DispatchQueue.main.async { [weak self] in
++      guard let self else { return }
++      self.isUpdateScheduled = false
++      self.update()
++    }
++  }
++
++  /// Every tracked view under the pointer receives the same event; the first one is enough.
++  func update(for event: NSEvent) {
++    guard event.timestamp != lastEventTime else { return }
++    lastEventTime = event.timestamp
++    update()
++  }
++
++  private func update() {
++    guard let window else { return }
++    var hit: NSView?
++    if NSApp.isActive, window.isVisible, let content = window.contentView,
++       NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber {
++      let location = window.mouseLocationOutsideOfEventStream
++      hit = content.hitTest(content.superview?.convert(location, from: nil) ?? location)
++    }
++    var path = Set<ObjectIdentifier>()
++    while let view = hit {
++      path.insert(ObjectIdentifier(view))
++      hit = view.superview
++    }
++    let isOver = { (view: DesktopInteractionView) in
++      view.superview.map { path.contains(ObjectIdentifier($0)) } ?? false
++    }
++    let all = views.allObjects
++    for view in all where !isOver(view) { view.setHovered(false) }
++    for view in all where isOver(view) { view.setHovered(true) }
++  }
++}
++
+ final class DesktopInteractionView: NSView, NSDraggingSource {
+   weak var owner: HybridDesktopViewAttachment?
+   private var trackingAreaRef: NSTrackingArea?
+@@ -114,12 +203,11 @@ final class DesktopInteractionView: NSView, NSDraggingSource {
+ 
+   override func updateTrackingAreas() {
+     super.updateTrackingAreas()
+-    if let existing = trackingAreaRef {
+-      removeTrackingArea(existing)
+-    }
++    // `.inVisibleRect` keeps the area in step with the view.
++    guard trackingAreaRef == nil else { return }
+     let area = NSTrackingArea(
+       rect: bounds,
+-      options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
++      options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect],
+       owner: self,
+       userInfo: nil
+     )
+@@ -127,30 +215,57 @@ final class DesktopInteractionView: NSView, NSDraggingSource {
+     trackingAreaRef = area
+   }
+ 
++  override func viewWillMove(toWindow newWindow: NSWindow?) {
++    super.viewWillMove(toWindow: newWindow)
++    guard let window, window !== newWindow else { return }
++    DesktopHoverTracker.tracker(for: window).remove(self)
++    setHovered(false)
++  }
++
++  override func viewDidMoveToWindow() {
++    super.viewDidMoveToWindow()
++    if let window { DesktopHoverTracker.tracker(for: window).add(self) }
++  }
++
+   override func layout() {
+     super.layout()
+     updateFocusRingPath()
++    if let window { DesktopHoverTracker.tracker(for: window).scheduleUpdate() }
+   }
+ 
+   override func resetCursorRects() {
+     super.resetCursorRects()
+-    guard let style = owner?.cursor, style != .default else { return }
+-    addCursorRect(bounds, cursor: Self.nsCursor(for: style))
++    guard isHovered, let style = owner?.cursor, style != .default else { return }
++    addCursorRect(visibleRect, cursor: Self.nsCursor(for: style))
+   }
+ 
+   // MARK: - Hover & Pointer Move
+ 
++  private(set) var isHovered = false
++
++  fileprivate func setHovered(_ hovered: Bool) {
++    guard hovered != isHovered else { return }
++    isHovered = hovered
++    window?.invalidateCursorRects(for: self)
++    let point = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero
++    owner?.emitHoverChange(hovered: hovered, x: Double(point.x), y: Double(point.y))
++  }
++
++  private func updateHover(for event: NSEvent) {
++    if let window { DesktopHoverTracker.tracker(for: window).update(for: event) }
++  }
++
+   override func mouseEntered(with event: NSEvent) {
+-    let pt = convert(event.locationInWindow, from: nil)
+-    owner?.emitHoverChange(hovered: true, x: Double(pt.x), y: Double(pt.y))
++    updateHover(for: event)
+   }
+ 
+   override func mouseExited(with event: NSEvent) {
+-    let pt = convert(event.locationInWindow, from: nil)
+-    owner?.emitHoverChange(hovered: false, x: Double(pt.x), y: Double(pt.y))
++    updateHover(for: event)
+   }
+ 
+   override func mouseMoved(with event: NSEvent) {
++    updateHover(for: event)
++    guard isHovered else { return }
+     let pt = convert(event.locationInWindow, from: nil)
+     owner?.emitPointerMove(x: Double(pt.x), y: Double(pt.y))
+   }
+@@ -540,6 +655,8 @@ final class HybridDesktopViewAttachment: HybridNativeDesktopViewAttachmentSpec {
+   }
+ 
+   func detach() throws {
++    // A control that is disabled or swapped under the pointer must not stay highlighted.
++    interactionView?.setHovered(false)
+     detachInternal()
+   }
+ 

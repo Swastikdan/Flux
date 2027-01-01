@@ -28,7 +28,7 @@ export function useViewSize() {
   return { width, height: size.height || 844, layout: breakpoint(width) }
 }
 
-export function usePosterGrid(kind?: 'grid' | 'poster' | 'wide') {
+export function usePosterGrid(kind?: 'poster' | 'wide') {
   const { width } = useViewSize()
   const inset = useContext(SidebarWidth)
   if (kind && desktop) return desktopCards(width, kind)

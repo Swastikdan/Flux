@@ -1,9 +1,10 @@
 import { desktop } from '@/desktop'
-import { desktopGap, desktopGutter, metrics } from '@/layout-metrics'
+import { desktopGap, desktopGutter, desktopSectionGap, metrics, wideCardHeight } from '@/layout-metrics'
 import { View } from 'nitro-ui-renderer'
 import { useHeroLayout, usePosterGrid } from '@/responsive'
 import {
   CARD_META_LINE_HEIGHT,
+  CARD_TEXT_GAP,
   CARD_TITLE_LINE_HEIGHT,
   GRID_GAP,
   GRID_PADDING,
@@ -81,21 +82,27 @@ function DesktopHomeSkeleton({ heroOnly, resume }: { heroOnly: boolean; resume: 
       </View>
       {!heroOnly &&
         [0, 1].map((row) => {
-          const { cardWidth, columns } = resume && row === 0 ? wide : poster
-          const ratio = resume && row === 0 ? 16 / 9 : 2 / 3
+          const isWide = resume && row === 0
+          const { cardWidth, columns } = isWide ? wide : poster
           return (
-            <View key={row} layout={{ marginBottom: 20, gap: 10 }}>
+            <View key={row} layout={{ marginBottom: desktopSectionGap, gap: 12 }}>
               <View layout={{ height: 40, justifyContent: 'center', paddingHorizontal: desktopGutter }}>
                 <SkeletonBlock width={190} height={18} radius={5} />
               </View>
               <View layout={{ flexDirection: 'row', paddingLeft: desktopGutter, gap: desktopGap }}>
-                {Array.from({ length: columns }, (_, index) => (
-                  <View key={index} layout={{ width: cardWidth, gap: 8, paddingBottom: 10 }}>
-                    <SkeletonBlock width={cardWidth} height={Math.round(cardWidth / ratio)} radius={10} />
-                    <View>
-                      <SkeletonLine width="74%" line={CARD_TITLE_LINE_HEIGHT} />
-                      <SkeletonLine width="42%" line={CARD_META_LINE_HEIGHT} />
-                    </View>
+                {Array.from({ length: isWide ? columns + 1 : columns }, (_, index) => (
+                  <View key={index} layout={{ width: cardWidth, gap: CARD_TEXT_GAP }}>
+                    <SkeletonBlock
+                      width={cardWidth}
+                      height={isWide ? wideCardHeight(cardWidth) : Math.round(cardWidth * 1.5)}
+                      radius={isWide ? 14 : 10}
+                    />
+                    {isWide ? null : (
+                      <View>
+                        <SkeletonLine width="74%" line={CARD_TITLE_LINE_HEIGHT} />
+                        <SkeletonLine width="42%" line={CARD_META_LINE_HEIGHT} />
+                      </View>
+                    )}
                   </View>
                 ))}
               </View>
@@ -215,7 +222,7 @@ export function IdentifyRowsSkeleton({ rows = 3 }: { rows?: number }) {
 }
 
 export function LibraryGridSkeleton({ count }: { count?: number }) {
-  const desktopGrid = usePosterGrid('grid')
+  const desktopGrid = usePosterGrid('poster')
   const mobileCardWidth = useGridCardWidth()
   const cardWidth = desktop ? desktopGrid.cardWidth : mobileCardWidth
   const total = count ?? (desktop ? desktopGrid.columns * 2 : 6)
@@ -226,7 +233,7 @@ export function LibraryGridSkeleton({ count }: { count?: number }) {
         flexWrap: 'wrap',
         paddingHorizontal: desktop ? desktopGutter : GRID_PADDING,
         columnGap: desktop ? desktopGap : GRID_GAP,
-        rowGap: desktop ? 18 : 14,
+        rowGap: desktop ? desktopGap : 14,
       }}
     >
       {Array.from({ length: total }, (_, index) => (

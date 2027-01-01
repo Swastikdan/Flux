@@ -153,7 +153,7 @@ const searchRenderers: ListRenderers<SearchCellTypes> = {
         flexDirection: 'row',
         gap: desktop ? desktopGap : GRID_GAP,
         paddingHorizontal: gutter,
-        paddingBottom: 14,
+        paddingBottom: desktop ? desktopGap : 14,
       }}
     >
       {item.data.cells.map((cell) => (
@@ -221,7 +221,7 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const { activeTab, showTab } = useTabSwitcher()
-  const { cardWidth, columns } = usePosterGrid('grid')
+  const { cardWidth, columns } = usePosterGrid('poster')
   const active = activeTab === 'search'
   const {
     preferences,
@@ -345,15 +345,29 @@ export function SearchScreen() {
       )
         continue
       if (!entry || entry.position <= 0 || entry.position / entry.duration >= 0.95) continue
+      const shownEpisode =
+        title.kind === 'series' &&
+        entry.season &&
+        entry.episode &&
+        !(protect && !isEpisodeWatched(title.id, entry.season, entry.episode))
+          ? episodeName(title, entry.season, entry.episode)
+          : undefined
       const label =
         title.kind === 'series' && entry.season && entry.episode
-          ? protect && !isEpisodeWatched(title.id, entry.season, entry.episode)
-            ? `S${entry.season} E${entry.episode}`
-            : `S${entry.season} E${entry.episode} · ${episodeName(title, entry.season, entry.episode)}`
+          ? `S${entry.season} E${entry.episode}${shownEpisode === undefined ? '' : ' · ' + shownEpisode}`
           : title.year
             ? `Movie · ${title.year}`
             : 'Movie'
-      items.push({ title, label, progress: entry.position / entry.duration, action: 'play' })
+      items.push({
+        title,
+        label,
+        progress: entry.position / entry.duration,
+        remaining: entry.duration - entry.position,
+        episodeName: shownEpisode,
+        action: 'play',
+        season: entry.season,
+        episode: entry.episode,
+      })
     }
     return items
   }, [progress, libraryTitles, isHidden, isFamilyAllowed, protect, isEpisodeWatched])
@@ -620,7 +634,7 @@ export function SearchScreen() {
                       flexDirection: 'row',
                       flexWrap: 'wrap',
                       columnGap: desktop ? desktopGap : GRID_GAP,
-                      rowGap: 14,
+                      rowGap: desktop ? desktopGap : 14,
                     }}
                   >
                     {visible.slice(0, 21).map((title) => (

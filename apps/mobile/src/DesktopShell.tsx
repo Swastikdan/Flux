@@ -154,6 +154,7 @@ function HeaderNavItem({
     <View ref={ref}>
       <Pressable
         onPress={onPress}
+        hoverFill={false}
         enforceMinSize={false}
         pressScale={0.98}
         layout={{
@@ -207,6 +208,7 @@ function HeaderIconButton({
     <View ref={ref}>
       <Pressable
         onPress={onPress}
+        hoverFill={false}
         enforceMinSize={false}
         pressScale={0.93}
         layout={{

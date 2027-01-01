@@ -2,12 +2,13 @@ import { View } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useState } from 'react'
 import folderIcon from '@/assets/icons/folder.svg'
-import { PrimaryButton } from '@/components/Buttons'
+import { Button, PrimaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
-import { SettingsGroup, SettingsScroll, SettingsSectionLabel } from '@/components/Settings'
+import { SettingsGroup, SettingsScroll, SettingsSection } from '@/components/Settings'
 import { Text } from '@/components/Text'
+import { desktop } from '@/desktop'
 import type { LibraryRoot } from '@/local-library'
 import { useApp } from '@/state'
 import type { RootStackParamList } from '@/navigation'
@@ -52,16 +53,30 @@ export function LibraryRecoveryScreen({ embedded = false }: { embedded?: boolean
         <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
           Reconnect a folder if its location or access has changed.
         </Text>
-        <PrimaryButton
-          label="Check library locations"
-          disabled={busy || !libraryRoots.length}
-          onPress={() => run()}
-        />
+        {desktop ? null : (
+          <PrimaryButton
+            label="Check media folders"
+            disabled={busy || !libraryRoots.length}
+            onPress={() => run()}
+          />
+        )}
         {message ? <Notice message={message} /> : null}
 
         {libraryRoots.length ? (
-          <>
-            <SettingsSectionLabel>Library locations</SettingsSectionLabel>
+          <SettingsSection
+            title="Library locations"
+            action={
+              desktop ? (
+                <Button
+                  label="Check media folders"
+                  size="compact"
+                  variant="tonal"
+                  disabled={busy}
+                  onPress={() => run()}
+                />
+              ) : undefined
+            }
+          >
             <SettingsGroup>
               {libraryRoots.map((folder) => (
                 <View
@@ -97,19 +112,29 @@ export function LibraryRecoveryScreen({ embedded = false }: { embedded?: boolean
                     >
                       {unavailable.includes(folder.uri)
                         ? 'Unavailable'
-                        : `${folder.files.length} videos`}
+                        : `${folder.files.length} ${folder.files.length === 1 ? 'video' : 'videos'}`}
                     </Text>
                   </View>
-                  <PrimaryButton
-                    label="Reconnect"
-                    onPress={() => run(folder)}
-                    disabled={busy}
-                    full={false}
-                  />
+                  {desktop ? (
+                    <Button
+                      label="Reconnect folder"
+                      size="compact"
+                      variant="tonal"
+                      onPress={() => run(folder)}
+                      disabled={busy}
+                    />
+                  ) : (
+                    <PrimaryButton
+                      label="Reconnect folder"
+                      onPress={() => run(folder)}
+                      disabled={busy}
+                      full={false}
+                    />
+                  )}
                 </View>
               ))}
             </SettingsGroup>
-          </>
+          </SettingsSection>
         ) : (
           <Text fontSize={13} tone="muted">
             No library locations to reconnect.

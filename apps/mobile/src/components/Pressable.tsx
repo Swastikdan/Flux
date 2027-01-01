@@ -1,5 +1,5 @@
 import { desktop, tv, useDesktopInteraction } from '@/desktop'
-import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -13,6 +13,7 @@ import {
 import { MotionAllowed } from '@/components/Shimmer'
 import { triggerHaptic, type HapticStyle } from '@/haptics'
 import { pressAnchor } from '@/press-anchor'
+import { hoverShade, useColors } from '@/theme'
 
 const MIN_TOUCH_TARGET = 48
 
@@ -29,6 +30,13 @@ type PressableProps = Omit<ViewProps, 'children' | 'gestureRecognizers'> & {
   allowableMovement?: number
   enforceMinSize?: boolean
   cursor?: 'pointer' | 'default'
+  /** Name shown when the pointer rests on an icon-only control. */
+  tooltip?: string
+  /**
+   * Fill while the pointer is over the control, or `false` for none. By default a control with a fill or rounded shape
+   * gets a shade of its own colour.
+   */
+  hoverFill?: string | false
 }
 
 type FrameLike = { x: number; y: number; width: number; height: number }
@@ -53,6 +61,8 @@ function RemotePressable({
   pressOpacity: _pressOpacity,
   allowableMovement: _allowableMovement,
   enforceMinSize: _enforceMinSize,
+  tooltip: _tooltip,
+  hoverFill: _hoverFill,
   ...props
 }: PressableProps) {
   const actions = useRef({ onPress, onPressIn, onLongPress })
@@ -98,6 +108,8 @@ function PointerPressable({
   allowableMovement = 8,
   enforceMinSize = !desktop,
   cursor = 'pointer',
+  tooltip,
+  hoverFill,
   style,
   layout,
   ...props
@@ -105,8 +117,19 @@ function PointerPressable({
   const targetRef = useRef<ViewRef>(null)
   const emptyRef = useRef<ViewRef>(null)
   const clickable = !disabled && Boolean(onPress || onLongPress)
+  const colors = useColors()
+  const [hovered, setHovered] = useState(false)
+  const shaped = style?.background !== undefined || style?.cornerRadius !== undefined
+  if (hovered && !clickable) setHovered(false)
+  const shownStyle =
+    hovered && hoverFill !== false
+      ? { ...style, background: hoverFill ?? (hoverShade(style?.background, colors.ink) as string) }
+      : style
   useDesktopInteraction(desktop && clickable ? targetRef : emptyRef, {
     cursor: clickable ? cursor : undefined,
+    tooltip,
+    // Listens even while `hoverFill` is false: a row that gets deselected later must know the pointer has left.
+    onHoverChange: shaped || hoverFill !== undefined ? setHovered : undefined,
     onSecondaryClick:
       disabled || !onLongPress
         ? undefined
@@ -240,7 +263,7 @@ function PointerPressable({
             }
           : layout
       }
-      style={style}
+      style={shownStyle}
       gestureRecognizers={disabled ? undefined : [recognizer]}
     >
       {children}

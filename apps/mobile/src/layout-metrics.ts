@@ -32,16 +32,30 @@ export function gridMetrics(width: number, inset: number) {
 }
 
 export const desktopGutter = 32
-export const desktopGap = 16
+export const desktopGap = 20
+/** Space below each desktop shelf. */
+export const desktopSectionGap = 40
 
-export function desktopCards(width: number, kind: 'grid' | 'poster' | 'wide') {
-  const available = width - 2 * desktopGutter + desktopGap
-  const columns = kind === 'grid'
-    ? Math.max(1, Math.floor(available / (155 + desktopGap)))
-    : kind === 'wide'
-      ? width >= 1100 ? 4 : 3
-      : width >= 1100 ? 6 : 5
-  return { columns, cardWidth: Math.max(1, Math.floor(available / columns) - desktopGap) }
+const MIN_POSTER = 112
+const MAX_POSTER = 200
+
+/**
+ * The card sizes of the Flux macOS player: eight posters across the page, or 4.15 wide cards in the same space so the
+ * next one shows. The column count only changes when a poster would leave its size range.
+ */
+export function desktopCards(width: number, kind: 'poster' | 'wide') {
+  const available = Math.max(1, width - 2 * desktopGutter) + desktopGap
+  const fewest = Math.ceil(available / (MAX_POSTER + desktopGap))
+  const most = Math.max(1, Math.floor(available / (MIN_POSTER + desktopGap)))
+  const columns = Math.min(most, Math.max(fewest, 8))
+  const cardWidth = Math.max(1, Math.floor(available / columns) - desktopGap)
+  if (kind === 'poster') return { columns, cardWidth }
+  const wide = Math.round((8 * cardWidth + 4 * desktopGap) / 4.15)
+  return { columns: Math.max(1, Math.floor(available / (wide + desktopGap))), cardWidth: wide }
+}
+
+export function wideCardHeight(width: number) {
+  return Math.round(width * 0.56)
 }
 
 export function galleryRatio(kind: 'Posters' | 'Backdrops', ratio?: number) {

@@ -1,4 +1,4 @@
-import { desktop, useDesktopInteraction } from '@/desktop'
+import { desktop } from '@/desktop'
 import { Platform } from 'nitro-ui-core'
 import {
   GestureRecognizerState,
@@ -30,8 +30,8 @@ import { nativeLibrary } from '@/local-library'
 import { useApp } from '@/state'
 import { useColors } from '@/theme'
 
-const ROW_HEIGHT = desktop ? 44 : 64
-const ROW_STRIDE = ROW_HEIGHT + (desktop ? 1 : metrics.groupGap)
+const ROW_HEIGHT = desktop ? 52 : 64
+const ROW_STRIDE = ROW_HEIGHT + metrics.groupGap
 
 export function LabsSettings() {
   const { enabled } = useLabs()
@@ -361,7 +361,7 @@ function DraggableSectionRow({
       }}
       style={{
         background: dragging ? colors.elevated : colors.surface,
-        cornerRadius: desktop ? 0 : metrics.rowRadius,
+        cornerRadius: metrics.rowRadius,
         opacity: dragging ? 0.96 : 1,
       }}
     >
@@ -525,27 +525,22 @@ function SectionButton({
   onPress: () => void
 }) {
   const colors = useColors()
-  const ref = useRef<ViewRef>(null)
-  const empty = useRef<ViewRef>(null)
-  const [hovered, setHovered] = useState(false)
-  useDesktopInteraction(desktop ? ref : empty, { tooltip, onHoverChange: setHovered })
   return (
-    <View ref={ref}>
-      <Pressable
-        onPress={onPress}
-        haptic="selection"
-        pressScale={0.92}
-        layout={{
-          width: desktop ? 30 : 48,
-          height: desktop ? 30 : 48,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-        style={{ background: hovered ? colors.tonal : 'transparent', cornerRadius: 8 }}
-      >
-        <Icon source={icon} size={desktop ? 16 : 20} color={hovered ? colors.ink : colors.muted} />
-      </Pressable>
-    </View>
+    <Pressable
+      onPress={onPress}
+      tooltip={tooltip}
+      haptic="selection"
+      pressScale={0.92}
+      layout={{
+        width: desktop ? 30 : 48,
+        height: desktop ? 30 : 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+      style={{ background: 'transparent', cornerRadius: 999 }}
+    >
+      <Icon source={icon} size={desktop ? 16 : 20} color={colors.muted} />
+    </Pressable>
   )
 }
 
@@ -568,8 +563,8 @@ export function HomeSections() {
         <Pressable
           onPress={() => updateLabs({ order: defaultOrder, hidden: [] })}
           disabled={!changed}
-          layout={{ height: 26, paddingHorizontal: 8, justifyContent: 'center' }}
-          style={{ opacity: changed ? 1 : 0.4 }}
+          layout={{ height: 30, paddingHorizontal: 12, justifyContent: 'center' }}
+          style={{ opacity: changed ? 1 : 0.4, cornerRadius: 999 }}
         >
           <Text weight="medium" fontSize={12.5} color={colors.ink}>
             Reset

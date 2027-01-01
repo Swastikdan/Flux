@@ -130,7 +130,7 @@ export function LibraryDialog({
   const [error, setError] = useState('')
   const sampleMb = Number(sample)
   const validSize = Number.isInteger(sampleMb) && sampleMb >= 0 && sampleMb <= 4294967295
-  const fieldStyle = { background: colors.tonal, cornerRadius: 8 }
+  const fieldStyle = { background: colors.tonal, cornerRadius: 12 }
 
   function update(change: Partial<LocalLibrarySettings>) {
     setSettings((current) => ({ ...current, ...change }))
@@ -177,7 +177,7 @@ export function LibraryDialog({
           />
         </View>
       }
-      title={editing ? 'Edit Library' : 'New Library'}
+      title={editing ? 'Edit library' : 'New library'}
       onClose={() => {
         if (!saving) onClose()
       }}
