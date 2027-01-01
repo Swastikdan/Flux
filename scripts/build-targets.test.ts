@@ -81,6 +81,8 @@ test("TV fixes preserve unrelated checks and packages, shared changes invalidate
     worker: true,
     mac_tests: true,
     android: true,
+    ios: true,
+    windows: true,
     tv: false,
     linux: true,
     mac: true,

@@ -1,11 +1,6 @@
 name: Flux download Worker
 
 on:
-  workflow_call:
-    inputs:
-      verify_only:
-        type: boolean
-        default: false
   workflow_dispatch:
   push:
     branches: [main]
@@ -20,8 +15,8 @@ permissions:
 jobs:
   worker:
     concurrency:
-      group: worker-${{ inputs.verify_only && 'verify' || 'deploy' }}-${{ github.ref }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      group: worker-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -52,13 +47,14 @@ jobs:
         with:
           path: ~/.bun/install/cache
           key: ${{ steps.bun-cache.outputs.cache-primary-key }}
-      - run: bun test packages/itch-downloads
+      - if: github.event_name == 'workflow_dispatch'
+        run: bun test packages/itch-downloads
       - run: bun run build:worker
         env:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       - name: Deploy verified Worker
-        if: inputs.verify_only != true && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

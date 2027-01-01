@@ -36,6 +36,8 @@ export function reusableJobs(files: string[], targets: Targets, previous: Target
     worker: only("tv"),
     mac_tests: targets.macos && only("tv", "mobile"),
     android: targets.mobile && only("tv", "macos"),
+    ios: targets.mobile && only("tv", "macos"),
+    windows: targets.server && only("tv", "mobile", "macos"),
     tv: targets.tv && only("mobile", "macos"),
     linux: targets.server && only("tv", "mobile", "macos"),
     mac: sameMac && (targets.server || targets.macos) && only("tv", "mobile"),
@@ -75,7 +77,9 @@ async function reuse(base: string, head: string, targets: Targets, publish: bool
   const outputs: Record<string, string | number> = {};
   const attempted = new Set<string>();
   const { workflow_runs }: { workflow_runs: Run[] } = await api(
-    `workflows/release.yml/runs?event=${publish ? "push&branch=main" : "pull_request"}&per_page=30`,
+    publish
+      ? "workflows/release.yml/runs?event=push&branch=main&per_page=30"
+      : "workflows/validation.yml/runs?event=pull_request&per_page=30",
   );
   const prefix = publish ? "Publish " : `Verify #${process.env.PR} ${process.env.BASE_SHA} `;
   const candidates = workflow_runs.filter(
@@ -102,11 +106,11 @@ async function reuse(base: string, head: string, targets: Targets, publish: bool
     if (!publish) {
       const checks = {
         checks: "Tests and type checks",
-        worker: "downloads / worker",
+        worker: "Worker checks",
         mac_tests: "macOS tests",
-        android: packages.android.name,
-        linux: packages.linux.name,
-        mac: packages.mac.name,
+        android: "Android checks",
+        ios: "iOS simulator",
+        windows: "Windows check",
       };
       for (const key of Object.keys(checks) as (keyof typeof checks)[]) {
         if (!allowed[key] || attempted.has(key)) continue;
@@ -153,7 +157,12 @@ if (import.meta.main) {
   const base =
     publish && last ? git("rev-list", "-1", last) : git("merge-base", BASE_SHA, HEAD_SHA);
   const files = diff(base, HEAD_SHA);
-  const targets = buildTargets(files);
+  const targets = buildTargets(
+    files,
+    "",
+    !publish && files.includes(".github/workflows/validation.yml"),
+  );
+  if (!publish && files.includes(".github/workflows/tv-validation.yml")) targets.tv = true;
   const outputs: Record<string, string | boolean | number> = {
     needs_worker: needsWorker(files),
     any_build: Object.values(targets).some(Boolean),

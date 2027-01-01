@@ -191,9 +191,9 @@ See [docs/TESTING.md](docs/TESTING.md) for test commands and mobile build checks
 
 ## Release
 
-The download Worker is tested and bundled before publishing and on PRs affecting the Worker or shared files. Worker changes merged into `main` deploy automatically through the Flux download Worker workflow. It also supports manual deployment from `main`. Configure `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `ITCH_API_KEY` as Actions secrets. Worker-only changes do not reserve an app version.
+PRs affecting the download Worker or shared files validate the Worker. Deployment builds the production bundle. Worker changes merged into `main` deploy automatically through the Flux download Worker workflow. It also supports manual deployment from `main`. Configure `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `ITCH_API_KEY` as Actions secrets. Worker-only changes do not reserve an app version.
 
-Open a pull request into `main`. Direct pushes are blocked by the GitHub ruleset. PRs run tests and build packages for affected apps. Merging publishes the affected packages together on GitHub Releases. Changes limited to documentation or the Worker do not normally trigger an app release.
+Open a pull request into `main`. Direct pushes are blocked by the GitHub ruleset. The Validation workflow runs tests, type checks and platform checks for affected apps. After merge, the Release workflow builds versioned packages and publishes them together on GitHub Releases. Changes limited to documentation or the Worker do not normally trigger an app release.
 
 Server releases include `flux-server-windows-x64.zip`. Extract the ZIP and run `flux-server.exe` alongside the included FFmpeg and web folder. Mobile releases include `Flux-iOS-<version>-unsigned.ipa` for iPhone and iPad. Sign it with an Apple provisioning profile before installation.
 
