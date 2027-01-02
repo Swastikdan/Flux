@@ -53,7 +53,7 @@ The middle six lifecycle labels are working labels pending the organizer's offic
 | **4. Build** | The baseline Rust server connects auth, folder scanning, catalog, and playback. Live conversion sends playable fragments as FFmpeg produces them. | [Server implementation commit](https://github.com/Swastikdan/Flux/commit/3b8ee16) · [Live conversion commit](https://github.com/Swastikdan/Flux/commit/b170587) |
 | **5. Test** | Run the existing smoke suite against the downloaded production binary. Check owner setup, scanning, direct playback, conversion, cache behavior, and rescan stability. | [Smoke test](../scripts/smoke-playback.ts) · [Verification results](#verification-results) |
 | **6. Review** | Reconcile the README with the implementation and test assertions. The old README described conversion during scans and optional replacement. The suite asserts that scans leave conversion idle, and the playback guide explains the opt-in cache that preserves originals. | [README](../README.md#key-features) · [Playback guide](PLAYBACK_PREPARATION.md) · [Smoke assertions](../scripts/smoke-playback.ts) |
-| **7. Ship** | Pin a release with portable server archives and checksums. Verify the macOS asset and confirm the packaged web UI is served from a fresh instance. | [Release assets](https://github.com/Swastikdan/Flux/releases/tag/v0.0.16-build.2023) · [Publish run](https://github.com/Swastikdan/Flux/actions/runs/48236138194) |
+| **7. Ship** | Pin a release with portable server archives and checksums. Verify the macOS asset and confirm the packaged web UI is served from a fresh instance. | [Release assets](https://github.com/Swastikdan/Flux/releases/tag/v0.0.16-build.2023) · [Publish run](https://github.com/Swastikdan/Flux-archive/actions/runs/48236138194) |
 | **8. Automate** | Reuse the playback smoke suite as a release check. The script generates fixtures, provisions an isolated server, asserts responses, and cleans up. The baseline release workflow packages and publishes versioned assets. | [Smoke test](../scripts/smoke-playback.ts) · [Testing guide](TESTING.md) · [Release workflow](../.github/workflows/release.yml) |
 
 ### Codex sessions and model choices
@@ -71,7 +71,7 @@ The model and effort above are from the challenge preparation session. Baseline 
 - `FLUX_SERVER_BIN=/absolute/path/to/flux-server bun run smoke:playback` passed against the published binary. It verified direct playback, an HTTP 206 response whose first 128 bytes matched the source, live conversion and remuxing, opt-in preparation, cache eviction, and preservation of the item, file, and watch progress after rescanning. Run it from the repo root with Bun and FFmpeg with libx264 on `PATH`.
 - `bun run arch:check` passed.
 
-These hands-on results are from macOS arm64. The release workflow shows the Linux packaging result. Browser playback steps are provided for a manual walkthrough. [Release workflow run](https://github.com/Swastikdan/Flux/actions/runs/48236138194)
+These hands-on results are from macOS arm64. The release workflow shows the Linux packaging result. Browser playback steps are provided for a manual walkthrough. [Release workflow run](https://github.com/Swastikdan/Flux-archive/actions/runs/48236138194)
 
 ## Submission status
 
